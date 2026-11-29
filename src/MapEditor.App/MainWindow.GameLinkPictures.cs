@@ -33,8 +33,13 @@ public partial class MainWindow
         if (!CanUseGameLink(world) || !_vm.GameLinkInstalled) return;
         if (_document.ProjectPath is not { } project)
         {
-            ThemedMessageBox.Show(this, "Save the project before you take a picture.", "Take Picture",
-                MessageBoxButton.OK, MessageBoxImage.Information);
+            // Save writes the world folder of an export or an opened world, so name the command that makes a project.
+            ThemedMessageBox.Show(this,
+                "This world has no project file. Click File > Save Project As... to save one first. " +
+                "The editor saves pictures in a folder next to the project file.\n\n" +
+                "Keep the suggested name to keep the link to the export folder. " +
+                "With another name, Game Link no longer matches the world in the game.",
+                "Take Picture", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
 
