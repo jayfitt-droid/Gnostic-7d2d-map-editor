@@ -299,10 +299,13 @@ public sealed class PrefabToolController
         _vm.Status = $"Replaced {old.Name} with {info.Name}.";
     }
 
-    /// <summary>Page Up and Page Down: raises or lowers the selected prefab (and what is on it) by whole blocks.</summary>
+    /// <summary>
+    /// Page Up and Page Down: raises or lowers the selected prefab (and what is on it) by whole blocks. They do nothing
+    /// while the mouse button is down on it, as in Multi-select: the drop puts it on the ground under the pointer (#355).
+    /// </summary>
     public void NudgeHeight(int blocks)
     {
-        if (World is not { } world || _selected is not { } p || Library.Find(p.Name) is null) return;
+        if (IsDragging || World is not { } world || _selected is not { } p || Library.Find(p.Name) is null) return;
         if (Locked(p)) return;
         var spot = new PrefabSpot(p.Position.X, p.Position.Y + blocks, p.Position.Z, p.Rotation);
         // The ground stays as it is; the game copies the prefab's own terrain in on load.
