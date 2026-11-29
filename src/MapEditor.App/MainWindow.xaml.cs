@@ -2189,17 +2189,18 @@ public partial class MainWindow : Window
         _vm.Generate.RefreshFeatures();
         _vm.Generate.RefreshHighways();
         _vm.Generate.RefreshWilderness();
-        if (_world is not null && _projectSettings.Generator is { } gen)
-        {
-            if (gen.Sites.Count > 0) TownSiteStage.MarkBuilt(_world, _vm.Prefabs, gen.Sites);
-            _ = ReplanTownsAsync();
-        }
         // Undo can bring back a copy taken before a game-folder change converted it.
         if (_world is not null) GroundLevel.Resolve(_world, _vm.Prefabs);
         Map.InvalidateRegion(bounds);
         _prefabTools.Refresh();
         _townTools.Refresh();
         OnWorldEdited();
+        // Planning reads the prefab positions and the town cells, so it starts only when both are final.
+        if (_world is not null && _projectSettings.Generator is { } gen)
+        {
+            if (gen.Sites.Count > 0) TownSiteStage.MarkBuilt(_world, _vm.Prefabs, gen.Sites);
+            _ = ReplanTownsAsync();
+        }
         if (buildsWorld)
         {
             if (!redo) EnterLandMode(newWorld: false);
