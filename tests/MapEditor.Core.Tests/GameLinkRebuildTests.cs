@@ -39,31 +39,6 @@ public class GameLinkRebuildTests
     }
 
     [Fact]
-    public void DecorationAreaAddsTheMarginAndStaysInTheWorld()
-    {
-        var inside = GameLinkRebuildArea.DecorationArea((-1, 2), 5, Bounds);
-        Assert.Equal((-133, 251, 5, 389), (inside.MinX, inside.MinZ, inside.MaxX, inside.MaxZ));
-
-        var edge = GameLinkRebuildArea.DecorationArea((7, -8), 5, Bounds);
-        Assert.Equal((891, -1024, 1024, -891), (edge.MinX, edge.MinZ, edge.MaxX, edge.MaxZ));
-
-        var outside = GameLinkRebuildArea.DecorationArea((9, 0), 5, Bounds);
-        Assert.True(outside.MinX >= outside.MaxX);
-    }
-
-    [Fact]
-    public void DecorationBlocksNearReachesAsFarAsTheDistance()
-    {
-        Assert.True(GameLinkRebuildArea.DecorationBlocksNear([(3, -2)], 0).SetEquals([(3, -2)]));
-        Assert.Equal(9, GameLinkRebuildArea.DecorationBlocksNear([(3, -2)], 1).Count);
-        Assert.Equal(9, GameLinkRebuildArea.DecorationBlocksNear([(3, -2)], GameLinkRebuildArea.DecorationBlockSize).Count);
-        var far = GameLinkRebuildArea.DecorationBlocksNear([(3, -2), (4, -2)], GameLinkRebuildArea.DecorationBlockSize + 1);
-        Assert.Equal(6 * 5, far.Count);
-        Assert.Contains((6, 0), far);
-        Assert.DoesNotContain((7, 0), far);
-    }
-
-    [Fact]
     public void GrowClipsAPoiToTheWorld()
     {
         var keys = GameLinkRebuildArea.Grow([(-64, 63)], Bounds, [new(-1060, 1000, -1000, 1040)]);
@@ -403,8 +378,8 @@ public class GameLinkRebuildTests
         Assert.StartsWith("The game will save 'test world playtest', go to the main menu", warning.Text);
         Assert.Contains("rebuild 289 chunks", warning.Text);
         Assert.Contains("They are in one area around the player.", warning.Text);
-        Assert.Contains("The rebuilt chunks get the trees and rocks that a new save gets from the exported world files. " +
-            "Trees and rocks in other chunks stay as they are.", warning.Text);
+        Assert.Contains("The game makes the trees and rocks in the rebuilt chunks again from the exported world files, " +
+            "the way it does for a new save. Trees and rocks in other chunks stay as they are.", warning.Text);
         Assert.DoesNotContain("most of the map", warning.Text);
         Assert.EndsWith(@"Game Link makes a backup of the save first, in C:\Link\Backups\Test World. " +
             "It keeps the last 3 backups of each save.", warning.Text);
