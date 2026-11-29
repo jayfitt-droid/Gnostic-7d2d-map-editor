@@ -249,6 +249,42 @@ public sealed class PrefabTests : IDisposable
         Assert.Equal(new PrefabSpot(-140 + 20 - 10, 28 + 12 - 3, -130 + 30 - 16, 0), spot);
     }
 
+    [Theory]
+    [InlineData(0, 0, 0)]
+    [InlineData(1, 0, 0)]
+    [InlineData(2, 0, 0)]
+    [InlineData(3, 0, 0)]
+    [InlineData(1, 0, 1)]
+    [InlineData(2, 0, 3)]
+    [InlineData(3, 1, 0)]
+    [InlineData(2, 3, 1)]
+    public void A_small_poi_stands_at_the_street_side_of_a_lot_on_a_turned_tile(int tileRotation, int lotRotations, int turns)
+    {
+        var world = Flat();
+        var tile = Tile(lotRotations);
+        var poi = Poi("house", 20, 16, yOffset: -3, faceNorth: 2);
+        var library = PrefabLibrary.Of([tile, poi]);
+        world.Prefabs.Add(new PrefabInstance { Name = tile.Name, Position = new Int3(-150, 28, -150), Rotation = tileRotation });
+        var m = tile.RotatedMarkers(tileRotation).Single(k => k.Type == MarkerType.POISpawn);
+        int lx = -150 + m.Start.X, lz = -150 + m.Start.Z;
+
+        var lot = PrefabPlacer.FindLot(world, library, poi, lx + m.Size.X / 2f + 512, lz + m.Size.Z / 2f + 512, turns: turns);
+        Assert.NotNull(lot);
+        Assert.True(lot.Fits);
+        var spot = lot.Spot;
+        // The street side turns with the tile (0 north, 1 west, 2 south, 3 east, counter-clockwise).
+        int street = (tileRotation + lotRotations) & 3;
+        Assert.Equal((street + turns) & 3, poi.FrontDirection(spot.Rotation));
+        var (sx, sz) = poi.Footprint(spot.Rotation);
+        switch (street)
+        {
+            case 0: Assert.Equal((lz + m.Size.Z, lx + (m.Size.X - sx) / 2), (spot.Z + sz, spot.X)); break;
+            case 1: Assert.Equal((lx, lz + (m.Size.Z - sz) / 2), (spot.X, spot.Z)); break;
+            case 2: Assert.Equal((lz, lx + (m.Size.X - sx) / 2), (spot.Z, spot.X)); break;
+            case 3: Assert.Equal((lx + m.Size.X, lz + (m.Size.Z - sz) / 2), (spot.X + sx, spot.Z)); break;
+        }
+    }
+
     [Fact]
     public void A_dragged_poi_keeps_its_lot_turn_if_it_fits_and_faces_the_street_if_not()
     {
