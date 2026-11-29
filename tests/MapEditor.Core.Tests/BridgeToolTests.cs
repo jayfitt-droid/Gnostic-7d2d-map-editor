@@ -349,6 +349,145 @@ public sealed class BridgeToolTests : IDisposable
         AssertSame(before, world);
     }
 
+    // ---- bridges that share ground (#317) ----
+
+    /// <summary>
+    /// Builds an east-west bridge across the sea on each row, oldest first, and returns the cells (x + z * size) whose
+    /// height each bridge changed again after the bridges before it had changed it: the ground they share.
+    /// </summary>
+    private static List<int> BuildSharing(World world, List<PlacedBridge> list, params int[] rows)
+    {
+        var original = (ushort[])world.Height.Data.Clone();
+        var changedBy = new List<HashSet<int>>();
+        foreach (int z in rows)
+        {
+            var before = (ushort[])world.Height.Data.Clone();
+            BuildAcrossSea(world, list, new EditSession("Bridge", world), z);
+            changedBy.Add([.. Enumerable.Range(0, before.Length).Where(i => world.Height.Data[i] != before[i])]);
+        }
+        var shared = changedBy[0].ToHashSet();
+        foreach (var cells in changedBy.Skip(1)) shared.IntersectWith(cells);
+        return [.. shared.Order()];
+    }
+
+    [Theory]
+    [InlineData("01")]
+    [InlineData("10")]
+    public void Two_bridges_that_share_ground_put_it_all_back_in_either_delete_order(string order)
+    {
+        var world = Strait();
+        var before = Take(world);
+        var list = new List<PlacedBridge>();
+        Assert.NotEmpty(BuildSharing(world, list, 300, 322));
+        var bridges = list.ToList();
+
+        foreach (char c in order) BridgeTool.Remove(world, list, bridges[c - '0'], new EditSession("Delete bridge", world));
+        Assert.Empty(list);
+        AssertSame(before, world);
+    }
+
+    [Theory]
+    [InlineData("012")]
+    [InlineData("021")]
+    [InlineData("102")]
+    [InlineData("120")]
+    [InlineData("201")]
+    [InlineData("210")]
+    public void Three_bridges_that_share_ground_put_it_all_back_in_any_delete_order(string order)
+    {
+        var world = Strait();
+        var before = Take(world);
+        var list = new List<PlacedBridge>();
+        Assert.NotEmpty(BuildSharing(world, list, 300, 318, 336));
+        var bridges = list.ToList();
+
+        foreach (char c in order) BridgeTool.Remove(world, list, bridges[c - '0'], new EditSession("Delete bridge", world));
+        Assert.Empty(list);
+        AssertSame(before, world);
+    }
+
+    [Fact]
+    public void Undoing_the_delete_of_the_older_bridge_brings_back_both_records()
+    {
+        var world = Strait();
+        var before = Take(world);
+        var list = new List<PlacedBridge>();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s, 300)));
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s, 322)));
+        var built = Take(world);
+        var records = list.Select(b => b.Grounds.Select(g => (byte[])g.Clone()).ToList()).ToList();
+
+        Assert.True(edits.Run(world, "Delete bridge", s => BridgeTool.Remove(world, list, list[0], s)));
+        // The newer bridge took over the ground the older one left under it.
+        Assert.NotEqual(records[1], Assert.Single(list).Grounds);
+
+        undo.Undo();
+        Assert.Equal(2, list.Count);
+        Assert.Equal(records, list.Select(b => b.Grounds).ToList());
+        AssertSame(built, world);
+
+        // ...and the restored records still put the ground back, older first.
+        BridgeTool.Remove(world, list, list[0], new EditSession("Delete bridge", world));
+        BridgeTool.Remove(world, list, list[0], new EditSession("Delete bridge", world));
+        AssertSame(before, world);
+    }
+
+    [Theory]
+    [InlineData("01")]
+    [InlineData("10")]
+    public void A_later_edit_on_ground_two_bridges_share_is_kept_in_either_delete_order(string order)
+    {
+        var world = Strait();
+        var expected = Take(world);
+        var list = new List<PlacedBridge>();
+        var shared = BuildSharing(world, list, 300, 322);
+        Assert.NotEmpty(shared);
+        var bridges = list.ToList();
+
+        int cell = shared[shared.Count / 2], x = cell % Size, z = cell / Size;
+        world.Height.BeforeChange(new GridRect(x, z, x + 1, z + 1));
+        world.Height[x, z] = 10000;
+        expected.Height[cell] = 10000;
+        expected.Roads[cell] = world.Roads![x, z];
+
+        foreach (char c in order) BridgeTool.Remove(world, list, bridges[c - '0'], new EditSession("Delete bridge", world));
+        AssertSame(expected, world);
+    }
+
+    [Theory]
+    [InlineData("01")]
+    [InlineData("10")]
+    public void Moving_the_older_of_two_bridges_that_share_ground_puts_back_its_old_place(string order)
+    {
+        var world = Strait();
+        var before = Take(world);
+        var list = new List<PlacedBridge>();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s, 300)));
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s, 322)));
+        var built = Take(world);
+        var (older, newer) = (list[0], list[1]);
+
+        PlacedBridge? moved = null;
+        Assert.True(edits.Run(world, "Move bridge", s => moved = BridgeTool.Replace(world, Kit, list, older, BridgeTool.Move(older.Where, 30, Size), older.Y, s)));
+        // It is the newest now, built on the other's ground, so it goes to the end of the list.
+        Assert.Equal([newer, moved!], list);
+
+        // Undo puts the older bridge back where it was.
+        undo.Undo();
+        Assert.Equal(older.Start, list[0].Start);
+        AssertSame(built, world);
+        undo.Redo();
+
+        var bridges = list.ToList();
+        foreach (char c in order) BridgeTool.Remove(world, list, bridges[c - '0'], new EditSession("Delete bridge", world));
+        Assert.Empty(list);
+        AssertSame(before, world);
+    }
+
     private static readonly PrefabInfo HillTile =
         new("rwg_tile_rural_straight", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null);
 

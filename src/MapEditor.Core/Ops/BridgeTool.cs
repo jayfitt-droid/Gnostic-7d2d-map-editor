@@ -448,9 +448,12 @@ public static class BridgeTool
     }
 
     /// <summary>Removes the bridge pieces and restores the ground under its footings and ramps where it still matches the record.</summary>
-    public static void TakeDown(World world, PlacedBridge bridge, EditSession session)
+    public static void TakeDown(World world, PlacedBridge bridge, EditSession session) => TakeDown(world, bridge, session, null);
+
+    /// <summary>As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are.</summary>
+    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep)
     {
-        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) HighwayStage.Restore(world, bridge.Grounds[i], session);
+        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) HighwayStage.Restore(world, bridge.Grounds[i], session, keep);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         var gone = new HashSet<PrefabInstance>();
@@ -468,26 +471,43 @@ public static class BridgeTool
         return made;
     }
 
-    /// <summary>Takes a bridge down and removes it from <paramref name="bridges"/>.</summary>
+    /// <summary>
+    /// Takes a bridge down and removes it from <paramref name="bridges"/>. Ground a newer bridge was built on is handed
+    /// on to it (<see cref="HandOn"/>), so it stays until that bridge comes down too.
+    /// </summary>
     public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session)
     {
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
-        TakeDown(world, bridge, session);
+        TakeDown(world, bridge, session, HandOn(world, bridges, bridge));
         bridges.Remove(bridge);
     }
 
     /// <summary>
+    /// Before <paramref name="bridge"/> comes down: where a newer bridge in <paramref name="bridges"/> (later in the list)
+    /// was built on the ground it left, the newer bridge's record takes over the ground from before both (#317). Taking
+    /// that bridge down later puts it back, whatever order they come down in. Returns the cells to leave as they are.
+    /// Call it after the list is touched for undo: it replaces records of the newer bridges.
+    /// </summary>
+    private static HashSet<int> HandOn(World world, List<PlacedBridge> bridges, PlacedBridge bridge)
+    {
+        int index = bridges.IndexOf(bridge);
+        if (index < 0 || index == bridges.Count - 1) return [];
+        return HighwayStage.HandOn(world, bridge.Grounds, [.. bridges.Skip(index + 1).Select(b => b.Grounds)]);
+    }
+
+    /// <summary>
     /// Moves, lengthens or shortens a bridge (or changes its height): takes it down, restoring the ground where it can, and
-    /// builds it again at <paramref name="line"/> and <paramref name="y"/>, in its place in the list.
+    /// builds it again at <paramref name="line"/> and <paramref name="y"/>. It goes to the end of the list: it is now the
+    /// newest, built on the ground of the bridges before it, and taking down relies on the list being in the order built.
     /// </summary>
     public static PlacedBridge Replace(World world, BridgeKit kit, List<PlacedBridge> bridges, PlacedBridge old, BridgeLine line, int y, EditSession session, bool wrecks = true)
     {
-        int index = bridges.IndexOf(old);
-        if (index < 0) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
+        if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
-        TakeDown(world, old, session);
+        TakeDown(world, old, session, HandOn(world, bridges, old));
+        bridges.Remove(old);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
-        bridges[index] = made;
+        bridges.Add(made);
         return made;
     }
 
