@@ -105,8 +105,9 @@ internal static class GameLinkVolumes
 
     /// <summary>
     /// After the chunks are made again: removes the game's trigger data of each POI that touches
-    /// <paramref name="chunks"/>, which holds the old chunks' block triggers and volumes, and makes the player enter their
-    /// POI again, so that the game reads the new triggers.
+    /// <paramref name="chunks"/>, which holds the old chunks' block triggers and volumes. The game reads the triggers
+    /// of the player's POI again at once, so that a trigger the player uses now works, and checks the player's POI again
+    /// on its next tick, as the new ground can put the player in a different POI.
     /// </summary>
     public static void ResetPoiTriggers(World world, EntityPlayer player, ISet<(int X, int Z)> chunks)
     {
@@ -118,7 +119,11 @@ internal static class GameLinkVolumes
                 manager.RemoveFromUpdateList(poi);
                 manager.RemovePrefabData(poi);
             }
-            if (player.prefab != null && Touches(player.prefab, chunks)) player.prefab = null;
+            if (player.prefab != null && Touches(player.prefab, chunks))
+            {
+                manager.AddPrefabData(player.prefab, player.entityId);
+                player.lastTimePrefabChecked = 0f;
+            }
         }
         catch (Exception ex)
         {
