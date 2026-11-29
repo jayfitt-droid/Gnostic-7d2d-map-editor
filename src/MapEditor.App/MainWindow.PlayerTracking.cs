@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.Model;
 
 namespace MapEditor.App;
 
@@ -83,8 +84,7 @@ public partial class MainWindow
                 var reply = await _gameLink.GetStatusAsync(request.Token);
                 if (request.IsCancellationRequested || !CanPollGameLink) return;
                 ShowGameLinkStatus(reply.Status, reply.Error);
-                if (canShowPlayer && _vm.ShowPlayer && ReferenceEquals(world, _world) && folder == GameLinkExportFolder)
-                    UpdatePlayerMarker(folder, world!.Size, reply);
+                if (canShowPlayer) ShowPlayerFromReply(world, folder, reply);
                 await PollPinsAsync(world, folder, reply.Status, request.Token);
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested)
@@ -97,6 +97,17 @@ public partial class MainWindow
             _gameLinkPollRequest = null;
             if (!_gameLinkPollingStopped) _gameLinkPollTimer.Start();
         }
+    }
+
+    /// <summary>
+    /// Moves the player marker from a status reply, while Show player is on and the request's world and export
+    /// folder are still the open ones. Picture captures use it too, because polling pauses during them.
+    /// </summary>
+    private void ShowPlayerFromReply(World? world, string? folder, GameLinkReply reply)
+    {
+        if (_vm.ShowPlayer && world is not null && ReferenceEquals(world, _world) && folder == GameLinkExportFolder &&
+            GameLinkWorld.ExportName(folder) is not null)
+            UpdatePlayerMarker(folder, world.Size, reply);
     }
 
     private void UpdatePlayerMarker(string? folder, int size, GameLinkReply reply)

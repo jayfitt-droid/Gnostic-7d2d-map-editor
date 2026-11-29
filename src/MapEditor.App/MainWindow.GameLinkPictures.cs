@@ -57,7 +57,8 @@ public partial class MainWindow
                         ? $"Picture {i + 1} of {targets.Count}... Press Esc to cancel. {lastFailure}".TrimEnd()
                         : "Taking picture...", MessageKind.Progress);
 
-                    var (path, error) = await CapturePictureAsync(targets[i], pictures, game.World, SameProject, token);
+                    var (path, error) = await CapturePictureAsync(targets[i], pictures, game.World, world, exportFolder,
+                        SameProject, token);
                     if (path is not null) saved++;
                     if (error is not null)
                     {
@@ -89,7 +90,7 @@ public partial class MainWindow
     }
 
     private async Task<(string? Path, string? Error)> CapturePictureAsync(PictureTarget target, string folder,
-        string gameWorld, Func<bool> sameProject, CancellationToken cancel)
+        string gameWorld, World world, string? exportFolder, Func<bool> sameProject, CancellationToken cancel)
     {
         if (target.Frame is not { } frame)
             return (null, "This issue has no place on the map.");
@@ -98,6 +99,7 @@ public partial class MainWindow
         {
             var status = await _gameLink.GetStatusAsync(cancel);
             ShowGameLinkStatus(status.Status, status.Error);
+            ShowPlayerFromReply(world, exportFolder, status);
             if (status.Status is not { } game) return (null, GameLinkErrorText(status.Error));
             return string.Equals(game.World, gameWorld, StringComparison.OrdinalIgnoreCase)
                 ? (game, null) : (null, "The game changed worlds.");
