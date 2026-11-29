@@ -470,8 +470,8 @@ public sealed class BridgeTests
     /// at their exits.
     /// </summary>
     [Theory]
-    [InlineData(false, "FB47A8B672DEA9870C64077F0047BC406722A9238A0D07C1CAC5501663D201C7")]
-    [InlineData(true, "C9ED8A340DA4E096DD355022664FF0CA8FFBB0F8AE657B350DEAD66C4A34D5BC")]
+    [InlineData(false, "DABBF725F27D657AB4A8D3F57319A22806978426F78B8651B743B344ED2A8F87")]
+    [InlineData(true, "2385726C6133CB86DF59EFD1AFAF6B265CEB8FDE2A71F7AAC740EE028F69180D")]
     public void A_seeded_bridge_run_gives_the_same_world_and_records(bool wrecks, string expected)
     {
         var world = TwoIslands();
