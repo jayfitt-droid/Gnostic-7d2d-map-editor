@@ -145,6 +145,31 @@ public sealed class BridgeTests
     }
 
     [Fact]
+    public void No_bridge_is_planned_beside_a_road_drawn_on_the_water()
+    {
+        // Where the stage bridges the strait when the water is free...
+        var free = TwoIslands();
+        Run(free, new HighwayOptions { Bridges = true }, []);
+        var taken = Assert.Single(BridgeChecks.Find(free, Library).Bridges).Where.Rect;
+
+        // ...a hand-drawn road runs north to south on the water, across that crossing (#194).
+        var world = TwoIslands();
+        world.Roads = new Grid<byte>(Size, Size);
+        var road = new GridRect((SeaFrom + SeaTo) / 2 - 4, taken.Z0 - 200, (SeaFrom + SeaTo) / 2 + 4, taken.Z1 + 200);
+        for (int z = road.Z0; z < road.Z1; z++)
+            world.Roads.Row(z)[road.X0..road.X1].Fill((byte)RoadType.Asphalt);
+        Run(world, new HighwayOptions { Bridges = true }, []);
+
+        const int near = HighwayStage.Step;
+        foreach (var b in BridgeChecks.Find(world, Library).Bridges)
+        {
+            var r = b.Where.Rect;
+            Assert.False(r.X0 - near < road.X1 && road.X0 < r.X1 + near && r.Z0 - near < road.Z1 && road.Z0 < r.Z1 + near,
+                $"a bridge at {r} touches the road at {road}");
+        }
+    }
+
+    [Fact]
     public void A_bridge_keeps_off_a_steep_shore_when_a_gentle_one_is_in_reach()
     {
         // The shortest, nearest crossing is level with the towns, but the east shore there climbs 1 m in 2 for 50 m.

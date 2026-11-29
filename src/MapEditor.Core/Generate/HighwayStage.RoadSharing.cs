@@ -88,10 +88,13 @@ public static partial class HighwayStage
                 var centre = Centre(cell);
                 int x = (int)centre.X, z = (int)centre.Y;
                 LegacyRoad[cell] = IsRoad(roads[x, z]);
-                if ((Flags[cell] & (Blocked | Water | NoJoin)) != 0) continue;
+                // Road on water or a bridge's ramps stays out of road sharing, but bridges keep clear of it (#194).
+                bool unshared = (Flags[cell] & (Water | NoJoin)) != 0;
+                if (!unshared && (Flags[cell] & Blocked) != 0) continue;
                 if (LegacyRoad[cell])
                 {
-                    AddRoadCell(cell, new Vector2(x + 0.5f, z + 0.5f));
+                    if (unshared) Flags[cell] |= UnsharedRoad;
+                    else AddRoadCell(cell, new Vector2(x + 0.5f, z + 0.5f));
                     continue;
                 }
                 float closest = float.MaxValue;
@@ -109,7 +112,9 @@ public static partial class HighwayStage
                         point = paint;
                     }
                 }
-                if (closest < float.MaxValue) AddRoadCell(cell, point);
+                if (closest == float.MaxValue) continue;
+                if (unshared) Flags[cell] |= UnsharedRoad;
+                else AddRoadCell(cell, point);
             }
 
             // Adjacent grid cells can contain separate roads. Link them only across continuous paint.
