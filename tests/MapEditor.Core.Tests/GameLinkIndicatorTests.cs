@@ -5,7 +5,7 @@ namespace MapEditor.Core.Tests;
 public sealed class GameLinkIndicatorTests
 {
     private static readonly string ExportFolder = Path.Combine("GeneratedWorlds", "My Island");
-    private static readonly GameLinkStatus Ready = new("My Island", true, GameLinkState.Ready, "1.1.0", null);
+    private static readonly GameLinkStatus Ready = new("My Island", true, GameLinkState.Ready, "1.2.0", null);
 
     [Fact]
     public void Shows_disconnected_when_the_game_does_not_reply()
@@ -30,7 +30,7 @@ public sealed class GameLinkIndicatorTests
 
     [Theory]
     [InlineData(GameLinkError.UnsupportedProtocol,
-        "Game Link connected, but the mod is older than this editor needs: install Gnostic Game Link 1.1.0.")]
+        "Game Link connected, but the mod is older than this editor needs: install Gnostic Game Link 1.2.0.")]
     [InlineData(GameLinkError.InvalidToken,
         "Game Link could not verify the session: restart the game or install the mod that matches this editor.")]
     public void Shows_incompatible_when_the_game_has_an_old_or_unverified_mod(GameLinkError error, string text)

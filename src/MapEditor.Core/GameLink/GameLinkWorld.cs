@@ -38,7 +38,7 @@ public static class GameLinkWorld
     public static string? ModMismatchText(GameLinkError error) => error switch
     {
         GameLinkError.UnsupportedProtocol =>
-            "Game Link connected, but the mod is older than this editor needs: install Gnostic Game Link 1.1.0.",
+            $"Game Link connected, but the mod is older than this editor needs: install Gnostic Game Link {GameLinkClient.MinimumModVersion}.",
         GameLinkError.InvalidToken =>
             "Game Link could not verify the session: restart the game or install the mod that matches this editor.",
         _ => null,

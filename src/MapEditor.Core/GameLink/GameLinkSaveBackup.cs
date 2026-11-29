@@ -1,0 +1,126 @@
+using System.Globalization;
+
+namespace MapEditor.Core.GameLink;
+
+/// <summary>
+/// Copies a save folder before a rebuild and keeps the newest copies of each save (#290). Shared with the game mod,
+/// which makes the copy at the main menu, when the save files are closed.
+/// </summary>
+internal static class GameLinkSaveBackup
+{
+    /// <summary>The number of backups kept for each save.</summary>
+    public const int Keep = 3;
+
+    private const string StampFormat = "yyyy-MM-dd HHmmss";
+    private const string PartialSuffix = ".partial";
+
+    /// <summary>The folder that holds a world's backups: Backups\{world} in the Game Link folder.</summary>
+    public static string WorldDirectory(string gameLinkDirectory, string world) =>
+        Path.Combine(Path.Combine(gameLinkDirectory, "Backups"), world);
+
+    /// <summary>The name of a backup folder: the save name and the local time, for example "My Save 2026-11-29 142530".</summary>
+    public static string FolderName(string save, DateTime time) =>
+        save + " " + time.ToString(StampFormat, CultureInfo.InvariantCulture);
+
+    /// <summary>
+    /// Copies <paramref name="saveDirectory"/> to a new backup folder in <paramref name="worldDirectory"/> and returns its path.
+    /// The copy goes to a temporary name first, so an incomplete copy never counts as a backup.
+    /// </summary>
+    /// <exception cref="IOException">The save folder is missing, the disk is too full, or the copy failed.</exception>
+    public static string Create(string saveDirectory, string worldDirectory, string save, DateTime time)
+    {
+        if (!Directory.Exists(saveDirectory))
+            throw new DirectoryNotFoundException($"The save folder '{saveDirectory}' does not exist.");
+
+        Directory.CreateDirectory(worldDirectory);
+        string backup = Path.Combine(worldDirectory, FolderName(save, time));
+        if (Directory.Exists(backup) || File.Exists(backup))
+            throw new IOException($"The backup folder '{backup}' already exists.");
+
+        long size = Directory.GetFiles(saveDirectory, "*", SearchOption.AllDirectories).Sum(file => new FileInfo(file).Length);
+        if (FreeSpace(worldDirectory) is { } free && free < size)
+            throw new IOException(FormattableString.Invariant(
+                $"There is not enough free disk space for the backup: it needs {Megabytes(size)} MB and {Megabytes(free)} MB are free."));
+
+        string partial = backup + PartialSuffix;
+        if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
+        Copy(saveDirectory, partial);
+        Directory.Move(partial, backup);
+        return backup;
+    }
+
+    /// <summary>Deletes the backups of <paramref name="save"/> that <see cref="ToRemove"/> selects. Returns a message for each folder it could not delete.</summary>
+    public static List<string> RemoveOld(string worldDirectory, string save)
+    {
+        var problems = new List<string>();
+        foreach (string name in ToRemove(Directory.GetDirectories(worldDirectory).Select(path => Path.GetFileName(path)), save))
+        {
+            try
+            {
+                Directory.Delete(Path.Combine(worldDirectory, name), recursive: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                problems.Add($"Could not delete the old backup '{name}': {ex.Message}");
+            }
+        }
+        return problems;
+    }
+
+    /// <summary>
+    /// Selects the folders to delete from the names in a world's backup folder: the backups of <paramref name="save"/>
+    /// older than the newest <see cref="Keep"/>, and its copies that never completed. Names that do not match are ignored.
+    /// </summary>
+    public static IReadOnlyList<string> ToRemove(IEnumerable<string?> names, string save)
+    {
+        var backups = new List<(string Name, DateTime Time)>();
+        var remove = new List<string>();
+        foreach (string? name in names)
+        {
+            if (name is null) continue;
+            bool partial = name.EndsWith(PartialSuffix, StringComparison.OrdinalIgnoreCase);
+            string folder = partial ? name.Substring(0, name.Length - PartialSuffix.Length) : name;
+            if (!TryTime(folder, save, out var time)) continue;
+            if (partial) remove.Add(name);
+            else backups.Add((name, time));
+        }
+        remove.AddRange(backups
+            .OrderByDescending(backup => backup.Time).ThenByDescending(backup => backup.Name, StringComparer.Ordinal)
+            .Skip(Keep).Select(backup => backup.Name));
+        return remove;
+    }
+
+    private static bool TryTime(string folder, string save, out DateTime time)
+    {
+        time = default;
+        int length = save.Length + 1 + StampFormat.Length;
+        return folder.Length == length && folder.StartsWith(save + " ", StringComparison.OrdinalIgnoreCase) &&
+            DateTime.TryParseExact(folder.Substring(save.Length + 1), StampFormat, CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out time);
+    }
+
+    private static void Copy(string source, string destination)
+    {
+        Directory.CreateDirectory(destination);
+        foreach (string file in Directory.GetFiles(source))
+            File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        foreach (string directory in Directory.GetDirectories(source))
+            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)));
+    }
+
+    /// <summary>The free space on the backup folder's drive, or null if it is not known (for example on a network share).</summary>
+    private static long? FreeSpace(string directory)
+    {
+        try
+        {
+            string? root = Path.GetPathRoot(Path.GetFullPath(directory));
+            return string.IsNullOrEmpty(root) ? null : new DriveInfo(root).AvailableFreeSpace;
+        }
+        catch (Exception ex) when (ex is ArgumentException or IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    private static long Megabytes(long bytes) => (bytes + 1024 * 1024 - 1) / (1024 * 1024);
+}

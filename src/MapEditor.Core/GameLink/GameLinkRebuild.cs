@@ -62,6 +62,42 @@ public static class GameLinkRebuild
         return null;
     }
 
+    /// <summary>Whether <paramref name="save"/> is the playtest save that export makes for <paramref name="world"/>.</summary>
+    public static bool IsPlaytestSave(string world, string save) => Same(save, GameLinkPlaytest.SaveName(world));
+
+    /// <summary>
+    /// The warning before a rebuild of the save in <paramref name="status"/>, as paragraphs. A save that is not the
+    /// playtest save gets a first paragraph that says so, and Cancel is then the default answer.
+    /// </summary>
+    public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary, int radius) =>
+        Warning(status, summary, radius, GameLinkProtocol.RequestDirectory);
+
+    internal static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary, int radius,
+        string gameLinkDirectory)
+    {
+        bool playtest = IsPlaytestSave(status.World, status.Save);
+        var paragraphs = new List<string>();
+        if (!playtest)
+            paragraphs.Add($"'{status.Save}' is not the playtest save. You lose its bases and loot in the rebuilt area.");
+
+        string larger = summary.IsMuchLarger
+            ? $"Points of interest at the edge make this area much larger than the {2 * radius} m square, as can happen in a town. "
+            : "";
+        paragraphs.Add($"The game will save '{status.Save}', go to the main menu, and load the same save again. " +
+            $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files. " +
+            $"The area reaches up to {summary.ReachMetres:N0} m from the player along a map axis. " +
+            "This includes whole chunks and any points of interest that cross the edge. " + larger +
+            "Player buildings, loot, bedrolls and land claims in the rebuilt area are lost. " +
+            "The game can also remove vehicles and dropped backpacks there.");
+
+        paragraphs.Add($"Game Link makes a backup of the save first, in {GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World)}. " +
+            $"It keeps the last {GameLinkSaveBackup.Keep} backups of each save.");
+        return new(string.Join("\n\n", paragraphs), CancelIsDefault: !playtest);
+    }
+
+    /// <summary>The text of the rebuild warning, and whether Cancel is its default answer.</summary>
+    public sealed record RebuildWarning(string Text, bool CancelIsDefault);
+
     public static bool IsSameSave(GameLinkStatus first, GameLinkStatus second) =>
         Same(first.World, second.World) && Same(first.Save, second.Save);
 
@@ -69,11 +105,11 @@ public static class GameLinkRebuild
     {
         if (status?.Operation is { Kind: "rebuild" } op && op.Id == id)
         {
-            if (op.State == "failed") return new(GameLinkWaitState.Failed, op.Reason);
-            if (op.State == "blocked") return new(GameLinkWaitState.Blocked, op.Reason);
+            if (op.State == "failed") return new(GameLinkWaitState.Failed, op.Reason) { Backup = op.Backup };
+            if (op.State == "blocked") return new(GameLinkWaitState.Blocked, op.Reason) { Backup = op.Backup };
             if (op.State == "done" && status is { State: GameLinkState.Ready, Hosting: true } &&
                 Same(status.World, world) && Same(status.Save, save))
-                return new(GameLinkWaitState.Rebuilt) { Chunks = op.Chunks };
+                return new(GameLinkWaitState.Rebuilt) { Chunks = op.Chunks, Backup = op.Backup };
         }
         return new(timedOut ? GameLinkWaitState.TimedOut : GameLinkWaitState.Waiting);
     }

@@ -12,7 +12,7 @@ public class GameLinkRebuildTests
     private const string World = "Test World";
     private const string Save = "Test Save";
     private static readonly Footprint Bounds = new(-1024, -1024, 1024, 1024);
-    private static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.1.0", new(-0.25f, 21, 0))
+    private static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.2.0", new(-0.25f, 21, 0))
     {
         Save = Save,
     };
@@ -231,7 +231,7 @@ public class GameLinkRebuildTests
             Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
             Assert.StartsWith("Start the game with",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
-            Assert.Contains("install Gnostic Game Link 1.1.0",
+            Assert.Contains("install Gnostic Game Link 1.2.0",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
             Assert.Contains("restart the game",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));
@@ -283,5 +283,48 @@ public class GameLinkRebuildTests
         Assert.Equal(GameLinkWaitState.TimedOut, GameLinkRebuild.Wait(null, World, Save, Id, true).State);
 
         static GameLinkWaitResult Wait(GameLinkStatus status) => GameLinkRebuild.Wait(status, World, Save, Id, false);
+    }
+
+    [Fact]
+    public void ReportsTheBackupAndAFailedBackup()
+    {
+        const string backup = @"C:\Backups\Test World\Test Save 2026-11-29 142530";
+        var complete = Ready with { Operation = new(Id, "rebuild", "done", "") { Chunks = 289, Backup = backup } };
+        Assert.Equal(new(GameLinkWaitState.Rebuilt) { Chunks = 289, Backup = backup }, Wait(complete));
+        Assert.Equal(new(GameLinkWaitState.Failed, "reset_failed") { Backup = backup },
+            Wait(Ready with { Operation = new(Id, "rebuild", "failed", "reset_failed") { Backup = backup } }));
+        var menu = Ready with { State = GameLinkState.Menu, Player = null, Save = "" };
+        Assert.Equal(new(GameLinkWaitState.Failed, "backup_failed"),
+            Wait(menu with { Operation = new(Id, "rebuild", "failed", "backup_failed") }));
+
+        static GameLinkWaitResult Wait(GameLinkStatus status) => GameLinkRebuild.Wait(status, World, Save, Id, false);
+    }
+
+    [Fact]
+    public void WarnsAboutThePlaytestSaveWithOkAsTheDefault()
+    {
+        var status = Ready with { Save = "test world playtest" };
+
+        var warning = GameLinkRebuild.Warning(status, new(289, 289, 136), 128, @"C:\Link");
+
+        Assert.False(warning.CancelIsDefault);
+        Assert.StartsWith("The game will save 'test world playtest', go to the main menu", warning.Text);
+        Assert.Contains("rebuild 289 chunks", warning.Text);
+        Assert.DoesNotContain("much larger", warning.Text);
+        Assert.EndsWith(@"Game Link makes a backup of the save first, in C:\Link\Backups\Test World. " +
+            "It keeps the last 3 backups of each save.", warning.Text);
+    }
+
+    [Fact]
+    public void WarnsMoreAboutAnotherSaveWithCancelAsTheDefault()
+    {
+        var warning = GameLinkRebuild.Warning(Ready, new(1000, 289, 400), 128, @"C:\Link");
+
+        Assert.True(warning.CancelIsDefault);
+        string[] paragraphs = warning.Text.Split("\n\n");
+        Assert.Equal(3, paragraphs.Length);
+        Assert.Equal("'Test Save' is not the playtest save. You lose its bases and loot in the rebuilt area.", paragraphs[0]);
+        Assert.Contains("much larger than the 256 m square", paragraphs[1]);
+        Assert.StartsWith("Game Link makes a backup", paragraphs[2]);
     }
 }

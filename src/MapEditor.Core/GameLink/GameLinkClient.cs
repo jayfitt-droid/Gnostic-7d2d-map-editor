@@ -33,6 +33,9 @@ public sealed record GameLinkStatus(string World, bool Hosting, GameLinkState St
 public sealed record GameLinkOperation(string Id, string Kind, string State, string Reason)
 {
     public int Chunks { get; init; }
+
+    /// <summary>The folder with the save's backup that a rebuild made, or empty if it made none (#290).</summary>
+    public string Backup { get; init; } = "";
 }
 
 /// <summary>The save selected on the game's Continue page when Start is disabled.</summary>
@@ -49,6 +52,12 @@ public sealed record GameLinkReply(GameLinkError Error, string? Message = null, 
 /// <summary>Sends one typed request per connection to Gnostic Game Link on IPv4 loopback.</summary>
 public sealed class GameLinkClient
 {
+    /// <summary>
+    /// The oldest Gnostic Game Link that this editor works with. A STATUS reply from an older mod counts as
+    /// <see cref="GameLinkError.UnsupportedProtocol"/>, so every Game Link feature stops (#290).
+    /// </summary>
+    public static readonly Version MinimumModVersion = new(1, 2, 0);
+
     private const int MaxReplyBytes = GameLinkPinFile.MaxReplyBytes;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
     private static readonly TimeSpan PictureReplyTimeout = TimeSpan.FromSeconds(GameLinkProtocol.PictureReplyTimeoutSeconds);
@@ -293,6 +302,8 @@ public sealed class GameLinkClient
             StringProperty(root, "mod") is not { Length: > 0 } mod ||
             !root.TryGetProperty("hosting", out var hosting) || hosting.ValueKind is not (JsonValueKind.True or JsonValueKind.False))
             return new(GameLinkError.InvalidReply);
+        if (!IsSupportedMod(mod))
+            return new(GameLinkError.UnsupportedProtocol);
 
         GameLinkPlayer? player = null;
         if (state == GameLinkState.Ready)
@@ -311,6 +322,7 @@ public sealed class GameLinkClient
             {
                 Chunks = op.TryGetProperty("chunks", out var chunks) && chunks.ValueKind == JsonValueKind.Number &&
                     chunks.TryGetInt32(out int count) && count > 0 ? count : 0,
+                Backup = StringProperty(op, "backup") ?? "",
             };
 
         GameLinkBlockedSave? blockedSave = null;
@@ -327,6 +339,10 @@ public sealed class GameLinkClient
             Blocked = blockedSave,
         });
     }
+
+    /// <summary>Whether the mod version from a STATUS reply is <see cref="MinimumModVersion"/> or later.</summary>
+    internal static bool IsSupportedMod(string modVersion) =>
+        Version.TryParse(modVersion, out var version) && version >= MinimumModVersion;
 
     private static string? StringProperty(JsonElement root, string name) =>
         root.TryGetProperty(name, out var value) && value.ValueKind == JsonValueKind.String ? value.GetString() : null;

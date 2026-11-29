@@ -19,7 +19,7 @@ public sealed class GameLinkLoadedLayoutsTests : IDisposable
         new() { Name = "poi", Position = new(x, 20, z), Rotation = rotation };
 
     private static GameLinkStatus Status(string world, GameLinkState state) =>
-        new(world, true, state, "1.1.0", null) { Save = "Save" };
+        new(world, true, state, "1.2.0", null) { Save = "Save" };
 
     [Fact]
     public void KeepReadAndForgetRoundTrip()

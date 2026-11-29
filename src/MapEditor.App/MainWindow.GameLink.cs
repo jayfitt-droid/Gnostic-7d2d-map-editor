@@ -178,7 +178,8 @@ public partial class MainWindow
         GameLinkError.NoReply => "The game did not answer Game Link. Try again.",
         GameLinkError.InvalidReply => "Game Link sent an invalid reply.",
         GameLinkError.BadRequest => "Game Link could not use that target.",
-        GameLinkError.UnsupportedProtocol => "Install Gnostic Game Link 1.1.0 to use Game Link with this editor.",
+        GameLinkError.UnsupportedProtocol =>
+            $"Install Gnostic Game Link {GameLinkClient.MinimumModVersion} to use Game Link with this editor.",
         GameLinkError.InvalidToken => "Game Link could not verify the session. Restart the game or install the mod that matches this editor.",
         GameLinkError.NotReady => "The game is not ready. Enter a world and try again.",
         GameLinkError.Dead => "The player is dead. Respawn and try again.",

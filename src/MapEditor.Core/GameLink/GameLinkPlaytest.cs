@@ -23,6 +23,9 @@ public sealed class GameLinkMissedReplies
 public readonly record struct GameLinkWaitResult(GameLinkWaitState State, string Reason = "")
 {
     public int Chunks { get; init; }
+
+    /// <summary>The folder with the save's backup that a rebuild made, or empty if it made none (#290).</summary>
+    public string Backup { get; init; } = "";
 }
 
 /// <summary>Targets and progress checks for opening an exported world.</summary>

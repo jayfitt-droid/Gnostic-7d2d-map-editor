@@ -10,15 +10,16 @@ namespace MapEditor.App;
 /// <summary>
 /// A message box in the app's Fluent theme (light or dark, with the accent colour), in place of the Windows one, which
 /// ignores it. It takes the same arguments as <see cref="MessageBox.Show(Window, string, string, MessageBoxButton, MessageBoxImage)"/>
-/// and answers the same way: Enter picks the default (OK or Yes), Esc or the close button cancels (Cancel, else No,
-/// else OK), and Ctrl+C copies the message.
+/// and answers the same way: Enter picks the default (OK or Yes, unless the caller names another button), Esc or the
+/// close button cancels (Cancel, else No, else OK), and Ctrl+C copies the message.
 /// </summary>
 public partial class ThemedMessageBox : Window
 {
     private MessageBoxResult _result;
     private readonly MessageBoxResult _cancelResult;
 
-    private ThemedMessageBox(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, IReadOnlyList<string>? labels)
+    private ThemedMessageBox(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, IReadOnlyList<string>? labels,
+        MessageBoxResult defaultResult)
     {
         InitializeComponent();
         Title = caption;
@@ -52,6 +53,7 @@ public partial class ThemedMessageBox : Window
             : choices.Contains(MessageBoxResult.No) ? MessageBoxResult.No
             : MessageBoxResult.OK;
         _result = _cancelResult;
+        int defaultIndex = Math.Max(0, Array.IndexOf(choices, defaultResult));
         for (int i = 0; i < choices.Length; i++)
         {
             var choice = choices[i];
@@ -60,10 +62,10 @@ public partial class ThemedMessageBox : Window
                 Content = labels is not null && i < labels.Count ? labels[i] : choice.ToString(),
                 MinWidth = 96,
                 Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0),
-                IsDefault = i == 0,
+                IsDefault = i == defaultIndex,
                 IsCancel = choice == _cancelResult && choices.Length > 1,
             };
-            if (i == 0) button.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            if (i == defaultIndex) button.SetResourceReference(StyleProperty, "AccentButtonStyle");
             button.Click += (_, _) =>
             {
                 _result = choice;
@@ -71,7 +73,7 @@ public partial class ThemedMessageBox : Window
             };
             Buttons.Children.Add(button);
         }
-        Loaded += (_, _) => ((Button)Buttons.Children[0]).Focus();
+        Loaded += (_, _) => ((Button)Buttons.Children[defaultIndex]).Focus();
 
         (image switch
         {
@@ -107,10 +109,13 @@ public partial class ThemedMessageBox : Window
     }
 
     /// <param name="labels">Words for the buttons in order (for example Save, Don't save, Cancel); the answers stay the same.</param>
+    /// <param name="defaultResult">The button that Enter picks and that has the focus, for example Cancel before a risky
+    /// change; the first button if this is None or not one of the buttons.</param>
     public static MessageBoxResult Show(Window? owner, string text, string caption,
-        MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, IReadOnlyList<string>? labels = null)
+        MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, IReadOnlyList<string>? labels = null,
+        MessageBoxResult defaultResult = MessageBoxResult.None)
     {
-        var box = new ThemedMessageBox(text, caption, buttons, image, labels);
+        var box = new ThemedMessageBox(text, caption, buttons, image, labels, defaultResult);
         if (owner is { IsLoaded: true })
             box.Owner = owner;
         else

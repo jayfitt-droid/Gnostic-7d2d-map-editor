@@ -7,7 +7,7 @@ namespace GnosticGameLink;
 /// <summary>Advances one menu operation at a time on Unity's main thread.</summary>
 internal sealed class GameLinkMenuFlow
 {
-    private enum Step { Disconnect, WaitForMenu, OpenPage, SelectTarget, PressStart, WaitForSave, WaitForReturn, Idle }
+    private enum Step { Disconnect, WaitForMenu, Backup, OpenPage, SelectTarget, PressStart, WaitForSave, WaitForReturn, Idle }
 
     private const float Timeout = 300f;
     private World? leavingWorld;
@@ -24,9 +24,11 @@ internal sealed class GameLinkMenuFlow
     private string state = "";
     private string reason = "";
     private int chunks;
+    private string backup = "";
+    private Task<(string Folder, List<string> Problems)>? backupTask;
 
     public bool Busy => step != Step.Idle;
-    public object? Operation => id.Length == 0 ? null : new { id, kind, state, reason, chunks };
+    public object? Operation => id.Length == 0 ? null : new { id, kind, state, reason, chunks, backup };
 
     public string Leave(GameManager game, World world)
     {
@@ -57,7 +59,7 @@ internal sealed class GameLinkMenuFlow
             return GameLinkReply.Error("save_not_found", "The game did not just leave this save.");
         rebuild = request;
         target = new(request.World, request.Save, create: false);
-        return Begin(requestId, "rebuild", "rebuilding", Step.OpenPage);
+        return Begin(requestId, "rebuild", "rebuilding", Step.Backup);
     }
 
     private string Begin(string operationId, string operationKind, string progress, Step firstStep)
@@ -67,6 +69,8 @@ internal sealed class GameLinkMenuFlow
         state = progress;
         reason = "";
         chunks = 0;
+        backup = "";
+        backupTask = null;
         blockedEntry = null;
         step = firstStep;
         deadline = Time.realtimeSinceStartup + Timeout;
@@ -89,6 +93,7 @@ internal sealed class GameLinkMenuFlow
         if (progress != "at_menu") leftSave = null;
         selected = null;
         saveStorage = null;
+        backupTask = null;
     }
 
     public void Update()
@@ -124,6 +129,9 @@ internal sealed class GameLinkMenuFlow
                     break;
                 case Step.WaitForMenu:
                     if (UsableMenu() != null) Finish("at_menu");
+                    break;
+                case Step.Backup:
+                    BackUpSave();
                     break;
                 case Step.OpenPage:
                     OpenPage(target!);
@@ -178,6 +186,43 @@ internal sealed class GameLinkMenuFlow
             step = Step.WaitForReturn;
         else
             Finish("failed", "reset_failed");
+    }
+
+    /// <summary>
+    /// Copies the save that the game just left to the Game Link backup folder, on a worker thread so the game does not
+    /// stop. The save files are closed at the main menu. If the copy fails, the rebuild stops before the save opens.
+    /// </summary>
+    private void BackUpSave()
+    {
+        if (backupTask == null)
+        {
+            var (world, save, storage, _) = leftSave!.Value;
+            string saveDirectory = GameIO.GetSaveGameDir(world, save, storage);
+            string worldDirectory = GameLinkSaveBackup.WorldDirectory(GameLinkProtocol.RequestDirectory, world);
+            var time = DateTime.Now;
+            backupTask = Task.Run(() =>
+            {
+                string folder = GameLinkSaveBackup.Create(saveDirectory, worldDirectory, save, time);
+                return (folder, GameLinkSaveBackup.RemoveOld(worldDirectory, save));
+            });
+            return;
+        }
+        if (!backupTask.IsCompleted) return;
+
+        var task = backupTask;
+        backupTask = null;
+        if (task.Status != TaskStatus.RanToCompletion)
+        {
+            string error = task.Exception?.GetBaseException().Message ?? "The copy was cancelled.";
+            Log.Error($"[Gnostic Game Link] REBUILD id={id} could not back up the save, so nothing was rebuilt: {error}");
+            Finish("failed", "backup_failed");
+            return;
+        }
+        backup = task.Result.Folder;
+        Log.Out($"[Gnostic Game Link] REBUILD id={id} backed up the save to {backup}");
+        foreach (string problem in task.Result.Problems)
+            Log.Warning($"[Gnostic Game Link] {problem}");
+        step = Step.OpenPage;
     }
 
     public static bool HasOtherPlayers(World world) =>
