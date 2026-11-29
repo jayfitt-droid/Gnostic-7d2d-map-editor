@@ -166,16 +166,28 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         // Planning can change each site's reserved cells; take the snapshot before it does.
         if (sites.Count > 0) session.TouchList(settings.Sites, s => s.Clone(), GridRect.Empty);
-        var towns = PlanTowns(cells, sites, options.Traders, cancel);
-        int featuresInTheWay = 0;
-        if (!_addOnly)
+        int featuresInTheWay = 0, featuresOut = 0;
+        // Features in the way come out before planning, so each town is planned on the ground as it was before them
+        // and gets flat ground at that level.
+        bool TakeOutFeatures()
         {
-            // Features in the way come out first, so the towns get flat ground.
             var townCells = sites.SelectMany(s => s.AllCells).ToHashSet();
             var inTheWay = settings.PlacedFeatures.Where(f => f.Drawn && f.Cells.Any(c => townCells.Contains((c[0], c[1])))).ToList();
-            featuresInTheWay = inTheWay.Count;
-            changes = changes with { Features = RemoveFeatures(session, inTheWay) };
+            featuresInTheWay += inTheWay.Count;
+            featuresOut += RemoveFeatures(session, inTheWay);
+            return inTheWay.Count > 0;
         }
+        if (!_addOnly) TakeOutFeatures();
+        var reserves = sites.Select(s => s.Reserve).ToList();
+        var towns = PlanTowns(cells, sites, options.Traders, cancel);
+        // Outskirts and gateways can take cells past the saved ones. A feature there comes out too, and the towns are
+        // planned again from the saved cells on the ground without it.
+        while (!_addOnly && TakeOutFeatures())
+        {
+            for (int i = 0; i < sites.Count; i++) sites[i].Reserve = reserves[i];
+            towns = PlanTowns(cells, sites, options.Traders, cancel);
+        }
+        if (!_addOnly) changes = changes with { Features = featuresOut };
         TownSiteStage.Build(world, data.Prefabs, towns, session);
         changes = RestoreBridges(taken, session, changes);
         settings.Done.Add(GeneratorStage.TownSites);

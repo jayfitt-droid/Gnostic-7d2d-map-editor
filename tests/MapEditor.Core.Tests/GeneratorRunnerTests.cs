@@ -377,6 +377,105 @@ public sealed class GeneratorRunnerTests : IDisposable
         Assert.Equal(GeneratorRunner.Order, settings.Done.Order());
     }
 
+    /// <summary>
+    /// A flat 35 m world with a drawn pit 20 m deep across cell (4, 2), and stages that build towns with the
+    /// township's outskirts (none when <paramref name="outskirts"/> is false).
+    /// </summary>
+    private (World World, GeneratorSettings Settings, GeneratorStages Generator, Feature Pit, EditRunner Edits, UndoStack Undo)
+        WithPit(float x, float z, bool outskirts = false)
+    {
+        // A pit stamp: 15 m ground with full alpha inside 80 % of its radius, fading out to its edge.
+        var pitDir = Directory.CreateDirectory(Path.Combine(_dir, "pit")).FullName;
+        const int s = 128;
+        var bytes = new byte[s * s * 6];
+        for (int y = 0; y < s; y++)
+            for (int px = 0; px < s; px++)
+            {
+                float d = MathF.Sqrt(MathF.Pow(px - s / 2f, 2) + MathF.Pow(y - s / 2f, 2)) / (s / 2f);
+                int o = (px + y * s) * 6;
+                BitConverter.TryWriteBytes(bytes.AsSpan(o), (ushort)(15 / 255f * 65535));
+                BitConverter.TryWriteBytes(bytes.AsSpan(o + 2), (ushort)(Math.Clamp((1 - d) / 0.2f, 0, 1) * 65535));
+            }
+        File.WriteAllBytes(Path.Combine(pitDir, "pit_01.raw"), bytes);
+        var mixer = RwgMixer.Parse(XDocument.Parse($"""
+             <rwgmixer>
+               <township name="town">
+                 <property name="spawn_gateway" value="false"/>
+                 {(outskirts ? """<property name="outskirt_district" value="rural, 1"/>""" : "")}
+               </township>
+               <district name="downtown"><property name="spawn_weight" value="1"/><property name="required_township" value="town"/></district>
+               <district name="rural"><property name="spawn_weight" value="0"/><property name="required_township" value="town"/></district>
+             </rwgmixer>
+             """), Size);
+        var data = _data with { Stamps = StampLibrary.Load(pitDir), Mixer = mixer, Prefabs = StageLibrary };
+
+        var world = Forest();
+        var settings = NewSettings();
+        int tiles = Size / TerrainStage.TileSize;
+        settings.TerrainPlan = Enumerable.Repeat(TerrainType.Plains, tiles * tiles).ToArray();
+        int cx = (int)x / TownSiteStage.Cell, cz = (int)z / TownSiteStage.Cell;
+        var pit = new Feature { Kind = FeatureKind.Crater, Stamp = "pit_01", Pinned = true, X = x, Z = z, Size = 200, Cells = [[cx, cz]] };
+        settings.PlacedFeatures.Add(pit);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Draw feature", session =>
+            FeatureStage.Run(world, settings.Features, settings.PlacedFeatures, data.Stamps, mixer, data.Prefabs,
+                settings.Sites, settings.TerrainPlan, 35, session, cancel: TestContext.Current.CancellationToken)));
+        Assert.True(pit.Drawn);
+        Assert.Same(pit, Assert.Single(settings.PlacedFeatures));
+        Assert.InRange(World.HeightToMetres(world.Height[(int)x, (int)z]), 14, 16);
+        return (world, settings, new GeneratorStages(world, settings, data), pit, edits, undo);
+    }
+
+    [Fact]
+    public void A_town_built_over_a_drawn_crater_stands_at_the_ground_around_it_and_undo_brings_the_crater_back()
+    {
+        // Cell (4, 2) is 600 to 750 m east and 300 to 450 m north; its middle is in the pit's floor.
+        var (world, settings, generator, pit, edits, undo) = WithPit(675, 375);
+        var carved = world.Height.Data.ToArray();
+        settings.Sites.Add(new TownSite { Township = "town", Cells = [[4, 2]], Exact = true });
+        StageRun<TownBuildResult>? run = null;
+
+        Assert.True(edits.Run(world, "Build towns", session => run = generator.Towns(session)));
+
+        Assert.NotNull(run);
+        Assert.Equal(1, run.Result.FeaturesInTheWay);
+        Assert.Equal(1, run.Changes.Features);
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.True(settings.Sites[0].Built);
+        // The ground round the site is still 35 m: the town is planned there (RWG's ground is the average plus 3).
+        var town = Assert.Single(run.Result.Towns);
+        Assert.Equal(38, town.Plan.Ground);
+        Assert.Equal(35, World.HeightToMetres(world.Height[500, 375]), 0.5f);
+        Assert.InRange(World.HeightToMetres(world.Height[675, 375]), 34, 39);
+
+        Assert.NotNull(undo.Undo());
+        var back = Assert.Single(settings.PlacedFeatures);
+        Assert.True(back.Drawn);
+        Assert.Equal((pit.X, pit.Z, pit.Stamp), (back.X, back.Z, back.Stamp));
+        Assert.False(settings.Sites[0].Built);
+        Assert.Equal(carved, world.Height.Data);
+    }
+
+    [Fact]
+    public void Building_towns_takes_out_a_feature_under_outskirts_that_planning_adds()
+    {
+        // The pit is in cell (5, 2) only, which the saved site doesn't hold; its outskirts take every cell round it.
+        var (world, settings, generator, _, edits, _) = WithPit(825, 375, outskirts: true);
+        var site = new TownSite { Township = "town", Cells = [[4, 2]] };
+        settings.Sites.Add(site);
+        StageRun<TownBuildResult>? run = null;
+
+        Assert.True(edits.Run(world, "Build towns", session => run = generator.Towns(session)));
+
+        Assert.NotNull(run);
+        Assert.Contains(site.Reserve, c => c[0] == 5 && c[1] == 2);
+        Assert.Equal(1, run.Result.FeaturesInTheWay);
+        Assert.Equal(1, run.Changes.Features);
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.Equal(38, Assert.Single(run.Result.Towns).Plan.Ground);
+    }
+
     [Theory]
     [InlineData(GeneratorStage.Features, 1, 0, 0, 0)]
     [InlineData(GeneratorStage.Highways, 0, 1, 1, 1)]
