@@ -3,23 +3,31 @@ using System.Text;
 
 namespace MapEditor.Core.GameLink;
 
-/// <summary>The exact save and position captured for a single rebuild.</summary>
-internal sealed class GameLinkRebuildRequest(string world, string save, float x, float z, int radius)
+/// <summary>The exact save, player position and chunks captured for a single rebuild.</summary>
+internal sealed class GameLinkRebuildRequest(string world, string save, float x, float z,
+    IReadOnlyCollection<(int X, int Z)> chunks)
 {
-    private const int MaxBytes = 4096;
+    // A whole 10 km map is about 10 KB; a checkerboard of single chunks on it is about 2 MB.
+    private const int MaxBytes = 16 << 20;
     private static readonly TimeSpan Lifetime = TimeSpan.FromMinutes(2);
     private static readonly Encoding Utf8 = new UTF8Encoding(false, true);
 
     public string World { get; } = world;
     public string Save { get; } = save;
+
+    /// <summary>The player's position, where the game puts the player back after the rebuild.</summary>
     public float X { get; } = x;
     public float Z { get; } = z;
-    public int Radius { get; } = radius;
+
+    /// <summary>The chunks to rebuild, before the game adds the POIs it has loaded.</summary>
+    public IReadOnlyCollection<(int X, int Z)> Chunks { get; } = chunks;
 
     public string Write(string directory, DateTimeOffset now)
     {
         if (!GameLinkOpenRequest.IsFolderName(World) || !GameLinkOpenRequest.IsFolderName(Save) ||
-            !IsValid(X, Z, Radius))
+            !GameLinkRebuildArea.IsValidPosition(X) || !GameLinkRebuildArea.IsValidPosition(Z) || Chunks.Count == 0 ||
+            Chunks.Any(chunk => Math.Abs((long)chunk.X) > GameLinkRebuildArea.MaxChunkCoordinate ||
+                Math.Abs((long)chunk.Z) > GameLinkRebuildArea.MaxChunkCoordinate))
             throw new ArgumentException("Invalid rebuild target.");
 
         string id = GameLinkProtocol.CreateOperationId();
@@ -29,7 +37,9 @@ internal sealed class GameLinkRebuildRequest(string world, string save, float x,
         writer.WriteLine(now.Add(Lifetime).ToUnixTimeSeconds().ToString(CultureInfo.InvariantCulture));
         writer.WriteLine(World);
         writer.WriteLine(Save);
-        writer.WriteLine(FormattableString.Invariant($"{X:R} {Z:R} {Radius}"));
+        writer.WriteLine(FormattableString.Invariant($"{X:R} {Z:R}"));
+        writer.WriteLine(Chunks.Count.ToString(CultureInfo.InvariantCulture));
+        GameLinkRebuildArea.WriteRows(writer, Chunks);
         return id;
     }
 
@@ -41,26 +51,28 @@ internal sealed class GameLinkRebuildRequest(string world, string save, float x,
         try
         {
             using var file = new FileStream(RequestPath(directory, id), FileMode.Open, FileAccess.Read, FileShare.None,
-                bufferSize: MaxBytes, FileOptions.DeleteOnClose);
+                bufferSize: 1 << 16, FileOptions.DeleteOnClose);
             if (file.Length > MaxBytes) return "bad_request";
             using var reader = new StreamReader(file, Utf8, detectEncodingFromByteOrderMarks: false);
             string? expires = reader.ReadLine();
             string? world = reader.ReadLine();
             string? save = reader.ReadLine();
-            string[]? area = reader.ReadLine()?.Split(' ');
+            string[]? position = reader.ReadLine()?.Split(' ');
+            string? count = reader.ReadLine();
             var culture = CultureInfo.InvariantCulture;
             if (!long.TryParse(expires, NumberStyles.None, culture, out long expiry) ||
                 world is null || save is null || !GameLinkOpenRequest.IsFolderName(world) ||
-                !GameLinkOpenRequest.IsFolderName(save) || area?.Length != 3 ||
-                !float.TryParse(area[0], NumberStyles.Float, culture, out float x) ||
-                !float.TryParse(area[1], NumberStyles.Float, culture, out float z) ||
-                !int.TryParse(area[2], NumberStyles.None, culture, out int radius) ||
-                !IsValid(x, z, radius) || reader.ReadLine() is not null)
+                !GameLinkOpenRequest.IsFolderName(save) || position?.Length != 2 ||
+                !float.TryParse(position[0], NumberStyles.Float, culture, out float x) ||
+                !float.TryParse(position[1], NumberStyles.Float, culture, out float z) ||
+                !GameLinkRebuildArea.IsValidPosition(x) || !GameLinkRebuildArea.IsValidPosition(z) ||
+                !int.TryParse(count, NumberStyles.None, culture, out int chunkCount) || chunkCount < 1 ||
+                !GameLinkRebuildArea.TryReadRows(reader, chunkCount, out var chunks))
                 return "bad_request";
             if (expiry <= now.ToUnixTimeSeconds() || expiry > now.Add(Lifetime).ToUnixTimeSeconds())
                 return "expired";
 
-            request = new(world, save, x, z, radius);
+            request = new(world, save, x, z, chunks);
             return null;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
@@ -68,10 +80,6 @@ internal sealed class GameLinkRebuildRequest(string world, string save, float x,
             return "bad_request";
         }
     }
-
-    private static bool IsValid(float x, float z, int radius) =>
-        GameLinkRebuildArea.IsValidPosition(x) && GameLinkRebuildArea.IsValidPosition(z) &&
-        radius == GameLinkRebuildArea.ClampRadius(radius);
 
     public static string RequestPath(string directory, string id) => Path.Combine(directory, "rebuild-" + id + ".txt");
 }

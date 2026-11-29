@@ -98,13 +98,16 @@ public sealed class GameLinkClient
         }
     }
 
-    /// <summary>Continues the same save from the menu and rebuilds around the captured position.</summary>
-    public async Task<GameLinkReply> RebuildAsync(string world, string save, GameLinkPlayer centre, int radius,
-        CancellationToken cancel = default)
+    /// <summary>
+    /// Continues the same save from the menu, rebuilds <paramref name="chunks"/>, and puts the player back at the
+    /// captured position.
+    /// </summary>
+    public async Task<GameLinkReply> RebuildAsync(string world, string save, GameLinkPlayer player,
+        IReadOnlyCollection<(int X, int Z)> chunks, CancellationToken cancel = default)
     {
         cancel.ThrowIfCancellationRequested();
         string directory = Path.GetDirectoryName(_sessionTokenPath)!;
-        string id = new GameLinkRebuildRequest(world, save, centre.X, centre.Z, radius).Write(directory, DateTimeOffset.UtcNow);
+        string id = new GameLinkRebuildRequest(world, save, player.X, player.Z, chunks).Write(directory, DateTimeOffset.UtcNow);
         try
         {
             return await SendAsync("REBUILD " + id, GameLinkRequestKind.Rebuild, cancel).ConfigureAwait(false);

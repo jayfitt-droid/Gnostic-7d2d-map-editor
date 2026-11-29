@@ -26,9 +26,9 @@ internal static class GameLinkChunkRebuild
             !world.GetWorldExtent(out var min, out var max))
             return 0;
 
+        // The editor's changed chunks, without those outside the world, and whole POIs the game has loaded on them.
         var bounds = new GameLinkRebuildArea.Footprint(min.x, min.z, max.x, max.z);
-        var positions = GameLinkRebuildArea.Chunks(request.X, request.Z, request.Radius, bounds,
-            previousPrefabs.Concat(Prefabs(provider)));
+        var positions = GameLinkRebuildArea.Grow(request.Chunks, bounds, previousPrefabs.Concat(Prefabs(provider)));
         if (positions.Count == 0) return 0;
 
         var keys = new HashSetLong();

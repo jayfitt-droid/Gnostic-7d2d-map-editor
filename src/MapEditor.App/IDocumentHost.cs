@@ -35,6 +35,9 @@ internal interface IDocumentHost
     /// <summary>The layouts the game still holds for exported folders (#245).</summary>
     GameLinkLoadedLayouts LoadedLayouts { get; }
 
+    /// <summary>The chunks that exports changed since the last rebuild, per export folder (#311).</summary>
+    GameLinkRebuildPending RebuildPending { get; }
+
     /// <summary>The wait for the game after the last export, if one runs.</summary>
     Task OpenInGameTask { get; }
 
@@ -105,7 +108,7 @@ internal interface IDocumentHost
     void ShowIssue(ValidationIssue issue);
 
     /// <summary>Checks the game and asks before "Rebuild the area around the player". Null cancels the export.</summary>
-    Task<GameLinkStatus?> PrepareRebuildExportAsync(string folder, World world, GameInstall install, GameLinkStatus initial, int radius);
+    Task<RebuildExport?> PrepareRebuildExportAsync(string folder, World world, GameInstall install, GameLinkStatus initial);
 
     /// <summary>Keeps the status line as the rebuild's result, so the player marker's status doesn't replace it.</summary>
     void KeepRebuildResultStatus();
@@ -117,8 +120,8 @@ internal interface IDocumentHost
     /// </summary>
     Task<bool?> PreparePlaytestExportAsync(string save, bool startNew);
 
-    /// <summary>Asks the game to rebuild the area around the player from the exported folder.</summary>
-    void StartRebuild(GameLinkStatus target, int radius, string exportFolder);
+    /// <summary>Asks the game to rebuild the changed chunks from the exported folder.</summary>
+    void StartRebuild(RebuildExport rebuild, string exportFolder);
 
     /// <summary>
     /// Opens the playtest save in the game and moves the player there. With <paramref name="startNew"/>, it first

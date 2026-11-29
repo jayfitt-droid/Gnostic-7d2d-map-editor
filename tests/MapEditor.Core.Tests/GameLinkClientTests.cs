@@ -156,7 +156,7 @@ public class GameLinkClientTests : IDisposable
         const string save = world + " Playtest";
         var client = ClientFor(server);
         var response = rebuild
-            ? client.RebuildAsync(world, save, new(-12.25f, 32.5f, 0), 128, deadline.Token)
+            ? client.RebuildAsync(world, save, new(-12.25f, 32.5f, 0), [(-1, 2), (0, 2), (5, -3)], deadline.Token)
             : client.OpenAsync(world, save, create: true, deadline.Token);
         using var accepted = await server.AcceptTcpClientAsync(deadline.Token);
         using var reader = new StreamReader(accepted.GetStream(), leaveOpen: true);
@@ -171,7 +171,8 @@ public class GameLinkClientTests : IDisposable
         {
             Assert.Null(GameLinkRebuildRequest.Take(directory, id, DateTimeOffset.UtcNow, out var request));
             Assert.NotNull(request);
-            Assert.Equal((world, save, -12.25f, 32.5f, 128), (request.World, request.Save, request.X, request.Z, request.Radius));
+            Assert.Equal((world, save, -12.25f, 32.5f), (request.World, request.Save, request.X, request.Z));
+            Assert.True(request.Chunks.ToHashSet().SetEquals([(-1, 2), (0, 2), (5, -3)]));
         }
         else
         {

@@ -87,8 +87,8 @@ public sealed class GameLinkLoadedLayoutsTests : IDisposable
         var player = new GameLinkPlayer(0, 0, 0);
         Directory.CreateDirectory(Export);
 
-        Assert.Equal(4, GameLinkRebuild.SummarizeExport(Export, world, library, player, 16).ChunkCount);
-        Assert.Equal(7, GameLinkRebuild.SummarizeExport(Export, world, library, player, 16, [Poi(12, 4)]).ChunkCount);
+        Assert.Equal(1, GameLinkRebuild.ExportArea(Export, world, library, player, [(0, 0)]).Summary.ChunkCount);
+        Assert.Equal(4, GameLinkRebuild.ExportArea(Export, world, library, player, [(0, 0)], [Poi(12, 4)]).Summary.ChunkCount);
     }
 
     [Fact]

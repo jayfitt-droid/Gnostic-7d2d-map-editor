@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
@@ -38,8 +39,8 @@ public partial class MainWindow
         }
     }
 
-    private async Task<GameLinkStatus?> PrepareRebuildExportAsync(string folder, World world, GameInstall install,
-        GameLinkStatus initial, int radius)
+    private async Task<RebuildExport?> PrepareRebuildExportAsync(string folder, World world, GameInstall install,
+        GameLinkStatus initial)
     {
         if (_gameLinkActionRunning)
         {
@@ -62,7 +63,7 @@ public partial class MainWindow
                 return null;
             }
             if (GameLinkRebuild.UnavailableReason(folder, install, current, GameLinkExportFolder, ExportHasChanges,
-                currentReply.Error) is { } unavailable)
+                currentReply.Error, f => !_rebuildPending.Read(f).IsEmpty) is { } unavailable)
             {
                 _vm.Status = "Export cancelled. " + unavailable;
                 return null;
@@ -73,13 +74,21 @@ public partial class MainWindow
                 return null;
             }
 
-            _vm.Status = "Calculating the rebuild area...";
+            _vm.Status = "Finding the changed chunks...";
             var library = _vm.Prefabs;
-            GameLinkRebuildArea.Summary summary;
+            HashSet<(int X, int Z)> changes;
+            GameLinkRebuild.RebuildArea area;
             try
             {
-                summary = await Task.Run(() => GameLinkRebuild.SummarizeExport(folder, world, library, player, radius,
-                    _loadedLayouts.Read(folder)));
+                (changes, area) = await Task.Run(() =>
+                {
+                    // This export's changes, and the chunks that earlier exports to the folder left (#311).
+                    var found = GameLinkMapChanges.Find(folder, world, library,
+                        GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
+                    var pending = _rebuildPending.Read(folder).In(GameLinkRebuild.Bounds(world));
+                    return (found, GameLinkRebuild.ExportArea(folder, world, library, player, found.Concat(pending),
+                        _loadedLayouts.Read(folder)));
+                });
             }
             catch (Exception ex) when (IsBadInput(ex))
             {
@@ -90,8 +99,13 @@ public partial class MainWindow
                 return null;
             }
             if (_closeWhenIdle) return null;
+            if (area.Chunks.Count == 0)
+            {
+                _vm.Status = "Export cancelled. There are no map changes to rebuild in this folder.";
+                return null;
+            }
 
-            var warning = GameLinkRebuild.Warning(current, summary, radius);
+            var warning = GameLinkRebuild.Warning(current, area.Summary);
             if (ThemedMessageBox.Show(this, warning.Text, "Rebuild the area around the player",
                 MessageBoxButton.OKCancel, MessageBoxImage.Warning,
                 defaultResult: warning.CancelIsDefault ? MessageBoxResult.Cancel : MessageBoxResult.OK) != MessageBoxResult.OK)
@@ -119,7 +133,7 @@ public partial class MainWindow
                 _vm.Status = "Export cancelled. The game changed saves.";
                 return null;
             }
-            return await LeaveForExportAsync(current.Save) == true ? current : null;
+            return await LeaveForExportAsync(current.Save) == true ? new(current, area.Chunks, changes) : null;
         }
         finally
         {
@@ -129,18 +143,18 @@ public partial class MainWindow
         }
     }
 
-    private void StartRebuild(GameLinkStatus target, int radius, string exportFolder) =>
-        StartExportGameWait(wait => RebuildAreaAsync(target, radius, exportFolder, wait));
+    private void StartRebuild(RebuildExport rebuild, string exportFolder) =>
+        StartExportGameWait(wait => RebuildAreaAsync(rebuild, exportFolder, wait));
 
-    private async Task RebuildAreaAsync(GameLinkStatus target, int radius, string exportFolder,
-        CancellationTokenSource wait)
+    private async Task RebuildAreaAsync(RebuildExport rebuild, string exportFolder, CancellationTokenSource wait)
     {
-        string rebuilding = $"Rebuilding around the player in '{target.Save}'... Press Shift-Esc to stop waiting.";
+        var target = rebuild.Target;
+        string rebuilding = $"Rebuilding the changed chunks in '{target.Save}'... Press Shift-Esc to stop waiting.";
         _vm.Status = rebuilding;
         _rebuildWaitActive = true;
         try
         {
-            var reply = await _gameLink.RebuildAsync(target.World, target.Save, target.Player!, radius, wait.Token);
+            var reply = await _gameLink.RebuildAsync(target.World, target.Save, target.Player!, rebuild.Chunks, wait.Token);
             if (reply.OperationId is not { } id)
             {
                 _vm.Report("World exported. Could not start the rebuild. " + (reply.Message ?? GameLinkErrorText(reply.Error)), MessageKind.Warning);
@@ -150,8 +164,13 @@ public partial class MainWindow
             var (result, _) = await PollPlaytestAsync(
                 (status, expired) => GameLinkRebuild.Wait(status, target.World, target.Save, id, expired), wait.Token);
             wait.Token.ThrowIfCancellationRequested();
-            // The game loaded the folder's current files, so it holds no older layout (#245).
-            if (result.State == GameLinkWaitState.Rebuilt) _loadedLayouts.Forget(exportFolder);
+            // The game loaded the folder's current files, so it holds no older layout (#245), and it rebuilt every
+            // chunk that exports changed (#311). A failed or cancelled rebuild keeps the list.
+            if (result.State == GameLinkWaitState.Rebuilt)
+            {
+                _loadedLayouts.Forget(exportFolder);
+                _rebuildPending.Clear(exportFolder);
+            }
             if (result is { State: GameLinkWaitState.Failed, Reason: "backup_failed" })
             {
                 _vm.Report($"Could not make a backup of '{target.Save}'. Nothing was rebuilt. The game is at the main menu: " +
@@ -163,8 +182,8 @@ public partial class MainWindow
             _vm.Status = result switch
             {
                 { State: GameLinkWaitState.Rebuilt, Chunks: > 0 } =>
-                    $"Rebuilt {result.Chunks:N0} chunks around the player in '{target.Save}'.",
-                { State: GameLinkWaitState.Rebuilt } => $"Rebuilt the area around the player in '{target.Save}'.",
+                    $"Rebuilt {result.Chunks:N0} chunks in '{target.Save}'.",
+                { State: GameLinkWaitState.Rebuilt } => $"Rebuilt the changed chunks in '{target.Save}'.",
                 { State: GameLinkWaitState.Blocked } =>
                     $"The game could not continue '{target.Save}'. Check the game's Continue screen.",
                 { State: GameLinkWaitState.Failed, Reason: "reset_failed" } =>
@@ -180,7 +199,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (IsBadInput(ex) || ex is InvalidOperationException)
         {
-            _vm.Report($"Could not rebuild the area in '{target.Save}'. {ex.Message}", MessageKind.Error);
+            _vm.Report($"Could not rebuild the changed chunks in '{target.Save}'. {ex.Message}", MessageKind.Error);
         }
         finally
         {
@@ -192,3 +211,10 @@ public partial class MainWindow
         }
     }
 }
+
+/// <summary>
+/// A rebuild the player agreed to: the save to rebuild, the chunks to send to the game, and the chunks this export
+/// changes, which the export adds to the folder's pending list (#311).
+/// </summary>
+public sealed record RebuildExport(GameLinkStatus Target, IReadOnlyCollection<(int X, int Z)> Chunks,
+    IReadOnlyCollection<(int X, int Z)> Changes);

@@ -1,11 +1,15 @@
+using System.Globalization;
+
 namespace MapEditor.Core.GameLink;
 
 /// <summary>Chunk selection shared by the editor and the game.</summary>
 public static class GameLinkRebuildArea
 {
-    public const int MinRadius = 16;
-    public const int MaxRadius = 512;
-    public const int DefaultRadius = 128;
+    public const int ChunkSize = 1 << ChunkShift;
+
+    /// <summary>The largest chunk coordinate a chunk list may hold, far beyond the edge of any map.</summary>
+    public const int MaxChunkCoordinate = 4096;
+
     private const int ChunkShift = 4;
 
     /// <summary>A block rectangle with exclusive upper bounds.</summary>
@@ -18,59 +22,50 @@ public static class GameLinkRebuildArea
     }
 
     /// <summary>
-    /// The full and radius-only chunk counts. Reach is the greatest distance along either map axis from the
-    /// player to an outer edge of any selected chunk, rounded up to a whole metre.
+    /// The chunk count, the number of separate areas (chunks that touch at a side or a corner form one area), and
+    /// the distance in whole metres from the player to the farthest area, measured to that area's nearest point.
     /// </summary>
-    public readonly struct Summary(int chunkCount, int squareChunkCount, int reachMetres)
+    public readonly struct Summary(int chunkCount, int areaCount, int farthestMetres, int mapChunkCount)
     {
         public int ChunkCount { get; } = chunkCount;
-        public int SquareChunkCount { get; } = squareChunkCount;
-        public int ReachMetres { get; } = reachMetres;
-        public bool IsMuchLarger => ChunkCount > 2L * SquareChunkCount;
+        public int AreaCount { get; } = areaCount;
+        public int FarthestMetres { get; } = farthestMetres;
+        public int MapChunkCount { get; } = mapChunkCount;
+        public bool IsMostOfMap => 2L * ChunkCount > MapChunkCount;
     }
-
-    public static int ClampRadius(int radius) => Math.Min(MaxRadius, Math.Max(MinRadius, radius));
 
     internal static bool IsValidPosition(float value) =>
         value >= int.MinValue && (double)value < int.MaxValue;
 
-    /// <summary>Rounds the square outward and keeps all POIs that share a selected chunk whole.</summary>
-    public static HashSet<(int X, int Z)> Chunks(float x, float z, int radius, Footprint world,
-        IEnumerable<Footprint> prefabs) => Chunks(x, z, radius, world, prefabs, out _);
+    /// <summary>The chunk that holds block coordinate <paramref name="block"/>.</summary>
+    public static int ChunkOf(int block) => block >> ChunkShift;
 
-    /// <summary>Summarizes the same chunk selection the game uses for the rebuild.</summary>
-    public static Summary Summarize(float x, float z, int radius, Footprint world, IEnumerable<Footprint> prefabs)
+    /// <summary>Every chunk that <paramref name="area"/> touches inside <paramref name="world"/>.</summary>
+    public static IEnumerable<(int X, int Z)> ChunksOf(Footprint area, Footprint world) => InBounds(area, world);
+
+    /// <summary>The number of chunks that the world touches.</summary>
+    public static int ChunkCount(Footprint world)
     {
-        var chunks = Chunks(x, z, radius, world, prefabs, out int squareChunkCount);
-        double reach = 0;
-        const int chunkSize = 1 << ChunkShift;
-        foreach (var chunk in chunks)
-        {
-            int minX = chunk.X << ChunkShift, minZ = chunk.Z << ChunkShift;
-            double dx = Math.Max((double)x - minX, (double)minX + chunkSize - x);
-            double dz = Math.Max((double)z - minZ, (double)minZ + chunkSize - z);
-            reach = Math.Max(reach, Math.Max(dx, dz));
-        }
-        return new Summary(chunks.Count, squareChunkCount, (int)Math.Ceiling(reach));
+        if (world.MinX >= world.MaxX || world.MinZ >= world.MaxZ) return 0;
+        long width = ((world.MaxX - 1) >> ChunkShift) - (world.MinX >> ChunkShift) + 1L;
+        long depth = ((world.MaxZ - 1) >> ChunkShift) - (world.MinZ >> ChunkShift) + 1L;
+        return (int)Math.Min(int.MaxValue, width * depth);
     }
 
-    private static HashSet<(int X, int Z)> Chunks(float x, float z, int radius, Footprint world,
-        IEnumerable<Footprint> prefabs, out int squareChunkCount)
+    /// <summary>
+    /// Keeps the chunks inside the world, and adds every chunk of any POI that shares a chunk with them, repeated until
+    /// nothing new is added, so no POI is cut in half.
+    /// </summary>
+    public static HashSet<(int X, int Z)> Grow(IEnumerable<(int X, int Z)> chunks, Footprint world,
+        IEnumerable<Footprint> prefabs)
     {
-        var chunks = new HashSet<(int X, int Z)>();
-        squareChunkCount = 0;
-        if (!IsValidPosition(x) || !IsValidPosition(z) ||
-            x < world.MinX || x >= world.MaxX || z < world.MinZ || z >= world.MaxZ)
-            return chunks;
-
-        radius = ClampRadius(radius);
-        var first = new Footprint(
-            (int)Math.Max(world.MinX, Math.Floor((double)x - radius)),
-            (int)Math.Max(world.MinZ, Math.Floor((double)z - radius)),
-            (int)Math.Min(world.MaxX, Math.Ceiling((double)x + radius)),
-            (int)Math.Min(world.MaxZ, Math.Ceiling((double)z + radius)));
-        chunks.UnionWith(InBounds(first, world));
-        squareChunkCount = chunks.Count;
+        int minX = world.MinX >> ChunkShift, minZ = world.MinZ >> ChunkShift;
+        int maxX = (world.MaxX - 1) >> ChunkShift, maxZ = (world.MaxZ - 1) >> ChunkShift;
+        var grown = new HashSet<(int X, int Z)>();
+        if (world.MinX >= world.MaxX || world.MinZ >= world.MaxZ) return grown;
+        foreach (var chunk in chunks)
+            if (chunk.X >= minX && chunk.X <= maxX && chunk.Z >= minZ && chunk.Z <= maxZ)
+                grown.Add(chunk);
 
         var prefabsByChunk = new Dictionary<(int X, int Z), List<(int X, int Z)[]>>();
         foreach (var prefab in prefabs)
@@ -84,7 +79,7 @@ public static class GameLinkRebuildArea
             }
         }
 
-        var pending = new Queue<(int X, int Z)>(chunks);
+        var pending = new Queue<(int X, int Z)>(grown);
         var visited = new HashSet<(int X, int Z)[]>();
         while (pending.Count != 0)
         {
@@ -93,11 +88,110 @@ public static class GameLinkRebuildArea
             {
                 if (!visited.Add(footprint)) continue;
                 foreach (var chunk in footprint)
-                    if (chunks.Add(chunk)) pending.Enqueue(chunk);
+                    if (grown.Add(chunk)) pending.Enqueue(chunk);
             }
         }
-        return chunks;
+        return grown;
     }
+
+    /// <summary>Counts the chunks and their separate areas, and measures the farthest area from the player.</summary>
+    public static Summary Summarize(IReadOnlyCollection<(int X, int Z)> chunks, float x, float z, Footprint world)
+    {
+        var set = chunks as HashSet<(int X, int Z)> ?? new HashSet<(int X, int Z)>(chunks);
+        var seen = new HashSet<(int X, int Z)>();
+        var pending = new Stack<(int X, int Z)>();
+        int areas = 0;
+        double farthest = 0;
+        foreach (var start in set)
+        {
+            if (!seen.Add(start)) continue;
+            areas++;
+            double nearest = double.MaxValue;
+            pending.Push(start);
+            while (pending.Count != 0)
+            {
+                var chunk = pending.Pop();
+                nearest = Math.Min(nearest, Distance(chunk, x, z));
+                for (int dz = -1; dz <= 1; dz++)
+                    for (int dx = -1; dx <= 1; dx++)
+                    {
+                        var next = (chunk.X + dx, chunk.Z + dz);
+                        if (set.Contains(next) && seen.Add(next)) pending.Push(next);
+                    }
+            }
+            farthest = Math.Max(farthest, nearest);
+        }
+        return new Summary(set.Count, areas, (int)Math.Ceiling(farthest), ChunkCount(world));
+    }
+
+    private static double Distance((int X, int Z) chunk, double x, double z)
+    {
+        double minX = chunk.X << ChunkShift, minZ = chunk.Z << ChunkShift;
+        double dx = Math.Max(0, Math.Max(minX - x, x - (minX + ChunkSize)));
+        double dz = Math.Max(0, Math.Max(minZ - z, z - (minZ + ChunkSize)));
+        return Math.Sqrt(dx * dx + dz * dz);
+    }
+
+    /// <summary>
+    /// Writes <paramref name="chunks"/> as one line per chunk row, in ascending order: the row's Z, then each run of
+    /// neighbouring chunks as <c>x+count</c>, for example <c>-3 -40+12 7+1</c>.
+    /// </summary>
+    public static void WriteRows(TextWriter writer, IEnumerable<(int X, int Z)> chunks)
+    {
+        foreach (var row in chunks.GroupBy(chunk => chunk.Z).OrderBy(row => row.Key))
+        {
+            writer.Write(row.Key.ToString(CultureInfo.InvariantCulture));
+            int[] xs = row.Select(chunk => chunk.X).Distinct().OrderBy(x => x).ToArray();
+            for (int i = 0; i < xs.Length;)
+            {
+                int start = i;
+                while (i + 1 < xs.Length && xs[i + 1] == xs[i] + 1) i++;
+                writer.Write(' ');
+                writer.Write(xs[start].ToString(CultureInfo.InvariantCulture));
+                writer.Write('+');
+                writer.Write((i - start + 1).ToString(CultureInfo.InvariantCulture));
+                i++;
+            }
+            writer.WriteLine();
+        }
+    }
+
+    /// <summary>
+    /// Reads the rest of <paramref name="reader"/> as written by <see cref="WriteRows"/>, and checks that it holds
+    /// exactly <paramref name="count"/> chunks. Rows and runs must be in ascending order, runs must not touch or
+    /// overlap, and every chunk must be within <see cref="MaxChunkCoordinate"/>.
+    /// </summary>
+    public static bool TryReadRows(TextReader reader, int count, out HashSet<(int X, int Z)> chunks)
+    {
+        chunks = new HashSet<(int X, int Z)>();
+        long total = 0;
+        int? previousZ = null;
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            string[] parts = line.Split(' ');
+            if (parts.Length < 2 || !TryCoordinate(parts[0], out int z) || previousZ >= z) return false;
+            previousZ = z;
+            long nextX = long.MinValue;
+            for (int i = 1; i < parts.Length; i++)
+            {
+                string[] run = parts[i].Split('+');
+                if (run.Length != 2 || !TryCoordinate(run[0], out int x) || x < nextX ||
+                    !int.TryParse(run[1], NumberStyles.None, CultureInfo.InvariantCulture, out int length) ||
+                    length < 1 || run[1] != length.ToString(CultureInfo.InvariantCulture) ||
+                    (long)x + length - 1 > MaxChunkCoordinate)
+                    return false;
+                total += length;
+                if (total > count) return false;
+                for (int dx = 0; dx < length; dx++) chunks.Add((x + dx, z));
+                nextX = (long)x + length + 1;
+            }
+        }
+        return total == count;
+    }
+
+    private static bool TryCoordinate(string text, out int value) =>
+        int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out value) &&
+        text == value.ToString(CultureInfo.InvariantCulture) && value >= -MaxChunkCoordinate && value <= MaxChunkCoordinate;
 
     private static IEnumerable<(int X, int Z)> InBounds(Footprint area, Footprint world)
     {
