@@ -876,7 +876,7 @@ If the rebuild includes more than half of the chunks of the map, the warning sta
 
 The game saves, goes to the main menu, and opens the same save after the export. The player goes back to the same map position, at the new ground height. The game makes the rebuilt chunks near the player at once. It makes the other rebuilt chunks when the player goes to them. Press **Shift-Esc** in the editor to stop waiting. The game can still finish the rebuild.
 
-Move vehicles and collect dropped backpacks before you rebuild. The game can remove them in the rebuilt chunks. Trees can keep their old positions because the save stores them separately, so they can float or be buried where the ground changed. The warning tells you this too. A POI that you move or remove can leave old enemy spawn points or triggers.
+Move vehicles and collect dropped backpacks before you rebuild. The game can remove them in the rebuilt chunks. The rebuilt chunks get the trees and rocks that a new save gets from the exported world files, so they stand on the new ground. Trees that you cut down in the rebuilt chunks come back. Trees and rocks in other chunks stay as they are. The warning tells you this too. A POI that you move or remove can leave old enemy spawn points or triggers.
 
 ##### The save backup
 
