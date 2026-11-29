@@ -58,6 +58,30 @@ public class GameLinkRebuildTests
         Assert.Equal(GameLinkRebuildArea.ChunkOverlap.None, GameLinkRebuildArea.Overlap(new(4, 4, 4, 8), chunks));
     }
 
+    [Theory]
+    // Wholly in the chunks: removed, also when a new POI has a volume with the same bounds.
+    [InlineData(20, 30, false, false, true)]
+    [InlineData(20, 30, false, true, true)]
+    [InlineData(20, 30, true, true, true)]
+    // Partly in: a sleeper or trigger volume only when no POI has it, a wall volume never.
+    [InlineData(20, 40, false, false, true)]
+    [InlineData(20, 40, false, true, false)]
+    [InlineData(20, 40, true, false, false)]
+    // Not in: never.
+    [InlineData(40, 50, false, false, false)]
+    public void RebuildRemovesVolumesInTheChunks(int minX, int maxX, bool isWall, bool hasOwner, bool removed)
+    {
+        var chunks = new HashSet<(int X, int Z)> { (0, 0), (1, 0) };
+        bool asked = false;
+        Assert.Equal(removed, GameLinkRebuildArea.RemovesVolume(new(minX, 2, maxX, 9), chunks, isWall, () =>
+        {
+            asked = true;
+            return hasOwner;
+        }));
+        // The game searches its POIs for the owner, so this happens only for a sleeper or trigger volume partly in the chunks.
+        Assert.Equal(maxX == 40 && !isWall, asked);
+    }
+
     [Fact]
     public void SummaryCountsSeparateAreasAndMeasuresTheFarthest()
     {
