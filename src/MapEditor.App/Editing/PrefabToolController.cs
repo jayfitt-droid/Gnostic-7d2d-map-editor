@@ -469,10 +469,16 @@ public sealed class PrefabToolController
         MoveTo(world, p, spot, lot is { Fits: true }, "Rotate " + p.Name);
     }
 
-    /// <summary>Delete key: removes the selected prefab or spawn.</summary>
+    /// <summary>
+    /// Delete key: removes the selected prefab or spawn. A drag under way is dropped first, so the item is deleted where
+    /// it was before the drag (a prefab's move doesn't change the ground at the drop place), and a lost drag can't bring
+    /// the deleted item back (#323).
+    /// </summary>
     public void DeleteSelected()
     {
         if (World is not { } world) return;
+        if (_dragging is not null) DropDrag();
+        else if (_spawnGrabbed) DropSpawnDrag(world);
         if ((_vm.SelectedTool == EditorTool.Spawn || _vm.IsSelectTool) && _selectedSpawn is { } spawn)
         {
             if (!Run(world, "Delete spawn", session => SpawnHelper.Delete(world, spawn, session))) return;
@@ -507,6 +513,17 @@ public sealed class PrefabToolController
         else if (_dragging is not null && World is { } world) EndDrag(world);
         else return false;
         return true;
+    }
+
+    /// <summary>Ends a prefab drag without the move: the prefab stays where it was.</summary>
+    private void DropDrag()
+    {
+        _dragging = null;
+        _dragTurns = 0;
+        _dropSpot = null;
+        _dropCovered = [];
+        _map.PrefabGhost = null;
+        _map.HiddenPrefabs = null;
     }
 
     /// <summary>Esc: finishes a drag, drops a pick shown on the card, stops placing, or clears the selection.</summary>
@@ -588,10 +605,38 @@ public sealed class PrefabToolController
         Commit(session);
     }
 
-    /// <summary>Q and E with the spawn tool: turn the selected spawn 45 degrees (Q counter-clockwise).</summary>
+    /// <summary>Ends a spawn drag without the move: the spawn goes back where it was and stays selected.</summary>
+    private void DropSpawnDrag(World world)
+    {
+        _spawnGrabbed = false;
+        if (_spawnSession is not { } session) return;
+        _spawnSession = null;
+        // The rollback puts back copies of the spawns in the same order, so the selection moves to the copy.
+        int index = _selectedSpawn is { } spawn ? world.Spawns.IndexOf(spawn) : -1;
+        session.Rollback();
+        _map.InvalidateRegion(session.Bounds);
+        SelectSpawn(index >= 0 && index < world.Spawns.Count ? world.Spawns[index] : null);
+    }
+
+    /// <summary>
+    /// Q and E with the spawn tool: turn the selected spawn 45 degrees (Q counter-clockwise). While it is dragged, the
+    /// turn is part of the move, so a lost drag drops both (#323).
+    /// </summary>
     public void RotateSpawn(float degrees)
     {
         if (World is not { } world || _selectedSpawn is not { } spawn) return;
+        if (_spawnGrabbed)
+        {
+            _spawnSession ??= _edits.Begin(world, "Move spawn");
+            if (_edits.Step(_spawnSession, s => SpawnHelper.Rotate(world, spawn, degrees, s)))
+                SelectSpawn(spawn);
+            else
+            {
+                _spawnGrabbed = false;
+                _spawnSession = null;
+            }
+            return;
+        }
         if (!Run(world, "Rotate spawn", session => SpawnHelper.Rotate(world, spawn, degrees, session))) return;
         SelectSpawn(spawn);
     }
