@@ -975,8 +975,9 @@ public partial class MainWindow : Window
         catch (Exception ex)
         {
             App.LogError(ex);
-            g.TownStatusShort = "Planning failed";
+            // Setting the full text clears the short line, so the short line comes second.
             g.TownStatus = $"Planning failed: {ex.Message}";
+            g.TownStatusShort = "Planning failed";
             _vm.Report($"Couldn't plan the towns: {ex.Message}. The world and the sites list haven't changed.", MessageKind.Error);
             g.IsRunning = false;
             _vm.IsBusy = false;
