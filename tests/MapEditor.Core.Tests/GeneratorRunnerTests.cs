@@ -730,6 +730,85 @@ public sealed class GeneratorRunnerTests : IDisposable
         Assert.Equal(1, world.Roads[1500, 1500]);
     }
 
+    // ---- what lies on a prefab an area run takes down ----
+
+    private static readonly PrefabLibrary ContentsLibrary = PrefabLibrary.Of(
+    [
+        new PrefabInfo("rwg_tile_residential_cap", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null),
+        new PrefabInfo("house_01", "POIs", new Int3(60, 20, 60), -1, 0, 0, [], null),
+        new PrefabInfo("part_car", "Parts", new Int3(3, 2, 5), 0, 0, 0, ["part"], null),
+    ]);
+
+    private static readonly GridRect TakeDownRegion = new(500, 500, 700, 700);
+
+    /// <summary>Places <paramref name="placed"/> (name, grid X, grid Z) by hand, then takes down what is built in <see cref="TakeDownRegion"/> as one edit.</summary>
+    private static (World World, UndoStack Undo, BuiltTakenDown Built) TakeDown(params (string Name, int X, int Z)[] placed)
+    {
+        var world = Forest();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Place by hand", session =>
+        {
+            session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, Size, Size));
+            foreach (var (name, x, z) in placed)
+                world.Prefabs.Add(new PrefabInstance { Name = name, Position = new Int3(world.GridToWorld(x), 35, world.GridToWorld(z)) });
+        }));
+        BuiltTakenDown? built = null;
+        Assert.True(edits.Run(world, "Generate area", session =>
+            built = TerrainStage.TakeDownBuilt(world, ContentsLibrary, TakeDownRegion, session)));
+        return (world, undo, built!);
+    }
+
+    private static (string, int, int)[] Placed(World world) =>
+        world.Prefabs.Select(p => (p.Name, world.WorldToGrid(p.Position.X), world.WorldToGrid(p.Position.Z))).ToArray();
+
+    [Fact]
+    public void An_area_run_takes_down_the_parts_on_a_poi_it_removes_also_outside_the_area()
+    {
+        (string, int, int)[] placed =
+        [
+            ("house_01", 680, 600),   // across the region's east edge
+            ("part_car", 720, 610),   // on that house, wholly outside the region
+        ];
+        var (world, undo, built) = TakeDown(placed);
+
+        Assert.Empty(world.Prefabs);
+        Assert.Equal(2, built.Prefabs);
+
+        Assert.Equal("Generate area", undo.Undo()?.Name);
+        Assert.Equal(placed, Placed(world));
+    }
+
+    [Fact]
+    public void An_area_run_takes_down_the_pois_and_parts_on_a_street_tile_it_removes()
+    {
+        var (world, undo, built) = TakeDown(
+            ("rwg_tile_residential_cap", 650, 500),  // across the region's east edge
+            ("house_01", 720, 550),                  // on that tile, outside the region
+            ("part_car", 730, 560),                  // on that house
+            ("rwg_tile_residential_cap", 800, 500),  // the next tile, clear of the region
+            ("part_car", 810, 520));                 // on the next tile
+
+        Assert.Equal(3, built.Prefabs);
+        Assert.Equal([("rwg_tile_residential_cap", 800, 500), ("part_car", 810, 520)], Placed(world));
+
+        undo.Undo();
+        Assert.Equal(5, world.Prefabs.Count);
+    }
+
+    [Fact]
+    public void An_area_run_keeps_a_part_outside_the_area_on_a_poi_it_keeps()
+    {
+        var (world, _, built) = TakeDown(
+            ("house_01", 600, 600),   // wholly inside the region
+            ("part_car", 610, 610),   // on it
+            ("house_01", 720, 600),   // clear of the region
+            ("part_car", 730, 610));  // on it, outside the region
+
+        Assert.Equal(2, built.Prefabs);
+        Assert.Equal([("house_01", 720, 600), ("part_car", 730, 610)], Placed(world));
+    }
+
     [Fact]
     public void Building_the_world_from_land_clears_even_done_marks_with_no_output()
     {
