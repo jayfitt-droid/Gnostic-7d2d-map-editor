@@ -80,6 +80,26 @@ public sealed class IssueFixerTests
     }
 
     [Fact]
+    public void A_stale_road_fix_for_a_wreck_on_a_bridge_deck_leaves_the_road_alone()
+    {
+        // A deck tile 20 m over a road, with a car wreck on the deck (#319).
+        var world = Flat();
+        var tile = new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null);
+        var car = new PrefabInfo("player_start1", "POIs", new Int3(6, 1, 2), 0, 0, 0, ["navonly"], null);
+        var library = PrefabLibrary.Of([tile, car, Trader]);
+        world.Prefabs.Add(new PrefabInstance { Name = tile.Name, Position = new Int3(world.GridToWorld(500), Ground + 20, world.GridToWorld(500)) });
+        var wreck = new PrefabInstance { Name = car.Name, Position = new Int3(world.GridToWorld(504), Ground + 20, world.GridToWorld(503)) };
+        world.Prefabs.Add(wreck);
+        for (int x = 450; x < 570; x++) world.Roads![x, 504] = (byte)RoadType.Asphalt;
+        var before = (ushort[])world.Height.Data.Clone();
+
+        var result = IssueFixer.Apply(world, library, new IssueFix(FixKind.LevelRoad, wreck), new EditSession("Fix", world));
+
+        Assert.Equal(before, world.Height.Data);
+        Assert.Null(result);
+    }
+
+    [Fact]
     public void A_road_fix_is_one_step_that_rolls_back()
     {
         var (world, _) = HouseBelowRoad();

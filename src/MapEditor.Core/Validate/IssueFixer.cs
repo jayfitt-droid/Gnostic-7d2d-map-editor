@@ -51,11 +51,13 @@ public static class IssueFixer
     /// <summary>
     /// Sets the ground, road included, within <see cref="PrefabPlacer.RoadTouch"/> m of the prefab to its ground, and
     /// blends it back into the land and the road over <see cref="RoadBlend"/> m, so the road climbs or drops to meet it.
+    /// Does nothing for a bridge piece or a wreck on a bridge deck (#319): the road under the bridge stays where it is.
     /// </summary>
     private static string? LevelRoad(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session)
     {
         if (library.Find(prefab.Name) is not { } info || info.IsBridge || !world.Prefabs.Contains(prefab)) return null;
         var cells = PrefabPlacer.Footprint(world, prefab, library);
+        if (BridgeChecks.OnDeck(info, cells, BridgeChecks.BridgeCells(world, library))) return null;
         int ground = info.RoadLevelAbove(prefab.Position.Y);
         int touch = PrefabPlacer.RoadTouch + 1;
         var band = new GridRect(cells.X0 - touch, cells.Z0 - touch, cells.X1 + touch, cells.Z1 + touch).Clamp(world.Size, world.Size);

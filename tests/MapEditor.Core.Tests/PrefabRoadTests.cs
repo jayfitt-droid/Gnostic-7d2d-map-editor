@@ -124,6 +124,26 @@ public sealed class PrefabRoadTests
     }
 
     [Fact]
+    public void Validate_skips_the_road_level_warning_for_a_wreck_on_a_bridge_deck()
+    {
+        // A deck tile over the road, 22 m above it, with a car wreck on the deck (#319).
+        var world = WorldWithStrip();
+        var bridge = new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null);
+        var car = new PrefabInfo("player_start1", "POIs", new Int3(6, 1, 2), 0, 0, 0, ["navonly"], null);
+        var library = PrefabLibrary.Of([bridge, car]);
+        world.Prefabs.Add(new PrefabInstance { Name = bridge.Name, Position = new Int3(world.GridToWorld(220), 65, world.GridToWorld(297)) });
+        var wreck = new PrefabInstance { Name = car.Name, Position = new Int3(world.GridToWorld(224), 65, world.GridToWorld(300)) };
+        world.Prefabs.Add(wreck);
+
+        Assert.DoesNotContain(WorldValidator.Validate(world, library), i => i.Fix?.Kind == FixKind.LevelRoad);
+
+        // The same wreck with no bridge under it is off the road's level.
+        world.Prefabs.RemoveAt(0);
+        var issue = Assert.Single(WorldValidator.Validate(world, library), i => i.Fix?.Kind == FixKind.LevelRoad);
+        Assert.Equal(new IssueFix(FixKind.LevelRoad, wreck), issue.Fix);
+    }
+
+    [Fact]
     public void A_road_sloping_past_the_prefab_is_flagged()
     {
         var world = WorldWithStrip();
