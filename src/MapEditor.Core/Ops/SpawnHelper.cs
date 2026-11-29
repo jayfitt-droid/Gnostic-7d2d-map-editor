@@ -62,7 +62,8 @@ public static class SpawnHelper
     public static SpawnPoint? Near(World world, float gx, float gz, float radius)
     {
         float wx = gx - world.Size / 2f, wz = gz - world.Size / 2f;
-        return world.Spawns
+        // What the map shows, which is safe to read while a background edit runs.
+        return world.ShownSpawns
             .Select(s => (Spawn: s, D: MathF.Sqrt((s.X - wx) * (s.X - wx) + (s.Z - wz) * (s.Z - wz))))
             .Where(t => t.D <= radius)
             .OrderBy(t => t.D)

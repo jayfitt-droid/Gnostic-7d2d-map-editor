@@ -437,6 +437,20 @@ public sealed class PrefabTests : IDisposable
     }
 
     [Fact]
+    public void Near_finds_the_shown_spawn_while_a_background_edit_runs()
+    {
+        var world = Flat(metres: 40.4f);
+        var spawn = SpawnHelper.Add(world, 600, 700, 90, new EditSession("Add spawn"));
+        world.HoldShownPrefabs();
+        world.Spawns.Remove(spawn); // as a background stage takes it down
+
+        Assert.Same(spawn, SpawnHelper.Near(world, 603, 698, 8));
+
+        world.ShowLivePrefabs();
+        Assert.Null(SpawnHelper.Near(world, 603, 698, 8));
+    }
+
+    [Fact]
     public void Replacing_keeps_the_centre_facing_and_ground()
     {
         var world = Flat();
