@@ -477,7 +477,9 @@ public static class PrefabPlacer
         int rotation = (parent.Rotation + poi.RotationToFaceNorth + lot.Rotations + turns) & 3;
         var (sx, sz) = poi.Footprint(rotation);
         int x = parent.X + lot.Start.X, z = parent.Z + lot.Start.Z;
-        switch (lot.Rotations & 3)
+        // The lot's start and size are already turned with the parent, its Rotations are not: its street side
+        // (0 north, 1 west, 2 south, 3 east) turns with the parent too.
+        switch ((parent.Rotation + lot.Rotations) & 3)
         {
             case 0: x += lot.Size.X / 2 - sx / 2; z += lot.Size.Z - sz; break;
             case 1: z += lot.Size.Z / 2 - sz / 2; break;
