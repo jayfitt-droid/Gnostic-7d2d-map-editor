@@ -116,7 +116,8 @@ public sealed class IslandBiomeTests
     {
         var land = Archipelago(seed, islands: 8);
         var (_, islands) = land.Islands();
-        if (islands.Count < 5) return;
+        // These seeds make at least one island per biome; a change that makes fewer must not pass unseen.
+        Assert.True(islands.Count >= 5, $"seed {seed} makes only {islands.Count} islands");
         var layer = BiomeLayout.PaintPerIsland(Size, Shares, land);
         Assert.Equal(5, layer.Palette.Count);
     }
@@ -130,7 +131,7 @@ public sealed class IslandBiomeTests
         // With the game's shares forest has the smallest part of the land.
         var land = Archipelago(seed);
         var (labels, islands) = land.Islands();
-        if (islands.Count < 3) return;
+        Assert.True(islands.Count >= 3, $"seed {seed} makes only {islands.Count} islands");
         var layer = BiomeLayout.PaintPerIsland(Size, Shares, land);
         int biggest = Enumerable.Range(0, islands.Count).MaxBy(i => islands[i].Cells);
         for (int cz = 0; cz < land.Width; cz++)
@@ -159,9 +160,4 @@ public sealed class IslandBiomeTests
         Assert.DoesNotContain(BiomeLayout.WastelandColor, layer.Palette);
         Assert.Contains(BiomeLayout.ForestColor, layer.Palette);
     }
-
-    [Fact]
-    public void The_new_layout_is_saved_after_the_old_ones() =>
-        // BiomeLayoutKind is saved as a number: the old members keep theirs.
-        Assert.Equal(5, (int)BiomeLayoutKind.PerIsland);
 }

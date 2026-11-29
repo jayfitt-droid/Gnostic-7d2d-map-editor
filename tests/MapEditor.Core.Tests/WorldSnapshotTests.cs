@@ -117,7 +117,7 @@ public sealed class WorldSnapshotTests : IDisposable
     }
 
     [Fact]
-    public void Edited_then_undone_road_image_is_kept_while_live_edits_carry_on()
+    public void Edit_then_undo_keeps_the_original_road_image_while_live_edits_carry_on()
     {
         // A splat3 with a colour RWG never writes, so it is kept as a passthrough image.
         string folder = Path.Combine(_dir, "world");
@@ -131,6 +131,12 @@ public sealed class WorldSnapshotTests : IDisposable
         var stack = new UndoStack();
         Paint(world.Roads!, new GridRect(0, 0, 8, 8), (byte)RoadType.Asphalt, stack);
         stack.Undo();
+        Assert.NotEqual(0, world.Roads!.Version);
+
+        // An export writes the original image back exactly.
+        string again = Path.Combine(_dir, "again");
+        WorldWriter.Write(world, again);
+        Assert.Equal(rgba, Png.ReadRgba(Path.Combine(again, WorldFiles.Roads), out _, out _));
 
         using var snapshot = WorldSnapshot.Take(world);
         Paint(world.Roads!, new GridRect(100, 100, 120, 120), (byte)RoadType.Asphalt);

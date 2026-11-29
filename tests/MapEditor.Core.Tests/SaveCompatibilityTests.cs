@@ -244,7 +244,7 @@ public sealed class SaveCompatibilityTests : IDisposable
     /// </summary>
     private static readonly Dictionary<Type, string> SavedEnums = new()
     {
-        [typeof(BiomeLayoutKind)] = "CenterForest=0 CenterWasteland=1 Circle=2 Circle2=3 Line=4",
+        [typeof(BiomeLayoutKind)] = "CenterForest=0 CenterWasteland=1 Circle=2 Circle2=3 Line=4 PerIsland=5",
         [typeof(EdgeStyle)] = "None=0 Land=1 Water=2",
         [typeof(FeatureKind)] = "Lake=0 River=1 Canyon=2 Crater=3",
         [typeof(GeneratorStage)] = "Terrain=0 TownSites=1 Features=2 Highways=3 Wilderness=4 Spawns=5",
@@ -267,9 +267,12 @@ public sealed class SaveCompatibilityTests : IDisposable
         foreach (var (type, pinned) in SavedEnums)
         {
             var now = Describe(type).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-            foreach (var member in pinned.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            var listed = pinned.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            foreach (var member in listed)
                 if (!now.Contains(member))
                     problems.Add($"{type.Name}: {member} is gone or has another value. Old saves hold it. Now: {Describe(type)}");
+            foreach (var member in now.Where(m => !listed.Contains(m)))
+                problems.Add($"{type.Name}: {member} is not listed in SavedEnums: add it there.");
         }
         Assert.True(problems.Count == 0, string.Join("\n", problems));
     }

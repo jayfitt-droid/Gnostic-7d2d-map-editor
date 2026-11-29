@@ -71,6 +71,8 @@ public sealed class WorldIoTests : IDisposable
         Assert.NotNull(LayerPaint.CantPaintRadiation(world));
         Assert.Equal(GridRect.Empty, LayerPaint.PaintRadiation(world, 100, 100, new BrushTip(50), erase: false, new EditSession("r")));
         Assert.Null(world.Radiation);
+        Assert.True(LayerPaint.PaintBiome(world, 100, 100, new BrushTip(50), LayerPaint.DefaultBiome, new EditSession("b")).IsEmpty);
+        Assert.Null(world.Biomes);
 
         // Export writes both back exactly as they were.
         string export = Path.Combine(_dir, "export");
@@ -368,18 +370,23 @@ public sealed class WorldIoTests : IDisposable
     }
 
     [Fact]
-    public void Derived_caches_are_removed_on_overwrite()
+    public void Overwriting_removes_layers_the_world_no_longer_has_and_stale_caches()
     {
         var world = MakeWorld();
         WorldWriter.Write(world, _dir);
         File.WriteAllText(Path.Combine(_dir, "checksums.txt"), "stale");
         File.WriteAllText(Path.Combine(_dir, "splat3_processed.png"), "stale");
+        File.WriteAllText(Path.Combine(_dir, "notes.txt"), "the user's own file");
 
         Assert.Throws<IOException>(() => WorldWriter.Write(world, _dir));
+        world.Water = null;
         WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true });
 
+        Assert.False(File.Exists(Path.Combine(_dir, WorldFiles.Water)));
         Assert.False(File.Exists(Path.Combine(_dir, "checksums.txt")));
         Assert.False(File.Exists(Path.Combine(_dir, "splat3_processed.png")));
+        Assert.True(File.Exists(Path.Combine(_dir, "notes.txt")));
+        Assert.Null(WorldReader.Read(_dir).Water);
     }
 
     [Fact]
@@ -401,11 +408,19 @@ public sealed class WorldIoTests : IDisposable
     }
 
     [Fact]
-    public void Missing_level_file_needs_a_template()
+    public void Missing_level_file_needs_a_template_and_the_refused_write_touches_nothing()
     {
         var world = MakeWorld();
         world.ExtraFiles.Remove(WorldFiles.Level);
         Assert.Throws<InvalidOperationException>(() => WorldWriter.Write(world, _dir));
+
+        // Refused before anything is written: a world already in the folder is left as it was.
+        string existing = Path.Combine(_dir, "existing");
+        WorldWriter.Write(MakeWorld(), existing);
+        byte[] dtm = File.ReadAllBytes(Path.Combine(existing, WorldFiles.Height));
+        world.Height[0, 0] += 100;
+        Assert.Throws<InvalidOperationException>(() => WorldWriter.Write(world, existing, new WorldWriteOptions { Overwrite = true }));
+        Assert.Equal(dtm, File.ReadAllBytes(Path.Combine(existing, WorldFiles.Height)));
 
         string outDir = Path.Combine(_dir, "templated");
         WorldWriter.Write(world, outDir, new WorldWriteOptions { LevelTemplate = [9, 9] });
@@ -434,7 +449,7 @@ public sealed class WorldIoTests : IDisposable
     public void Real_world_round_trips_when_configured()
     {
         string? folder = Environment.GetEnvironmentVariable("MAPEDITOR_TEST_WORLD");
-        if (string.IsNullOrEmpty(folder)) return;
+        Assert.SkipWhen(string.IsNullOrEmpty(folder), "Set MAPEDITOR_TEST_WORLD to a world folder to run this test.");
 
         var world = WorldReader.Read(folder);
         string outDir = Path.Combine(_dir, "real");
