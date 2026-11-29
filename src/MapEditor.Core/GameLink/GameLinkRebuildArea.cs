@@ -74,6 +74,21 @@ public static class GameLinkRebuildArea
         return !any ? ChunkOverlap.None : all ? ChunkOverlap.Whole : ChunkOverlap.Part;
     }
 
+    /// <summary>
+    /// Whether a rebuild removes the POI volume (sleeper, trigger or wall) with the block bounds
+    /// <paramref name="volume"/>. A volume that lies wholly in <paramref name="chunks"/> goes, so that the chunk
+    /// generation makes it again from the new POI. A sleeper or trigger volume that lies only partly in them goes only
+    /// when <paramref name="hasOwner"/> says that no POI of the new layout has it. A wall volume that lies partly in
+    /// them stays, because a chunk outside them can list it, and such a chunk waits for it forever.
+    /// </summary>
+    public static bool RemovesVolume(Footprint volume, ISet<(int X, int Z)> chunks, bool isWall, Func<bool> hasOwner) =>
+        Overlap(volume, chunks) switch
+        {
+            ChunkOverlap.Whole => true,
+            ChunkOverlap.Part => !isWall && !hasOwner(),
+            _ => false,
+        };
+
     /// <summary>The number of chunks that the world touches.</summary>
     public static int ChunkCount(Footprint world)
     {

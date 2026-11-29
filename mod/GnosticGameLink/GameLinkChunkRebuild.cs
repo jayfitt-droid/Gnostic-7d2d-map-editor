@@ -10,12 +10,15 @@ internal static class GameLinkChunkRebuild
     {
         var prefabs = new List<PrefabInstance>();
         provider.GetDynamicPrefabDecorator()?.GetAllPrefabs(prefabs);
-        return prefabs.Select(prefab =>
-        {
-            var start = prefab.boundingBoxPosition;
-            var end = start + prefab.boundingBoxSize;
-            return new GameLinkRebuildArea.Footprint(start.x, start.z, end.x, end.z);
-        }).ToArray();
+        return prefabs.Select(FootprintOf).ToArray();
+    }
+
+    /// <summary>The blocks that <paramref name="prefab"/> covers on the map.</summary>
+    public static GameLinkRebuildArea.Footprint FootprintOf(PrefabInstance prefab)
+    {
+        var start = prefab.boundingBoxPosition;
+        var end = start + prefab.boundingBoxSize;
+        return new GameLinkRebuildArea.Footprint(start.x, start.z, end.x, end.z);
     }
 
     public static int Run(GameManager game, World world, EntityPlayerLocal player, GameLinkRebuildRequest request,
@@ -43,13 +46,14 @@ internal static class GameLinkChunkRebuild
         foreach (var entity in entities)
             world.RemoveEntity(entity.entityId, EnumRemoveEntityReason.Despawned);
 
-        GameLinkVolumes.Remove(world, positions);
+        var removedSleepers = GameLinkVolumes.Remove(world, positions);
 
         ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
         LockManager.Instance.ForceUnlockByChunk(keys);
 
         // Chunk generation places the decorations, so they are made again from the new world files first.
         GameLinkDecorations.Rebuild(world, positions, keys);
+        GameLinkLoadedChunks.Unload(world, cache, keys);
         provider.RemoveChunks(keys);
 
         // Generate loaded chunks in place. The regular provider generates the rest on demand.
@@ -58,6 +62,9 @@ internal static class GameLinkChunkRebuild
             if ((key == centre || cache.ContainsChunkSync(key)) && !provider.GenerateSingleChunk(cache, key, true))
                 generated = false;
         world.m_ChunkManager.ResendChunksToClients(keys);
+        GameLinkLoadedChunks.ShowWalls(cache, keys);
+        GameLinkVolumes.RefreshQuests(world, removedSleepers);
+        GameLinkVolumes.ResetPoiTriggers(world, player, positions);
         if (!generated) return 0;
 
         player.TeleportToPosition(new Vector3(request.X, -1f, request.Z));
