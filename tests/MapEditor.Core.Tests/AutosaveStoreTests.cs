@@ -199,4 +199,17 @@ public sealed class AutosaveStoreTests : IDisposable
         store.Discard();
         Assert.Null(new AutosaveStore(RecoveryFolder).FindRecovery());
     }
+
+    [Fact]
+    public void The_recovery_folder_and_everything_in_it_are_recovery_paths()
+    {
+        var store = new AutosaveStore(RecoveryFolder);
+        Assert.True(store.IsRecoveryPath(RecoveryFolder));
+        Assert.True(store.IsRecoveryPath(RecoveryFolder + Path.DirectorySeparatorChar));
+        Assert.True(store.IsRecoveryPath(Path.Combine(RecoveryFolder.ToUpperInvariant(), "Mine" + ProjectStore.Extension)));
+        Assert.True(store.IsRecoveryPath(Path.Combine(RecoveryFolder, "old", "Mine" + ProjectStore.Extension)));
+        Assert.False(store.IsRecoveryPath(RecoveryFolder + "-old"));
+        Assert.False(store.IsRecoveryPath(_dir));
+        Assert.False(store.IsRecoveryPath(Path.Combine(_dir, "Mine" + ProjectStore.Extension)));
+    }
 }

@@ -20,6 +20,11 @@ public static class WorldFiles
             Path.TrimEndingDirectorySeparator(Path.GetFullPath(otherFolder)),
             StringComparison.OrdinalIgnoreCase);
 
+    /// <summary>Whether the path is inside <paramref name="folder"/> (not the folder itself), using Windows path casing.</summary>
+    public static bool IsInside(string path, string? folder) =>
+        folder is not null && Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)).StartsWith(
+            Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+
     /// <summary>
     /// Whether a coarse layer (biomes.png, radiation.png) of this size can be laid over a <paramref name="worldSize"/>
     /// world: square, and dividing the world evenly so each cell covers a whole number of metres. Every reader of

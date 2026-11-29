@@ -1,0 +1,468 @@
+using MapEditor.Core.Edit;
+using MapEditor.Core.IO;
+using MapEditor.Core.Model;
+
+namespace MapEditor.Core.Tests;
+
+/// <summary>
+/// The open document: what New, Open, Save, Save As and Export do to the project settings and the unsaved-changes
+/// flag, and when the recovery copy is deleted.
+/// </summary>
+public sealed class ProjectDocumentTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-document-").FullName;
+    private readonly UndoStack _undo = new();
+    private readonly EditRunner _edits;
+    private readonly AutosaveStore _autosaves;
+    private readonly ProjectDocument _document;
+
+    public ProjectDocumentTests()
+    {
+        _edits = new EditRunner(_undo);
+        _autosaves = new AutosaveStore(RecoveryFolder);
+        _document = new ProjectDocument(_undo, _autosaves);
+    }
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private string RecoveryFolder => Path.Combine(_dir, "autosave");
+
+    private string In(string name) => Path.Combine(_dir, name);
+
+    private static World MakeWorld(string name) => new() { Name = name, Size = 512, Height = new Grid<ushort>(512, 512) };
+
+    /// <summary>New World: no file yet, and unsaved.</summary>
+    private World NewWorld(string name = "Fresh")
+    {
+        var world = MakeWorld(name);
+        _document.Replace(world, sourcePath: null);
+        _document.SetDirty(true);
+        return world;
+    }
+
+    /// <summary>Open World Folder.</summary>
+    private World OpenFolder(string name = "Valley")
+    {
+        var world = MakeWorld(name);
+        _document.Replace(world, In(name));
+        _document.SetDirty(false);
+        return world;
+    }
+
+    /// <summary>Open a project, last exported to <paramref name="exportFolder"/> with no changes since.</summary>
+    private World OpenProject(string file = "Valley.7dmap", string? exportFolder = null)
+    {
+        var world = MakeWorld(Path.GetFileNameWithoutExtension(file));
+        _document.Replace(world, sourcePath: null);
+        _document.SetDirty(false);
+        var settings = new ProjectStore.ProjectSettings { ExportFolder = exportFolder, ExportHasChanges = exportFolder is null ? null : false };
+        _document.UseProject(In(file), settings, recovered: false);
+        return world;
+    }
+
+    private void Edit(World world) => Assert.True(_edits.Run(world, "Raise", session =>
+    {
+        session.Touch(world.Height, new GridRect(0, 0, 16, 16));
+        world.Height[0, 0]++;
+    }));
+
+    private void SaveProject(string path, bool saveAs = false) =>
+        _document.EndProjectSave(_document.BeginProjectSave(path, saveAs, HistoryEntry.Event("Save")));
+
+    /// <returns>True if the folder is for another game world than the last export.</returns>
+    private bool WriteFolder(string folder) => _document.EndWorldWrite(_document.BeginWorldWrite(folder));
+
+    private bool Export(string folder, bool savedChanged = false)
+    {
+        var start = _document.BeginExport();
+        WriteFolder(folder);
+        return _document.EndExport(start, folder, savedChanged);
+    }
+
+    // ---- opening ---------------------------------------------------------------
+
+    [Fact]
+    public void A_world_folder_opens_saved_and_Save_writes_back_to_it()
+    {
+        OpenFolder();
+        Assert.False(_document.IsDirty);
+        Assert.Equal(In("Valley"), _document.SaveFolder(saveAs: false));
+        Assert.Null(_document.SaveFolder(saveAs: true));
+        Assert.Equal(In("Valley"), _document.ExportFolder);
+        Assert.False(_document.ExportHasChanges);
+        Assert.Equal(In("Valley"), _document.ReopenPath);
+    }
+
+    [Fact]
+    public void A_new_world_is_unsaved_with_no_export_and_Save_asks_for_a_project()
+    {
+        NewWorld();
+        Assert.True(_document.IsDirty);
+        Assert.Null(_document.ExportFolder);
+        Assert.Null(_document.ExportHasChanges);
+        Assert.Null(_document.SaveFolder(saveAs: false));
+        Assert.Null(_document.ReopenPath);
+    }
+
+    [Fact]
+    public void A_project_saves_to_its_file_and_knows_its_last_export()
+    {
+        OpenProject(exportFolder: In("Valley"));
+        Assert.False(_document.IsDirty);
+        Assert.Null(_document.SaveFolder(saveAs: false));
+        Assert.Equal(In("Valley.7dmap"), _document.ProjectPath);
+        Assert.Equal(In("Valley"), _document.ExportFolder);
+        Assert.False(_document.ExportHasChanges);
+        Assert.Equal(In("Valley.7dmap"), _document.ReopenPath);
+    }
+
+    [Fact]
+    public void An_edit_is_unsaved_and_undoing_it_back_to_the_save_point_is_not()
+    {
+        var world = OpenFolder();
+        Edit(world);
+        Assert.True(_document.IsDirty);
+        Assert.True(_document.ExportHasChanges);
+
+        _undo.Undo();
+        Assert.False(_document.IsDirty);
+        Assert.False(_document.ExportHasChanges);
+    }
+
+    [Fact]
+    public void A_changed_setting_is_unsaved_and_needs_a_world()
+    {
+        Assert.False(_document.MarkSettingsChanged());
+        Assert.False(_document.IsDirty);
+
+        OpenFolder();
+        Assert.True(_document.MarkSettingsChanged());
+        Assert.True(_document.IsDirty);
+    }
+
+    [Fact]
+    public void Another_world_starts_with_new_settings_and_an_empty_history()
+    {
+        var first = OpenProject(exportFolder: In("Valley"));
+        Edit(first);
+        var firstSettings = _document.Settings;
+
+        OpenFolder("Hills");
+        Assert.NotSame(firstSettings, _document.Settings);
+        Assert.False(_undo.CanUndo);
+        Assert.False(_document.IsDirty);
+        Assert.Null(_document.ProjectPath);
+        Assert.Equal(In("Hills"), _document.ExportFolder);
+    }
+
+    // ---- save ------------------------------------------------------------------
+
+    [Fact]
+    public async Task Saving_a_project_saves_the_work_and_deletes_the_recovery_copy()
+    {
+        var world = NewWorld();
+        Edit(world);
+        Assert.True(await _document.AutosaveAsync());
+        Assert.NotNull(_autosaves.FindRecovery());
+
+        var entry = HistoryEntry.Event("Save: Mine.7dmap");
+        var save = _document.BeginProjectSave(In("Mine.7dmap"), saveAs: false, entry);
+        Assert.Equal("Mine", world.Name);
+        // The entry goes into the copy that is written; the History panel adds it to the live list itself.
+        Assert.Contains(entry, save.Settings.History);
+        Assert.DoesNotContain(entry, _document.Settings.History);
+        _document.EndProjectSave(save);
+
+        Assert.False(_document.IsDirty);
+        Assert.Equal(In("Mine.7dmap"), _document.ProjectPath);
+        Assert.Null(_document.SaveFolder(saveAs: false));
+        Assert.Null(_autosaves.FindRecovery());
+    }
+
+    [Fact]
+    public void A_change_made_while_a_save_runs_stays_unsaved()
+    {
+        var world = NewWorld();
+        var save = _document.BeginProjectSave(In("Mine.7dmap"), saveAs: false, HistoryEntry.Event("Save"));
+        _document.MarkSettingsChanged();
+        _document.EndProjectSave(save);
+        Assert.True(_document.IsDirty);
+
+        save = _document.BeginProjectSave(In("Mine.7dmap"), saveAs: false, HistoryEntry.Event("Save"));
+        Edit(world);
+        _document.EndProjectSave(save);
+        Assert.True(_document.IsDirty);
+
+        // The save point is where the save started, so undoing the edit made during it is not a change.
+        _undo.Undo();
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public void Save_as_another_name_forgets_the_export_folder_and_the_same_name_keeps_it()
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+
+        var sameName = _document.BeginProjectSave(In(Path.Combine("copies", "Valley.7dmap")), saveAs: true, HistoryEntry.Event("Save As"));
+        Assert.False(sameName.ForgotExport);
+        Assert.Equal(In("Valley"), sameName.Settings.ExportFolder);
+        _document.EndProjectSave(sameName);
+        Assert.Equal(In("Valley"), _document.ExportFolder);
+
+        var otherName = _document.BeginProjectSave(In("Hills.7dmap"), saveAs: true, HistoryEntry.Event("Save As"));
+        Assert.True(otherName.ForgotExport);
+        Assert.Null(otherName.Settings.ExportFolder);
+        Assert.Null(otherName.Settings.ExportHasChanges);
+        _document.EndProjectSave(otherName);
+        Assert.Equal("Hills", world.Name);
+        Assert.Equal(In("Hills.7dmap"), _document.ProjectPath);
+        Assert.Null(_document.ExportFolder);
+    }
+
+    [Fact]
+    public void A_failed_save_as_puts_back_the_name_and_the_export_folder()
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+        _document.MarkSettingsChanged();
+
+        var save = _document.BeginProjectSave(In("Hills.7dmap"), saveAs: true, HistoryEntry.Event("Save As"));
+        Assert.Null(_document.ExportFolder);
+        _document.FailProjectSave(save);
+
+        Assert.Equal("Valley", world.Name);
+        Assert.Equal(In("Valley"), _document.SavePath);
+        Assert.Equal(In("Valley"), _document.Settings.ExportFolder);
+        Assert.False(_document.Settings.ExportHasChanges);
+        Assert.Equal(In("Valley.7dmap"), _document.ProjectPath);
+        Assert.True(_document.IsDirty);
+    }
+
+    [Fact]
+    public void A_save_as_whose_settings_cannot_be_copied_puts_back_the_name_and_the_export_folder()
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+        // A damaged project can load a bridge with no prefab list, and copying it for the save then fails.
+        _document.Settings.Bridges.Add(new Ops.PlacedBridge { Prefabs = null! });
+
+        Assert.ThrowsAny<ArgumentException>(() => _document.BeginProjectSave(In("Hills.7dmap"), saveAs: true, HistoryEntry.Event("Save As")));
+
+        Assert.Equal("Valley", world.Name);
+        Assert.Equal(In("Valley"), _document.SavePath);
+        Assert.Equal(In("Valley"), _document.ExportFolder);
+        Assert.False(_document.Settings.ExportHasChanges);
+    }
+
+    // ---- world folders and export ------------------------------------------------
+
+    [Fact]
+    public async Task Writing_a_world_edited_as_a_folder_saves_it_and_deletes_the_recovery_copy()
+    {
+        var world = OpenFolder();
+        Edit(world);
+        Assert.True(await _document.AutosaveAsync());
+
+        Assert.False(Export(In("Valley")));
+        Assert.False(_document.IsDirty);
+        Assert.False(_document.ExportHasChanges);
+        Assert.Null(_autosaves.FindRecovery());
+    }
+
+    [Fact]
+    public void A_new_world_written_to_a_folder_then_saves_to_that_folder()
+    {
+        var world = NewWorld();
+        Export(In("Fresh 2"));
+        Assert.Equal("Fresh 2", world.Name);
+        Assert.Equal(In("Fresh 2"), _document.SourcePath);
+        Assert.Equal(In("Fresh 2"), _document.SaveFolder(saveAs: false));
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public async Task Exporting_a_project_keeps_its_name_its_unsaved_changes_and_its_recovery_copy()
+    {
+        var world = OpenProject();
+        Edit(world);
+        Assert.True(await _document.AutosaveAsync());
+
+        var start = _document.BeginExport();
+        var write = _document.BeginWorldWrite(In("Valley export"));
+        Assert.Equal("Valley export", world.Name);
+        _document.EndWorldWrite(write);
+        Assert.True(_document.EndExport(start, In("Valley export"), savedChanged: false));
+
+        Assert.Equal("Valley", world.Name);
+        Assert.True(_document.IsDirty);
+        Assert.NotNull(_autosaves.FindRecovery());
+        Assert.Equal(In("Valley export"), _document.ExportFolder);
+        Assert.False(_document.ExportHasChanges);
+        Assert.Null(_document.SaveFolder(saveAs: false));
+    }
+
+    [Theory]
+    [InlineData("Valley", false, false, false)] // the same folder again, nothing new
+    [InlineData("Valley 2", false, false, true)] // a new folder
+    [InlineData("Valley", true, false, true)] // a new level GUID or an added spawn point
+    [InlineData("Valley", false, true, true)] // edits since the last export
+    public void An_export_makes_a_saved_project_changed_only_for_a_new_folder_new_saved_data_or_edits_since_the_last_export(
+        string folder, bool savedChanged, bool editFirst, bool changed)
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+        if (editFirst)
+        {
+            // Saved in the project, but not exported.
+            Edit(world);
+            SaveProject(In("Valley.7dmap"));
+        }
+        Assert.False(_document.IsDirty);
+
+        Assert.True(Export(In(folder), savedChanged));
+        Assert.Equal(changed, _document.IsDirty);
+    }
+
+    [Fact]
+    public void A_new_level_GUID_is_needed_only_for_a_folder_the_world_was_not_read_from_or_written_to()
+    {
+        OpenFolder();
+        Assert.False(_document.NeedsNewLevelGuid(In("Valley")));
+        Assert.False(_document.NeedsNewLevelGuid(In("valley") + Path.DirectorySeparatorChar));
+        Assert.True(_document.NeedsNewLevelGuid(In("Copy")));
+
+        WriteFolder(In("Copy"));
+        Assert.False(_document.NeedsNewLevelGuid(In("Copy")));
+        Assert.False(_document.NeedsNewLevelGuid(In("Valley")));
+        Assert.True(_document.NeedsNewLevelGuid(In("Other")));
+    }
+
+    [Fact]
+    public void Writing_a_folder_for_another_game_world_says_the_player_marker_no_longer_applies()
+    {
+        OpenProject(exportFolder: In("Valley"));
+        Assert.False(WriteFolder(Path.Combine(_dir, "elsewhere", "valley")));
+        Assert.True(WriteFolder(In("Hills")));
+    }
+
+    [Fact]
+    public void A_failed_write_puts_the_project_name_back_and_changes_nothing_else()
+    {
+        var world = OpenProject();
+        var write = _document.BeginWorldWrite(In("Valley export"));
+        Assert.Equal("Valley export", world.Name);
+        _document.FailWorldWrite(write);
+
+        Assert.Equal("Valley", world.Name);
+        Assert.Null(_document.ExportFolder);
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public void Export_suggests_the_folder_last_written_and_its_name()
+    {
+        OpenProject(exportFolder: In(Path.Combine("worlds", "Valley 2")));
+        Assert.Equal((In("worlds"), "Valley 2"), _document.ExportSuggestion());
+
+        OpenFolder("Hills");
+        Assert.Equal((_dir, "Hills"), _document.ExportSuggestion());
+
+        NewWorld("Fresh");
+        Assert.Equal("Fresh", _document.ExportSuggestion().Name);
+    }
+
+    // ---- recovery copy and close -------------------------------------------------
+
+    [Fact]
+    public async Task Opening_another_world_or_closing_deletes_the_recovery_copy()
+    {
+        NewWorld();
+        Assert.True(await _document.AutosaveAsync());
+        var other = OpenFolder("Other");
+        Assert.Null(_autosaves.FindRecovery());
+
+        Edit(other);
+        Assert.True(await _document.AutosaveAsync());
+        _document.Clear();
+        Assert.Null(_autosaves.FindRecovery());
+        Assert.Null(_document.World);
+        Assert.False(_document.IsDirty);
+        Assert.Null(_document.ExportFolder);
+        Assert.Null(_document.ReopenPath);
+    }
+
+    [Fact]
+    public async Task A_recovered_autosave_keeps_its_copy_until_its_work_is_saved()
+    {
+        NewWorld();
+        _document.Settings.ExportFolder = In("Fresh");
+        Assert.True(await _document.AutosaveAsync());
+        string recovery = _autosaves.FindRecovery()!.FullName;
+
+        // The editor starts again and recovers the work.
+        var undo = new UndoStack();
+        var document = new ProjectDocument(undo, new AutosaveStore(RecoveryFolder));
+        var world = ProjectStore.Load(recovery, out var settings, out _);
+        document.Replace(world, sourcePath: null, recoveryPath: recovery);
+        document.SetDirty(true);
+        document.UseProject(recovery, settings, recovered: true);
+        Assert.True(File.Exists(recovery));
+        Assert.True(document.IsDirty);
+        Assert.Null(document.ProjectPath);
+        Assert.Null(document.SavePath);
+        Assert.Null(document.ReopenPath);
+
+        // Its next autosave writes the same copy; saving the work deletes it.
+        Assert.True(await document.AutosaveAsync());
+        Assert.Equal(recovery, document.Autosaves.FindRecovery()!.FullName);
+        document.EndProjectSave(document.BeginProjectSave(In("Recovered.7dmap"), saveAs: false, HistoryEntry.Event("Save")));
+        Assert.False(File.Exists(recovery));
+        Assert.Null(document.Autosaves.FindRecovery());
+    }
+
+    [Fact]
+    public async Task Nothing_unsaved_asks_nothing()
+    {
+        static SaveAnswer Unexpected(string name) => throw new InvalidOperationException("Asked about " + name);
+        static Task<bool> NoSave() => throw new InvalidOperationException("Saved");
+
+        Assert.True(await _document.ConfirmDiscardAsync(Unexpected, NoSave));
+        OpenFolder();
+        Assert.True(await _document.ConfirmDiscardAsync(Unexpected, NoSave));
+    }
+
+    [Theory]
+    [InlineData(SaveAnswer.Save, true, true)]
+    [InlineData(SaveAnswer.Save, false, false)]
+    [InlineData(SaveAnswer.DontSave, false, true)]
+    [InlineData(SaveAnswer.Cancel, false, false)]
+    public async Task The_answer_to_save_changes_decides_whether_the_world_can_go(SaveAnswer answer, bool saveWorks, bool goesOn)
+    {
+        var world = OpenFolder();
+        Edit(world);
+        string? asked = null;
+        int saves = 0;
+
+        bool result = await _document.ConfirmDiscardAsync(name =>
+        {
+            asked = name;
+            return answer;
+        }, () =>
+        {
+            saves++;
+            return Task.FromResult(saveWorks);
+        });
+
+        Assert.Equal("Valley", asked);
+        Assert.Equal(answer == SaveAnswer.Save ? 1 : 0, saves);
+        Assert.Equal(goesOn, result);
+    }
+
+    [Fact]
+    public void A_damaged_or_unwritable_file_is_a_message_and_a_bug_is_not()
+    {
+        Assert.True(FileErrors.IsBadInput(new System.Text.Json.JsonException()));
+        Assert.True(FileErrors.IsBadInput(new InvalidDataException()));
+        Assert.False(FileErrors.IsBadInput(new NullReferenceException()));
+        Assert.True(FileErrors.IsWriteError(new UnauthorizedAccessException()));
+        Assert.True(FileErrors.IsWriteError(new IOException()));
+        Assert.False(FileErrors.IsWriteError(new NullReferenceException()));
+    }
+}

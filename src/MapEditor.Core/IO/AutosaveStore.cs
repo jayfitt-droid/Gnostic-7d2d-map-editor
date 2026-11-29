@@ -9,8 +9,17 @@ public sealed class AutosaveStore(string folder)
     private const string AutosaveFileName = AutosaveName + ProjectStore.Extension;
     private readonly Lock _gate = new();
     private readonly string _autosavePath = Path.Combine(folder, AutosaveFileName);
+    private readonly string _fullFolder = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
     private string? _recoveredPath;
     private long _generation;
+
+    /// <summary>True if the path is the recovery folder or is inside it, where the user's own projects must not go.</summary>
+    public bool IsRecoveryPath(string path)
+    {
+        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
+        return full.Equals(_fullFolder, StringComparison.OrdinalIgnoreCase)
+            || full.StartsWith(_fullFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
+    }
 
     /// <summary>Writes unsaved work on a worker. Returns true if the recovery copy is still current when written.</summary>
     public Task<bool> SaveAsync(WorldSnapshot snapshot, ProjectStore.ProjectSettings settings) =>

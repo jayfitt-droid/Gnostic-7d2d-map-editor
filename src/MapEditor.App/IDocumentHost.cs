@@ -1,0 +1,130 @@
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
+using MapEditor.Core.IO;
+using MapEditor.Core.Model;
+using MapEditor.Core.Tours;
+using MapEditor.Core.Validate;
+
+namespace MapEditor.App;
+
+/// <summary>
+/// What <see cref="DocumentController"/> needs from the main window: its game data, its tools and panels, and the
+/// Game Link steps after an export. The window shows the world; the controller decides when.
+/// </summary>
+internal interface IDocumentHost
+{
+    /// <summary>The game data load. Every open and export waits for it.</summary>
+    Task GameDataLoad { get; }
+
+    /// <summary>The game install, or null if no game folder is set or it couldn't be read.</summary>
+    GameInstall? Install { get; }
+
+    /// <summary>A terrain stroke, or a prefab, group, town or bridge drag, is under way.</summary>
+    bool GestureUnderWay { get; }
+
+    /// <summary>The world is a new drawn world that Land mode hasn't built yet.</summary>
+    bool IsNewLandWorld { get; }
+
+    /// <summary>The layouts the game still holds for exported folders (#245).</summary>
+    GameLinkLoadedLayouts LoadedLayouts { get; }
+
+    /// <summary>The wait for the game after the last export, if one runs.</summary>
+    Task OpenInGameTask { get; }
+
+    /// <summary>The player marker from the game and its status line, so a failed Save As can put them back.</summary>
+    (GameLinkPlayerMarker? Marker, string? Status) PlayerMarker { get; }
+
+    /// <summary>Shows another world: every tool and panel starts on it. The document is replaced as part of this.</summary>
+    void SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath = null, bool creating = false);
+
+    /// <summary>Shows the opened project's pins, history (starting with this event), bridges and generator settings.</summary>
+    void ShowProject(ProjectStore.ProjectSettings settings, bool recovered, string historyText);
+
+    /// <summary>Starts the History panel for the world just opened, with this first event.</summary>
+    void BeginHistory(string text);
+
+    /// <summary>Adds an event (a save, an export) to the History panel.</summary>
+    void RecordHistoryEvent(HistoryEntry entry);
+
+    /// <summary>Shows the world's generator settings in the Generate panel.</summary>
+    void LoadGeneratorSettings();
+
+    /// <summary>Opens Land mode for a new world with a drawn shape.</summary>
+    void EnterLandModeForNewWorld();
+
+    /// <summary>A guided tour can carry on, or be offered, now that a world was made.</summary>
+    void TourWorldCreated();
+
+    /// <summary>Tells the guided tour that the user did this.</summary>
+    void RecordTourAction(TourCondition action);
+
+    /// <summary>Plans the towns on the unbuilt town sites again.</summary>
+    Task ReplanTownsAsync();
+
+    /// <summary>Goes back to the start screen with no world open. The document is cleared as part of this.</summary>
+    void ClearWorld();
+
+    /// <summary>Shows the world's name, and whether it is unsaved, in the title bar.</summary>
+    void UpdateTitle();
+
+    /// <summary>Works out the world statistics again.</summary>
+    void QueueWorldStats();
+
+    /// <summary>Draws the map again, for example after a spawn point was added or removed.</summary>
+    void RedrawMap();
+
+    /// <summary>The pin batches the game can be told were saved, from the project just written.</summary>
+    void SetSavedPinAcks(IReadOnlyDictionary<string, Guid> saved);
+
+    /// <summary>Removes the player marker from the game.</summary>
+    void ClearPlayerMarker();
+
+    /// <summary>Puts back a player marker and its status line kept from <see cref="PlayerMarker"/>.</summary>
+    void RestorePlayerMarker((GameLinkPlayerMarker? Marker, string? Status) marker);
+
+    /// <summary>Stops the wait for the game after an export. Returns true if a wait was stopped.</summary>
+    bool CancelOpenInGameWait(string reason);
+
+    /// <summary>Validates the world without opening the Issues panel.</summary>
+    Task<IReadOnlyList<ValidationIssue>> ValidateAsync();
+
+    /// <summary>Asks Game Link for the game's state, for the Export dialog.</summary>
+    Task<(GameLinkStatus? Status, GameLinkError Error)> ReadExportGameStatusAsync();
+
+    /// <summary>Where the playtest moves the player: the centre of the map view, or null if that is outside the world.</summary>
+    (int X, int Z)? PlaytestDestination(World world);
+
+    /// <summary>Shows an issue double-clicked in the Export dialog in the Issues panel and on the map (#27).</summary>
+    void ShowIssue(ValidationIssue issue);
+
+    /// <summary>Checks the game and asks before "Rebuild the area around the player". Null cancels the export.</summary>
+    Task<GameLinkStatus?> PrepareRebuildExportAsync(string folder, World world, GameInstall install, GameLinkStatus initial, int radius);
+
+    /// <summary>Keeps the status line as the rebuild's result, so the player marker's status doesn't replace it.</summary>
+    void KeepRebuildResultStatus();
+
+    /// <summary>
+    /// Checks the game and asks it to leave its save before a playtest export. True after leaving a save, false if
+    /// there was none to leave, null to cancel the export.
+    /// </summary>
+    Task<bool?> PreparePlaytestExportAsync(string save);
+
+    /// <summary>Asks the game to rebuild the area around the player from the exported folder.</summary>
+    void StartRebuild(GameLinkStatus target, int radius, string exportFolder);
+
+    /// <summary>Opens the playtest save in the game and moves the player there.</summary>
+    void StartOpenInGame(GameInstall install, string world, string save, (int X, int Z)? destination, string exportFolder);
+
+    /// <summary>Stops the generator stage that runs. Returns false if none runs.</summary>
+    bool CancelGenerator();
+
+    /// <summary>Asks before Land mode's own changes are discarded. Returns false if the user wants to stay.</summary>
+    bool ConfirmDiscardLand();
+
+    /// <summary>Leaves Land mode without building; a new drawn world is closed.</summary>
+    void CancelLand();
+
+    /// <summary>Stops the wait for the game, deletes the recovery copy, and saves the window position and settings.</summary>
+    void SaveStateForExit(string reason);
+}

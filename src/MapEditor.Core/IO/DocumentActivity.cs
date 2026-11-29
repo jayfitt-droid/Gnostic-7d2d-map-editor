@@ -1,0 +1,72 @@
+namespace MapEditor.Core.IO;
+
+/// <summary>
+/// What the editor is doing at one moment, and which document commands may run then. A save, export or load writes
+/// or replaces the live world on another thread, a generator stage changes it, and a stroke or drag is not in the
+/// undo history until it ends, so the commands that save or close the world wait for them.
+/// </summary>
+public readonly record struct DocumentActivity
+{
+    /// <summary>A world is open.</summary>
+    public bool HasWorld { get; init; }
+
+    /// <summary>The world differs from what was last saved.</summary>
+    public bool Dirty { get; init; }
+
+    /// <summary>A save, export, load, generator stage or Game Link check is running.</summary>
+    public bool Busy { get; init; }
+
+    /// <summary>Land mode is open.</summary>
+    public bool LandMode { get; init; }
+
+    /// <summary>A terrain stroke, or a prefab, group, town or bridge drag, is under way.</summary>
+    public bool Gesture { get; init; }
+
+    /// <summary>New, Open or Open World Folder is under way (its question or dialog is open).</summary>
+    public bool Opening { get; init; }
+
+    /// <summary>The autosave is writing the recovery copy.</summary>
+    public bool Autosaving { get; init; }
+
+    /// <summary>Settings > Autosave is on.</summary>
+    public bool AutosaveOn { get; init; }
+
+    /// <summary>A new world with a drawn shape that is not built yet: it has nothing to save until Build World.</summary>
+    public bool NewLandWorld { get; init; }
+
+    /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
+    public bool ClosePending { get; init; }
+
+    /// <summary>The close question ("Save changes?") is open.</summary>
+    public bool ConfirmingClose { get; init; }
+
+    /// <summary>The user already agreed to close (or restart), so the close asks nothing more.</summary>
+    public bool CloseConfirmed { get; init; }
+
+    /// <summary>New, Open and Open World Folder are available: not while one is open, work runs, or in Land mode.</summary>
+    public bool CanOpen => !Opening && !Busy && !LandMode;
+
+    /// <summary>New, Open, Open World Folder or Open Recent can't start now, because one is open or work runs.</summary>
+    public bool OpeningOrBusy => Opening || Busy;
+
+    /// <summary>
+    /// Save, Save As, Export, Close, Validate and Generate are available: a world is open, no work runs, Land mode is
+    /// closed, and no stroke or drag is under way.
+    /// </summary>
+    public bool CanUseWorld => HasWorld && !Busy && !LandMode && !Gesture;
+
+    /// <summary>The autosave can write now: it is on, there is unsaved work, and nothing else writes or changes the world.</summary>
+    public bool CanAutosave => AutosaveOn && !Autosaving && Dirty && HasWorld && !Busy && !NewLandWorld && !Gesture;
+
+    /// <summary>Closing now would cut off a save or autosave that is writing, so the close waits for it.</summary>
+    public bool MustWaitToClose => Busy || Autosaving;
+
+    /// <summary>The close can go ahead without asking about unsaved changes.</summary>
+    public bool CanCloseWithoutAsking => CloseConfirmed || NewLandWorld || !Dirty;
+
+    /// <summary>The window was asked to close earlier and the work it waited for is done.</summary>
+    public bool ReadyToClose => ClosePending && !Busy && !Autosaving && !ConfirmingClose;
+
+    /// <summary>An update can be installed: no work runs, no file question is open, and the editor isn't closing.</summary>
+    public bool CanInstallUpdate => !Busy && !Autosaving && !Opening && !ClosePending && !ConfirmingClose;
+}

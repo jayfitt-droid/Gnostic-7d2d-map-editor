@@ -1,0 +1,116 @@
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
+using MapEditor.Core.IO;
+using MapEditor.Core.Model;
+using MapEditor.Core.Tours;
+using MapEditor.Core.Validate;
+
+namespace MapEditor.App;
+
+/// <summary>What the document controller asks of the window. See <see cref="IDocumentHost"/>.</summary>
+public partial class MainWindow : IDocumentHost
+{
+    Task IDocumentHost.GameDataLoad => _gameDataLoad;
+
+    GameInstall? IDocumentHost.Install => _install;
+
+    // Null-safe: the commands' CanExecute handlers ask this while InitializeComponent builds the window.
+    bool IDocumentHost.GestureUnderWay => _tools is { IsStroking: true } || _prefabTools is { IsDragging: true }
+        || _multiSelect is { IsDragging: true } || _townTools is { IsDragging: true } || _bridgeTools is { IsDragging: true };
+
+    bool IDocumentHost.IsNewLandWorld => _newLandWorld;
+
+    GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
+
+    Task IDocumentHost.OpenInGameTask => _openInGameTask;
+
+    (GameLinkPlayerMarker? Marker, string? Status) IDocumentHost.PlayerMarker => (PlayerOverlay.LiveMarker, _playerTrackingStatus);
+
+    void IDocumentHost.SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath, bool creating) =>
+        SetWorld(world, sourcePath, dirty, recoveryPath, creating);
+
+    void IDocumentHost.ShowProject(ProjectStore.ProjectSettings settings, bool recovered, string historyText)
+    {
+        if (!recovered) SetSavedPinAcks(settings.PendingPinAcks);
+        RefreshPins();
+        BeginHistory(historyText);
+        _bridgeTools.Refresh();
+        LoadGeneratorSettings();
+    }
+
+    void IDocumentHost.BeginHistory(string text) => BeginHistory(text);
+
+    void IDocumentHost.RecordHistoryEvent(HistoryEntry entry) => RecordHistoryEvent(entry);
+
+    void IDocumentHost.LoadGeneratorSettings() => LoadGeneratorSettings();
+
+    void IDocumentHost.EnterLandModeForNewWorld() => EnterLandMode(newWorld: true);
+
+    void IDocumentHost.TourWorldCreated() => TourWorldCreated();
+
+    void IDocumentHost.RecordTourAction(TourCondition action) => RecordTourAction(action);
+
+    Task IDocumentHost.ReplanTownsAsync() => ReplanTownsAsync();
+
+    void IDocumentHost.ClearWorld() => ClearWorld();
+
+    void IDocumentHost.UpdateTitle() => UpdateTitle();
+
+    void IDocumentHost.QueueWorldStats() => QueueWorldStats();
+
+    void IDocumentHost.RedrawMap() => Map.InvalidateVisual();
+
+    void IDocumentHost.SetSavedPinAcks(IReadOnlyDictionary<string, Guid> saved) => SetSavedPinAcks(saved);
+
+    void IDocumentHost.ClearPlayerMarker() => ClearPlayerMarker();
+
+    void IDocumentHost.RestorePlayerMarker((GameLinkPlayerMarker? Marker, string? Status) marker)
+    {
+        PlayerOverlay.SetMarker(marker.Marker);
+        ReportPlayerTrackingStatus(marker.Status);
+    }
+
+    bool IDocumentHost.CancelOpenInGameWait(string reason) => CancelOpenInGameWait(reason);
+
+    Task<IReadOnlyList<ValidationIssue>> IDocumentHost.ValidateAsync() => ValidateAsync(showPanel: false);
+
+    Task<(GameLinkStatus? Status, GameLinkError Error)> IDocumentHost.ReadExportGameStatusAsync() => ReadExportGameStatusAsync();
+
+    (int X, int Z)? IDocumentHost.PlaytestDestination(World world) => PlaytestDestination(world);
+
+    void IDocumentHost.ShowIssue(ValidationIssue issue)
+    {
+        _vm.SidePanelTab = MainViewModel.IssuesTab;
+        _vm.ShowSidePanel = true;
+        IssuesList.SelectedItem = issue;
+        IssuesList.ScrollIntoView(issue);
+        // After the panel has opened, so the zoom fits the map's new size.
+        _ = Dispatcher.BeginInvoke(JumpToIssue, System.Windows.Threading.DispatcherPriority.Loaded);
+    }
+
+    Task<GameLinkStatus?> IDocumentHost.PrepareRebuildExportAsync(string folder, World world, GameInstall install,
+        GameLinkStatus initial, int radius) => PrepareRebuildExportAsync(folder, world, install, initial, radius);
+
+    void IDocumentHost.KeepRebuildResultStatus() => _rebuildResultStatus = _vm.Status;
+
+    Task<bool?> IDocumentHost.PreparePlaytestExportAsync(string save) => PreparePlaytestExportAsync(save);
+
+    void IDocumentHost.StartRebuild(GameLinkStatus target, int radius, string exportFolder) => StartRebuild(target, radius, exportFolder);
+
+    void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, (int X, int Z)? destination, string exportFolder) =>
+        StartOpenInGame(install, world, save, destination, exportFolder);
+
+    bool IDocumentHost.CancelGenerator()
+    {
+        if (_generateCancel is not { } generating) return false;
+        generating.Cancel();
+        return true;
+    }
+
+    bool IDocumentHost.ConfirmDiscardLand() => ConfirmDiscardLand();
+
+    void IDocumentHost.CancelLand() => CancelLand();
+
+    void IDocumentHost.SaveStateForExit(string reason) => SaveStateForExit(reason);
+}

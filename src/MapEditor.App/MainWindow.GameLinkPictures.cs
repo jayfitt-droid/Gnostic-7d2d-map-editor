@@ -31,7 +31,7 @@ public partial class MainWindow
     private async Task TakeGameLinkPicturesAsync(World world, IReadOnlyList<PictureTarget> targets, bool batch)
     {
         if (!CanUseGameLink(world) || !_vm.GameLinkInstalled) return;
-        if (_projectPath is not { } project)
+        if (_document.ProjectPath is not { } project)
         {
             ThemedMessageBox.Show(this, "Save the project before you take a picture.", "Take Picture",
                 MessageBoxButton.OK, MessageBoxImage.Information);
@@ -40,7 +40,7 @@ public partial class MainWindow
 
         string? exportFolder = GameLinkExportFolder;
         string pictures = Path.Combine(Path.GetDirectoryName(project)!, Path.GetFileNameWithoutExtension(project) + " pictures");
-        bool SameProject() => CanUseGameLink(world) && project == _projectPath && exportFolder == GameLinkExportFolder;
+        bool SameProject() => CanUseGameLink(world) && project == _document.ProjectPath && exportFolder == GameLinkExportFolder;
         await RunCheckedGameLinkActionAsync(exportFolder, SameProject, "Take Picture", "Take Picture Anyway",
             "Picture capture cancelled.", async (game, _) =>
         {
