@@ -47,6 +47,7 @@ public partial class ShortcutsWindow : Window
             [
                 new(["Ctrl+Alt+Left"], "Teleport to the issue before the selected row"),
                 new(["Ctrl+Alt+Right"], "Teleport to the issue after the selected row"),
+                new(["Shift+Esc"], "Stop a group of pictures or a wait for the game (always on)"),
             ]),
             new("File",
             [
