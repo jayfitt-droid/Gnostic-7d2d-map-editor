@@ -7,25 +7,57 @@ namespace GnosticGameLink;
 internal static class GameLinkLoadedChunks
 {
     /// <summary>
-    /// Before the chunks are made again: runs the game's block-unload step on each loaded chunk in
-    /// <paramref name="keys"/>, which removes the blocks' particle effects (such as hazard fire), looping sounds and map
-    /// icons, and clears the chunk's wall volume IDs, which the game's chunk reset keeps.
+    /// Before the chunks are made again: runs the game's unload steps, except for entities, on each loaded chunk in
+    /// <paramref name="keys"/>, in the game's order. This removes the biome particles, the block entities' state (such
+    /// as power wires and trader doors), the block models, and the blocks' particle effects (such as hazard fire),
+    /// looping sounds and map icons. A step that fails does not stop the others.
     /// </summary>
     public static void Unload(World world, ChunkCluster cache, HashSetLong keys)
     {
-        var chunks = keys.Select(key => cache.GetChunkSync(key)).Where(chunk => chunk != null).ToArray();
-        foreach (var chunk in chunks) chunk.wallVolumes.Clear();
-        try
+        int failures = 0;
+        Exception? first = null;
+        void Run(Action step)
         {
-            foreach (var chunk in chunks)
-                for (int i = 0; i < chunk.m_BlockLayers.Length; i++)
-                    chunk.m_BlockLayers[i]?.OnUnload(world, chunk.X * 16, i * 4, chunk.Z * 16);
+            try
+            {
+                step();
+            }
+            catch (Exception ex)
+            {
+                failures++;
+                first ??= ex;
+            }
         }
-        catch (Exception ex)
+
+        foreach (long key in keys)
         {
-            Log.Warning($"[Gnostic Game Link] The rebuild could not remove the old block effects in the rebuilt chunks: {ex.Message}");
+            if (cache.GetChunkSync(key) is not { } chunk) continue;
+            Run(() =>
+            {
+                if (chunk.biomeParticles != null)
+                    foreach (var particles in chunk.biomeParticles) UnityEngine.Object.Destroy(particles);
+                chunk.biomeParticles = null;
+                chunk.spawnedBiomeParticles = false;
+            });
+            foreach (var entity in chunk.tileEntities.list.ToArray()) Run(() => entity.OnUnload(world));
+            Run(chunk.RemoveBlockEntityTransforms);
+            for (int i = 0; i < chunk.m_BlockLayers.Length; i++)
+            {
+                var layer = chunk.m_BlockLayers[i];
+                int y = i * 4;
+                if (layer != null) Run(() => layer.OnUnload(world, chunk.X * 16, y, chunk.Z * 16));
+            }
         }
+        if (first != null)
+            Log.Warning($"[Gnostic Game Link] The rebuild could not unload {failures} parts of the old rebuilt chunks: {first.Message}");
     }
+
+    /// <summary>
+    /// Clears the wall volume IDs of the loaded chunk <paramref name="key"/> just before it is made again. The game's
+    /// chunk reset keeps them, and they can name removed volumes. The game's chunk thread can load a chunk at any time,
+    /// so this runs for each chunk right before it is made again.
+    /// </summary>
+    public static void ClearWallIds(ChunkCluster cache, long key) => cache.GetChunkSync(key)?.wallVolumes.Clear();
 
     /// <summary>
     /// After the chunks are made again: makes the wall colliders of each shown chunk in <paramref name="keys"/> again from

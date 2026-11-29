@@ -59,8 +59,11 @@ internal static class GameLinkChunkRebuild
         // Generate loaded chunks in place. The regular provider generates the rest on demand.
         bool generated = true;
         foreach (long key in keys)
-            if ((key == centre || cache.ContainsChunkSync(key)) && !provider.GenerateSingleChunk(cache, key, true))
-                generated = false;
+        {
+            if (key != centre && !cache.ContainsChunkSync(key)) continue;
+            GameLinkLoadedChunks.ClearWallIds(cache, key);
+            if (!provider.GenerateSingleChunk(cache, key, true)) generated = false;
+        }
         world.m_ChunkManager.ResendChunksToClients(keys);
         GameLinkLoadedChunks.ShowWalls(cache, keys);
         GameLinkVolumes.RefreshQuests(world, removedSleepers);
