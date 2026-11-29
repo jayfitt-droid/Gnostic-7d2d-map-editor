@@ -562,11 +562,22 @@ internal sealed class DocumentController
 
     /// <summary>
     /// Saved games keep the chunks they have already generated, so edits only show up in places a game has
-    /// not visited yet. Says so once per world per session.
+    /// not visited yet. Says so once per world per session. Saves that cannot be listed only skip the warning:
+    /// the world is already written (#377).
     /// </summary>
     private void WarnAboutExistingGames(string worldName)
     {
-        var games = GameInstall.SavedGamesOn(worldName);
+        IReadOnlyList<string> games;
+        try
+        {
+            games = GameInstall.SavedGamesOn(worldName);
+        }
+        catch (Exception ex) when (FileErrors.IsWriteError(ex))
+        {
+            App.LogError(ex);
+            _vm.Status += " Could not list the game's saves on this world.";
+            return;
+        }
         if (games.Count == 0 || !_warnedAboutGames.Add(worldName)) return;
         string list = string.Join("\n", games.Take(8).Select(g => "  • " + g)) + (games.Count > 8 ? $"\n  … and {games.Count - 8} more" : "");
         ThemedMessageBox.Show(_window,
