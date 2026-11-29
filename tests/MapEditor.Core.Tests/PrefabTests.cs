@@ -254,9 +254,20 @@ public sealed class PrefabTests : IDisposable
     [InlineData(1, 0, 0)]
     [InlineData(2, 0, 0)]
     [InlineData(3, 0, 0)]
+    [InlineData(0, 1, 0)]
+    [InlineData(1, 1, 0)]
+    [InlineData(2, 1, 0)]
+    [InlineData(3, 1, 0)]
+    [InlineData(0, 2, 0)]
+    [InlineData(1, 2, 0)]
+    [InlineData(2, 2, 0)]
+    [InlineData(3, 2, 0)]
+    [InlineData(0, 3, 0)]
+    [InlineData(1, 3, 0)]
+    [InlineData(2, 3, 0)]
+    [InlineData(3, 3, 0)]
     [InlineData(1, 0, 1)]
     [InlineData(2, 0, 3)]
-    [InlineData(3, 1, 0)]
     [InlineData(2, 3, 1)]
     public void A_small_poi_stands_at_the_street_side_of_a_lot_on_a_turned_tile(int tileRotation, int lotRotations, int turns)
     {
@@ -283,6 +294,26 @@ public sealed class PrefabTests : IDisposable
             case 2: Assert.Equal((lz, lx + (m.Size.X - sx) / 2), (spot.Z, spot.X)); break;
             case 3: Assert.Equal((lx + m.Size.X, lz + (m.Size.Z - sz) / 2), (spot.X + sx, spot.Z)); break;
         }
+    }
+
+    [Fact]
+    public void A_trader_smaller_than_its_lot_stands_against_the_street_on_a_tile_turned_twice()
+    {
+        // rwg_tile_commercial_t_03: a 100 x 100 lot whose street is to the east before the tile turns. Turned twice
+        // (rotation 2), the lot is at x 27..127, z 25..125 of the tile and its street is to the west (#384).
+        var tile = new PrefabInfo("rwg_tile_commercial_t_03", "RWGTiles", new Int3(150, 25, 150), -4, 0, 0, ["streettile"], null)
+        {
+            Markers = [new PrefabMarker(new Int3(23, 4, 25), new Int3(100, 0, 100), MarkerType.POISpawn, "1", Rotations: 3)],
+        };
+        var trader = new PrefabInfo("trader_hugh", "POIs", new Int3(60, 21, 60), -1, 2, 0, ["trader"], null) { TraderArea = true };
+        var lot = tile.RotatedMarkers(2).Single();
+        Assert.Equal((new Int3(27, 4, 25), new Int3(100, 0, 100)), (lot.Start, lot.Size));
+
+        var spot = PrefabPlacer.LotSpot(new PrefabSpot(-822, 49, -1872, 2), lot, trader);
+
+        // Facing west, against the lot's west side and centred north to south: not 40 m back at x -755.
+        Assert.Equal(1, trader.FrontDirection(spot.Rotation));
+        Assert.Equal(new PrefabSpot(-822 + 27, 49 + 4 - 1, -1872 + 25 + 20, 3), spot);
     }
 
     [Fact]
