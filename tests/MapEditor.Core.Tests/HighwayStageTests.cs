@@ -154,6 +154,29 @@ public sealed class HighwayStageTests
     }
 
     [Fact]
+    public void A_street_tile_across_the_map_edge_gets_a_highway_at_its_inward_exit()
+    {
+        // An east-west roadside tile with its west half off the map, and a second town to its east (#252).
+        var world = Flat();
+        var info = Library.Find("rwg_tile_gateway_straight")!;
+        world.Prefabs.Add(new PrefabInstance
+        {
+            Name = info.Name,
+            Position = new Int3(world.GridToWorld(-75), 40, world.GridToWorld(13 * 150)),
+            Rotation = TownGenerator.TileRotation(info, 1),
+        });
+        Tile(world, "rwg_tile_gateway_straight", 8, 13, 1);
+        var roads = new List<HighwayRoad>();
+
+        var result = Run(world, new HighwayOptions { Wiggle = 0 }, roads);
+
+        Assert.Empty(result.Notes);
+        // The road meets the edge tile at its east exit, and nothing goes off the map at its west exit.
+        Assert.Contains(roads, r => r.Points.Any(p => Math.Abs(p[0] - 74) < 1 && Math.Abs(p[1] - (13 * 150 + 75)) < 1));
+        Assert.All(roads, r => Assert.All(r.Points, p => Assert.True(p[0] >= 0, $"a road point ({p[0]}, {p[1]}) is off the map")));
+    }
+
+    [Fact]
     public void A_second_road_between_two_towns_is_off_unless_asked_for()
     {
         Assert.False(new HighwayOptions().SecondRoad);
