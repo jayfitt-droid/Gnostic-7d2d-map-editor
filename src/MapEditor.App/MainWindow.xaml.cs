@@ -2834,6 +2834,14 @@ public partial class MainWindow : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        // Windows ignores Alt+F4 while the map holds the mouse for a stroke or drag, so close here (the close finishes it).
+        if (!e.Handled && e.Key == Key.System && e.SystemKey == Key.F4 && Keyboard.Modifiers == ModifierKeys.Alt &&
+            ((IDocumentHost)this).GestureUnderWay)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
         if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && CancelLeaveWait())
         {
             e.Handled = true;
