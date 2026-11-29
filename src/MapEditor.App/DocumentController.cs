@@ -385,8 +385,8 @@ internal sealed class DocumentController
         if (_closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world)) return false;
         (int X, int Z)? destination = null;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
-            _settings.AfterExport ?? AfterExportAction.None, _settings.RebuildRadius, gameStatus,
-            Document.ExportFolder, Document.ExportHasChanges, gameError)
+            _settings.AfterExport ?? AfterExportAction.None, gameStatus,
+            Document.ExportFolder, Document.ExportHasChanges, folder => !_host.RebuildPending.Read(folder).IsEmpty, gameError)
         {
             Owner = _window,
             ExportClicked = () => destination = _host.PlaytestDestination(world),
@@ -398,7 +398,6 @@ internal sealed class DocumentController
             return false;
         }
         _settings.AfterExport = dialog.ActionPreference;
-        _settings.RebuildRadius = dialog.Radius;
         _settings.Save();
         string exportName = Path.GetFileName(dialog.Folder);
         bool newPlaytest = dialog.Action == AfterExportAction.NewPlaytest;
@@ -406,7 +405,7 @@ internal sealed class DocumentController
             ? GameLinkPlaytest.SaveName(exportName) : null;
         bool rebuild = dialog.Action == AfterExportAction.Rebuild;
         var rebuildTarget = rebuild
-            ? await _host.PrepareRebuildExportAsync(dialog.Folder, world, install!, gameStatus!, dialog.Radius) : null;
+            ? await _host.PrepareRebuildExportAsync(dialog.Folder, world, install!, gameStatus!) : null;
         if (rebuild && rebuildTarget is null)
         {
             _host.KeepRebuildResultStatus();
@@ -423,7 +422,7 @@ internal sealed class DocumentController
             try { _host.LoadedLayouts.KeepCurrent(dialog.Folder); }
             catch (Exception ex) when (FileErrors.IsBadInput(ex)) { }
         }
-        var (ok, savedChanged) = await WriteWorldAsync(dialog.Folder, rebuild || playtestSave is not null);
+        var (ok, savedChanged) = await WriteWorldAsync(dialog.Folder, rebuild || playtestSave is not null, rebuildTarget?.Changes);
         if (!ok && leftGame == true)
         {
             _vm.Status += ". The game is at the main menu.";
@@ -438,7 +437,7 @@ internal sealed class DocumentController
         if (ok && Document.EndExport(exportStart, dialog.Folder, savedChanged)) _host.UpdateTitle();
         if (ok && _window.IsLoaded && !_closeWhenIdle && ReferenceEquals(Document.World, world))
         {
-            if (rebuildTarget is not null) _host.StartRebuild(rebuildTarget, dialog.Radius, dialog.Folder);
+            if (rebuildTarget is not null) _host.StartRebuild(rebuildTarget, dialog.Folder);
             else if (install is not null && playtestSave is not null)
                 _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, destination, dialog.Folder);
         }
@@ -463,8 +462,11 @@ internal sealed class DocumentController
     /// <summary>
     /// Writes the world as a game world folder. <c>SavedChanged</c> is true when the write also changed data the
     /// project saves: a new level GUID in main.ttw, a main.ttw the world did not have, or an added spawn point.
+    /// In a folder the game uses, the chunks the write changes are added to the folder's pending rebuild list (#311);
+    /// <paramref name="changes"/> gives them when they are already known.
     /// </summary>
-    private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false)
+    private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false,
+        IReadOnlyCollection<(int X, int Z)>? changes = null)
     {
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
@@ -503,7 +505,25 @@ internal sealed class DocumentController
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
             // A copy: the writer keeps a new level GUID in the world, and the old bytes say whether it changed.
             byte[]? levelBefore = world.ExtraFiles.TryGetValue(WorldFiles.Level, out var level) ? (byte[])level.Clone() : null;
-            await Task.Run(() => WorldWriter.Write(world, folder, options));
+            var library = _vm.Prefabs;
+            bool record = changes is null && GameLinkPlaytest.CanOpen(folder, _host.Install);
+            await Task.Run(() =>
+            {
+                // Compared before the write replaces the folder's files.
+                if (record) changes = GameLinkMapChanges.Find(folder, world, library,
+                    GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
+                WorldWriter.Write(world, folder, options);
+            });
+            string pendingNote = "";
+            try
+            {
+                if (changes is not null) _host.RebuildPending.Add(folder, changes);
+            }
+            catch (Exception ex) when (FileErrors.IsWriteError(ex))
+            {
+                App.LogError(ex);
+                pendingNote = " Could not keep the list of changed chunks, so a later rebuild can miss them.";
+            }
             // Both a new level GUID kept in the world and an added spawn point are part of what the project saves.
             bool savedChanged = addedSpawn is not null
                 || (world.ExtraFiles.TryGetValue(WorldFiles.Level, out var levelAfter)
@@ -515,7 +535,8 @@ internal sealed class DocumentController
             _host.UpdateTitle();
             _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
                 + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
-                + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.");
+                + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
+                + pendingNote;
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
             return (true, savedChanged);
         }

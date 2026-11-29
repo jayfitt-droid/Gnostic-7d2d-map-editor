@@ -22,19 +22,22 @@ public partial class ExportDialog : Window
     private readonly GameLinkError _gameError;
     private readonly string? _previousExportFolder;
     private readonly bool? _exportHasChanges;
+    private readonly Func<string, bool>? _hasPending;
 
     /// <param name="prefabNote">Shown above the issues, e.g. which prefabs keep RWG's heights; null for none.</param>
+    /// <param name="hasPending">Whether earlier exports to a folder left chunks to rebuild (#311).</param>
     public ExportDialog(string name, string location, IReadOnlyList<ValidationIssue> issues, string? prefabNote,
-        GameInstall? install, AfterExportAction choice, int radius, GameLinkStatus? gameStatus,
-        string? previousExportFolder, bool? exportHasChanges, GameLinkError gameError = GameLinkError.None)
+        GameInstall? install, AfterExportAction choice, GameLinkStatus? gameStatus,
+        string? previousExportFolder, bool? exportHasChanges, Func<string, bool>? hasPending = null,
+        GameLinkError gameError = GameLinkError.None)
     {
         _gameError = gameError;
         _install = install;
         _gameStatus = gameStatus;
         _previousExportFolder = previousExportFolder;
         _exportHasChanges = exportHasChanges;
+        _hasPending = hasPending;
         ActionPreference = choice;
-        Radius = radius;
         InitializeComponent();
         if (prefabNote is not null)
         {
@@ -43,7 +46,6 @@ public partial class ExportDialog : Window
         }
         NameBox.Text = name;
         LocationBox.Text = location;
-        RadiusBox.Text = radius.ToString(System.Globalization.CultureInfo.InvariantCulture);
         IssuesList.ItemsSource = issues;
 
         int errors = issues.Count(i => i.Severity == IssueSeverity.Error);
@@ -103,8 +105,6 @@ public partial class ExportDialog : Window
     /// <summary>The last choice stays remembered when the current export cannot use it.</summary>
     public AfterExportAction ActionPreference { get; private set; }
 
-    public int Radius { get; private set; }
-
     private string? CurrentFolder()
     {
         string name = NameBox.Text.Trim();
@@ -122,7 +122,7 @@ public partial class ExportDialog : Window
 
     private void Input_Changed(object sender, TextChangedEventArgs e)
     {
-        if (RadiusBox is null || RebuildNote is null || ExportButton is null) return;
+        if (RebuildNote is null || ExportButton is null) return;
         var folder = CurrentFolder();
         UpdateActions(folder);
         if (folder is null)
@@ -164,7 +164,7 @@ public partial class ExportDialog : Window
             : $"There is no playtest save '{save}' yet. Use Start a new playtest save in the game."));
 
         string? rebuildReason = GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
-            _previousExportFolder, _exportHasChanges, _gameError);
+            _previousExportFolder, _exportHasChanges, _gameError, _hasPending);
         RebuildRadio.IsEnabled = rebuildReason is null;
         if (RebuildRadio.IsEnabled && ActionPreference == AfterExportAction.Rebuild)
             RebuildRadio.IsChecked = true;
@@ -175,13 +175,8 @@ public partial class ExportDialog : Window
         else
             DoNothingRadio.IsChecked = true;
 
-        RadiusPanel.IsEnabled = Action == AfterExportAction.Rebuild;
-        bool validRadius = int.TryParse(RadiusBox.Text, out int radius) && radius == GameLinkRebuildArea.ClampRadius(radius);
-        if (validRadius) Radius = radius;
-        RebuildNote.Text = rebuildReason ?? (RadiusPanel.IsEnabled && !validRadius
-            ? "Enter a whole number from 16 to 512."
-            : $"Rebuilds around the player in '{_gameStatus!.Save}'.");
-        ExportButton.IsEnabled = folder is not null && (!RadiusPanel.IsEnabled || validRadius);
+        RebuildNote.Text = rebuildReason ?? $"Rebuilds the chunks that your map changes touch, in '{_gameStatus!.Save}'.";
+        ExportButton.IsEnabled = folder is not null;
     }
 
     private static void ShowNote(TextBlock block, string? note)

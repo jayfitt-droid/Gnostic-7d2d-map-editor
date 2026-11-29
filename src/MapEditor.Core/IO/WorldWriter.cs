@@ -115,30 +115,45 @@ public static class WorldWriter
         WorldXml.WritePrefabs(P(WorldFiles.Prefabs), world.Prefabs, prefabs);
         WorldXml.WriteSpawns(P(WorldFiles.Spawns), world.Spawns);
 
-        if (Passthrough.Applies(world, WorldFiles.Biomes)) WritePassthrough(world, WorldFiles.Biomes, P);
-        else if (world.Biomes is { } biomes)
-            Png.WriteRows(P(WorldFiles.Biomes), biomes.Indices.Width, biomes.Indices.Height, PngPixelFormat.Rgba8,
-                (y, row) => LayerImages.EncodeBiomesRow(biomes, y, row));
-
-        if (Passthrough.Applies(world, WorldFiles.Roads)) WritePassthrough(world, WorldFiles.Roads, P);
-        else if (world.Roads is { } roads)
-            Png.WriteRows(P(WorldFiles.Roads), roads.Width, roads.Height, PngPixelFormat.Rgba8,
-                (y, row) => LayerImages.EncodeRoadsRow(roads, y, row));
-
-        if (Passthrough.Applies(world, WorldFiles.Water)) WritePassthrough(world, WorldFiles.Water, P);
-        else if (world.Water is { } water)
-            Png.WriteRows(P(WorldFiles.Water), water.Width, water.Height, PngPixelFormat.Rgba8,
-                (y, row) => LayerImages.EncodeWaterRow(water, y, row));
-
-        if (Passthrough.Applies(world, WorldFiles.Radiation)) WritePassthrough(world, WorldFiles.Radiation, P);
-        else if (world.Radiation is { } radiation)
-            Png.WriteRows(P(WorldFiles.Radiation), radiation.Width, radiation.Height, PngPixelFormat.Rgba8,
-                (y, row) => LayerImages.EncodeRadiationRow(radiation, y, row));
+        foreach (string file in LayerFiles)
+        {
+            if (Passthrough.Applies(world, file)) WritePassthrough(world, file, P);
+            else if (LayerImage(world, file) is { } layer)
+                Png.WriteRows(P(file), layer.Width, layer.Height, PngPixelFormat.Rgba8, layer.Rows);
+        }
 
         foreach (var (name, bytes) in world.ExtraFiles)
             if (!name.Equals(WorldFiles.Level, StringComparison.OrdinalIgnoreCase)) File.WriteAllBytes(P(name), bytes);
         File.WriteAllBytes(P(WorldFiles.Level), level);
         return written;
+    }
+
+    /// <summary>The layer images the writer writes, in the order it writes them.</summary>
+    internal static readonly string[] LayerFiles = [WorldFiles.Biomes, WorldFiles.Roads, WorldFiles.Water, WorldFiles.Radiation];
+
+    /// <summary>
+    /// The size and top-down RGBA rows of the layer image <paramref name="file"/> as <see cref="Write"/> writes it, or
+    /// null if the world has no such layer and the file is not written.
+    /// </summary>
+    internal static (int Width, int Height, Png.RowSource Rows)? LayerImage(World world, string file)
+    {
+        if (Passthrough.Applies(world, file))
+        {
+            var image = world.PassthroughImages[file];
+            return (image.Width, image.Height, (y, row) => image.Pixels.AsSpan(y * image.Width * 4, image.Width * 4).CopyTo(row));
+        }
+        return file switch
+        {
+            WorldFiles.Biomes when world.Biomes is { } biomes => (biomes.Indices.Width, biomes.Indices.Height,
+                (y, row) => LayerImages.EncodeBiomesRow(biomes, y, row)),
+            WorldFiles.Roads when world.Roads is { } roads => (roads.Width, roads.Height,
+                (y, row) => LayerImages.EncodeRoadsRow(roads, y, row)),
+            WorldFiles.Water when world.Water is { } water => (water.Width, water.Height,
+                (y, row) => LayerImages.EncodeWaterRow(water, y, row)),
+            WorldFiles.Radiation when world.Radiation is { } radiation => (radiation.Width, radiation.Height,
+                (y, row) => LayerImages.EncodeRadiationRow(radiation, y, row)),
+            _ => null,
+        };
     }
 
     private static void WritePassthrough(World world, string file, Func<string, string> path)

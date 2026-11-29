@@ -26,6 +26,8 @@ public partial class MainWindow : IDocumentHost
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
 
+    GameLinkRebuildPending IDocumentHost.RebuildPending => _rebuildPending;
+
     Task IDocumentHost.OpenInGameTask => _openInGameTask;
 
     (GameLinkPlayerMarker? Marker, string? Status) IDocumentHost.PlayerMarker => (PlayerOverlay.LiveMarker, _playerTrackingStatus);
@@ -92,14 +94,14 @@ public partial class MainWindow : IDocumentHost
         _ = Dispatcher.BeginInvoke(JumpToIssue, System.Windows.Threading.DispatcherPriority.Loaded);
     }
 
-    Task<GameLinkStatus?> IDocumentHost.PrepareRebuildExportAsync(string folder, World world, GameInstall install,
-        GameLinkStatus initial, int radius) => PrepareRebuildExportAsync(folder, world, install, initial, radius);
+    Task<RebuildExport?> IDocumentHost.PrepareRebuildExportAsync(string folder, World world, GameInstall install,
+        GameLinkStatus initial) => PrepareRebuildExportAsync(folder, world, install, initial);
 
     void IDocumentHost.KeepRebuildResultStatus() => _rebuildResultStatus = _vm.Status;
 
     Task<bool?> IDocumentHost.PreparePlaytestExportAsync(string save, bool startNew) => PreparePlaytestExportAsync(save, startNew);
 
-    void IDocumentHost.StartRebuild(GameLinkStatus target, int radius, string exportFolder) => StartRebuild(target, radius, exportFolder);
+    void IDocumentHost.StartRebuild(RebuildExport rebuild, string exportFolder) => StartRebuild(rebuild, exportFolder);
 
     void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
         string exportFolder) => StartOpenInGame(install, world, save, startNew, destination, exportFolder);

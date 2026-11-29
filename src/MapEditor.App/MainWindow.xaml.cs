@@ -70,6 +70,8 @@ public partial class MainWindow : Window
     private bool _closeWhenIdle => _documentController.ClosePending;
     private readonly GameLinkLoadedLayouts _loadedLayouts = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "loaded-layouts"));
+    private readonly GameLinkRebuildPending _rebuildPending = new(Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "rebuild-pending"));
 
     public MainWindow()
     {

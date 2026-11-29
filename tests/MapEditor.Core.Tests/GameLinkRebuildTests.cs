@@ -17,39 +17,12 @@ public class GameLinkRebuildTests
         Save = Save,
     };
 
-    [Theory]
-    [InlineData(16, 9)]
-    [InlineData(128, 289)]
-    [InlineData(512, 4225)]
-    public void RoundsTheAreaOutToWholeChunks(int radius, int count)
-    {
-        var keys = GameLinkRebuildArea.Chunks(0.5f, 0.5f, radius, Bounds, []);
-        Assert.Equal(count, keys.Count);
-        Assert.Contains((-radius / 16, -radius / 16), keys);
-        Assert.Contains((radius / 16, radius / 16), keys);
-    }
-
     [Fact]
-    public void AlignedEdgeDoesNotIncludeTheNextChunk()
+    public void GrowKeepsPoisWholeAndDropsChunksOutsideTheWorld()
     {
-        var keys = GameLinkRebuildArea.Chunks(-16, -16, 16, Bounds, []);
-        Assert.True(keys.SetEquals([(-2, -2), (-2, -1), (-1, -2), (-1, -1)]));
-    }
-
-    [Fact]
-    public void ClipsToWorldEdgesAndRejectsAnOutsideCentre()
-    {
-        var keys = GameLinkRebuildArea.Chunks(-1023.75f, 1023.75f, 16, Bounds, [new(-1060, 1008, -1008, 1040)]);
-        Assert.True(keys.SetEquals([(-64, 62), (-64, 63), (-63, 62), (-63, 63)]));
-        Assert.Empty(GameLinkRebuildArea.Chunks(1024, 0, 16, Bounds, []));
-    }
-
-    [Fact]
-    public void IncludesFullFootprintsAndAnyPoisSharingTheirChunks()
-    {
-        var keys = GameLinkRebuildArea.Chunks(0, 0, 16, Bounds,
+        var keys = GameLinkRebuildArea.Grow([(-1, -1), (-1, 0), (0, -1), (0, 0), (64, 0), (0, -65)], Bounds,
         [
-            new(12, 4, 32, 16),    // Crosses the initial edge.
+            new(12, 4, 32, 16),    // Crosses the first chunks' edge.
             new(-10, -10, -1, -1), // Already inside.
             new(31, 4, 44, 15),    // Shares a chunk with the first POI.
             new(48, 4, 64, 16),    // Outside, with no shared chunks.
@@ -58,55 +31,71 @@ public class GameLinkRebuildTests
     }
 
     [Fact]
-    public void SummaryMeasuresTheRoundedSquareAlongItsAxes()
+    public void GrowClipsAPoiToTheWorld()
     {
-        var summary = GameLinkRebuildArea.Summarize(0.5f, 0.5f, 128, Bounds, []);
-
-        Assert.Equal(289, summary.ChunkCount);
-        Assert.Equal(289, summary.SquareChunkCount);
-        Assert.Equal(144, summary.ReachMetres);
-        Assert.False(summary.IsMuchLarger);
+        var keys = GameLinkRebuildArea.Grow([(-64, 63)], Bounds, [new(-1060, 1000, -1000, 1040)]);
+        Assert.True(keys.SetEquals([(-64, 62), (-64, 63), (-63, 62), (-63, 63)]));
     }
 
     [Fact]
-    public void SummaryIncludesOnePoiCrossingTheEdge()
+    public void SummaryCountsSeparateAreasAndMeasuresTheFarthest()
     {
-        var summary = GameLinkRebuildArea.Summarize(0, 0, 16, Bounds, [new(12, 4, 32, 16)]);
+        // Chunks that touch at a corner are one area. The farthest area's nearest corner is block (-304, -304).
+        var summary = GameLinkRebuildArea.Summarize([(0, 0), (1, 1), (10, 0), (-20, -20)], 8, 8, Bounds);
+        Assert.Equal((4, 3), (summary.ChunkCount, summary.AreaCount));
+        Assert.Equal((int)Math.Ceiling(Math.Sqrt(2) * 312), summary.FarthestMetres);
 
-        Assert.Equal(5, summary.ChunkCount);
-        Assert.Equal(4, summary.SquareChunkCount);
-        Assert.Equal(32, summary.ReachMetres);
-        Assert.False(summary.IsMuchLarger);
+        var around = GameLinkRebuildArea.Summarize([(0, 0), (1, 0)], 8, 8, Bounds);
+        Assert.Equal((2, 1, 0), (around.ChunkCount, around.AreaCount, around.FarthestMetres));
+        Assert.Equal(16384, around.MapChunkCount);
+        Assert.False(around.IsMostOfMap);
     }
 
     [Theory]
-    [InlineData(79, 8, 80, false)]
-    [InlineData(81, 9, 96, true)]
-    public void SummaryFlagsAChainOnlyWhenItMoreThanDoublesTheSquare(int end, int count, int reach, bool muchLarger)
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    public void SummaryFlagsMostOfTheMapAboveHalfItsChunks(int count, bool most)
     {
-        var summary = GameLinkRebuildArea.Summarize(0, 0, 16, Bounds,
-            [new(12, 4, 32, 16), new(31, 4, 64, 16), new(63, 4, end, 16)]);
-
-        Assert.Equal(count, summary.ChunkCount);
-        Assert.Equal(4, summary.SquareChunkCount);
-        Assert.Equal(reach, summary.ReachMetres);
-        Assert.Equal(muchLarger, summary.IsMuchLarger);
+        var chunks = Enumerable.Range(0, count).Select(i => (i % 4, i / 4)).ToArray();
+        var summary = GameLinkRebuildArea.Summarize(chunks, 0, 0, new Footprint(0, 0, 64, 64));
+        Assert.Equal(16, summary.MapChunkCount);
+        Assert.Equal(most, summary.IsMostOfMap);
     }
 
     [Fact]
-    public void SummaryClipsTheSquareAndPoiToTheWorld()
+    public void ChunkRowsRoundTripAsRuns()
     {
-        var summary = GameLinkRebuildArea.Summarize(-1023.75f, 1023.75f, 16, Bounds,
-            [new(-1060, 1008, -1008, 1040)]);
+        var chunks = new HashSet<(int X, int Z)> { (-3, -1), (-2, -1), (-1, -1), (5, -1), (0, 4), (4096, 4096) };
+        var text = new StringWriter();
+        GameLinkRebuildArea.WriteRows(text, chunks);
+        Assert.Equal("-1 -3+3 5+1\n4 0+1\n4096 4096+1\n", text.ToString().ReplaceLineEndings("\n"));
 
-        Assert.Equal(4, summary.ChunkCount);
-        Assert.Equal(4, summary.SquareChunkCount);
-        Assert.Equal(32, summary.ReachMetres);
-        Assert.False(summary.IsMuchLarger);
+        Assert.True(GameLinkRebuildArea.TryReadRows(new StringReader(text.ToString()), 6, out var read));
+        Assert.True(read.SetEquals(chunks));
     }
 
+    [Theory]
+    [InlineData("1 0+2", 3)]          // Fewer chunks than the count.
+    [InlineData("1 0+2\n2 0+2", 3)]   // More.
+    [InlineData("2 0+1\n1 0+1", 2)]   // Rows out of order.
+    [InlineData("1 0+1\n1 2+1", 2)]   // A row twice.
+    [InlineData("1 2+1 0+1", 2)]      // Runs out of order.
+    [InlineData("1 0+2 1+1", 3)]      // Runs that overlap.
+    [InlineData("1 0+1 1+1", 2)]      // Runs that touch.
+    [InlineData("1 0+0", 0)]
+    [InlineData("1", 0)]
+    [InlineData("1 0+01", 1)]
+    [InlineData("01 0+1", 1)]
+    [InlineData("+1 0+1", 1)]
+    [InlineData("1 0+1 ", 1)]
+    [InlineData("1 4096+2", 2)]       // Past the largest chunk coordinate.
+    [InlineData("-4097 0+1", 1)]
+    [InlineData("1 0+1\n\n", 1)]      // An empty line.
+    public void ChunkRowsRejectAnythingButTheExactForm(string rows, int count) =>
+        Assert.False(GameLinkRebuildArea.TryReadRows(new StringReader(rows), count, out _));
+
     [Fact]
-    public void ExportSummaryJoinsTheOnDiskAndEditedPrefabLists()
+    public void ExportAreaGrowsTheChangesByTheOnDiskAndEditedPrefabLists()
     {
         string folder = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
@@ -118,14 +107,17 @@ public class GameLinkRebuildTests
             var library = PrefabLibrary.Of([new("poi", "", new(20, 8, 10), 0, 0, 0, [], null)]);
             var player = new GameLinkPlayer(0, 0, 0);
 
-            var firstExport = GameLinkRebuild.SummarizeExport(folder, world, library, player, 16);
-            Assert.Equal(4, firstExport.ChunkCount);
+            var firstExport = GameLinkRebuild.ExportArea(folder, world, library, player, [(0, 0), (40, 0)]);
+            Assert.True(firstExport.Chunks.SetEquals([(0, 0)]));
 
             WorldXml.WritePrefabs(file, [new() { Name = "poi", Position = new(12, 20, 4) }]);
-            var reexport = GameLinkRebuild.SummarizeExport(folder, world, library, player, 16);
-            Assert.Equal(7, reexport.ChunkCount);
-            Assert.Equal(4, reexport.SquareChunkCount);
-            Assert.Equal(64, reexport.ReachMetres);
+            var reexport = GameLinkRebuild.ExportArea(folder, world, library, player, [(0, 0)]);
+            Assert.True(reexport.Chunks.SetEquals([(0, 0), (1, 0), (2, 0), (3, 0)]));
+            Assert.Equal((4, 1, 0), (reexport.Summary.ChunkCount, reexport.Summary.AreaCount, reexport.Summary.FarthestMetres));
+
+            var kept = GameLinkRebuild.ExportArea(folder, world, library, player, [(-4, 0)],
+                [new() { Name = "poi", Position = new(-64, 20, 4) }]);
+            Assert.True(kept.Chunks.SetEquals([(-4, 0), (-3, 0)]));
         }
         finally
         {
@@ -158,31 +150,27 @@ public class GameLinkRebuildTests
     }
 
     [Theory]
-    [InlineData(int.MinValue, 16)]
-    [InlineData(16, 16)]
-    [InlineData(128, 128)]
-    [InlineData(512, 512)]
-    [InlineData(int.MaxValue, 512)]
-    public void RadiusStaysWithinLimits(int radius, int expected) =>
-        Assert.Equal(expected, GameLinkRebuildArea.ClampRadius(radius));
-
-    [Theory]
     [InlineData(119, null)]
     [InlineData(120, "expired")]
-    public void TheRequestKeepsTheExactSaveAndPositionAndIsUsedOnce(int age, string? error)
+    public void TheRequestKeepsTheExactSavePositionAndChunksAndIsUsedOnce(int age, string? error)
     {
         string folder = AppContext.BaseDirectory;
         string world = new string('\u754C', 140) + " Test World";
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
-        string id = new GameLinkRebuildRequest(world, Save, -8.875f, 16.25f, 128).Write(folder, now);
+        // A whole 10 km map, with one chunk missing in each row.
+        var chunks = Enumerable.Range(-320, 640).SelectMany(z => Enumerable.Range(-320, 640)
+            .Where(x => x != z).Select(x => (x, z))).ToHashSet();
+        string id = new GameLinkRebuildRequest(world, Save, -8.875f, 16.25f, chunks).Write(folder, now);
         string path = GameLinkRebuildRequest.RequestPath(folder, id);
         try
         {
+            Assert.True(new FileInfo(path).Length < 32 << 10);
             Assert.Equal(error, GameLinkRebuildRequest.Take(folder, id, now.AddSeconds(age), out var request));
             if (error is null)
             {
                 Assert.NotNull(request);
-                Assert.Equal((world, Save, -8.875f, 16.25f, 128), (request.World, request.Save, request.X, request.Z, request.Radius));
+                Assert.Equal((world, Save, -8.875f, 16.25f), (request.World, request.Save, request.X, request.Z));
+                Assert.True(chunks.SetEquals(request.Chunks));
             }
             else
                 Assert.Null(request);
@@ -192,19 +180,31 @@ public class GameLinkRebuildTests
         finally { File.Delete(path); }
     }
 
+    [Fact]
+    public void ARequestNeedsChunksWithinTheLimits()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        Assert.Throws<ArgumentException>(() =>
+            new GameLinkRebuildRequest(World, Save, 0, 0, []).Write(AppContext.BaseDirectory, now));
+        Assert.Throws<ArgumentException>(() =>
+            new GameLinkRebuildRequest(World, Save, 0, 0, [(0, 4097)]).Write(AppContext.BaseDirectory, now));
+    }
+
     [Theory]
-    [InlineData("NaN 1 128")]
-    [InlineData("1 Infinity 128")]
-    [InlineData("1 1 15")]
-    [InlineData("1 1 513")]
-    [InlineData("1 1 128 extra")]
-    public void InvalidRequestFileIsRejectedAndConsumed(string area)
+    [InlineData("NaN 1", "1", "1 0+1")]
+    [InlineData("1 Infinity", "1", "1 0+1")]
+    [InlineData("1 1 128", "1", "1 0+1")] // The radius form from before #311.
+    [InlineData("1 1", "0", "")]
+    [InlineData("1 1", "2", "1 0+1")]
+    [InlineData("1 1", "1", "1 0+1 extra")]
+    [InlineData("1 1", "1", "")]
+    public void InvalidRequestFileIsRejectedAndConsumed(string position, string count, string rows)
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         string id = GameLinkProtocol.CreateOperationId();
         string directory = AppContext.BaseDirectory;
         string path = GameLinkRebuildRequest.RequestPath(directory, id);
-        File.WriteAllLines(path, ["1800000120", World, Save, area]);
+        File.WriteAllLines(path, ["1800000120", World, Save, position, count, .. rows.Length == 0 ? Array.Empty<string>() : [rows]]);
         try
         {
             Assert.Equal("bad_request", GameLinkRebuildRequest.Take(directory, id, now, out var request));
@@ -249,6 +249,11 @@ public class GameLinkRebuildTests
             Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: null));
             Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready,
                 Path.Combine(install.WorldsDir, World), exportHasChanges: false));
+            // Earlier exports to the folder left chunks to rebuild (#311).
+            Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: false,
+                hasPending: f => WorldFiles.SameFolder(f, folder)));
+            Assert.StartsWith("There are no map changes", GameLinkRebuild.UnavailableReason(folder, install, Ready, folder,
+                exportHasChanges: false, hasPending: _ => false));
 
             string? Reason(GameLinkStatus status) => GameLinkRebuild.UnavailableReason(folder, install, status);
         }
@@ -311,12 +316,14 @@ public class GameLinkRebuildTests
     {
         var status = Ready with { Save = "test world playtest" };
 
-        var warning = GameLinkRebuild.Warning(status, new(289, 289, 136), 128, @"C:\Link");
+        var warning = GameLinkRebuild.Warning(status, new(289, 1, 0, 16384), @"C:\Link");
 
         Assert.False(warning.CancelIsDefault);
         Assert.StartsWith("The game will save 'test world playtest', go to the main menu", warning.Text);
         Assert.Contains("rebuild 289 chunks", warning.Text);
-        Assert.DoesNotContain("much larger", warning.Text);
+        Assert.Contains("They are in one area around the player.", warning.Text);
+        Assert.Contains("Trees can keep their old positions because the save stores them separately", warning.Text);
+        Assert.DoesNotContain("most of the map", warning.Text);
         Assert.EndsWith(@"Game Link makes a backup of the save first, in C:\Link\Backups\Test World. " +
             "It keeps the last 3 backups of each save.", warning.Text);
     }
@@ -324,13 +331,29 @@ public class GameLinkRebuildTests
     [Fact]
     public void WarnsMoreAboutAnotherSaveWithCancelAsTheDefault()
     {
-        var warning = GameLinkRebuild.Warning(Ready, new(1000, 289, 400), 128, @"C:\Link");
+        var warning = GameLinkRebuild.Warning(Ready, new(1000, 3, 1250, 16384), @"C:\Link");
 
         Assert.True(warning.CancelIsDefault);
         string[] paragraphs = warning.Text.Split("\n\n");
         Assert.Equal(3, paragraphs.Length);
-        Assert.Equal("'Test Save' is not the playtest save. You lose its bases and loot in the rebuilt area.", paragraphs[0]);
-        Assert.Contains("much larger than the 256 m square", paragraphs[1]);
+        Assert.Equal("'Test Save' is not the playtest save. You lose its bases and loot in the rebuilt chunks.", paragraphs[0]);
+        Assert.Contains($"rebuild {1000:N0} chunks", paragraphs[1]);
+        Assert.Contains($"They are in 3 separate areas. The farthest area is {1250:N0} m from the player.", paragraphs[1]);
         Assert.StartsWith("Game Link makes a backup", paragraphs[2]);
+    }
+
+    [Theory]
+    [InlineData(8192, false)]
+    [InlineData(8193, true)]
+    public void SaysWhenItRebuildsMostOfTheMap(int count, bool most)
+    {
+        var status = Ready with { Save = "test world playtest" };
+
+        var warning = GameLinkRebuild.Warning(status, new(count, 1, 40, 16384), @"C:\Link");
+
+        Assert.Equal(most, warning.CancelIsDefault);
+        Assert.Equal(most, warning.Text.StartsWith($"This rebuilds most of the map: {count:N0} of its {16384:N0} chunks.",
+            StringComparison.Ordinal));
+        Assert.Contains("They are in one area, 40 m from the player.", warning.Text);
     }
 }

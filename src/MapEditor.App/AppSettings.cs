@@ -17,7 +17,6 @@ public sealed class AppSettings
     public string? GameFolder { get; set; }
     public string? LastWorldFolder { get; set; }
     public AfterExportAction? AfterExport { get; set; }
-    public int RebuildRadius { get; set; } = GameLinkRebuildArea.DefaultRadius;
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public bool? OpenInGameAfterExport { get; set; }
@@ -123,7 +122,6 @@ public sealed class AppSettings
 
         settings.AfterExport = GameLinkRebuild.ExportPreference(settings.AfterExport, settings.OpenInGameAfterExport);
         settings.OpenInGameAfterExport = null;
-        settings.RebuildRadius = GameLinkRebuildArea.ClampRadius(settings.RebuildRadius);
         StarterTownPresets.AddNew(settings.TownPresets, settings.OfferedTownPresets);
 
         if (settings.GameFolder is null || !GameInstall.IsValid(settings.GameFolder))

@@ -14,20 +14,33 @@ public enum AfterExportAction { None, Playtest, Rebuild, NewPlaytest }
 public static class GameLinkRebuild
 {
     /// <summary>
-    /// Summarizes the rebuild using prefabs from the current export folder, the edited world and
-    /// <paramref name="kept"/>, a layout the game may still have loaded (#245). It never counts fewer chunks than the game rebuilds.
+    /// The chunks to rebuild and their summary (#311): <paramref name="changed"/>, the chunks that exports changed
+    /// since the last rebuild, grown by whole POIs from the current export folder, the edited world and
+    /// <paramref name="kept"/>, a layout the game may still have loaded (#245). The game grows the same chunks by
+    /// the POIs it has loaded.
     /// </summary>
-    public static GameLinkRebuildArea.Summary SummarizeExport(string folder, World world, PrefabLibrary library,
-        GameLinkPlayer player, int radius, IEnumerable<PrefabInstance>? kept = null)
+    public static RebuildArea ExportArea(string folder, World world, PrefabLibrary library, GameLinkPlayer player,
+        IEnumerable<(int X, int Z)> changed, IEnumerable<PrefabInstance>? kept = null)
     {
         string path = Path.Combine(folder, WorldFiles.Prefabs);
         List<PrefabInstance> previous;
         try { previous = WorldXml.ReadPrefabs(path); }
         catch (FileNotFoundException) { previous = []; }
         catch (DirectoryNotFoundException) { previous = []; }
-        int min = world.GridToWorld(0), max = world.GridToWorld(world.Size);
-        return GameLinkRebuildArea.Summarize(player.X, player.Z, radius, new(min, min, max, max),
+        var bounds = Bounds(world);
+        var chunks = GameLinkRebuildArea.Grow(changed, bounds,
             previous.Concat(kept ?? []).Concat(world.Prefabs).Select(prefab => PrefabFootprint(prefab, library.Find(prefab.Name))));
+        return new(chunks, GameLinkRebuildArea.Summarize(chunks, player.X, player.Z, bounds));
+    }
+
+    /// <summary>The chunks to send to the game for a rebuild, and their summary for the warning.</summary>
+    public sealed record RebuildArea(HashSet<(int X, int Z)> Chunks, GameLinkRebuildArea.Summary Summary);
+
+    /// <summary>The world's block rectangle in game coordinates.</summary>
+    public static GameLinkRebuildArea.Footprint Bounds(World world)
+    {
+        int min = world.GridToWorld(0), max = world.GridToWorld(world.Size);
+        return new(min, min, max, max);
     }
 
     /// <summary>Uses the prefab's corner and rotated size, or one block if its size is unknown.</summary>
@@ -42,13 +55,20 @@ public static class GameLinkRebuild
         choice is { } action && Enum.IsDefined(action) ? action :
         legacyOpen == true ? AfterExportAction.Playtest : AfterExportAction.None;
 
+    /// <summary>
+    /// Why "Rebuild the area around the player" can't be used, or null if it can. With no new edit since the last
+    /// export to <paramref name="folder"/>, it still can while <paramref name="hasPending"/> says that earlier exports
+    /// to the folder left chunks to rebuild (#311).
+    /// </summary>
     public static string? UnavailableReason(string? folder, GameInstall? install, GameLinkStatus? status,
-        string? previousExportFolder = null, bool? exportHasChanges = null, GameLinkError statusError = GameLinkError.None)
+        string? previousExportFolder = null, bool? exportHasChanges = null, GameLinkError statusError = GameLinkError.None,
+        Func<string, bool>? hasPending = null)
     {
         if (install is null) return "Set the game folder to rebuild an area.";
         if (!GameLinkPlaytest.CanOpen(folder, install))
             return "Export to a world folder the game uses, such as GeneratedWorlds.";
-        if (exportHasChanges == false && WorldFiles.SameFolder(folder!, previousExportFolder))
+        if (exportHasChanges == false && WorldFiles.SameFolder(folder!, previousExportFolder) &&
+            hasPending?.Invoke(folder!) != true)
             return "There are no map changes since the last export to this folder.";
         if (status is null)
             return GameLinkWorld.ModMismatchText(statusError) ?? "Start the game with Gnostic Game Link to rebuild an area.";
@@ -70,33 +90,40 @@ public static class GameLinkRebuild
     public static bool IsPlaytestSave(string world, string save) => Same(save, GameLinkPlaytest.SaveName(world));
 
     /// <summary>
-    /// The warning before a rebuild of the save in <paramref name="status"/>, as paragraphs. A save that is not the
-    /// playtest save gets a first paragraph that says so, and Cancel is then the default answer.
+    /// The warning before a rebuild of the save in <paramref name="status"/>, as paragraphs. A rebuild of most of the
+    /// map, or of a save that is not the playtest save, gets a first paragraph that says so, and Cancel is then the
+    /// default answer.
     /// </summary>
-    public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary, int radius) =>
-        Warning(status, summary, radius, GameLinkProtocol.RequestDirectory);
+    public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary) =>
+        Warning(status, summary, GameLinkProtocol.RequestDirectory);
 
-    internal static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary, int radius,
+    internal static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary,
         string gameLinkDirectory)
     {
         bool playtest = IsPlaytestSave(status.World, status.Save);
         var paragraphs = new List<string>();
+        if (summary.IsMostOfMap)
+            paragraphs.Add($"This rebuilds most of the map: {summary.ChunkCount:N0} of its {summary.MapChunkCount:N0} chunks. " +
+                "You lose player buildings and loot in all of them.");
         if (!playtest)
-            paragraphs.Add($"'{status.Save}' is not the playtest save. You lose its bases and loot in the rebuilt area.");
+            paragraphs.Add($"'{status.Save}' is not the playtest save. You lose its bases and loot in the rebuilt chunks.");
 
-        string larger = summary.IsMuchLarger
-            ? $"Points of interest at the edge make this area much larger than the {2 * radius} m square, as can happen in a town. "
-            : "";
+        string where = summary.AreaCount == 1
+            ? summary.FarthestMetres == 0
+                ? "They are in one area around the player. "
+                : $"They are in one area, {summary.FarthestMetres:N0} m from the player. "
+            : $"They are in {summary.AreaCount:N0} separate areas. The farthest area is {summary.FarthestMetres:N0} m from the player. ";
         paragraphs.Add($"The game will save '{status.Save}', go to the main menu, and load the same save again. " +
-            $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files. " +
-            $"The area reaches up to {summary.ReachMetres:N0} m from the player along a map axis. " +
-            "This includes whole chunks and any points of interest that cross the edge. " + larger +
-            "Player buildings, loot, bedrolls and land claims in the rebuilt area are lost. " +
-            "The game can also remove vehicles and dropped backpacks there.");
+            $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files: the chunks that your " +
+            "map changes touch since the last rebuild, and all of each point of interest on them. " + where +
+            "Player buildings, loot, bedrolls and land claims in the rebuilt chunks are lost. " +
+            "The game can also remove vehicles and dropped backpacks there. Other chunks keep them. " +
+            "Trees can keep their old positions because the save stores them separately, so they can float or be " +
+            "buried where the ground changed.");
 
         paragraphs.Add($"Game Link makes a backup of the save first, in {GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World)}. " +
             $"It keeps the last {GameLinkSaveBackup.Keep} backups of each save.");
-        return new(string.Join("\n\n", paragraphs), CancelIsDefault: !playtest);
+        return new(string.Join("\n\n", paragraphs), CancelIsDefault: !playtest || summary.IsMostOfMap);
     }
 
     /// <summary>The text of the rebuild warning, and whether Cancel is its default answer.</summary>
