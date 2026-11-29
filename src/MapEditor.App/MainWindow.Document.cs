@@ -19,6 +19,9 @@ public partial class MainWindow : IDocumentHost
     bool IDocumentHost.GestureUnderWay => _tools is { IsStroking: true } || _prefabTools is { IsDragging: true }
         || _multiSelect is { IsDragging: true } || _townTools is { IsDragging: true } || _bridgeTools is { IsDragging: true };
 
+    // The map sends its tools the release it sends when another window takes the mouse, as the file dialog would.
+    void IDocumentHost.FinishGesture() => Map.ReleaseMouseCapture();
+
     bool IDocumentHost.IsNewLandWorld => _newLandWorld;
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;

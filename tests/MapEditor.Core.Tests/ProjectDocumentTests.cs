@@ -456,6 +456,31 @@ public sealed class ProjectDocumentTests : IDisposable
     }
 
     [Fact]
+    public async Task A_stroke_under_way_is_finished_before_the_question_so_its_change_is_asked_about()
+    {
+        // Ctrl+O while the mouse button is held in a terrain stroke (#322).
+        var world = OpenFolder();
+        var stroke = _edits.Begin(world, "Raise");
+        Assert.True(_edits.Step(stroke, session =>
+        {
+            session.Touch(world.Height, new GridRect(0, 0, 16, 16));
+            world.Height[0, 0]++;
+        }));
+        Assert.False(_document.IsDirty);
+
+        string? asked = null;
+        bool goesOn = await _document.ConfirmDiscardAsync(name =>
+        {
+            asked = name;
+            return SaveAnswer.Cancel;
+        }, () => Task.FromResult(true), finishGesture: () => _edits.Commit(stroke));
+
+        Assert.Equal("Valley", asked);
+        Assert.False(goesOn);
+        Assert.True(_undo.CanUndo);
+    }
+
+    [Fact]
     public void A_damaged_or_unwritable_file_is_a_message_and_a_bug_is_not()
     {
         Assert.True(FileErrors.IsBadInput(new System.Text.Json.JsonException()));

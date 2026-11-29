@@ -114,7 +114,7 @@ internal sealed class DocumentController
 
     private async Task CreateNewWorldAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
+        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
         await _host.GameDataLoad;
         var dialog = new NewWorldDialog(_vm.Biomes) { Owner = _window };
         if (dialog.ShowDialog() != true || dialog.Options is not { } options) return;
@@ -149,7 +149,7 @@ internal sealed class DocumentController
 
     private async Task ChooseAndOpenAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
+        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
         var dialog = new OpenFileDialog
         {
             Title = "Open a project or world",
@@ -207,7 +207,7 @@ internal sealed class DocumentController
 
     private async Task ChooseAndOpenWorldFolderAsync()
     {
-        if (!await ConfirmDiscardAsync()) return;
+        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
         var install = _host.Install;
         var dialog = new OpenFolderDialog
         {
@@ -600,8 +600,12 @@ internal sealed class DocumentController
     // ---- close -------------------------------------------------------------
 
     /// <summary>Asks about unsaved changes. Returns false if the user wants to stay.</summary>
-    public Task<bool> ConfirmDiscardAsync() =>
-        Document.ConfirmDiscardAsync(AskToSave, () => SaveAsync(saveAs: false));
+    /// <param name="finishGesture">
+    /// First end a stroke or drag under way, for New, Open and Open World Folder: their shortcuts work while the mouse
+    /// button is held (#322).
+    /// </param>
+    public Task<bool> ConfirmDiscardAsync(bool finishGesture = false) =>
+        Document.ConfirmDiscardAsync(AskToSave, () => SaveAsync(saveAs: false), finishGesture ? _host.FinishGesture : null);
 
     private SaveAnswer AskToSave(string worldName) =>
         ThemedMessageBox.Show(_window, $"Save changes to {worldName}?", App.ProductName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
@@ -643,6 +647,8 @@ internal sealed class DocumentController
             e.Cancel = true;
             return;
         }
+        // A stroke is not in the undo history until it ends: finish it first, so the question below asks about it.
+        _host.FinishGesture();
         // Closing would cut a running save off half-written; wait for it, then close.
         if (Activity.MustWaitToClose)
         {

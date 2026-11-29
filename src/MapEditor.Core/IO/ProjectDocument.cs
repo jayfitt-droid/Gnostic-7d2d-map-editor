@@ -160,8 +160,13 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// </summary>
     /// <param name="ask">Asks "Save changes?" about the world with this name.</param>
     /// <param name="save">Saves the world; returns false if it was cancelled or failed.</param>
-    public async Task<bool> ConfirmDiscardAsync(Func<string, SaveAnswer> ask, Func<Task<bool>> save)
+    /// <param name="finishGesture">
+    /// Ends the stroke or drag under way before the check, so a change it made is in the undo history and is asked
+    /// about (#322). Null if there can't be one.
+    /// </param>
+    public async Task<bool> ConfirmDiscardAsync(Func<string, SaveAnswer> ask, Func<Task<bool>> save, Action? finishGesture = null)
     {
+        finishGesture?.Invoke();
         if (World is not { } world || !IsDirty) return true;
         return ask(world.Name) switch
         {

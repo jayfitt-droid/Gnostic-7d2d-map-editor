@@ -23,6 +23,12 @@ internal interface IDocumentHost
     /// <summary>A terrain stroke, or a prefab, group, town or bridge drag, is under way.</summary>
     bool GestureUnderWay { get; }
 
+    /// <summary>
+    /// Ends a stroke or drag under way as the map ends it when it loses the mouse: a terrain stroke becomes one undo
+    /// step, and a drag that changes the world only on release is dropped.
+    /// </summary>
+    void FinishGesture();
+
     /// <summary>The world is a new drawn world that Land mode hasn't built yet.</summary>
     bool IsNewLandWorld { get; }
 
