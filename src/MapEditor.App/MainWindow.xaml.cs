@@ -56,41 +56,27 @@ public partial class MainWindow : Window
     private Task _gameDataLoad = Task.CompletedTask;
     private GameInstall? _install;
 
-    private World? _world;
-    private string? _sourcePath;  // world folder the world was opened from
-    private string? _savePath;    // world folder Ctrl+S writes to (an opened world folder, or the last export)
-    private string? _projectPath; // .7dmap the world was opened from or saved to; Ctrl+S prefers it
-    private ProjectStore.ProjectSettings _projectSettings = new();
-    private object? _exportPosition;
-    private string? GameLinkExportFolder => _savePath ?? _projectSettings.ExportFolder;
-    private bool? ExportHasChanges => !ReferenceEquals(_exportPosition, _undo.Position)
-        ? true : _projectSettings.ExportHasChanges;
-    /// <summary>
-    /// Unsaved changes that are not undo steps: Generate panel settings, plans, a changed export folder, a recovered autosave.
-    /// Edits are tracked by the undo history's save point instead, so undoing back to it is not a change (see <see cref="Dirty"/>).
-    /// </summary>
-    private bool _dirty;
-    /// <summary>
-    /// Counts the changes behind <see cref="_dirty"/>. A save notes it before writing and clears <see cref="_dirty"/>
-    /// only if nothing changed while it ran, so a later change is never marked as saved.
-    /// </summary>
-    private long _revision;
-
-    /// <summary>The world differs from what was last saved: a setting changed, or the history is not at the save point.</summary>
-    private bool Dirty => _world is not null && (_dirty || !_undo.AtSavePoint);
+    /// <summary>New, Open, Save, Export, autosave and close. The commands and the Closing event go to it.</summary>
+    private readonly DocumentController _documentController;
+    /// <summary>The open world and what is saved of it.</summary>
+    private readonly ProjectDocument _document;
+    /// <summary>The open world, or null.</summary>
+    private World? _world => _document.World;
+    /// <summary>The open world's project settings.</summary>
+    private ProjectStore.ProjectSettings _projectSettings => _document.Settings;
+    private string? GameLinkExportFolder => _document.ExportFolder;
+    private bool? ExportHasChanges => _document.ExportHasChanges;
     /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
-    private bool _closeWhenIdle;
-    private static readonly string AutosaveFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "autosave");
-    private readonly AutosaveStore _autosaves = new(AutosaveFolder);
+    private bool _closeWhenIdle => _documentController.ClosePending;
     private readonly GameLinkLoadedLayouts _loadedLayouts = new(Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "loaded-layouts"));
-    private readonly System.Windows.Threading.DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMinutes(5) };
-    private bool _autosaving;
 
     public MainWindow()
     {
         if (_settings.UsesModernTheme) ModernTheme.Start();
+        // Before InitializeComponent: the commands' CanExecute handlers run while it builds the window.
+        _documentController = new DocumentController(this, this, _vm, _settings, _undo);
+        _document = _documentController.Document;
         InitializeComponent();
         DataContext = _vm;
         Overview.Target = Map;
@@ -107,8 +93,6 @@ public partial class MainWindow : Window
             if (!_centeringOnPlayer) _vm.FollowPlayer = false;
             UpdateZoomText();
         };
-        _autosaveTimer.Tick += async (_, _) => await AutosaveAsync();
-        _autosaveTimer.Start();
         _worldStatsTimer.Tick += async (_, _) => await RefreshWorldStatsAsync();
         _vm.PropertyChanged += Vm_PropertyChanged;
         // The automatic ribbon goes compact below this height (DIPs): 1366×768 at 100%, or 1080p at 150%.
@@ -200,12 +184,12 @@ public partial class MainWindow : Window
             LoadTownPresets();
             // Gnostic.exe "<world folder or .7dmap>" opens it straight away.
             var args = Environment.GetCommandLineArgs();
-            if (args.Length > 1 && Directory.Exists(args[1])) await OpenWorldAsync(args[1]);
-            else if (args.Length > 1 && File.Exists(args[1])) await OpenProjectAsync(args[1]);
-            else await OfferRecoveryAsync();
+            if (args.Length > 1 && Directory.Exists(args[1])) await _documentController.OpenWorldAsync(args[1]);
+            else if (args.Length > 1 && File.Exists(args[1])) await _documentController.OpenProjectAsync(args[1]);
+            else await _documentController.OfferRecoveryAsync();
             if (_settings.CheckForUpdatesAtStart) await CheckUpdatesAtStartupAsync();
         };
-        Closing += MainWindow_Closing;
+        Closing += _documentController.OnClosing;
 
         RestoreWindowPlacement();
     }
@@ -329,185 +313,21 @@ public partial class MainWindow : Window
 
     // ---- new / open --------------------------------------------------------
 
-    private bool _opening; // New, Open or Open World Folder is under way
+    private void CanOpen_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanOpen;
 
-    private void CanOpen_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = !_opening && !_vm.IsBusy && !_vm.IsLandMode;
+    private async void NewWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.NewWorldAsync();
 
-    /// <summary>
-    /// Runs New, Open or Open World Folder once at a time: each waits (for the game data, or the unsaved-changes prompt)
-    /// before its dialog shows, and a second click in that time would open a second dialog.
-    /// </summary>
-    private async Task OnceAtATime(Func<Task> open)
-    {
-        if (_opening || _vm.IsBusy) return;
-        _opening = true;
-        CommandManager.InvalidateRequerySuggested();
-        try
-        {
-            await open();
-        }
-        finally
-        {
-            _opening = false;
-            CommandManager.InvalidateRequerySuggested();
-        }
-    }
+    private async void Open_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.OpenAsync();
 
-    private async void NewWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await OnceAtATime(NewWorldAsync);
-
-    private async Task NewWorldAsync()
-    {
-        if (!await ConfirmDiscardAsync()) return;
-        await _gameDataLoad;
-        var dialog = new NewWorldDialog(_vm.Biomes) { Owner = this };
-        if (dialog.ShowDialog() != true || dialog.Options is not { } options) return;
-
-        _vm.IsBusy = true;
-        _vm.Status = "Creating " + options.Name + "...";
-        try
-        {
-            var template = LevelFile.FindTemplate(_install);
-            var stamps = _vm.Stamps;
-            var world = await Task.Run(() => NewWorldGenerator.Create(options, stamps, template is null ? null : File.ReadAllBytes(template.Path)));
-            SetWorld(world, sourcePath: null, dirty: true, creating: true);
-            BeginHistory($"New world: {world.Name}");
-            // The Generate panel takes over from here, starting with the terrain.
-            _projectSettings.Generator = GeneratorSettings.ForNewWorld(options.Seed,
-                options.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], options.BaseHeight, options.Shape,
-                options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null);
-            LoadGeneratorSettings();
-            _vm.SidePanelTab = MainViewModel.GenerateTab;
-            _vm.ShowSidePanel = true;
-            _vm.Status = template is null
-                ? "Created. Note: no main.ttw template was found; generate any world in the game once before saving."
-                : $"Created {options.Name} ({options.Size} m). Save it with Ctrl+S.";
-            if (options.Shape?.Kind == LandShapeKind.Drawn) EnterLandMode(newWorld: true);
-        }
-        finally
-        {
-            _vm.IsBusy = false;
-        }
-        TourWorldCreated();
-    }
-
-    private async void Open_Executed(object sender, ExecutedRoutedEventArgs e) => await OnceAtATime(OpenAsync);
-
-    private async Task OpenAsync()
-    {
-        if (!await ConfirmDiscardAsync()) return;
-        var dialog = new OpenFileDialog
-        {
-            Title = "Open a project or world",
-            Filter = "Projects and worlds (*.7dmap, dtm.raw, map_info.xml)|*.7dmap;dtm.raw;map_info.xml|Projects (*.7dmap)|*.7dmap|All files (*.*)|*.*",
-            InitialDirectory = _settings.LastWorldFolder is { } last && Directory.Exists(Path.GetDirectoryName(last))
-                ? Path.GetDirectoryName(last)!
-                : GameInstall.UserGeneratedWorldsDir,
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        if (dialog.FileName.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase)) await OpenProjectAsync(dialog.FileName);
-        else await OpenWorldAsync(Path.GetDirectoryName(dialog.FileName)!);
-    }
-
-    private async Task OpenProjectAsync(string path, bool recovered = false)
-    {
-        _vm.IsBusy = true;
-        _vm.Status = "Loading " + Path.GetFileName(path) + "...";
-        try
-        {
-            var sw = Stopwatch.StartNew();
-            ProjectStore.ProjectSettings settings = new();
-            string? missingWorldFilesWarning = null;
-            var world = await Task.Run(() => ProjectStore.Load(path, out settings, out missingWorldFilesWarning));
-            await _gameDataLoad;
-            SetWorld(world, sourcePath: null, dirty: recovered, recoveryPath: recovered ? path : null);
-            _projectPath = recovered ? null : path;
-            _projectSettings = settings;
-            if (!recovered) SetSavedPinAcks(settings.PendingPinAcks);
-            RefreshPins();
-            BeginHistory(recovered ? $"Recover autosave: {world.Name}" : $"Open project: {Path.GetFileName(path)}");
-            _bridgeTools.Refresh();
-            LoadGeneratorSettings();
-            _savePath = recovered ? null : settings.ExportFolder;
-            UpdateTitle();
-            _vm.Status = recovered
-                ? $"Recovered {world.Name} from the autosave. Save it with Ctrl+S."
-                : $"Opened {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s";
-            if (!recovered)
-            {
-                _settings.LastWorldFolder = path;
-                _settings.AddRecent(path);
-                _settings.Save();
-            }
-            if (missingWorldFilesWarning is not null)
-                ThemedMessageBox.Show(this, missingWorldFilesWarning, "Missing World Files", MessageBoxButton.OK, MessageBoxImage.Warning);
-        }
-        catch (Exception ex) when (IsBadInput(ex))
-        {
-            _vm.Report("Failed to open the project", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Open", MessageBoxButton.OK, MessageBoxImage.Error);
-            return;
-        }
-        finally
-        {
-            _vm.IsBusy = false;
-        }
-        if (_projectSettings.Generator?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync();
-    }
+    private async void OpenWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.OpenWorldFolderAsync();
 
     /// <summary>Errors a damaged or unexpected file can cause while opening it: shown as a message, not a crash.</summary>
-    private static bool IsBadInput(Exception ex) =>
-        ex is IOException or InvalidDataException or NotSupportedException or UnauthorizedAccessException
-            or System.Text.Json.JsonException or System.Xml.XmlException or FormatException or OverflowException
-            or ArgumentException or IndexOutOfRangeException;
+    private static bool IsBadInput(Exception ex) => FileErrors.IsBadInput(ex);
 
     /// <summary>Errors writing a file can cause (disk, permissions, a bad path): shown as a message, not a crash.</summary>
-    private static bool IsWriteError(Exception ex) =>
-        ex is IOException or UnauthorizedAccessException or InvalidOperationException or ArgumentException
-            or NotSupportedException or System.Security.SecurityException;
+    private static bool IsWriteError(Exception ex) => FileErrors.IsWriteError(ex);
 
-    private async void OpenWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await OnceAtATime(OpenWorldFolderAsync);
-
-    private async Task OpenWorldFolderAsync()
-    {
-        if (!await ConfirmDiscardAsync()) return;
-        var dialog = new OpenFolderDialog
-        {
-            Title = "Select a 7 Days to Die world folder",
-            InitialDirectory = Directory.Exists(GameInstall.UserGeneratedWorldsDir) || _install is null
-                ? GameInstall.UserGeneratedWorldsDir
-                : _install.WorldsDir,
-        };
-        if (dialog.ShowDialog(this) != true) return;
-        await OpenWorldAsync(dialog.FolderName);
-    }
-
-    private async Task OpenWorldAsync(string folder)
-    {
-        _vm.IsBusy = true;
-        _vm.Status = "Loading " + Path.GetFileName(folder) + "...";
-        try
-        {
-            var sw = Stopwatch.StartNew();
-            var world = await Task.Run(() => WorldReader.Read(folder));
-            await _gameDataLoad;
-            SetWorld(world, folder, dirty: false);
-            BeginHistory($"Open world: {world.Name}");
-            _vm.Status = $"Loaded {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s";
-            _settings.LastWorldFolder = folder;
-            _settings.AddRecent(folder);
-            _settings.Save();
-        }
-        catch (Exception ex) when (IsBadInput(ex))
-        {
-            _vm.Report("Failed to load world", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Open World", MessageBoxButton.OK, MessageBoxImage.Error);
-        }
-        finally
-        {
-            _vm.IsBusy = false;
-        }
-    }
-
+    /// <summary>Shows another world: the document is replaced, and every tool and panel starts on the world.</summary>
     private void SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath = null, bool creating = false)
     {
         TourWorldChanging(creating);
@@ -515,22 +335,14 @@ public partial class MainWindow : Window
         // Prefabs saved at ground level by the game's editor get box Y, which everything here works in.
         GroundLevel.Resolve(world, _vm.Prefabs);
         _tools.World = world;
-        if (_world is not null || recoveryPath is not null) _autosaves.Discard(recoveryPath);
-        _world = world;
+        _document.Replace(world, sourcePath, recoveryPath);
         ResetPlayerTracking();
-        _sourcePath = sourcePath;
-        _savePath = sourcePath;
-        _projectPath = null;
-        _projectSettings = new ProjectStore.ProjectSettings();
         ResetPins();
         _vm.Issues.Clear();
         ResetIssueSteps();
         _fixedIssues.Clear();
         _vm.HasFixedIssues = false;
         _vm.IssuesText = "Press Validate (F7) to check the world.";
-        _undo.Clear();
-        _exportPosition = _undo.Position;
-        _projectSettings.ExportHasChanges = sourcePath is null ? null : false;
         _tools.CancelRoad();
         _prefabTools.World = world;
         _prefabTools.Refresh();
@@ -544,7 +356,7 @@ public partial class MainWindow : Window
         _townTools.Refresh();
         LoadMixer();
         LoadGeneratorSettings();
-        _dirty = dirty;
+        _document.SetDirty(dirty);
         ShowWorld(world, keepView: false);
     }
 
@@ -571,8 +383,7 @@ public partial class MainWindow : Window
 
     // ---- save --------------------------------------------------------------
 
-    private void HasWorld_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
-        e.CanExecute = _world is not null && !_vm.IsBusy && !_vm.IsLandMode && !_tools.IsStroking && !_prefabTools.IsDragging && !_multiSelect.IsDragging && !_townTools.IsDragging && !_bridgeTools.IsDragging;
+    private void HasWorld_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanUseWorld;
 
     /// <summary>
     /// True (and says so) while a save, export or load is running. Saves write the live world on another thread,
@@ -585,11 +396,11 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private async void Save_Executed(object sender, ExecutedRoutedEventArgs e) => await SaveAsync(saveAs: false);
+    private async void Save_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.SaveAsync(saveAs: false);
 
-    private async void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e) => await SaveAsync(saveAs: true);
+    private async void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.SaveAsync(saveAs: true);
 
-    private async void Export_Executed(object sender, ExecutedRoutedEventArgs e) => await ExportAsync();
+    private async void Export_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.ExportAsync();
 
     /// <summary>
     /// Ctrl+F: puts the cursor in the search box of the Placed tab when that tab is open, otherwise of the Prefabs tab.
@@ -622,335 +433,6 @@ public partial class MainWindow : Window
         var dialog = new PackageDialog(_install, _vm.Prefabs) { Owner = this };
         dialog.Packaged += (_, file) => RecordHistoryEvent($"Package: {file}");
         dialog.ShowDialog();
-    }
-
-    /// <summary>
-    /// Ctrl+S: a project saves to its .7dmap, a world opened from a folder saves back to that folder, and anything
-    /// else asks where to save a project. Returns false if the user cancelled or the save failed.
-    /// </summary>
-    private async Task<bool> SaveAsync(bool saveAs)
-    {
-        if (_world is null) return false;
-        if (!saveAs && _projectPath is null && _sourcePath is not null && _savePath is not null)
-        {
-            string folder = _savePath;
-            var (ok, _) = await WriteWorldAsync(folder);
-            if (ok) RecordHistoryEvent($"Save: {Path.GetFileName(folder)}");
-            return ok;
-        }
-
-        string? path = saveAs ? null : _projectPath;
-        while (path is null)
-        {
-            var dialog = new SaveFileDialog
-            {
-                Title = "Save project",
-                Filter = "Map editor project (*.7dmap)|*.7dmap",
-                FileName = _world.Name + ProjectStore.Extension,
-                InitialDirectory = Path.GetDirectoryName(_projectPath ?? "") is { Length: > 0 } dir
-                    && Directory.Exists(dir) && !IsGameWorldsPath(dir) && !IsRecoveryPath(dir)
-                    ? dir
-                    : Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments),
-            };
-            if (dialog.ShowDialog(this) != true) return false;
-            if (IsGameWorldsPath(dialog.FileName))
-            {
-                ThemedMessageBox.Show(this, "Projects can't be saved in the game's world folders. Choose another folder, such as Documents.",
-                    "Save project", MessageBoxButton.OK, MessageBoxImage.Warning);
-                continue;
-            }
-            if (IsRecoveryPath(dialog.FileName))
-            {
-                ThemedMessageBox.Show(this, "Choose a folder outside the editor's recovery folder, such as Documents.",
-                    "Save project", MessageBoxButton.OK, MessageBoxImage.Warning);
-                continue;
-            }
-            path = dialog.FileName;
-        }
-        return await SaveProjectAsync(path, saveAs);
-    }
-
-    /// <summary>True if the path is inside GeneratedWorlds or the game's own Worlds folder, where projects must not go.</summary>
-    private bool IsGameWorldsPath(string path)
-    {
-        string full = Path.GetFullPath(path);
-        return new[] { GameInstall.UserGeneratedWorldsDir, _install?.WorldsDir }.Any(root => root is not null
-            && full.StartsWith(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)) + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase));
-    }
-
-    /// <summary>True if the path is the recovery folder or is inside it.</summary>
-    private static bool IsRecoveryPath(string path)
-    {
-        string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
-        return full.Equals(AutosaveFolder, StringComparison.OrdinalIgnoreCase)
-            || full.StartsWith(AutosaveFolder + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-    }
-
-    private async Task<bool> SaveProjectAsync(string path, bool saveAs)
-    {
-        if (_world is not { } world) return false;
-        _vm.IsBusy = true;
-        _vm.Status = "Saving " + Path.GetFileName(path) + "...";
-        string oldName = world.Name;
-        string? oldSavePath = _savePath;
-        string? oldExportFolder = _projectSettings.ExportFolder;
-        bool? oldExportHasChanges = _projectSettings.ExportHasChanges;
-        var oldPlayerMarker = PlayerOverlay.LiveMarker;
-        string? oldPlayerTrackingStatus = _playerTrackingStatus;
-        bool forgotExport = false;
-        try
-        {
-            var sw = Stopwatch.StartNew();
-            forgotExport = saveAs && _projectSettings.ForgetExportForSaveAs(oldName, path);
-            if (forgotExport)
-            {
-                _savePath = null;
-                ClearPlayerMarker();
-            }
-            world.Name = Path.GetFileNameWithoutExtension(path);
-            // A copy: the Generate panel can change the settings while the save runs.
-            var settings = CopyProjectSettings();
-            var entry = HistoryEntry.Event($"{(saveAs ? "Save As" : "Save")}: {Path.GetFileName(path)}");
-            settings.History.Add(entry);
-            long revision = _revision;
-            var position = _undo.Position;
-            await Task.Run(() => ProjectStore.Save(world, path, settings));
-            SetSavedPinAcks(settings.PendingPinAcks);
-            RecordHistoryEvent(entry);
-            _projectPath = path;
-            _dirty = _revision != revision;
-            _undo.MarkSaved(position);
-            _autosaves.Discard();
-            _settings.LastWorldFolder = path;
-            _settings.AddRecent(path);
-            _settings.Save();
-            UpdateTitle();
-            QueueWorldStats();
-            _vm.Status = $"Saved {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s. Use Export (Ctrl+E) to make a world the game can load.";
-            return true;
-        }
-        catch (Exception ex) when (IsWriteError(ex))
-        {
-            world.Name = oldName;
-            if (forgotExport)
-            {
-                _savePath = oldSavePath;
-                _projectSettings.ExportFolder = oldExportFolder;
-                _projectSettings.ExportHasChanges = oldExportHasChanges;
-                PlayerOverlay.SetMarker(oldPlayerMarker);
-                ReportPlayerTrackingStatus(oldPlayerTrackingStatus);
-            }
-            _vm.Report("Save failed", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Save", MessageBoxButton.OK, MessageBoxImage.Error);
-            return false;
-        }
-        finally
-        {
-            _vm.IsBusy = false;
-            CloseIfWaiting();
-        }
-    }
-
-    /// <summary>Validates, then asks where to export the world folder.</summary>
-    private async Task<bool> ExportAsync()
-    {
-        if (_world is not { } world) return false;
-        CancelOpenInGameWait("Another export started.");
-        await _openInGameTask;
-        if (!ReferenceEquals(_world, world) || !IsLoaded || _vm.IsBusy) return false;
-        var issues = await ValidateAsync(showPanel: false);
-        if (_closeWhenIdle) return false;
-        string location = Path.GetDirectoryName(_savePath ?? _sourcePath ?? "") is { Length: > 0 } dir ? dir : GameInstall.UserGeneratedWorldsDir;
-        string name = _savePath is { } saved ? Path.GetFileName(saved) : world.Name;
-        var install = _install;
-        var (gameStatus, gameError) = install is null ? (null, GameLinkError.None) : await ReadExportGameStatusAsync();
-        if (_closeWhenIdle || !IsLoaded || !ReferenceEquals(_world, world)) return false;
-        (int X, int Z)? destination = null;
-        var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
-            _settings.AfterExport ?? AfterExportAction.None, _settings.RebuildRadius, gameStatus,
-            GameLinkExportFolder, ExportHasChanges, gameError)
-        {
-            Owner = this,
-            ExportClicked = () => destination = PlaytestDestination(world),
-        };
-        if (dialog.ShowDialog() != true || dialog.Folder is null)
-        {
-            // An issue double-clicked in the dialog: show it in the Issues panel (the export filled it) and on the map (#27).
-            if (dialog.GoTo is { } issue)
-            {
-                _vm.SidePanelTab = MainViewModel.IssuesTab;
-                _vm.ShowSidePanel = true;
-                IssuesList.SelectedItem = issue;
-                IssuesList.ScrollIntoView(issue);
-                // After the panel has opened, so the zoom fits the map's new size.
-                _ = Dispatcher.BeginInvoke(JumpToIssue, System.Windows.Threading.DispatcherPriority.Loaded);
-            }
-            return false;
-        }
-        _settings.AfterExport = dialog.ActionPreference;
-        _settings.RebuildRadius = dialog.Radius;
-        _settings.Save();
-        string exportName = Path.GetFileName(dialog.Folder);
-        string? playtestSave = dialog.Action == AfterExportAction.Playtest ? GameLinkPlaytest.SaveName(exportName) : null;
-        bool rebuild = dialog.Action == AfterExportAction.Rebuild;
-        var rebuildTarget = rebuild
-            ? await PrepareRebuildExportAsync(dialog.Folder, world, install!, gameStatus!, dialog.Radius) : null;
-        if (rebuild && rebuildTarget is null)
-        {
-            _rebuildResultStatus = _vm.Status;
-            return false;
-        }
-        bool? leftGame = playtestSave is not null ? await PreparePlaytestExportAsync(playtestSave) : rebuildTarget is not null;
-        if (leftGame is null || _closeWhenIdle || !IsLoaded || !ReferenceEquals(_world, world)) return false;
-        string? previousFolder = GameLinkExportFolder;
-        bool exportStatusChanged = ExportHasChanges != false;
-        // The game keeps the layout this export replaces until it loads the folder again (#245). It is kept before the
-        // write, so a failed or partial write never leaves the game's layout uncounted; an extra kept layout only
-        // makes the warning count a few more chunks, until the game loads the folder or leaves the world.
-        if (dialog.Action == AfterExportAction.None && GameLinkLoadedLayouts.HasWorldOpen(gameStatus, dialog.Folder))
-        {
-            try { _loadedLayouts.KeepCurrent(dialog.Folder); }
-            catch (Exception ex) when (IsBadInput(ex)) { }
-        }
-        var (ok, savedChanged) = await WriteWorldAsync(dialog.Folder, rebuild || playtestSave is not null);
-        if (!ok && leftGame == true)
-        {
-            _vm.Status += ". The game is at the main menu.";
-            if (rebuild) _rebuildResultStatus = _vm.Status;
-        }
-        if (ok)
-        {
-            RecordHistoryEvent($"Export: {exportName}");
-            if (ReferenceEquals(_world, world)) RecordTourAction(TourCondition.Exported);
-        }
-        if (ok && _projectPath is not null)
-        {
-            // Only a new folder, or an export that changed the world's saved data or export status, makes the project changed.
-            bool newFolder = !WorldFiles.SameFolder(dialog.Folder, previousFolder);
-            if (newFolder || savedChanged || exportStatusChanged)
-            {
-                _dirty = true;
-                _revision++;
-            }
-            UpdateTitle();
-        }
-        if (ok && IsLoaded && !_closeWhenIdle && ReferenceEquals(_world, world))
-        {
-            if (rebuildTarget is not null) StartRebuild(rebuildTarget, dialog.Radius, dialog.Folder);
-            else if (install is not null && playtestSave is not null)
-                StartOpenInGame(install, exportName, playtestSave, destination, dialog.Folder);
-        }
-        return ok;
-    }
-
-    /// <summary>
-    /// Why some prefabs will keep RWG's heights in an export instead of being written at ground level, or null if
-    /// none will.
-    /// </summary>
-    private string? BoxFormNote(World world)
-    {
-        var kept = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs);
-        if (kept.Count == 0) return null;
-        var names = kept.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
-        string list = string.Join(", ", names.Take(3)) + (names.Count > 3 ? $" and {names.Count - 3} more" : "");
-        string why = _vm.Prefabs.Count == 0 ? "no game folder is set" : "the game folder's prefabs don't include them";
-        return $"{(kept.Count == 1 ? "1 prefab is" : $"{kept.Count:N0} prefabs are")} written with RWG's heights instead of at "
-               + $"ground level, because {why} ({list}). They still load at the right height.";
-    }
-
-    /// <summary>
-    /// Writes the world as a game world folder. <c>SavedChanged</c> is true when the write also changed data the
-    /// project saves: a new level GUID in main.ttw, a main.ttw the world did not have, or an added spawn point.
-    /// </summary>
-    private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false)
-    {
-        if (_world is not { } world) return (false, false);
-        string projectName = world.Name;
-        SpawnPoint? addedSpawn = null;
-        _vm.IsBusy = true;
-        _vm.Status = "Writing " + folder + "...";
-        try
-        {
-            bool newGuid = !WorldFiles.SameFolder(folder, _sourcePath)
-                           && !WorldFiles.SameFolder(folder, GameLinkExportFolder);
-            byte[]? template = null;
-            if (!world.ExtraFiles.ContainsKey(WorldFiles.Level))
-            {
-                var found = LevelFile.FindTemplate(_install);
-                if (found is null)
-                {
-                    _vm.Status = "Export cancelled";
-                    ThemedMessageBox.Show(this, "The world needs a main.ttw and none could be found to copy. Generate any world in the game once, then export again.",
-                        "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return (false, false);
-                }
-                template = File.ReadAllBytes(found.Path);
-            }
-
-            addedSpawn = SpawnHelper.EnsureOne(world);
-            if (world.Spawns.Count == 0)
-            {
-                _vm.Status = "Export cancelled";
-                ThemedMessageBox.Show(this, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return (false, false);
-            }
-            if (addedSpawn is not null) Map.InvalidateVisual();
-
-            var sw = Stopwatch.StartNew();
-            world.Name = Path.GetFileName(folder);
-            var options = new WorldWriteOptions { Overwrite = true, LevelTemplate = template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs };
-            int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
-            // A copy: the writer keeps a new level GUID in the world, and the old bytes say whether it changed.
-            byte[]? levelBefore = world.ExtraFiles.TryGetValue(WorldFiles.Level, out var level) ? (byte[])level.Clone() : null;
-            long revision = _revision;
-            var position = _undo.Position;
-            await Task.Run(() => WorldWriter.Write(world, folder, options));
-            // Both a new level GUID kept in the world and an added spawn point are part of what the project saves.
-            bool savedChanged = addedSpawn is not null
-                || (world.ExtraFiles.TryGetValue(WorldFiles.Level, out var levelAfter)
-                    && (levelBefore is null || !levelAfter.AsSpan().SequenceEqual(levelBefore)));
-            if (_projectPath is not null) world.Name = projectName;
-            if (!string.Equals(GameLinkWorld.ExportName(GameLinkExportFolder), GameLinkWorld.ExportName(folder), StringComparison.OrdinalIgnoreCase))
-                ClearPlayerMarker();
-            _savePath = folder;
-            _exportPosition = position;
-            _projectSettings.ExportHasChanges = false;
-            if (_projectPath is null)
-            {
-                // A world edited as a folder is now saved there.
-                _sourcePath ??= folder;
-                _dirty = _revision != revision;
-                _undo.MarkSaved(position);
-                _autosaves.Discard();
-            }
-            _settings.LastWorldFolder = folder;
-            _settings.Save();
-            QueueWorldStats();
-            UpdateTitle();
-            _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
-                + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
-                + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.");
-            if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
-            return (true, savedChanged);
-        }
-        catch (Exception ex) when (IsWriteError(ex))
-        {
-            // Leave the world as it was before the export was tried.
-            world.Name = projectName;
-            if (addedSpawn is not null)
-            {
-                world.Spawns.Remove(addedSpawn);
-                Map.InvalidateVisual();
-            }
-            _vm.Report("Export failed", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Export World", MessageBoxButton.OK, MessageBoxImage.Error);
-            return (false, false);
-        }
-        finally
-        {
-            _vm.IsBusy = false;
-            CloseIfWaiting();
-        }
     }
 
     // ---- validation --------------------------------------------------------
@@ -1150,110 +632,20 @@ public partial class MainWindow : Window
         Map.CenterOn(new Point(issue.X!.Value + 0.5, world.Size - issue.Z!.Value - 0.5));
     }
 
-    // ---- autosave ----------------------------------------------------------
+    // ---- close -------------------------------------------------------------
 
-    /// <summary>
-    /// Every few minutes, writes unsaved work to an autosave project. A copy-on-write snapshot is taken on the UI
-    /// thread, so editing carries on while it is written without copying the whole world first. The autosave is
-    /// discarded after a save, a world change or a normal exit.
-    /// </summary>
-    private async Task AutosaveAsync()
-    {
-        if (!_vm.Autosave || _autosaving || !Dirty || _world is not { } world || _vm.IsBusy || _newLandWorld
-            || _tools.IsStroking || _prefabTools.IsDragging || _multiSelect.IsDragging || _townTools.IsDragging || _bridgeTools.IsDragging)
-            return;
-        _autosaving = true;
-        try
-        {
-            using var snapshot = WorldSnapshot.Take(world);
-            var settings = CopyProjectSettings();
-            if (await _autosaves.SaveAsync(snapshot, settings))
-                _vm.Report($"Autosaved at {DateTime.Now:t}.", MessageKind.Routine);
-        }
-        catch (Exception ex)
-        {
-            // Autosave runs on a timer; whatever goes wrong, it must not take the editor and the work with it.
-            App.LogError(ex);
-            _vm.Report("Autosave failed: " + ex.Message, MessageKind.Error);
-        }
-        finally
-        {
-            _autosaving = false;
-            CloseIfWaiting();
-        }
-    }
+    private async void CloseWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.CloseWorldAsync();
 
-    /// <summary>An autosave left at start-up means the editor did not close normally; offer to bring the work back.</summary>
-    private async Task OfferRecoveryAsync()
-    {
-        if (_autosaves.FindRecovery() is not { } recovery) return;
-        // Let the window draw first, so the question doesn't sit on a blank window.
-        await System.Windows.Threading.Dispatcher.Yield(System.Windows.Threading.DispatcherPriority.ContextIdle);
-        var when = recovery.LastWriteTime;
-        var answer = ThemedMessageBox.Show(this,
-            $"The editor did not close normally last time. Recover the work autosaved at {when:g}?",
-            "Recover unsaved work", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Yes) await OpenProjectAsync(recovery.FullName, recovered: true);
-        else _autosaves.Discard();
-    }
-
-    private readonly HashSet<string> _warnedAboutGames = new(StringComparer.OrdinalIgnoreCase);
-
-    /// <summary>
-    /// Saved games keep the chunks they have already generated, so edits only show up in places a game has
-    /// not visited yet. Says so once per world per session.
-    /// </summary>
-    private void WarnAboutExistingGames(string worldName)
-    {
-        var games = GameInstall.SavedGamesOn(worldName);
-        if (games.Count == 0 || !_warnedAboutGames.Add(worldName)) return;
-        string list = string.Join("\n", games.Take(8).Select(g => "  • " + g)) + (games.Count > 8 ? $"\n  … and {games.Count - 8} more" : "");
-        ThemedMessageBox.Show(this,
-            $"The game already has saved games on {worldName}:\n\n{list}\n\n" +
-            "Those games keep the terrain, plants and water they have already generated, so your changes only appear " +
-            "where they have not been yet. Start a new game on this world to see the changes everywhere.\n\n" +
-            $"Saved games are in {Path.Combine(GameInstall.UserSavesDir, worldName)}.",
-            "Existing games on this world", MessageBoxButton.OK, MessageBoxImage.Information);
-    }
-
-    /// <summary>Asks about unsaved changes. Returns false if the user wants to stay.</summary>
-    private async Task<bool> ConfirmDiscardAsync()
-    {
-        if (_world is null || !Dirty) return true;
-        var answer = ThemedMessageBox.Show(this, $"Save changes to {_world.Name}?", App.ProductName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
-            ["Save", "Don't save", "Cancel"]);
-        return answer switch
-        {
-            MessageBoxResult.Yes => await SaveAsync(saveAs: false),
-            MessageBoxResult.No => true,
-            _ => false,
-        };
-    }
-
-    private async void CloseWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await CloseWorldAsync();
-
-    /// <summary>File > Close: asks about unsaved changes, then goes back to the start screen with no world open.</summary>
-    private async Task CloseWorldAsync()
-    {
-        if (_world is null || _vm.IsBusy || !await ConfirmDiscardAsync()) return;
-        ClearWorld();
-    }
-
+    /// <summary>Goes back to the start screen with no world open: the document is cleared, and every tool and panel with it.</summary>
     private void ClearWorld()
     {
         EndTour();
         _tools.World = null;
-        _autosaves.Discard();
+        _document.Clear();
         _tools.CancelRoad();
-        _world = null;
         Map.LandOutline = null;
         ResetPlayerTracking();
-        _sourcePath = _savePath = _projectPath = null;
-        _projectSettings = new ProjectStore.ProjectSettings();
         ResetPins();
-        _exportPosition = null;
-        _dirty = false;
-        _undo.Clear();
         _vm.History = null;
         _prefabTools.World = null;
         _prefabTools.Refresh();
@@ -1286,9 +678,6 @@ public partial class MainWindow : Window
         CancelOpenInGameWait("The world was closed.");
     }
 
-    private bool _closeConfirmed;
-    private bool _confirmingClose;
-
     /// <summary>Set by Settings > Theme: the editor starts again once this window has closed.</summary>
     private bool _restartWhenClosed;
 
@@ -1318,13 +707,13 @@ public partial class MainWindow : Window
         if (ThemedMessageBox.Show(this, $"The {theme} theme starts when the editor restarts. Restart now?", "Theme",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, ["Restart now", "Later"]) != MessageBoxResult.Yes)
             return;
-        if (_vm.IsBusy || _autosaving)
+        if (_documentController.Activity.MustWaitToClose)
         {
             _vm.Status = $"The {theme} theme starts the next time you open the editor.";
             return;
         }
-        if (!await ConfirmDiscardAsync()) return;
-        _closeConfirmed = true;
+        if (!await _documentController.ConfirmDiscardAsync()) return;
+        _documentController.CloseConfirmed = true;
         _restartWhenClosed = true;
         Close();
     }
@@ -1341,22 +730,12 @@ public partial class MainWindow : Window
         var start = new ProcessStartInfo(editor) { UseShellExecute = false };
         // A test override must not hide the theme that was just chosen.
         start.Environment.Remove("GNOSTIC_THEME");
-        if ((_projectPath ?? _sourcePath) is { } open) start.ArgumentList.Add(open);
+        if (_document.ReopenPath is { } open) start.ArgumentList.Add(open);
         Process.Start(start);
     }
 
     /// <summary>Closes the window when the current operation and the close prompt have finished.</summary>
-    private void CloseIfWaiting()
-    {
-        if (!_closeWhenIdle || _vm.IsBusy || _autosaving || _confirmingClose) return;
-        // Let the current command finish its UI updates before the Closing event checks for unsaved changes.
-        _ = Dispatcher.BeginInvoke(() =>
-        {
-            if (!_closeWhenIdle || _vm.IsBusy || _autosaving || _confirmingClose) return;
-            _closeWhenIdle = false;
-            Close();
-        }, System.Windows.Threading.DispatcherPriority.Background);
-    }
+    private void CloseIfWaiting() => _documentController.CloseIfWaiting();
 
     /// <summary>
     /// The work before the editor ends: stops the wait for the game, deletes the recovery copy, and saves the window
@@ -1365,7 +744,7 @@ public partial class MainWindow : Window
     private void SaveStateForExit(string reason)
     {
         CancelOpenInGameWait(reason);
-        _autosaves.Discard();
+        _document.Autosaves.Discard();
         _settings.Autosave = _vm.Autosave;
         _settings.RibbonMode = _vm.RibbonMode;
         _settings.ShowMiniMap = _vm.ShowMiniMap;
@@ -1376,55 +755,6 @@ public partial class MainWindow : Window
         _settings.MessagesHeight = _vm.MessagesHeight;
         SaveWindowPlacement();
         _settings.Save();
-    }
-
-    private async void MainWindow_Closing(object? sender, CancelEventArgs e)
-    {
-        if (_confirmingClose)
-        {
-            e.Cancel = true;
-            return;
-        }
-        // Closing would cut a running save off half-written; wait for it, then close.
-        if (_vm.IsBusy || _autosaving)
-        {
-            e.Cancel = true;
-            _closeWhenIdle = true;
-            if (_generateCancel is { } generating)
-            {
-                generating.Cancel();
-                _vm.Status = "Closing once the generator stops...";
-            }
-            else _vm.Status = "Closing when the current operation finishes...";
-            return;
-        }
-        _closeWhenIdle = false;
-        if (_vm.IsLandMode && !ConfirmDiscardLand())
-        {
-            e.Cancel = true;
-            return;
-        }
-        // Discarding an unbuilt world clears it, so it has no world changes to save.
-        if (_closeConfirmed || _newLandWorld || !Dirty)
-        {
-            if (_vm.IsLandMode) CancelLand();
-            SaveStateForExit("The editor is closing.");
-            return;
-        }
-        e.Cancel = true;
-        _confirmingClose = true;
-        try
-        {
-            if (!await ConfirmDiscardAsync()) return;
-            if (_vm.IsLandMode) CancelLand();
-            _closeConfirmed = true;
-            _closeWhenIdle = true;
-        }
-        finally
-        {
-            _confirmingClose = false;
-            CloseIfWaiting();
-        }
     }
 
     // ---- generator ---------------------------------------------------------
@@ -2330,14 +1660,6 @@ public partial class MainWindow : Window
     }
 
 
-    private ProjectStore.ProjectSettings CopyProjectSettings()
-    {
-        var settings = _projectSettings.Clone();
-        settings.ExportFolder = GameLinkExportFolder;
-        settings.ExportHasChanges = settings.ExportFolder is null ? null : ExportHasChanges;
-        return settings;
-    }
-
     /// <summary>Generator settings changed (a preset, a seed): the project has something new to save.</summary>
     /// <summary>
     /// Saves the generator's Done marks, plans and status lines in a generator edit's undo step, so undo and redo
@@ -2375,10 +1697,7 @@ public partial class MainWindow : Window
 
     private void MarkSettingsChanged()
     {
-        if (_world is null) return;
-        _dirty = true;
-        _revision++;
-        UpdateTitle();
+        if (_document.MarkSettingsChanged()) UpdateTitle();
     }
 
     private void LoadPresets()
@@ -2902,7 +2221,7 @@ public partial class MainWindow : Window
         UpdateLandOutline();
         QueueWorldStats();
         _townCells = null;
-        // Edits, undo and redo move the history; Dirty compares it with the save point.
+        // Edits, undo and redo move the history; the document's IsDirty compares it with the save point.
         UpdateTitle();
         _vm.RefreshPlaced();
         _multiSelect.Refresh();
@@ -2933,7 +2252,7 @@ public partial class MainWindow : Window
     }
 
     private void UpdateTitle() =>
-        Title = _world is null ? App.ProductName : $"{(Dirty ? "*" : "")}{_world.Name} - {App.ProductName}";
+        Title = _world is null ? App.ProductName : $"{(_document.IsDirty ? "*" : "")}{_world.Name} - {App.ProductName}";
 
     // ---- palette, panels and help --------------------------------------------
 
@@ -3329,26 +2648,26 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task InstallUpdateAsync(Updates.Result result)
     {
-        if (_vm.IsBusy || _autosaving || _opening || _closeWhenIdle || _confirmingClose || !IsVisible)
+        if (!_documentController.Activity.CanInstallUpdate || !IsVisible)
         {
             _vm.Status = "The editor is busy or closing. Try the update again when the editor is idle.";
             return;
         }
         if (_vm.IsLandMode && !ConfirmDiscardLand()) return;
-        if (!_newLandWorld && !await ConfirmDiscardAsync()) return;
+        if (!_newLandWorld && !await _documentController.ConfirmDiscardAsync()) return;
         _vm.Status = "Downloading the update...";
         _vm.IsBusy = true;
         try
         {
             await Updates.DownloadAsync(result);
             if (_vm.IsLandMode) CancelLand();
-            _closeConfirmed = true;
+            _documentController.CloseConfirmed = true;
             SaveStateForExit("The editor is restarting.");
             Updates.Restart(result);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            _closeConfirmed = false;
+            _documentController.CloseConfirmed = false;
             if (ex is not (System.Net.Http.HttpRequestException or IOException)) App.LogError(ex);
             _vm.Report("Update failed: " + ex.Message, MessageKind.Error);
         }
@@ -3385,8 +2704,9 @@ public partial class MainWindow : Window
 
             await _gameDataLoad;
             // A project can also be opened (or its Open dialog shown) while the update check is in progress.
-            while (_vm.IsBusy || _opening) await Task.Delay(250);
-            if (!IsVisible || _closeWhenIdle || _confirmingClose || !_settings.CheckForUpdatesAtStart) return;
+            while (_documentController.Activity.OpeningOrBusy) await Task.Delay(250);
+            var activity = _documentController.Activity;
+            if (!IsVisible || activity.ClosePending || activity.ConfirmingClose || !_settings.CheckForUpdatesAtStart) return;
 
             _vm.Status = result.Message + " Use Help > Check for Updates to install it.";
             if (ThemedMessageBox.Show(this, result.Message + "\n\nInstall it now? The editor restarts.", "Check for Updates",
@@ -3962,21 +3282,7 @@ public partial class MainWindow : Window
 
     private async void RecentItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is not MenuItem { Tag: string path } || _vm.IsBusy || _opening) return;
-        bool isProject = path.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase);
-        if (isProject ? !File.Exists(path) : !Directory.Exists(path))
-        {
-            if (ThemedMessageBox.Show(this, $"{path}\n\nThis can't be found. It may have been moved, renamed or deleted. Remove it from the list?",
-                    "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
-            {
-                _settings.RecentFiles.Remove(path);
-                _settings.Save();
-            }
-            return;
-        }
-        if (!await ConfirmDiscardAsync()) return;
-        if (isProject) await OpenProjectAsync(path);
-        else await OpenWorldAsync(path);
+        if (sender is MenuItem { Tag: string path }) await _documentController.OpenRecentAsync(path);
     }
 
     /// <summary>F12 saves what the window draws to %TEMP%\mapeditor-snapshot.png (a debugging aid).</summary>

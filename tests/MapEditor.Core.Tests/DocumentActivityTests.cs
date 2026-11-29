@@ -1,0 +1,104 @@
+using MapEditor.Core.IO;
+
+namespace MapEditor.Core.Tests;
+
+/// <summary>Which document commands may run while a stroke, drag, save, load or generator stage is under way.</summary>
+public sealed class DocumentActivityTests
+{
+    /// <summary>A world with unsaved work, nothing running, autosave on.</summary>
+    private static readonly DocumentActivity Idle = new() { HasWorld = true, Dirty = true, AutosaveOn = true };
+
+    [Fact]
+    public void An_idle_editor_can_open_save_autosave_close_and_update()
+    {
+        Assert.True(Idle.CanOpen);
+        Assert.False(Idle.OpeningOrBusy);
+        Assert.True(Idle.CanUseWorld);
+        Assert.True(Idle.CanAutosave);
+        Assert.False(Idle.MustWaitToClose);
+        Assert.True(Idle.CanInstallUpdate);
+    }
+
+    [Fact]
+    public void A_stroke_or_drag_blocks_save_export_close_and_autosave_but_not_open()
+    {
+        var stroke = Idle with { Gesture = true };
+        Assert.False(stroke.CanUseWorld);
+        Assert.False(stroke.CanAutosave);
+        Assert.True(stroke.CanOpen);
+        Assert.False(stroke.MustWaitToClose);
+    }
+
+    [Fact]
+    public void A_save_load_or_stage_that_runs_blocks_every_file_command_and_holds_the_close()
+    {
+        var busy = Idle with { Busy = true };
+        Assert.False(busy.CanOpen);
+        Assert.True(busy.OpeningOrBusy);
+        Assert.False(busy.CanUseWorld);
+        Assert.False(busy.CanAutosave);
+        Assert.True(busy.MustWaitToClose);
+        Assert.False(busy.CanInstallUpdate);
+    }
+
+    [Fact]
+    public void Land_mode_blocks_open_and_save_but_not_the_autosave()
+    {
+        var land = Idle with { LandMode = true };
+        Assert.False(land.CanOpen);
+        Assert.False(land.CanUseWorld);
+        Assert.True(land.CanAutosave);
+        // Open Recent checks only for an open or work under way.
+        Assert.False(land.OpeningOrBusy);
+    }
+
+    [Fact]
+    public void An_open_under_way_blocks_another_open_and_an_update_but_not_save()
+    {
+        var opening = Idle with { Opening = true };
+        Assert.False(opening.CanOpen);
+        Assert.True(opening.OpeningOrBusy);
+        Assert.False(opening.CanInstallUpdate);
+        Assert.True(opening.CanUseWorld);
+    }
+
+    [Fact]
+    public void The_autosave_needs_it_on_unsaved_work_and_no_autosave_already_writing()
+    {
+        Assert.False((Idle with { AutosaveOn = false }).CanAutosave);
+        Assert.False((Idle with { Dirty = false }).CanAutosave);
+        Assert.False((Idle with { HasWorld = false }).CanAutosave);
+        Assert.False((Idle with { Autosaving = true }).CanAutosave);
+        Assert.True((Idle with { Autosaving = true }).MustWaitToClose);
+    }
+
+    [Fact]
+    public void An_unbuilt_drawn_world_is_never_autosaved_and_closes_without_asking()
+    {
+        var drawn = Idle with { NewLandWorld = true };
+        Assert.False(drawn.CanAutosave);
+        Assert.True(drawn.CanCloseWithoutAsking);
+    }
+
+    [Fact]
+    public void The_close_asks_only_about_unsaved_changes_not_already_agreed_to()
+    {
+        Assert.False(Idle.CanCloseWithoutAsking);
+        Assert.True((Idle with { Dirty = false }).CanCloseWithoutAsking);
+        Assert.True((Idle with { CloseConfirmed = true }).CanCloseWithoutAsking);
+    }
+
+    [Fact]
+    public void A_close_asked_for_during_work_goes_ahead_once_the_work_and_the_question_are_done()
+    {
+        Assert.False(Idle.ReadyToClose);
+        var waiting = Idle with { ClosePending = true, Busy = true };
+        Assert.False(waiting.ReadyToClose);
+        Assert.False((waiting with { Busy = false, Autosaving = true }).ReadyToClose);
+        Assert.False((waiting with { Busy = false, ConfirmingClose = true }).ReadyToClose);
+        Assert.True((waiting with { Busy = false }).ReadyToClose);
+        Assert.False((waiting with { Busy = false }).CanInstallUpdate);
+        Assert.False((Idle with { ConfirmingClose = true }).CanInstallUpdate);
+        Assert.False((Idle with { Autosaving = true }).CanInstallUpdate);
+    }
+}
