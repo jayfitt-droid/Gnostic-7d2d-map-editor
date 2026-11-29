@@ -211,18 +211,6 @@ public sealed class BridgeTests
     }
 
     [Fact]
-    public void Validating_a_bridged_world_leaves_its_bridge_alone()
-    {
-        var world = TwoIslands();
-        Run(world, new HighwayOptions { Bridges = true }, []);
-        Assert.NotEmpty(Pieces(world));
-        Assert.Equal(HighwayStage.BridgeDeck, Library.Find(HighwayStage.BridgeTile)!.RoadLevelAbove(0));
-
-        var issues = WorldValidator.Validate(world, Library);
-        Assert.DoesNotContain(issues, i => i.Message.Contains("rwg_bridge"));
-    }
-
-    [Fact]
     public void Roads_near_a_bridge_meet_its_deck_and_none_joins_on_its_ramps()
     {
         var world = TwoIslands();
@@ -441,8 +429,12 @@ public sealed class BridgeTests
     {
         var world = TwoIslands();
         Run(world, new HighwayOptions { Bridges = true }, []);
+        Assert.NotEmpty(Pieces(world));
         Assert.NotEmpty(Wrecks(world));
+        Assert.Equal(HighwayStage.BridgeDeck, Library.Find(HighwayStage.BridgeTile)!.RoadLevelAbove(0));
+
         var issues = WorldValidator.Validate(world, Library);
+        Assert.DoesNotContain(issues, i => i.Message.Contains("rwg_bridge"));
         Assert.DoesNotContain(issues, i => i.Message.Contains("player_start") || i.Message.Contains("part_") || i.Message.Contains("overlaps"));
         Assert.Empty(BridgeChecks.Find(world, Library).Strays);
     }

@@ -297,7 +297,7 @@ public sealed class EditingTests : IDisposable
     public void Game_stamps_and_borders_work_when_an_install_is_available()
     {
         var install = GameInstall.FindCandidates().FirstOrDefault();
-        if (install is null) return;
+        Assert.SkipWhen(install is null, "No 7 Days to Die install was found.");
         var stamps = StampLibrary.Load(GameInstall.Open(install));
         Assert.Contains(stamps.Names, n => n.StartsWith("mountains_"));
 

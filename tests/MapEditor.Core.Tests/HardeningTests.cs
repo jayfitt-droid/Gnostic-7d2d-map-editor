@@ -1,4 +1,3 @@
-using System.IO.Compression;
 using System.Text.Json.Nodes;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -6,44 +5,21 @@ using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using static MapEditor.Core.Tests.CraftedFiles;
 
 namespace MapEditor.Core.Tests;
 
 /// <summary>The small fixes from the v2.0.0 code review's hardening list (#22): damaged files and unusual cases.</summary>
 public sealed class HardeningTests : IDisposable
 {
-    private const int Size = 64;
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-hardening-").FullName;
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World MakeWorld(float metres = 40)
-    {
-        var world = new World { Name = "H", Size = Size, Height = new Grid<ushort>(Size, Size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
-        return world;
-    }
-
-    /// <summary>A saved project whose project.json is then edited by hand.</summary>
-    private string CraftedProject(Action<JsonObject> edit)
-    {
-        string path = Path.Combine(_dir, "p" + ProjectStore.Extension);
-        ProjectStore.Save(MakeWorld(), path);
-        using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
-        var entry = zip.GetEntry("project.json")!;
-        JsonObject json;
-        using (var s = entry.Open()) json = JsonNode.Parse(s)!.AsObject();
-        edit(json);
-        entry.Delete();
-        using (var w = new StreamWriter(zip.CreateEntry("project.json").Open())) w.Write(json.ToJsonString());
-        return path;
-    }
-
     [Fact]
     public void A_project_json_with_missing_settings_sections_still_opens()
     {
-        string path = CraftedProject(j => j["Settings"] = new JsonObject
+        string path = CraftedProject(_dir, j => j["Settings"] = new JsonObject
         {
             ["Generator"] = new JsonObject
             {
@@ -67,9 +43,9 @@ public sealed class HardeningTests : IDisposable
     [Fact]
     public void A_project_prefab_without_a_name_is_refused_and_a_missing_project_name_is_filled()
     {
-        string noName = CraftedProject(j => j["Prefabs"] = new JsonArray(new JsonObject { ["Name"] = null, ["X"] = 1, ["Y"] = 2, ["Z"] = 3 }));
+        string noName = CraftedProject(_dir, j => j["Prefabs"] = new JsonArray(new JsonObject { ["Name"] = null, ["X"] = 1, ["Y"] = 2, ["Z"] = 3 }));
         Assert.Throws<InvalidDataException>(() => ProjectStore.Load(noName));
-        Assert.Equal("p", ProjectStore.Load(CraftedProject(j => j["Name"] = null)).Name);
+        Assert.Equal("p", ProjectStore.Load(CraftedProject(_dir, j => j["Name"] = null)).Name);
     }
 
     [Fact]
