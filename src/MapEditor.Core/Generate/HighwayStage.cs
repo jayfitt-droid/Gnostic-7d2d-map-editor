@@ -1584,7 +1584,8 @@ public static partial class HighwayStage
 
     /// <summary>
     /// Runs <paramref name="draw"/> and returns the changed cells as compressed row runs, with each cell's value
-    /// before and after the draw. Height runs (kind 4) come before road runs (kind 5).
+    /// before and after the draw. Height runs (kind 4) come before road runs (kind 5). A cell whose road changed has a
+    /// height entry too, even if its height stayed the same, so <see cref="Restore"/> can see a later regrade there (#318).
     /// </summary>
     internal static byte[] Capture(World world, RoadPath road, Action draw) =>
         Capture(world, road, RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type)), draw);
@@ -1638,17 +1639,20 @@ public static partial class HighwayStage
                 {
                     var r = RectOf(b);
                     int width = r.X1 - r.X0;
+                    bool Changed(int x, int z)
+                    {
+                        int o = (z - r.Z0) * width + x - r.X0;
+                        bool road = world.Roads[x, z] != roadBefore[b][o];
+                        return heights ? road || world.Height[x, z] != heightBefore[b][o] : road;
+                    }
                     for (int z = r.Z0; z < r.Z1; z++)
                     {
                         int x = r.X0;
                         while (x < r.X1)
                         {
-                            int o = (z - r.Z0) * width + x - r.X0;
-                            bool changed = heights ? world.Height[x, z] != heightBefore[b][o] : world.Roads[x, z] != roadBefore[b][o];
-                            if (!changed) { x++; continue; }
+                            if (!Changed(x, z)) { x++; continue; }
                             int x0 = x;
-                            while (x < r.X1 && (heights ? world.Height[x, z] != heightBefore[b][(z - r.Z0) * width + x - r.X0]
-                                       : world.Roads[x, z] != roadBefore[b][(z - r.Z0) * width + x - r.X0])) x++;
+                            while (x < r.X1 && Changed(x, z)) x++;
                             w.Write(heights ? (byte)4 : (byte)5);
                             w.Write(z);
                             w.Write(x0);

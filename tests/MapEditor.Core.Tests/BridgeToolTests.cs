@@ -488,6 +488,68 @@ public sealed class BridgeToolTests : IDisposable
         AssertSame(before, world);
     }
 
+    // ---- ramp cells that only got paint (#318) ----
+
+    /// <summary>Flat land at 35 m, with no water.</summary>
+    private static World Level()
+    {
+        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size), Roads = new Grid<byte>(Size, Size) };
+        Array.Fill(world.Height.Data, TerrainBrush.ToRaw(35));
+        return world;
+    }
+
+    [Fact]
+    public void Taking_down_a_ramp_that_only_painted_a_cell_keeps_a_later_road_that_regraded_it()
+    {
+        const int z = 300;
+        var world = Level();
+        var flat = world.Height[0, 0];
+        var list = new List<PlacedBridge>();
+        var line = BridgeTool.Snap(new Vector2(300, z), new Vector2(390, z), Size)!.Value;
+        var bridge = BridgeTool.Add(world, Kit, list, line, BridgeTool.AutoY(world, line), new EditSession("Bridge", world));
+
+        // A ramp cell on the bridge's line that got asphalt but kept its height.
+        int x = Enumerable.Range(bridge.Start - 60, 60).Last(i => world.Roads![i, z] == (byte)RoadType.Asphalt && world.Height[i, z] == flat);
+
+        // An asphalt road across the ramp there, which raises the ground.
+        var road = new RoadPath([new Vector2(x + 0.5f, z - 40), new Vector2(x + 0.5f, z + 40)], RoadType.Asphalt, 4);
+        RoadOp.Draw(world, road, new EditSession("Road", world), (_, points) => [.. points.Select(_ => 38.7f)], Library);
+        var raised = world.Height[x, z];
+        Assert.True(raised > flat);
+        Assert.Equal((byte)RoadType.Asphalt, world.Roads![x, z]);
+
+        BridgeTool.Remove(world, list, bridge, new EditSession("Delete bridge", world));
+        Assert.Equal(raised, world.Height[x, z]);
+        Assert.Equal((byte)RoadType.Asphalt, world.Roads[x, z]);
+    }
+
+    [Fact]
+    public void An_older_record_with_paint_and_no_height_for_a_cell_still_puts_the_paint_back()
+    {
+        var world = Strait();
+        world.Height.BeforeChange(new GridRect(10, 20, 11, 21));
+        world.Roads!.BeforeChange(new GridRect(10, 20, 11, 21));
+        world.Height[10, 20] = 30000;
+        world.Roads[10, 20] = (byte)RoadType.Asphalt;
+
+        // As Capture wrote it before #318: a road run for the cell, and no height run.
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(new DeflateStream(bytes, CompressionLevel.Optimal, leaveOpen: true)))
+        {
+            writer.Write((byte)5);
+            writer.Write(20);
+            writer.Write(10);
+            writer.Write(1);
+            writer.Write((byte)0);
+            writer.Write((byte)RoadType.Asphalt);
+            writer.Write((byte)0);
+        }
+
+        HighwayStage.Restore(world, bytes.ToArray(), new EditSession("Restore old record", world));
+        Assert.Equal(30000, world.Height[10, 20]);
+        Assert.Equal(0, world.Roads[10, 20]);
+    }
+
     private static readonly PrefabInfo HillTile =
         new("rwg_tile_rural_straight", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null);
 
