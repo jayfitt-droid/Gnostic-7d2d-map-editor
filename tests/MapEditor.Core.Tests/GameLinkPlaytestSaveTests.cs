@@ -1,0 +1,150 @@
+using MapEditor.Core.GameLink;
+
+namespace MapEditor.Core.Tests;
+
+/// <summary>Starting the playtest save new: the backup and the delete of the old save (#373).</summary>
+public sealed class GameLinkPlaytestSaveTests : IDisposable
+{
+    private const string World = "Test World";
+    private const string Save = World + " Playtest";
+    private static readonly DateTime Time = new(2026, 11, 29, 14, 25, 30);
+    private readonly string _folder = Directory.CreateTempSubdirectory("gnostic-playtest-save-").FullName;
+    private string Saves => Path.Combine(_folder, "Saves");
+    private string Link => Path.Combine(_folder, "GnosticGameLink");
+    private string PlaytestFolder => Path.Combine(Saves, World, Save);
+    private string BackupDirectory => GameLinkSaveBackup.WorldDirectory(Link, World);
+
+    public void Dispose() => Directory.Delete(_folder, recursive: true);
+
+    [Fact]
+    public void TheSaveFolderIsThePlaytestSaveOfTheWorldInTheSavesFolder()
+    {
+        Assert.Equal(PlaytestFolder, GameLinkPlaytest.SaveDirectory(Saves, World));
+        Assert.Equal(PlaytestFolder, GameLinkPlaytest.SaveDirectory(Saves + Path.DirectorySeparatorChar, World));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData(".")]
+    [InlineData("..")]
+    [InlineData(@"..\Other")]
+    [InlineData("Other/World")]
+    [InlineData(@"C:\World")]
+    [InlineData("World.")]
+    public void RefusesAWorldNameThatIsNotAFolderName(string world)
+    {
+        Assert.Throws<ArgumentException>(() => GameLinkPlaytest.SaveDirectory(Saves, world));
+        Assert.False(GameLinkPlaytest.SaveExists(Saves, world));
+        Assert.Throws<ArgumentException>(() => GameLinkPlaytest.StartNew(Saves, Link, world, Time));
+    }
+
+    [Fact]
+    public void BacksUpThePlaytestSaveAndThenDeletesIt()
+    {
+        MakeSave(PlaytestFolder);
+        Assert.True(GameLinkPlaytest.SaveExists(Saves, World));
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+
+        Assert.Null(reset.Error);
+        Assert.Empty(reset.Problems);
+        Assert.Equal(PlaytestFolder, reset.Folder);
+        Assert.False(Directory.Exists(PlaytestFolder));
+        Assert.False(GameLinkPlaytest.SaveExists(Saves, World));
+        Assert.Equal(Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time)), reset.Backup);
+        Assert.Equal("world", File.ReadAllText(Path.Combine(reset.Backup!, "main.ttw")));
+        Assert.Equal("player", File.ReadAllText(Path.Combine(reset.Backup!, "Player", "player.ttp")));
+        Assert.True(Directory.Exists(Path.Combine(Saves, World)));
+    }
+
+    [Fact]
+    public void KeepsTheNewestBackupsOfThePlaytestSave()
+    {
+        for (int day = 1; day <= GameLinkSaveBackup.Keep; day++)
+            Directory.CreateDirectory(Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day))));
+        MakeSave(PlaytestFolder);
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+
+        Assert.Null(reset.Error);
+        Assert.Equal(GameLinkSaveBackup.Keep, Directory.GetDirectories(BackupDirectory).Length);
+        Assert.False(Directory.Exists(Path.Combine(BackupDirectory,
+            GameLinkSaveBackup.FolderName(Save, Time.AddDays(-GameLinkSaveBackup.Keep)))));
+    }
+
+    [Fact]
+    public void DoesNothingWithoutAPlaytestSave()
+    {
+        string other = Path.Combine(Saves, World, "My Save");
+        MakeSave(other);
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+
+        Assert.Null(reset.Error);
+        Assert.Null(reset.Backup);
+        Assert.False(Directory.Exists(Path.Combine(Link, "Backups")));
+        Assert.True(File.Exists(Path.Combine(other, "main.ttw")));
+    }
+
+    [Fact]
+    public void DeletesNothingWhenTheBackupFails()
+    {
+        MakeSave(PlaytestFolder);
+        Directory.CreateDirectory(Link);
+        File.WriteAllText(Path.Combine(Link, "Backups"), "a file where the backup folder goes");
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+
+        Assert.NotNull(reset.Error);
+        Assert.Contains(PlaytestFolder, reset.Error);
+        Assert.Null(reset.Backup);
+        Assert.Equal("world", File.ReadAllText(Path.Combine(PlaytestFolder, "main.ttw")));
+        Assert.Equal("player", File.ReadAllText(Path.Combine(PlaytestFolder, "Player", "player.ttp")));
+    }
+
+    [Fact]
+    public void TouchesNoOtherSaveOrWorld()
+    {
+        string sameWorld = Path.Combine(Saves, World, "My Save");
+        string otherWorld = Path.Combine(Saves, "Other World", Save);
+        string similar = Path.Combine(Saves, World, Save + " 2");
+        MakeSave(PlaytestFolder);
+        MakeSave(sameWorld);
+        MakeSave(otherWorld);
+        MakeSave(similar);
+
+        Assert.Null(GameLinkPlaytest.StartNew(Saves, Link, World, Time).Error);
+
+        Assert.False(Directory.Exists(PlaytestFolder));
+        Assert.True(File.Exists(Path.Combine(sameWorld, "main.ttw")));
+        Assert.True(File.Exists(Path.Combine(otherWorld, "main.ttw")));
+        Assert.True(File.Exists(Path.Combine(similar, "main.ttw")));
+        Assert.Single(Directory.GetDirectories(BackupDirectory));
+    }
+
+    [Fact]
+    public void KeepsTheSaveAndReportsTheBackupWhenTheDeleteFails()
+    {
+        MakeSave(PlaytestFolder);
+        string locked = Path.Combine(PlaytestFolder, "main.ttw");
+
+        GameLinkPlaytestReset reset;
+        // The backup can read the file, but the delete cannot remove it.
+        using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
+            reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+
+        Assert.NotNull(reset.Error);
+        Assert.Contains(PlaytestFolder, reset.Error);
+        Assert.NotNull(reset.Backup);
+        Assert.Contains(reset.Backup!, reset.Error);
+        Assert.True(File.Exists(locked));
+        Assert.Equal("world", File.ReadAllText(Path.Combine(reset.Backup!, "main.ttw")));
+    }
+
+    private static void MakeSave(string folder)
+    {
+        Directory.CreateDirectory(Path.Combine(folder, "Player"));
+        File.WriteAllText(Path.Combine(folder, "main.ttw"), "world");
+        File.WriteAllText(Path.Combine(folder, "Player", "player.ttp"), "player");
+    }
+}

@@ -28,6 +28,13 @@ public readonly record struct GameLinkWaitResult(GameLinkWaitState State, string
     public string Backup { get; init; } = "";
 }
 
+/// <summary>The result of <see cref="GameLinkPlaytest.StartNew"/>.</summary>
+/// <param name="Folder">The playtest save folder.</param>
+/// <param name="Backup">The backup folder, or null if there was no save or the backup failed.</param>
+/// <param name="Error">Why the save is not deleted, with the folder and the cause, or null if the save is gone.</param>
+/// <param name="Problems">Old backups that could not be deleted. The new save can still start.</param>
+public sealed record GameLinkPlaytestReset(string Folder, string? Backup, string? Error, IReadOnlyList<string> Problems);
+
 /// <summary>Targets and progress checks for opening an exported world.</summary>
 public static class GameLinkPlaytest
 {
@@ -62,6 +69,78 @@ public static class GameLinkPlaytest
             name = name[..length].TrimEnd();
         }
         return name.Length == 0 ? "Playtest" : name + suffix;
+    }
+
+    /// <summary>
+    /// The playtest save's folder for <paramref name="world"/>: <c>{savesDirectory}\{world}\{world} Playtest</c>.
+    /// </summary>
+    /// <exception cref="ArgumentException">The world name is not a folder name, so the folder could be elsewhere.</exception>
+    public static string SaveDirectory(string savesDirectory, string world)
+    {
+        if (!GameLinkOpenRequest.IsFolderName(world))
+            throw new ArgumentException($"'{world}' is not a world folder name.", nameof(world));
+        string saves = Path.TrimEndingDirectorySeparator(Path.GetFullPath(savesDirectory));
+        string worldDirectory = Path.GetFullPath(Path.Combine(saves, world));
+        string folder = Path.GetFullPath(Path.Combine(worldDirectory, SaveName(world)));
+        if (!Same(Path.GetDirectoryName(worldDirectory) ?? "", saves) || !Same(Path.GetDirectoryName(folder) ?? "", worldDirectory) ||
+            !Same(Path.GetFileName(folder), SaveName(world)))
+            throw new ArgumentException($"'{world}' does not give a playtest save folder in '{saves}'.", nameof(world));
+        return folder;
+    }
+
+    /// <summary>True if the playtest save of <paramref name="world"/> has a folder in <paramref name="savesDirectory"/>.</summary>
+    public static bool SaveExists(string savesDirectory, string world) =>
+        GameLinkOpenRequest.IsFolderName(world) && Directory.Exists(SaveDirectory(savesDirectory, world));
+
+    /// <summary>
+    /// Backs up the playtest save of <paramref name="world"/> and then deletes it, so that the game makes a new save
+    /// from the exported world (#373). The backup goes to the same folder as a rebuild's backup (#290), and the newest
+    /// <see cref="GameLinkSaveBackup.Keep"/> backups of the save stay. Only the playtest save folder is deleted, and
+    /// only after its backup is complete. Call it only while the save files are closed: the game is closed or at the main menu.
+    /// </summary>
+    /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
+    public static GameLinkPlaytestReset StartNew(string world, DateTime time) =>
+        StartNew(GameInstall.UserSavesDir, GameLinkProtocol.RequestDirectory, world, time);
+
+    /// <inheritdoc cref="StartNew(string, DateTime)"/>
+    /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
+    /// <param name="gameLinkDirectory">The Game Link folder that holds the <c>Backups</c> folder.</param>
+    internal static GameLinkPlaytestReset StartNew(string savesDirectory, string gameLinkDirectory, string world, DateTime time)
+    {
+        string folder = SaveDirectory(savesDirectory, world);
+        if (!Directory.Exists(folder)) return new(folder, null, null, []);
+
+        string save = SaveName(world);
+        string worldDirectory = GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, world);
+        string backup;
+        try
+        {
+            backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
+        {
+            return new(folder, null, $"Could not make a backup of the playtest save '{folder}', so the editor did not delete it: {ex.Message}", []);
+        }
+
+        List<string> problems;
+        try
+        {
+            problems = GameLinkSaveBackup.RemoveOld(worldDirectory, save);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            problems = [$"Could not delete the old backups of '{save}': {ex.Message}"];
+        }
+
+        try
+        {
+            Directory.Delete(folder, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            return new(folder, backup, $"Could not delete the old playtest save '{folder}': {ex.Message} Its backup is in '{backup}'.", problems);
+        }
+        return new(folder, backup, null, problems);
     }
 
     /// <summary>Checks whether New Game can enter the full save name without changing it.</summary>

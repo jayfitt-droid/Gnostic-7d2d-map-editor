@@ -97,12 +97,12 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.KeepRebuildResultStatus() => _rebuildResultStatus = _vm.Status;
 
-    Task<bool?> IDocumentHost.PreparePlaytestExportAsync(string save) => PreparePlaytestExportAsync(save);
+    Task<bool?> IDocumentHost.PreparePlaytestExportAsync(string save, bool startNew) => PreparePlaytestExportAsync(save, startNew);
 
     void IDocumentHost.StartRebuild(GameLinkStatus target, int radius, string exportFolder) => StartRebuild(target, radius, exportFolder);
 
-    void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, (int X, int Z)? destination, string exportFolder) =>
-        StartOpenInGame(install, world, save, destination, exportFolder);
+    void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
+        string exportFolder) => StartOpenInGame(install, world, save, startNew, destination, exportFolder);
 
     bool IDocumentHost.CancelGenerator()
     {

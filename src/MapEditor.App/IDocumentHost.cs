@@ -112,15 +112,20 @@ internal interface IDocumentHost
 
     /// <summary>
     /// Checks the game and asks it to leave its save before a playtest export. True after leaving a save, false if
-    /// there was none to leave, null to cancel the export.
+    /// there was none to leave, null to cancel the export. <paramref name="startNew"/> is true when the export
+    /// starts the playtest save new.
     /// </summary>
-    Task<bool?> PreparePlaytestExportAsync(string save);
+    Task<bool?> PreparePlaytestExportAsync(string save, bool startNew);
 
     /// <summary>Asks the game to rebuild the area around the player from the exported folder.</summary>
     void StartRebuild(GameLinkStatus target, int radius, string exportFolder);
 
-    /// <summary>Opens the playtest save in the game and moves the player there.</summary>
-    void StartOpenInGame(GameInstall install, string world, string save, (int X, int Z)? destination, string exportFolder);
+    /// <summary>
+    /// Opens the playtest save in the game and moves the player there. With <paramref name="startNew"/>, it first
+    /// backs up and deletes the old playtest save, so the game makes a new one (#373).
+    /// </summary>
+    void StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
+        string exportFolder);
 
     /// <summary>Stops the generator stage that runs. Returns false if none runs.</summary>
     bool CancelGenerator();

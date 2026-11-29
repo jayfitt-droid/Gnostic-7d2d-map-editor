@@ -4,7 +4,11 @@ using MapEditor.Core.Model;
 
 namespace MapEditor.Core.GameLink;
 
-public enum AfterExportAction { None, Playtest, Rebuild }
+/// <summary>
+/// What the editor does after an export. Settings store it as a number: add members only at the end. The Export
+/// dialog shows <see cref="NewPlaytest"/> before <see cref="Playtest"/>.
+/// </summary>
+public enum AfterExportAction { None, Playtest, Rebuild, NewPlaytest }
 
 /// <summary>Editor-side preparation and progress checks for rebuilding a save.</summary>
 public static class GameLinkRebuild

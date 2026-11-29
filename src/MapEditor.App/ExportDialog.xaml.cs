@@ -97,6 +97,7 @@ public partial class ExportDialog : Window
 
     /// <summary>The action to run for this export.</summary>
     public AfterExportAction Action => RebuildRadio.IsChecked == true ? AfterExportAction.Rebuild :
+        NewPlaytestRadio.IsChecked == true ? AfterExportAction.NewPlaytest :
         PlaytestRadio.IsChecked == true ? AfterExportAction.Playtest : AfterExportAction.None;
 
     /// <summary>The last choice stays remembered when the current export cannot use it.</summary>
@@ -149,15 +150,26 @@ public partial class ExportDialog : Window
             note = "Use a world name that the game can use for the playtest save. The save name can have up to 50 characters.";
         else if (_gameStatus is null && GameLinkWorld.ModMismatchText(_gameError) is { } mismatch)
             note = mismatch;
-        PlaytestRadio.IsEnabled = note is null;
-        OpenInGameNote.Text = note;
-        OpenInGameNote.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
+        // A reason that disables both playtest options shows once, under the second one.
+        bool canPlaytest = note is null;
+        string world = folder is null ? "" : Path.GetFileName(folder);
+        string save = GameLinkPlaytest.SaveName(world);
+        bool saveExists = canPlaytest && GameLinkPlaytest.SaveExists(GameInstall.UserSavesDir, world);
+        NewPlaytestRadio.IsEnabled = canPlaytest;
+        PlaytestRadio.IsEnabled = canPlaytest && saveExists;
+        ShowNote(NewPlaytestNote, !canPlaytest ? null : saveExists
+            ? $"Makes a backup of '{save}' and deletes it. The game then makes a new '{save}' from the exported world. The player starts new."
+            : $"The game makes '{save}' from the exported world.");
+        ShowNote(OpenInGameNote, note ?? (saveExists ? null
+            : $"There is no playtest save '{save}' yet. Use Start a new playtest save in the game."));
 
         string? rebuildReason = GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
             _previousExportFolder, _exportHasChanges, _gameError);
         RebuildRadio.IsEnabled = rebuildReason is null;
         if (RebuildRadio.IsEnabled && ActionPreference == AfterExportAction.Rebuild)
             RebuildRadio.IsChecked = true;
+        else if (NewPlaytestRadio.IsEnabled && ActionPreference == AfterExportAction.NewPlaytest)
+            NewPlaytestRadio.IsChecked = true;
         else if (PlaytestRadio.IsEnabled && ActionPreference == AfterExportAction.Playtest)
             PlaytestRadio.IsChecked = true;
         else
@@ -170,6 +182,12 @@ public partial class ExportDialog : Window
             ? "Enter a whole number from 16 to 512."
             : $"Rebuilds around the player in '{_gameStatus!.Save}'.");
         ExportButton.IsEnabled = folder is not null && (!RadiusPanel.IsEnabled || validRadius);
+    }
+
+    private static void ShowNote(TextBlock block, string? note)
+    {
+        block.Text = note;
+        block.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
     }
 
     private void Browse_Click(object sender, RoutedEventArgs e)

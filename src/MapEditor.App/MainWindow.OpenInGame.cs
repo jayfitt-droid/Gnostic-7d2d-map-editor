@@ -27,7 +27,7 @@ public partial class MainWindow
     }
 
     /// <summary>Returns true after leaving a save, false if there was no save to leave, or null to cancel export.</summary>
-    private async Task<bool?> PreparePlaytestExportAsync(string save)
+    private async Task<bool?> PreparePlaytestExportAsync(string save, bool startNew)
     {
         if (_gameLinkActionRunning)
         {
@@ -67,8 +67,12 @@ public partial class MainWindow
                 return null;
             }
 
-            string message = $"The game will save '{status.Save}' and go to the main menu, then open '{save}'.";
-            if (ThemedMessageBox.Show(this, message, "Open the playtest save in the game",
+            string message = startNew
+                ? $"The game will save '{status.Save}' and go to the main menu. Then the editor makes a backup of '{save}' and " +
+                    $"deletes it, and the game starts a new '{save}'. The playtest player starts new."
+                : $"The game will save '{status.Save}' and go to the main menu, then open '{save}'.";
+            if (ThemedMessageBox.Show(this, message,
+                startNew ? "Start a new playtest save in the game" : "Open the playtest save in the game",
                 MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             {
                 _vm.Status = "Export cancelled.";
@@ -148,9 +152,9 @@ public partial class MainWindow
         return true;
     }
 
-    private void StartOpenInGame(GameInstall install, string world, string save, (int X, int Z)? destination,
+    private void StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
         string exportFolder)
-        => StartExportGameWait(wait => OpenInGameAsync(install, world, save, destination, exportFolder, wait));
+        => StartExportGameWait(wait => OpenInGameAsync(install, world, save, startNew, destination, exportFolder, wait));
 
     private void StartExportGameWait(Func<CancellationTokenSource, Task> run)
     {
@@ -160,8 +164,8 @@ public partial class MainWindow
         _openInGameTask = run(wait);
     }
 
-    private async Task OpenInGameAsync(GameInstall install, string world, string save, (int X, int Z)? destination,
-        string exportFolder, CancellationTokenSource wait)
+    private async Task OpenInGameAsync(GameInstall install, string world, string save, bool startNew,
+        (int X, int Z)? destination, string exportFolder, CancellationTokenSource wait)
     {
         string arrival = destination is { } planned ? $" at {planned.X}, {planned.Z}" : "";
         string opening = $"Opening '{save}' in the game{arrival}...";
@@ -172,6 +176,8 @@ public partial class MainWindow
             bool launched = !GameWindow.IsRunning();
             if (launched)
             {
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save)) return;
+                _vm.Status = opening;
                 var start = new ProcessStartInfo(Path.Combine(install.Root, "7DaysToDie.exe"))
                 {
                     WorkingDirectory = install.Root,
@@ -202,6 +208,8 @@ public partial class MainWindow
                     return;
                 }
 
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save)) return;
+                _vm.Status = opening;
                 bool create = !Directory.Exists(Path.Combine(GameInstall.UserSavesDir, world, save));
                 var open = await _gameLink.OpenAsync(world, save, create, wait.Token);
                 operationId = open.OperationId;
@@ -263,6 +271,25 @@ public partial class MainWindow
             wait.Dispose();
             EndPlaytestAction();
         }
+    }
+
+    /// <summary>
+    /// Backs up and deletes the old playtest save while its files are closed (the game is closed or at the main menu),
+    /// so the game makes a new save from the exported world (#373). Returns false, after a message, if the old save stays.
+    /// </summary>
+    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save)
+    {
+        _vm.Status = "Backing up the playtest save...";
+        var time = DateTime.Now;
+        var reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time));
+        foreach (string problem in reset.Problems) _vm.Report(problem, MessageKind.Warning);
+        if (reset.Error is { } error)
+        {
+            _vm.Report($"The world was exported. {error} The game did not open '{save}'.", MessageKind.Error);
+            return false;
+        }
+        if (reset.Backup is { } backup) _vm.Report($"Made a backup of '{save}' and deleted it. Backup: {backup}", MessageKind.Normal);
+        return true;
     }
 
     private async Task<(GameLinkWaitResult Result, bool Linked)> PollPlaytestAsync(
@@ -329,10 +356,10 @@ public partial class MainWindow
 
     private static string BlockedPlaytestMessage(string save, string reason) => reason switch
     {
-        "older_version" => $"The game can't continue '{save}' (made with an older game version). Delete it in the game's Continue page, then try again.",
+        "older_version" => $"The game can't continue '{save}' (made with an older game version). Export again with Start a new playtest save in the game.",
         "newer_version" => $"The game can't continue '{save}' (made with a newer game version). Use that game version or delete the save in the game's Continue page.",
         "world_not_found" => $"The game can't continue '{save}' because its world is missing.",
         "start_disabled" => $"The game can't continue '{save}'. See the Start button on the game's Continue page for the reason.",
-        _ => $"The game can't continue '{save}'. Delete it in the game's Continue page, then try again.",
+        _ => $"The game can't continue '{save}'. Export again with Start a new playtest save in the game.",
     };
 }
