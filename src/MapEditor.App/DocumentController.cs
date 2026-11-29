@@ -401,7 +401,9 @@ internal sealed class DocumentController
         _settings.RebuildRadius = dialog.Radius;
         _settings.Save();
         string exportName = Path.GetFileName(dialog.Folder);
-        string? playtestSave = dialog.Action == AfterExportAction.Playtest ? GameLinkPlaytest.SaveName(exportName) : null;
+        bool newPlaytest = dialog.Action == AfterExportAction.NewPlaytest;
+        string? playtestSave = dialog.Action == AfterExportAction.Playtest || newPlaytest
+            ? GameLinkPlaytest.SaveName(exportName) : null;
         bool rebuild = dialog.Action == AfterExportAction.Rebuild;
         var rebuildTarget = rebuild
             ? await _host.PrepareRebuildExportAsync(dialog.Folder, world, install!, gameStatus!, dialog.Radius) : null;
@@ -410,7 +412,7 @@ internal sealed class DocumentController
             _host.KeepRebuildResultStatus();
             return false;
         }
-        bool? leftGame = playtestSave is not null ? await _host.PreparePlaytestExportAsync(playtestSave) : rebuildTarget is not null;
+        bool? leftGame = playtestSave is not null ? await _host.PreparePlaytestExportAsync(playtestSave, newPlaytest) : rebuildTarget is not null;
         if (leftGame is null || _closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world)) return false;
         var exportStart = Document.BeginExport();
         // The game keeps the layout this export replaces until it loads the folder again (#245). It is kept before the
@@ -438,7 +440,7 @@ internal sealed class DocumentController
         {
             if (rebuildTarget is not null) _host.StartRebuild(rebuildTarget, dialog.Radius, dialog.Folder);
             else if (install is not null && playtestSave is not null)
-                _host.StartOpenInGame(install, exportName, playtestSave, destination, dialog.Folder);
+                _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, destination, dialog.Folder);
         }
         return ok;
     }

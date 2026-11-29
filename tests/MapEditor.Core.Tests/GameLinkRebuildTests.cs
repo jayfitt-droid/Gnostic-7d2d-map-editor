@@ -261,8 +261,14 @@ public class GameLinkRebuildTests
     [InlineData(null, null, AfterExportAction.None)]
     [InlineData(AfterExportAction.None, true, AfterExportAction.None)]
     [InlineData(AfterExportAction.Rebuild, false, AfterExportAction.Rebuild)]
+    [InlineData(AfterExportAction.NewPlaytest, false, AfterExportAction.NewPlaytest)]
+    [InlineData((AfterExportAction)4, true, AfterExportAction.Playtest)]
     public void MigratesTheOldExportPreference(AfterExportAction? choice, bool? legacy, AfterExportAction expected) =>
         Assert.Equal(expected, GameLinkRebuild.ExportPreference(choice, legacy));
+
+    [Fact]
+    public void TheExportPreferenceKeepsItsStoredNumbers() =>
+        Assert.Equal([0, 1, 2, 3], Enum.GetValues<AfterExportAction>().Select(action => (int)action));
 
     [Fact]
     public void WaitsForTheExactRebuildToFinishInTheSameSave()

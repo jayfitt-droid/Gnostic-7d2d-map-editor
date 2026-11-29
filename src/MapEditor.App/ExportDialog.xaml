@@ -40,6 +40,10 @@
         <StackPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,12,0,0">
             <TextBlock Text="After export:" Margin="0,0,0,4" />
             <RadioButton x:Name="DoNothingRadio" GroupName="AfterExport" Content="Do nothing" Click="Action_Click" />
+            <RadioButton x:Name="NewPlaytestRadio" GroupName="AfterExport" Margin="0,4,0,0"
+                         Content="Start a new playtest save in the game" Click="Action_Click" />
+            <TextBlock x:Name="NewPlaytestNote" TextWrapping="Wrap" Margin="24,4,0,0"
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <RadioButton x:Name="PlaytestRadio" GroupName="AfterExport" Margin="0,4,0,0"
                          Content="Open the playtest save in the game" Click="Action_Click" />
             <TextBlock x:Name="OpenInGameNote" TextWrapping="Wrap" Margin="24,4,0,0"
