@@ -11,6 +11,8 @@ dotnet test MapEditor.slnx -c Release
 
 This needs Windows and the .NET 10 SDK (pinned in `global.json`). `dotnet test` doesn't build the WPF editor, so also run `dotnet build src/MapEditor.App -c Release`. Set `MAPEDITOR_TEST_WORLD` to a world folder to also round-trip a real world in the tests.
 
+CI also starts the editor and fails if it doesn't come up cleanly (`build/smoke-test.ps1`). To run it by hand after a Release build: `powershell -File build/smoke-test.ps1`.
+
 | Project | Purpose |
 |---|---|
 | `src/MapEditor.Core` | World model, file I/O (its own PNG codec, no alpha premultiply), `.7dmap` projects, validation, terrain/paint/road/prefab/town operations, the generator, game-install discovery |
