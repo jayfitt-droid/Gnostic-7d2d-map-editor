@@ -32,7 +32,10 @@ public sealed class GeneratorSettings
     /// </summary>
     public BiomeLayoutSettings? Biomes { get; set; }
 
-    /// <summary>Terrain types painted onto 256 m tiles (x + z * tiles, z from the south); null when none are.</summary>
+    /// <summary>
+    /// Terrain types an older version painted onto 256 m tiles (x + z * tiles, z from the south); null when none are.
+    /// Tile-type painting was removed (#115) and the terrain stage no longer reads them. Kept so older projects load.
+    /// </summary>
     public TerrainType[]? PaintedTerrain { get; set; }
 
     /// <summary>The types the last terrain run gave each tile; town sites keep off its mountains.</summary>

@@ -256,7 +256,7 @@ public sealed class LandShapeTests
         var world = NewWorldGenerator.Create(new NewWorldOptions("P", 4096, BaseHeight: 35, NoiseAmplitude: 0, Seed: 8, BiomePlan: plan,
             Shape: shape), StampLibrary.Empty, null);
         var options = new TerrainOptions { Seed = 3, Shape = shape };
-        var result = TerrainStage.Run(world, options, StampLibrary.Empty, Mixer, null, null, null, new EditSession("T", world), cancel: TestContext.Current.CancellationToken);
+        var result = TerrainStage.Run(world, options, StampLibrary.Empty, Mixer, null, null, new EditSession("T", world), cancel: TestContext.Current.CancellationToken);
 
         var field = LandShapes.Build(4096, shape)!;
         var share = field.TileLand(TerrainStage.TileSize);
@@ -298,13 +298,13 @@ public sealed class LandShapeTests
         Assert.True(settings.BiomesOutOfDate);
 
         var session = new EditSession("T", world);
-        var result = TerrainStage.Run(world, settings.Terrain, StampLibrary.Empty, Mixer, null, null, null, session, cancel: TestContext.Current.CancellationToken,
+        var result = TerrainStage.Run(world, settings.Terrain, StampLibrary.Empty, Mixer, null, null, session, cancel: TestContext.Current.CancellationToken,
             replanBiomes: settings.Biomes);
         Assert.True(result.BiomesPlanned);
         Assert.NotEqual(before, world.Biomes.Indices.Data);
 
         // An area run never plans biomes.
-        var area = TerrainStage.Run(world, settings.Terrain, StampLibrary.Empty, Mixer, null, new GridRect(2, 2, 4, 4), null,
+        var area = TerrainStage.Run(world, settings.Terrain, StampLibrary.Empty, Mixer, new GridRect(2, 2, 4, 4), null,
             new EditSession("A", world), cancel: TestContext.Current.CancellationToken, replanBiomes: settings.Biomes);
         Assert.False(area.BiomesPlanned);
     }

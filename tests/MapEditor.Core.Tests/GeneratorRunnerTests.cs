@@ -83,6 +83,24 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Tile_types_painted_in_an_old_project_are_ignored_as_the_editor_ignores_them()
+    {
+        var plain = Forest();
+        var none = NewSettings();
+        GeneratorRunner.Run(plain, none, _data, [GeneratorStage.Terrain], cancel: TestContext.Current.CancellationToken);
+
+        // Tile-type painting was removed (#115), but a project from before then can still hold painted tiles.
+        var world = Forest();
+        var old = NewSettings();
+        int tiles = Size / TerrainStage.TileSize;
+        old.PaintedTerrain = Enumerable.Repeat(TerrainType.Mountains, tiles * tiles).ToArray();
+        GeneratorRunner.Run(world, old, _data, [GeneratorStage.Terrain], cancel: TestContext.Current.CancellationToken);
+
+        Assert.Equal(none.TerrainPlan, old.TerrainPlan);
+        Assert.Equal(plain.Height.Data, world.Height.Data);
+    }
+
+    [Fact]
     public void A_stage_that_has_run_or_one_before_it_is_refused()
     {
         var world = Forest();
