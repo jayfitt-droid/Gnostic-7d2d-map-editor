@@ -382,4 +382,21 @@ public static class BridgeChecks
             if (mx >= r.X0 && mx < r.X1 && mz >= r.Z0 && mz < r.Z1) return true;
         return false;
     }
+
+    /// <summary>The footprints of the world's bridge pieces: the game's own bridges and the modular ones.</summary>
+    internal static List<GridRect> BridgeCells(World world, PrefabLibrary library)
+    {
+        var bridgeCells = new List<GridRect>();
+        foreach (var p in world.Prefabs)
+            if (library.Find(p.Name) is { IsBridge: true })
+                bridgeCells.Add(PrefabPlacer.Footprint(world, p, library));
+        return bridgeCells;
+    }
+
+    /// <summary>
+    /// Whether a prefab (<paramref name="info"/>, footprint <paramref name="cells"/>) is a deck wreck: a navonly prefab
+    /// that stands on one of the <paramref name="bridgeCells"/> (<see cref="OnBridge"/>).
+    /// </summary>
+    internal static bool OnDeck(PrefabInfo info, GridRect cells, IReadOnlyList<GridRect> bridgeCells) =>
+        info.HasTag("navonly") && OnBridge(cells, bridgeCells);
 }

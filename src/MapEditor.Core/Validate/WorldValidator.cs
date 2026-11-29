@@ -127,10 +127,7 @@ public static class WorldValidator
         }
 
         // Bridge decks, for the prefabs standing on them (deck wrecks): the game's own bridges and the modular ones.
-        var bridgeCells = new List<GridRect>();
-        foreach (var p in world.Prefabs)
-            if (library.Find(p.Name) is { IsBridge: true })
-                bridgeCells.Add(PrefabPlacer.Footprint(world, p, library));
+        var bridgeCells = BridgeChecks.BridgeCells(world, library);
         var infos = new Dictionary<PrefabInstance, PrefabInfo>(ReferenceEqualityComparer.Instance);
 
         foreach (var p in world.Prefabs)
@@ -149,7 +146,9 @@ public static class WorldValidator
                 continue;
             }
             if (info.IsPart) continue;
-            if (!info.IsBridge && PrefabPlacer.RoadMismatch(world, cells, info.RoadLevelAbove(p.Position.Y)) is var step and > PrefabPlacer.RoadStep)
+            // A deck wreck stands on the deck, not on the ground or the road under the bridge (#319).
+            bool onDeck = BridgeChecks.OnDeck(info, cells, bridgeCells);
+            if (!info.IsBridge && !onDeck && PrefabPlacer.RoadMismatch(world, cells, info.RoadLevelAbove(p.Position.Y)) is var step and > PrefabPlacer.RoadStep)
                 Add(new(IssueSeverity.Warning, $"{p.Name} doesn't meet the road beside it level: the road is up to {step:0.0} m off its ground. Flatten the road and the ground on both sides, then place it again.", mx, mz,
                     Fix: new IssueFix(FixKind.LevelRoad, p)));
             if (info.IsStreetTile) continue;
@@ -157,7 +156,7 @@ public static class WorldValidator
             infos[p] = info;
 
             // Bridges stand over water by design, and so does anything the game only places on one (a deck wreck).
-            if (!info.IsBridge && !(info.HasTag("navonly") && BridgeChecks.OnBridge(cells, bridgeCells)) && world.Water is { } water && WetShare(world, water, cells) is var wet and >= WetPercent)
+            if (!info.IsBridge && !onDeck && world.Water is { } water && WetShare(world, water, cells) is var wet and >= WetPercent)
                 Add(new(IssueSeverity.Warning, $"{p.Name} is {wet}% under water.", mx, mz));
         }
 
@@ -165,8 +164,8 @@ public static class WorldValidator
         {
             // Bridge pieces lie end to end, Navezgane's bridges carry their own signs, and a deck wreck stands on the deck.
             PrefabInfo ia = infos[a.Prefab], ib = infos[b.Prefab];
-            if (ia.IsBridge && (ib.IsBridge || ib.HasTag("navonly") && BridgeChecks.OnBridge(b.Cells, bridgeCells))) continue;
-            if (ib.IsBridge && ia.HasTag("navonly") && BridgeChecks.OnBridge(a.Cells, bridgeCells)) continue;
+            if (ia.IsBridge && (ib.IsBridge || BridgeChecks.OnDeck(ib, b.Cells, bridgeCells))) continue;
+            if (ib.IsBridge && BridgeChecks.OnDeck(ia, a.Cells, bridgeCells)) continue;
             Add(new(IssueSeverity.Warning, $"{a.Prefab.Name} overlaps {b.Prefab.Name}.",
                 (Math.Max(a.Cells.X0, b.Cells.X0) + Math.Min(a.Cells.X1, b.Cells.X1)) / 2,
                 (Math.Max(a.Cells.Z0, b.Cells.Z0) + Math.Min(a.Cells.Z1, b.Cells.Z1)) / 2));
