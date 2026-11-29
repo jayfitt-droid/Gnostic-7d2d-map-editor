@@ -91,17 +91,10 @@ public partial class MainWindow
             }
             if (_closeWhenIdle) return null;
 
-            string larger = summary.IsMuchLarger
-                ? $"Points of interest at the edge make this area much larger than the {2 * radius} m square, as can happen in a town. "
-                : "";
-            string message = $"The game will save '{current.Save}', go to the main menu, and load the same save again. " +
-                $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files. " +
-                $"The area reaches up to {summary.ReachMetres:N0} m from the player along a map axis. " +
-                "This includes whole chunks and any points of interest that cross the edge. " + larger +
-                "Player buildings, loot, bedrolls and land claims in the rebuilt area are lost. " +
-                "The game can also remove vehicles and dropped backpacks there.";
-            if (ThemedMessageBox.Show(this, message, "Rebuild the area around the player",
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+            var warning = GameLinkRebuild.Warning(current, summary, radius);
+            if (ThemedMessageBox.Show(this, warning.Text, "Rebuild the area around the player",
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                defaultResult: warning.CancelIsDefault ? MessageBoxResult.Cancel : MessageBoxResult.OK) != MessageBoxResult.OK)
             {
                 _vm.Status = "Export cancelled.";
                 return null;
@@ -159,6 +152,14 @@ public partial class MainWindow
             wait.Token.ThrowIfCancellationRequested();
             // The game loaded the folder's current files, so it holds no older layout (#245).
             if (result.State == GameLinkWaitState.Rebuilt) _loadedLayouts.Forget(exportFolder);
+            if (result is { State: GameLinkWaitState.Failed, Reason: "backup_failed" })
+            {
+                _vm.Report($"Could not make a backup of '{target.Save}'. Nothing was rebuilt. The game is at the main menu: " +
+                    "continue the save from there. See the game log.", MessageKind.Error);
+                return;
+            }
+            // The full folder: the status bar shows the whole line when you point to it, and the Messages panel keeps it.
+            string backup = result.Backup.Length > 0 ? $" Backup of the save: {result.Backup}" : "";
             _vm.Status = result switch
             {
                 { State: GameLinkWaitState.Rebuilt, Chunks: > 0 } =>
@@ -170,7 +171,7 @@ public partial class MainWindow
                     $"The game could not complete the chunk reset in '{target.Save}'. See the game log.",
                 { State: GameLinkWaitState.Failed, Reason: not "timeout" } => PlaytestFailure(result.Reason),
                 _ => $"The game did not report the rebuild in '{target.Save}' complete in time.",
-            };
+            } + backup;
             if (result.State == GameLinkWaitState.Rebuilt) GameWindow.TryActivate();
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested)

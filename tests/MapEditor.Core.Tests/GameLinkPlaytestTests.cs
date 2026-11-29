@@ -7,7 +7,7 @@ public class GameLinkPlaytestTests
     private const string Id = "0123456789abcdef";
     private const string World = "Test World";
     private const string Save = World + " Playtest";
-    private static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.1.0", new(0, 0, 0))
+    private static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.2.0", new(0, 0, 0))
     {
         Save = Save,
     };
@@ -160,7 +160,7 @@ public class GameLinkPlaytestTests
     [Fact]
     public void WaitForSaveReportsFailureOrTheExactBlockedSave()
     {
-        var menu = new GameLinkStatus(World, false, GameLinkState.Menu, "1.1.0", null);
+        var menu = new GameLinkStatus(World, false, GameLinkState.Menu, "1.2.0", null);
         var failed = menu with { Operation = new(Id, "open", "failed", "world_not_found") };
         Assert.Equal(new(GameLinkWaitState.Failed, "world_not_found"), Wait(failed));
         var blocked = menu with

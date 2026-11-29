@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Authors>Gnostic</Authors>
     <Product>Gnostic Game Link</Product>
     <ManagedDirectory>$(GamePath)\7DaysToDie_Data\Managed</ManagedDirectory>
@@ -12,6 +12,7 @@
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkOpenRequest.cs" Link="GameLinkOpenRequest.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkRebuildArea.cs" Link="GameLinkRebuildArea.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkRebuildRequest.cs" Link="GameLinkRebuildRequest.cs" />
+    <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkSaveBackup.cs" Link="GameLinkSaveBackup.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkPin.cs" Link="GameLinkPin.cs" />
     <Reference Include="Assembly-CSharp" HintPath="$(ManagedDirectory)\Assembly-CSharp.dll" Private="false" />
     <Reference Include="Assembly-CSharp-firstpass" HintPath="$(ManagedDirectory)\Assembly-CSharp-firstpass.dll" Private="false" />

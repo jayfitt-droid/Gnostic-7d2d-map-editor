@@ -56,11 +56,11 @@ public class GameLinkClientTests : IDisposable
     public async Task StatusReadsAReadyPlayerAndUnicodeWorld()
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
-            """{"ok":true,"protocol":2,"mod":"1.1.0","state":"ready","world":"Île \u0022Test\u0022","hosting":true,"player":""",
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"ready","world":"Île \u0022Test\u0022","hosting":true,"player":""",
             """{"x":-412.25,"z":1880,"yaw":135}}""" + "\r\n");
 
         Assert.True(reply.Ok);
-        Assert.Equal(new GameLinkStatus("Île \"Test\"", true, GameLinkState.Ready, "1.1.0", new(-412.25f, 1880, 135)), reply.Status);
+        Assert.Equal(new GameLinkStatus("Île \"Test\"", true, GameLinkState.Ready, "1.2.0", new(-412.25f, 1880, 135)), reply.Status);
     }
 
     [Theory]
@@ -71,7 +71,7 @@ public class GameLinkClientTests : IDisposable
     public async Task StatusReadsOtherStatesWithoutAPlayer(string state, GameLinkState expected)
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
-            $$"""{"ok":true,"protocol":2,"mod":"1.1.0","state":"{{state}}","world":"","hosting":false}""" + "\n");
+            $$"""{"ok":true,"protocol":2,"mod":"1.2.0","state":"{{state}}","world":"","hosting":false}""" + "\n");
 
         Assert.True(reply.Ok);
         Assert.NotNull(reply.Status);
@@ -87,7 +87,7 @@ public class GameLinkClientTests : IDisposable
     public async Task StatusReadsTheSaveAndMenuProgress()
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
-            """{"ok":true,"protocol":2,"mod":"1.1.0","state":"menu","world":"Test","hosting":false,"save":"","op":""",
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"menu","world":"Test","hosting":false,"save":"","op":""",
             """{"id":"0123456789abcdef","kind":"open","state":"blocked","reason":"older_version"},"blocked":""",
             """{"world":"Test","save":"Test Playtest","reason":"older_version"}}""" + "\n");
 
@@ -102,7 +102,7 @@ public class GameLinkClientTests : IDisposable
     public async Task StatusReadsTheCurrentSave()
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
-            """{"ok":true,"protocol":2,"mod":"1.1.0","state":"ready","world":"Test","hosting":true,"save":"Test Playtest","player":{"x":0,"z":0,"yaw":0}}""" + "\n");
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"ready","world":"Test","hosting":true,"save":"Test Playtest","player":{"x":0,"z":0,"yaw":0}}""" + "\n");
 
         Assert.Equal("Test Playtest", reply.Status?.Save);
     }
@@ -111,12 +111,27 @@ public class GameLinkClientTests : IDisposable
     public async Task StatusReadsRebuildProgressAndOtherPlayers()
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
-            """{"ok":true,"protocol":2,"mod":"1.1.0","state":"ready","world":"Test","hosting":true,"otherPlayers":true,"save":"Test 1","player":{"x":0,"z":0,"yaw":0},"op":""",
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"ready","world":"Test","hosting":true,"otherPlayers":true,"save":"Test 1","player":{"x":0,"z":0,"yaw":0},"op":""",
             """{"id":"0123456789abcdef","kind":"rebuild","state":"done","chunks":289}}""" + "\n");
 
         Assert.NotNull(reply.Status);
         Assert.True(reply.Status.OtherPlayers);
         Assert.Equal(new("0123456789abcdef", "rebuild", "done", "") { Chunks = 289 }, reply.Status.Operation);
+    }
+
+    [Fact]
+    public async Task StatusReadsTheRebuildBackupAndAFailedBackup()
+    {
+        var done = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"ready","world":"Test","hosting":true,"save":"Test 1","player":{"x":0,"z":0,"yaw":0},"op":""",
+            """{"id":"0123456789abcdef","kind":"rebuild","state":"done","reason":"","chunks":289,"backup":"C:\\Link\\Backups\\Test\\Test 1 2026-11-29 142530"}}""" + "\n");
+        var failed = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
+            """{"ok":true,"protocol":2,"mod":"1.2.0","state":"menu","world":"","hosting":false,"save":"","op":""",
+            """{"id":"0123456789abcdef","kind":"rebuild","state":"failed","reason":"backup_failed","chunks":0,"backup":""}}""" + "\n");
+
+        Assert.Equal(new("0123456789abcdef", "rebuild", "done", "")
+            { Chunks = 289, Backup = @"C:\Link\Backups\Test\Test 1 2026-11-29 142530" }, done.Status?.Operation);
+        Assert.Equal(new("0123456789abcdef", "rebuild", "failed", "backup_failed"), failed.Status?.Operation);
     }
 
     [Fact]
@@ -255,12 +270,40 @@ public class GameLinkClientTests : IDisposable
     [InlineData("{\"ok\":true}", GameLinkError.InvalidReply)]
     [InlineData("{\"ok\":true}\n", GameLinkError.InvalidReply)]
     [InlineData("{\"ok\":true,\"protocol\":1}\n", GameLinkError.UnsupportedProtocol)]
-    [InlineData("{\"ok\":true,\"protocol\":2,\"mod\":\"1.1.0\",\"state\":\"ready\",\"world\":\"Test\",\"hosting\":true}\n",
+    [InlineData("{\"ok\":true,\"protocol\":2,\"mod\":\"1.2.0\",\"state\":\"ready\",\"world\":\"Test\",\"hosting\":true}\n",
         GameLinkError.InvalidReply)]
     public async Task RejectsInvalidStatusReplies(string line, GameLinkError error)
     {
         var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS", line);
         Assert.Equal(error, reply.Error);
+    }
+
+    [Theory]
+    [InlineData("1.1.0")]
+    [InlineData("1.0.0")]
+    [InlineData("1.2")]
+    [InlineData("new")]
+    public async Task TreatsAModOlderThanTheMinimumAsUnsupported(string mod)
+    {
+        var reply = await ExchangeAsync((client, cancel) => client.GetStatusAsync(cancel), Prefix + "STATUS",
+            $$"""{"ok":true,"protocol":2,"mod":"{{mod}}","state":"menu","world":"","hosting":false}""" + "\n");
+
+        Assert.Equal(GameLinkError.UnsupportedProtocol, reply.Error);
+        Assert.Null(reply.Status);
+    }
+
+    [Theory]
+    [InlineData("1.2.0", true)]
+    [InlineData("1.2.1", true)]
+    [InlineData("1.10.0", true)]
+    [InlineData("2.0.0", true)]
+    [InlineData("1.1.9", false)]
+    [InlineData("1.2", false)]
+    [InlineData("", false)]
+    public void KnowsTheMinimumModVersion(string mod, bool supported)
+    {
+        Assert.Equal(new Version(1, 2, 0), GameLinkClient.MinimumModVersion);
+        Assert.Equal(supported, GameLinkClient.IsSupportedMod(mod));
     }
 
     [Fact]
