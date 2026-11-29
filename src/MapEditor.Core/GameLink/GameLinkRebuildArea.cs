@@ -16,7 +16,12 @@ public static class GameLinkRebuildArea
     /// </summary>
     public const int MaxChunkCount = 1025 * 1025;
 
+    /// <summary>The width in blocks of the squares in which the game places and keeps trees, rocks and other decorations.</summary>
+    public const int DecorationBlockSize = 1 << DecorationBlockShift;
+
     private const int ChunkShift = 4;
+    private const int DecorationBlockShift = 7;
+    private const int ChunksPerDecorationBlockShift = DecorationBlockShift - ChunkShift;
 
     /// <summary>A block rectangle with exclusive upper bounds.</summary>
     public readonly struct Footprint(int minX, int minZ, int maxX, int maxZ)
@@ -98,6 +103,44 @@ public static class GameLinkRebuildArea
             }
         }
         return grown;
+    }
+
+    /// <summary>
+    /// Every decoration block that holds one of <paramref name="chunks"/>, once, in the order in which the game
+    /// decorates a new map: rows in ascending Z, and the blocks in a row in ascending X.
+    /// </summary>
+    public static List<(int X, int Z)> DecorationBlocks(IEnumerable<(int X, int Z)> chunks) =>
+        chunks.Select(chunk => (X: chunk.X >> ChunksPerDecorationBlockShift, Z: chunk.Z >> ChunksPerDecorationBlockShift))
+            .Distinct().OrderBy(block => block.Z).ThenBy(block => block.X).ToList();
+
+    /// <summary>
+    /// The decoration block <paramref name="block"/> with <paramref name="margin"/> more blocks on each side, inside
+    /// <paramref name="world"/>. It is empty when nothing of it is inside the world.
+    /// </summary>
+    public static Footprint DecorationArea((int X, int Z) block, int margin, Footprint world)
+    {
+        long minX = ((long)block.X << DecorationBlockShift) - margin;
+        long minZ = ((long)block.Z << DecorationBlockShift) - margin;
+        long maxX = minX + DecorationBlockSize + 2L * margin;
+        long maxZ = minZ + DecorationBlockSize + 2L * margin;
+        int clippedMinX = (int)Math.Max(minX, world.MinX), clippedMinZ = (int)Math.Max(minZ, world.MinZ);
+        return new Footprint(clippedMinX, clippedMinZ, (int)Math.Max(clippedMinX, Math.Min(maxX, world.MaxX)),
+            (int)Math.Max(clippedMinZ, Math.Min(maxZ, world.MaxZ)));
+    }
+
+    /// <summary>
+    /// Every decoration block that has a block within <paramref name="distance"/> blocks of one of
+    /// <paramref name="blocks"/> on both axes, the blocks themselves included.
+    /// </summary>
+    public static HashSet<(int X, int Z)> DecorationBlocksNear(IEnumerable<(int X, int Z)> blocks, int distance)
+    {
+        int reach = (Math.Max(0, distance) + DecorationBlockSize - 1) >> DecorationBlockShift;
+        var near = new HashSet<(int X, int Z)>();
+        foreach (var block in blocks)
+            for (int z = block.Z - reach; z <= block.Z + reach; z++)
+                for (int x = block.X - reach; x <= block.X + reach; x++)
+                    near.Add((x, z));
+        return near;
     }
 
     /// <summary>Counts the chunks and their separate areas, and measures the farthest area from the player.</summary>

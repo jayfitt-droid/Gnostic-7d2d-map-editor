@@ -118,8 +118,8 @@ public static class GameLinkRebuild
             "map changes touch since the last rebuild, and all of each point of interest on them. " + where +
             "Player buildings, loot, bedrolls and land claims in the rebuilt chunks are lost. " +
             "The game can also remove vehicles and dropped backpacks there. Other chunks keep them. " +
-            "Trees can keep their old positions because the save stores them separately, so they can float or be " +
-            "buried where the ground changed.");
+            "The rebuilt chunks get the trees and rocks that a new save gets from the exported world files. " +
+            "Trees and rocks in other chunks stay as they are.");
 
         paragraphs.Add($"Game Link makes a backup of the save first, in {GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World)}. " +
             $"It keeps the last {GameLinkSaveBackup.Keep} backups of each save.");
