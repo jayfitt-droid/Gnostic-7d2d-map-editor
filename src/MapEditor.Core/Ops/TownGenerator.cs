@@ -771,10 +771,10 @@ public static class TownGenerator
         return null;
     }
 
-    /// <summary>Whether segment aâ€“b passes within <paramref name="margin"/> of the rectangle.</summary>
+    /// <summary>Whether segment a–b passes within <paramref name="margin"/> of the rectangle.</summary>
     private static bool SegmentHits(Vector2 a, Vector2 b, GridRect rect, float margin)
     {
-        // Liangâ€“Barsky clip against the rectangle grown by the margin.
+        // Liang–Barsky clip against the rectangle grown by the margin.
         float x0 = rect.X0 - margin, z0 = rect.Z0 - margin, x1 = rect.X1 + margin, z1 = rect.Z1 + margin;
         var d = b - a;
         float t0 = 0, t1 = 1;
@@ -842,7 +842,7 @@ public static class TownGenerator
     }
 
     /// <summary>
-    /// The street crossing edge <paramref name="dir"/> of a top view (row 0 north): the median, over lines 1â€“5 m
+    /// The street crossing edge <paramref name="dir"/> of a top view (row 0 north): the median, over lines 1–5 m
     /// in from the edge, of the run of road pixels nearest the edge's middle.
     /// </summary>
     public static (RoadType Type, float Radius)? StreetAcross(PrefabTopView view, int dir)
