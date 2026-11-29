@@ -162,7 +162,8 @@ public static class TerrainStage
 
     /// <summary>
     /// Takes down everything built in <paramref name="region"/> for new ground, as part of <paramref name="session"/>:
-    /// every prefab whose footprint overlaps it, every spawn point in it and every road pixel in it. Nothing built there
+    /// every prefab whose footprint overlaps it with what lies on it (<see cref="PrefabPlacer.Contents"/>, also outside
+    /// the region), every spawn point in it and every road pixel in it. Nothing built there
     /// would sit right on the new ground. The Generate stages and the Bridge tool's bridges are taken down first, so this
     /// takes what is left.
     /// </summary>
@@ -171,10 +172,26 @@ public static class TerrainStage
         region = region.Clamp(world.Size, world.Size);
         int prefabs = 0, spawns = 0;
         bool roads = false;
-        if (world.Prefabs.Any(p => Overlaps(PrefabPlacer.Footprint(world, p, library), region)))
+        var doomed = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
+        var bounds = GridRect.Empty;
+        var reaching = new List<PrefabInstance>();
+        foreach (var p in world.Prefabs)
         {
-            session.TouchList(world.Prefabs, p => p.Clone(), region);
-            prefabs = world.Prefabs.RemoveAll(p => Overlaps(PrefabPlacer.Footprint(world, p, library), region));
+            var r = PrefabPlacer.Footprint(world, p, library);
+            if (!Overlaps(r, region)) continue;
+            doomed.Add(p);
+            bounds = bounds.Union(r);
+            if (r.X0 < region.X0 || r.Z0 < region.Z0 || r.X1 > region.X1 || r.Z1 > region.Z1) reaching.Add(p);
+        }
+        // What lies on a prefab that reaches out of the region goes with it, as Delete takes it; what lies on one
+        // wholly inside is inside too.
+        foreach (var p in reaching)
+            foreach (var on in PrefabPlacer.Contents(world, library, p))
+                if (doomed.Add(on)) bounds = bounds.Union(PrefabPlacer.Footprint(world, on, library));
+        if (doomed.Count > 0)
+        {
+            session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
+            prefabs = world.Prefabs.RemoveAll(doomed.Contains);
         }
         if (world.Spawns.Any(s => InRegion(world, s, region)))
         {
