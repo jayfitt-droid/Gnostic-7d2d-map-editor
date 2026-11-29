@@ -459,7 +459,8 @@ public static partial class HighwayStage
 
             bool AtExit(Exit exit, GridRect tile, Vector2 a, Vector2 b)
             {
-                if (exit.Tile.Rect != tile) return false;
+                // The index holds the tile cut to the map, so a tile across the map's edge still matches its exits (#252).
+                if (exit.Tile.Rect.Clamp(_world.Size, _world.Size) != tile) return false;
                 var outward = Outward(exit.Dir);
                 var across = new Vector2(-outward.Y, outward.X);
                 a -= exit.Point;
