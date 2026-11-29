@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS` and `PINSACK` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD and the `backup` field in `op`. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
 
 ## Session token
 
@@ -113,14 +113,18 @@ Either operation can report `failed`, with a `reason` such as `players`, `busy`,
 
 Continues the exact save from the preceding Game Link LEAVE in the same game session. Capture the target save and player position from STATUS while the save is ready. Wait for LEAVE to reach `at_menu` and write the new world files before sending REBUILD.
 
-Write a UTF-8 file named `rebuild-<id>.txt` beside `session-token`, then send `REBUILD <id>`. Use 16 lowercase hexadecimal characters for the ID. The file is at most 4096 bytes and has four lines in this order.
+Write a UTF-8 file named `rebuild-<id>.txt` beside `session-token`, then send `REBUILD <id>`. Use 16 lowercase hexadecimal characters for the ID. The file is at most 16 MiB and has these lines in this order.
 
 1. Expiry as Unix seconds in UTC, two minutes after the client writes the request.
 2. The world folder name.
 3. The save name.
-4. The centre and radius as `x z radius`, with one space between values. Use invariant decimal game coordinates and an integer radius from 16 to 512 metres.
+4. The player position as `x z`, with one space between values. Use invariant decimal game coordinates.
+5. The number of chunks to rebuild, at least 1.
+6. The chunks, one line for each row of chunks that has any. A line gives the row's chunk Z, then each run of neighbouring chunks in that row as `x+count`, all separated by single spaces. For example, `-3 -40+12 7+1` is chunks -40 to -29 and chunk 7 in row -3.
 
-The mod consumes the file once and echoes the operation ID on acceptance. First, at the main menu, it copies the save folder to a backup (see below). Then it selects the existing save on the Continue page, reloads it, forces a reset of the selected chunks and returns the player to the captured horizontal position. The area follows chunk boundaries and includes whole POIs from the previous and new layouts. Confirm the loss of buildings, loot and land claims in that area before sending LEAVE.
+A chunk coordinate is a block coordinate divided by 16 and rounded down. Rows are in ascending Z, and the runs in a row are in ascending X. Runs do not overlap or touch. Every coordinate is from -4096 to 4096, and the runs add up to the number on line 5. Write integers in invariant form, with no plus sign or leading zeros. The mod rejects any other form with `bad_request`. A whole 10 km map is about 10 KB.
+
+The mod consumes the file once and echoes the operation ID on acceptance. First, at the main menu, it copies the save folder to a backup (see below). Then it selects the existing save on the Continue page, reloads it, forces a reset of the selected chunks and returns the player to the captured horizontal position. The selected chunks are the listed chunks inside the world, plus every chunk of each POI from the previous and new layouts that shares a chunk with them, repeated until no POI is cut. The mod generates the selected chunks that are loaded, and the player's chunk, at once. The game generates the others when the player goes there. Confirm the loss of buildings, loot and land claims in those chunks before sending LEAVE.
 
 Poll STATUS for the returned ID with `kind` set to `rebuild`. Its state is `rebuilding` until the player is ready again, then `done`. On success, `chunks` is the size of the selected chunk set. The operation uses the same save selection failure and blocked reasons as OPEN. It can also fail with `players` if other players join before the reset or `reset_failed` if the game could not complete the reset. Inspect the game log after `reset_failed`, as the reset may have started.
 
