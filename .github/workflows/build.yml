@@ -15,3 +15,6 @@ jobs:
           global-json-file: global.json
       - run: dotnet build MapEditor.slnx -c Release
       - run: dotnet test MapEditor.slnx -c Release --no-build
+      - name: Start the editor (smoke test)
+        shell: pwsh
+        run: ./build/smoke-test.ps1
