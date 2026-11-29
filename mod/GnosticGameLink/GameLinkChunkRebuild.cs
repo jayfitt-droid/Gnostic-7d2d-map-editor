@@ -45,6 +45,9 @@ internal static class GameLinkChunkRebuild
 
         ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
         LockManager.Instance.ForceUnlockByChunk(keys);
+
+        // Chunk generation places the decorations, so they are made again from the new world files first.
+        GameLinkDecorations.Rebuild(world, positions, keys);
         provider.RemoveChunks(keys);
 
         // Generate loaded chunks in place. The regular provider generates the rest on demand.
