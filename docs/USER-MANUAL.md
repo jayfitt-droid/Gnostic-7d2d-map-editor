@@ -589,9 +589,11 @@ On an island or a peninsula, sea tiles get no plains, hills or mountains.
 
 Click **Generate** to make the terrain.
 
-New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Only an area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. The editor asks before it starts. Undo puts everything back.
+New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Only an area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
 New terrain for the whole map removes the planned towns of stage 2 that are not pinned, because their ground changed. A pinned town stays if its ground can still hold it. Undo puts the towns back.
+
+New terrain for **Only an area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
 
 ### Stage 2: Town sites
 
