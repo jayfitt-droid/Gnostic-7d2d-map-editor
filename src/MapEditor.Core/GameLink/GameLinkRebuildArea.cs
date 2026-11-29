@@ -29,6 +29,19 @@ public static class GameLinkRebuildArea
         public int MaxZ { get; } = maxZ;
     }
 
+    /// <summary>How much of an area lies in a set of chunks.</summary>
+    public enum ChunkOverlap
+    {
+        /// <summary>None of the area's chunks are in the set, or the area is empty.</summary>
+        None,
+
+        /// <summary>Some of the area's chunks are in the set, and some are not.</summary>
+        Part,
+
+        /// <summary>All of the area's chunks are in the set.</summary>
+        Whole,
+    }
+
     /// <summary>
     /// The chunk count, the number of separate areas (chunks that touch at a side or a corner form one area), and
     /// the distance in whole metres from the player to the farthest area, measured to that area's nearest point.
@@ -50,6 +63,16 @@ public static class GameLinkRebuildArea
 
     /// <summary>Every chunk that <paramref name="area"/> touches inside <paramref name="world"/>.</summary>
     public static IEnumerable<(int X, int Z)> ChunksOf(Footprint area, Footprint world) => InBounds(area, world);
+
+    /// <summary>How much of <paramref name="area"/> lies in <paramref name="chunks"/>, by the chunks it touches.</summary>
+    public static ChunkOverlap Overlap(Footprint area, ISet<(int X, int Z)> chunks)
+    {
+        bool any = false, all = true;
+        foreach (var chunk in Chunks(area))
+            if (chunks.Contains(chunk)) any = true;
+            else all = false;
+        return !any ? ChunkOverlap.None : all ? ChunkOverlap.Whole : ChunkOverlap.Part;
+    }
 
     /// <summary>The number of chunks that the world touches.</summary>
     public static int ChunkCount(Footprint world)
@@ -215,11 +238,16 @@ public static class GameLinkRebuildArea
     {
         int minX = Math.Max(area.MinX, world.MinX), maxX = Math.Min(area.MaxX, world.MaxX);
         int minZ = Math.Max(area.MinZ, world.MinZ), maxZ = Math.Min(area.MaxZ, world.MaxZ);
-        if (minX >= maxX || minZ >= maxZ) yield break;
+        return Chunks(new Footprint(minX, minZ, maxX, maxZ));
+    }
+
+    private static IEnumerable<(int X, int Z)> Chunks(Footprint area)
+    {
+        if (area.MinX >= area.MaxX || area.MinZ >= area.MaxZ) yield break;
 
         // Arithmetic right shift floors negative block coordinates to the containing chunk.
-        for (int z = minZ >> ChunkShift; z <= (maxZ - 1) >> ChunkShift; z++)
-            for (int x = minX >> ChunkShift; x <= (maxX - 1) >> ChunkShift; x++)
+        for (int z = area.MinZ >> ChunkShift; z <= (area.MaxZ - 1) >> ChunkShift; z++)
+            for (int x = area.MinX >> ChunkShift; x <= (area.MaxX - 1) >> ChunkShift; x++)
                 yield return (x, z);
     }
 }

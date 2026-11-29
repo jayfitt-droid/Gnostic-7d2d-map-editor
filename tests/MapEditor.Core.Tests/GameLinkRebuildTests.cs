@@ -46,6 +46,19 @@ public class GameLinkRebuildTests
     }
 
     [Fact]
+    public void OverlapTellsWhetherAVolumeLiesWhollyPartlyOrNotInTheChunks()
+    {
+        var chunks = new HashSet<(int X, int Z)> { (-1, -1), (-1, 0), (0, -1), (0, 0), (1, 0) };
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.Whole, GameLinkRebuildArea.Overlap(new(-16, -16, 16, 16), chunks));
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.Whole, GameLinkRebuildArea.Overlap(new(20, 2, 30, 9), chunks));
+        // The upper bounds are exclusive: block 32 is in chunk 2, which is not in the set.
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.Part, GameLinkRebuildArea.Overlap(new(20, 2, 33, 9), chunks));
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.Part, GameLinkRebuildArea.Overlap(new(-20, -20, -10, -10), chunks));
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.None, GameLinkRebuildArea.Overlap(new(32, 0, 48, 16), chunks));
+        Assert.Equal(GameLinkRebuildArea.ChunkOverlap.None, GameLinkRebuildArea.Overlap(new(4, 4, 4, 8), chunks));
+    }
+
+    [Fact]
     public void SummaryCountsSeparateAreasAndMeasuresTheFarthest()
     {
         // Chunks that touch at a corner are one area. The farthest area's nearest corner is block (-304, -304).
@@ -378,6 +391,7 @@ public class GameLinkRebuildTests
         Assert.StartsWith("The game will save 'test world playtest', go to the main menu", warning.Text);
         Assert.Contains("rebuild 289 chunks", warning.Text);
         Assert.Contains("They are in one area around the player.", warning.Text);
+        Assert.Contains("POIs there start fresh, with their sleeping enemies.", warning.Text);
         Assert.Contains("The game makes the trees and rocks in the rebuilt chunks again from the exported world files, " +
             "the way it does for a new save. Trees and rocks in other chunks stay as they are.", warning.Text);
         Assert.DoesNotContain("most of the map", warning.Text);

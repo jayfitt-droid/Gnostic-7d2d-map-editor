@@ -43,6 +43,8 @@ internal static class GameLinkChunkRebuild
         foreach (var entity in entities)
             world.RemoveEntity(entity.entityId, EnumRemoveEntityReason.Despawned);
 
+        GameLinkVolumes.Remove(world, positions);
+
         ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
         LockManager.Instance.ForceUnlockByChunk(keys);
 
