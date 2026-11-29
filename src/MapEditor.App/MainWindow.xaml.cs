@@ -2861,7 +2861,7 @@ public partial class MainWindow : Window
             e.Handled = true;
             return;
         }
-        if (e.Key == Key.Escape && _pictureBatch is { } pictures)
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _pictureBatch is { } pictures)
         {
             pictures.Cancel();
             _vm.Status = "Cancelling pictures...";

@@ -59,7 +59,7 @@ public partial class MainWindow
                 for (int i = 0; i < targets.Count && SameProject() && !token.IsCancellationRequested; i++)
                 {
                     _vm.Report(batch
-                        ? $"Picture {i + 1} of {targets.Count}... Press Esc to cancel. {lastFailure}".TrimEnd()
+                        ? $"Picture {i + 1} of {targets.Count}... Press Shift-Esc to cancel. {lastFailure}".TrimEnd()
                         : "Taking picture...", MessageKind.Progress);
 
                     var (path, error) = await CapturePictureAsync(targets[i], pictures, game.World, world, exportFolder,
@@ -139,7 +139,7 @@ public partial class MainWindow
             {
                 cancel.ThrowIfCancellationRequested();
                 if (!sameProject()) return (null, null);
-                // Let the mod restore the view and the editor save this PNG if Esc is pressed during capture.
+                // Let the mod restore the view and the editor save this PNG if Shift-Esc is pressed during capture.
                 var picture = await _gameLink.TakePictureAsync(frame.Camera, frame.Look);
                 if (picture.FileName is not { } file) return (null, GameLinkErrorText(picture.Error));
                 return await Task.Run(() => CopyGameLinkPicture(target.Name, frame.Look, folder, file));
