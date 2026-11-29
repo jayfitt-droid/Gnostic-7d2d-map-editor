@@ -10,6 +10,12 @@ public static class GameLinkRebuildArea
     /// <summary>The largest chunk coordinate a chunk list may hold, far beyond the edge of any map.</summary>
     public const int MaxChunkCoordinate = 4096;
 
+    /// <summary>
+    /// The most chunks a chunk list may hold: those of a 16 km map, the largest the editor makes, with one more chunk
+    /// on each axis for a map whose edges are not on chunk boundaries.
+    /// </summary>
+    public const int MaxChunkCount = 1025 * 1025;
+
     private const int ChunkShift = 4;
 
     /// <summary>A block rectangle with exclusive upper bounds.</summary>
@@ -159,11 +165,13 @@ public static class GameLinkRebuildArea
     /// <summary>
     /// Reads the rest of <paramref name="reader"/> as written by <see cref="WriteRows"/>, and checks that it holds
     /// exactly <paramref name="count"/> chunks. Rows and runs must be in ascending order, runs must not touch or
-    /// overlap, and every chunk must be within <see cref="MaxChunkCoordinate"/>.
+    /// overlap, and every chunk must be within <see cref="MaxChunkCoordinate"/>. A count above
+    /// <see cref="MaxChunkCount"/> is refused before any run is read.
     /// </summary>
     public static bool TryReadRows(TextReader reader, int count, out HashSet<(int X, int Z)> chunks)
     {
         chunks = new HashSet<(int X, int Z)>();
+        if (count < 0 || count > MaxChunkCount) return false;
         long total = 0;
         int? previousZ = null;
         for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())

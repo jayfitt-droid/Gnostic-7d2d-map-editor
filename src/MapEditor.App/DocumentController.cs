@@ -511,7 +511,7 @@ internal sealed class DocumentController
             {
                 // Compared before the write replaces the folder's files.
                 if (record) changes = GameLinkMapChanges.Find(folder, world, library,
-                    GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
+                    () => GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
                 WorldWriter.Write(world, folder, options);
             });
             string pendingNote = "";

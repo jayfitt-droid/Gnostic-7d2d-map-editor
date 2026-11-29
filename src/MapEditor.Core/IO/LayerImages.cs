@@ -34,16 +34,23 @@ public static class LayerImages
                     case Splat3Water: row[x] = (byte)RoadType.Water; break;
                     default:
                         canonical = false;
-                        row[x] = rgba[o] > 0 ? (byte)RoadType.Asphalt
-                            : rgba[o + 1] > 0 ? (byte)RoadType.Gravel
-                            : rgba[o + 2] > 0 ? (byte)RoadType.Water
-                            : (byte)RoadType.None;
+                        row[x] = RoadAt(rgba[o], rgba[o + 1], rgba[o + 2]);
                         break;
                 }
             }
         }
         return grid;
     }
+
+    /// <summary>
+    /// The road type of a splat3 pixel: the first of red (asphalt), green (gravel) and blue (water) that is not zero.
+    /// RWG's own colours give the same types.
+    /// </summary>
+    internal static byte RoadAt(byte red, byte green, byte blue) =>
+        red > 0 ? (byte)RoadType.Asphalt
+        : green > 0 ? (byte)RoadType.Gravel
+        : blue > 0 ? (byte)RoadType.Water
+        : (byte)RoadType.None;
 
     public static void EncodeRoadsRow(Grid<byte> roads, int y, Span<byte> dst)
     {

@@ -84,7 +84,7 @@ public partial class MainWindow
                 {
                     // This export's changes, and the chunks that earlier exports to the folder left (#311).
                     var found = GameLinkMapChanges.Find(folder, world, library,
-                        GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
+                        () => GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
                     var pending = _rebuildPending.Read(folder).In(GameLinkRebuild.Bounds(world));
                     return (found, GameLinkRebuild.ExportArea(folder, world, library, player, found.Concat(pending),
                         _loadedLayouts.Read(folder)));
@@ -164,12 +164,19 @@ public partial class MainWindow
             var (result, _) = await PollPlaytestAsync(
                 (status, expired) => GameLinkRebuild.Wait(status, target.World, target.Save, id, expired), wait.Token);
             wait.Token.ThrowIfCancellationRequested();
-            // The game loaded the folder's current files, so it holds no older layout (#245), and it rebuilt every
-            // chunk that exports changed (#311). A failed or cancelled rebuild keeps the list.
+            // The game loaded the folder's current files, so it holds no older layout (#245), and it rebuilt the
+            // chunks this rebuild sent (#311). An export during the wait can add newer chunks, so only those are
+            // removed from the list. A failed or cancelled rebuild keeps the list.
             if (result.State == GameLinkWaitState.Rebuilt)
             {
                 _loadedLayouts.Forget(exportFolder);
-                _rebuildPending.Clear(exportFolder);
+                try { _rebuildPending.Remove(exportFolder, rebuild.Chunks); }
+                catch (Exception ex) when (IsWriteError(ex))
+                {
+                    App.LogError(ex);
+                    _vm.Messages.Add("Could not update the list of changed chunks. A later rebuild can rebuild these " +
+                        "chunks again.", MessageKind.Warning, nameof(RebuildAreaAsync));
+                }
             }
             if (result is { State: GameLinkWaitState.Failed, Reason: "backup_failed" })
             {
