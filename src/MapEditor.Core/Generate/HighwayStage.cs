@@ -279,6 +279,12 @@ public static partial class HighwayStage
         public const byte Blocked = 1, Water = 2, Road = 4, Prefab = 8, NoJoin = 16;
         public const byte HighwayClearance = 32, CountryClearance = 64;
 
+        /// <summary>
+        /// Road paint on a <see cref="Water"/> or <see cref="NoJoin"/> cell (a causeway, a bridge's ramps). It isn't
+        /// <see cref="Road"/>, so routes don't share it, but no bridge is planned beside it.
+        /// </summary>
+        public const byte UnsharedRoad = 128;
+
         /// <summary>How far round a bridge no road may join a highway, so none drops off its ramps.</summary>
         public const int BridgeRamp = 80;
         public int Width { get; }
@@ -1402,7 +1408,7 @@ public static partial class HighwayStage
         int w = grid.Width;
         for (int cz = Math.Max(0, near.Z0 / Step); cz <= Math.Min(w - 1, (near.Z1 - 1) / Step); cz++)
             for (int cx = Math.Max(0, near.X0 / Step); cx <= Math.Min(w - 1, (near.X1 - 1) / Step); cx++)
-                if ((grid.Flags[cx + cz * w] & PathGrid.Road) != 0) return true;
+                if ((grid.Flags[cx + cz * w] & (PathGrid.Road | PathGrid.UnsharedRoad)) != 0) return true;
         return false;
     }
 
