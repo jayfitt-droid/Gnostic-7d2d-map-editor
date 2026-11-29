@@ -681,6 +681,63 @@ public sealed class PrefabGroupTests
         Assert.True(undo.CanUndo);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_move_keeps_each_poi_height_above_the_ground(bool flatten)
+    {
+        var world = Flat();
+        var raised = Add(world, Poi, 0, 0, y: 43);
+        var lowered = Add(world, Trader, 30, 0, y: 38);
+        var onGround = Add(world, Poi, 60, 0);
+        SetGround(world, 180, -20, 120, 60, 60);
+        var before = world.Prefabs.Select(p => p.Position).ToArray();
+        var undo = new UndoStack();
+        var group = new PrefabGroup(world, Library, [raised, lowered, onGround], []);
+
+        Assert.True(new EditRunner(undo).Run(world, "Move selection", s => Assert.Null(group.Apply(200, 0, 0, flatten, true, s))));
+
+        Assert.Equal(new Int3(200, 63, 0), raised.Position);
+        Assert.Equal(new Int3(230, 58, 0), lowered.Position);
+        Assert.Equal(new Int3(260, 60, 0), onGround.Position);
+        Assert.Equal(60f, Ground(world, 205, 10));
+        Assert.Equal("Move selection", undo.Undo()!.Name);
+        Assert.Equal(before, world.Prefabs.Select(p => p.Position));
+    }
+
+    [Fact]
+    public void A_turn_keeps_each_poi_height_above_the_ground()
+    {
+        var world = Flat();
+        var raised = Add(world, Poi, 0, 0, y: 43);
+        var onGround = Add(world, Trader, 30, 11);
+        var undo = new UndoStack();
+        var group = new PrefabGroup(world, Library, [raised, onGround], []);
+
+        Assert.True(new EditRunner(undo).Run(world, "Rotate selection", s => Assert.Null(group.Apply(0, 0, 1, true, false, s))));
+
+        Assert.Equal(new Int3(16, 43, -5), raised.Position);
+        Assert.Equal(new Int3(5, 40, 25), onGround.Position);
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(new Int3(0, 43, 0), world.Prefabs[0].Position);
+    }
+
+    [Fact]
+    public void A_raised_poi_on_a_moved_tile_moves_with_its_tile()
+    {
+        var world = Flat();
+        var tile = Add(world, Tile, 0, 0, y: 29);
+        var rider = Add(world, Poi, 10, 20, y: 44);
+        SetGround(world, 300, 0, 150, 150, 60);
+        var group = new PrefabGroup(world, Library, [tile, rider], []);
+
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Move selection",
+            s => Assert.Null(group.Apply(300, 0, 0, true, true, s))));
+
+        Assert.Equal(new Int3(300, 49, 0), tile.Position);
+        Assert.Equal(new Int3(310, 64, 20), rider.Position);
+    }
+
     [Fact]
     public void Clipboard_excludes_protected_bridge_pieces_and_paste_cannot_replace_a_bridge()
     {

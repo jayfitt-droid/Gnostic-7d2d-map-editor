@@ -264,11 +264,9 @@ public sealed class PrefabGroup
             tileGround = (heights[(heights.Length - 1) / 2] + heights[heights.Length / 2]) / 2;
         }
 
-        var ground = roots.ToDictionary(t => t.Prefab, t => t.Info.IsStreetTile ? tileGround!.Value
-            : (t.Info.IsPart ? null : PrefabPlacer.RoadGround(_world, t.Cells)) ?? PrefabPlacer.MedianGround(_world, t.Cells));
+        var ground = roots.ToDictionary(t => t.Prefab, t => t.Info.IsStreetTile ? tileGround!.Value : SurfaceGround(t.Info, t.Cells));
         var yDeltas = roots.ToDictionary(t => t.Prefab,
-            t => PrefabPlacer.PrefabY(t.Info, ground[t.Prefab]) + (_prefabHeightOffsets?.GetValueOrDefault(t.Prefab) ?? 0)
-                - t.Prefab.Position.Y);
+            t => PrefabPlacer.PrefabY(t.Info, ground[t.Prefab]) + HeightOffset(t.Prefab, t.Info) - t.Prefab.Position.Y);
         var pastedTiles = new Dictionary<PrefabInstance, PrefabInstance>();
         if (targets.Length > 0)
         {
@@ -357,6 +355,22 @@ public sealed class PrefabGroup
 
     private static bool Contains(GridRect box, GridRect item) =>
         box.X0 <= item.X0 && box.X1 >= item.X1 && box.Z0 <= item.Z0 && box.Z1 >= item.Z1;
+
+    /// <summary>The ground a prefab lands on, as a copy measures it: the road beside it, else the median ground.</summary>
+    private int SurfaceGround(PrefabInfo info, GridRect cells) =>
+        (info.IsPart ? null : PrefabPlacer.RoadGround(_world, cells)) ?? PrefabPlacer.MedianGround(_world, cells);
+
+    /// <summary>
+    /// How far a root stands above or below its ground: the clipboard's offset for a paste, or, for a move, the
+    /// offset at its place before the move. Street tiles in a move stay level with each other.
+    /// </summary>
+    private int HeightOffset(PrefabInstance prefab, PrefabInfo info)
+    {
+        if (_prefabHeightOffsets is not null) return _prefabHeightOffsets.GetValueOrDefault(prefab);
+        if (info.IsStreetTile) return 0;
+        return PrefabPlacer.GroundUnder(info, prefab.Position.Y) -
+               SurfaceGround(info, PrefabPlacer.Footprint(_world, prefab, _library));
+    }
 
     private string? MovementProblem()
     {
