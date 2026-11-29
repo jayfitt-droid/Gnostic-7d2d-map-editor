@@ -173,7 +173,9 @@ After a teleport, the status bar tells you if the editor has changes since expor
 
 ##### Take pictures
 
-Save the project first. Right-click a POI or a place on the map and click **Take Picture**. The game moves the player near the target. It takes a close view from above with the HUD hidden.
+You need a project file (`.7dmap`) first. After an export, or if you opened a world folder, **Save** writes the world folder and does not make a project. Click **File > Save Project As...** (Ctrl+Shift+S) to save one. Keep the suggested name to keep the link to the export folder. If you type another name, Game Link no longer matches the world in the game.
+
+Right-click a POI or a place on the map and click **Take Picture**. The game moves the player near the target. It takes a close view from above with the HUD hidden.
 
 The camera faces the front of a POI if there is room. The game waits for the area to draw before it takes the picture. The editor shows an error if this takes more than 20 seconds.
 
@@ -184,7 +186,7 @@ After the editor saves the picture, it deletes the game's copy. If the editor ca
 - To take a picture of each selected POI, use the **Multi-select** tool. Right-click the map and click **Take pictures of selection**.
 - To take a picture of each issue, click **Validate**. In the **Issues** tab, click **Take pictures...**. An issue with no place on the map counts as a failed picture.
 
-Press Esc in the editor to stop a group of pictures. If the game is taking a picture, it completes that picture first. The status bar shows how many pictures the editor saved and how many failed.
+Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does not stop them. If the game is taking a picture, it completes that picture first. The status bar shows how many pictures the editor saved and how many failed.
 
 #### Show the player on the map
 
@@ -910,6 +912,7 @@ Press **F1** in the editor to see this list.
 | Ctrl+F | Search the prefabs. If the **Placed** tab is open, search the prefabs in your world |
 | Ctrl+Alt+Left | Teleport to the previous issue when **Enable in-game shortcuts** is on in the **Issues** tab |
 | Ctrl+Alt+Right | Teleport to the next issue when **Enable in-game shortcuts** is on in the **Issues** tab |
+| Shift+Esc | Stop a group of pictures. Stop the wait for the game to save, the automatic teleport or the rebuild wait |
 | F7, F1 | Validate, show shortcuts |
 
 ## 11. Words in this manual
