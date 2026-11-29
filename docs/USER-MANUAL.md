@@ -130,6 +130,7 @@ The status bar shows only the latest message. The **Messages** panel shows all t
 - A circle with an X marks an error, for example **Autosave failed**. A triangle marks a warning, for example a setting that the editor could not save.
 - Autosave messages show as dim lines. They do not replace the message in the status bar.
 - A message that shows progress uses one line, for example **Drawing the map image... 40%**. The editor updates that line.
+- After a Generate stage runs, the panel shows the status bar message, then the full status line of each stage that changed. The name of the stage is at the start, for example **Town sites: Plan cleared.**
 - Click **Copy** to copy all the messages as text. To copy only some messages, select them (Ctrl+click or Shift+click), then click **Copy** or press **Ctrl+C**.
 - Click **Clear** to remove all the messages.
 
@@ -489,6 +490,8 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 Click the name of a stage to open its card. One card is open at a time. A **Done** label shows on each stage that you completed. Click **Help** in a stage to read more about its settings.
 
 Each card shows the settings that you change most, and a row of buttons. The other settings and the stage's **Seed** are under **More settings**. The editor starts with **More settings** closed. Click it to open it.
+
+Under the name of each stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
 ### Use stages and tools together
 
