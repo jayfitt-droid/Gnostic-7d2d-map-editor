@@ -1621,7 +1621,7 @@
                                             <TextBlock Text="Where" Style="{StaticResource HintText}" Margin="0,10,0,2" />
                                             <RadioButton Content="Whole map" IsChecked="{Binding Generate.WholeMap}" GroupName="GenArea" />
                                             <RadioButton Content="Only an area" IsChecked="{Binding Generate.IsArea}" GroupName="GenArea"
-                                                         ToolTip="Remake only the tiles in a rectangle, blended into the land around them. Prefabs and roads stay put." />
+                                                         ToolTip="Remake only the tiles in a rectangle, blended into the land around them. Everything built in or near the area is taken down, and the editor plans no towns there again. To put a town there, use the Town tool." />
                                             <DockPanel Margin="26,2,0,0" IsEnabled="{Binding Generate.IsArea}">
                                                 <Button DockPanel.Dock="Left" Content="Select area" Click="GenerateSelectArea_Click" Margin="0,0,8,0"
                                                         ToolTip="Drag a rectangle on the map" />

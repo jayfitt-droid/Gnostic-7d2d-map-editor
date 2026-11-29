@@ -555,26 +555,74 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
-    public void An_area_terrain_run_takes_down_a_town_in_the_blend_band()
+    public void An_area_terrain_run_drops_the_towns_in_the_area_and_its_blend_band_and_undo_puts_them_back()
     {
         var (world, settings, _, generator) = WithCompletedStages();
         settings.Terrain.Weights = new TerrainWeights(1, 0, 0);
-        var town = Assert.Single(settings.Sites);
+        var inBand = Assert.Single(settings.Sites);
         var area = new GridRect(0, 1, 1, 2);
-        Assert.InRange(town.Bounds.X0 - area.Scale(TerrainStage.TileSize).X1, 1, TerrainStage.Feather - 1);
+        Assert.InRange(inBand.Bounds.X0 - area.Scale(TerrainStage.TileSize).X1, 1, TerrainStage.Feather - 1);
+        // A built town and a planned one in the area, and a built and a planned town far from it.
+        var inArea = new TownSite { Township = "city", Built = true, Cells = [[0, 2]] };
+        var planned = new TownSite { Township = "countrytown", Cells = [[1, 3]] };
+        var farBuilt = new TownSite { Township = "town", Built = true, Cells = [[7, 7]] };
+        var farPlanned = new TownSite { Township = "town", Cells = [[11, 4]] };
+        settings.Sites.AddRange([inArea, planned, farBuilt, farPlanned]);
+        var before = Sites(settings);
         Assert.Contains(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        var undo = new UndoStack();
+        StageRun<TerrainRunResult>? run = null;
+
+        Assert.True(new EditRunner(undo).Run(world, "Generate area", session =>
+            run = generator.Terrain(session, area: area, cancel: TestContext.Current.CancellationToken)));
+
+        Assert.Equal([farBuilt, farPlanned], settings.Sites);
+        Assert.True(farBuilt.Built);
+        Assert.DoesNotContain(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        Assert.NotNull(run);
+        Assert.Equal(2, run.Changes.Towns);
+        Assert.Equal(1, run.Result.SitesCleared);
+        Assert.Equal(0, run.Result.SitesUnusable);
+        Assert.Contains(GeneratorStage.TownSites, settings.Done);
+        var after = Sites(settings);
+
+        Assert.Equal("Generate area", undo.Undo()?.Name);
+        Assert.Equal(before, Sites(settings));
+        Assert.Contains(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        Assert.Equal("Generate area", undo.Redo()?.Name);
+        Assert.Equal(after, Sites(settings));
+        Assert.DoesNotContain(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+
+        static List<(string, bool, int, int)> Sites(GeneratorSettings settings) =>
+            [.. settings.Sites.Select(s => (s.Township, s.Built, s.Cells[0][0], s.Cells[0][1]))];
+    }
+
+    [Fact]
+    public void An_area_terrain_run_that_takes_down_the_last_built_town_clears_the_town_sites_mark()
+    {
+        var (world, settings, _, generator) = WithCompletedStages();
+        settings.Terrain.Weights = new TerrainWeights(1, 0, 0);
         StageRun<TerrainRunResult>? run = null;
 
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Generate area", session =>
-            run = generator.Terrain(session, area: area, cancel: TestContext.Current.CancellationToken)));
+            run = generator.Terrain(session, area: new GridRect(0, 1, 1, 2), cancel: TestContext.Current.CancellationToken)));
 
-        Assert.False(town.Built);
-        Assert.Same(town, Assert.Single(settings.Sites));
-        Assert.DoesNotContain(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
         Assert.NotNull(run);
-        Assert.Equal(1, run.Changes.Towns);
-        Assert.Equal(0, run.Result.SitesCleared);
-        Assert.Equal(0, run.Result.SitesUnusable);
+        Assert.Empty(settings.Sites);
+        Assert.DoesNotContain(GeneratorStage.TownSites, settings.Done);
+    }
+
+    [Fact]
+    public void The_sites_under_an_area_run_are_the_built_and_planned_ones_that_overlap_its_region()
+    {
+        // The region is 128 to 640 m on both axes; one cell is 150 m.
+        var region = TerrainStage.RunRegion(new GridRect(1, 1, 2, 2), Size);
+        var corner = new TownSite { Built = true, Cells = [[0, 0]] };
+        var edge = new TownSite { Cells = [[4, 4]] };
+        var outside = new TownSite { Built = true, Cells = [[5, 5]] };
+        var reaching = new TownSite { Cells = [[5, 5]], Reserve = [[4, 4]] };
+
+        Assert.Equal([corner, edge, reaching], TownSiteStage.UnderNewGround([corner, edge, outside, reaching], region));
     }
 
     [Fact]

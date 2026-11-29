@@ -1872,10 +1872,10 @@ public partial class MainWindow : Window
         var replan = area is null && (g.ReplanBiomes || drawing is not null && !options.Shape.SameLand(g.Settings.Biomes?.PlannedFor))
             ? g.Settings.Biomes?.Clone() : null;
         var library = _vm.Prefabs;
-        // New ground clears the later stages: built towns come down in the same edit and their sites wait to be built again.
+        // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
+        // plan is cleared; an area run drops the sites in the area and its blend band (#348).
         var gen = _projectSettings.Generator;
         var builtSites = gen?.Sites.Where(s => s.Built).ToList() ?? [];
-        GridRect? areaMetres = area is { } am ? am.Scale(TerrainStage.TileSize) : null;
         bool hasFeatures = gen?.PlacedFeatures.Any(f => f.Drawn) == true;
         bool hasRoads = gen?.PlacedRoads.Count > 0;
         bool hasWild = gen?.PlacedWilderness.Any(p => p.Drawn) == true;
@@ -1883,23 +1883,23 @@ public partial class MainWindow : Window
         var region = TerrainStage.RunRegion(area, world.Size);
         bool hasOther = TerrainStage.HasBuilt(world, library, region)
                         || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
-        int downCount = areaMetres is { } ar
-            ? builtSites.Count(s => s.Bounds.X0 < ar.X1 && s.Bounds.X1 > ar.X0 && s.Bounds.Z0 < ar.Z1 && s.Bounds.Z1 > ar.Z0)
-            : builtSites.Count;
         bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built && !s.Pinned) == true;
+        // The same sites as the run takes down or drops (#321).
         string? townsLater = area is null
             ? (builtSites.Count > 0 || plannedToClear
                 ? (builtSites.Count > 0 ? $"{builtSites.Count} built town{(builtSites.Count == 1 ? "" : "s")} will be taken down and the town plan cleared" : "the town plan will be cleared")
                   + " (pinned towns stay where the land still fits)"
                 : null)
-            : (downCount > 0 ? $"{downCount} built town{(downCount == 1 ? "" : "s")} in the area will be taken down, and planned towns that no longer fit will be dropped"
-                : gen?.Sites.Any(s => !s.Built) == true ? "planned towns that no longer fit will be dropped" : null);
+            : AreaTownsLater(gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region));
+        // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
+        bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
         string later = string.Join(" and ", new[]
         {
             townsLater,
             hasFeatures ? "lakes, rivers, canyons and craters will be taken out (pinned ones come back on the next Features run)" : null,
             hasRoads ? "every highway will be taken out" : null,
             hasWild ? "every wilderness POI and gravel road will be taken out (pinned ones come back on the next Wilderness run)" : null,
+            spawnsLater ? "every spawn point from the Spawn points stage, on the whole map, will be taken down" : null,
             hasOther ? "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
         }.Where(t => t is not null));
         if (later.Length > 0 && ThemedMessageBox.Show(this,
@@ -1958,6 +1958,7 @@ public partial class MainWindow : Window
         g.LastMask = result.Mask;
         g.ShapeChanged();
         _townCells = null;
+        string townNote = "";
         if (takenDown > 0 || sitesCleared > 0 || sitesUnusable > 0)
         {
             string dropped = sitesUnusable > 0
@@ -1966,12 +1967,12 @@ public partial class MainWindow : Window
             string down = takenDown > 0 ? $"{takenDown} town{(takenDown == 1 ? " was" : "s were")} taken down for the new ground. " : "";
             g.TownStatus = area is null
                 ? down + "Town plan cleared for the new ground; Plan towns picks new sites." + dropped
-                : (down + (takenDown > 0 ? "Build puts them up again." : "") + dropped).Trim();
-            if (gen?.Sites.Count == 0)
-            {
-                g.Planned = [];
-            }
+                : (AreaTownsDown(takenDown, sitesCleared) + dropped).Trim();
+            // The status line also goes to the Messages panel, so what happened to the towns shows there too.
+            if (area is not null) townNote = " " + g.TownStatus;
         }
+        // The planned outlines show only the sites left: none, and Build is off, when no unbuilt site is left (#250).
+        if (gen?.Sites.Any(s => !s.Built) != true) g.Planned = [];
         string where = area is null ? "the whole map" : "the area";
         string biomesNote = result.BiomesPlanned ? " The biomes were planned again for the land." : "";
         g.TerrainStatus = $"Generated {where} with seed {options.Seed}: {result.Stamps:N0} stamps in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote}";
@@ -1989,9 +1990,42 @@ public partial class MainWindow : Window
         _genTools.Refresh();
         _vm.Status = $"Generated the terrain for {where} in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote} Undo (Ctrl+Z) puts the old ground back."
                      + BuiltNote(built)
-                     + BridgeNote(run.Changes);
+                     + BridgeNote(run.Changes)
+                     + townNote;
         CloseIfWaiting();
         if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync();
+    }
+
+    /// <summary>
+    /// What an area terrain run does to the town sites in the area and its blend band
+    /// (<see cref="TownSiteStage.UnderNewGround"/>), for the question before it, or null for none (#321).
+    /// </summary>
+    private static string? AreaTownsLater(List<TownSite> sites)
+    {
+        var built = sites.Where(s => s.Built).ToList();
+        var planned = sites.Where(s => !s.Built).ToList();
+        var parts = new List<string>();
+        if (built.Count > 0)
+            parts.Add($"{built.Count} built town{(built.Count == 1 ? "" : "s")} ({Townships(built)}) will be taken down for good");
+        if (planned.Count > 0)
+            parts.Add($"{planned.Count} planned town{(planned.Count == 1 ? "" : "s")} ({Townships(planned)}) will be dropped");
+        return parts.Count == 0 ? null : string.Join(" and ", parts);
+
+        static string Townships(List<TownSite> list)
+        {
+            var names = list.Select(s => GameNames.Township(s.Township)).ToList();
+            return names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
+        }
+    }
+
+    /// <summary>The Towns status after an area terrain run that took towns down or dropped planned ones (#348).</summary>
+    private static string AreaTownsDown(int takenDown, int plannedDropped)
+    {
+        string down = takenDown > 0 ? $"{takenDown} town{(takenDown == 1 ? " was" : "s were")} taken down" : "";
+        string planned = plannedDropped > 0
+            ? $"{plannedDropped} planned town{(plannedDropped == 1 ? " was" : "s were")} dropped" : "";
+        string both = down.Length > 0 && planned.Length > 0 ? $"{down} and {planned}" : down + planned;
+        return both.Length == 0 ? "" : $"{both} for the new ground. To put a town there, use the Town tool.";
     }
 
     /// <summary>The status note for what else a terrain run took down: other POIs, bridges, spawn points and roads (#302).</summary>
