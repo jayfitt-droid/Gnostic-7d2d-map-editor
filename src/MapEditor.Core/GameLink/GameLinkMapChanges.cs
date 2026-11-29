@@ -1,5 +1,4 @@
 using System.Runtime.InteropServices;
-using System.Xml;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
@@ -17,19 +16,20 @@ public static class GameLinkMapChanges
     /// <paramref name="folder"/>: ground height (with a one-block margin), paint, water, biomes and radiation, and the
     /// old and new footprint of every POI added, removed, moved or turned. Every POI of the old or new layout that
     /// touches one of these chunks adds all its chunks. With no earlier export in the folder, there are none, or all
-    /// the map's chunks if <paramref name="hasSaves"/>: such saves keep chunks of a world the editor can't compare.
-    /// All the map's chunks also when the map size changed or an old file can't be read.
+    /// the map's chunks if <paramref name="hasSaves"/> says that the game has saves of the world: such saves keep
+    /// chunks of a world the editor can't compare. It is asked only then, and an error counts as saves. All the map's
+    /// chunks also when the map size changed or an old file can't be read: the check never stops an export.
     /// </summary>
     /// <remarks>
-    /// Spawn points, map_info.xml, main.ttw and extra files are not compared: they hold nothing that the game stores
-    /// per chunk.
+    /// Layer images are compared by what the game reads from each pixel, so other channels don't count. Spawn points,
+    /// map_info.xml, main.ttw and extra files are not compared: they hold nothing that the game stores per chunk.
     /// </remarks>
-    public static HashSet<(int X, int Z)> Find(string folder, World world, PrefabLibrary? library, bool hasSaves)
+    public static HashSet<(int X, int Z)> Find(string folder, World world, PrefabLibrary? library, Func<bool> hasSaves)
     {
         var marks = new Marks(world);
         if (!File.Exists(Path.Combine(folder, WorldFiles.Height)))
         {
-            if (hasSaves) marks.MarkAll();
+            if (HasSaves(hasSaves)) marks.MarkAll();
             return marks.ToSet();
         }
 
@@ -42,8 +42,7 @@ public static class GameLinkMapChanges
             string prefabs = Path.Combine(folder, WorldFiles.Prefabs);
             previous = File.Exists(prefabs) ? WorldXml.ReadPrefabs(prefabs) : [];
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException
-            or NotSupportedException or XmlException or InvalidOperationException)
+        catch (Exception ex) when (FileErrors.IsBadInput(ex) || ex is InvalidOperationException)
         {
             return marks.MarkAll().ToSet();
         }
@@ -73,6 +72,12 @@ public static class GameLinkMapChanges
             // Old and new prefabs with the same key share a footprint, so either one marks it.
             counts[key] = (entry.Count + step, prefab);
         }
+    }
+
+    private static bool HasSaves(Func<bool> hasSaves)
+    {
+        try { return hasSaves(); }
+        catch (Exception ex) when (FileErrors.IsBadInput(ex) || ex is System.Security.SecurityException) { return true; }
     }
 
     /// <summary>
@@ -112,12 +117,14 @@ public static class GameLinkMapChanges
     }
 
     /// <summary>
-    /// Marks the chunks where a layer image changes. A missing paint, water or radiation image counts as an empty
-    /// one. False if the change can't be placed: a different size, or a biome map added or removed.
+    /// Marks the chunks where a layer image changes what the game reads (see <see cref="GameValue"/>). A missing
+    /// paint, water or radiation image counts as an empty one. False if the change can't be placed: a different size,
+    /// or a biome map added or removed.
     /// </summary>
     private static bool CompareImage(string folder, string file, World world, Marks marks)
     {
         string path = Path.Combine(folder, file);
+        var value = GameValue(file);
         var after = WorldWriter.LayerImage(world, file);
         PngInfo? info = File.Exists(path) ? Png.ReadInfo(path) : null;
         if (info is null && after is null) return true;
@@ -152,7 +159,7 @@ public static class GameLinkMapChanges
         {
             // Rows are top-down, and the first grid row is the south edge.
             int row = height - 1 - y;
-            foreach (var (start, end) in Differences(MemoryMarshal.Cast<byte, uint>(before), MemoryMarshal.Cast<byte, uint>(now)))
+            foreach (var (start, end) in Differences(MemoryMarshal.Cast<byte, uint>(before), MemoryMarshal.Cast<byte, uint>(now), value))
                 marks.MarkCells(Scale(start, width, world.Size, false), Scale(row, height, world.Size, false),
                     Scale(end, width, world.Size, true), Scale(row + 1, height, world.Size, true));
         }
@@ -169,6 +176,43 @@ public static class GameLinkMapChanges
             WorldFiles.Radiation => (_, row) => LayerImages.EncodeRadiationRow(empty, 0, row),
             _ => null,
         };
+    }
+
+    /// <summary>
+    /// What the game reads from a layer pixel (R, G, B and A in a little-endian <see cref="uint"/>), with the editor's
+    /// own reading rules (<see cref="LayerImages"/>): the biome colour, the road type, the water height in blue and
+    /// the radiation in red. Other channels can differ between the game's generator and the editor's export.
+    /// </summary>
+    private static Func<uint, uint> GameValue(string file) => file switch
+    {
+        WorldFiles.Biomes => pixel => pixel & 0xFFFFFF,
+        WorldFiles.Roads => pixel => LayerImages.RoadAt((byte)pixel, (byte)(pixel >> 8), (byte)(pixel >> 16)),
+        WorldFiles.Water => pixel => (pixel >> 16) & 0xFF,
+        WorldFiles.Radiation => pixel => pixel & 0xFF,
+        _ => pixel => pixel,
+    };
+
+    /// <summary>The runs of pixels where <paramref name="value"/> differs, as start and exclusive end.</summary>
+    private static List<(int Start, int End)> Differences(ReadOnlySpan<uint> before, ReadOnlySpan<uint> after,
+        Func<uint, uint> value)
+    {
+        var runs = new List<(int, int)>();
+        int x = 0, length = before.Length;
+        while (x < length)
+        {
+            // Equal pixels read the same, so skip them quickly.
+            x += before[x..].CommonPrefixLength(after[x..]);
+            if (x >= length) break;
+            if (value(before[x]) == value(after[x]))
+            {
+                x++;
+                continue;
+            }
+            int start = x;
+            while (x < length && value(before[x]) != value(after[x])) x++;
+            runs.Add((start, x));
+        }
+        return runs;
     }
 
     /// <summary>Maps a pixel edge of an image <paramref name="pixels"/> wide to a grid edge, rounding outward.</summary>

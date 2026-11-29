@@ -28,34 +28,35 @@ public sealed class GameLinkRebuildPending(string folder)
 {
     private const string Header = "gnostic-rebuild-pending 1";
 
-    /// <summary>Adds <paramref name="chunks"/> to the list kept for <paramref name="exportFolder"/>.</summary>
+    /// <summary>
+    /// Adds <paramref name="chunks"/> to the list kept for <paramref name="exportFolder"/>. A damaged list stays the
+    /// whole map. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/> if the list can't be
+    /// read or written.
+    /// </summary>
     public void Add(string exportFolder, IReadOnlyCollection<(int X, int Z)> chunks)
     {
         if (chunks.Count == 0) return;
-        var pending = Read(exportFolder);
+        var pending = Load(exportFolder);
         if (pending.WholeMap) return;
         var all = new HashSet<(int X, int Z)>(pending.Chunks);
         int before = all.Count;
         all.UnionWith(chunks);
-        if (all.Count == before && File.Exists(PathFor(exportFolder))) return;
+        if (all.Count != before) Save(exportFolder, all);
+    }
 
-        string path = PathFor(exportFolder);
-        Directory.CreateDirectory(folder);
-        string staged = path + $".{Guid.NewGuid():N}.pending";
-        try
-        {
-            using (var writer = new StreamWriter(staged, false, new UTF8Encoding(false)))
-            {
-                writer.WriteLine(Header);
-                writer.WriteLine(all.Count.ToString(CultureInfo.InvariantCulture));
-                GameLinkRebuildArea.WriteRows(writer, all);
-            }
-            File.Move(staged, path, overwrite: true);
-        }
-        finally
-        {
-            try { File.Delete(staged); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        }
+    /// <summary>
+    /// Removes the chunks that a finished rebuild reset. Chunks that later exports added stay on the list. A damaged
+    /// list is dropped, because the rebuild then reset the whole map. Throws <see cref="IOException"/> or
+    /// <see cref="UnauthorizedAccessException"/> if the list can't be read or written.
+    /// </summary>
+    public void Remove(string exportFolder, IReadOnlyCollection<(int X, int Z)> rebuilt)
+    {
+        var pending = Load(exportFolder);
+        if (pending.IsEmpty) return;
+        var left = new HashSet<(int X, int Z)>(pending.Chunks);
+        left.ExceptWith(rebuilt);
+        if (pending.WholeMap || left.Count == 0) File.Delete(PathFor(exportFolder));
+        else if (left.Count != pending.Chunks.Count) Save(exportFolder, left);
     }
 
     /// <summary>
@@ -64,27 +65,50 @@ public sealed class GameLinkRebuildPending(string folder)
     /// </summary>
     public GameLinkPendingChunks Read(string exportFolder)
     {
-        try
-        {
-            using var reader = new StreamReader(PathFor(exportFolder), new UTF8Encoding(false, true), false);
-            string? count = reader.ReadLine() == Header ? reader.ReadLine() : null;
-            if (int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out int n) &&
-                GameLinkRebuildArea.TryReadRows(reader, n, out var chunks))
-                return new(false, chunks);
-            return new(true, []);
-        }
+        try { return Load(exportFolder); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return new(true, []); }
+    }
+
+    /// <summary>The list as stored: <see cref="GameLinkPendingChunks.WholeMap"/> if it is damaged. Throws if it can't be read.</summary>
+    private GameLinkPendingChunks Load(string exportFolder)
+    {
+        StreamReader reader;
+        try { reader = new StreamReader(PathFor(exportFolder), new UTF8Encoding(false, true), false); }
         catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return GameLinkPendingChunks.None; }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DecoderFallbackException)
+        using (reader)
         {
+            try
+            {
+                string? count = reader.ReadLine() == Header ? reader.ReadLine() : null;
+                if (int.TryParse(count, NumberStyles.None, CultureInfo.InvariantCulture, out int n) &&
+                    GameLinkRebuildArea.TryReadRows(reader, n, out var chunks))
+                    return new(false, chunks);
+            }
+            catch (DecoderFallbackException) { }
             return new(true, []);
         }
     }
 
-    /// <summary>Drops the list kept for <paramref name="exportFolder"/>, after a rebuild that finished.</summary>
-    public void Clear(string exportFolder)
+    /// <summary>Writes the list to a staged file first, so a failed write never leaves a part of a list.</summary>
+    private void Save(string exportFolder, HashSet<(int X, int Z)> chunks)
     {
-        try { File.Delete(PathFor(exportFolder)); }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
+        string path = PathFor(exportFolder);
+        Directory.CreateDirectory(folder);
+        string staged = path + $".{Guid.NewGuid():N}.pending";
+        try
+        {
+            using (var writer = new StreamWriter(staged, false, new UTF8Encoding(false)))
+            {
+                writer.WriteLine(Header);
+                writer.WriteLine(chunks.Count.ToString(CultureInfo.InvariantCulture));
+                GameLinkRebuildArea.WriteRows(writer, chunks);
+            }
+            File.Move(staged, path, overwrite: true);
+        }
+        finally
+        {
+            try { File.Delete(staged); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private string PathFor(string exportFolder)

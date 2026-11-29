@@ -95,6 +95,14 @@ public class GameLinkRebuildTests
         Assert.False(GameLinkRebuildArea.TryReadRows(new StringReader(rows), count, out _));
 
     [Fact]
+    public void ChunkRowsRefuseMoreChunksThanTheLargestMap()
+    {
+        var (count, rows) = TooManyChunks();
+        Assert.False(GameLinkRebuildArea.TryReadRows(new StringReader(rows), count, out var chunks));
+        Assert.Empty(chunks);
+    }
+
+    [Fact]
     public void ExportAreaGrowsTheChangesByTheOnDiskAndEditedPrefabLists()
     {
         string folder = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
@@ -212,6 +220,46 @@ public class GameLinkRebuildTests
             Assert.False(File.Exists(path));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void ARequestWithTooManyChunksIsRefusedAndAnExpiredOneIsNotRead()
+    {
+        var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
+        string id = GameLinkProtocol.CreateOperationId();
+        string directory = AppContext.BaseDirectory;
+        string path = GameLinkRebuildRequest.RequestPath(directory, id);
+        var (count, rows) = TooManyChunks();
+        try
+        {
+            File.WriteAllText(path, string.Join("\n", "1800000120", World, Save, "1 1", count.ToString(), rows));
+            Assert.Equal("bad_request", GameLinkRebuildRequest.Take(directory, id, now, out var request));
+            Assert.Null(request);
+
+            // The chunk list of an expired request is not read.
+            File.WriteAllLines(path, ["1799999990", World, Save, "1 1", "1", "not a row"]);
+            Assert.Equal("expired", GameLinkRebuildRequest.Take(directory, id, now, out request));
+            Assert.Null(request);
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public void TheChunkLimitCoversTheLargestMap()
+    {
+        int half = ProjectStore.MaxWorldSize / 2;
+        // Edges off the chunk boundaries add a chunk on each axis.
+        Assert.True(GameLinkRebuildArea.ChunkCount(new Footprint(-half + 8, -half + 8, half + 8, half + 8)) <=
+            GameLinkRebuildArea.MaxChunkCount);
+        Assert.True(half / GameLinkRebuildArea.ChunkSize < GameLinkRebuildArea.MaxChunkCoordinate);
+    }
+
+    /// <summary>Rows that add up to more chunks than <see cref="GameLinkRebuildArea.MaxChunkCount"/>, with their count.</summary>
+    internal static (int Count, string Rows) TooManyChunks()
+    {
+        const int width = 2 * GameLinkRebuildArea.MaxChunkCoordinate + 1;
+        int rows = GameLinkRebuildArea.MaxChunkCount / width + 1;
+        return (rows * width, string.Join("\n", Enumerable.Range(0, rows).Select(z => $"{z} {-GameLinkRebuildArea.MaxChunkCoordinate}+{width}")));
     }
 
     [Fact]

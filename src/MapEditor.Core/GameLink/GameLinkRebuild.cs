@@ -17,7 +17,8 @@ public static class GameLinkRebuild
     /// The chunks to rebuild and their summary (#311): <paramref name="changed"/>, the chunks that exports changed
     /// since the last rebuild, grown by whole POIs from the current export folder, the edited world and
     /// <paramref name="kept"/>, a layout the game may still have loaded (#245). The game grows the same chunks by
-    /// the POIs it has loaded.
+    /// the POIs it has loaded. A folder prefabs.xml that can't be read adds no POIs: the change check then already
+    /// counts the whole map (<see cref="GameLinkMapChanges.Find"/>).
     /// </summary>
     public static RebuildArea ExportArea(string folder, World world, PrefabLibrary library, GameLinkPlayer player,
         IEnumerable<(int X, int Z)> changed, IEnumerable<PrefabInstance>? kept = null)
@@ -25,8 +26,7 @@ public static class GameLinkRebuild
         string path = Path.Combine(folder, WorldFiles.Prefabs);
         List<PrefabInstance> previous;
         try { previous = WorldXml.ReadPrefabs(path); }
-        catch (FileNotFoundException) { previous = []; }
-        catch (DirectoryNotFoundException) { previous = []; }
+        catch (Exception ex) when (FileErrors.IsBadInput(ex) || ex is InvalidOperationException) { previous = []; }
         var bounds = Bounds(world);
         var chunks = GameLinkRebuildArea.Grow(changed, bounds,
             previous.Concat(kept ?? []).Concat(world.Prefabs).Select(prefab => PrefabFootprint(prefab, library.Find(prefab.Name))));

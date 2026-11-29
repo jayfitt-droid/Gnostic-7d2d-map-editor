@@ -40,7 +40,21 @@ public sealed class GameLinkMapChangesTests : IDisposable
         WorldWriter.Write(world, Folder, new WorldWriteOptions { Overwrite = true, Prefabs = Library });
 
     private HashSet<(int X, int Z)> Changes(World world, bool hasSaves = false) =>
-        GameLinkMapChanges.Find(Folder, world, Library, hasSaves);
+        GameLinkMapChanges.Find(Folder, world, Library, () => hasSaves);
+
+    /// <summary>Rewrites a layer file that the export wrote, as the game's generator could have written it.</summary>
+    private void Rewrite(string file, Action<byte[]> change)
+    {
+        string path = Path.Combine(Folder, file);
+        byte[] rgba = Png.ReadRgba(path, out int width, out int height);
+        change(rgba);
+        Png.WriteRgba(path, width, height, rgba);
+    }
+
+    private static void EachPixel(byte[] rgba, Action<Span<byte>> change)
+    {
+        for (int i = 0; i < rgba.Length; i += 4) change(rgba.AsSpan(i, 4));
+    }
 
     private static (int X, int Z)[] AllChunks() =>
         [.. Enumerable.Range(-4, 8).SelectMany(z => Enumerable.Range(-4, 8).Select(x => (x, z)))];
@@ -156,12 +170,42 @@ public sealed class GameLinkMapChangesTests : IDisposable
     }
 
     [Fact]
+    public void LayerImagesAreComparedByWhatTheGameReads()
+    {
+        var world = MakeWorld();
+        world.Roads!.Row(70)[70] = (byte)RoadType.Asphalt;
+        world.Water!.Row(70)[70] = 9;
+        Export(world);
+        // Channels the game doesn't read, as the game's generator can write them.
+        Rewrite(WorldFiles.Biomes, rgba => EachPixel(rgba, p => p[3] = 0));
+        Rewrite(WorldFiles.Radiation, rgba => EachPixel(rgba, p => { p[1] = 7; p[2] = 7; p[3] = 128; }));
+        Rewrite(WorldFiles.Water, rgba => EachPixel(rgba, p => { p[1] = 3; p[3] = 255; }));
+        Rewrite(WorldFiles.Roads, rgba => EachPixel(rgba, p => p[3] = p[0] > 0 ? (byte)128 : (byte)255));
+        Assert.Empty(Changes(world));
+
+        world.Radiation!.Row(0)[31] = 1; // Blocks 60 to 63, -64 to -61.
+        Assert.True(Changes(world).SetEquals([(3, -4)]));
+    }
+
+    [Fact]
     public void AFolderWithNoEarlierExportChangesNothingUnlessTheGameHasSavesOfIt()
     {
         var world = MakeWorld();
 
         Assert.Empty(Changes(world));
         Assert.True(Changes(world, hasSaves: true).SetEquals(AllChunks()));
+    }
+
+    [Fact]
+    public void SavesAreListedOnlyWithNoEarlierExportAndAnErrorCountsAsSaves()
+    {
+        var world = MakeWorld();
+        Assert.True(GameLinkMapChanges.Find(Folder, world, Library, () => throw new IOException("busy")).SetEquals(AllChunks()));
+
+        Export(world);
+        bool asked = false;
+        Assert.Empty(GameLinkMapChanges.Find(Folder, world, Library, () => asked = true));
+        Assert.False(asked);
     }
 
     [Fact]
@@ -175,5 +219,19 @@ public sealed class GameLinkMapChangesTests : IDisposable
         Export(world);
         File.WriteAllBytes(Path.Combine(Folder, WorldFiles.Roads), [1, 2, 3]);
         Assert.True(Changes(world).SetEquals(AllChunks()));
+    }
+
+    [Fact]
+    public void ADamagedPrefabsFileChangesTheWholeMapAndTheRebuildStillPlansIt()
+    {
+        var world = MakeWorld();
+        world.Prefabs.Add(Poi(0, 0));
+        Export(world);
+        File.WriteAllText(Path.Combine(Folder, WorldFiles.Prefabs), "<prefabs><decoration name=");
+
+        var changes = Changes(world);
+        Assert.True(changes.SetEquals(AllChunks()));
+        var area = GameLinkRebuild.ExportArea(Folder, world, Library, new GameLinkPlayer(0, 0, 0), changes);
+        Assert.Equal(64, area.Summary.ChunkCount);
     }
 }

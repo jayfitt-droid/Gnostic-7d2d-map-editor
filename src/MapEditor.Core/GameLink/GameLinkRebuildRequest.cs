@@ -67,10 +67,13 @@ internal sealed class GameLinkRebuildRequest(string world, string save, float x,
                 !float.TryParse(position[1], NumberStyles.Float, culture, out float z) ||
                 !GameLinkRebuildArea.IsValidPosition(x) || !GameLinkRebuildArea.IsValidPosition(z) ||
                 !int.TryParse(count, NumberStyles.None, culture, out int chunkCount) || chunkCount < 1 ||
-                !GameLinkRebuildArea.TryReadRows(reader, chunkCount, out var chunks))
+                chunkCount > GameLinkRebuildArea.MaxChunkCount)
                 return "bad_request";
+            // Before the chunk list is read, so an old or stray file costs no more than its first lines.
             if (expiry <= now.ToUnixTimeSeconds() || expiry > now.Add(Lifetime).ToUnixTimeSeconds())
                 return "expired";
+            if (!GameLinkRebuildArea.TryReadRows(reader, chunkCount, out var chunks))
+                return "bad_request";
 
             request = new(world, save, x, z, chunks);
             return null;
