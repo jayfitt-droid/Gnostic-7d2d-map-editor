@@ -117,6 +117,7 @@ public static class GameLinkRebuild
             $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files: the chunks that your " +
             "map changes touch since the last rebuild, and all of each point of interest on them. " + where +
             "Player buildings, loot, bedrolls and land claims in the rebuilt chunks are lost. " +
+            "POIs there start fresh, with their sleeping enemies. " +
             "The game can also remove vehicles and dropped backpacks there. Other chunks keep them. " +
             "The game makes the trees and rocks in the rebuilt chunks again from the exported world files, the way it " +
             "does for a new save. Trees and rocks in other chunks stay as they are.");
