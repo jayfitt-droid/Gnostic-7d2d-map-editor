@@ -148,7 +148,7 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor uses Gnostic Game Link 1.1.0.
+Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor needs Gnostic Game Link 1.2.0. With an older Game Link, no Game Link feature works.
 
 1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
@@ -168,7 +168,7 @@ If the editor cannot connect to Game Link, it shows a message. You can still use
 
 Each time you start the game, Game Link makes a new token. The editor uses this token to connect. If you get a token error, start the game again. If the problem continues, install the mod that matches the editor.
 
-If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is older than the editor needs, or if the mod rejects the session. Install Gnostic Game Link 1.1.0, or start the game again. Point to the icon to read the connection status.
+If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is older than the editor needs, or if the mod rejects the session. Install Gnostic Game Link 1.2.0, or start the game again. Point to the icon to read the connection status.
 
 After a teleport, the status bar tells you if the editor has changes since export. Export again to use the latest terrain. A saved game keeps the terrain in chunks that it already generated.
 
@@ -861,9 +861,25 @@ Set **Radius** from 16 to 512 m. The default is 128 m. The editor keeps the radi
 
 Read the warning before you click **OK**. The warning shows the number of chunks and how far the area extends from the player along the map axes. It tells you if POIs make the area much larger than the square. You lose player buildings, loot, bedrolls and land claims in the chunks that the game rebuilds. This includes the full area of POIs near the edge. If you exported with **Do nothing** while the game had the world open, the game still has the older POIs. The warning counts those POIs too, so it can show a few more chunks than the game rebuilds. Click **Cancel** to stop the export and keep the save as it is.
 
+If the save is not the playtest save (`<world> Playtest`), the warning starts with a line that tells you this. The bases and loot of that save in the rebuilt area are lost. **Cancel** is then the default button, so Enter does not start the rebuild. For the playtest save, **OK** is the default button.
+
 The game saves, goes to the main menu, and opens the same save after the export. The player goes back to the same map position, at the new ground height. Press **Shift-Esc** in the editor to stop waiting. The game can still finish the rebuild.
 
 Move vehicles and collect dropped backpacks before you rebuild. The game can remove them in the rebuilt area. Trees can keep their old positions because the save stores them separately. A POI that you move or remove can leave old enemy spawn points or triggers.
+
+##### The save backup
+
+Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. The warning shows the backup folder: `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link keeps the last 3 backups of each save. It deletes the oldest backup only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
+
+If Game Link cannot make the backup, it does not rebuild. For example, the disk can be full. The editor tells you that the backup failed and that nothing was rebuilt. The game stays at the main menu, and the save does not change. Continue the save from the main menu. The game log shows the cause.
+
+To restore a backup:
+
+1. Close the game, or go to the main menu.
+2. Go to the save folder, `%APPDATA%\7DaysToDie\Saves\<world>\<save>`. Rename it, for example to `<save> old`. Do not copy the backup over the save folder: the save can have newer files that the backup does not replace.
+3. Copy the backup folder into `%APPDATA%\7DaysToDie\Saves\<world>`.
+4. Rename the copy to the save name, `<save>`.
+5. Continue the save in the game. When the save is correct, you can delete the `<save> old` folder.
 
 ### Export a picture of the map
 

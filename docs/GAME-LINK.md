@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS` and `PINSACK` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD and the `backup` field in `op`. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
 
 ## Session token
 
@@ -68,20 +68,20 @@ GNOSTICLINK 2 <token> STATUS
 Reply when the player is in a world:
 
 ```json
-{"ok":true,"protocol":2,"mod":"1.1.0","state":"ready","world":"My World","save":"My World Playtest","hosting":true,"otherPlayers":false,"player":{"x":-412.5,"z":1880.2,"yaw":135.0}}
+{"ok":true,"protocol":2,"mod":"1.2.0","state":"ready","world":"My World","save":"My World Playtest","hosting":true,"otherPlayers":false,"player":{"x":-412.5,"z":1880.2,"yaw":135.0}}
 ```
 
 | Field | Type | Meaning |
 |---|---|---|
 | `protocol` | number | The protocol version of the mod. |
-| `mod` | string | The mod version, for example `1.1.0`. |
+| `mod` | string | The mod version, for example `1.2.0`. |
 | `state` | string | One of the states below. |
 | `world` | string | The world name in the game's settings (the world folder name). At the menu it can be empty or the last world selected. |
 | `save` | string | The name of the open save. Empty at the menu. |
 | `hosting` | bool | True when this game is single-player or the host. |
 | `otherPlayers` | bool | In the ready state, true if remote players are connected or there is more than one local player. |
 | `player` | object | Only when `state` is `ready`. `x` and `z` give the player's position. `yaw` gives the direction the player faces, in degrees clockwise from north (0 = north, 90 = east), from 0 to less than 360. |
-| `op` | object | The latest menu operation, with `id`, `kind` (`leave`, `open` or `rebuild`), `state` and `reason`. `chunks` gives the rebuild's chunk count once the reset succeeds. Absent or null when there is no operation. |
+| `op` | object | The latest menu operation, with `id`, `kind` (`leave`, `open` or `rebuild`), `state` and `reason`. `chunks` gives the rebuild's chunk count once the reset succeeds. `backup` gives the full path of the save backup that a rebuild made, or is empty (Game Link 1.2.0 and later). Absent or null when there is no operation. |
 | `blocked` | object | The target on the Continue page when Start is disabled, with `world`, `save` and `reason`. This also reports a blocked save from the game's launch automation. Absent or null when there is no blocked target. |
 
 | `state` | Meaning |
@@ -120,9 +120,17 @@ Write a UTF-8 file named `rebuild-<id>.txt` beside `session-token`, then send `R
 3. The save name.
 4. The centre and radius as `x z radius`, with one space between values. Use invariant decimal game coordinates and an integer radius from 16 to 512 metres.
 
-The mod consumes the file once and echoes the operation ID on acceptance. It selects the existing save on the Continue page, reloads it, forces a reset of the selected chunks and returns the player to the captured horizontal position. The area follows chunk boundaries and includes whole POIs from the previous and new layouts. Confirm the loss of buildings, loot and land claims in that area before sending LEAVE.
+The mod consumes the file once and echoes the operation ID on acceptance. First, at the main menu, it copies the save folder to a backup (see below). Then it selects the existing save on the Continue page, reloads it, forces a reset of the selected chunks and returns the player to the captured horizontal position. The area follows chunk boundaries and includes whole POIs from the previous and new layouts. Confirm the loss of buildings, loot and land claims in that area before sending LEAVE.
 
 Poll STATUS for the returned ID with `kind` set to `rebuild`. Its state is `rebuilding` until the player is ready again, then `done`. On success, `chunks` is the size of the selected chunk set. The operation uses the same save selection failure and blocked reasons as OPEN. It can also fail with `players` if other players join before the reset or `reset_failed` if the game could not complete the reset. Inspect the game log after `reset_failed`, as the reset may have started.
+
+#### Save backup
+
+Game Link 1.2.0 and later back up the save before a REBUILD changes it. While the game is at the main menu and the save files are closed, the mod copies the whole save folder to `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>\<save> <yyyy-MM-dd HHmmss>`, with the local time. The copy runs on a worker thread, so the game does not stop. The mod copies to a folder with the suffix `.partial` first, and renames it when the copy is complete. It keeps the last 3 backups of each save. It deletes older backups, and incomplete copies of the same save, only after the new copy is complete. The game does not show the backups as saves.
+
+The operation's `backup` field gives the backup folder from then on. If the copy fails (for example, the save folder is missing, the disk is full, or a file cannot be copied), the operation fails with `backup_failed`. The mod then does not open the save and does not rebuild. The game stays at the main menu. The game log has the cause, after `[Gnostic Game Link]`.
+
+To restore a backup, close the game or go to the main menu. Then rename the save folder, `%APPDATA%\7DaysToDie\Saves\<world>\<save>`, copy the backup folder to `%APPDATA%\7DaysToDie\Saves\<world>`, and rename the copy to `<save>`. Don't copy the backup over the save folder: files the game wrote after the backup would stay and mix with it.
 
 ### TELEPORT
 
@@ -229,6 +237,7 @@ To trace a playtest export, search the game log for `[Gnostic Game Link]`. Each 
 
 - For requests with the current token, the mod replies `unsupported_protocol` if it does not support the requested version.
 - `STATUS` replies give `protocol` (the version of the mod's protocol) and `mod` (the mod's own version).
+- Gnostic - 7D2D Map Editor also checks `mod`. It treats a mod older than 1.2.0 the same as an unsupported protocol and does not use Game Link with it.
 - A change that would break existing clients gets a new protocol number. New fields can appear in replies without a new number, so ignore fields you do not know.
 
 ## Example clients
