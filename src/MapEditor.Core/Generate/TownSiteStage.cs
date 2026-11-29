@@ -524,8 +524,8 @@ public static class TownSiteStage
     }
 
     /// <summary>
-    /// Takes built towns down: removes the prefabs standing on their cells, for a terrain re-run that clears the later
-    /// stages. The sites stay, unbuilt, so Build can put them up again on the new ground. Returns the towns taken down.
+    /// Takes built towns down: removes the prefabs standing on their cells, for a terrain run or a new town plan. The
+    /// sites stay in the list, unbuilt, and the caller keeps or drops them. Returns the towns taken down.
     /// </summary>
     public static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session)
     {
@@ -544,9 +544,19 @@ public static class TownSiteStage
     }
 
     /// <summary>
+    /// The sites that a terrain run in an area takes down or drops: each site, built or planned, whose area overlaps
+    /// <paramref name="region"/> (the selected tiles with their blend band, <see cref="TerrainStage.RunRegion"/>). The
+    /// editor plans no town on the new ground by itself, so none of them stays. The question before the run lists the
+    /// same sites.
+    /// </summary>
+    public static List<TownSite> UnderNewGround(IEnumerable<TownSite> sites, GridRect region) =>
+        [.. sites.Where(s => Overlaps(s.Bounds, region))];
+
+    /// <summary>
     /// Drops the sites that new ground leaves behind. After a whole-map terrain run (<paramref name="wholeMap"/>) every
     /// site that is not pinned goes, and a pinned one stays only where all its street cells are still usable. After an
-    /// area run only unbuilt sites are looked at, and one goes when any of its street cells is no longer usable.
+    /// area run only the unbuilt sites outside it are looked at (the caller drops those under it first, see
+    /// <see cref="UnderNewGround"/>), and one goes when any of its street cells is no longer usable.
     /// <paramref name="cells"/> must be built from the new ground. Returns how many unpinned sites were cleared and
     /// how many others were dropped because their ground is now water, mountains or radiation.
     /// </summary>

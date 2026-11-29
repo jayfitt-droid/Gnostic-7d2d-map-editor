@@ -20,7 +20,10 @@ public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheW
 
 /// <summary>
 /// The new ground, its effect on planned town sites, and what else built was taken down for it (prefabs, spawn points
-/// and roads the Generate stages did not place).
+/// and roads the Generate stages did not place). <see cref="SitesCleared"/> is, after a whole-map run, the unpinned
+/// sites cleared and, after an area run, the planned (unbuilt) sites dropped in the area and its blend band; the built
+/// towns taken down there are <see cref="StageChanges.Towns"/>. <see cref="SitesUnusable"/> is the other sites dropped
+/// because their ground is now water, mountains or radiation.
 /// </summary>
 public sealed record TerrainRunResult(TerrainResult Terrain, int SitesCleared, int SitesUnusable, BuiltTakenDown Built);
 
@@ -61,7 +64,12 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
                 bridgesDown++;
             }
         int features = _addOnly ? 0 : FeatureStage.TakeDown(world, settings.PlacedFeatures, blendRegion, data.Stamps, session);
-        int towns = _addOnly ? 0 : TakeDownTowns(settings.Sites, blendRegion, session);
+        // An area run takes down the towns in the area and its blend band and drops their sites with the planned ones
+        // there: the editor plans no town on the new ground by itself (#348). The question before the run uses the same
+        // list.
+        List<TownSite> underArea = area is null || _addOnly ? [] : TownSiteStage.UnderNewGround(settings.Sites, region);
+        int plannedUnder = underArea.Count(s => !s.Built);
+        int towns = _addOnly ? 0 : TakeDownTowns(area is null ? settings.Sites : underArea, blendRegion, session);
         // Nothing else built stays on the new ground either: towns from the Town tool or from RWG, POIs and roads placed
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
@@ -81,8 +89,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (!_addOnly && settings.Sites.Count > 0)
         {
             var cells = TownCells.Build(world, data.Biomes, data.Prefabs, result.Plan, settings.Towns.CrossBorders);
-            var kept = settings.Sites.ToList();
+            var kept = settings.Sites.Where(s => !underArea.Contains(s)).ToList();
             (cleared, unusable) = TownSiteStage.DropForNewGround(kept, cells, area is null);
+            cleared += plannedUnder;
             if (kept.Count != settings.Sites.Count) ReplaceSites(kept, session);
         }
         settings.TerrainPlan = result.Plan;
