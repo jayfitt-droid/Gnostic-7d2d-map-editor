@@ -236,7 +236,6 @@ public static class TerrainStage
     /// <summary>
     /// Generates the terrain into <paramref name="world"/> as part of <paramref name="session"/>.
     /// </summary>
-    /// <param name="painted">Tile types painted by hand (x + z * tiles, z from the south); generation fills the rest.</param>
     /// <param name="area">Tiles to generate (in 256 m tiles); null for the whole map, which also resets the ground and redraws the edges.</param>
     /// <param name="previousMask">The last run's biome mask, put back first so re-runs don't pile up.</param>
     /// <param name="replanBiomes">
@@ -244,11 +243,10 @@ public static class TerrainStage
     /// biome map, hand painting included.
     /// </param>
     public static TerrainResult Run(World world, TerrainOptions options, StampLibrary stamps, RwgMixer mixer,
-        TerrainType[]? painted, GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
+        GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null)
     {
         int tiles = world.Size / TileSize;
-        if (painted is not null && painted.Length != tiles * tiles) painted = null;
         var selected = (area ?? new GridRect(0, 0, tiles, tiles)).Clamp(tiles, tiles);
         if (selected.IsEmpty) throw new ArgumentException("The area holds no whole 256 m tile.", nameof(area));
 
@@ -283,7 +281,7 @@ public static class TerrainStage
                     sea[x + z * tiles] = share[x, z] < 0.5f;
         }
 
-        var plan = Plan(tiles, tileBiome, options, painted, selected, rand, sea);
+        var plan = Plan(tiles, tileBiome, options, selected, rand, sea);
         cancel.ThrowIfCancellationRequested();
 
         // Every stamp, in RWG's order: all plains, then hills, then mountains.
@@ -456,18 +454,16 @@ public static class TerrainStage
     };
 
     /// <summary>
-    /// Gives each selected, unpainted tile a type (GenerateTerrainTiles): per biome, the tiles are split by the
-    /// weights, then taken in random order; hills fill aligned 2×2 blocks, and a mountain carries on into a free
-    /// neighbour 80% of the time.
+    /// Gives each selected tile a type (GenerateTerrainTiles): per biome, the tiles are split by the weights, then
+    /// taken in random order; hills fill aligned 2×2 blocks, and a mountain carries on into a free neighbour 80% of the
+    /// time.
     /// </summary>
     /// <param name="sea">Tiles left without terrain because they are sea (x + z * tiles); null for none.</param>
-    internal static TerrainType[] Plan(int tiles, (RwgBiome Biome, byte Index)[] tileBiome, TerrainOptions options, TerrainType[]? painted,
+    internal static TerrainType[] Plan(int tiles, (RwgBiome Biome, byte Index)[] tileBiome, TerrainOptions options,
         GridRect selected, Random rand, bool[]? sea = null)
     {
         var plan = new TerrainType[tiles * tiles];
-        if (painted is not null) Array.Copy(painted, plan, plan.Length);
-        bool Free(int x, int z) => selected.Contains(x, z) && (painted is null || painted[x + z * tiles] == TerrainType.None)
-                                   && (sea is null || !sea[x + z * tiles]);
+        bool Free(int x, int z) => selected.Contains(x, z) && (sea is null || !sea[x + z * tiles]);
 
         foreach (var biome in Enum.GetValues<RwgBiome>())
         {
@@ -506,7 +502,7 @@ public static class TerrainStage
 
                 if (hills > 0)
                 {
-                    // RWG sets the whole aligned block, even tiles of another biome; painted and unselected tiles are kept.
+                    // RWG sets the whole aligned block, even tiles of another biome; unselected tiles are kept.
                     if (hills >= 2)
                     {
                         int bx = x & ~1, bz = z & ~1;

@@ -62,9 +62,9 @@ public sealed class TerrainStageTests : IDisposable
         </world></rwgmixer>
         """), 4096);
 
-    private TerrainResult Run(World world, TerrainOptions options, TerrainType[]? painted = null, GridRect? area = null,
+    private TerrainResult Run(World world, TerrainOptions options, GridRect? area = null,
         BiomeMaskRecord? previous = null, EditSession? session = null) =>
-        TerrainStage.Run(world, options, _stamps, Mixer, painted, area, previous, session ?? new EditSession("Terrain", world));
+        TerrainStage.Run(world, options, _stamps, Mixer, area, previous, session ?? new EditSession("Terrain", world));
 
     [Fact]
     public void A_biomes_own_terrain_class_falls_back_to_the_terrains_per_setting()
@@ -101,18 +101,24 @@ public sealed class TerrainStageTests : IDisposable
     }
 
     [Fact]
-    public void Painted_tiles_are_kept_and_hills_come_in_aligned_blocks()
+    public void Hills_come_in_aligned_blocks()
     {
         var world = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.ForestColor);
-        var painted = new TerrainType[64];
-        painted[3 + 5 * 8] = TerrainType.Mountains;
-        painted[0] = TerrainType.Plains;
-        var plan = Run(world, new TerrainOptions { Weights = new TerrainWeights(0, 1, 0), Seed = 3 }, painted).Plan;
+        var plan = Run(world, new TerrainOptions { Weights = new TerrainWeights(1, 1, 0), Seed = 3 }).Plan;
 
-        Assert.Equal(TerrainType.Mountains, plan[3 + 5 * 8]);
-        Assert.Equal(TerrainType.Plains, plan[0]);
-        // Every other tile is hills: blocks fill all four tiles except painted ones.
-        Assert.Equal(62, plan.Count(t => t == TerrainType.Hills));
+        const int tiles = 8;
+        Assert.Contains(TerrainType.Hills, plan);
+        Assert.Contains(TerrainType.Plains, plan);
+        // Each aligned 2×2 block is all hills or holds none.
+        for (int bz = 0; bz < tiles; bz += 2)
+            for (int bx = 0; bx < tiles; bx += 2)
+            {
+                int hills = 0;
+                for (int dz = 0; dz < 2; dz++)
+                    for (int dx = 0; dx < 2; dx++)
+                        if (plan[bx + dx + (bz + dz) * tiles] == TerrainType.Hills) hills++;
+                Assert.True(hills is 0 or 4, $"the block at tile ({bx}, {bz}) has {hills} hill tiles");
+            }
     }
 
     [Fact]
@@ -201,7 +207,7 @@ public sealed class TerrainStageTests : IDisposable
         var progress = new SyncProgress(p => { if (p > 0.3) cancel.Cancel(); });
 
         bool ok = runner.Run(world, "Generate terrain", s =>
-            TerrainStage.Run(world, new TerrainOptions { Seed = 9 }, _stamps, Mixer, null, null, null, s, progress, cancel.Token));
+            TerrainStage.Run(world, new TerrainOptions { Seed = 9 }, _stamps, Mixer, null, null, s, progress, cancel.Token));
 
         Assert.False(ok);
         Assert.IsAssignableFrom<OperationCanceledException>(error);

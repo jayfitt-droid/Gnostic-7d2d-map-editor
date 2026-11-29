@@ -74,8 +74,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
-        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, _addOnly ? settings.PaintedTerrain : null,
-            area, previousMask, session, progress, cancel, replan);
+        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, progress, cancel, replan);
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 
         // An area run keeps the old plan on tiles it did not generate.

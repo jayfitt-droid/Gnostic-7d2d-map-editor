@@ -178,7 +178,7 @@ public sealed class LandDrawingTests
         Assert.Equal(StampOp.DefaultWaterLevel, world.Water![640, 1024]);
         Assert.True(await edits.RunInBackgroundAsync(world, "Build World", session =>
         {
-            var result = TerrainStage.Run(world, options, StampLibrary.Empty, RwgMixer.Empty, null, null, null, session,
+            var result = TerrainStage.Run(world, options, StampLibrary.Empty, RwgMixer.Empty, null, null, session,
                 cancel: TestContext.Current.CancellationToken, replanBiomes: settings.Biomes);
             Assert.True(result.BiomesPlanned);
         }, session =>
