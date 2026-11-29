@@ -386,13 +386,14 @@ public partial class MainWindow : Window
     private void HasWorld_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanUseWorld;
 
     /// <summary>
-    /// True (and says so) while a save, export or load is running. Saves write the live world on another thread,
-    /// so nothing may edit it until they finish.
+    /// True (and says so) while the editor is busy: a save, export or load, a validation, a Generate stage, town
+    /// planning, a map image export or an update download. Most of these read or write the live world on another
+    /// thread, so nothing may edit it until they finish.
     /// </summary>
     private bool RefuseWhileBusy()
     {
         if (!_vm.IsBusy) return false;
-        _vm.Status = "Wait for the current save or load to finish.";
+        _vm.Status = "Wait for the current operation to finish.";
         return true;
     }
 
