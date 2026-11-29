@@ -831,27 +831,34 @@ The world then shows under **New Game** in the game.
 
 If you export to the same folder again, the world keeps its ID. Uppercase and lowercase letters in the folder name match.
 
-Under **After export**, select **Do nothing**, **Open the playtest save in the game**, or **Rebuild the area around the player**. The editor keeps your selection for the next export.
+Under **After export**, select **Do nothing**, **Start a new playtest save in the game**, **Open the playtest save in the game**, or **Rebuild the area around the player**. The editor keeps your selection for the next export.
 
 #### Open the world in the game
 
-Select **Open the playtest save in the game** in **Export World**. Set the game folder in **Settings > Game Folder** to use this option. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the option for other folders.
+The playtest save is a save named `<world> Playtest`. **Export World** has two options for it:
 
-The first export makes a save named `<world> Playtest`. Later exports open the same save. The game keeps chunks that it already made in this save.
+- **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
+- **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the area around the player](#rebuild-the-area-around-the-player). This option is unavailable until a playtest save exists. The note below the option then tells you to start a new playtest save.
 
-The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the option for the save name, change the world name.
+Set the game folder in **Settings > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
+
+The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the options for the save name, change the world name.
+
+Before **Start a new playtest save in the game** opens the game, the editor makes a backup of the old playtest save and then deletes it. It does this only when the game is closed or at the main menu, after the game saved and left the playtest save. The backup goes to the same folder as the backup before a rebuild, and the editor keeps the last 3 backups. The Messages panel shows the backup folder. To restore a backup, do the steps in [The save backup](#the-save-backup). If the editor cannot make the backup, it does not delete the old save and does not open the game. The Messages panel tells you the folder and the cause. The exported world stays. If there is no old playtest save, the editor does not make a backup.
+
+To keep a save that you play, play it with a different name. Then use **Rebuild the area around the player** to update it. **Start a new playtest save in the game** changes only the `<world> Playtest` save. It does not change other saves.
 
 - If the game does not run, the editor starts it and opens the playtest save.
 - If the game is at the main menu with Gnostic Game Link, the editor writes the world and opens the playtest save.
 - If you have a save open with Game Link, click **OK** to save it and go to the main menu. The editor then writes the world and opens the playtest save. Click **Cancel** to stop the export. If other players share the game, the editor stops the export.
-- If the game is open without Game Link, the editor writes the world. Open it from the game's menu.
+- If the game is open without Game Link, the editor writes the world. It does not delete the playtest save. Open the world from the game's menu.
 - If the game has an older Game Link, the plug turns red. The editor stops the export and does not write the world.
 
 While the editor waits for the game to save and go to the main menu, press **Shift-Esc** to stop waiting. The editor then does not write the world. The editor also stops by itself if the game closes.
 
 With Game Link, the game moves the player to the centre of the map view at the time you click **Export** in **Export World**. The status bar shows the coordinates. When the status bar shows the shortcut, press **Shift-Esc** to cancel the automatic teleport. The game continues to load. If the editor starts the game without Game Link, it shows the coordinates in the status bar.
 
-If the game cannot open an old playtest save, the editor shows a message. To make a new playtest save, delete the old playtest save on the game's **Continue** page, then export again.
+If the game cannot open an old playtest save, the editor shows a message. To make a new playtest save, export again with **Start a new playtest save in the game**.
 
 #### Rebuild the area around the player
 
