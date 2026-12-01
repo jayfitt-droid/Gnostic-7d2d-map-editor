@@ -2970,8 +2970,8 @@ public partial class MainWindow : Window
         if (AltTurnsOffSnapping(e)) return;
         // Leave typing in text boxes alone.
         if (e.Handled || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
-        // Ctrl+C in the Messages list copies its lines, not the selected prefabs.
-        if (Keyboard.Modifiers == ModifierKeys.Control && !MessagesList.IsKeyboardFocusWithin && _clipboard.HandleShortcut(e.Key))
+        // The map's Ctrl+C and Ctrl+V don't act in the Messages panel: Ctrl+C in its list copies the lines (#393).
+        if (Keyboard.Modifiers == ModifierKeys.Control && !MessagesPanel.IsKeyboardFocusWithin && _clipboard.HandleShortcut(e.Key))
         {
             e.Handled = true;
             return;
@@ -2979,7 +2979,7 @@ public partial class MainWindow : Window
         // A stroke can start with Shift held, for example to erase a road.
         if (Keyboard.Modifiers != ModifierKeys.None &&
             !(e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _tools.IsStroking)) return;
-        // In the Messages panel the keys scroll and select its lines (#393): only F1 and F12 still act here.
+        // In the Messages panel the keys scroll and select its lines (#393): of the keys below, only F1 and F12 still act.
         if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
         if (e.Key != Key.F1 && RefuseWhileBusy())
         {
