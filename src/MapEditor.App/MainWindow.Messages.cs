@@ -83,9 +83,6 @@ public partial class MainWindow
     /// Dragging the panel's top edge: up makes it taller, but it leaves room for the map. The drag starts from the height
     /// the panel shows, which a short window can make lower than the preferred one (#394).
     /// </summary>
-    private void MessagesEdge_DragDelta(object sender, DragDeltaEventArgs e)
-    {
-        double shown = MessagesPanelHeight.Shown(_vm.MessagesHeight, ActualHeight);
-        _vm.MessagesHeight = Math.Clamp(shown - e.VerticalChange, MessagesPanelHeight.Min, MessagesPanelHeight.Largest(ActualHeight));
-    }
+    private void MessagesEdge_DragDelta(object sender, DragDeltaEventArgs e) =>
+        _vm.MessagesHeight = MessagesPanelHeight.Dragged(_vm.MessagesHeight, e.VerticalChange, ActualHeight);
 }

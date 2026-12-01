@@ -21,6 +21,21 @@ public sealed class MessagesPanelHeightTests
     }
 
     [Fact]
+    public void ADragStartsFromTheShownHeightAndStaysWithinTheWindow()
+    {
+        Assert.Equal(70, MessagesPanelHeight.Dragged(600, 10, 480));
+        Assert.Equal(200, MessagesPanelHeight.Dragged(160, -40, 1200));
+        Assert.Equal(300, MessagesPanelHeight.Dragged(160, -500, 700));
+        Assert.Equal(MessagesPanelHeight.Min, MessagesPanelHeight.Dragged(160, 500, 1200));
+    }
+
+    [Theory]
+    [InlineData(-30)]
+    [InlineData(0)]
+    public void ADragThatLeavesTheSqueezedPanelWhereItIsKeepsThePreferredHeight(double change) =>
+        Assert.Equal(600, MessagesPanelHeight.Dragged(600, change, 480));
+
+    [Fact]
     public void ShownStaysWithinMinAndMax()
     {
         Assert.Equal(MessagesPanelHeight.Min, MessagesPanelHeight.Shown(10, 1200));
