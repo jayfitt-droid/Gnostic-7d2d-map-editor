@@ -98,14 +98,20 @@ public static class GameLinkPlaytest
     /// <see cref="GameLinkSaveBackup.Keep"/> backups of the save stay. Only the playtest save folder is deleted, and
     /// only after its backup is complete. Call it only while the save files are closed: the game is closed or at the main menu.
     /// </summary>
+    /// <param name="cancel">
+    /// Stops the step before the delete starts: the save stays, and no incomplete backup stays. A cancel during the
+    /// delete has no effect, so a cancel never leaves the save partly deleted.
+    /// </param>
     /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
-    public static GameLinkPlaytestReset StartNew(string world, DateTime time) =>
-        StartNew(GameInstall.UserSavesDir, GameLinkProtocol.RequestDirectory, world, time);
+    /// <exception cref="OperationCanceledException"><paramref name="cancel"/> stopped the step before the delete.</exception>
+    public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default) =>
+        StartNew(GameInstall.UserSavesDir, GameLinkProtocol.RequestDirectory, world, time, cancel);
 
-    /// <inheritdoc cref="StartNew(string, DateTime)"/>
+    /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken)"/>
     /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
     /// <param name="gameLinkDirectory">The Game Link folder that holds the <c>Backups</c> folder.</param>
-    internal static GameLinkPlaytestReset StartNew(string savesDirectory, string gameLinkDirectory, string world, DateTime time)
+    internal static GameLinkPlaytestReset StartNew(string savesDirectory, string gameLinkDirectory, string world, DateTime time,
+        CancellationToken cancel = default)
     {
         string folder = SaveDirectory(savesDirectory, world);
         if (!Directory.Exists(folder)) return new(folder, null, null, []);
@@ -115,7 +121,7 @@ public static class GameLinkPlaytest
         string backup;
         try
         {
-            backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time);
+            backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time, cancel);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
@@ -132,6 +138,7 @@ public static class GameLinkPlaytest
             problems = [$"Could not delete the old backups of '{save}': {ex.Message}"];
         }
 
+        cancel.ThrowIfCancellationRequested();
         try
         {
             Directory.Delete(folder, recursive: true);

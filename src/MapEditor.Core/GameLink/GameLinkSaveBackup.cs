@@ -26,8 +26,11 @@ internal static class GameLinkSaveBackup
     /// Copies <paramref name="saveDirectory"/> to a new backup folder in <paramref name="worldDirectory"/> and returns its path.
     /// The copy goes to a temporary name first, so an incomplete copy never counts as a backup.
     /// </summary>
+    /// <param name="cancel">Stops the copy before its next file. The incomplete copy is then deleted.</param>
     /// <exception cref="IOException">The save folder is missing, the disk is too full, or the copy failed.</exception>
-    public static string Create(string saveDirectory, string worldDirectory, string save, DateTime time)
+    /// <exception cref="OperationCanceledException"><paramref name="cancel"/> stopped the copy.</exception>
+    public static string Create(string saveDirectory, string worldDirectory, string save, DateTime time,
+        CancellationToken cancel = default)
     {
         if (!Directory.Exists(saveDirectory))
             throw new DirectoryNotFoundException($"The save folder '{saveDirectory}' does not exist.");
@@ -44,7 +47,15 @@ internal static class GameLinkSaveBackup
 
         string partial = backup + PartialSuffix;
         if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
-        Copy(saveDirectory, partial);
+        try
+        {
+            Copy(saveDirectory, partial, cancel);
+        }
+        catch (OperationCanceledException)
+        {
+            DeletePartial(partial);
+            throw;
+        }
         Directory.Move(partial, backup);
         return backup;
     }
@@ -99,13 +110,26 @@ internal static class GameLinkSaveBackup
                 DateTimeStyles.None, out time);
     }
 
-    private static void Copy(string source, string destination)
+    private static void Copy(string source, string destination, CancellationToken cancel)
     {
         Directory.CreateDirectory(destination);
         foreach (string file in Directory.GetFiles(source))
+        {
+            cancel.ThrowIfCancellationRequested();
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+        }
         foreach (string directory in Directory.GetDirectories(source))
-            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)));
+            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)), cancel);
+    }
+
+    /// <summary>Deletes a cancelled copy. If that fails, <see cref="RemoveOld"/> deletes it after the next backup.</summary>
+    private static void DeletePartial(string partial)
+    {
+        try
+        {
+            if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
     }
 
     /// <summary>The free space on the backup folder's drive, or null if it is not known (for example on a network share).</summary>

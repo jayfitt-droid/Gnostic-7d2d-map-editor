@@ -17,6 +17,7 @@ public partial class MainWindow
     private CancellationTokenSource? _leaveWait;
     private Task _openInGameTask = Task.CompletedTask;
     private string? _openInGameStatus;
+    private bool _startingNewPlaytest;
 
     private (int X, int Z)? PlaytestDestination(World world)
     {
@@ -176,7 +177,7 @@ public partial class MainWindow
             bool launched = !GameWindow.IsRunning();
             if (launched)
             {
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
                 _vm.Status = opening;
                 var start = new ProcessStartInfo(Path.Combine(install.Root, "7DaysToDie.exe"))
                 {
@@ -208,7 +209,7 @@ public partial class MainWindow
                     return;
                 }
 
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
                 _vm.Status = opening;
                 bool create = !Directory.Exists(Path.Combine(GameInstall.UserSavesDir, world, save));
                 var open = await _gameLink.OpenAsync(world, save, create, wait.Token);
@@ -275,13 +276,33 @@ public partial class MainWindow
 
     /// <summary>
     /// Backs up and deletes the old playtest save while its files are closed (the game is closed or at the main menu),
-    /// so the game makes a new save from the exported world (#373). Returns false, after a message, if the old save stays.
+    /// so the game makes a new save from the exported world (#373). The editor is busy meanwhile, so a close waits for
+    /// the step, and Shift-Esc cancels it (#395). Returns false, after a message, if the game must not open the save:
+    /// the old save stays, the step was cancelled, or the editor is closing.
     /// </summary>
-    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save)
+    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, CancellationToken cancel)
     {
-        _vm.Status = "Backing up the playtest save...";
+        _vm.Status = "Backing up the playtest save... Press Shift-Esc to cancel.";
         var time = DateTime.Now;
-        var reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time));
+        GameLinkPlaytestReset reset;
+        _startingNewPlaytest = true;
+        _vm.IsBusy = true;
+        try
+        {
+            reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, cancel));
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            if (!_closeWhenIdle)
+                _vm.Status = $"Cancelled. The world was exported, but the game did not open '{save}'. The old playtest save did not change.";
+            return false;
+        }
+        finally
+        {
+            _startingNewPlaytest = false;
+            _vm.IsBusy = false;
+            CloseIfWaiting();
+        }
         foreach (string problem in reset.Problems) _vm.Report(problem, MessageKind.Warning);
         if (reset.Error is { } error)
         {
@@ -289,6 +310,23 @@ public partial class MainWindow
             return false;
         }
         if (reset.Backup is { } backup) _vm.Report($"Made a backup of '{save}' and deleted it. Backup: {backup}", MessageKind.Normal);
+        if (_closeWhenIdle) return false;
+        if (cancel.IsCancellationRequested)
+        {
+            // The cancel came during the delete, which always finishes.
+            _vm.Status = $"Cancelled. The world was exported, but the game did not open '{save}'." +
+                (reset.Backup is null ? "" : " The old playtest save is deleted. The Messages panel shows its backup.");
+            return false;
+        }
+        return true;
+    }
+
+    /// <summary>Shift-Esc while the old playtest save is backed up and deleted: the game does not open the save (#395).</summary>
+    private bool CancelNewPlaytestSave()
+    {
+        if (!_startingNewPlaytest || _openInGameWait is not { IsCancellationRequested: false } wait) return false;
+        _vm.Status = "Cancelling...";
+        wait.Cancel();
         return true;
     }
 
