@@ -39,40 +39,76 @@ internal static class GameLinkChunkRebuild
         long centre = Key(World.worldToBlockPos(new Vector3(request.X, 0, request.Z)));
         if (player.AttachedToEntity != null) player.Detach();
 
-        // Remove live instances before generation can add the new prefab entities.
-        var entities = world.Entities.list
-            .Where(entity => entity is not EntityPlayer && keys.Contains(Key(World.worldToBlockPos(entity.GetPosition()))))
-            .ToArray();
-        foreach (var entity in entities)
-            world.RemoveEntity(entity.entityId, EnumRemoveEntityReason.Despawned);
-
-        var removedSleepers = GameLinkVolumes.Remove(world, positions);
-
-        ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
-        LockManager.Instance.ForceUnlockByChunk(keys);
-
-        // Chunk generation places the decorations, so they are made again from the new world files first.
-        GameLinkDecorations.Rebuild(world, positions, keys);
-        GameLinkLoadedChunks.Unload(world, cache, keys);
-        provider.RemoveChunks(keys);
-
-        // Generate loaded chunks in place. The regular provider generates the rest on demand.
+        // The game's chunk thread must not load an old chunk from the save, or make a chunk of a POI, while the rebuild
+        // removes and makes the chunks.
+        var pause = System.Diagnostics.Stopwatch.StartNew();
+        bool paused = PauseChunkThread(provider);
         bool generated = true;
-        foreach (long key in keys)
+        try
         {
-            if (key != centre && !cache.ContainsChunkSync(key)) continue;
-            GameLinkLoadedChunks.ClearWallIds(cache, key);
-            if (!provider.GenerateSingleChunk(cache, key, true)) generated = false;
+            // Remove live instances before generation can add the new prefab entities.
+            var entities = world.Entities.list
+                .Where(entity => entity is not EntityPlayer &&
+                    keys.Contains(Key(World.worldToBlockPos(entity.GetPosition()))))
+                .ToArray();
+            foreach (var entity in entities)
+                world.RemoveEntity(entity.entityId, EnumRemoveEntityReason.Despawned);
+
+            var removedSleepers = GameLinkVolumes.Remove(world, positions);
+
+            ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
+            LockManager.Instance.ForceUnlockByChunk(keys);
+
+            // Chunk generation places the decorations, so they are made again from the new world files first.
+            GameLinkDecorations.Rebuild(world, positions, keys);
+            GameLinkLoadedChunks.Unload(world, cache, keys);
+            provider.RemoveChunks(keys);
+
+            // Generate loaded chunks in place. The regular provider generates the rest on demand.
+            foreach (long key in keys)
+            {
+                if (key != centre && !cache.ContainsChunkSync(key)) continue;
+                GameLinkLoadedChunks.ClearWallIds(cache, key);
+                if (!provider.GenerateSingleChunk(cache, key, true)) generated = false;
+            }
+            world.m_ChunkManager.ResendChunksToClients(keys);
+            GameLinkLoadedChunks.ShowWalls(cache, keys);
+            GameLinkVolumes.RefreshQuests(world, removedSleepers);
+            GameLinkVolumes.ResetPoiTriggers(world, player, positions);
         }
-        world.m_ChunkManager.ResendChunksToClients(keys);
-        GameLinkLoadedChunks.ShowWalls(cache, keys);
-        GameLinkVolumes.RefreshQuests(world, removedSleepers);
-        GameLinkVolumes.ResetPoiTriggers(world, player, positions);
+        finally
+        {
+            if (paused)
+            {
+                ResumeChunkThread(provider);
+                Log.Out($"[Gnostic Game Link] The rebuild paused the game's chunk loading for {pause.ElapsedMilliseconds} ms.");
+            }
+        }
         if (!generated) return 0;
 
         player.TeleportToPosition(new Vector3(request.X, -1f, request.Z));
         return keys.Count;
     }
+
+    /// <summary>
+    /// Stops the game's chunk thread and waits until it has finished the chunk it is making. Returns false, and stops
+    /// nothing, when the game has no running chunk thread (in client mode, or after the thread failed).
+    /// </summary>
+    private static bool PauseChunkThread(ChunkProviderGenerateWorld provider)
+    {
+        var thread = provider.threadInfo;
+        if (provider.bClientMode || thread == null || thread.HasTerminated()) return false;
+        provider.StopUpdate();
+        return true;
+    }
+
+    /// <summary>
+    /// Starts the chunk thread that <see cref="PauseChunkThread"/> stopped, as the game starts it. It makes the chunks
+    /// that the world asked for while it was stopped.
+    /// </summary>
+    private static void ResumeChunkThread(ChunkProviderGenerateWorld provider) =>
+        provider.threadInfo ??= ThreadManager.StartThread("GenerateChunks", null, provider.GenerateChunksThread, null,
+            null, null, _useRealThread: true);
 
     private static void ClearPlayerMarkers(PersistentPlayerList players, HashSetLong keys)
     {
