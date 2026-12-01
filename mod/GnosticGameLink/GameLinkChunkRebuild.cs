@@ -42,10 +42,21 @@ internal static class GameLinkChunkRebuild
         // The game's chunk thread must not load an old chunk from the save, or make a chunk of a POI, while the rebuild
         // removes and makes the chunks.
         var pause = System.Diagnostics.Stopwatch.StartNew();
-        bool paused = PauseChunkThread(provider);
+        var chunkThread = RunningChunkThread(provider);
         bool generated = true;
         try
         {
+            if (chunkThread != null)
+            {
+                provider.StopUpdate();
+                if (!chunkThread.HasTerminated())
+                {
+                    Log.Error("[Gnostic Game Link] The game's chunk thread did not stop in time, so the rebuild did not " +
+                        "reset the chunks.");
+                    return 0;
+                }
+            }
+
             // Remove live instances before generation can add the new prefab entities.
             var entities = world.Entities.list
                 .Where(entity => entity is not EntityPlayer &&
@@ -78,9 +89,9 @@ internal static class GameLinkChunkRebuild
         }
         finally
         {
-            if (paused)
+            if (chunkThread != null)
             {
-                ResumeChunkThread(provider);
+                ResumeChunkThread(provider, chunkThread);
                 Log.Out($"[Gnostic Game Link] The rebuild paused the game's chunk loading for {pause.ElapsedMilliseconds} ms.");
             }
         }
@@ -91,24 +102,28 @@ internal static class GameLinkChunkRebuild
     }
 
     /// <summary>
-    /// Stops the game's chunk thread and waits until it has finished the chunk it is making. Returns false, and stops
-    /// nothing, when the game has no running chunk thread (in client mode, or after the thread failed).
+    /// The game's running chunk thread, or null when the game has none (in client mode, or after the thread failed).
+    /// <see cref="ChunkProviderGenerateWorld.StopUpdate"/> stops it after the chunk it is making, or aborts it after
+    /// 30 seconds and returns before it has stopped.
     /// </summary>
-    private static bool PauseChunkThread(ChunkProviderGenerateWorld provider)
+    private static ThreadManager.ThreadInfo? RunningChunkThread(ChunkProviderGenerateWorld provider)
     {
         var thread = provider.threadInfo;
-        if (provider.bClientMode || thread == null || thread.HasTerminated()) return false;
-        provider.StopUpdate();
-        return true;
+        return provider.bClientMode || thread == null || thread.HasTerminated() ? null : thread;
     }
 
     /// <summary>
-    /// Starts the chunk thread that <see cref="PauseChunkThread"/> stopped, as the game starts it. It makes the chunks
-    /// that the world asked for while it was stopped.
+    /// Starts the chunk thread again, as the game starts it, after <paramref name="stopped"/> was stopped. It makes the
+    /// chunks that the world asked for before the rebuild, and those it asks for after it. If the old thread has not
+    /// stopped yet, the game gives the new one a different name (such as GenerateChunks1).
     /// </summary>
-    private static void ResumeChunkThread(ChunkProviderGenerateWorld provider) =>
-        provider.threadInfo ??= ThreadManager.StartThread("GenerateChunks", null, provider.GenerateChunksThread, null,
+    private static void ResumeChunkThread(ChunkProviderGenerateWorld provider, ThreadManager.ThreadInfo stopped)
+    {
+        // StopUpdate clears the field. It still holds the stopped thread only when the stop threw.
+        if (provider.threadInfo != null && provider.threadInfo != stopped) return;
+        provider.threadInfo = ThreadManager.StartThread("GenerateChunks", null, provider.GenerateChunksThread, null,
             null, null, _useRealThread: true);
+    }
 
     private static void ClearPlayerMarkers(PersistentPlayerList players, HashSetLong keys)
     {
