@@ -275,7 +275,7 @@ If you opened a world folder, Ctrl+S saves the world back to that folder.
 
 For **Save Project As**, select a folder outside the editor's recovery folder.
 
-A project keeps the world folder you opened or last exported to. When you open the project again, Game Link uses that folder. An export marks a saved project as unsaved only if it goes to a different folder, makes a new world ID, or adds a spawn point or a `main.ttw` file.
+A project keeps the world folder you opened or last exported to. When you open the project again, Game Link uses that folder. If a project has no unsaved changes, an export marks it as unsaved only if it goes to a different folder, makes a new world ID, or adds a spawn point or a `main.ttw` file. If you export unsaved edits and then undo them, the project stays unsaved until you save it.
 
 If you use **Save Project As** with a new name, the editor makes a new project. The editor suggests the new project name for its first export.
 
