@@ -73,7 +73,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
             Directory.CreateDirectory(Path.Combine(WorldDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day))));
         Directory.CreateDirectory(Path.Combine(WorldDirectory, "Other Save 2020-01-01 000000"));
 
-        string backup = GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time);
+        string backup = GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken);
         var problems = GameLinkSaveBackup.RemoveOld(WorldDirectory, Save);
 
         Assert.Equal(Path.Combine(WorldDirectory, "My Save 2026-11-29 142530"), backup);
@@ -89,14 +89,30 @@ public sealed class GameLinkSaveBackupTests : IDisposable
     public void FailsWithoutTheSaveFolderOrWhenTheBackupFolderIsBlocked()
     {
         string save = Path.Combine(_folder, "Saves", World, Save);
-        Assert.Throws<DirectoryNotFoundException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time));
+        Assert.Throws<DirectoryNotFoundException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken));
 
         Directory.CreateDirectory(save);
         File.WriteAllText(Path.Combine(save, "main.ttw"), "world");
         Directory.CreateDirectory(Path.Combine(_folder, "Backups"));
         File.WriteAllText(WorldDirectory, "a file where the world's backup folder goes");
-        Assert.ThrowsAny<IOException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time));
+        Assert.ThrowsAny<IOException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(WorldDirectory));
+    }
+
+    [Fact]
+    public void ACancelledCopyLeavesNoIncompleteBackup()
+    {
+        string save = Path.Combine(_folder, "Saves", World, Save);
+        Directory.CreateDirectory(Path.Combine(save, "Region"));
+        File.WriteAllText(Path.Combine(save, "main.ttw"), "world");
+        File.WriteAllText(Path.Combine(save, "Region", "r.0.0.7rg"), "region");
+
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, new CancellationToken(canceled: true)));
+
+        Assert.Empty(Directory.GetFileSystemEntries(WorldDirectory));
+        Assert.Equal("world", File.ReadAllText(Path.Combine(save, "main.ttw")));
+        Assert.Equal("region", File.ReadAllText(Path.Combine(save, "Region", "r.0.0.7rg")));
     }
 
     [Fact]
@@ -106,7 +122,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
         string existing = Directory.CreateDirectory(Path.Combine(WorldDirectory, GameLinkSaveBackup.FolderName(Save, Time))).FullName;
         File.WriteAllText(Path.Combine(existing, "keep.txt"), "old");
 
-        Assert.Throws<IOException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time));
+        Assert.Throws<IOException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken));
         Assert.Equal("old", File.ReadAllText(Path.Combine(existing, "keep.txt")));
     }
 }

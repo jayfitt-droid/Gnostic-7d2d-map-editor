@@ -2940,7 +2940,8 @@ public partial class MainWindow : Window
             Close();
             return;
         }
-        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && CancelLeaveWait())
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift &&
+            (CancelLeaveWait() || CancelNewPlaytestSave()))
         {
             e.Handled = true;
             return;

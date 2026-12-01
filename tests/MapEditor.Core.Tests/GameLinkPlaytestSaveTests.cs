@@ -35,7 +35,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
     {
         Assert.Throws<ArgumentException>(() => GameLinkPlaytest.SaveDirectory(Saves, world));
         Assert.False(GameLinkPlaytest.SaveExists(Saves, world));
-        Assert.Throws<ArgumentException>(() => GameLinkPlaytest.StartNew(Saves, Link, world, Time));
+        Assert.Throws<ArgumentException>(() => GameLinkPlaytest.StartNew(Saves, Link, world, Time, TestContext.Current.CancellationToken));
     }
 
     [Fact]
@@ -44,7 +44,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
         MakeSave(PlaytestFolder);
         Assert.True(GameLinkPlaytest.SaveExists(Saves, World));
 
-        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
 
         Assert.Null(reset.Error);
         Assert.Empty(reset.Problems);
@@ -64,7 +64,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
             Directory.CreateDirectory(Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day))));
         MakeSave(PlaytestFolder);
 
-        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
 
         Assert.Null(reset.Error);
         Assert.Equal(GameLinkSaveBackup.Keep, Directory.GetDirectories(BackupDirectory).Length);
@@ -78,7 +78,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
         string other = Path.Combine(Saves, World, "My Save");
         MakeSave(other);
 
-        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
 
         Assert.Null(reset.Error);
         Assert.Null(reset.Backup);
@@ -93,13 +93,29 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
         Directory.CreateDirectory(Link);
         File.WriteAllText(Path.Combine(Link, "Backups"), "a file where the backup folder goes");
 
-        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
 
         Assert.NotNull(reset.Error);
         Assert.Contains(PlaytestFolder, reset.Error);
         Assert.Null(reset.Backup);
         Assert.Equal("world", File.ReadAllText(Path.Combine(PlaytestFolder, "main.ttw")));
         Assert.Equal("player", File.ReadAllText(Path.Combine(PlaytestFolder, "Player", "player.ttp")));
+    }
+
+    [Fact]
+    public void ACancelKeepsTheSaveAndLeavesNoIncompleteBackup()
+    {
+        MakeSave(PlaytestFolder);
+        string old = Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-1)));
+        Directory.CreateDirectory(old);
+
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => GameLinkPlaytest.StartNew(Saves, Link, World, Time, new CancellationToken(canceled: true)));
+
+        Assert.True(GameLinkPlaytest.SaveExists(Saves, World));
+        Assert.Equal("world", File.ReadAllText(Path.Combine(PlaytestFolder, "main.ttw")));
+        Assert.Equal("player", File.ReadAllText(Path.Combine(PlaytestFolder, "Player", "player.ttp")));
+        Assert.Equal([old], Directory.GetFileSystemEntries(BackupDirectory));
     }
 
     [Fact]
@@ -113,7 +129,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
         MakeSave(otherWorld);
         MakeSave(similar);
 
-        Assert.Null(GameLinkPlaytest.StartNew(Saves, Link, World, Time).Error);
+        Assert.Null(GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken).Error);
 
         Assert.False(Directory.Exists(PlaytestFolder));
         Assert.True(File.Exists(Path.Combine(sameWorld, "main.ttw")));
@@ -131,7 +147,7 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
         GameLinkPlaytestReset reset;
         // The backup can read the file, but the delete cannot remove it.
         using (new FileStream(locked, FileMode.Open, FileAccess.Read, FileShare.Read))
-            reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time);
+            reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
 
         Assert.NotNull(reset.Error);
         Assert.Contains(PlaytestFolder, reset.Error);
