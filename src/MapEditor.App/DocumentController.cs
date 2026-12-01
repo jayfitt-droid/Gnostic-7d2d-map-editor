@@ -74,6 +74,7 @@ internal sealed class DocumentController
         Gesture = _host.GestureUnderWay,
         Opening = _opening,
         Autosaving = _autosaving,
+        PlaytestSaveStep = _host.PlaytestSaveStepRunning,
         AutosaveOn = _vm.Autosave,
         NewLandWorld = _host.IsNewLandWorld,
         ClosePending = _closeWhenIdle,

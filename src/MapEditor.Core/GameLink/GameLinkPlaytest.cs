@@ -30,10 +30,19 @@ public readonly record struct GameLinkWaitResult(GameLinkWaitState State, string
 
 /// <summary>The result of <see cref="GameLinkPlaytest.StartNew"/>.</summary>
 /// <param name="Folder">The playtest save folder.</param>
-/// <param name="Backup">The backup folder, or null if there was no save or the backup failed.</param>
+/// <param name="Backup">
+/// The backup folder, or null if there was no save, the backup failed, or a cancel stopped it before it was complete.
+/// </param>
 /// <param name="Error">Why the save is not deleted, with the folder and the cause, or null if the save is gone.</param>
 /// <param name="Problems">Old backups that could not be deleted. The new save can still start.</param>
-public sealed record GameLinkPlaytestReset(string Folder, string? Backup, string? Error, IReadOnlyList<string> Problems);
+public sealed record GameLinkPlaytestReset(string Folder, string? Backup, string? Error, IReadOnlyList<string> Problems)
+{
+    /// <summary>
+    /// A cancel stopped the step before it deleted anything: the save and the old backups did not change. A complete
+    /// new backup can stay, in <see cref="Backup"/>, if the cancel came just after it was made.
+    /// </summary>
+    public bool Cancelled { get; init; }
+}
 
 /// <summary>Targets and progress checks for opening an exported world.</summary>
 public static class GameLinkPlaytest
@@ -99,21 +108,23 @@ public static class GameLinkPlaytest
     /// only after its backup is complete. Call it only while the save files are closed: the game is closed or at the main menu.
     /// </summary>
     /// <param name="cancel">
-    /// Stops the step before the delete starts: the save stays, and no incomplete backup stays. A cancel during the
-    /// delete has no effect, so a cancel never leaves the save partly deleted.
+    /// Stops the step before it deletes old backups or the save, and returns a result with
+    /// <see cref="GameLinkPlaytestReset.Cancelled"/>: the save stays, the old backups stay, and no incomplete backup
+    /// stays. A cancel after that has no effect, so a cancel never leaves the save partly deleted.
     /// </param>
     /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancel"/> stopped the step before the delete.</exception>
     public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default) =>
         StartNew(GameInstall.UserSavesDir, GameLinkProtocol.RequestDirectory, world, time, cancel);
 
     /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken)"/>
     /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
     /// <param name="gameLinkDirectory">The Game Link folder that holds the <c>Backups</c> folder.</param>
+    /// <param name="copied">Called after each file of the save is copied to the backup.</param>
     internal static GameLinkPlaytestReset StartNew(string savesDirectory, string gameLinkDirectory, string world, DateTime time,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, Action<string>? copied = null)
     {
         string folder = SaveDirectory(savesDirectory, world);
+        if (cancel.IsCancellationRequested) return new(folder, null, null, []) { Cancelled = true };
         if (!Directory.Exists(folder)) return new(folder, null, null, []);
 
         string save = SaveName(world);
@@ -121,24 +132,29 @@ public static class GameLinkPlaytest
         string backup;
         try
         {
-            backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time, cancel);
+            backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time, cancel, copied);
+        }
+        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+        {
+            return new(folder, null, null, []) { Cancelled = true };
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
         {
             return new(folder, null, $"Could not make a backup of the playtest save '{folder}', so the editor did not delete it: {ex.Message}", []);
         }
 
+        // The last point at which a cancel changes nothing: next, old backups and then the save are deleted.
+        if (cancel.IsCancellationRequested) return new(folder, backup, null, []) { Cancelled = true };
         List<string> problems;
         try
         {
-            problems = GameLinkSaveBackup.RemoveOld(worldDirectory, save);
+            problems = GameLinkSaveBackup.RemoveOld(worldDirectory, save, Path.GetFileName(backup));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             problems = [$"Could not delete the old backups of '{save}': {ex.Message}"];
         }
 
-        cancel.ThrowIfCancellationRequested();
         try
         {
             Directory.Delete(folder, recursive: true);

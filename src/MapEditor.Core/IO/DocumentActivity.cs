@@ -28,6 +28,12 @@ public readonly record struct DocumentActivity
     /// <summary>The autosave is writing the recovery copy.</summary>
     public bool Autosaving { get; init; }
 
+    /// <summary>
+    /// The editor backs up and deletes the old playtest save before the game starts a new one (#373). It changes only
+    /// the save and its backups, so the commands on the world can run, but a close or an update waits for it (#395).
+    /// </summary>
+    public bool PlaytestSaveStep { get; init; }
+
     /// <summary>Settings > Autosave is on.</summary>
     public bool AutosaveOn { get; init; }
 
@@ -58,15 +64,17 @@ public readonly record struct DocumentActivity
     /// <summary>The autosave can write now: it is on, there is unsaved work, and nothing else writes or changes the world.</summary>
     public bool CanAutosave => AutosaveOn && !Autosaving && Dirty && HasWorld && !Busy && !NewLandWorld && !Gesture;
 
-    /// <summary>Closing now would cut off a save or autosave that is writing, so the close waits for it.</summary>
-    public bool MustWaitToClose => Busy || Autosaving;
+    /// <summary>
+    /// Closing now would cut off a save or autosave that is writing, or the playtest save step, so the close waits for it.
+    /// </summary>
+    public bool MustWaitToClose => Busy || Autosaving || PlaytestSaveStep;
 
     /// <summary>The close can go ahead without asking about unsaved changes.</summary>
     public bool CanCloseWithoutAsking => CloseConfirmed || NewLandWorld || !Dirty;
 
     /// <summary>The window was asked to close earlier and the work it waited for is done.</summary>
-    public bool ReadyToClose => ClosePending && !Busy && !Autosaving && !ConfirmingClose;
+    public bool ReadyToClose => ClosePending && !Busy && !Autosaving && !PlaytestSaveStep && !ConfirmingClose;
 
     /// <summary>An update can be installed: no work runs, no file question is open, and the editor isn't closing.</summary>
-    public bool CanInstallUpdate => !Busy && !Autosaving && !Opening && !ClosePending && !ConfirmingClose;
+    public bool CanInstallUpdate => !Busy && !Autosaving && !PlaytestSaveStep && !Opening && !ClosePending && !ConfirmingClose;
 }

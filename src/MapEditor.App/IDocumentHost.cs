@@ -32,6 +32,9 @@ internal interface IDocumentHost
     /// <summary>The world is a new drawn world that Land mode hasn't built yet.</summary>
     bool IsNewLandWorld { get; }
 
+    /// <summary>The old playtest save is being backed up and deleted before the game starts a new one (#395).</summary>
+    bool PlaytestSaveStepRunning { get; }
+
     /// <summary>The layouts the game still holds for exported folders (#245).</summary>
     GameLinkLoadedLayouts LoadedLayouts { get; }
 
