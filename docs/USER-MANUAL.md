@@ -133,6 +133,7 @@ The status bar shows only the latest message. The **Messages** panel shows all t
 - After a Generate stage runs, the panel shows the status bar message, then the full status line of each stage that changed. The name of the stage is at the start, for example **Town sites: Plan cleared.**
 - Click **Copy** to copy all the messages as text. To copy only some messages, select them (Ctrl+click or Shift+click), then click **Copy** or press **Ctrl+C**.
 - Click **Clear** to remove all the messages.
+- When you click a line, the panel gets the keys. Then **Page Up**, **Page Down** and the arrow keys scroll the panel, and the map keys (for example **Delete**, **Q**, **E** and the tool keys) do not change the map. Click the map to use the map keys again.
 
 The editor does not save the messages in the project. The panel keeps the last 1,000 messages.
 

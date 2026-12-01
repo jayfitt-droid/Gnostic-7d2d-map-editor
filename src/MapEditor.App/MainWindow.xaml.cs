@@ -2977,6 +2977,8 @@ public partial class MainWindow : Window
         // A stroke can start with Shift held, for example to erase a road.
         if (Keyboard.Modifiers != ModifierKeys.None &&
             !(e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _tools.IsStroking)) return;
+        // In the Messages panel the keys scroll and select its lines (#393): only F1 and F12 still act here.
+        if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
         if (e.Key != Key.F1 && RefuseWhileBusy())
         {
             e.Handled = true;
