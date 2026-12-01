@@ -2883,6 +2883,7 @@ public partial class MainWindow : Window
                 break;
             case nameof(MainViewModel.SelectedTrader):
             case nameof(MainViewModel.SelectedPrefabInfo):
+            case nameof(MainViewModel.PickingReplacement):
             case nameof(MainViewModel.PrefabRotation):
                 _prefabTools.UpdateGhost();
                 UpdateToolState();
@@ -3316,7 +3317,7 @@ public partial class MainWindow : Window
     }
 
     private void PrefabCardClose_Click(object sender, RoutedEventArgs e) => _prefabTools.Deselect();
-    private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.PickingReplacement = false;
+    private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.EndReplacement();
 
     /// <summary>
     /// A click on a row in the Prefabs list starts the Prefabs tool with it (#386). A click on a new row has already done
