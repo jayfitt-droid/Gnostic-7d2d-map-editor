@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MapEditor.Core.Messages;
 
 namespace MapEditor.App;
@@ -15,6 +16,24 @@ public partial class MainWindow
     private bool _messagesFollow = true;
 
     private void Messages_Executed(object sender, ExecutedRoutedEventArgs e) => _vm.ShowMessages = !_vm.ShowMessages;
+
+    /// <summary>
+    /// Hiding the panel while it has the keyboard focus (Ctrl+M, View > Messages) gives the focus to the map, as the
+    /// close button does, so the map keys work again (#393). A menu gives the focus back only when it closes, so this
+    /// looks again after that.
+    /// </summary>
+    private void MessagesPanel_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        if (MessagesPanel.IsVisible) return;
+        FocusMapIfMessagesHadFocus();
+        _ = Dispatcher.BeginInvoke(FocusMapIfMessagesHadFocus, DispatcherPriority.Input);
+    }
+
+    private void FocusMapIfMessagesHadFocus()
+    {
+        if (Keyboard.FocusedElement is null or Window || Keyboard.FocusedElement is DependencyObject focused && MessagesPanel.IsAncestorOf(focused))
+            Map.Focus();
+    }
 
     private void CloseMessages_Click(object sender, RoutedEventArgs e)
     {

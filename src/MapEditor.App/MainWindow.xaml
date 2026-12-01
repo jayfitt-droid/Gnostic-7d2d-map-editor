@@ -2306,6 +2306,7 @@
         <!-- Messages panel (#225): every status message of this session, under the map. It docks after the rail and the
              side panel, so they keep their full height. -->
         <Border x:Name="MessagesPanel" DockPanel.Dock="Bottom" Height="{Binding MessagesHeight}" BorderThickness="0,1,0,0"
+                IsVisibleChanged="MessagesPanel_IsVisibleChanged"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding ShowMessages, Converter={StaticResource BoolToVisibility}}">
             <Grid>
