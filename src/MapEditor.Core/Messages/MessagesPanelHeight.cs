@@ -16,4 +16,16 @@ public static class MessagesPanelHeight
 
     /// <summary>The height the panel shows at the <paramref name="preferred"/> height in a window <paramref name="windowHeight"/> high.</summary>
     public static double Shown(double preferred, double windowHeight) => Math.Clamp(preferred, Min, Largest(windowHeight));
+
+    /// <summary>
+    /// The preferred height after the top edge moves down by <paramref name="change"/>. The drag starts from the height
+    /// the panel shows and stays within <see cref="Largest"/>. A drag that leaves the panel where it is keeps
+    /// <paramref name="preferred"/>, so a tug on a panel that a short window holds lower doesn't lose it.
+    /// </summary>
+    public static double Dragged(double preferred, double change, double windowHeight)
+    {
+        double shown = Shown(preferred, windowHeight);
+        double next = Math.Clamp(shown - change, Min, Largest(windowHeight));
+        return next == shown ? preferred : next;
+    }
 }
