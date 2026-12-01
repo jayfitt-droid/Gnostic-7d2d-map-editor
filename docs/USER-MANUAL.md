@@ -370,7 +370,7 @@ While you drag a prefab or spawn point, press **Esc** or switch tools to finish 
 
 While you drag a prefab, **PgUp** and **PgDn** do nothing. The prefab goes on the ground where you release it. To change its height, release the mouse button first, then press **PgUp** or **PgDn**.
 
-To replace a selected prefab, select a different prefab in the **Prefabs** tab. The info card shows it as the replacement. Click **Replace**, or click **Back** (Esc) to cancel.
+To replace a selected prefab, click **Replace…** on its info card. Then select the new prefab in the **Prefabs** tab. The info card shows the new prefab as the replacement. Click **Replace** to swap the prefabs. The new prefab faces the same direction. To cancel, click **Back** or press **Esc**. When you change the tool or select a different prefab on the map, the editor also cancels the replacement. If you do not click **Replace…** first, a click on a prefab in the **Prefabs** tab starts the **Prefabs** tool.
 
 To paste, press **Ctrl+V** and move the pointer over the map. Press **Q** or **E** to turn the preview. Click to put the copy on the map, or press **Esc** to cancel.
 
