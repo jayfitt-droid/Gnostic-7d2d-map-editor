@@ -104,6 +104,8 @@ public partial class MainWindow : Window
             _vm.WindowIsNarrow = ActualWidth < MainViewModel.ToolNamesMinWidth;
             _vm.WindowIsTight = ActualWidth < MainViewModel.ActionTextMinWidth;
             _vm.InlineHintMaxWidth = Math.Max(200, ActualWidth - 240);
+            // The Messages panel gets lower with the window, so the map keeps its room (#394).
+            MessagesPanel.MaxHeight = MessagesPanelHeight.Largest(ActualHeight);
         };
 
         _edits = new EditRunner(_undo);
@@ -180,7 +182,7 @@ public partial class MainWindow : Window
                 _vm.SidePanelWidth = Math.Clamp(_settings.SidePanelWidth, MainViewModel.MinSidePanelWidth, MainViewModel.MaxSidePanelWidth);
             _vm.ShowMessages = _settings.ShowMessages;
             if (_settings.MessagesHeight > 0)
-                _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MainViewModel.MinMessagesHeight, MainViewModel.MaxMessagesHeight);
+                _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
             LoadPresets();
             LoadTownPresets();

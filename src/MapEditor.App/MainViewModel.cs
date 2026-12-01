@@ -67,10 +67,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Whether the Messages panel is open (View > Messages, Ctrl+M).</summary>
     [ObservableProperty] private bool _showMessages;
 
-    /// <summary>The Messages panel's height (DIPs); drag its top edge to change it.</summary>
-    [ObservableProperty] private double _messagesHeight = DefaultMessagesHeight;
-
-    public const double DefaultMessagesHeight = 160, MinMessagesHeight = 60, MaxMessagesHeight = 600;
+    /// <summary>
+    /// The Messages panel's preferred height (DIPs); drag its top edge to change it. A short window shows the panel
+    /// lower (<see cref="MessagesPanelHeight.Largest"/>) but keeps this height (#394).
+    /// </summary>
+    [ObservableProperty] private double _messagesHeight = MessagesPanelHeight.Default;
 
     [ObservableProperty] private string _cursorText = "";
     [ObservableProperty] private WorldStatsViewModel? _worldStats;
