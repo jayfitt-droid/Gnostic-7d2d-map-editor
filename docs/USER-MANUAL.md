@@ -126,6 +126,7 @@ The status bar shows only the latest message. The **Messages** panel shows all t
 
 - To show or hide the panel, click **View > Messages**, or click the **Messages** button in the status bar, at the right of the message. You can also press **Ctrl+M**. When you start the editor again, the panel is open or closed as before, and it has the same height.
 - Drag the top edge of the panel to make it taller or shorter.
+- The panel always leaves space for the map. If you make the window shorter, the panel can also get shorter. When you make the window taller again, the panel gets its height back.
 - The newest message is at the bottom. The panel scrolls to each new message. If you scroll up to read an older message, the panel does not move.
 - A circle with an X marks an error, for example **Autosave failed**. A triangle marks a warning, for example a setting that the editor could not save.
 - Autosave messages show as dim lines. They do not replace the message in the status bar.
