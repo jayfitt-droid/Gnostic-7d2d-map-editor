@@ -376,12 +376,16 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowPrefabCard => !IsLandMode && (IsTraderTool ? SelectedTrader is not null : HasPrefabSelection && (IsPrefabTool || IsSelectTool));
 
     /// <summary>
-    /// The card shows the prefab picked in the browser instead of the map prefab, as its replacement. Set when a prefab
-    /// is picked while one is selected on the map; cleared by a new map selection, Esc or the card's Back link.
+    /// The card's Replace… button was clicked: the next pick in the browser is the replacement for the map prefab, and the
+    /// card shows it instead of the map prefab (#386). Not saved. Cleared by Replace, the card's Back link, Esc, a tool
+    /// change or a new map selection.
     /// </summary>
-    [ObservableProperty] private bool _cardShowsPick;
+    [ObservableProperty] private bool _pickingReplacement;
 
-    private bool ShowingPick => CardShowsPick && !IsTraderTool && SelectedPrefabInfo is not null;
+    /// <summary>A pick in the browser is the replacement for the prefab selected on the map, not a prefab to place.</summary>
+    private bool TakesReplacement => PickingReplacement && HasPrefabSelection && !IsTraderTool;
+
+    private bool ShowingPick => TakesReplacement && SelectedPrefabInfo is not null;
 
     public PrefabInfo? CardPrefab => IsTraderTool ? SelectedTrader : ShowingPick ? SelectedPrefabInfo : SelectedMapPrefab;
     public string CardName => IsTraderTool ? SelectedTrader?.Name ?? "" : ShowingPick ? SelectedPrefabInfo!.Name : SelectedMapPrefabName;
@@ -390,9 +394,9 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowCardFileName => CardName.Length > 0;
     public string CardText => IsTraderTool ? PlacementText : ShowingPick ? Summary(SelectedPrefabInfo!) : SelectionText;
 
-    /// <summary>Above the pick's name: what it would replace.</summary>
-    public string CardHeading => ShowingPick ? $"Replace {SelectedMapPrefabName} with:" : "";
-    public bool ShowCardHeading => ShowingPick;
+    /// <summary>Above the pick's name: what it would replace; before the pick, where to pick it.</summary>
+    public string CardHeading => ShowingPick ? $"Replace {SelectedMapPrefabName} with:" : TakesReplacement ? "Pick the replacement in the Prefabs tab." : "";
+    public bool ShowCardHeading => TakesReplacement;
 
     /// <summary>The tier badge beside the name.</summary>
     public string CardTierText => CardPrefab is { } p ? p.HasDifficultyTier ? $"Tier {p.DifficultyTier}" : "No tier" : "";
@@ -627,20 +631,30 @@ public sealed partial class MainViewModel : ObservableObject
         if (PrefabCategory == "Favourites") RefreshPrefabResults();
     }
 
-    public bool CanReplace => SelectedPrefabInfo is not null;
+    /// <summary>Replace… starts the wait for a pick; while it waits, Replace swaps in the pick once there is one.</summary>
+    public bool CanReplace => !TakesReplacement || SelectedPrefabInfo is not null;
 
-    public string ReplaceLabel => SelectedPrefabInfo is { } p ? "Replace with " + p.Name : "Replace: pick a prefab in the list first";
+    public string ReplaceLabel => TakesReplacement ? "Replace" : "Replace…";
 
     partial void OnSelectedPrefabInfoChanged(PrefabInfo? value)
     {
-        OnPropertyChanged(nameof(CanReplace));
-        OnPropertyChanged(nameof(ReplaceLabel));
         // Start a new pick facing north, the way RWG lines POIs up with their street.
         if (value is not null) PrefabRotation = value.RotationToFaceNorth & 3;
-        CardShowsPick = value is not null && HasPrefabSelection;
-        // A pick in the browser is ready to place (#36), unless it is a replacement for the prefab selected on the map.
-        if (value is not null && !CardShowsPick && SelectedTool != EditorTool.Prefab) SelectedTool = EditorTool.Prefab;
+        PlacePick();
     }
+
+    /// <summary>
+    /// A pick in the browser is ready to place (#36): it starts the Prefabs tool, whatever tool and map selection there
+    /// are, unless it is the replacement the card waits for (#386). Also called on a click on the row that is already
+    /// picked, which changes no selection.
+    /// </summary>
+    public void PlacePick()
+    {
+        if (SelectedPrefabInfo is not null && !TakesReplacement && SelectedTool != EditorTool.Prefab) SelectedTool = EditorTool.Prefab;
+    }
+
+    /// <summary>A different tool ends the wait for a replacement.</summary>
+    partial void OnSelectedToolChanged(EditorTool value) => PickingReplacement = false;
 
     // ---- trader tool ---------------------------------------------------------
 
@@ -809,7 +823,7 @@ public sealed partial class MainViewModel : ObservableObject
                 base.OnPropertyChanged(nameof(StrengthText));
                 break;
             case nameof(SelectedTrader) or nameof(SelectedMapPrefab) or nameof(SelectedMapPrefabName) or nameof(SelectedPrefabInfo)
-                or nameof(CardShowsPick) or nameof(SelectedTool) or nameof(SelectionText) or nameof(PlacementText) or nameof(Favourites):
+                or nameof(PickingReplacement) or nameof(HasPrefabSelection) or nameof(SelectedTool) or nameof(SelectionText) or nameof(PlacementText) or nameof(Favourites):
                 foreach (string card in CardProperties) base.OnPropertyChanged(card);
                 break;
             case nameof(RibbonMode) or nameof(WindowIsShort) or nameof(WindowIsNarrow) or nameof(WindowIsTight) or nameof(IsModernTheme):
@@ -826,6 +840,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         nameof(ShowPrefabCard), nameof(CardPrefab), nameof(CardName), nameof(CardTitle), nameof(ShowCardFileName), nameof(CardText), nameof(CardHeading), nameof(ShowCardHeading),
         nameof(CardTierText), nameof(ShowCardTier), nameof(CardHasActions), nameof(CardHasReplace), nameof(ShowCardButtons), nameof(CardIsFavourite),
+        nameof(CanReplace), nameof(ReplaceLabel),
     ];
 
     // ---- view ----------------------------------------------------------------

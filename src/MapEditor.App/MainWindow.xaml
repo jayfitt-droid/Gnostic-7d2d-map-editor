@@ -1247,6 +1247,7 @@
                             <ContentControl DockPanel.Dock="Bottom" Content="{Binding SelectedPrefabInfo}" Style="{StaticResource PrefabPreview}"
                                             MaxHeight="170" Margin="0,8,0,0" />
                             <ListBox ItemsSource="{Binding PrefabResults}" SelectedItem="{Binding SelectedPrefabInfo}" AutomationProperties.Name="Prefabs"
+                                     PreviewMouseLeftButtonUp="PrefabRow_Click"
                                      VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
@@ -2468,14 +2469,14 @@
                         </UniformGrid>
                         <Button Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
                                 Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
-                                ToolTip="Pick a prefab in the browser, then swap it in here, facing the same way">
+                                ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
                             <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
                         </Button>
                         <Button Content="Delete  (Del)" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="PrefabDelete_Click"
                                 Visibility="{Binding CardHasActions, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource FlatButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Padding="4,2" Click="PrefabCardBack_Click"
                                 Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}"
-                                ToolTip="Show the prefab on the map again (Esc drops the pick)" AutomationProperties.Name="Back to the map prefab">
+                                ToolTip="Cancel the replacement and show the prefab on the map again (Esc also drops the pick)" AutomationProperties.Name="Back to the map prefab">
                             <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
                                 ← Back to <Run Text="{Binding SelectedMapPrefabName, Mode=OneWay}" />
                             </TextBlock>
