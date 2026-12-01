@@ -339,22 +339,23 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     }
 
     /// <summary>
-    /// The export folder and whether the world had changes since it, noted before an export writes. See <see cref="EndExport"/>.
+    /// The export folder, noted before an export writes because the write changes it. See <see cref="EndExport"/>.
     /// </summary>
-    public readonly record struct ExportStart(string? Folder, bool HadChanges);
+    public readonly record struct ExportStart(string? Folder);
 
-    /// <summary>Notes the export folder and its changes before an export writes the world.</summary>
-    public ExportStart BeginExport() => new(ExportFolder, ExportHasChanges != false);
+    /// <summary>Notes the export folder before an export writes the world.</summary>
+    public ExportStart BeginExport() => new(ExportFolder);
 
     /// <summary>
     /// An export wrote <paramref name="folder"/>. A project has something new to save only if the export went to a new
-    /// folder, changed data the project saves (<paramref name="savedChanged"/>: a new level GUID or an added spawn
-    /// point), or changed the export status. Returns true if a project is open.
+    /// folder or changed data the project saves (<paramref name="savedChanged"/>: a new level GUID, an added main.ttw or
+    /// an added spawn point). The new export status alone is not something to save: the next save stores it (#407).
+    /// Returns true if a project is open.
     /// </summary>
     public bool EndExport(ExportStart start, string folder, bool savedChanged)
     {
         if (ProjectPath is null) return false;
-        if (!WorldFiles.SameFolder(folder, start.Folder) || savedChanged || start.HadChanges) MarkSettingsChanged();
+        if (!WorldFiles.SameFolder(folder, start.Folder) || savedChanged) MarkSettingsChanged();
         return true;
     }
 

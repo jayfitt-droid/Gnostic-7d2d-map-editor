@@ -434,7 +434,7 @@ internal sealed class DocumentController
             _host.RecordHistoryEvent(HistoryEntry.Event($"Export: {exportName}"));
             if (ReferenceEquals(Document.World, world)) _host.RecordTourAction(TourCondition.Exported);
         }
-        // Only a new folder, or an export that changed the world's saved data or export status, makes the project changed.
+        // Only a new folder, or an export that changed the world's saved data, makes the project changed.
         if (ok && Document.EndExport(exportStart, dialog.Folder, savedChanged)) _host.UpdateTitle();
         if (ok && _window.IsLoaded && !_closeWhenIdle && ReferenceEquals(Document.World, world))
         {

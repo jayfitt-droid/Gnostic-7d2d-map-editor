@@ -303,8 +303,8 @@ public sealed class ProjectDocumentTests : IDisposable
     [InlineData("Valley", false, false, false)] // the same folder again, nothing new
     [InlineData("Valley 2", false, false, true)] // a new folder
     [InlineData("Valley", true, false, true)] // a new level GUID or an added spawn point
-    [InlineData("Valley", false, true, true)] // edits since the last export
-    public void An_export_makes_a_saved_project_changed_only_for_a_new_folder_new_saved_data_or_edits_since_the_last_export(
+    [InlineData("Valley", false, true, false)] // edits since the last export, saved in the project (#407)
+    public void An_export_makes_a_saved_project_changed_only_for_a_new_folder_or_new_saved_data(
         string folder, bool savedChanged, bool editFirst, bool changed)
     {
         var world = OpenProject(exportFolder: In("Valley"));
@@ -318,6 +318,52 @@ public sealed class ProjectDocumentTests : IDisposable
 
         Assert.True(Export(In(folder), savedChanged));
         Assert.Equal(changed, _document.IsDirty);
+    }
+
+    [Theory]
+    [InlineData(true)] // edits since the last export, saved in the project
+    [InlineData(null)] // not known: an older project
+    public void An_export_to_the_same_folder_leaves_a_saved_project_saved_and_the_next_save_stores_the_export_status(bool? hasChanges)
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+        if (hasChanges is null) _document.Settings.ExportHasChanges = null;
+        else
+        {
+            Edit(world);
+            SaveProject(In("Valley.7dmap"));
+        }
+        Assert.Equal(hasChanges, _document.ExportHasChanges);
+
+        Assert.True(Export(In("Valley")));
+        Assert.False(_document.IsDirty);
+        Assert.False(_document.ExportHasChanges);
+
+        var save = _document.BeginProjectSave(In("Valley.7dmap"), saveAs: false, HistoryEntry.Event("Save"));
+        Assert.False(save.Settings.ExportHasChanges);
+        _document.EndProjectSave(save);
+        Assert.False(_document.IsDirty);
+        Assert.False(_document.ExportHasChanges);
+    }
+
+    [Fact]
+    public void An_export_to_the_same_folder_keeps_unsaved_edits_unsaved_and_adds_nothing_to_save()
+    {
+        var world = OpenProject(exportFolder: In("Valley"));
+        Edit(world);
+        Assert.True(Export(In("Valley")));
+        Assert.True(_document.IsDirty);
+
+        _undo.Undo();
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public void An_export_to_the_same_folder_keeps_a_changed_setting_unsaved()
+    {
+        OpenProject(exportFolder: In("Valley"));
+        _document.MarkSettingsChanged();
+        Assert.True(Export(In("Valley")));
+        Assert.True(_document.IsDirty);
     }
 
     [Fact]
