@@ -26,12 +26,17 @@ internal static class GameLinkSaveBackup
     /// Copies <paramref name="saveDirectory"/> to a new backup folder in <paramref name="worldDirectory"/> and returns its path.
     /// The copy goes to a temporary name first, so an incomplete copy never counts as a backup.
     /// </summary>
-    /// <param name="cancel">Stops the copy before its next file. The incomplete copy is then deleted.</param>
+    /// <param name="cancel">
+    /// Stops the backup before it starts, before the next file, or after the last file. The incomplete copy is then
+    /// deleted, so a cancel never makes a backup.
+    /// </param>
+    /// <param name="copied">Called after each file is copied, with the file's path in the save folder.</param>
     /// <exception cref="IOException">The save folder is missing, the disk is too full, or the copy failed.</exception>
-    /// <exception cref="OperationCanceledException"><paramref name="cancel"/> stopped the copy.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancel"/> stopped the backup.</exception>
     public static string Create(string saveDirectory, string worldDirectory, string save, DateTime time,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, Action<string>? copied = null)
     {
+        cancel.ThrowIfCancellationRequested();
         if (!Directory.Exists(saveDirectory))
             throw new DirectoryNotFoundException($"The save folder '{saveDirectory}' does not exist.");
 
@@ -49,7 +54,8 @@ internal static class GameLinkSaveBackup
         if (Directory.Exists(partial)) Directory.Delete(partial, recursive: true);
         try
         {
-            Copy(saveDirectory, partial, cancel);
+            Copy(saveDirectory, partial, cancel, copied);
+            cancel.ThrowIfCancellationRequested();
         }
         catch (OperationCanceledException)
         {
@@ -61,10 +67,11 @@ internal static class GameLinkSaveBackup
     }
 
     /// <summary>Deletes the backups of <paramref name="save"/> that <see cref="ToRemove"/> selects. Returns a message for each folder it could not delete.</summary>
-    public static List<string> RemoveOld(string worldDirectory, string save)
+    /// <param name="made">The folder name of the backup that was just made, which always stays, or null.</param>
+    public static List<string> RemoveOld(string worldDirectory, string save, string? made = null)
     {
         var problems = new List<string>();
-        foreach (string name in ToRemove(Directory.GetDirectories(worldDirectory).Select(path => Path.GetFileName(path)), save))
+        foreach (string name in ToRemove(Directory.GetDirectories(worldDirectory).Select(path => Path.GetFileName(path)), save, made))
         {
             try
             {
@@ -81,11 +88,14 @@ internal static class GameLinkSaveBackup
     /// <summary>
     /// Selects the folders to delete from the names in a world's backup folder: the backups of <paramref name="save"/>
     /// older than the newest <see cref="Keep"/>, and its copies that never completed. Names that do not match are ignored.
+    /// The backup named <paramref name="made"/> always stays and counts as one of the <see cref="Keep"/>, also when the
+    /// other backups have later times (for example after the clock was set back).
     /// </summary>
-    public static IReadOnlyList<string> ToRemove(IEnumerable<string?> names, string save)
+    public static IReadOnlyList<string> ToRemove(IEnumerable<string?> names, string save, string? made = null)
     {
         var backups = new List<(string Name, DateTime Time)>();
         var remove = new List<string>();
+        bool keepMade = false;
         foreach (string? name in names)
         {
             if (name is null) continue;
@@ -93,11 +103,12 @@ internal static class GameLinkSaveBackup
             string folder = partial ? name.Substring(0, name.Length - PartialSuffix.Length) : name;
             if (!TryTime(folder, save, out var time)) continue;
             if (partial) remove.Add(name);
+            else if (made is not null && string.Equals(name, made, StringComparison.OrdinalIgnoreCase)) keepMade = true;
             else backups.Add((name, time));
         }
         remove.AddRange(backups
             .OrderByDescending(backup => backup.Time).ThenByDescending(backup => backup.Name, StringComparer.Ordinal)
-            .Skip(Keep).Select(backup => backup.Name));
+            .Skip(keepMade ? Keep - 1 : Keep).Select(backup => backup.Name));
         return remove;
     }
 
@@ -110,16 +121,17 @@ internal static class GameLinkSaveBackup
                 DateTimeStyles.None, out time);
     }
 
-    private static void Copy(string source, string destination, CancellationToken cancel)
+    private static void Copy(string source, string destination, CancellationToken cancel, Action<string>? copied)
     {
         Directory.CreateDirectory(destination);
         foreach (string file in Directory.GetFiles(source))
         {
             cancel.ThrowIfCancellationRequested();
             File.Copy(file, Path.Combine(destination, Path.GetFileName(file)));
+            copied?.Invoke(file);
         }
         foreach (string directory in Directory.GetDirectories(source))
-            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)), cancel);
+            Copy(directory, Path.Combine(destination, Path.GetFileName(directory)), cancel, copied);
     }
 
     /// <summary>Deletes a cancelled copy. If that fails, <see cref="RemoveOld"/> deletes it after the next backup.</summary>

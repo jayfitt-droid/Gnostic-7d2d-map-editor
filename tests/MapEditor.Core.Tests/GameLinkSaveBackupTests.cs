@@ -100,19 +100,86 @@ public sealed class GameLinkSaveBackupTests : IDisposable
     }
 
     [Fact]
-    public void ACancelledCopyLeavesNoIncompleteBackup()
+    public void ACancelBeforeTheBackupStartsMakesNoFolder()
+    {
+        string save = MakeSave();
+
+        Assert.ThrowsAny<OperationCanceledException>(
+            () => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, new CancellationToken(canceled: true)));
+
+        Assert.False(Directory.Exists(WorldDirectory));
+        AssertSaveUnchanged(save);
+    }
+
+    [Fact]
+    public void ACancelPartWayThroughTheCopyDeletesTheIncompleteCopy()
+    {
+        string save = MakeSave();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        string[] partial = [];
+
+        Assert.ThrowsAny<OperationCanceledException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, cancel.Token,
+            file =>
+            {
+                if (Path.GetFileName(file) != "r.0.0.7rg") return;
+                partial = Directory.GetFileSystemEntries(WorldDirectory, "*", SearchOption.AllDirectories);
+                cancel.Cancel();
+            }));
+
+        // The copy had a file and a folder when the cancel came, and one file was still to copy.
+        Assert.Contains(partial, path => path.EndsWith(Path.Combine(".partial", "main.ttw"), StringComparison.Ordinal));
+        Assert.Contains(partial, path => path.EndsWith(Path.Combine(".partial", "Region", "r.0.0.7rg"), StringComparison.Ordinal));
+        Assert.DoesNotContain(partial, path => path.EndsWith("r.1.0.7rg", StringComparison.Ordinal));
+        Assert.Empty(Directory.GetFileSystemEntries(WorldDirectory));
+        AssertSaveUnchanged(save);
+    }
+
+    [Fact]
+    public void ACancelAfterTheLastFileMakesNoBackup()
+    {
+        string save = MakeSave();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int files = Directory.GetFiles(save, "*", SearchOption.AllDirectories).Length, copied = 0;
+
+        Assert.ThrowsAny<OperationCanceledException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, cancel.Token,
+            _ => { if (++copied == files) cancel.Cancel(); }));
+
+        Assert.Equal(files, copied);
+        Assert.Empty(Directory.GetFileSystemEntries(WorldDirectory));
+        AssertSaveUnchanged(save);
+    }
+
+    [Fact]
+    public void NeverRemovesTheBackupJustMadeWhenOlderBackupsHaveLaterTimes()
+    {
+        string made = GameLinkSaveBackup.FolderName(Save, Time);
+        string[] names =
+        [
+            made,
+            GameLinkSaveBackup.FolderName(Save, Time.AddDays(1)),
+            GameLinkSaveBackup.FolderName(Save, Time.AddDays(2)),
+            GameLinkSaveBackup.FolderName(Save, Time.AddDays(3)),
+        ];
+
+        Assert.Equal([made], GameLinkSaveBackup.ToRemove(names, Save));
+        Assert.Equal([names[1]], GameLinkSaveBackup.ToRemove(names, Save, made));
+    }
+
+    private string MakeSave()
     {
         string save = Path.Combine(_folder, "Saves", World, Save);
         Directory.CreateDirectory(Path.Combine(save, "Region"));
         File.WriteAllText(Path.Combine(save, "main.ttw"), "world");
         File.WriteAllText(Path.Combine(save, "Region", "r.0.0.7rg"), "region");
+        File.WriteAllText(Path.Combine(save, "Region", "r.1.0.7rg"), "region 2");
+        return save;
+    }
 
-        Assert.ThrowsAny<OperationCanceledException>(
-            () => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, new CancellationToken(canceled: true)));
-
-        Assert.Empty(Directory.GetFileSystemEntries(WorldDirectory));
+    private static void AssertSaveUnchanged(string save)
+    {
         Assert.Equal("world", File.ReadAllText(Path.Combine(save, "main.ttw")));
         Assert.Equal("region", File.ReadAllText(Path.Combine(save, "Region", "r.0.0.7rg")));
+        Assert.Equal("region 2", File.ReadAllText(Path.Combine(save, "Region", "r.1.0.7rg")));
     }
 
     [Fact]

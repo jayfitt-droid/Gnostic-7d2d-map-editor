@@ -63,6 +63,19 @@ public sealed class DocumentActivityTests
     }
 
     [Fact]
+    public void The_playtest_save_step_holds_the_close_and_an_update_but_no_world_command()
+    {
+        var step = Idle with { PlaytestSaveStep = true };
+        Assert.True(step.MustWaitToClose);
+        Assert.False(step.CanInstallUpdate);
+        Assert.False((step with { ClosePending = true }).ReadyToClose);
+        Assert.True((step with { ClosePending = true, PlaytestSaveStep = false }).ReadyToClose);
+        Assert.True(step.CanUseWorld);
+        Assert.True(step.CanOpen);
+        Assert.True(step.CanAutosave);
+    }
+
+    [Fact]
     public void The_autosave_needs_it_on_unsaved_work_and_no_autosave_already_writing()
     {
         Assert.False((Idle with { AutosaveOn = false }).CanAutosave);

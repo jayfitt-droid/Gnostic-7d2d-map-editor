@@ -177,6 +177,7 @@ public partial class MainWindow
             bool launched = !GameWindow.IsRunning();
             if (launched)
             {
+                if (OpenInGameStopped(save, wait.Token)) return;
                 if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
                 _vm.Status = opening;
                 var start = new ProcessStartInfo(Path.Combine(install.Root, "7DaysToDie.exe"))
@@ -209,6 +210,7 @@ public partial class MainWindow
                     return;
                 }
 
+                if (OpenInGameStopped(save, wait.Token)) return;
                 if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
                 _vm.Status = opening;
                 bool create = !Directory.Exists(Path.Combine(GameInstall.UserSavesDir, world, save));
@@ -275,10 +277,26 @@ public partial class MainWindow
     }
 
     /// <summary>
+    /// Checks, just before the editor changes the playtest save or opens it in the game, that nothing stopped the open
+    /// (#395). Returns true if the open must not go ahead: the wait was cancelled (another export, the world closed, or
+    /// the editor closed), or the editor started to close. An open close question counts too, so if you cancel the
+    /// question, the game still does not open the save and the status says so.
+    /// </summary>
+    private bool OpenInGameStopped(string save, CancellationToken cancel)
+    {
+        // The cancel's sender set the status.
+        if (cancel.IsCancellationRequested) return true;
+        if (!_closeWhenIdle && !_documentController.Activity.ConfirmingClose) return false;
+        _vm.Status = $"The world was exported, but the game did not open '{save}' because the editor started to close.";
+        return true;
+    }
+
+    /// <summary>
     /// Backs up and deletes the old playtest save while its files are closed (the game is closed or at the main menu),
-    /// so the game makes a new save from the exported world (#373). The editor is busy meanwhile, so a close waits for
-    /// the step, and Shift-Esc cancels it (#395). Returns false, after a message, if the game must not open the save:
-    /// the old save stays, the step was cancelled, or the editor is closing.
+    /// so the game makes a new save from the exported world (#373). A close or an update waits for the step, and
+    /// Shift-Esc cancels it (#395). The step does not use the editor's busy state, which other commands share.
+    /// Returns false, after a message, if the game must not open the save: the old save stays, the step was cancelled,
+    /// or the editor is closing.
     /// </summary>
     private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, CancellationToken cancel)
     {
@@ -286,22 +304,21 @@ public partial class MainWindow
         var time = DateTime.Now;
         GameLinkPlaytestReset reset;
         _startingNewPlaytest = true;
-        _vm.IsBusy = true;
         try
         {
             reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, cancel));
         }
-        catch (OperationCanceledException) when (cancel.IsCancellationRequested)
-        {
-            if (!_closeWhenIdle)
-                _vm.Status = $"Cancelled. The world was exported, but the game did not open '{save}'. The old playtest save did not change.";
-            return false;
-        }
         finally
         {
             _startingNewPlaytest = false;
-            _vm.IsBusy = false;
             CloseIfWaiting();
+        }
+        if (reset.Cancelled)
+        {
+            string cancelled = $"Cancelled. The world was exported, but the game did not open '{save}'. The old playtest save did not change.";
+            if (reset.Backup is { } copy) _vm.Report($"{cancelled} The new backup of it stays: {copy}", MessageKind.Normal);
+            else _vm.Status = cancelled;
+            return false;
         }
         foreach (string problem in reset.Problems) _vm.Report(problem, MessageKind.Warning);
         if (reset.Error is { } error)
@@ -310,15 +327,15 @@ public partial class MainWindow
             return false;
         }
         if (reset.Backup is { } backup) _vm.Report($"Made a backup of '{save}' and deleted it. Backup: {backup}", MessageKind.Normal);
-        if (_closeWhenIdle) return false;
         if (cancel.IsCancellationRequested)
         {
-            // The cancel came during the delete, which always finishes.
+            // The cancel came after the old backups and the save started to be deleted, which always finishes.
             _vm.Status = $"Cancelled. The world was exported, but the game did not open '{save}'." +
                 (reset.Backup is null ? "" : " The old playtest save is deleted. The Messages panel shows its backup.");
             return false;
         }
-        return true;
+        // A close that waited for the step goes ahead now; if its question is cancelled, the status tells why the game did not open.
+        return !OpenInGameStopped(save, cancel);
     }
 
     /// <summary>Shift-Esc while the old playtest save is backed up and deleted: the game does not open the save (#395).</summary>

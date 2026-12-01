@@ -103,19 +103,65 @@ public sealed class GameLinkPlaytestSaveTests : IDisposable
     }
 
     [Fact]
-    public void ACancelKeepsTheSaveAndLeavesNoIncompleteBackup()
+    public void ACancelBeforeTheStepStartsChangesNothing()
     {
         MakeSave(PlaytestFolder);
         string old = Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-1)));
         Directory.CreateDirectory(old);
 
-        Assert.ThrowsAny<OperationCanceledException>(
-            () => GameLinkPlaytest.StartNew(Saves, Link, World, Time, new CancellationToken(canceled: true)));
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, new CancellationToken(canceled: true));
 
-        Assert.True(GameLinkPlaytest.SaveExists(Saves, World));
+        Assert.True(reset.Cancelled);
+        Assert.Null(reset.Backup);
+        Assert.Null(reset.Error);
+        AssertSaveUnchanged();
+        Assert.Equal([old], Directory.GetFileSystemEntries(BackupDirectory));
+    }
+
+    [Fact]
+    public void ACancelAtTheEndOfTheCopyKeepsTheSaveAndEveryOldBackup()
+    {
+        var old = Enumerable.Range(1, GameLinkSaveBackup.Keep)
+            .Select(day => Directory.CreateDirectory(
+                Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day)))).FullName)
+            .Order(StringComparer.Ordinal).ToArray();
+        MakeSave(PlaytestFolder);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        int files = Directory.GetFiles(PlaytestFolder, "*", SearchOption.AllDirectories).Length, copied = 0;
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, cancel.Token,
+            _ => { if (++copied == files) cancel.Cancel(); });
+
+        Assert.Equal(files, copied);
+        Assert.True(reset.Cancelled);
+        Assert.Null(reset.Backup);
+        Assert.Null(reset.Error);
+        AssertSaveUnchanged();
+        Assert.Equal(old, Directory.GetFileSystemEntries(BackupDirectory).Order(StringComparer.Ordinal));
+    }
+
+    [Fact]
+    public void KeepsTheNewBackupWhenOlderBackupsHaveLaterTimes()
+    {
+        // For example after the clock was set back.
+        for (int day = 1; day <= GameLinkSaveBackup.Keep; day++)
+            Directory.CreateDirectory(Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(day))));
+        MakeSave(PlaytestFolder);
+
+        var reset = GameLinkPlaytest.StartNew(Saves, Link, World, Time, TestContext.Current.CancellationToken);
+
+        Assert.Null(reset.Error);
+        Assert.False(reset.Cancelled);
+        Assert.False(Directory.Exists(PlaytestFolder));
+        Assert.Equal("world", File.ReadAllText(Path.Combine(reset.Backup!, "main.ttw")));
+        Assert.Equal(GameLinkSaveBackup.Keep, Directory.GetDirectories(BackupDirectory).Length);
+        Assert.False(Directory.Exists(Path.Combine(BackupDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(1)))));
+    }
+
+    private void AssertSaveUnchanged()
+    {
         Assert.Equal("world", File.ReadAllText(Path.Combine(PlaytestFolder, "main.ttw")));
         Assert.Equal("player", File.ReadAllText(Path.Combine(PlaytestFolder, "Player", "player.ttp")));
-        Assert.Equal([old], Directory.GetFileSystemEntries(BackupDirectory));
     }
 
     [Fact]

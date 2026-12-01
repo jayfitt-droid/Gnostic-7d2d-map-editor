@@ -23,6 +23,7 @@ public partial class MainWindow : IDocumentHost
     void IDocumentHost.FinishGesture() => Map.ReleaseMouseCapture();
 
     bool IDocumentHost.IsNewLandWorld => _newLandWorld;
+    bool IDocumentHost.PlaytestSaveStepRunning => _startingNewPlaytest;
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
 
