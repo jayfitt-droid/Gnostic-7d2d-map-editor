@@ -346,15 +346,23 @@ public sealed class ProjectDocumentTests : IDisposable
     }
 
     [Fact]
-    public void An_export_to_the_same_folder_keeps_unsaved_edits_unsaved_and_adds_nothing_to_save()
+    public void An_export_of_unsaved_edits_keeps_the_project_unsaved_after_they_are_undone_until_a_save_stores_the_export_status()
     {
         var world = OpenProject(exportFolder: In("Valley"));
         Edit(world);
         Assert.True(Export(In("Valley")));
         Assert.True(_document.IsDirty);
 
+        // The world is as it was saved, but the export is not.
         _undo.Undo();
+        Assert.True(_document.IsDirty);
+        Assert.True(_document.ExportHasChanges);
+
+        var save = _document.BeginProjectSave(In("Valley.7dmap"), saveAs: false, HistoryEntry.Event("Save"));
+        Assert.True(save.Settings.ExportHasChanges);
+        _document.EndProjectSave(save);
         Assert.False(_document.IsDirty);
+        Assert.True(_document.ExportHasChanges);
     }
 
     [Fact]

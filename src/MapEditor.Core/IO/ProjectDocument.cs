@@ -339,23 +339,25 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     }
 
     /// <summary>
-    /// The export folder, noted before an export writes because the write changes it. See <see cref="EndExport"/>.
+    /// The export folder, which the write changes, and whether there were unsaved edits, noted before an export writes.
+    /// See <see cref="EndExport"/>.
     /// </summary>
-    public readonly record struct ExportStart(string? Folder);
+    public readonly record struct ExportStart(string? Folder, bool HadUnsavedEdits);
 
-    /// <summary>Notes the export folder before an export writes the world.</summary>
-    public ExportStart BeginExport() => new(ExportFolder);
+    /// <summary>Notes the export folder and whether there are unsaved edits before an export writes the world.</summary>
+    public ExportStart BeginExport() => new(ExportFolder, !undo.AtSavePoint);
 
     /// <summary>
     /// An export wrote <paramref name="folder"/>. A project has something new to save only if the export went to a new
-    /// folder or changed data the project saves (<paramref name="savedChanged"/>: a new level GUID, an added main.ttw or
-    /// an added spawn point). The new export status alone is not something to save: the next save stores it (#407).
-    /// Returns true if a project is open.
+    /// folder, changed data the project saves (<paramref name="savedChanged"/>: a new level GUID, an added main.ttw or
+    /// an added spawn point), or wrote unsaved edits: undoing them goes back to the save point, but the export then
+    /// differs from the project, and the saved export status must say so. For a project with no unsaved edits, the new
+    /// export status alone is not something to save: the next save stores it (#407). Returns true if a project is open.
     /// </summary>
     public bool EndExport(ExportStart start, string folder, bool savedChanged)
     {
         if (ProjectPath is null) return false;
-        if (!WorldFiles.SameFolder(folder, start.Folder) || savedChanged) MarkSettingsChanged();
+        if (!WorldFiles.SameFolder(folder, start.Folder) || savedChanged || start.HadUnsavedEdits) MarkSettingsChanged();
         return true;
     }
 
