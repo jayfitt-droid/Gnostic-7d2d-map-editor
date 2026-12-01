@@ -3316,7 +3316,21 @@ public partial class MainWindow : Window
     }
 
     private void PrefabCardClose_Click(object sender, RoutedEventArgs e) => _prefabTools.Deselect();
-    private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.CardShowsPick = false;
+    private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.PickingReplacement = false;
+
+    /// <summary>
+    /// A click on a row in the Prefabs list starts the Prefabs tool with it (#386). A click on a new row has already done
+    /// that through the selection change; this also covers the row that was already picked, which changes no selection.
+    /// </summary>
+    private void PrefabRow_Click(object sender, MouseButtonEventArgs e)
+    {
+        // Only a click on a row: not on the scroll bar, the empty space under the last row, or a row's ☆.
+        if (e.OriginalSource is not DependencyObject source || sender is not ItemsControl list) return;
+        if (ItemsControl.ContainerFromElement(list, source) is not ListBoxItem { DataContext: PrefabInfo row } item) return;
+        for (DependencyObject? d = source; d is not null && d != item; d = d is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(d) : LogicalTreeHelper.GetParent(d))
+            if (d is System.Windows.Controls.Primitives.ButtonBase) return;
+        if (row == _vm.SelectedPrefabInfo) _vm.PlacePick();
+    }
 
     private void FavouriteRow_Click(object sender, RoutedEventArgs e)
     {
@@ -3340,7 +3354,19 @@ public partial class MainWindow : Window
     private void PrefabTurnRight_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _prefabTools.Rotate(-1));
     private void PrefabRaise_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _prefabTools.NudgeHeight(1));
     private void PrefabLower_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _prefabTools.NudgeHeight(-1));
-    private void PrefabReplace_Click(object sender, RoutedEventArgs e) => WithMapFocus(_prefabTools.ReplaceSelected);
+    /// <summary>Replace… waits for the replacement to be picked in the Prefabs tab (and shows the tab); then Replace swaps it in.</summary>
+    private void PrefabReplace_Click(object sender, RoutedEventArgs e)
+    {
+        if (_vm.PickingReplacement)
+        {
+            WithMapFocus(_prefabTools.ReplaceSelected);
+            return;
+        }
+        WithMapFocus(_prefabTools.StartReplace);
+        if (!_vm.PickingReplacement) return;
+        _vm.SidePanelTab = MainViewModel.PrefabsTab;
+        _vm.ShowSidePanel = true;
+    }
     private void PrefabDelete_Click(object sender, RoutedEventArgs e) => WithMapFocus(_prefabTools.DeleteSelected);
 
     /// <summary>Card buttons act on the map selection even while a prefab is picked for placing.</summary>

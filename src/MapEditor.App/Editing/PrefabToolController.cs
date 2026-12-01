@@ -271,6 +271,18 @@ public sealed class PrefabToolController
         return parts.Count;
     }
 
+    /// <summary>
+    /// The card's Replace…: the next pick in the browser becomes the replacement for the selected prefab, instead of a
+    /// prefab to place (#386). The browser's current pick is dropped, so it can't count as the replacement.
+    /// </summary>
+    public void StartReplace()
+    {
+        if (_selected is not { } old || Locked(old) || _vm.IsTraderTool) return;
+        _vm.SelectedPrefabInfo = null;
+        _vm.PickingReplacement = true;
+        _vm.Status = $"Pick the replacement for {old.Name} in the Prefabs tab.";
+    }
+
     /// <summary>Swaps the selected prefab for the one picked in the browser, in the same place and facing.</summary>
     public void ReplaceSelected()
     {
@@ -529,13 +541,14 @@ public sealed class PrefabToolController
         _map.HiddenPrefabs = null;
     }
 
-    /// <summary>Esc: finishes a drag, drops a pick shown on the card, stops placing, or clears the selection.</summary>
+    /// <summary>Esc: finishes a drag, ends the wait for a replacement, stops placing, or clears the selection.</summary>
     public bool Cancel()
     {
         if (FinishDrag()) return true;
-        // The card shows the browser's pick as a replacement: drop the pick, back to the map prefab.
-        if (_vm.CardShowsPick && _selected is not null && !_vm.IsTraderTool && _vm.SelectedPrefabInfo is not null)
+        // The card waits for a replacement or shows one: drop the pick, back to the map prefab.
+        if (_vm.PickingReplacement && _selected is not null && !_vm.IsTraderTool)
         {
+            _vm.PickingReplacement = false;
             _vm.SelectedPrefabInfo = null;
             return true;
         }
@@ -648,8 +661,8 @@ public sealed class PrefabToolController
 
     private void Select(PrefabInstance? p)
     {
-        // A different prefab on the map: the card shows it, not the browser's pick.
-        if (!ReferenceEquals(_selected, p)) _vm.CardShowsPick = false;
+        // A different prefab on the map, or none: the card shows it and waits for no replacement.
+        if (p is null || !ReferenceEquals(_selected, p)) _vm.PickingReplacement = false;
         _selected = p;
         _map.SelectedPrefab = p;
         _vm.SelectedMapPrefab = p is null ? null : Library.Find(p.Name);
