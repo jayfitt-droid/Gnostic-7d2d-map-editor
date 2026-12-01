@@ -2476,7 +2476,7 @@
                                 Visibility="{Binding CardHasActions, Converter={StaticResource BoolToVisibility}}" />
                         <Button Style="{StaticResource FlatButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Padding="4,2" Click="PrefabCardBack_Click"
                                 Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}"
-                                ToolTip="Cancel the replacement and show the prefab on the map again (Esc also drops the pick)" AutomationProperties.Name="Back to the map prefab">
+                                ToolTip="Cancel the replacement and show the prefab on the map again (Esc)" AutomationProperties.Name="Back to the map prefab">
                             <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
                                 ← Back to <Run Text="{Binding SelectedMapPrefabName, Mode=OneWay}" />
                             </TextBlock>

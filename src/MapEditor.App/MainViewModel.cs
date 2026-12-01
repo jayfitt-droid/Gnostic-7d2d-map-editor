@@ -366,7 +366,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _selectedMapPrefabName = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPrefabCard), nameof(ShowSelectionText), nameof(StatusSelectionText))]
+    [NotifyPropertyChangedFor(nameof(ShowPrefabCard), nameof(ShowSelectionText), nameof(StatusSelectionText), nameof(PlacingPrefab), nameof(ReservesInfoLines))]
     private bool _hasPrefabSelection;
 
     /// <summary>
@@ -378,9 +378,20 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>
     /// The card's Replace… button was clicked: the next pick in the browser is the replacement for the map prefab, and the
     /// card shows it instead of the map prefab (#386). Not saved. Cleared by Replace, the card's Back link, Esc, a tool
-    /// change or a new map selection.
+    /// change or a new map selection. While it waits, the Prefabs tool places nothing: a map click selects.
     /// </summary>
-    [ObservableProperty] private bool _pickingReplacement;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(PlacingPrefab), nameof(ReservesInfoLines))]
+    private bool _pickingReplacement;
+
+    /// <summary>Ends the wait for a replacement without one: the pick made for it is dropped too.</summary>
+    public void EndReplacement()
+    {
+        if (!PickingReplacement) return;
+        // The pick first, so it is never armed for a moment.
+        SelectedPrefabInfo = null;
+        PickingReplacement = false;
+    }
 
     /// <summary>A pick in the browser is the replacement for the prefab selected on the map, not a prefab to place.</summary>
     private bool TakesReplacement => PickingReplacement && HasPrefabSelection && !IsTraderTool;
@@ -650,11 +661,14 @@ public sealed partial class MainViewModel : ObservableObject
     /// </summary>
     public void PlacePick()
     {
-        if (SelectedPrefabInfo is not null && !TakesReplacement && SelectedTool != EditorTool.Prefab) SelectedTool = EditorTool.Prefab;
+        if (SelectedPrefabInfo is null || TakesReplacement || SelectedTool == EditorTool.Prefab) return;
+        // This pick is to place, so the tool change below must not drop it.
+        PickingReplacement = false;
+        SelectedTool = EditorTool.Prefab;
     }
 
-    /// <summary>A different tool ends the wait for a replacement.</summary>
-    partial void OnSelectedToolChanged(EditorTool value) => PickingReplacement = false;
+    /// <summary>A different tool ends the wait for a replacement, and drops the pick made for it.</summary>
+    partial void OnSelectedToolChanged(EditorTool value) => EndReplacement();
 
     // ---- trader tool ---------------------------------------------------------
 
@@ -678,8 +692,11 @@ public sealed partial class MainViewModel : ObservableObject
         if (value is not null && IsTraderTool) PrefabRotation = value.RotationToFaceNorth & 3;
     }
 
-    /// <summary>What the Prefabs or Trader tool places on a click: the browser's pick, or the trader. Null to select.</summary>
-    public PrefabInfo? PlacingPrefab => IsTraderTool ? SelectedTrader : IsPrefabsTool ? SelectedPrefabInfo : null;
+    /// <summary>
+    /// What the Prefabs or Trader tool places on a click: the browser's pick, or the trader. Null to select, also while the
+    /// pick is the replacement the card waits for (#386).
+    /// </summary>
+    public PrefabInfo? PlacingPrefab => IsTraderTool ? SelectedTrader : IsPrefabsTool && !TakesReplacement ? SelectedPrefabInfo : null;
 
     // ---- town tool -----------------------------------------------------------
 

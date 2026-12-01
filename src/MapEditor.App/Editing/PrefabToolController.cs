@@ -548,8 +548,7 @@ public sealed class PrefabToolController
         // The card waits for a replacement or shows one: drop the pick, back to the map prefab.
         if (_vm.PickingReplacement && _selected is not null && !_vm.IsTraderTool)
         {
-            _vm.PickingReplacement = false;
-            _vm.SelectedPrefabInfo = null;
+            _vm.EndReplacement();
             return true;
         }
         if (_vm.SelectedTool == EditorTool.Prefab && Armed)
@@ -662,7 +661,7 @@ public sealed class PrefabToolController
     private void Select(PrefabInstance? p)
     {
         // A different prefab on the map, or none: the card shows it and waits for no replacement.
-        if (p is null || !ReferenceEquals(_selected, p)) _vm.PickingReplacement = false;
+        if (p is null || !ReferenceEquals(_selected, p)) _vm.EndReplacement();
         _selected = p;
         _map.SelectedPrefab = p;
         _vm.SelectedMapPrefab = p is null ? null : Library.Find(p.Name);
@@ -724,7 +723,9 @@ public sealed class PrefabToolController
         {
             _map.PrefabGhost = null;
             if (_vm.SelectedTool == EditorTool.Prefab && !Armed)
-                _vm.PlacementText = "Pick a prefab below to place it, or click one on the map to select it.";
+                _vm.PlacementText = _vm.PickingReplacement
+                    ? "Pick the replacement below, then click Replace on the card."
+                    : "Pick a prefab below to place it, or click one on the map to select it.";
             else if (_vm.IsTraderTool && !Armed)
                 _vm.PlacementText = "No trader prefabs found. Set the game folder under Settings.";
             return;
