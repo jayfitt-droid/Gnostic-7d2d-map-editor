@@ -2,17 +2,17 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.4.0
+## New in v2.5.0
 
-**Play-test in one step.** With Gnostic Game Link 1.1.0, export opens the playtest save in the game, or rebuilds only the area around you. Type `pin` in the game console to leave a note on the editor's map.
+**If you use Gnostic Game Link, update Game Link to 1.2.0 together with the editor.** This version does not work with an older Game Link.
 
-**Take pictures.** Right-click a POI, and the game takes a picture of it from above. Take a whole group from Multi-select or the Issues tab.
+**Rebuild only what changed.** With Game Link 1.2.0, rebuild all areas of the map you've changed. Trees, rocks and POIs come back on the new ground, with their sleeping enemies. Game Link makes a backup of the save first.
 
-**Copy and paste.** Copy a POI, a spawn or a whole Multi-select group, turn it, and paste it anywhere, also in another project.
+**Start a new playtest save.** Export, and the game starts a new playtest save on the new world. The editor makes a backup of the old one.
 
-**Ruler and world statistics.** Measure length, height and slope on the map. The World tab counts biomes, POIs by tier and biome, towns, traders and road length.
+**Messages panel.** All the status messages of the session in one list, with their times. Copy them into a bug report.
 
-Also guided tours, bridges that you can resize, an update check at start, and highways that join other roads and slope gently into the ground. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also a better way to replace a POI. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -46,8 +46,8 @@ Also guided tours, bridges that you can resize, an update check at start, and hi
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.1.0 mod. Then open the playtest save from Export, teleport to any spot or issue, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player on the map.
-- **Rebuild the area around the player** changes your save for good. Use the playtest save, or back up your save first. The Game Link page explains how.
+- Install the optional Gnostic Game Link 1.2.0 mod. Then start or open the playtest save from Export, teleport to any spot or issue, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player on the map.
+- **Rebuild the area around the player** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
 - Undo and redo for every edit.
@@ -61,6 +61,7 @@ Also guided tours, bridges that you can resize, an update check at start, and hi
 - Guided tours in the Help menu, a Ruler (K) for length and slope, and world statistics on the World tab.
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
+- A Messages panel (Ctrl+M) with all the status messages of the session.
 - A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/docs/USER-MANUAL.md).
 
 ---
@@ -78,6 +79,7 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 
 - Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
 - If you open two editor windows, they share one recovery copy and one settings file. Closing one window can remove the other window's recovery copy or its new town presets. ([#137](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/137), [#138](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/138))
+- If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
 - Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
 
 ## Install
