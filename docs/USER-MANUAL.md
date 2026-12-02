@@ -884,7 +884,7 @@ Move vehicles and collect dropped backpacks before you rebuild. The game can rem
 
 ##### The save backup
 
-Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. The warning shows the backup folder: `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link keeps the last 3 backups of each save. It deletes the oldest backup only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
+Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. The warning shows the backup folder: `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link always keeps the backup it just made, even if its date and time are earlier than those of other backups. It keeps up to 2 other backups of the same save, with the latest dates and times. It deletes older backups only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
 
 If Game Link cannot make the backup, it does not rebuild. For example, the disk can be full. The editor tells you that the backup failed and that nothing was rebuilt. The game stays at the main menu, and the save does not change. Continue the save from the main menu. The game log shows the cause.
 
