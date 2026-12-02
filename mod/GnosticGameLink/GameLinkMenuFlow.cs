@@ -203,7 +203,7 @@ internal sealed class GameLinkMenuFlow
             backupTask = Task.Run(() =>
             {
                 string folder = GameLinkSaveBackup.Create(saveDirectory, worldDirectory, save, time);
-                return (folder, GameLinkSaveBackup.RemoveOld(worldDirectory, save));
+                return (folder, GameLinkSaveBackup.RemoveOld(worldDirectory, save, Path.GetFileName(folder)));
             });
             return;
         }
