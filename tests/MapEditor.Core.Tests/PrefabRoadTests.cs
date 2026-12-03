@@ -9,6 +9,8 @@ namespace MapEditor.Core.Tests;
 /// <summary>Placing prefabs leaves drawn roads as they are; a prefab that meets a road takes its height instead.</summary>
 public sealed class PrefabRoadTests
 {
+    private static readonly PrefabInfo StreetTile = new("rwg_tile_test_straight", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null);
+
     private static float H(World world, int x, int z) => World.HeightToMetres(world.Height[x, z]);
 
     /// <summary>A flat 40 m world with an east-west strip of road-layer paint along z = 300.</summary>
@@ -83,24 +85,125 @@ public sealed class PrefabRoadTests
     [Fact]
     public void Validate_warns_at_a_step_across_a_road_away_from_prefabs()
     {
-        // Two lengths of road meet 2 m apart in height at x = 300, far from any prefab (#312).
-        var world = WorldWithStrip();
-        for (int z = 295; z < 305; z++)
-            for (int x = 300; x < 600; x++)
-                world.Height[x, z] = World.MetresToHeight(45);
-        var tile = new PrefabInfo("rwg_tile_test_straight", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null);
-        var library = PrefabLibrary.Of([tile]);
+        var world = WorldWithRoadStep();
+        var library = PrefabLibrary.Of([StreetTile]);
 
         var issue = Assert.Single(WorldValidator.Validate(world, library), i => i.Message.Contains("step of 2.0 m across the road"));
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.InRange(issue.X!.Value, 299, 300);
         Assert.InRange(issue.Z!.Value, 295, 304);
         Assert.Null(issue.Fix);
+    }
 
-        // Under a prefab the game shows the prefab's own ground, so a step there is not the road's.
-        world.Prefabs.Add(new PrefabInstance { Name = tile.Name, Position = new Int3(world.GridToWorld(225), 40, world.GridToWorld(250)) });
+    [Fact]
+    public void Validate_skips_a_road_step_under_a_known_prefab()
+    {
+        var world = WorldWithRoadStep();
+        world.Prefabs.Add(PrefabOverRoadStep(world, StreetTile.Name));
+        var library = PrefabLibrary.Of([StreetTile]);
+
         Assert.DoesNotContain(WorldValidator.Validate(world, library), i => i.Message.Contains("across the road"));
     }
+
+    [Theory]
+    [InlineData(100, 160)]
+    [InlineData(210, 100)]
+    public void Validate_skips_a_road_step_inside_the_unknown_prefab_margin(int librarySide, int corner)
+    {
+        var world = WorldWithRoadStep();
+        world.Prefabs.Add(new PrefabInstance
+        {
+            Name = "modded_tile",
+            Position = new Int3(world.GridToWorld(corner), 40, world.GridToWorld(corner)),
+        });
+        var library = PrefabLibrary.Of([StreetTile with { Size = new Int3(100, 22, librarySide) }]);
+
+        var issues = WorldValidator.Validate(world, library);
+        Assert.DoesNotContain(issues, i => i.Message.Contains("across the road"));
+        Assert.Contains(issues, i => i.Message.Contains("is not in the game folder") && i.Message.StartsWith("modded_tile"));
+        Assert.DoesNotContain(issues, i => i.Severity == IssueSeverity.Info);
+    }
+
+    [Fact]
+    public void Validate_does_not_widen_the_unknown_prefab_margin_for_a_tall_prefab()
+    {
+        // A prefab 210 high but 100 wide keeps the margin at 150, which ends before the step at x = 300.
+        var world = WorldWithRoadStep();
+        world.Prefabs.Add(new PrefabInstance
+        {
+            Name = "modded_tile",
+            Position = new Int3(world.GridToWorld(100), 40, world.GridToWorld(100)),
+        });
+        var library = PrefabLibrary.Of([StreetTile with { Size = new Int3(100, 210, 100) }]);
+
+        Assert.Contains(WorldValidator.Validate(world, library), i => i.Message.Contains("across the road"));
+    }
+
+    [Fact]
+    public void Validate_warns_about_a_road_step_outside_the_unknown_prefab_margin()
+    {
+        var world = WorldWithRoadStep();
+        world.Prefabs.Add(PrefabOverRoadStep(world, "modded_tile"));
+        world.Prefabs.Add(new PrefabInstance
+        {
+            Name = StreetTile.Name,
+            Position = new Int3(world.GridToWorld(20), 40, world.GridToWorld(20)),
+        });
+        for (int z = 295; z < 305; z++)
+            for (int x = 480; x < world.Size; x++)
+                world.Height[x, z] = World.MetresToHeight(47);
+        var library = PrefabLibrary.Of([StreetTile]);
+
+        var issues = WorldValidator.Validate(world, library);
+        var issue = Assert.Single(issues, i => i.Message.Contains("across the road"));
+        Assert.Equal(479, issue.X);
+    }
+
+    [Theory]
+    [InlineData(true, "The game folder is not set, so prefabs and road steps were not checked.")]
+    [InlineData(false, "The game folder is not set, so prefabs were not checked.")]
+    public void Validate_skips_road_steps_with_prefabs_and_an_empty_library(bool hasRoads, string message)
+    {
+        var world = WorldWithRoadStep();
+        world.Prefabs.Add(PrefabOverRoadStep(world, "modded_tile"));
+        if (!hasRoads) world.Roads = null;
+
+        var issues = WorldValidator.Validate(world, PrefabLibrary.Empty);
+        Assert.DoesNotContain(issues, i => i.Message.Contains("across the road"));
+        Assert.Contains(issues, i => i.Severity == IssueSeverity.Info && i.Message == message);
+    }
+
+    [Fact]
+    public void Validate_warns_about_a_road_step_with_an_empty_library_and_no_prefabs()
+    {
+        var world = WorldWithRoadStep();
+
+        Assert.Single(WorldValidator.Validate(world, PrefabLibrary.Empty), i => i.Message.Contains("across the road"));
+    }
+
+    [Fact]
+    public void Validate_has_no_road_step_message_with_an_unknown_prefab_and_no_road_layer()
+    {
+        var world = WorldWithRoadStep();
+        world.Roads = null;
+        world.Prefabs.Add(PrefabOverRoadStep(world, "modded_tile"));
+
+        var issues = WorldValidator.Validate(world, PrefabLibrary.Of([StreetTile]));
+        Assert.DoesNotContain(issues, i => i.Message.Contains("across the road") || i.Message.Contains("road steps", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static World WorldWithRoadStep()
+    {
+        // Two lengths of road meet 2 m apart in height at x = 300.
+        var world = WorldWithStrip();
+        for (int z = 295; z < 305; z++)
+            for (int x = 300; x < 600; x++)
+                world.Height[x, z] = World.MetresToHeight(45);
+        return world;
+    }
+
+    private static PrefabInstance PrefabOverRoadStep(World world, string name) =>
+        new() { Name = name, Position = new Int3(world.GridToWorld(225), 40, world.GridToWorld(250)) };
 
     [Fact]
     public void Validate_skips_the_road_level_warning_for_a_bridge_over_a_road()
