@@ -990,9 +990,8 @@ public partial class MainWindow : Window
     }
 
     /// <summary>
-    /// Picks the sites (keeping built and pinned towns) and plans every town on them. The world doesn't change, unless
-    /// unpinned towns are already built: built towns count toward each township's total, so planning would find nothing
-    /// left to do. Those are taken down first, after asking (<see cref="TakeDownAndReplanAsync"/>).
+    /// Picks and plans town sites. Plan towns asks before taking down built unpinned towns.
+    /// Re-roll also asks when there is later output to take down.
     /// <paramref name="newSeed"/> is Re-roll's new town seed.
     /// </summary>
     private async Task PlanTownSitesAsync(int? newSeed = null)
@@ -1001,7 +1000,7 @@ public partial class MainWindow : Window
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
         if (!TownsReady()) return;
-        if (gen.Sites.Any(s => s.Built && !s.Pinned))
+        if (newSeed is null ? gen.Sites.Any(s => s.Built && !s.Pinned) : GeneratorStages.TownRerollNeedsTakeDown(gen))
         {
             await TakeDownAndReplanAsync(world, gen, newSeed);
             return;
@@ -1050,20 +1049,15 @@ public partial class MainWindow : Window
         _genTools.Refresh();
     }
 
-    /// <summary>
-    /// Plan towns or Re-roll after towns were built: takes the unpinned built towns down (and the highways and stage 5,
-    /// which join them) and plans new sites, as one undo step. Pinned towns stay. Undo puts the towns, the sites list,
-    /// the seed and the statuses back.
-    /// </summary>
+    /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed)
     {
-        var down = gen.Sites.Where(s => s.Built && !s.Pinned).ToList();
-        // The highways join the towns, and stage 5 hangs off the highways, so they come out with them.
-        bool laterStages = gen.PlacedRoads.Count > 0 || gen.PlacedWilderness.Any(p => p.Drawn);
-        string later = laterStages ? " Every highway, and the wilderness POIs and spawns that follow them, will be taken out too." : "";
+        int builtTowns = gen.Sites.Count(s => s.Built && !s.Pinned);
+        string townsDown = builtTowns > 0 ? $"The editor will take down {builtTowns} built town{(builtTowns == 1 ? "" : "s")}. " : "";
         if (ThemedMessageBox.Show(this,
-                $"{down.Count} built town{(down.Count == 1 ? "" : "s")} will be taken down so new ones can be planned (pinned towns stay).{later}\n\n"
-                + $"{(newSeed is null ? "Plan the towns again?" : "Re-roll the towns?")} Undo (Ctrl+Z) puts them back.",
+                townsDown + "Pinned towns stay. The editor will remove any unpinned lakes, rivers, canyons and craters. "
+                + "It will also remove any highways, wilderness POIs and spawns placed by Generate.\n\n"
+                + $"{(newSeed is null ? "Plan the towns again?" : "Re-roll the towns?")} Undo (Ctrl+Z) puts everything back.",
                 "Town sites", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
 
@@ -1072,7 +1066,7 @@ public partial class MainWindow : Window
         var stages = StagesFor(world, gen);
         int townSeed = gen.Towns.Seed;
         var outcome = await RunStageAsync(world, newSeed is null ? "Plan towns again" : "Re-roll towns",
-            "Taking the built towns down and planning new ones...", canCancel: false,
+            "Taking down generated output and planning new towns...", canCancel: false,
             (session, _, _) => stages.ReplanTowns(session), session =>
             {
                 // The seed changes inside the edit, so undo puts the old one back with the towns.
@@ -1090,20 +1084,27 @@ public partial class MainWindow : Window
         var (run, ran, sw) = outcome;
         var (result, towns) = run.Result;
         int takenDown = run.Changes.Towns;
+        int featuresOut = run.Changes.Features;
         g.Planned = towns;
+        g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
+        if (featuresOut > 0)
+            SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the new town plan; Generate presses them in again.");
         Map.InvalidateRegion(ran.Bounds);
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _townTools.Refresh();
         _genTools.Refresh();
         int planned = towns.Count;
+        string planStatus = takenDown > 0
+            ? $"Took {takenDown} built town{(takenDown == 1 ? "" : "s")} down and planned {planned} new"
+            : $"Planned {planned}";
         SetStageStatus(GeneratorStage.TownSites,
-            $"Took {takenDown} built town{(takenDown == 1 ? "" : "s")} down and planned {planned} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s."
+            $"{planStatus} town{(planned == 1 ? "" : "s")} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s."
             + (result.Shortfalls.Count > 0 ? " No room for all of: " + string.Join("; ", result.Shortfalls) + "." : ""),
             $"Planned {planned} town{(planned == 1 ? "" : "s")}, not built yet" + (result.Shortfalls.Count > 0 ? "; some didn't fit" : ""));
         g.RefreshDone();
-        ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts the built towns back." + BridgeNote(run.Changes));
+        ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts everything back." + BridgeNote(run.Changes));
     }
 
     private void TownsDefaults_Click(object sender, RoutedEventArgs e)

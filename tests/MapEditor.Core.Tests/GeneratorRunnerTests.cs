@@ -285,7 +285,7 @@ public sealed class GeneratorRunnerTests : IDisposable
 
     [Theory]
     [InlineData(GeneratorStage.Terrain, 1, 1, 1, 1, 1, GeneratorStage.Terrain)]
-    [InlineData(GeneratorStage.TownSites, 1, 0, 1, 1, 1, GeneratorStage.Terrain)]
+    [InlineData(GeneratorStage.TownSites, 1, 1, 1, 1, 1, GeneratorStage.Terrain)]
     [InlineData(GeneratorStage.Features, 0, 1, 1, 1, 1, GeneratorStage.Features)]
     [InlineData(GeneratorStage.Highways, 0, 0, 1, 1, 1, GeneratorStage.Highways)]
     [InlineData(GeneratorStage.Wilderness, 0, 0, 0, 1, 1, GeneratorStage.Wilderness)]
@@ -318,7 +318,7 @@ public sealed class GeneratorRunnerTests : IDisposable
         // New ground takes the tool bridge down for good (#302); the other stages build it again, and Spawns leaves it.
         int rebuilt = stage is GeneratorStage.Spawns or GeneratorStage.Terrain ? 0 : 1;
         Assert.Equal(new StageChanges(towns, features, roads, pois, spawns, BridgesRebuilt: rebuilt), changes);
-        var expectedDone = GeneratorRunner.Order.Where(s => s <= lastDone || stage == GeneratorStage.TownSites && s == GeneratorStage.Features);
+        var expectedDone = GeneratorRunner.Order.Where(s => s <= lastDone);
         Assert.Equal(expectedDone, settings.Done.Order());
         if (stage == GeneratorStage.Terrain) Assert.Empty(bridges);
         else
@@ -997,10 +997,106 @@ public sealed class GeneratorRunnerTests : IDisposable
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Replan towns", session => run = generator.ReplanTowns(session)));
 
         Assert.NotNull(run);
-        Assert.Equal(new StageChanges(Highways: 1, Wilderness: 1, Spawns: 1, BridgesRebuilt: 1), run.Changes);
+        Assert.Equal(new StageChanges(Features: 1, Highways: 1, Wilderness: 1, Spawns: 1, BridgesRebuilt: 1), run.Changes);
         Assert.True(Assert.Single(settings.Sites).Built);
         Assert.Contains(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
-        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.TownSites, GeneratorStage.Features], settings.Done.Order());
+        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.TownSites], settings.Done.Order());
+    }
+
+    [Fact]
+    public void Replanning_takes_out_unpinned_features_and_keeps_pinned_features_drawn()
+    {
+        var (world, settings, _, generator) = WithCompletedStages();
+        var pinned = new Feature { Stamp = "plains_01", Pinned = true, Drawn = true, X = 825, Z = 825, Size = 60 };
+        settings.PlacedFeatures.Add(pinned);
+        StageRun<TownPlanResult>? run = null;
+
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Replan towns", session => run = generator.ReplanTowns(session)));
+
+        Assert.Equal(1, run!.Changes.Features);
+        Assert.Same(pinned, Assert.Single(settings.PlacedFeatures));
+        Assert.True(pinned.Drawn);
+        Assert.Contains(GeneratorStage.Features, settings.Done);
+    }
+
+    [Fact]
+    public void Undoing_a_town_replan_restores_every_stage_and_the_old_plan()
+    {
+        var (world, settings, _, generator) = WithCompletedStages();
+        var undo = new UndoStack();
+        var originalHeight = world.Height.Data.ToArray();
+        var originalRoads = world.Roads!.Data.ToArray();
+        var originalPrefabs = world.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)).ToArray();
+        var originalSpawns = world.Spawns.Select(p => (p.X, p.Y, p.Z, p.RotationY)).ToArray();
+        int originalSeed = settings.Towns.Seed;
+        settings.Sites.Add(new TownSite { Township = "town", Cells = [[6, 5]], Seed = 27 });
+
+        Assert.True(new EditRunner(undo).Run(world, "Re-roll towns", session =>
+        {
+            GeneratorEditState.Touch(session, settings);
+            settings.Towns.Seed++;
+            generator.ReplanTowns(session);
+        }));
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.Empty(settings.PlacedRoads);
+        Assert.Empty(settings.PlacedSpawns);
+        Assert.False(Assert.Single(settings.PlacedWilderness).Drawn);
+        Assert.DoesNotContain(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        Assert.Equal([GeneratorStage.Terrain], settings.Done);
+
+        Assert.NotNull(undo.Undo());
+        Assert.False(undo.CanUndo);
+        Assert.Equal(originalHeight, world.Height.Data);
+        Assert.Equal(originalRoads, world.Roads.Data);
+        Assert.Equal(originalPrefabs, world.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)));
+        Assert.Equal(originalSpawns, world.Spawns.Select(p => (p.X, p.Y, p.Z, p.RotationY)));
+        Assert.Equal(originalSeed, settings.Towns.Seed);
+        Assert.Collection(settings.Sites,
+            built =>
+            {
+                Assert.True(built.Built);
+                Assert.Equal([(2, 2)], built.Core);
+            },
+            planned =>
+            {
+                Assert.False(planned.Built);
+                Assert.Equal(27, planned.Seed);
+                Assert.Equal([(6, 5)], planned.Core);
+            });
+        Assert.True(Assert.Single(settings.PlacedFeatures).Drawn);
+        Assert.Single(settings.PlacedRoads);
+        Assert.True(Assert.Single(settings.PlacedWilderness).Drawn);
+        Assert.Contains(world.Spawns, Assert.Single(settings.PlacedSpawns).Matches);
+        Assert.Equal(GeneratorRunner.Order, settings.Done.Order());
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(GeneratorStage.TownSites)]
+    [InlineData(GeneratorStage.Features)]
+    [InlineData(GeneratorStage.Highways)]
+    [InlineData(GeneratorStage.Wilderness)]
+    [InlineData(GeneratorStage.Spawns)]
+    public void Town_reroll_checks_for_output_that_would_come_out(GeneratorStage? output)
+    {
+        var settings = NewSettings();
+        Assert.False(GeneratorStages.TownRerollNeedsTakeDown(settings));
+        settings.Done.UnionWith(GeneratorRunner.Order);
+        settings.Sites.Add(new TownSite { Built = true, Pinned = true });
+        settings.Sites.Add(new TownSite());
+        settings.PlacedFeatures.Add(new Feature { Drawn = true, Pinned = true });
+        settings.PlacedFeatures.Add(new Feature());
+        settings.PlacedWilderness.Add(new WildernessPoi { Pinned = true });
+        switch (output)
+        {
+            case GeneratorStage.TownSites: settings.Sites[1].Built = true; break;
+            case GeneratorStage.Features: settings.PlacedFeatures[1].Drawn = true; break;
+            case GeneratorStage.Highways: settings.PlacedRoads.Add(new HighwayRoad()); break;
+            case GeneratorStage.Wilderness: settings.PlacedWilderness[0].Drawn = true; break;
+            case GeneratorStage.Spawns: settings.PlacedSpawns.Add(new PlacedSpawn()); break;
+        }
+
+        Assert.Equal(output is not null, GeneratorStages.TownRerollNeedsTakeDown(settings));
     }
 
     [Fact]
