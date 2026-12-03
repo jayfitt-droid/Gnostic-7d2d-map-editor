@@ -979,7 +979,6 @@ public partial class MainWindow : Window
             }
         });
         if (ok) _genTools.Refresh();
-        CloseIfWaiting();
     }
 
     private async void TownsPlan_Click(object sender, RoutedEventArgs e) => await PlanTownSitesAsync();
@@ -1031,11 +1030,7 @@ public partial class MainWindow : Window
                     return null;
                 }
             });
-        if (outcome is not { } plannedRun)
-        {
-            CloseIfWaiting();
-            return;
-        }
+        if (outcome is not { } plannedRun) return;
         var (plan, sw) = plannedRun;
         var (result, towns) = plan;
         if (!_edits.Run(world, newSeed is null ? "Plan towns" : "Re-roll towns", session =>
@@ -1043,10 +1038,7 @@ public partial class MainWindow : Window
             NoteGeneratorState(session, $"seed {options.Seed}");
             stages.ApplyTownPlan(session, result, options.Seed);
         }))
-        {
-            CloseIfWaiting();
             return;
-        }
         g.Planned = towns;
         g.Refresh();
         int planned = towns.Count;
@@ -1056,7 +1048,6 @@ public partial class MainWindow : Window
             $"Planned {planned} town{(planned == 1 ? "" : "s")}, not built yet" + (result.Shortfalls.Count > 0 ? "; some didn't fit" : ""));
         ShowRunStatus("Towns planned. Check them on the map, then Build. Nothing has changed in the world yet.");
         _genTools.Refresh();
-        CloseIfWaiting();
     }
 
     /// <summary>
@@ -1094,7 +1085,6 @@ public partial class MainWindow : Window
         if (outcome is null)
         {
             TownSiteStage.MarkBuilt(world, library, gen.Sites);
-            CloseIfWaiting();
             return;
         }
         var (run, ran, sw) = outcome;
@@ -1114,7 +1104,6 @@ public partial class MainWindow : Window
             $"Planned {planned} town{(planned == 1 ? "" : "s")}, not built yet" + (result.Shortfalls.Count > 0 ? "; some didn't fit" : ""));
         g.RefreshDone();
         ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts the built towns back." + BridgeNote(run.Changes));
-        CloseIfWaiting();
     }
 
     private void TownsDefaults_Click(object sender, RoutedEventArgs e)
@@ -1230,7 +1219,6 @@ public partial class MainWindow : Window
         NoteHighwaysTakenDown(run.Changes);
         ShowRunStatus($"Built {towns.Count} towns in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));
         _vm.SelectedTool = EditorTool.Select;
-        CloseIfWaiting();
     }
 
     // ---- features --------------------------------------------------------------
@@ -1287,7 +1275,6 @@ public partial class MainWindow : Window
         Map.InvalidateVisual();
         _genTools.Refresh();
         ShowRunStatus($"Features done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
-        CloseIfWaiting();
         if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync();
     }
 
@@ -1435,7 +1422,6 @@ public partial class MainWindow : Window
         _prefabTools.Refresh();
         _genTools.Refresh();
         ShowRunStatus($"Highways done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
-        CloseIfWaiting();
     }
 
     private void HighwaysRemove_Click(object sender, RoutedEventArgs e)
@@ -1525,7 +1511,6 @@ public partial class MainWindow : Window
         _prefabTools.Refresh();
         _genTools.Refresh();
         ShowRunStatus($"Wilderness done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes it all out again." + BridgeNote(run.Changes));
-        CloseIfWaiting();
     }
 
     private void WildernessDefaults_Click(object sender, RoutedEventArgs e)
@@ -1632,7 +1617,6 @@ public partial class MainWindow : Window
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         ShowRunStatus($"Spawns done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them out again.");
-        CloseIfWaiting();
     }
 
     private void SpawnsDefaults_Click(object sender, RoutedEventArgs e)
@@ -1915,7 +1899,6 @@ public partial class MainWindow : Window
             if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawingBefore;
             if (gen is not null) TownSiteStage.MarkBuilt(world, library, gen.Sites);
             g.RefreshFeatures();
-            CloseIfWaiting();
             return;
         }
         g.RefreshFeatures();
@@ -1959,7 +1942,6 @@ public partial class MainWindow : Window
         ShowRunStatus($"Generated the terrain for {where} in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote} Undo (Ctrl+Z) puts the old ground back."
                       + BuiltNote(built)
                       + BridgeNote(run.Changes));
-        CloseIfWaiting();
         if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync();
     }
 
