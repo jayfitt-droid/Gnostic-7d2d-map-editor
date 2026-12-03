@@ -16,7 +16,7 @@ public sealed class AutosaveStoreTests : IDisposable
     [Fact]
     public async Task Autosave_finishing_after_a_save_cannot_leave_a_recovery_copy()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         var world = MakeWorld("Saved");
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var autosave = store.SaveAsync(async path =>
@@ -31,15 +31,15 @@ public sealed class AutosaveStoreTests : IDisposable
         finish.SetResult();
 
         Assert.False(await autosave);
-        Assert.Null(store.FindRecovery());
-        Assert.Empty(Directory.GetFiles(RecoveryFolder));
+        Assert.False(File.Exists(store.CopyPath));
+        Assert.Empty(Directory.GetFiles(Path.GetDirectoryName(store.CopyPath)!, "autosave.*"));
         Assert.Equal("Saved", ProjectStore.Load(savedPath).Name);
     }
 
     [Fact]
     public async Task Autosave_finishing_after_close_cannot_leave_a_recovery_copy()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var autosave = store.SaveAsync(async path =>
         {
@@ -47,19 +47,20 @@ public sealed class AutosaveStoreTests : IDisposable
             await finish.Task;
         });
 
-        Assert.Null(store.FindRecovery());
+        Assert.False(File.Exists(store.CopyPath));
         store.Discard();
+        store.Dispose();
         finish.SetResult();
 
         Assert.False(await autosave);
-        Assert.Null(store.FindRecovery());
-        Assert.Empty(Directory.GetFiles(RecoveryFolder));
+        Assert.False(File.Exists(store.CopyPath));
+        Assert.False(Directory.Exists(Path.GetDirectoryName(store.CopyPath)));
     }
 
     [Fact]
     public async Task Replacing_a_world_clears_its_recovery_and_rejects_its_pending_write()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         var oldWorld = MakeWorld("Old");
         using var oldSnapshot = WorldSnapshot.Take(oldWorld);
         Assert.True(await store.SaveAsync(oldSnapshot, new()));
@@ -72,22 +73,21 @@ public sealed class AutosaveStoreTests : IDisposable
         });
 
         store.Discard();
-        Assert.Null(store.FindRecovery());
+        Assert.False(File.Exists(store.CopyPath));
 
         using var newSnapshot = WorldSnapshot.Take(MakeWorld("New"));
         Assert.True(await store.SaveAsync(newSnapshot, new()));
         finish.SetResult();
 
         Assert.False(await oldWrite);
-        var recovery = Assert.IsType<FileInfo>(store.FindRecovery());
-        Assert.Equal(recovery.FullName, Assert.Single(Directory.GetFiles(RecoveryFolder)));
-        Assert.Equal("New", ProjectStore.Load(recovery.FullName).Name);
+        Assert.Equal(store.CopyPath, Assert.Single(Directory.GetFiles(Path.GetDirectoryName(store.CopyPath)!, "autosave.*")));
+        Assert.Equal("New", ProjectStore.Load(store.CopyPath).Name);
     }
 
     [Fact]
     public async Task Autosaving_unsaved_work_leaves_one_recoverable_copy()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         var world = MakeWorld("Unsaved");
         using (var first = WorldSnapshot.Take(world))
             Assert.True(await store.SaveAsync(first, new()));
@@ -96,15 +96,21 @@ public sealed class AutosaveStoreTests : IDisposable
         using var second = WorldSnapshot.Take(world);
         Assert.True(await store.SaveAsync(second, new()));
 
-        var recovery = Assert.IsType<FileInfo>(new AutosaveStore(RecoveryFolder).FindRecovery());
-        Assert.Equal(recovery.FullName, Assert.Single(Directory.GetFiles(RecoveryFolder)));
-        Assert.Equal(1234, ProjectStore.Load(recovery.FullName).Height[0, 0]);
+        using var other = new AutosaveStore(RecoveryFolder);
+        using (var liveClaim = other.ClaimRecovery())
+            Assert.Null(liveClaim);
+        store.Dispose();
+
+        using var recovery = other.ClaimRecovery();
+        Assert.NotNull(recovery);
+        Assert.Equal(store.CopyPath, recovery.File.FullName);
+        Assert.Equal(1234, ProjectStore.Load(recovery.File.FullName).Height[0, 0]);
     }
 
     [Fact]
     public void Recovery_finds_the_newest_copy_including_the_legacy_name()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         string legacy = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
         string other = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
         ProjectStore.Save(MakeWorld("Legacy"), legacy);
@@ -113,20 +119,21 @@ public sealed class AutosaveStoreTests : IDisposable
         File.SetLastWriteTimeUtc(legacy, now.AddMinutes(-2));
         File.SetLastWriteTimeUtc(other, now.AddMinutes(-1));
 
-        Assert.Equal(other, store.FindRecovery()?.FullName);
+        using (var recovery = store.ClaimRecovery())
+            Assert.Equal(other, recovery?.File.FullName);
         File.SetLastWriteTimeUtc(legacy, now);
-        Assert.Equal(legacy, store.FindRecovery()?.FullName);
+        using (var recovery = store.ClaimRecovery())
+            Assert.Equal(legacy, recovery?.File.FullName);
 
         store.Discard();
 
-        Assert.Null(new AutosaveStore(RecoveryFolder).FindRecovery());
-        Assert.Empty(Directory.GetFiles(RecoveryFolder));
+        Assert.Equal(new[] { legacy, other }.Order(), Directory.GetFiles(RecoveryFolder).Order());
     }
 
     [Fact]
     public void Discard_keeps_a_saved_project_in_the_recovery_folder()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         string saved = Path.Combine(RecoveryFolder, "autosave-notes" + ProjectStore.Extension);
         string recovery = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
         ProjectStore.Save(MakeWorld("Saved"), saved);
@@ -134,6 +141,9 @@ public sealed class AutosaveStoreTests : IDisposable
 
         store.Discard();
 
+        using var claimed = store.ClaimRecovery();
+        Assert.NotNull(claimed);
+        claimed.Discard();
         Assert.Equal(saved, Assert.Single(Directory.GetFiles(RecoveryFolder)));
         Assert.Equal("Saved", ProjectStore.Load(saved).Name);
     }
@@ -141,7 +151,7 @@ public sealed class AutosaveStoreTests : IDisposable
     [Fact]
     public void FindRecovery_ignores_a_newer_saved_project_in_the_recovery_folder()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         string saved = Path.Combine(RecoveryFolder, "autosave-notes" + ProjectStore.Extension);
         string recovery = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
         ProjectStore.Save(MakeWorld("Saved"), saved);
@@ -150,15 +160,16 @@ public sealed class AutosaveStoreTests : IDisposable
         File.SetLastWriteTimeUtc(saved, now);
         File.SetLastWriteTimeUtc(recovery, now.AddMinutes(-1));
 
-        Assert.Equal(recovery, store.FindRecovery()?.FullName);
+        using (var claim = store.ClaimRecovery())
+            Assert.Equal(recovery, claim?.File.FullName);
         File.Delete(recovery);
-        Assert.Null(store.FindRecovery());
+        Assert.Null(store.ClaimRecovery());
     }
 
     [Fact]
     public void FindRecovery_deletes_only_old_autosave_staging_files()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         Directory.CreateDirectory(RecoveryFolder);
         var now = DateTime.UtcNow;
         string prefix = "autosave" + ProjectStore.Extension;
@@ -174,7 +185,7 @@ public sealed class AutosaveStoreTests : IDisposable
             File.SetLastWriteTimeUtc(path, recent.Contains(name) ? now : now.AddHours(-2));
         }
 
-        Assert.Null(store.FindRecovery());
+        Assert.Null(store.ClaimRecovery());
 
         Assert.Equal(unrelated.Concat(recent).Order(), Directory.GetFiles(RecoveryFolder).Select(Path.GetFileName).Order());
     }
@@ -182,28 +193,207 @@ public sealed class AutosaveStoreTests : IDisposable
     [Fact]
     public async Task Opening_a_recovery_copy_keeps_it_until_the_work_is_saved_or_discarded()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         string legacy = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
         string recovered = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
         ProjectStore.Save(MakeWorld("Legacy"), legacy);
         ProjectStore.Save(MakeWorld("Recovered"), recovered);
+        File.SetLastWriteTimeUtc(legacy, DateTime.UtcNow.AddMinutes(-5));
 
-        store.Discard(recovered);
-        Assert.Equal(recovered, Assert.Single(Directory.GetFiles(RecoveryFolder)));
+        using var claim = store.ClaimRecovery();
+        Assert.NotNull(claim);
+        string owned = claim.MoveTo(store);
+        store.Discard(owned);
+        Assert.True(File.Exists(owned));
+        Assert.False(File.Exists(recovered));
+        using var other = new AutosaveStore(RecoveryFolder);
+        using (var next = other.ClaimRecovery())
+            Assert.Equal(legacy, next?.File.FullName);
 
         using var snapshot = WorldSnapshot.Take(MakeWorld("Edited"));
         Assert.True(await store.SaveAsync(snapshot, new()));
-        Assert.Equal(recovered, Assert.Single(Directory.GetFiles(RecoveryFolder)));
-        Assert.Equal("Edited", ProjectStore.Load(recovered).Name);
+        Assert.Equal("Edited", ProjectStore.Load(owned).Name);
 
         store.Discard();
-        Assert.Null(new AutosaveStore(RecoveryFolder).FindRecovery());
+        Assert.False(File.Exists(owned));
+        Assert.Equal(legacy, Assert.Single(Directory.GetFiles(RecoveryFolder)));
+    }
+
+    [Fact]
+    public async Task Two_windows_never_replace_or_discard_each_others_copies()
+    {
+        using var first = new AutosaveStore(RecoveryFolder);
+        using var second = new AutosaveStore(RecoveryFolder);
+        using var snapshot = WorldSnapshot.Take(MakeWorld("First"));
+        using var otherSnapshot = WorldSnapshot.Take(MakeWorld("Second"));
+        Assert.True(await first.SaveAsync(snapshot, new()));
+        Assert.True(await second.SaveAsync(otherSnapshot, new()));
+        Assert.Equal("First", ProjectStore.Load(first.CopyPath).Name);
+        Assert.Equal("Second", ProjectStore.Load(second.CopyPath).Name);
+
+        second.Discard();
+        second.Dispose();
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(second.CopyPath)));
+        Assert.Equal("First", ProjectStore.Load(first.CopyPath).Name);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Releasing_a_claim_leaves_the_copy_available_for_the_next_start(bool legacy)
+    {
+        using var first = new AutosaveStore(RecoveryFolder);
+        using var second = new AutosaveStore(RecoveryFolder);
+        string path;
+        if (legacy)
+        {
+            path = Path.Combine(RecoveryFolder, "autosave.7dmap");
+            ProjectStore.Save(MakeWorld("Legacy"), path);
+        }
+        else
+        {
+            using var abandoned = new AutosaveStore(RecoveryFolder);
+            using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+            Assert.True(await abandoned.SaveAsync(snapshot, new()));
+            path = abandoned.CopyPath;
+        }
+
+        var before = File.GetLastWriteTimeUtc(path);
+        using (var claim = first.ClaimRecovery())
+        {
+            Assert.Equal(path, claim?.File.FullName);
+            using var concurrentClaim = second.ClaimRecovery();
+            Assert.Null(concurrentClaim);
+        }
+        Assert.Equal(before, File.GetLastWriteTimeUtc(path));
+        using var next = second.ClaimRecovery();
+        Assert.Equal(path, next?.File.FullName);
+    }
+
+    [Fact]
+    public async Task Discarding_the_newest_copy_leaves_other_recovery_copies()
+    {
+        using var old = new AutosaveStore(RecoveryFolder);
+        using var latest = new AutosaveStore(RecoveryFolder);
+        using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+        Assert.True(await old.SaveAsync(snapshot, new()));
+        Assert.True(await latest.SaveAsync(snapshot, new()));
+        File.SetLastWriteTimeUtc(old.CopyPath, DateTime.UtcNow.AddMinutes(-5));
+        latest.Dispose();
+        using var finder = new AutosaveStore(RecoveryFolder);
+        using var newest = finder.ClaimRecovery();
+        Assert.Equal(latest.CopyPath, newest?.File.FullName);
+        old.Dispose();
+
+        newest!.Discard();
+
+        Assert.False(Directory.Exists(Path.GetDirectoryName(latest.CopyPath)));
+        using var remaining = finder.ClaimRecovery();
+        Assert.Equal(old.CopyPath, remaining?.File.FullName);
+    }
+
+    [Fact]
+    public async Task Recovering_a_copy_from_a_window_folder_moves_it_and_removes_the_old_folder()
+    {
+        using var store = new AutosaveStore(RecoveryFolder);
+        string oldFolder;
+        using (var abandoned = new AutosaveStore(RecoveryFolder))
+        {
+            using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+            Assert.True(await abandoned.SaveAsync(snapshot, new()));
+            oldFolder = Path.GetDirectoryName(abandoned.CopyPath)!;
+            File.WriteAllText(abandoned.CopyPath + $".{Guid.NewGuid():N}.pending", "staged");
+        }
+
+        using var claim = store.ClaimRecovery();
+        Assert.NotNull(claim);
+        string owned = claim.MoveTo(store);
+
+        Assert.Equal(store.CopyPath, owned);
+        Assert.Equal("Abandoned", ProjectStore.Load(owned).Name);
+        Assert.False(Directory.Exists(oldFolder));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task A_second_window_claims_the_next_copy_while_the_newest_is_claimed(bool legacy)
+    {
+        using var first = new AutosaveStore(RecoveryFolder);
+        using var second = new AutosaveStore(RecoveryFolder);
+        string older;
+        using (var abandoned = new AutosaveStore(RecoveryFolder))
+        {
+            using var snapshot = WorldSnapshot.Take(MakeWorld("Older"));
+            Assert.True(await abandoned.SaveAsync(snapshot, new()));
+            older = abandoned.CopyPath;
+        }
+        string newer;
+        if (legacy)
+        {
+            newer = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
+            ProjectStore.Save(MakeWorld("Newer"), newer);
+        }
+        else
+        {
+            using var abandoned = new AutosaveStore(RecoveryFolder);
+            using var snapshot = WorldSnapshot.Take(MakeWorld("Newer"));
+            Assert.True(await abandoned.SaveAsync(snapshot, new()));
+            newer = abandoned.CopyPath;
+        }
+        var now = DateTime.UtcNow;
+        File.SetLastWriteTimeUtc(older, now.AddMinutes(-5));
+        File.SetLastWriteTimeUtc(newer, now);
+
+        using var newest = first.ClaimRecovery();
+        Assert.Equal(newer, newest?.File.FullName);
+        using var next = second.ClaimRecovery();
+        Assert.Equal(older, next?.File.FullName);
+    }
+
+    [Fact]
+    public void Failed_recovery_load_leaves_the_copy_available()
+    {
+        using var finder = new AutosaveStore(RecoveryFolder);
+        string path = Path.Combine(RecoveryFolder, "autosave.7dmap");
+        File.WriteAllText(path, "Incomplete copy");
+
+        using (var claim = finder.ClaimRecovery())
+        {
+            Assert.NotNull(claim);
+            Assert.Throws<InvalidDataException>(() => ProjectStore.Load(claim.File.FullName));
+        }
+
+        using var next = finder.ClaimRecovery();
+        Assert.Equal(path, next?.File.FullName);
+    }
+
+    [Fact]
+    public void Recovery_scan_cleans_abandoned_staging_and_empty_folders_but_skips_live_folders()
+    {
+        using var finder = new AutosaveStore(RecoveryFolder);
+        using var live = new AutosaveStore(RecoveryFolder);
+        string free = Directory.CreateDirectory(Path.Combine(RecoveryFolder, Guid.NewGuid().ToString("N"))).FullName;
+        string staged = live.CopyPath + $".{Guid.NewGuid():N}.pending.tmp";
+        string abandoned = Path.Combine(free, Path.GetFileName(staged));
+        foreach (string path in new[] { staged, abandoned })
+        {
+            File.WriteAllText(path, "staged");
+            File.SetLastWriteTimeUtc(path, DateTime.UtcNow.AddHours(-2));
+        }
+
+        Assert.Null(finder.ClaimRecovery());
+        Assert.False(Directory.Exists(free));
+        Assert.True(File.Exists(staged));
+        live.Discard();
+        Assert.False(File.Exists(staged));
     }
 
     [Fact]
     public void The_recovery_folder_and_everything_in_it_are_recovery_paths()
     {
-        var store = new AutosaveStore(RecoveryFolder);
+        using var store = new AutosaveStore(RecoveryFolder);
         Assert.True(store.IsRecoveryPath(RecoveryFolder));
         Assert.True(store.IsRecoveryPath(RecoveryFolder + Path.DirectorySeparatorChar));
         Assert.True(store.IsRecoveryPath(Path.Combine(RecoveryFolder.ToUpperInvariant(), "Mine" + ProjectStore.Extension)));

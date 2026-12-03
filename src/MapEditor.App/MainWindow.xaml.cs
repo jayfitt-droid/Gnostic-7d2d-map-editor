@@ -188,11 +188,15 @@ public partial class MainWindow : Window
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
             LoadPresets();
             LoadTownPresets();
-            // Gnostic.exe "<world folder or .7dmap>" opens it straight away.
             var args = Environment.GetCommandLineArgs();
-            if (args.Length > 1 && Directory.Exists(args[1])) await _documentController.OpenWorldAsync(args[1]);
-            else if (args.Length > 1 && File.Exists(args[1])) await _documentController.OpenProjectAsync(args[1]);
-            else await _documentController.OfferRecoveryAsync();
+            string? path = args.Length > 1 ? args[1] : null;
+            bool isWorld = Directory.Exists(path);
+            bool isProject = !isWorld && File.Exists(path);
+            if (!await _documentController.OfferRecoveryAsync(isWorld || isProject ? path : null) && IsLoaded)
+            {
+                if (isWorld) await _documentController.OpenWorldAsync(path!);
+                else if (isProject) await _documentController.OpenProjectAsync(path!);
+            }
             if (_settings.CheckForUpdatesAtStart) await CheckUpdatesAtStartupAsync();
         };
         Closing += _documentController.OnClosing;
@@ -766,6 +770,8 @@ public partial class MainWindow : Window
         StopGameLinkPolling();
         _vm.ShowPlayer = false;
         StopIssueHotkeys();
+        _documentController.StopAutosave();
+        _document.Autosaves.Dispose();
         base.OnClosed(e);
         if (!_restartWhenClosed || Environment.ProcessPath is not { } editor) return;
         var start = new ProcessStartInfo(editor) { UseShellExecute = false };
