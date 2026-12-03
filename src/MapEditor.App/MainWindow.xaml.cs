@@ -292,28 +292,48 @@ public partial class MainWindow : Window
 
     private async void GameFolder_Click(object sender, RoutedEventArgs e)
     {
+        if (RefuseWhileBusy()) return;
+        if (!_gameDataLoad.IsCompleted)
+        {
+            _vm.Status = "Wait for the game data to finish loading.";
+            return;
+        }
+
         var dialog = new OpenFolderDialog
         {
             Title = "Select the 7 Days to Die game folder (the one containing Data)",
             InitialDirectory = _settings.GameFolder ?? "",
         };
-        if (dialog.ShowDialog(this) != true) return;
-        if (!GameInstall.IsValid(dialog.FolderName))
+        if (dialog.ShowDialog(this) != true || RefuseWhileBusy()) return;
+
+        _vm.IsBusy = true;
+        try
         {
-            ThemedMessageBox.Show(this, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
-                "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
-            return;
+            if (!GameInstall.IsValid(dialog.FolderName))
+            {
+                ThemedMessageBox.Show(this, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
+                    "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return;
+            }
+
+            _vm.Status = "Loading game data...";
+            _settings.GameFolder = dialog.FolderName;
+            _settings.Save();
+            await (_gameDataLoad = LoadGameDataAsync());
+            if (_world is { } world)
+            {
+                // Prefabs the old folder didn't have can be converted now.
+                GroundLevel.Resolve(world, _vm.Prefabs);
+                _prefabTools.Refresh();
+                _townTools.Refresh();
+                ShowWorld(world, keepView: true);
+            }
+            if (_install is not null && !_documentController.ClosePending)
+                _vm.Status = "Game data loaded.";
         }
-        _settings.GameFolder = dialog.FolderName;
-        _settings.Save();
-        await (_gameDataLoad = LoadGameDataAsync());
-        if (_world is not null)
+        finally
         {
-            // Prefabs the old folder didn't have can be converted now.
-            GroundLevel.Resolve(_world, _vm.Prefabs);
-            _prefabTools.Refresh();
-            _townTools.Refresh();
-            ShowWorld(_world, keepView: true);
+            _vm.IsBusy = false;
         }
     }
 
