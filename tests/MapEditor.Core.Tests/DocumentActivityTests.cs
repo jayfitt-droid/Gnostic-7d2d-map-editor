@@ -1,4 +1,5 @@
 using MapEditor.Core.IO;
+using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Tests;
 
@@ -7,6 +8,38 @@ public sealed class DocumentActivityTests
 {
     /// <summary>A world with unsaved work, nothing running, autosave on.</summary>
     private static readonly DocumentActivity Idle = new() { HasWorld = true, Dirty = true, AutosaveOn = true };
+    private static readonly World OpenWorld = new() { Name = "World", Size = 1, Height = new(1, 1) };
+
+    [Fact]
+    public void Work_can_resume_on_the_same_idle_document_even_if_empty()
+    {
+        Assert.Equal(WorldWorkState.Ready, Idle.WorldWorkAfterWait(OpenWorld, OpenWorld));
+        Assert.Equal(WorldWorkState.Ready, default(DocumentActivity).WorldWorkAfterWait(null, null));
+    }
+
+    [Fact]
+    public void Work_waiting_on_the_same_world_is_refused_if_the_editor_became_busy()
+    {
+        Assert.Equal(WorldWorkState.Busy, (Idle with { Busy = true }).WorldWorkAfterWait(OpenWorld, OpenWorld));
+    }
+
+    [Fact]
+    public void Work_stops_silently_if_the_world_changed_or_closed_even_when_busy()
+    {
+        var other = new World { Name = OpenWorld.Name, Size = OpenWorld.Size, Height = OpenWorld.Height };
+        Assert.Equal(WorldWorkState.Unavailable, (Idle with { Busy = true }).WorldWorkAfterWait(OpenWorld, other));
+        Assert.Equal(WorldWorkState.Unavailable, default(DocumentActivity).WorldWorkAfterWait(OpenWorld, null));
+        Assert.Equal(WorldWorkState.Unavailable, Idle.WorldWorkAfterWait(null, OpenWorld));
+    }
+
+    [Fact]
+    public void Work_stops_silently_while_the_editor_is_closing_even_when_busy()
+    {
+        Assert.Equal(WorldWorkState.Unavailable,
+            (Idle with { ClosePending = true, Busy = true }).WorldWorkAfterWait(OpenWorld, OpenWorld));
+        Assert.Equal(WorldWorkState.Unavailable, (Idle with { ConfirmingClose = true }).WorldWorkAfterWait(OpenWorld, OpenWorld));
+        Assert.Equal(WorldWorkState.Unavailable, (Idle with { CloseConfirmed = true }).WorldWorkAfterWait(OpenWorld, OpenWorld));
+    }
 
     [Fact]
     public void An_idle_editor_can_open_save_autosave_close_and_update()

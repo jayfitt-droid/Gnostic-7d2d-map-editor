@@ -17,6 +17,9 @@ internal interface IDocumentHost
     /// <summary>The game data load. Every open and export waits for it.</summary>
     Task GameDataLoad { get; }
 
+    /// <summary>Whether a command can continue on the same document after waiting.</summary>
+    bool CanResumeWorldWork(World? world);
+
     /// <summary>The game install, or null if no game folder is set or it couldn't be read.</summary>
     GameInstall? Install { get; }
 
@@ -98,8 +101,8 @@ internal interface IDocumentHost
     /// <summary>Stops the wait for the game after an export. Returns true if a wait was stopped.</summary>
     bool CancelOpenInGameWait(string reason);
 
-    /// <summary>Validates the world without opening the Issues panel.</summary>
-    Task<IReadOnlyList<ValidationIssue>> ValidateAsync();
+    /// <summary>Validates the world without opening the Issues panel. Returns null if validation stops early.</summary>
+    Task<IReadOnlyList<ValidationIssue>?> ValidateAsync();
 
     /// <summary>Asks Game Link for the game's state, for the Export dialog.</summary>
     Task<(GameLinkStatus? Status, GameLinkError Error)> ReadExportGameStatusAsync();

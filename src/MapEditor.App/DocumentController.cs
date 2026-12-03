@@ -115,8 +115,10 @@ internal sealed class DocumentController
 
     private async Task CreateNewWorldAsync()
     {
-        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
+        var previousWorld = Document.World;
+        if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
         await _host.GameDataLoad;
+        if (!_host.CanResumeWorldWork(previousWorld)) return;
         var dialog = new NewWorldDialog(_vm.Biomes) { Owner = _window };
         if (dialog.ShowDialog() != true || dialog.Options is not { } options) return;
 
@@ -150,7 +152,8 @@ internal sealed class DocumentController
 
     private async Task ChooseAndOpenAsync()
     {
-        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
+        var previousWorld = Document.World;
+        if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
         var dialog = new OpenFileDialog
         {
             Title = "Open a project or world",
@@ -208,7 +211,8 @@ internal sealed class DocumentController
 
     private async Task ChooseAndOpenWorldFolderAsync()
     {
-        if (!await ConfirmDiscardAsync(finishGesture: true)) return;
+        var previousWorld = Document.World;
+        if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
         var install = _host.Install;
         var dialog = new OpenFolderDialog
         {
@@ -264,7 +268,8 @@ internal sealed class DocumentController
             }
             return;
         }
-        if (!await ConfirmDiscardAsync()) return;
+        var previousWorld = Document.World;
+        if (!await ConfirmDiscardAsync() || !_host.CanResumeWorldWork(previousWorld)) return;
         if (isProject) await OpenProjectAsync(path);
         else await OpenWorldAsync(path);
     }
@@ -376,10 +381,9 @@ internal sealed class DocumentController
         if (Document.World is not { } world) return false;
         _host.CancelOpenInGameWait("Another export started.");
         await _host.OpenInGameTask;
-        if (!ReferenceEquals(Document.World, world) || !_window.IsLoaded || _vm.IsBusy) return false;
+        if (!_host.CanResumeWorldWork(world)) return false;
         var issues = await _host.ValidateAsync();
-        // Validate waits for the game data before it marks the editor busy, so the world can be closed or replaced meanwhile.
-        if (_closeWhenIdle || !ReferenceEquals(Document.World, world)) return false;
+        if (issues is null || !_host.CanResumeWorldWork(world)) return false;
         var (location, name) = Document.ExportSuggestion();
         var install = _host.Install;
         var (gameStatus, gameError) = install is null ? (null, GameLinkError.None) : await _host.ReadExportGameStatusAsync();

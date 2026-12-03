@@ -13,6 +13,8 @@ public partial class MainWindow : IDocumentHost
 {
     Task IDocumentHost.GameDataLoad => _gameDataLoad;
 
+    bool IDocumentHost.CanResumeWorldWork(World? world) => CanResumeWorldWork(world);
+
     GameInstall? IDocumentHost.Install => _install;
 
     // Null-safe: the commands' CanExecute handlers ask this while InitializeComponent builds the window.
@@ -79,7 +81,7 @@ public partial class MainWindow : IDocumentHost
 
     bool IDocumentHost.CancelOpenInGameWait(string reason) => CancelOpenInGameWait(reason);
 
-    Task<IReadOnlyList<ValidationIssue>> IDocumentHost.ValidateAsync() => ValidateAsync(showPanel: false);
+    Task<IReadOnlyList<ValidationIssue>?> IDocumentHost.ValidateAsync() => ValidateAsync(showPanel: false);
 
     Task<(GameLinkStatus? Status, GameLinkError Error)> IDocumentHost.ReadExportGameStatusAsync() => ReadExportGameStatusAsync();
 

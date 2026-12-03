@@ -423,6 +423,15 @@ public partial class MainWindow : Window
         return true;
     }
 
+    /// <summary>Re-checks a command's world after a wait, reporting only a refusal due to busy work.</summary>
+    private bool CanResumeWorldWork(World? world)
+    {
+        if (!IsLoaded) return false;
+        var state = _documentController.Activity.WorldWorkAfterWait(world, _world);
+        if (state == WorldWorkState.Busy) RefuseWhileBusy();
+        return state == WorldWorkState.Ready;
+    }
+
     private async void Save_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.SaveAsync(saveAs: false);
 
     private async void SaveAs_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.SaveAsync(saveAs: true);
@@ -477,6 +486,8 @@ public partial class MainWindow : Window
     {
         if (sender is not FrameworkElement { DataContext: ValidationIssue { Fix: { } fix } issue } || _world is not { } world
             || RefuseWhileBusy()) return;
+        await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         string? done = null;
         var reached = GridRect.Empty;
         if (!_edits.Run(world, fix.Label, session =>
@@ -494,7 +505,7 @@ public partial class MainWindow : Window
         }
         Map.InvalidateRegion(reached);
         Map.InvalidateVisual();
-        await ValidateAsync(showPanel: false);
+        if (await ValidateAsync(showPanel: false) is null || !CanResumeWorldWork(world)) return;
         _vm.Status = done ?? "Nothing to fix there any more: it may have changed since Validate ran.";
     }
 
@@ -506,7 +517,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy()) return;
         var issues = await ValidateAsync(showPanel: false);
-        if (_closeWhenIdle) return;
+        if (issues is null || !CanResumeWorldWork(world)) return;
         var spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues);
         if (spots.Count == 0)
         {
@@ -534,10 +545,11 @@ public partial class MainWindow : Window
         }
     }
 
-    private async Task<IReadOnlyList<ValidationIssue>> ValidateAsync(bool showPanel)
+    private async Task<IReadOnlyList<ValidationIssue>?> ValidateAsync(bool showPanel)
     {
-        if (_world is not { } world) return [];
+        if (_world is not { } world || !CanResumeWorldWork(world)) return null;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return null;
         var library = _vm.Prefabs;
         bool template = world.ExtraFiles.ContainsKey(WorldFiles.Level) || LevelFile.FindTemplate(_install) is not null;
         _vm.IsBusy = true;
@@ -578,7 +590,9 @@ public partial class MainWindow : Window
         finally
         {
             _vm.IsBusy = false;
+            CloseIfWaiting();
         }
+        if (!CanResumeWorldWork(world)) return null;
         var selectedIssue = IssuesList.SelectedItem as ValidationIssue;
         _vm.Issues.Clear();
         foreach (var issue in issues) _vm.Issues.Add(issue);
@@ -594,7 +608,7 @@ public partial class MainWindow : Window
             _vm.SidePanelTab = MainViewModel.IssuesTab;
             _vm.ShowSidePanel = true;
         }
-        if (ReferenceEquals(_world, world)) RecordTourAction(TourCondition.Validated);
+        RecordTourAction(TourCondition.Validated);
         return issues;
     }
 
@@ -976,6 +990,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         if (!TownsReady()) return;
         if (gen.Sites.Any(s => s.Built && !s.Pinned))
         {
@@ -1269,6 +1284,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         if (!FeaturesReady()) return;
         var g = _vm.Generate;
         g.RefreshFeatureRows(_vm.Mixer);
@@ -1383,6 +1399,7 @@ public partial class MainWindow : Window
             return;
         }
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         if (!FeaturesReady()) return;
         g.RefreshFeatureRows(_vm.Mixer);
         var kind = g.PlaceKind;
@@ -1427,6 +1444,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         var g = _vm.Generate;
         int seed = gen.Highways.Seed;
         var stages = StagesFor(world, gen);
@@ -1546,6 +1564,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         if (!WildernessReady()) return;
         var g = _vm.Generate;
         int seed = gen.Wilderness.Seed;
@@ -1678,6 +1697,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         var g = _vm.Generate;
         int seed = gen.Spawns.Seed;
         var stages = StagesFor(world, gen);
@@ -1769,7 +1789,10 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task RerollAsync(Action newSeed, Func<Task> run)
     {
-        if (_vm.IsBusy) return;
+        if (_world is not { } world || RefuseWhileBusy()) return;
+        // Don't change the seed while the stage is still waiting for game data.
+        await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         _seedsBeforeReroll = _projectSettings.Generator is { } gen ? GeneratorEditState.SeedsOf(gen) : null;
         try
         {
@@ -1927,6 +1950,7 @@ public partial class MainWindow : Window
     {
         if (_world is not { } world || RefuseWhileBusy()) return;
         await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
         var g = _vm.Generate;
         var stamps = _vm.Stamps;
         string action = drawing is null ? "Generate terrain" : "Build World";
