@@ -285,7 +285,13 @@ If you use **Save Project As** with a new name, the editor makes a new project. 
 
 If you close the editor during a save or export, the editor waits for the operation to finish. The editor asks about any unsaved changes before it closes.
 
-The editor saves a recovery copy of unsaved work every 5 minutes. When you save, close, or switch worlds, the editor deletes the old copy. After a crash, the editor offers to recover the most recent copy. Click **No** to delete the recovery copies. When the editor searches for recovery copies, it also deletes temporary autosave files that are more than one hour old.
+Each editor window saves its own recovery copy of unsaved work every 5 minutes. When you save, close, or switch worlds, the editor deletes that window's copy. At startup, the editor offers the most recent recovery copy from a window that is no longer open. This also occurs when you start the editor from a project file or a world folder.
+
+- Click **Recover** to open the recovery copy. The editor skips the project or world folder that you started it with.
+- Click **Not now** to keep the copy for the next startup. Esc and the close button also keep the copy.
+- Click **Discard** to delete the copy shown in the message.
+
+The editor can offer other recovery copies at later startups. When the editor searches for recovery copies, it deletes temporary autosave files more than one hour old from windows that are no longer open.
 
 Projects and recovery copies keep the original biome and radiation images, even if the images are larger than the world.
 
