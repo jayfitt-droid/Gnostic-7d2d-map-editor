@@ -109,11 +109,14 @@ public static class WorldValidator
                 issues.Add(new(IssueSeverity.Warning, $"Spawn point at {s.X:0}, {s.Z:0} is under water.", gx, gz, Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s)));
         }
 
-        CheckRoadSteps(world, library, issues);
+        bool skipRoadSteps = library.Count == 0 && world.Prefabs.Count > 0;
+        if (!skipRoadSteps) CheckRoadSteps(world, library, issues);
 
         if (library.Count == 0)
         {
-            issues.Add(new(IssueSeverity.Info, "The game folder is not set, so prefabs were not checked."));
+            issues.Add(new(IssueSeverity.Info, skipRoadSteps && world.Roads is not null
+                ? "The game folder is not set, so prefabs and road steps were not checked."
+                : "The game folder is not set, so prefabs were not checked."));
             return issues;
         }
 
@@ -188,7 +191,10 @@ public static class WorldValidator
     private static void CheckRoadSteps(World world, PrefabLibrary library, List<ValidationIssue> issues)
     {
         if (world.Roads is null) return;
-        var spots = RoadSteps.Spots(RoadSteps.Find(world, new GridRect(0, 0, world.Size, world.Size), RoadSteps.UnderPrefab(world, library)));
+        int margin = library.All.Aggregate(PrefabPlacer.StreetTileSize,
+            (side, p) => Math.Max(side, Math.Max(p.Size.X, p.Size.Z)));
+        var underPrefab = RoadSteps.UnderPrefab(world, library, margin);
+        var spots = RoadSteps.Spots(RoadSteps.Find(world, new GridRect(0, 0, world.Size, world.Size), underPrefab));
         foreach (var spot in spots.OrderByDescending(s => s.Max(t => t.Step)).Take(MaxIssues))
         {
             var (x, z, step) = spot.MaxBy(s => s.Step);

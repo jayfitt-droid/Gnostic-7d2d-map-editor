@@ -71,14 +71,18 @@ public static class RoadSteps
     /// A test for cells (indexed x + z * world size) under a prefab's footprint, where the game shows the prefab's own
     /// ground rather than the height map.
     /// </summary>
-    public static Func<int, bool> UnderPrefab(World world, PrefabLibrary library)
+    /// <param name="unknownPrefabSize">Side of the square to skip from an unknown prefab's corner.</param>
+    public static Func<int, bool> UnderPrefab(World world, PrefabLibrary library, int unknownPrefabSize = 1)
     {
         const int bucket = 64;
         int size = world.Size;
         var footprints = new Dictionary<(int, int), List<GridRect>>();
         foreach (var p in world.Prefabs)
         {
-            var f = PrefabPlacer.Footprint(world, p, library).Clamp(size, size);
+            var footprint = PrefabPlacer.Footprint(world, p, library);
+            if (unknownPrefabSize != 1 && library.Find(p.Name) is null)
+                footprint = new(footprint.X0, footprint.Z0, footprint.X0 + unknownPrefabSize, footprint.Z0 + unknownPrefabSize);
+            var f = footprint.Clamp(size, size);
             if (f.IsEmpty) continue;
             for (int bz = f.Z0 / bucket; bz <= (f.Z1 - 1) / bucket; bz++)
                 for (int bx = f.X0 / bucket; bx <= (f.X1 - 1) / bucket; bx++)
