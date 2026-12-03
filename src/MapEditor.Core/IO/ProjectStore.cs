@@ -26,6 +26,7 @@ public static class ProjectStore
     /// 5 (v2.3.0): <see cref="Ops.LandShapeKind.Drawn"/> and its drawing. Older projects have no drawing.
     /// 6 (v2.4.0): <see cref="ProjectSettings.Pins"/>, the playtest notes from Game Link. Older projects have none.
     /// 7 (v2.4.0): Ground records store values before and after edits (#306). Older records are still supported.
+    /// 8 (v2.6.0): land strokes in <see cref="Ops.LandDrawing.Strokes"/> and a drawing order on boxes and strokes (#111). Older projects have none.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -40,7 +41,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 7;
+    public const int FormatVersion = 8;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -457,6 +458,15 @@ public static class ProjectStore
             var bounds = box.Bounds.Clamp(size, size);
             if (bounds != box.Bounds)
                 boxes[i] = box with { X0 = bounds.X0, Z0 = bounds.Z0, X1 = bounds.X1, Z1 = bounds.Z1 };
+        }
+        var strokes = drawing.Strokes;
+        strokes.RemoveAll(stroke => stroke is null || stroke.Points.Count < 3);
+        for (int i = 0; i < strokes.Count; i++)
+        {
+            var stroke = strokes[i];
+            if (stroke.Points.Any(point => point != point.Clamp(size)))
+                strokes[i] = new(stroke.CutsWater, stroke.Points.Select(point => point.Clamp(size)).ToArray())
+                    { Order = stroke.Order };
         }
     }
 

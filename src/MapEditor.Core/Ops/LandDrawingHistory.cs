@@ -17,13 +17,20 @@ public sealed class LandDrawingHistory
     public IReadOnlyList<LandBox> Boxes { get; }
     public string? UndoName => _undo.UndoName;
     public string? RedoName => _undo.RedoName;
+    public int NextOrder => 1 + _drawing.Boxes.Select(box => box.Order)
+        .Concat(_drawing.Strokes.Select(stroke => stroke.Order)).DefaultIfEmpty().Max();
 
     public LandDrawing Snapshot() => _drawing.Clone();
 
-    public void Add(LandBox box) => Change("draw box", () => _drawing.Boxes.Add(box));
+    public void Add(LandBox box) => Change("draw box", () => _drawing.Boxes.Add(box with { Order = NextOrder }));
+
+    public void AddStroke(LandStroke stroke) =>
+        Change(stroke.CutsWater ? "cut outline" : "draw outline",
+            () => _drawing.Strokes.Add(stroke with { Order = NextOrder }));
 
     public void Replace(int index, LandBox box, string name)
     {
+        box = box with { Order = _drawing.Boxes[index].Order };
         if (_drawing.Boxes[index] != box) Change(name, () => _drawing.Boxes[index] = box);
     }
 
@@ -36,6 +43,7 @@ public sealed class LandDrawingHistory
     {
         var session = new EditSession(name);
         session.TouchList(_drawing.Boxes, box => box, GridRect.Empty); // Boxes are immutable.
+        session.TouchList(_drawing.Strokes, stroke => stroke, GridRect.Empty);
         change();
         _undo.Push(session);
     }

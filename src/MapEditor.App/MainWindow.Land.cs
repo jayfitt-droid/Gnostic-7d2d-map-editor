@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
+using MapEditor.App.Map;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
@@ -37,14 +38,18 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Shows the saved land boxes on the map outside Land mode while the ground isn't built from them, for example after
+    /// Shows the saved drawing on the map outside Land mode while the ground isn't built from it, for example after
     /// Build World is undone. Once the terrain is built, the ground shows the land.
     /// </summary>
     private void UpdateLandOutline()
     {
         if (!_vm.IsLandMode && _world is { } world && !_vm.Generate.TerrainDone
-            && _projectSettings.Generator?.Terrain.Shape is { Kind: LandShapeKind.Drawn, Drawing: { Boxes.Count: > 0 } drawing })
-            Map.LandOutline = drawing.Boxes.Select(b => (new Rect(b.X0, world.Size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0), b.CutsWater)).ToArray();
+            && _projectSettings.Generator?.Terrain.Shape is { Kind: LandShapeKind.Drawn, Drawing: { } drawing }
+            && (drawing.Boxes.Count > 0 || drawing.Strokes.Count > 0))
+            Map.LandOutline = new(
+                drawing.Boxes.Select(b => (new Rect(b.X0, world.Size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0), b.CutsWater)).ToArray(),
+                drawing.Strokes.Select(stroke => new LandTrace(
+                    stroke.Points.Select(p => new Point(p.X, world.Size - p.Z)).ToList(), stroke.CutsWater)).ToArray());
         else
             Map.LandOutline = null;
     }

@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
@@ -14,6 +15,192 @@ public sealed class LandDrawingTests
         { Kind = LandShapeKind.Drawn, Drawing = new LandDrawing { Boxes = [.. boxes] } };
 
     private static LandField Build(params LandBox[] boxes) => LandShapes.Build(4096, Shape(boxes))!;
+
+    private static LandField BuildDrawing(LandDrawing drawing) =>
+        LandShapes.Build(4096, new LandShape { Kind = LandShapeKind.Drawn, Drawing = drawing })!;
+
+    private static LandStroke Square(int low, int high, bool cutsWater = false) =>
+        new(cutsWater, [new(low, low), new(high, low), new(high, high), new(low, high)]);
+
+    [Fact]
+    public void Outline_fills_triangle_at_cell_centres()
+    {
+        var triangle = new LandStroke(false, [new(512, 512), new(2064, 512), new(512, 2064)]);
+        var field = BuildDrawing(new() { Strokes = [triangle] });
+        Assert.True(field.IsLandCell(47, 32));
+        Assert.False(field.IsLandCell(48, 32));
+        Assert.False(field.IsLandCell(15, 20));
+        Assert.True(field.IsLandCell(16, 20));
+    }
+
+    [Fact]
+    public void Water_outline_cuts_a_box_and_a_later_outline_restores_land()
+    {
+        var box = new LandBox(256, 256, 3840, 3840);
+        var water = Square(1280, 2816, cutsWater: true);
+        var land = Square(1664, 2432);
+        var field = BuildDrawing(new() { Boxes = [box], Strokes = [water, land] });
+        Assert.True(field.IsLand(2048, 2048));
+        Assert.False(field.IsLand(1536, 2048));
+        Assert.True(field.IsLand(3000, 2048));
+        Assert.False(BuildDrawing(new() { Boxes = [box], Strokes = [land, water] }).IsLand(2048, 2048));
+        var smallCut = Square(1984, 2112, cutsWater: true);
+        Assert.False(BuildDrawing(new() { Boxes = [box], Strokes = [smallCut] }).IsLand(2048, 2048));
+        Assert.True(BuildDrawing(new() { Boxes = [box], Strokes = [smallCut, Square(1984, 2112)] }).IsLand(2048, 2048));
+    }
+
+    [Theory]
+    [InlineData(true, 1, 2, false)]
+    [InlineData(true, 2, 1, true)]
+    [InlineData(false, 1, 2, true)]
+    [InlineData(false, 2, 1, false)]
+    public void Later_item_wins_where_a_box_and_outline_overlap(bool waterBox, int strokeOrder, int boxOrder,
+        bool expectedLand)
+    {
+        var box = new LandBox(1024, 1024, 3072, 3072, CutsWater: waterBox, Order: boxOrder);
+        var stroke = Square(512, 3584, cutsWater: !waterBox) with { Order = strokeOrder };
+        var field = BuildDrawing(new() { Boxes = [box], Strokes = [stroke] });
+        Assert.Equal(expectedLand, field.IsLand(2048, 2048));
+    }
+
+    [Fact]
+    public void Earlier_water_box_blocks_a_later_land_box_even_if_it_found_only_sea()
+    {
+        var water = new LandBox(1280, 1280, 2816, 2816, CutsWater: true, Order: 1);
+        var outline = Square(0, 1024) with { Order = 2 };
+        var land = new LandBox(256, 256, 3840, 3840, Order: 3);
+        var field = BuildDrawing(new() { Boxes = [land, water], Strokes = [outline] });
+        Assert.False(field.IsLand(2048, 2048));
+        Assert.True(field.IsLand(1312, 1312)); // Inside the water box's bounds, outside its rounded shape.
+    }
+
+    [Fact]
+    public void Water_box_blocks_a_land_box_with_the_same_order_before_it_cuts()
+    {
+        const int width = 128;
+        var box = new LandBox(1024, 1024, 3072, 3072);
+        var drawing = new LandDrawing { Boxes = [box, box with { CutsWater = true }], Strokes = [Square(0, 768)] };
+        var land = new bool[width * width];
+        var forced = new sbyte[land.Length];
+
+        drawing.Rasterize(width * LandField.Cell, land, forced);
+
+        int center = 64 + 64 * width;
+        Assert.False(land[center]);
+        Assert.Equal(0, forced[center]); // The water box found sea, so it did not force a cut.
+    }
+
+    [Fact]
+    public void Undoing_and_redoing_a_water_box_restores_the_coast_and_next_order()
+    {
+        var draft = new LandDrawingHistory(null);
+        Assert.Equal(1, draft.NextOrder);
+        draft.AddStroke(Square(512, 3584) with { Order = 99 });
+        Assert.Equal(2, draft.NextOrder);
+        var water = new LandBox(1024, 1024, 3072, 3072, CutsWater: true);
+        draft.Add(water);
+        Assert.Equal(2, Assert.Single(draft.Boxes).Order);
+        Assert.Equal(3, draft.NextOrder);
+        Assert.False(BuildDrawing(draft.Snapshot()).IsLand(2048, 2048));
+
+        Assert.True(draft.Undo());
+        Assert.Equal(2, draft.NextOrder);
+        Assert.True(BuildDrawing(draft.Snapshot()).IsLand(2048, 2048));
+        Assert.True(draft.Redo());
+        Assert.Equal(3, draft.NextOrder);
+        Assert.False(BuildDrawing(draft.Snapshot()).IsLand(2048, 2048));
+
+        draft.Replace(0, water with { Fill = 40, Order = 99 }, "change fill");
+        Assert.Equal(water with { Fill = 40, Order = 2 }, Assert.Single(draft.Boxes));
+        Assert.Equal(3, draft.NextOrder);
+    }
+
+    [Fact]
+    public void Doubled_and_self_crossing_outlines_fill_by_non_zero_winding()
+    {
+        var square = Square(512, 2048);
+        var doubled = new LandStroke(false, [.. square.Points, .. square.Points]);
+        Assert.Equal(Cells(BuildDrawing(new() { Strokes = [square] })), Cells(BuildDrawing(new() { Strokes = [doubled] })));
+        var bow = LandStroke.FromTrace(false, [new(512, 512), new(2560, 2560), new(512, 2560), new(2560, 512)], 4096);
+        Assert.NotNull(bow);
+        var crossed = BuildDrawing(new() { Strokes = [bow] });
+        Assert.True(crossed.IsLand(1536, 768));
+        Assert.True(crossed.IsLand(1536, 2304));
+        Assert.False(crossed.IsLand(768, 1536));
+    }
+
+    [Fact]
+    public void Empty_and_degenerate_outlines_leave_box_distances_unchanged()
+    {
+        var land = new LandBox(256, 256, 3840, 3840);
+        var water = new LandBox(1280, 1280, 2816, 2816, CutsWater: true);
+        var baseline = Cells(Build(land, water));
+        var drawing = new LandDrawing { Boxes = [land, water], Strokes = [] };
+        Assert.Equal(baseline, Cells(BuildDrawing(drawing)));
+
+        drawing.Strokes.Add(new(false, [new(1024, 1024), new(2048, 2048), new(3072, 3072)]));
+        drawing.Strokes.Add(new(true, [new(1024, 2048), new(3072, 2048)]));
+        Assert.Equal(baseline, Cells(BuildDrawing(drawing)));
+    }
+
+    [Fact]
+    public void Same_land_compares_outline_points_and_order()
+    {
+        var a = Square(512, 2048);
+        var b = Square(768, 1280, cutsWater: true);
+        var drawing = new LandDrawing { Strokes = [a, b] };
+        Assert.True(drawing.SameLand(new() { Strokes = [Square(512, 2048), Square(768, 1280, true)] }));
+        Assert.False(drawing.SameLand(new() { Strokes = [b, a] }));
+        Assert.False(drawing.SameLand(new() { Strokes = [Square(512, 2047), b] }));
+        Assert.False(drawing.SameLand(new() { Strokes = [a, Square(768, 1280)] }));
+        Assert.False(drawing.SameLand(new() { Strokes = [a with { Order = 1 }, b] }));
+        Assert.False(drawing.SameLand(null));
+        Assert.False(Shape().SameLand(new LandShape { Kind = LandShapeKind.Drawn, Drawing = drawing }));
+        Assert.False(new LandShape { Kind = LandShapeKind.Drawn }.SameLand(
+            new LandShape { Kind = LandShapeKind.Drawn, Drawing = drawing }));
+    }
+
+    [Fact]
+    public void Draft_undo_and_redo_restore_outlines_without_moving_them_with_boxes()
+    {
+        var saved = Shape(new LandBox(0, 0, 2048, 2048)).Drawing!;
+        var draft = new LandDrawingHistory(saved);
+        var land = Square(512, 2048) with { Order = 1 };
+        var water = Square(768, 1280, cutsWater: true) with { Order = 2 };
+        draft.AddStroke(land);
+        Assert.Equal("draw outline", draft.UndoName);
+        draft.AddStroke(water);
+        Assert.Equal("cut outline", draft.UndoName);
+        draft.Replace(0, draft.Boxes[0] with { X1 = 1024 }, "resize box");
+        Assert.Equal(new[] { land, water }, draft.Snapshot().Strokes);
+        Assert.True(draft.Undo());
+        Assert.True(draft.Undo());
+        Assert.Equal(land, Assert.Single(draft.Snapshot().Strokes));
+        Assert.True(draft.Redo());
+        Assert.Equal(new[] { land, water }, draft.Snapshot().Strokes);
+        Assert.Empty(saved.Strokes);
+    }
+
+    [Fact]
+    public void Trace_clamps_and_thins_points_and_rejects_sub_cell_loops()
+    {
+        Assert.Null(LandStroke.FromTrace(false, [new(0, 0), new(16, 0), new(16, 16), new(0, 16)], 64));
+        Assert.Null(LandStroke.FromTrace(false, [new(0, 0), new(4, 0), new(8, 0)], 64));
+        var outline = LandStroke.FromTrace(true,
+            [new(-10, -10), new(3, 3), new(72, 0), new(64, 7), new(64, 70), new(0, 64)], 64);
+        Assert.NotNull(outline);
+        Assert.True(outline.CutsWater);
+        Assert.Equal(new LandPoint[] { new(0, 0), new(64, 0), new(64, 64), new(0, 64) }, outline.Points);
+    }
+
+    [Fact]
+    public void Trace_rejects_a_long_sliver_that_covers_no_cell_centre_and_counts_cells()
+    {
+        // 3000 m long but only 10 m wide, between two rows of cell centres: more than a cell of area, but no cells.
+        Assert.Null(LandStroke.FromTrace(false, [new(0, 36), new(3000, 36), new(3000, 46), new(0, 46)], 4096));
+        var square = LandStroke.FromTrace(false, [new(0, 0), new(320, 0), new(320, 320), new(0, 320)], 4096)!;
+        Assert.Equal(100, square.CellCount(4096));
+    }
 
     [Fact]
     public void Land_is_inside_the_boxes_and_sea_is_outside()
@@ -130,7 +317,7 @@ public sealed class LandDrawingTests
     {
         var land = new LandBox(512, 512, 1792, 1792);
         var saved = Shape(land).Drawing!;
-        var water = land with { CutsWater = true };
+        var water = land with { CutsWater = true, Order = 1 };
         var moved = water with { X0 = 1024, X1 = 2304 };
         var resized = moved with { X1 = 2048 };
         var rerolled = resized with { Seed = 100 };
@@ -173,7 +360,7 @@ public sealed class LandDrawingTests
         var undo = new UndoStack();
         var edits = new EditRunner(undo);
         var options = settings.Terrain.Clone();
-        var drawing = new LandDrawing { Boxes = [new(0, 256, 1536, 1792)] };
+        var drawing = new LandDrawing { Strokes = [new(false, [new(0, 256), new(1536, 256), new(1536, 1792), new(0, 1792)])] };
         options.Shape.Drawing = drawing;
         Assert.Equal(StampOp.DefaultWaterLevel, world.Water![640, 1024]);
         Assert.True(await edits.RunInBackgroundAsync(world, "Build World", session =>
@@ -192,11 +379,63 @@ public sealed class LandDrawingTests
         Assert.True(settings.BiomesOutOfDate);
         Assert.NotNull(undo.Undo());
         Assert.False(undo.CanUndo);
-        Assert.Empty(settings.Terrain.Shape.Drawing!.Boxes);
+        Assert.Empty(settings.Terrain.Shape.Drawing!.Strokes);
         Assert.Equal(StampOp.DefaultWaterLevel, world.Water[640, 1024]);
         Assert.NotNull(undo.Redo());
-        Assert.Equal(drawing.Boxes, settings.Terrain.Shape.Drawing!.Boxes);
+        Assert.True(drawing.SameLand(settings.Terrain.Shape.Drawing));
         Assert.Equal(0, world.Water[640, 1024]);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Project_round_trips_drawing_order_and_opens_format_seven_without_it(bool formatSeven)
+    {
+        var box = new LandBox(64, 64, 992, 992);
+        var water = new LandBox(256, 256, 768, 768, CutsWater: true);
+        var shape = Shape(box with { Order = 1 }, water with { Order = 4 });
+        shape.Drawing!.Strokes.AddRange([Square(-32, 832) with { Order = 2 },
+            Square(320, 608, cutsWater: true) with { Order = 3 }]);
+        var world = NewWorldGenerator.Create(new NewWorldOptions("Outlines", 1024, NoiseAmplitude: 0, Shape: shape), StampLibrary.Empty, null);
+        var plan = new BiomePlan(BiomeLayoutKind.Line, BiomeLayout.DefaultShares(BiomeTable.Vanilla));
+        var generator = GeneratorSettings.ForNewWorld(3, [], 35, shape, BiomeLayoutSettings.From(plan, 3, shape));
+        var directory = Directory.CreateTempSubdirectory("mapeditor-outlines-");
+        try
+        {
+            string path = Path.Combine(directory.FullName, "outlines" + ProjectStore.Extension);
+            ProjectStore.Save(world, path, new ProjectStore.ProjectSettings { Generator = generator });
+            if (formatSeven)
+            {
+                using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
+                var entry = zip.GetEntry("project.json")!;
+                JsonNode manifest;
+                using (var stream = entry.Open()) manifest = JsonNode.Parse(stream)!;
+                manifest["Format"] = 7;
+                var savedGenerator = manifest["DrawnWorldSettings"]!["Generator"]!;
+                foreach (var drawing in new[] { savedGenerator["Terrain"]!["Shape"]!["Drawing"]!,
+                    savedGenerator["Biomes"]!["PlannedFor"]!["Drawing"]! })
+                {
+                    drawing.AsObject().Remove("Strokes");
+                    foreach (var savedBox in drawing["Boxes"]!.AsArray())
+                        savedBox!.AsObject().Remove("Order");
+                }
+                entry.Delete();
+                using var output = zip.CreateEntry("project.json").Open();
+                JsonSerializer.Serialize(output, manifest);
+            }
+            ProjectStore.Load(path, out var settings);
+            var loaded = Assert.IsType<GeneratorSettings>(settings.Generator);
+            var expected = formatSeven ? Shape(box, water) : shape.Clone();
+            if (!formatSeven)
+                expected.Drawing!.Strokes[0] = Square(0, 832) with { Order = 2 };
+            Assert.True(expected.SameLand(loaded.Terrain.Shape));
+            Assert.True(expected.SameLand(loaded.Biomes!.PlannedFor!));
+            Assert.Equal(Cells(LandShapes.Build(1024, expected)!), Cells(LandShapes.Build(1024, loaded.Terrain.Shape)!));
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
     }
 
     [Fact]

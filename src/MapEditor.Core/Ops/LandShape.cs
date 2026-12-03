@@ -71,7 +71,7 @@ public sealed class LandShape
         if (other is null || other.Kind != Kind) return false;
         if (Kind == LandShapeKind.Edges) return true;
         if (Kind == LandShapeKind.Drawn)
-            return Drawing?.SameLand(other.Drawing) ?? (other.Drawing is null || other.Drawing.Boxes.Count == 0);
+            return Drawing?.SameLand(other.Drawing) ?? other.Drawing?.SameLand(null) ?? true;
         return other.Seed == Seed && other.LandPercent == LandPercent && other.Roughness == Roughness
                && (Kind != LandShapeKind.Archipelago || other.Islands == Islands)
                && (Kind != LandShapeKind.Peninsula || other.PeninsulaEdge == PeninsulaEdge);
@@ -218,7 +218,7 @@ public static class LandShapes
     public const float BeachWidth = 224;
 
     /// <summary>Land and sea patches smaller than this many cells (about two 256 m tiles) are merged into their surroundings.</summary>
-    private const int MinPatchCells = 128;
+    public const int MinPatchCells = 128;
 
     /// <summary>Plans the shape's land on a world of <paramref name="worldSize"/> metres; null for <see cref="LandShapeKind.Edges"/>.</summary>
     public static LandField? Build(int worldSize, LandShape shape)
