@@ -15,6 +15,9 @@ public sealed class GameLinkMapChangesTests : IDisposable
     private static readonly PrefabLibrary Library = PrefabLibrary.Of([new("poi", "", new(20, 8, 10), -3, 0, 0, [], null)]);
     private readonly string _root = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
     private string Folder => Path.Combine(_root, "Test World");
+    private string GeneratedWorlds => Path.Combine(_root, "GeneratedWorlds");
+    private string Saves => Path.Combine(_root, "Saves");
+    private GameLinkRebuildPending Pending => new(Path.Combine(_root, "Pending"));
 
     public void Dispose()
     {
@@ -58,6 +61,104 @@ public sealed class GameLinkMapChangesTests : IDisposable
 
     private static (int X, int Z)[] AllChunks() =>
         [.. Enumerable.Range(-4, 8).SelectMany(z => Enumerable.Range(-4, 8).Select(x => (x, z)))];
+
+    [Fact]
+    public async Task AnExportToGeneratedWorldsRecordsChangesWithoutAnInstall()
+    {
+        string folder = Path.Combine(GeneratedWorlds, "Test World");
+        var world = MakeWorld();
+        WorldWriter.Write(world, folder);
+        world.Height.Row(40)[40] += 257;
+
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, world, new() { Overwrite = true },
+            null, Pending, null, GeneratedWorlds, Saves));
+
+        Assert.Equal((-2, -2), Assert.Single(Pending.Read(folder).Chunks));
+    }
+
+    [Fact]
+    public async Task AnExportToAUserModWorldRecordsChangesWithoutAnInstall()
+    {
+        string userMods = Path.Combine(_root, "UserMods");
+        string folder = Path.Combine(userMods, "Map Mod", "Worlds", "Test World");
+        var world = MakeWorld();
+        WorldWriter.Write(world, folder);
+        world.Height.Row(40)[40] += 257;
+
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, world, new() { Overwrite = true },
+            null, Pending, null, GeneratedWorlds, Saves, userMods));
+
+        Assert.Equal((-2, -2), Assert.Single(Pending.Read(folder).Chunks));
+    }
+
+    [Fact]
+    public async Task AFirstExportWithAnExistingSaveRecordsAllChunksWithoutAnInstall()
+    {
+        string folder = Path.Combine(GeneratedWorlds, "Test World");
+        Directory.CreateDirectory(Path.Combine(Saves, "Test World", "Existing Save", "Region"));
+
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, MakeWorld(), new(),
+            null, Pending, null, GeneratedWorlds, Saves));
+
+        Assert.True(Pending.Read(folder).Chunks.ToHashSet().SetEquals(AllChunks()));
+    }
+
+    [Fact]
+    public async Task AFailedWorldWriteKeepsTheAlreadyRecordedChunks()
+    {
+        var world = MakeWorld();
+        Export(world);
+        string height = Path.Combine(Folder, WorldFiles.Height);
+        byte[] before = File.ReadAllBytes(height);
+        world.Height.Row(40)[40] += 257;
+
+        // The writer refuses to replace the files without Overwrite.
+        await Assert.ThrowsAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world, new(),
+            null, Pending, [(-2, -2)], GeneratedWorlds, Saves));
+
+        Assert.Equal(before, File.ReadAllBytes(height));
+        Assert.Equal((-2, -2), Assert.Single(Pending.Read(Folder).Chunks));
+    }
+
+    [Fact]
+    public async Task AFailedListWriteStillLetsTheWorldWriteFinish()
+    {
+        var world = MakeWorld();
+        Export(world);
+        string height = Path.Combine(Folder, WorldFiles.Height);
+        byte[] before = File.ReadAllBytes(height);
+        world.Height.Row(40)[40] += 257;
+        string blockedStore = Path.Combine(_root, "Blocked");
+        File.WriteAllText(blockedStore, "");
+
+        var error = await GameLinkWorldExport.WriteAsync(Folder, world, new() { Overwrite = true },
+            null, new(blockedStore), [(-2, -2)], GeneratedWorlds, Saves);
+
+        Assert.NotNull(error);
+        Assert.False(before.AsSpan().SequenceEqual(File.ReadAllBytes(height)));
+    }
+
+    [Theory]
+    [InlineData(@"Game\Data\Worlds\Test World", true)]
+    [InlineData(@"Game\Mods\Map Mod\Worlds\Test World", true)]
+    [InlineData(@"Elsewhere\Test World", false)]
+    public async Task AnExportWithAnInstallRecordsChangesOnlyInGameWorldFolders(string relative, bool expected)
+    {
+        string game = Path.Combine(_root, "Game");
+        string config = Path.Combine(game, "Data", "Config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(Path.Combine(config, "biomes.xml"), "");
+        File.WriteAllText(Path.Combine(config, "rwgmixer.xml"), "");
+        string folder = Path.Combine(_root, relative);
+        var world = MakeWorld();
+        WorldWriter.Write(world, folder);
+        world.Height.Row(40)[40] += 257;
+
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, world, new() { Overwrite = true },
+            GameInstall.Open(game), Pending, null, GeneratedWorlds, Saves));
+
+        Assert.Equal(expected, Pending.Read(folder).Chunks.Contains((-2, -2)));
+    }
 
     [Fact]
     public void AnUnchangedExportChangesNoChunks()

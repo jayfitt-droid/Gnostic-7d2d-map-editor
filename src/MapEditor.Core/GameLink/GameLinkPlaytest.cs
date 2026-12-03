@@ -51,19 +51,20 @@ public static class GameLinkPlaytest
         install is not null && IsWorldFolder(folder, GameInstall.UserGeneratedWorldsDir,
             install.WorldsDir, install.ModsDir, GameInstall.UserModsDir);
 
-    internal static bool IsWorldFolder(string? folder, string generatedWorlds, string gameWorlds,
-        string gameMods, string userMods)
+    internal static bool IsWorldFolder(string? folder, string generatedWorlds, string? gameWorlds,
+        string? gameMods, string? userMods)
     {
         if (folder is null) return false;
         string full = Normalize(folder);
         if (Path.GetDirectoryName(full) is not { } parent || !GameLinkOpenRequest.IsFolderName(Path.GetFileName(full)))
             return false;
-        if (Same(parent, Normalize(generatedWorlds)) || Same(parent, Normalize(gameWorlds))) return true;
+        if (IsRoot(parent, generatedWorlds) || IsRoot(parent, gameWorlds)) return true;
         if (!Same(Path.GetFileName(parent), "Worlds") || Path.GetDirectoryName(parent) is not { } mod ||
             Path.GetDirectoryName(mod) is not { } mods)
             return false;
-        return Same(mods, Normalize(gameMods)) || Same(mods, Normalize(userMods));
+        return IsRoot(mods, gameMods) || IsRoot(mods, userMods);
 
+        static bool IsRoot(string path, string? root) => root is not null && Same(path, Normalize(root));
         static string Normalize(string path) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(path));
     }
 
