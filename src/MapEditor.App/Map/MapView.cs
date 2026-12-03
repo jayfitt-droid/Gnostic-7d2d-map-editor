@@ -219,11 +219,11 @@ public sealed class MapView : FrameworkElement
     /// <summary>The road being drawn, shown with a rubber band to the mouse.</summary>
     /// <summary>
     /// With no tool active (the Select tool), whether a left press at a map point grabs something there: if so it goes
-    /// to the tool as a drag, else the map pans.
+    /// to the tool as a drag.
     /// </summary>
     public Func<Point, bool>? GrabTest { get; set; }
 
-    /// <summary>True while a right drag (or a left drag on empty ground with the Select tool) is panning the map.</summary>
+    /// <summary>True while a right drag is panning the map.</summary>
     public bool IsPanning => _dragStart is not null;
 
     public RoadPreview? RoadPreview
@@ -622,11 +622,9 @@ public sealed class MapView : FrameworkElement
             e.Handled = true;
             return;
         }
-        // A right drag pans with any tool, as in image editors; a left drag pans with the Pan tool. The middle
-        // button is left free for now.
-        if (e.ChangedButton is MouseButton.Left or MouseButton.Right)
+        // A right drag pans with any tool.
+        if (e.ChangedButton == MouseButton.Right)
         {
-            _panButton = e.ChangedButton;
             _dragStart = pointer;
             _dragOrigin = _origin;
             CaptureMouse();
@@ -644,14 +642,14 @@ public sealed class MapView : FrameworkElement
             ReleaseMouseCapture();
             return;
         }
-        if (_dragStart is not { } start || e.ChangedButton != _panButton) return;
+        if (_dragStart is not { } start || e.ChangedButton != MouseButton.Right) return;
         _dragStart = null;
         ReleaseMouseCapture();
         Cursor = null;
         e.Handled = true;
         // A right click that hardly moved is a click, not a pan: ask for the map's menu at that point.
         var p = e.GetPosition(this);
-        if (e.ChangedButton == MouseButton.Right && _renderer is not null && LandPreview is null
+        if (_renderer is not null && LandPreview is null
             && Math.Abs(p.X - start.X) < SystemParameters.MinimumHorizontalDragDistance
             && Math.Abs(p.Y - start.Y) < SystemParameters.MinimumVerticalDragDistance)
             MenuRequested?.Invoke(this, ScreenToMap(p));
@@ -659,8 +657,6 @@ public sealed class MapView : FrameworkElement
 
     /// <summary>A right click without a drag, at this map point (x east, y down, in cells). The owner shows the map's menu.</summary>
     public event EventHandler<Point>? MenuRequested;
-
-    private MouseButton _panButton;
 
     protected override void OnMouseMove(MouseEventArgs e)
     {

@@ -186,7 +186,7 @@ public sealed class PrefabToolController
     private SpawnPoint? SpawnNear(World world, Point grid) =>
         SpawnHelper.Near(world, (float)grid.X, (float)grid.Y, (float)Math.Max(4, 8 / _map.Scale));
 
-    /// <summary>Whether the Select tool would pick something up at a map point (else a drag there pans).</summary>
+    /// <summary>Whether the Select tool would pick something up at a map point.</summary>
     public bool CanGrab(Point mapPoint)
     {
         if (World is not { } world) return false;

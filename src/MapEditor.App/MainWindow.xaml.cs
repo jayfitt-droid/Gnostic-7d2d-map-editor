@@ -2972,7 +2972,7 @@ public partial class MainWindow : Window
     {
         _vm.SelectionSizeText = _vm.HasSize ? _vm.SizeText : "";
         Map.ToolActive = _vm.IsLandMode || _vm.SelectedTool != EditorTool.Select;
-        // With Select, a press drops the pending paste, grabs an item, or pans empty ground.
+        // With Select, a left press goes to the tool when a paste is pending or an item can be grabbed.
         Map.GrabTest = _vm.IsSelectTool ? at => _clipboard.IsPasting || _prefabTools.CanGrab(at) : null;
         Map.ShowLots = _vm.IsPrefabTool;
         Map.RoadSnapper = _vm.IsRoadTool ? _tools.SnapCursor : null;
