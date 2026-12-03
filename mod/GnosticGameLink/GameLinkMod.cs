@@ -96,9 +96,8 @@ public sealed class GameLinkMod : IModApi
             if (state == "ready" && player != null)
             {
                 Vector3 position = player.GetPosition();
-                // The game's compass uses rotation.y: north is 0 degrees and east is 90.
                 return GameLinkReply.Status(state, worldName, hosting, GameLinkMenuFlow.HasOtherPlayers(world!), save, menu.Operation, null,
-                    new { x = position.x, z = position.z, yaw = Mathf.Repeat(player.rotation.y, 360f) });
+                    new { x = position.x, z = position.z, yaw = GameLinkPlayerHeading.GetYaw(player) });
             }
 
             return GameLinkReply.Status(state, worldName, hosting, false, save, menu.Operation,
