@@ -61,6 +61,8 @@ To look for a new version, click **Help > Check for Updates...**. This menu item
 
 The editor finds the game through Steam. If it cannot find the game, click **Settings > Game Folder**. Select the folder that contains the `Data` folder.
 
+You can also click **Change...** on the **World** tab. Wait for the current operation to finish before you change the folder. You can edit or save the world again after the editor loads the game data.
+
 ## 3. The window
 
 The editor opens where you closed it if that screen is still connected.
