@@ -90,9 +90,8 @@ public static class GameLinkRebuild
     public static bool IsPlaytestSave(string world, string save) => Same(save, GameLinkPlaytest.SaveName(world));
 
     /// <summary>
-    /// The warning before a rebuild of the save in <paramref name="status"/>, as paragraphs. A rebuild of most of the
-    /// map, or of a save that is not the playtest save, gets a first paragraph that says so, and Cancel is then the
-    /// default answer.
+    /// The warning before a rebuild of the save in <paramref name="status"/>. Cancel is the default if either
+    /// caution applies.
     /// </summary>
     public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary) =>
         Warning(status, summary, GameLinkProtocol.RequestDirectory);
@@ -101,34 +100,71 @@ public static class GameLinkRebuild
         string gameLinkDirectory)
     {
         bool playtest = IsPlaytestSave(status.World, status.Save);
-        var paragraphs = new List<string>();
+        var cautions = new List<string>();
         if (summary.IsMostOfMap)
-            paragraphs.Add($"This rebuilds most of the map: {summary.ChunkCount:N0} of its {summary.MapChunkCount:N0} chunks. " +
-                "You lose player buildings and loot in all of them.");
+            cautions.Add($"This rebuilds most of the map: {summary.ChunkCount:N0} of its {summary.MapChunkCount:N0} chunks.");
         if (!playtest)
-            paragraphs.Add($"'{status.Save}' is not the playtest save. You lose its bases and loot in the rebuilt chunks.");
+            cautions.Add($"'{status.Save}' is not the playtest save. ITS BASES AND LOOT WILL BE LOST!");
 
         string where = summary.AreaCount == 1
             ? summary.FarthestMetres == 0
-                ? "They are in one area around the player. "
-                : $"They are in one area, {summary.FarthestMetres:N0} m from the player. "
-            : $"They are in {summary.AreaCount:N0} separate areas. The farthest area is {summary.FarthestMetres:N0} m from the player. ";
-        paragraphs.Add($"The game will save '{status.Save}', go to the main menu, and load the same save again. " +
-            $"The game will rebuild {summary.ChunkCount:N0} chunks from the exported world files: the chunks that your " +
-            "map changes touch since the last rebuild, and all of each point of interest on them. " + where +
-            "Player buildings, loot, bedrolls and land claims in the rebuilt chunks are lost. " +
-            "POIs there start fresh, with their sleeping enemies. " +
-            "The game can also remove vehicles and dropped backpacks there. Other chunks keep them. " +
-            "The game makes the trees and rocks in the rebuilt chunks again from the exported world files, the way it " +
-            "does for a new save. Trees and rocks in other chunks stay as they are.");
+                ? "In one area around the player."
+                : $"In one area, {summary.FarthestMetres:N0} m from the player."
+            : $"In {summary.AreaCount:N0} separate areas. The farthest is {summary.FarthestMetres:N0} m from the player.";
+        string backupFolder = GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World);
 
-        paragraphs.Add($"Game Link makes a backup of the save first, in {GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World)}. " +
-            $"It keeps the last {GameLinkSaveBackup.Keep} backups of each save.");
-        return new(string.Join("\n\n", paragraphs), CancelIsDefault: !playtest || summary.IsMostOfMap);
+        return new(
+            cautions,
+            $"Rebuild {summary.ChunkCount:N0} {(summary.ChunkCount == 1 ? "chunk" : "chunks")} in '{status.Save}'?",
+            where,
+            [
+                "Player buildings, loot, bedrolls and land claims are lost.",
+                "POIs start fresh, with their sleeping enemies.",
+                "Trees and rocks are made again, as for a new save.",
+                "Vehicles and dropped backpacks can be removed.",
+            ],
+            "Other chunks do not change.",
+            $"Game Link backs up the save first. It keeps the last {GameLinkSaveBackup.Keep} backups of each save.",
+            [
+                $"The game saves '{status.Save}', goes to the main menu, and loads the same save again.",
+                "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
+                "point of interest on them. The game makes them again from the exported world files.",
+                $"Backups are in {backupFolder}.",
+            ],
+            CancelIsDefault: !playtest || summary.IsMostOfMap);
     }
 
-    /// <summary>The text of the rebuild warning, and whether Cancel is its default answer.</summary>
-    public sealed record RebuildWarning(string Text, bool CancelIsDefault);
+    /// <summary>The heading over <see cref="RebuildWarning.Lost"/>, in the dialog and in <see cref="RebuildWarning.ToText"/>.</summary>
+    public const string RebuiltChunksHeading = "In the rebuilt chunks";
+
+    /// <summary>
+    /// The rebuild warning in parts (#389): cautions, the headline and where the chunks are, what the rebuilt chunks lose,
+    /// the backup, and the details that the dialog folds away. Cancel is the default answer when <see cref="CancelIsDefault"/>.
+    /// </summary>
+    public sealed record RebuildWarning(
+        IReadOnlyList<string> Cautions,
+        string Headline,
+        string Where,
+        IReadOnlyList<string> Lost,
+        string Unchanged,
+        string Backup,
+        IReadOnlyList<string> Details,
+        bool CancelIsDefault)
+    {
+        /// <summary>The whole warning as plain text, for the clipboard.</summary>
+        public string ToText()
+        {
+            string bullets = string.Join("\n", Lost.Select(line => $"- {line}"));
+            return string.Join("\n\n", [
+                .. Cautions,
+                $"{Headline}\n{Where}",
+                $"{RebuiltChunksHeading}\n{bullets}",
+                Unchanged,
+                Backup,
+                .. Details,
+            ]);
+        }
+    }
 
     public static bool IsSameSave(GameLinkStatus first, GameLinkStatus second) =>
         Same(first.World, second.World) && Same(first.Save, second.Save);
