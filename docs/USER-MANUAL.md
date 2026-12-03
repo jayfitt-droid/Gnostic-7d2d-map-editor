@@ -836,7 +836,7 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 
 1. Press **Ctrl+E**, or click **Export**.
 2. Select a folder. To play the world, select the game's `GeneratedWorlds` folder.
-3. The editor validates the world, then writes the world folder. Double-click an issue in the list to close the dialog and go to the issue on the map.
+3. The editor validates the world before it writes the world folder. The issues are in a list under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
 
 If the world has no spawn points, the editor adds one on the dry ground nearest the centre. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
 
@@ -851,7 +851,7 @@ Under **After export**, select **Do nothing**, **Start a new playtest save in th
 The playtest save is a save named `<world> Playtest`. **Export World** has two options for it:
 
 - **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
-- **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the area around the player](#rebuild-the-area-around-the-player). This option is unavailable until a playtest save exists. The note below the option then tells you to start a new playtest save.
+- **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the area around the player](#rebuild-the-area-around-the-player). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
 
 Set the game folder in **Settings > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
 
@@ -877,7 +877,7 @@ If the game cannot open an old playtest save, the editor shows a message. To mak
 
 #### Rebuild the area around the player
 
-Start the game with Gnostic Game Link. Open a save that uses the world you export to. Play alone in this save. Select **Rebuild the area around the player** in **Export World**. The editor shows the save name. If you cannot select this option, read the note below it.
+Start the game with Gnostic Game Link. Open a save that uses the world you export to. Play alone in this save. Select **Rebuild the area around the player** in **Export World**. The editor shows the save name. Put the pointer on the option to see why you cannot select it.
 
 The game rebuilds only the chunks that your map changes touch. A chunk is a square of 16 m by 16 m. The changes can be anywhere on the map. You do not have to go to them first. The editor compares the export with the world files that are already in the export folder. It finds changes to ground height, paint, water, biomes, radiation and POIs. For a POI that you add, move, turn or remove, it uses the old position and the new position. The game also rebuilds all of each POI on these chunks, so it does not cut a POI in half. Chunks that did not change keep their buildings, loot, bedrolls and land claims.
 
