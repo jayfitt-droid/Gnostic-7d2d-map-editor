@@ -130,14 +130,25 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         CancellationToken cancel = default) =>
         TownSiteStage.PlanTowns(world, data.Prefabs, data.Mixer, data.Biomes, cells, sites, cancel, traders);
 
-    /// <summary>Takes unpinned built towns down and replans, keeping pinned sites.</summary>
+    /// <summary>Whether a town re-roll would take generated output out of the world.</summary>
+    public static bool TownRerollNeedsTakeDown(GeneratorSettings settings) =>
+        settings.Sites.Any(s => s.Built && !s.Pinned)
+        || settings.PlacedFeatures.Any(f => f.Drawn && !f.Pinned)
+        || settings.PlacedRoads.Count > 0
+        || settings.PlacedWilderness.Any(p => p.Drawn)
+        || settings.PlacedSpawns.Count > 0;
+
+    /// <summary>Takes down unpinned towns and features and later stages, then replans around pinned sites.</summary>
     public StageRun<TownPlanResult> ReplanTowns(EditSession session)
     {
         GeneratorEditState.Touch(session, settings);
         var options = settings.Towns.Clone();
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
+        // Stage 3 sits on the towns' ground, so its unpinned features come out next. A river chain is pinned as a whole.
+        int features = RemoveFeatures(session, settings.PlacedFeatures.Where(f => !f.Pinned).ToList());
+        if (features > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) settings.Done.Remove(GeneratorStage.Features);
         int towns = TakeDownTowns(settings.Sites.Where(s => !s.Pinned), null, session);
-        changes = RestoreBridges(taken, session, changes with { Towns = towns });
+        changes = RestoreBridges(taken, session, changes with { Towns = towns, Features = features });
         // Plan on the ground as it is now, with the bridges back and without the towns that came down.
         var cells = TownCells.Build(world, data.Biomes, data.Prefabs, settings.TerrainPlan, options.CrossBorders);
         var result = PlanTownSites(cells, options, settings.Sites.Where(s => s.Pinned).ToList());
