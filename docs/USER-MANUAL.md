@@ -238,15 +238,16 @@ On an island world, the share of each biome is a share of the land. The coast se
 
 1. Click **Rectangle** in the Land mode toolbar and drag a box on the map. The preview shows the coast as you draw. Draw several boxes to make islands. Land joins where two coasts meet. To make land run off the map, drag the box to the map edge.
 2. Hold **Alt** while you drag a box over land to make a water box. Use it to make a bay or an inland sea.
-3. Click **Select boxes** next to **Rectangle**, then click a box on the map. You can also select a box from the **Box** list in the **Land** panel. Drag inside the box to move it. Drag a corner or side handle to resize it. The pointer shows which way the handle moves.
+3. Click **Select boxes**, then click a box on the map. You can also select a box from the **Box** list in the **Land** panel. Drag inside the box to move it. Drag a corner or side handle to resize it. The pointer shows which way the handle moves.
 4. In the **Land** panel, change **Fill** to set how much of the box to fill. Change **Roughness** to set how ragged the coast is. Set a **Coast seed** or click **Re-roll** to change the coast of that box. Use **Delete box** to remove the box. An island with less than about 360 × 360 m of land can disappear. Make its box larger or increase **Fill**.
-5. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the boxes.
+5. Click **Outline**. Hold the mouse button and trace around the land. Release the button to close the loop and fill it with land. Hold **Alt** when you start to trace to cut out water. The newest box or outline goes on top. A water box always goes on top of a land box. Outlines stay in place when you move a box. Press **Ctrl+Z** to remove the last outline you drew.
+6. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the boxes and outlines.
 
 Select **Grid Layer** in the Land mode toolbar to show a grid with 150 m squares. See the bottom of the **Land** panel for help with dragging boxes.
 
 If you close the editor or install an update, click **Cancel** in either message about unsaved changes to stay in Land mode and keep your drawing.
 
-Use **Ctrl+Z** and **Ctrl+Y** in Land mode to undo and redo changes to the drawing. After **Build World**, press **Ctrl+Z** to put back the previous ground. The editor goes back to Land mode with your boxes, so you can change them and click **Build World** again. Press **Ctrl+Y** to build the world again. If you click **Cancel**, the map shows the boxes as dashed outlines until you build the world.
+Use **Ctrl+Z** and **Ctrl+Y** in Land mode to undo and redo changes to the drawing. After **Build World**, press **Ctrl+Z** to put back the previous ground. The editor goes back to Land mode with your drawing. You can change it and click **Build World** again. Press **Ctrl+Y** to build the world again. If you click **Cancel**, the map shows dashed lines around the saved boxes and outlines until you build the world.
 
 To open a saved drawing, go to **Generate > Terrain** and click **Edit land**. **Build World** makes the terrain again for the whole map. It removes everything on the map, also the towns and bridges that you drew with the **Town** and **Bridge** tools. Run the later Generate stages again when you need them. **Cancel** discards your changes to the drawing. If you have just started a new world, **Cancel** closes it and returns to the start screen.
 
@@ -307,7 +308,7 @@ If an edit fails, the editor puts the world back as it was and shows a message. 
 
 Open **History** in the side panel. In the Modern theme, click the clock icon. The newest entry is at the top. Type words in the filter box to find an entry. Click an entry with a map area to go to that area.
 
-History keeps edits, Generate runs, saves, exports, and other project events. In Land mode, **Build World** adds one entry with the number of boxes. Drawing boxes adds no entries.
+History keeps edits, Generate runs, saves, exports, and other project events. In Land mode, **Build World** adds one entry with the number of boxes and outlines. Drawing boxes or outlines adds no entries.
 
 Click **Undo to here** to undo the edits after that entry. Click **Redo to here** to redo the edits up to and including that entry. You can also right-click the entry to use the same action. The entry for the current state has no button. Each undo or redo adds an entry to the list.
 
@@ -780,7 +781,7 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 ### A world with land that you draw
 
 1. Click **New World** (Ctrl+N). Under **Land shape**, select **Draw your own**. Select the biomes, then click **Create**. Land mode opens.
-2. Click **Rectangle** and drag boxes on the map to make land. Hold **Alt** while you drag to make water, for example a bay.
+2. Click **Rectangle** to draw land boxes. Click **Outline** to trace land by hand. Hold **Alt** when you start to draw to make water.
 3. Click **Select boxes** to move or resize a box. In the **Land** panel, set **Fill** and **Roughness** for each box.
 4. Click **Build World**. The editor makes the terrain (stage 1) and the biomes for your land.
 5. Run stages 2, 3, 4, 5 and 6.
