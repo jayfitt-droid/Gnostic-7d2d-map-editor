@@ -75,6 +75,8 @@ The window has five areas.
 | **Side panel** (right) | Five tabs: **Prefabs**, **Placed**, **Issues**, **World** and **Generate**. Drag the left edge of the panel to make it wider or narrower. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
+The side panel leaves space for the map. If you make the window narrower, the panel can also get narrower. When you make the window wider again, the panel gets its width back. The editor remembers the width you set when you close it.
+
 You can also show the **Messages** panel under the map. Refer to [Read the messages](#read-the-messages).
 
 On a short window, the ribbon becomes one row of icons. To keep the ribbon full or compact, click **View > Ribbon**.
@@ -124,7 +126,7 @@ The **Placed** tab lists every POI, street tile and part in your world.
 
 The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message.
 
-- To show or hide the panel, click **View > Messages**, or click the **Messages** button in the status bar, at the right of the message. You can also press **Ctrl+M**. When you start the editor again, the panel is open or closed as before, and it has the same height.
+- To show or hide the panel, click **View > Messages**, or click the **Messages** button in the status bar, at the right of the message. You can also press **Ctrl+M**. When you start the editor again, the panel is open or closed as before. The editor remembers the height you set.
 - Drag the top edge of the panel to make it taller or shorter.
 - The panel always leaves space for the map. If you make the window shorter, the panel can also get shorter. When you make the window taller again, the panel gets its height back.
 - The newest message is at the bottom. The panel scrolls to each new message. If you scroll up to read an older message, the panel does not move.
