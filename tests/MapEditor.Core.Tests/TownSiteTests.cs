@@ -9,6 +9,23 @@ namespace MapEditor.Core.Tests;
 
 public sealed class TownSiteTests
 {
+    /// <summary>Pins the seeded town sites saved for take-down and the ground and prefabs built from them.</summary>
+    [Fact]
+    public void A_seeded_town_sites_run_gives_the_same_world_and_records()
+    {
+        var world = Desert(1800);
+        var settings = new GeneratorSettings { Towns = Options(towns: 1, roadside: 1, seed: 5) };
+        var data = new GeneratorData(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla);
+        GeneratorRunner.Run(world, settings, data, [GeneratorStage.TownSites], cancel: TestContext.Current.CancellationToken);
+
+        Assert.Contains(settings.Sites, site => site.Built && site.Township == "town");
+        Assert.NotEmpty(world.Prefabs);
+        SeededFingerprint.Check(GeneratorStage.TownSites,
+            ("heights", SeededFingerprint.Raster(world.Height), "DE15AA1CA88E23A146F91860A2040300103F90284A4C263D49D90D5469F3E8F5"),
+            ("prefabs", SeededFingerprint.Record(world.Prefabs), "A6DD74712AD21508C957244E9BE221339CE505CBE6B7C3A3A93D3E99D79F963C"),
+            ("town site records", SeededFingerprint.Record(settings.Sites), "367FB73FB8A17FA45DC8BFCE308BF6778CF7AC6B47AC8041A01890E79D4F7221"));
+    }
+
     private static readonly RwgMixer Mixer = RwgMixer.Parse(XDocument.Parse("""
         <rwgmixer>
           <world>

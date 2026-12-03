@@ -152,6 +152,31 @@ public sealed class TerrainStageTests : IDisposable
         Assert.NotEqual(before[1500 + 1500 * 4096], world.Height[1500, 1500]);
     }
 
+    /// <summary>Pins the seeded heights, biome paint, water, tile plan and biome mask used on a rerun.</summary>
+    [Fact]
+    public void A_seeded_terrain_run_gives_the_same_world_and_records()
+    {
+        var world = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        var options = new TerrainOptions
+        {
+            Seed = 2, Weights = new TerrainWeights(1, 0, 3), Shape = new LandShape { Kind = LandShapeKind.Island },
+        };
+        TerrainResult? result = null;
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Generate terrain", session =>
+            result = Run(world, options, session: session)));
+
+        Assert.NotNull(result);
+        Assert.True(result.Stamps > 0);
+        Assert.True(result.Mask.Count > 0);
+        Assert.Contains(StampOp.DefaultWaterLevel, world.Water!.Data);
+        SeededFingerprint.Check(GeneratorStage.Terrain,
+            ("heights", SeededFingerprint.Raster(world.Height), "6DED1AFC0B68B14D98D9F4FDE4C93D4D69F9F26F7FDBC65FBFDFEB2B22C2904A"),
+            ("biomes", SeededFingerprint.Biomes(world.Biomes!), "BAA3C5B8F4C508D9F4F9EAA100DD37D81A3A22CAD99D54D7873D4290FF799B36"),
+            ("water", SeededFingerprint.Raster(world.Water!), "077562A33926D63267740F86EF725D766D5331A0E5497D6903C3AD953932030D"),
+            ("terrain plan", SeededFingerprint.Record(result.Plan), "4595A6ABC18EC91E0CCBF4298172EC475FAA2E52B686521371A4C46507B18C56"),
+            ("biome mask record", SeededFingerprint.Mask(result.Mask, world.Biomes!.Indices), "053EF587BF34D42CCE2BC70814EB530202451126A87AB1F3ADAB92AA79266E3D"));
+    }
+
     [Fact]
     public void Rolling_back_a_whole_map_land_shape_restores_dry_water_cells()
     {
