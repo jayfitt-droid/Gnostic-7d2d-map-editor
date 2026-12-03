@@ -11,6 +11,7 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
+using MapEditor.Core.Layout;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -97,6 +98,7 @@ public partial class MainWindow : Window
         };
         _worldStatsTimer.Tick += async (_, _) => await RefreshWorldStatsAsync();
         _vm.PropertyChanged += Vm_PropertyChanged;
+        RootDock.SizeChanged += (_, e) => _vm.SidePanelLayoutWidth = e.NewSize.Width;
         // The automatic ribbon goes compact below this height (DIPs): 1366×768 at 100%, or 1080p at 150%.
         SizeChanged += (_, _) =>
         {
@@ -179,7 +181,7 @@ public partial class MainWindow : Window
             _vm.ShowSidePanel = _settings.ShowSidePanel;
             _vm.SideBarOnRight = _settings.SideBarOnRight;
             if (_settings.SidePanelWidth > 0)
-                _vm.SidePanelWidth = Math.Clamp(_settings.SidePanelWidth, MainViewModel.MinSidePanelWidth, MainViewModel.MaxSidePanelWidth);
+                _vm.PreferredSidePanelWidth = Math.Clamp(_settings.SidePanelWidth, SidePanelWidth.Min, SidePanelWidth.Max);
             _vm.ShowMessages = _settings.ShowMessages;
             if (_settings.MessagesHeight > 0)
                 _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
@@ -753,7 +755,7 @@ public partial class MainWindow : Window
         _settings.Autosave = _vm.Autosave;
         _settings.RibbonMode = _vm.RibbonMode;
         _settings.ShowMiniMap = _vm.ShowMiniMap;
-        _settings.SidePanelWidth = _vm.SidePanelWidth;
+        _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
         _settings.ShowSidePanel = _vm.ShowSidePanel;
         _settings.SideBarOnRight = _vm.SideBarOnRight;
         _settings.ShowMessages = _vm.ShowMessages;
@@ -2675,12 +2677,11 @@ public partial class MainWindow : Window
         else _vm.ShowSidePanel = true;
     }
 
-    /// <summary>Dragging the side panel's inner edge: towards the map widens it, leaving the map at least 300 wide.</summary>
+    /// <summary>Dragging the inner edge towards the map widens the panel from its shown width.</summary>
     private void SidePanelEdge_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
     {
-        double max = Math.Min(MainViewModel.MaxSidePanelWidth, Math.Max(MainViewModel.MinSidePanelWidth, ActualWidth - 300));
         double change = _vm.IsModernTheme && !_vm.SideBarOnRight ? e.HorizontalChange : -e.HorizontalChange;
-        _vm.SidePanelWidth = Math.Clamp(_vm.SidePanelWidth + change, MainViewModel.MinSidePanelWidth, max);
+        _vm.PreferredSidePanelWidth = SidePanelWidth.Dragged(_vm.PreferredSidePanelWidth, change, _vm.SidePanelAvailableWidth);
     }
 
     private void CloseSidePanel_Click(object sender, RoutedEventArgs e)

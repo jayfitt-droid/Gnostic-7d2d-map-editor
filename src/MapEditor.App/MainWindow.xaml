@@ -380,7 +380,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="TabControl">
                         <DockPanel>
-                            <Border x:Name="ActivityBar" DockPanel.Dock="Left" Width="48" BorderThickness="0,0,1,0"
+                            <Border x:Name="ActivityBar" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.ActivityBarWidth}" BorderThickness="0,0,1,0"
                                     BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
                                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                             </Border>
@@ -1124,7 +1124,7 @@
         </Border>
 
         <!-- Left rail: brush size and strength, like Paint's size and opacity sliders. -->
-        <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="56" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+        <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <Grid.RowDefinitions>
@@ -1151,7 +1151,7 @@
         </Border>
 
         <!-- Side panel: the prefab browser, validation issues and world info. -->
-        <Border x:Name="SidePanel" DockPanel.Dock="Right" Width="{Binding SidePanelWidth}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+        <Border x:Name="SidePanel" DockPanel.Dock="Right" Width="{Binding ShownSidePanelWidth}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding SidePanelVisible, Converter={StaticResource BoolToVisibility}}">
             <Grid>
             <ScrollViewer VerticalScrollBarVisibility="Auto"
