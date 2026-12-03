@@ -8,8 +8,8 @@ namespace MapEditor.Core.IO;
 /// <summary>
 /// Reads JSON into a model one value at a time, so a hand edit with one wrong value doesn't lose all the others (#246).
 /// A property whose value can't be read (wrong type, a fraction for an integer, an enum number with no member) uses
-/// its default; a list item that can't be read is left out. Values that read are read as
-/// <see cref="JsonSerializer"/> reads them, so a file that reads in one step gives the same result here.
+/// its default. A list item or dictionary value that can't be read is left out. Null is a bad value for a
+/// non-nullable property, list item or dictionary value. Other values are read as <see cref="JsonSerializer"/> reads them.
 /// </summary>
 public static class TolerantJson
 {
@@ -87,7 +87,8 @@ public static class TolerantJson
     /// Removes the values in <paramref name="node"/> that can't be read as <paramref name="info"/>'s type, and returns
     /// whether what is left can be read.
     /// </summary>
-    private static bool Repair(JsonNode? node, JsonTypeInfo info, string path, ICollection<string> resets)
+    private static bool Repair(JsonNode? node, JsonTypeInfo info, string path, ICollection<string> resets,
+        bool rejectNullItems = false)
     {
         switch (node)
         {
@@ -97,8 +98,9 @@ public static class TolerantJson
                     if (FindProperty(info, name) is not { } property) continue;
                     string at = path.Length == 0 ? name : $"{path}.{name}";
                     // A property with its own converter reads its value as a whole.
-                    bool ok = property.CustomConverter is null && value is JsonObject or JsonArray
-                        ? Repair(value, info.Options.GetTypeInfo(property.PropertyType), at, resets)
+                    bool ok = value is JsonObject or JsonArray && property.CustomConverter is null
+                        ? Repair(value, info.Options.GetTypeInfo(property.PropertyType), at, resets,
+                            CollectionValuesAreNonNullable(property))
                         : ReadsAsProperty(name, value, info, property);
                     if (ok) continue;
                     obj.Remove(name);
@@ -111,9 +113,11 @@ public static class TolerantJson
                 var bad = new List<int>();
                 for (int i = 0; i < array.Count; i++)
                 {
-                    if (Repair(array[i], elementInfo, $"{path}[{i}]", resets)) continue;
+                    var item = array[i];
+                    if (!(rejectNullItems && item is null) && Repair(item, elementInfo, $"{path}[{i}]", resets))
+                        continue;
                     bad.Add(i);
-                    resets.Add($"{path}[{i}] can't be read from {Show(array[i])}, so it is left out.");
+                    resets.Add($"{path}[{i}] can't be read from {Show(item)}, so it is left out.");
                 }
                 for (int i = bad.Count - 1; i >= 0; i--) array.RemoveAt(bad[i]);
                 return CanRead(array, info);
@@ -123,7 +127,9 @@ public static class TolerantJson
                 foreach (var (key, value) in map.ToList())
                 {
                     string at = path.Length == 0 ? key : $"{path}.{key}";
-                    if (Repair(value, valueInfo, at, resets) && CanRead(new JsonObject { [key] = value?.DeepClone() }, info))
+                    if (!(rejectNullItems && value is null)
+                        && Repair(value, valueInfo, at, resets)
+                        && CanRead(new JsonObject { [key] = value?.DeepClone() }, info))
                         continue;
                     map.Remove(key);
                     resets.Add($"{at} can't be read from {Show(value)}, so it is left out.");
@@ -165,12 +171,23 @@ public static class TolerantJson
         return info.Properties.FirstOrDefault(p => string.Equals(p.Name, name, comparison));
     }
 
+    // The last type argument is the list item or dictionary value.
+    private static bool CollectionValuesAreNonNullable(JsonPropertyInfo property)
+    {
+        Type type = property.PropertyType;
+        if (!type.IsGenericType || property.AttributeProvider is not PropertyInfo member) return false;
+        Type definition = type.GetGenericTypeDefinition();
+        return (definition == typeof(List<>) || definition == typeof(Dictionary<,>))
+            && new NullabilityInfoContext().Create(member).GenericTypeArguments[^1].WriteState == NullabilityState.NotNull;
+    }
+
     /// <summary>
     /// Whether one property's value reads, tried in an object that holds only that property, so the property's own
     /// converter and attributes apply.
     /// </summary>
     private static bool ReadsAsProperty(string name, JsonNode? value, JsonTypeInfo owner, JsonPropertyInfo property)
     {
+        if (value is null && !property.IsSetNullable && property.CustomConverter is null) return false;
         if (owner.CreateObject is null || property.Get is null)
             return CanRead(value, owner.Options.GetTypeInfo(property.PropertyType));
         try

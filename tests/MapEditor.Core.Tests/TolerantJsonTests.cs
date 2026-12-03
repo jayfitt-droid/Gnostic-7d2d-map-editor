@@ -29,7 +29,10 @@ public sealed class TolerantJsonTests : IDisposable
 
         public Window Window { get; set; } = new();
         public List<string> RecentFiles { get; set; } = [];
+        public List<GeneratorPreset> GeneratorPresets { get; set; } = [];
         public List<TownPreset> TownPresets { get; set; } = [];
+        public List<string> OfferedTownPresets { get; set; } = [];
+        public List<string?>? OptionalNames { get; set; }
         public Dictionary<string, int> Counts { get; set; } = [];
     }
 
@@ -169,6 +172,124 @@ public sealed class TolerantJsonTests : IDisposable
     }
 
     [Fact]
+    public void A_null_town_preset_is_left_out_and_the_file_repair_is_noted()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        var json = FullJson();
+        json["TownPresets"]!.AsArray().Insert(1, null);
+        string original = json.ToJsonString();
+        File.WriteAllText(path, original);
+        var notes = new List<string>();
+        var model = TolerantJson.ReadFile<Model>(path, notes);
+
+        Assert.Equal(Text(Full()), Text(model));
+        Assert.Equal(2, notes.Count);
+        Assert.Equal("settings.json: TownPresets[1] can't be read from null, so it is left out.", notes[0]);
+        string copy = Assert.Single(Directory.GetFiles(_dir, "settings.json.*.bad"));
+        Assert.Equal(original, File.ReadAllText(copy));
+    }
+
+    [Fact]
+    public void A_null_town_preset_list_uses_its_default()
+    {
+        var json = FullJson();
+        json["TownPresets"] = null;
+        var (model, resets) = Read(json);
+
+        var expected = Full();
+        expected.TownPresets = [];
+        Assert.Equal(Text(expected), Text(model));
+        Assert.Equal("TownPresets can't be read from null, so it uses its default.", Assert.Single(resets));
+    }
+
+    [Theory]
+    [InlineData("null", "OfferedTownPresets", null)]
+    [InlineData("[\"6K Cities\", null]", "OfferedTownPresets[1]", "6K Cities")]
+    public void Null_offered_town_presets_are_repaired(string value, string path, string? kept)
+    {
+        var json = FullJson();
+        json["OfferedTownPresets"] = JsonNode.Parse(value);
+        var (model, resets) = Read(json);
+
+        var expected = Full();
+        if (kept is not null) expected.OfferedTownPresets.Add(kept);
+        Assert.Equal(Text(expected), Text(model));
+        Assert.StartsWith(path + " can't be read from null", Assert.Single(resets));
+    }
+
+    [Fact]
+    public void Null_town_rows_and_row_lists_are_repaired()
+    {
+        var json = FullJson();
+        json["TownPresets"]![0]!["Rows"]!.AsArray().Insert(0, null);
+        json["TownPresets"]![1]!["Rows"] = null;
+        var (model, resets) = Read(json);
+
+        Assert.Equal(Text(Full()), Text(model));
+        Assert.Equal(
+            [
+                "TownPresets[0].Rows[0] can't be read from null, so it is left out.",
+                "TownPresets[1].Rows can't be read from null, so it uses its default.",
+            ],
+            resets);
+    }
+
+    [Fact]
+    public void Explicitly_nullable_lists_and_items_keep_null()
+    {
+        var json = FullJson();
+        json["OptionalNames"] = new JsonArray(null, JsonValue.Create("name"));
+        var (model, resets) = Read(json);
+
+        Assert.Equal([null, "name"], model.OptionalNames);
+        Assert.Empty(resets);
+
+        json["OptionalNames"] = null;
+        var (withNullList, listResets) = Read(json);
+        Assert.Null(withNullList.OptionalNames);
+        Assert.Empty(listResets);
+    }
+
+    [Fact]
+    public void Nullable_settings_keep_null_without_notes()
+    {
+        var json = FullJson();
+        json["GameFolder"] = null;
+        json["AfterExport"] = null;
+        json["TownPresets"]![0]!["Rows"]![0]!["Biomes"] = null;
+        var (model, resets) = Read(json);
+
+        Assert.Null(model.GameFolder);
+        Assert.Null(model.AfterExport);
+        Assert.Null(model.TownPresets[0].Rows[0].Biomes);
+        Assert.Empty(resets);
+    }
+
+    [Fact]
+    public void A_nullable_biome_list_drops_only_the_null_item()
+    {
+        var json = FullJson();
+        json["TownPresets"]![0]!["Rows"]![0]!["Biomes"] = JsonNode.Parse("""["forest", null]""");
+        var (model, resets) = Read(json);
+
+        Assert.Equal(["forest"], model.TownPresets[0].Rows[0].Biomes);
+        Assert.Equal("TownPresets[0].Rows[0].Biomes[1] can't be read from null, so it is left out.", Assert.Single(resets));
+    }
+
+    [Fact]
+    public void A_null_town_preset_name_uses_its_default()
+    {
+        var json = FullJson();
+        json["TownPresets"]![0]!["Name"] = null;
+        var (model, resets) = Read(json);
+
+        var expected = Full();
+        expected.TownPresets[0].Name = new TownPreset().Name;
+        Assert.Equal(Text(expected), Text(model));
+        Assert.Equal("TownPresets[0].Name can't be read from null, so it uses its default.", Assert.Single(resets));
+    }
+
+    [Fact]
     public void A_bad_value_in_a_list_item_keeps_the_item_with_that_value_reset()
     {
         var json = FullJson();
@@ -196,6 +317,30 @@ public sealed class TolerantJsonTests : IDisposable
 
         Assert.Equal(new Dictionary<string, int> { ["b"] = 2 }, model.Counts);
         Assert.Single(resets);
+    }
+
+    [Fact]
+    public void A_null_biome_weight_is_left_out_and_the_other_weights_are_kept()
+    {
+        var json = FullJson();
+        json["GeneratorPresets"] = JsonNode.Parse("""
+            [{
+                "Terrain": {
+                    "BiomeWeights": {
+                        "Forest": null,
+                        "Desert": { "Plains": 6, "Hills": 3, "Mountains": 1 }
+                    }
+                }
+            }]
+            """);
+        var (model, resets) = Read(json);
+
+        var terrain = Assert.Single(model.GeneratorPresets).Terrain;
+        Assert.Equal(terrain.Weights, terrain.WeightsFor(RwgBiome.Forest));
+        Assert.Equal(new TerrainWeights(6, 3, 1), terrain.WeightsFor(RwgBiome.Desert));
+        Assert.Single(terrain.BiomeWeights);
+        Assert.Equal("GeneratorPresets[0].Terrain.BiomeWeights.Forest can't be read from null, so it is left out.",
+            Assert.Single(resets));
     }
 
     [Fact]
