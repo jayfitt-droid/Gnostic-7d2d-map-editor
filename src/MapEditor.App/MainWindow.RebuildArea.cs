@@ -106,9 +106,7 @@ public partial class MainWindow
             }
 
             var warning = GameLinkRebuild.Warning(current, area.Summary);
-            if (ThemedMessageBox.Show(this, warning.Text, "Rebuild the area around the player",
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning,
-                defaultResult: warning.CancelIsDefault ? MessageBoxResult.Cancel : MessageBoxResult.OK) != MessageBoxResult.OK)
+            if (!RebuildConfirmDialog.Show(this, warning))
             {
                 _vm.Status = "Export cancelled.";
                 return null;
