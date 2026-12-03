@@ -47,6 +47,7 @@ public static class Icons
     public static Geometry Outline { get; } = Make("M4,14 C2,10 7,8 9,5 C12,1 14,6 17,6 C22,6 23,13 19,15 C16,17 16,21 12,20 C9,19 10,16 4,14 Z");
     public static Geometry Brush { get; } = Make("M9,13 L17,3 A2.2,2.2 0 0 1 21,6 L12,16 M9,13 C5,12 4,15 4,17 C4,19 3,20 2,21 C9,22 13,19 12,16 Z");
     public static Geometry Erase { get; } = Make("M3,13 L13,3 A2,2 0 0 1 16,3 L21,8 A2,2 0 0 1 21,11 L12,20 H8 L3,15 Z M8,8 L17,15 M12,20 H22");
+    public static Geometry Picture { get; } = Make("M3,4 H21 V20 H3 Z M3,17 L8,12 L12,16 L17,10 L21,14 M8,8 H10");
     public static Geometry Reroll { get; } = Make("M21,4 V10 H15 M21,10 A9,9 0 1 0 21,15");
     public static Geometry Trash { get; } = Make("M3,6 H21 M9,6 V3 H15 V6 M5,6 L6,21 H18 L19,6 M10,10 V17 M14,10 V17");
     public static Geometry MultiSelect { get; } = Make("M3,7 V3 H7 M10,3 H14 M17,3 H21 V7 M21,10 V13 M3,10 V14 M3,17 V21 H7 M10,21 H12 M10,8 V17 L13,15 L16,21 L18,20 L15,14 H20 Z");

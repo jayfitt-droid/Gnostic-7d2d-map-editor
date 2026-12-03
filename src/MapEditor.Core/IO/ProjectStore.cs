@@ -6,6 +6,7 @@ using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.IO;
 
@@ -27,7 +28,8 @@ public static class ProjectStore
     /// 6 (v2.4.0): <see cref="ProjectSettings.Pins"/>, the playtest notes from Game Link. Older projects have none.
     /// 7 (v2.4.0): Ground records store values before and after edits (#306). Older records are still supported.
     /// 8 (v2.6.0): outline and brush strokes in <see cref="Ops.LandDrawing.Strokes"/> and a drawing order on boxes and strokes (#111).
-    /// Older projects have none. A stroke without a radius is an outline.
+    /// A stroke without a radius is an outline. A guide picture has placement in the settings and bytes in land/guide.png
+    /// or land/guide.jpg. Older projects have no strokes or guide picture.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -88,6 +90,10 @@ public static class ProjectStore
         /// <summary>Playtest notes collected from Game Link, in collection order.</summary>
         public List<GameLinkPin> Pins { get; set; } = [];
 
+        /// <summary>The picture used as a guide in Land mode.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public LandGuide? LandGuide { get; set; }
+
         /// <summary>Collected batches that can be acknowledged after this project is saved.</summary>
         public Dictionary<string, Guid> PendingPinAcks { get; set; } = [];
 
@@ -117,6 +123,7 @@ public static class ProjectStore
             Generator = Generator?.Clone(),
             Bridges = [.. Bridges.Select(b => b.Clone())],
             Pins = [.. Pins],
+            LandGuide = LandGuide?.Clone(),
             PendingPinAcks = new(PendingPinAcks),
             History = [.. History],
         };
@@ -216,6 +223,8 @@ public static class ProjectStore
                 if (world.Radiation is { } radiation) WriteGrid(zip, RadiationEntry, radiation, snapshot);
                 foreach (var (file, image) in passthrough) WriteBytes(zip, PassthroughDir + file, image.Pixels);
                 foreach (var (file, bytes) in world.ExtraFiles) WriteBytes(zip, ExtraDir + file, bytes);
+                if (settings?.LandGuide is { Image.Length: > 0 } guide && GuideEntry(guide.Format) is { } name)
+                    WriteBytes(zip, name, guide.Image);
             }
             // Load refuses a larger project.json, so keep the old file rather than replace it with one that can't open (#315).
             using (var written = ZipFile.OpenRead(temp))
@@ -310,6 +319,8 @@ public static class ProjectStore
         }
 
         settings = manifest.DrawnWorldSettings ?? manifest.Settings ?? new ProjectSettings();
+        if (settings.LandGuide is not null && (settings.LandGuide = ReadGuide(zip, settings.LandGuide)) is null)
+            world.Warnings.Add("The guide picture for Land mode could not be read, so it was removed.");
         settings.History = ReadHistory(zip, world);
         // Format 3 added the bridge list; a project from before it has none.
         if (manifest.Format < 3 || settings.Bridges is null) settings.Bridges = [];
@@ -325,6 +336,32 @@ public static class ProjectStore
         if (manifest.Format < 4 && settings.Generator is { } gen) gen.Spawns.NearStarterTrader = false;
         missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);
         return world;
+    }
+
+    private static string? GuideEntry(string format) => format switch
+    {
+        "png" => "land/guide.png",
+        "jpg" => "land/guide.jpg",
+        _ => null,
+    };
+
+    private static LandGuide? ReadGuide(ZipArchive zip, LandGuide? guide)
+    {
+        if (guide is null || GuideEntry(guide.Format) is not { } name) return null;
+        try
+        {
+            if (ReadBytes(zip, name, LandGuide.MaxImageBytes) is not { } bytes) return null;
+            var image = LandGuide.FromBytes(bytes);
+            if (image.Format != guide.Format) return null;
+            guide.Image = image.Image;
+            guide.PixelWidth = image.PixelWidth;
+            guide.PixelHeight = image.PixelHeight;
+            return guide;
+        }
+        catch (Exception ex) when (ex is IOException or InvalidDataException or NotSupportedException)
+        {
+            return null;
+        }
     }
 
     private static string? FormatMissingWorldFilesWarning(List<string> files)
@@ -407,6 +444,19 @@ public static class ProjectStore
     /// </summary>
     private static void FillMissing(ProjectSettings settings, int size)
     {
+        if (settings.LandGuide is { } guide)
+        {
+            if (guide.Image.Length == 0) settings.LandGuide = null;
+            else
+            {
+                guide.Opacity = Math.Clamp(guide.Opacity, 0, 100);
+                // A picture that is missing a size, or that is far off the map, gets fitted to the map again.
+                double limit = 8.0 * size;
+                if (!(guide.Width > 0 && guide.Height > 0 && guide.Width <= limit && guide.Height <= limit
+                    && Math.Abs(guide.X0) <= limit && Math.Abs(guide.Z0) <= limit))
+                    guide.FitToMap(size);
+            }
+        }
         settings.Bridges.RemoveAll(b => b is null);
         settings.Pins.RemoveAll(pin => pin is null || !GameLinkPinFile.IsValid(pin));
         foreach (var (key, id) in settings.PendingPinAcks.ToArray())

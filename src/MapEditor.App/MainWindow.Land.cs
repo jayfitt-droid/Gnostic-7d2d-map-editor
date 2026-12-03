@@ -1,9 +1,11 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
 using MapEditor.App.Map;
 using MapEditor.Core.Ops;
+using Microsoft.Win32;
 
 namespace MapEditor.App;
 
@@ -20,10 +22,10 @@ public partial class MainWindow
         _newLandWorld = newWorld;
         _vm.IsLandMode = true;
         UpdateLandOutline();
-        _landTools.Begin(world.Size, shape.Drawing);
+        _vm.Status = "Draw the land, then click Build World.";
+        _landTools.Begin(world.Size, shape.Drawing, _projectSettings.LandGuide);
         UpdateToolState();
         Map.Focus();
-        _vm.Status = "Draw the land, then click Build World.";
     }
 
     private void ExitLandMode()
@@ -88,6 +90,49 @@ public partial class MainWindow
         _landTools.UndoName is null || ThemedMessageBox.Show(this,
                 "Discard the changes in Land mode?", "Land mode", MessageBoxButton.OKCancel,
                 MessageBoxImage.Question) == MessageBoxResult.OK;
+
+    private void LandPictureChanged(LandGuide? guide)
+    {
+        _projectSettings.LandGuide = guide;
+        MarkSettingsChanged();
+    }
+
+    private async void ImportLandPicture_Click(object sender, RoutedEventArgs e)
+    {
+        if (_landTools.IsImportingPicture) return;
+        var dialog = new OpenFileDialog
+        {
+            Title = "Import picture",
+            Filter = "PNG and JPEG pictures|*.png;*.jpg;*.jpeg",
+        };
+        if (dialog.ShowDialog(this) != true) return;
+        if (_landTools.HasPicture && !ConfirmPictureChange("Replace the current guide picture?")) return;
+        try
+        {
+            if (await _landTools.ImportPicture(dialog.FileName)) Map.Focus();
+        }
+        catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException
+            or IOException)
+        {
+            ThemedMessageBox.Show(this, ex.Message, "Import picture", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+        catch (Exception ex) when (LandToolController.IsDecodeError(ex))
+        {
+            ThemedMessageBox.Show(this, "Could not read the picture. Choose a valid PNG or JPEG.",
+                "Import picture", MessageBoxButton.OK, MessageBoxImage.Warning);
+        }
+    }
+
+    private void FitLandPicture_Click(object sender, RoutedEventArgs e) => _landTools.FitPicture();
+
+    private void RemoveLandPicture_Click(object sender, RoutedEventArgs e)
+    {
+        if (ConfirmPictureChange("Remove the guide picture?")) _landTools.RemovePicture();
+    }
+
+    private bool ConfirmPictureChange(string message) =>
+        ThemedMessageBox.Show(this, message, "Guide picture", MessageBoxButton.OKCancel,
+            MessageBoxImage.Question) == MessageBoxResult.OK;
 
     private void RerollLandBox_Click(object sender, RoutedEventArgs e) => _landTools.Reroll();
 

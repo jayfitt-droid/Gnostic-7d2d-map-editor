@@ -121,6 +121,7 @@ public partial class MainWindow : Window
         };
         _edits.Failed += (_, e) => OnEditFailed(e);
         _landTools = new LandToolController(Map, _vm);
+        _landTools.PictureChanged += LandPictureChanged;
         LandTools.DataContext = LandPanel.DataContext = _landTools;
         Map.LandToolInput += _landTools.OnToolInput;
         _landTools.HistoryChanged += (_, _) => UpdateUndoText();
