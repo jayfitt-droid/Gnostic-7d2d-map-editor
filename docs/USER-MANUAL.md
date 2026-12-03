@@ -796,6 +796,7 @@ Validate also checks:
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
 - **Steps across roads**: a difference in height of more than one block between two adjacent metres of road. Vehicles cannot drive over the step. Use the **Smooth** tool on it. Validate skips road under a prefab, because the game shows the prefab's ground there.
+  Validate skips road near a prefab if the prefab library does not have its size. If the game folder is not set, Validate does not check road steps on a map with prefabs.
 
 Some issues have a **Fix** button. Click it to fix the issue. Then Validate runs again. Press **Ctrl+Z** to undo a fix.
 
