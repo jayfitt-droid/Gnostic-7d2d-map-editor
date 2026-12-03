@@ -1,5 +1,4 @@
 using MapEditor.Core.GameLink;
-using UnityEngine;
 
 namespace GnosticGameLink;
 
@@ -23,7 +22,7 @@ public sealed class ConsoleCmdPin : ConsoleCmdAbstract
 
         var position = player.GetPosition();
         var pin = new GameLinkPin(Guid.NewGuid(), position.x, position.y, position.z,
-            Mathf.Repeat(player.rotation.y, 360f), GamePrefs.GetString(EnumGamePrefs.GameWorld) ?? string.Empty,
+            GameLinkPlayerHeading.GetYaw(player), GamePrefs.GetString(EnumGamePrefs.GameWorld) ?? string.Empty,
             GamePrefs.GetString(EnumGamePrefs.GameName) ?? string.Empty, DateTimeOffset.UtcNow,
             GameLinkPinFile.CleanNote(string.Join(" ", args)));
 
