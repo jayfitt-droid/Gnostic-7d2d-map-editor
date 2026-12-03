@@ -321,7 +321,9 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="Expander">
                         <StackPanel>
+                            <!-- AcceptsReturn: Enter opens or closes the expander, not the dialog's default button (#392). -->
                             <ToggleButton Cursor="Hand" HorizontalAlignment="Left" Focusable="True" FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}"
+                                          KeyboardNavigation.AcceptsReturn="True"
                                           Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}"
                                           AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
                                           IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">

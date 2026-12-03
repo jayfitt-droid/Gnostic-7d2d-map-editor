@@ -19,62 +19,71 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <TextBlock Grid.ColumnSpan="3" TextWrapping="Wrap" Margin="0,0,0,12" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+        <TextBlock Grid.ColumnSpan="3" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                    Text="Writes a world folder the game loads directly. Worlds in the game's GeneratedWorlds folder show up under New Game." />
 
-        <Label Grid.Row="1" Content="_World name" Target="{Binding ElementName=NameBox}" VerticalAlignment="Center" />
-        <TextBox Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,4" TextChanged="Input_Changed" />
+        <TextBlock Grid.Row="1" Grid.ColumnSpan="3" Text="Destination" FontWeight="SemiBold" Margin="0,14,0,4" />
+        <Label Grid.Row="2" Content="_World name" Target="{Binding ElementName=NameBox}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="2" Grid.Column="1" Grid.ColumnSpan="2" x:Name="NameBox" Margin="0,4" TextChanged="Input_Changed" />
 
-        <Label Grid.Row="2" Content="_Location" Target="{Binding ElementName=LocationBox}" VerticalAlignment="Center" />
-        <TextBox Grid.Row="2" Grid.Column="1" x:Name="LocationBox" Margin="0,4" TextChanged="Input_Changed" />
-        <Button Grid.Row="2" Grid.Column="2" Content="_Browse..." Margin="8,4,0,4" Click="Browse_Click" />
+        <Label Grid.Row="3" Content="_Location" Target="{Binding ElementName=LocationBox}" VerticalAlignment="Center" />
+        <TextBox Grid.Row="3" Grid.Column="1" x:Name="LocationBox" Margin="0,4" TextChanged="Input_Changed" />
+        <Button Grid.Row="3" Grid.Column="2" Content="_Browse..." Margin="8,4,0,4" Click="Browse_Click" />
 
-        <Button Grid.Row="3" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Left" Margin="0,2,0,0"
+        <Button Grid.Row="4" Grid.Column="1" Grid.ColumnSpan="2" HorizontalAlignment="Left" Margin="0,2,0,0"
                 Content="Use the game's _GeneratedWorlds folder" Click="GameFolder_Click" />
 
-        <TextBlock Grid.Row="4" Grid.ColumnSpan="3" x:Name="InfoText" Margin="0,10,0,0" TextWrapping="Wrap"
+        <TextBlock Grid.Row="5" Grid.ColumnSpan="3" x:Name="InfoText" Margin="0,10,0,0" TextWrapping="Wrap"
                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
 
-        <StackPanel Grid.Row="5" Grid.ColumnSpan="3" Margin="0,12,0,0">
-            <TextBlock Text="After export:" Margin="0,0,0,4" />
+        <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Margin="0,14,0,0">
+            <TextBlock Text="After export" FontWeight="SemiBold" Margin="0,0,0,4" />
             <RadioButton x:Name="DoNothingRadio" GroupName="AfterExport" Content="Do nothing" Click="Action_Click" />
             <RadioButton x:Name="NewPlaytestRadio" GroupName="AfterExport" Margin="0,4,0,0"
-                         Content="Start a new playtest save in the game" Click="Action_Click" />
+                         Content="Start a new playtest save in the game" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <TextBlock x:Name="NewPlaytestNote" TextWrapping="Wrap" Margin="24,4,0,0"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <RadioButton x:Name="PlaytestRadio" GroupName="AfterExport" Margin="0,4,0,0"
-                         Content="Open the playtest save in the game" Click="Action_Click" />
-            <TextBlock x:Name="OpenInGameNote" TextWrapping="Wrap" Margin="24,4,0,0"
-                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                         Content="Open the playtest save in the game" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <RadioButton x:Name="RebuildRadio" GroupName="AfterExport" Margin="0,4,0,0"
-                         Content="Rebuild the area around the player" Click="Action_Click" />
+                         Content="Rebuild the area around the player" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <TextBlock x:Name="RebuildNote" TextWrapping="Wrap" Margin="24,4,0,0"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+            <TextBlock x:Name="UnavailableActionHint" Text="Point at an option that is not available to see why."
+                       Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 
-        <StackPanel Grid.Row="6" Grid.ColumnSpan="3" Margin="0,14,0,0">
+        <StackPanel Grid.Row="7" Grid.ColumnSpan="3" Margin="0,14,0,0">
+            <TextBlock Text="Validation" FontWeight="SemiBold" Margin="0,0,0,4" />
             <TextBlock x:Name="PrefabNote" TextWrapping="Wrap" Margin="0,0,0,10" Visibility="Collapsed"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="IssuesHeader" FontWeight="SemiBold" />
-            <ListBox x:Name="IssuesList" MaxHeight="220" Margin="0,6,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                     AutomationProperties.Name="Validation results"
-                     MouseDoubleClick="Issue_DoubleClick" PreviewKeyDown="Issue_KeyDown">
-                <ListBox.ItemTemplate>
-                    <DataTemplate>
-                        <DockPanel>
-                            <TextBlock DockPanel.Dock="Left" Width="20" FontWeight="Bold"
-                                       Text="{Binding Severity, Converter={StaticResource SeverityGlyph}}"
-                                       Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
-                            <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
-                        </DockPanel>
-                    </DataTemplate>
-                </ListBox.ItemTemplate>
-            </ListBox>
+            <Expander x:Name="IssuesExpander" Style="{StaticResource LinkExpander}" Header="Show the issues" Margin="0,6,0,0">
+                <StackPanel>
+                    <TextBlock Text="Double-click an issue to close this and find it on the map. It stays in the Issues panel."
+                               TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <ListBox x:Name="IssuesList" MaxHeight="220" Margin="0,6,0,0" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                             AutomationProperties.Name="Validation results"
+                             MouseDoubleClick="Issue_DoubleClick" PreviewKeyDown="Issue_KeyDown">
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <DockPanel Margin="0,3">
+                                    <TextBlock DockPanel.Dock="Left" Width="20" FontWeight="Bold"
+                                               Text="{Binding Severity, Converter={StaticResource SeverityGlyph}}"
+                                               Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
+                                    <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
+                                </DockPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </StackPanel>
+            </Expander>
         </StackPanel>
 
-        <StackPanel Grid.Row="7" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
+        <StackPanel Grid.Row="8" Grid.ColumnSpan="3" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,16,0,0">
             <Button x:Name="ExportButton" Content="Export" IsDefault="True" MinWidth="110" Margin="0,0,8,0" Click="Export_Click"
                     Style="{DynamicResource AccentButtonStyle}" />
             <Button Content="Cancel" IsCancel="True" MinWidth="90" />
