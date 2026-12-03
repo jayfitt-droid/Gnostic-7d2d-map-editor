@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
@@ -13,6 +14,20 @@ public sealed class AppSettings
 {
     private static readonly string FilePath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "settings.json");
+    private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
+    private static readonly TimeSpan LockTimeout = TimeSpan.FromMilliseconds(500);
+
+    private JsonObject? _baseline;
+    private bool _offerStarterPresets;
+    private bool _migrateRecentFiles;
+    private bool _hasRecentFiles;
+    private List<string> _recentFiles = [];
+    private readonly HashSet<string> _openedRecentFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedRecentFiles = new(StringComparer.OrdinalIgnoreCase);
+
+    /// <summary>Settings written by later versions that this version does not use.</summary>
+    [JsonExtensionData]
+    public Dictionary<string, JsonElement>? UnknownSettings { get; set; }
 
     public string? GameFolder { get; set; }
     public string? LastWorldFolder { get; set; }
@@ -44,7 +59,15 @@ public sealed class AppSettings
     public double MessagesHeight { get; set; }
 
     /// <summary>Projects (.7dmap) and world folders opened or saved lately, newest first.</summary>
-    public List<string> RecentFiles { get; set; } = [];
+    public List<string> RecentFiles
+    {
+        get => _recentFiles;
+        set
+        {
+            _recentFiles = value;
+            _hasRecentFiles = true;
+        }
+    }
 
     public const int MaxRecentFiles = 10;
 
@@ -55,9 +78,25 @@ public sealed class AppSettings
     public void AddRecent(string path)
     {
         path = Path.GetFullPath(path);
+        _removedRecentFiles.Remove(path);
+        _openedRecentFiles.Add(path);
         RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         RecentFiles.Insert(0, path);
         if (RecentFiles.Count > MaxRecentFiles) RecentFiles.RemoveRange(MaxRecentFiles, RecentFiles.Count - MaxRecentFiles);
+    }
+
+    /// <summary>Removes a recent entry, even if later additions fill the list before a save succeeds.</summary>
+    public void RemoveRecent(string path)
+    {
+        if (RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0)
+            _removedRecentFiles.Add(path);
+    }
+
+    /// <summary>Clears the paths this window knows about.</summary>
+    public void ClearRecent()
+    {
+        _removedRecentFiles.UnionWith(RecentFiles);
+        RecentFiles.Clear();
     }
 
     /// <summary>The ribbon's size: automatic, full or compact (View > Ribbon).</summary>
@@ -120,16 +159,32 @@ public sealed class AppSettings
         }
         foreach (string note in notes) App.LogNote(note);
 
+        settings._baseline = Snapshot(settings);
         settings.AfterExport = GameLinkRebuild.ExportPreference(settings.AfterExport, settings.OpenInGameAfterExport);
         settings.OpenInGameAfterExport = null;
-        StarterTownPresets.AddNew(settings.TownPresets, settings.OfferedTownPresets);
+        settings._offerStarterPresets = StarterTownPresets.AddNew(settings.TownPresets, settings.OfferedTownPresets);
+        if (settings._offerStarterPresets)
+        {
+            // Seed the newest list again under the lock. Compare user edits to what this window actually offered.
+            settings._baseline[nameof(TownPresets)] = JsonSerializer.SerializeToNode(settings.TownPresets);
+            settings._baseline[nameof(OfferedTownPresets)] = JsonSerializer.SerializeToNode(settings.OfferedTownPresets);
+        }
 
         if (settings.GameFolder is null || !GameInstall.IsValid(settings.GameFolder))
             settings.GameFolder = GameInstall.FindCandidates().FirstOrDefault();
-        // Settings from before the recent list still know the last world.
-        if (settings.RecentFiles.Count == 0 && settings.LastWorldFolder is { } last && (File.Exists(last) || Directory.Exists(last)))
-            settings.AddRecent(last);
+        settings._migrateRecentFiles = settings.MigrateRecentFiles();
+        if (settings._migrateRecentFiles)
+            settings._baseline[nameof(RecentFiles)] = JsonSerializer.SerializeToNode(settings.RecentFiles);
         return settings;
+    }
+
+    private bool MigrateRecentFiles()
+    {
+        // Settings from before the recent list still know the last world.
+        if (_hasRecentFiles || LastWorldFolder is not { } last || !(File.Exists(last) || Directory.Exists(last)))
+            return false;
+        AddRecent(last);
+        return true;
     }
 
     /// <summary>
@@ -140,19 +195,67 @@ public sealed class AppSettings
     public bool Save()
     {
         string temp = FilePath + ".tmp";
+        var notes = new List<string>();
         try
         {
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            File.WriteAllText(temp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
-            File.Move(temp, FilePath, overwrite: true);
+            using var settingsLock = LockFile();
+            var latest = TolerantJson.ReadFile<AppSettings>(FilePath, notes, failOnInvalidJson: true);
+            if (_offerStarterPresets) StarterTownPresets.AddNew(latest.TownPresets, latest.OfferedTownPresets);
+            if (_migrateRecentFiles) latest.MigrateRecentFiles();
+            var merged = SettingsMerge.Merge(_baseline ?? Snapshot(new AppSettings()), Snapshot(this), Snapshot(latest),
+                MaxRecentFiles, _openedRecentFiles, _removedRecentFiles);
+            var saved = merged.Deserialize<AppSettings>()!;
+            try
+            {
+                File.WriteAllText(temp, merged.ToJsonString(WriteOptions));
+                File.Move(temp, FilePath, overwrite: true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                try { File.Delete(temp); }
+                catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
+                throw;
+            }
+
+            CopySettings(saved);
+            _baseline = merged;
+            _offerStarterPresets = false;
+            _migrateRecentFiles = false;
+            _openedRecentFiles.Clear();
+            _removedRecentFiles.Clear();
             return true;
         }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
             App.LogError(ex);
-            try { File.Delete(temp); }
-            catch (Exception cleanup) when (cleanup is IOException or UnauthorizedAccessException) { }
             return false;
+        }
+        finally
+        {
+            foreach (string note in notes) App.LogNote(note);
+        }
+    }
+
+    private static JsonObject Snapshot(AppSettings settings) => (JsonObject)JsonSerializer.SerializeToNode(settings)!;
+
+    private void CopySettings(AppSettings source)
+    {
+        foreach (var property in JsonSerializerOptions.Default.GetTypeInfo(typeof(AppSettings)).Properties)
+            if (property.Get is { } get && property.Set is { } set) set(this, get(source));
+    }
+
+    /// <summary>Opens a persistent lock file exclusively, retrying Windows sharing and lock violations.</summary>
+    private static FileStream LockFile()
+    {
+        var start = System.Diagnostics.Stopwatch.StartNew();
+        while (true)
+        {
+            try { return new FileStream(FilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && start.Elapsed < LockTimeout)
+            {
+                System.Threading.Thread.Sleep(25);
+            }
         }
     }
 }

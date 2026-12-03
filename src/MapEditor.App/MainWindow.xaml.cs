@@ -41,6 +41,8 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _vm = new();
     private readonly AppSettings _settings = AppSettings.Load();
+    private (bool Autosave, RibbonMode RibbonMode, bool ShowMiniMap, double SidePanelWidth,
+        bool ShowSidePanel, bool SideBarOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
     /// <summary>Every edit goes through this: it commits as one undo step or rolls back if it fails.</summary>
     private readonly EditRunner _edits;
@@ -186,6 +188,13 @@ public partial class MainWindow : Window
             if (_settings.MessagesHeight > 0)
                 _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
+            _initialViewSettings = (_vm.Autosave, _vm.RibbonMode, _vm.ShowMiniMap, _vm.PreferredSidePanelWidth,
+                _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ShowMessages, _vm.MessagesHeight);
+            _initialPlacement = ReadWindowPlacement();
+            if (_settings.WindowWidth == 0) _initialPlacement.Width = 0;
+            if (_settings.WindowHeight == 0) _initialPlacement.Height = 0;
+            if (_settings.WindowLeft is null) _initialPlacement.Left = null;
+            if (_settings.WindowTop is null) _initialPlacement.Top = null;
             LoadPresets();
             LoadTownPresets();
             var args = Environment.GetCommandLineArgs();
@@ -792,14 +801,15 @@ public partial class MainWindow : Window
     {
         CancelOpenInGameWait(reason);
         _document.Autosaves.Discard();
-        _settings.Autosave = _vm.Autosave;
-        _settings.RibbonMode = _vm.RibbonMode;
-        _settings.ShowMiniMap = _vm.ShowMiniMap;
-        _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
-        _settings.ShowSidePanel = _vm.ShowSidePanel;
-        _settings.SideBarOnRight = _vm.SideBarOnRight;
-        _settings.ShowMessages = _vm.ShowMessages;
-        _settings.MessagesHeight = _vm.MessagesHeight;
+        if (_vm.Autosave != _initialViewSettings.Autosave) _settings.Autosave = _vm.Autosave;
+        if (_vm.RibbonMode != _initialViewSettings.RibbonMode) _settings.RibbonMode = _vm.RibbonMode;
+        if (_vm.ShowMiniMap != _initialViewSettings.ShowMiniMap) _settings.ShowMiniMap = _vm.ShowMiniMap;
+        if (_vm.PreferredSidePanelWidth != _initialViewSettings.SidePanelWidth)
+            _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
+        if (_vm.ShowSidePanel != _initialViewSettings.ShowSidePanel) _settings.ShowSidePanel = _vm.ShowSidePanel;
+        if (_vm.SideBarOnRight != _initialViewSettings.SideBarOnRight) _settings.SideBarOnRight = _vm.SideBarOnRight;
+        if (_vm.ShowMessages != _initialViewSettings.ShowMessages) _settings.ShowMessages = _vm.ShowMessages;
+        if (_vm.MessagesHeight != _initialViewSettings.MessagesHeight) _settings.MessagesHeight = _vm.MessagesHeight;
         SaveWindowPlacement();
         _settings.Save();
     }
@@ -1170,7 +1180,8 @@ public partial class MainWindow : Window
         _settings.TownPresets.Add(preset);
         bool saved = _settings.Save();
         LoadTownPresets();
-        TownPresetBox.SelectedItem = preset;
+        TownPresetBox.SelectedItem = _vm.Generate.TownPresets.FirstOrDefault(p =>
+            p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
         _vm.Generate.TownPresetName = "";
         _vm.Status = saved ? $"Saved the town preset {name}."
             : $"Added the town preset {name}, but couldn't save the editor's settings, so it will be lost when the editor closes. Details are in crash.log.";
@@ -1179,7 +1190,7 @@ public partial class MainWindow : Window
     private void TownPresetDelete_Click(object sender, RoutedEventArgs e)
     {
         if (TownPresetBox.SelectedItem is not TownPreset preset) return;
-        _settings.TownPresets.Remove(preset);
+        _settings.TownPresets.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
         bool saved = _settings.Save();
         LoadTownPresets();
         _vm.Status = saved ? $"Deleted the town preset {preset.Name}."
@@ -1878,7 +1889,7 @@ public partial class MainWindow : Window
             _vm.Status = $"{preset.Name} comes with the editor and can't be deleted.";
             return;
         }
-        _settings.GeneratorPresets.RemoveAll(p => p.Name == preset.Name);
+        _settings.GeneratorPresets.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
         _settings.Save();
         LoadPresets();
         _vm.Status = $"Deleted the preset {preset.Name}.";
@@ -2928,9 +2939,6 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.SidePanelTab) or nameof(MainViewModel.ShowSidePanel):
                 _genTools.Refresh();
                 break;
-            case nameof(MainViewModel.Favourites):
-                SaveFavourites();
-                break;
             case nameof(MainViewModel.PlacedMatches):
                 Map.SearchMatches = _vm.PlacedMatches;
                 break;
@@ -3391,21 +3399,24 @@ public partial class MainWindow : Window
 
     private void FavouriteRow_Click(object sender, RoutedEventArgs e)
     {
-        if ((sender as FrameworkElement)?.DataContext is PrefabInfo p) _vm.ToggleFavourite(p);
+        if ((sender as FrameworkElement)?.DataContext is PrefabInfo p) ToggleFavourite(p);
     }
 
     private void CardFavourite_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.CardPrefab is { } p) _vm.ToggleFavourite(p);
+        if (_vm.CardPrefab is { } p) ToggleFavourite(p);
     }
 
     /// <summary>Saves favourites as soon as they change, so they survive a crash.</summary>
-    private void SaveFavourites()
+    private void ToggleFavourite(PrefabInfo prefab)
     {
-        var names = _vm.Favourites.Order(StringComparer.OrdinalIgnoreCase).ToList();
-        if (names.SequenceEqual(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase)) return;
-        _settings.FavouritePrefabs = names;
-        if (!_settings.Save()) _vm.Report("Couldn't save favourites; they'll be lost when the editor closes. Details are in crash.log.", MessageKind.Warning);
+        var names = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
+        if (_vm.Favourites.Contains(prefab.Name)) names.Remove(prefab.Name);
+        else names.Add(prefab.Name);
+        _settings.FavouritePrefabs = names.Order(StringComparer.OrdinalIgnoreCase).ToList();
+        bool saved = _settings.Save();
+        _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
+        if (!saved) _vm.Report("Couldn't save favourites; they'll be lost when the editor closes. Details are in crash.log.", MessageKind.Warning);
     }
     private void PrefabTurnLeft_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _prefabTools.Rotate(1));
     private void PrefabTurnRight_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _prefabTools.Rotate(-1));
@@ -3458,7 +3469,7 @@ public partial class MainWindow : Window
             var clear = new MenuItem { Header = "_Clear Recent List" };
             clear.Click += (_, _) =>
             {
-                _settings.RecentFiles.Clear();
+                _settings.ClearRecent();
                 _settings.Save();
             };
             RecentMenu.Items.Add(clear);

@@ -267,7 +267,7 @@ internal sealed class DocumentController
             if (ThemedMessageBox.Show(_window, $"{path}\n\nThis can't be found. It may have been moved, renamed or deleted. Remove it from the list?",
                     "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
             {
-                _settings.RecentFiles.Remove(path);
+                _settings.RemoveRecent(path);
                 _settings.Save();
             }
             return;
