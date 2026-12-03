@@ -374,7 +374,7 @@ With the **Select** tool:
 - Press **Del** to remove it.
 - Press **Ctrl+C** to copy a selected prefab or spawn point.
 - Click a bridge deck or ramp to select the bridge and switch to the **Bridge** tool. See [Bridges](#bridges).
-- Drag empty ground to move the map.
+- Drag with the right mouse button to move the map.
 
 When you select a spawn point with **Select** or **Spawn points**, the status bar shows its position and the direction it faces.
 

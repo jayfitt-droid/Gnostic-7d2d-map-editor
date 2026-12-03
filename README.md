@@ -55,7 +55,7 @@ The usual workflow:
 
 To draw your own coast, choose **Draw your own** under **New World > Land shape**. Drag rectangles to place land, or hold **Alt** and drag to cut out water. **Build World** makes the terrain and biomes. The project keeps the drawing, so you can return to it with **Generate > Terrain > Edit land**.
 
-The **Select** tool (V) picks up POIs, traders, street tiles and spawn points: click one to select it and see its details, drag it to move it, Q/E to turn it, PgUp/PgDn to raise or lower it, Del to remove it. Dragging empty ground pans the map. The Prefabs and Spawn tools can still select things too.
+The **Select** tool (V) picks up POIs, traders, street tiles and spawn points: click one to select it and see its details, drag it to move it, Q/E to turn it, PgUp/PgDn to raise or lower it, Del to remove it. Right drag to pan the map. The Prefabs and Spawn tools can still select things too.
 
 The info card shows the selected prefab's picture, tier and details. To swap it for another prefab, press **Replace…** on the card and pick the new one in the browser: the card shows it as the replacement. Press **Replace** to swap it in, or **Back** (Esc) to return. Click the ☆ beside a prefab in the browser, or on the card, to make it a favourite; **Favourites** in the browser's category list shows them.
 
