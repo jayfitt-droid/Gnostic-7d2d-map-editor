@@ -242,7 +242,10 @@ On an island world, the share of each biome is a share of the land. The coast se
 4. In the **Land** panel, change **Fill** to set how much of the box to fill. Change **Roughness** to set how ragged the coast is. Set a **Coast seed** or click **Re-roll** to change the coast of that box. Use **Delete box** to remove the box. An island with less than about 360 × 360 m of land can disappear. Make its box larger or increase **Fill**.
 5. Click **Outline**. Hold the mouse button and trace around the land. Release the button to close the loop and fill it with land. Hold **Alt** when you start to trace to cut out water. The newest box or outline goes on top. A water box always goes on top of a land box. Outlines stay in place when you move a box. Press **Ctrl+Z** to remove the last outline you drew.
 6. Click **Brush** and drag to paint land. Click **Erase** and drag to paint water. Set **Brush size** in the **Land** panel, or press **[** to make the brush smaller and **]** to make it larger. The newest stroke goes on top of earlier drawing. The editor does not add an outline or brush stroke whose land is smaller than about 360 × 360 m and does not touch other land.
-7. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the boxes and strokes.
+7. To trace a picture, click **Import picture...** in the **Land** panel and select a PNG or JPEG. Click **Picture** in the toolbar. Drag the picture to move it, or drag a corner to change its size. Set **Opacity**, then trace the picture with **Outline**, **Brush** and **Erase**.
+8. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the boxes and strokes.
+
+The `.7dmap` includes the guide picture. The exported world has no guide picture. **Cancel** keeps the picture and its settings, but in a new world **Cancel** closes the world.
 
 Select **Grid Layer** in the Land mode toolbar to show a grid with 150 m squares. See the bottom of the **Land** panel for help with dragging boxes.
 
