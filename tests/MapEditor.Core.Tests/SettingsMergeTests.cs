@@ -1,0 +1,187 @@
+using System.Text.Json.Nodes;
+using MapEditor.Core.IO;
+
+namespace MapEditor.Core.Tests;
+
+public sealed class SettingsMergeTests
+{
+    private static JsonObject Parse(string json) => JsonNode.Parse(json)!.AsObject();
+
+    private static JsonObject Merge(string baseline, string mine, string latest,
+        string[]? opened = null, string[]? removed = null) =>
+        SettingsMerge.Merge(Parse(baseline), Parse(mine), Parse(latest), maxRecentFiles: 10,
+            new HashSet<string>(opened ?? [], StringComparer.OrdinalIgnoreCase),
+            new HashSet<string>(removed ?? [], StringComparer.OrdinalIgnoreCase));
+
+    private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
+
+    [Fact]
+    public void Closing_a_stale_window_keeps_a_town_preset_saved_by_another_window()
+    {
+        var merged = Merge(
+            """{"WindowWidth":900,"TownPresets":[]}""",
+            """{"WindowWidth":1000,"TownPresets":[]}""",
+            """{"WindowWidth":900,"TownPresets":[{"Name":"My Town"}]}""");
+
+        Assert.Equal(1000, merged["WindowWidth"]!.GetValue<int>());
+        Assert.Equal("My Town", Assert.Single(merged["TownPresets"]!.AsArray())!["Name"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public void Closing_a_stale_window_does_not_restore_a_deleted_starter()
+    {
+        const string baseline = """{"TownPresets":[{"Name":"Starter"}],"OfferedTownPresets":["Starter"]}""";
+        var merged = Merge(baseline, baseline, """{"TownPresets":[],"OfferedTownPresets":["Starter"]}""");
+
+        Assert.Empty(merged["TownPresets"]!.AsArray());
+        Assert.Equal("Starter", Assert.Single(merged["OfferedTownPresets"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData("TownPresets")]
+    [InlineData("GeneratorPresets")]
+    public void Different_preset_additions_are_both_kept(string list)
+    {
+        var merged = Merge(
+            $$"""{"{{list}}":[]}""",
+            $$"""{"{{list}}":[{"Name":"Mine"}]}""",
+            $$"""{"{{list}}":[{"Name":"Theirs"}]}""");
+
+        Assert.Equal(new[] { "Theirs", "Mine" }, merged[list]!.AsArray().Select(p => p!["Name"]!.GetValue<string>()));
+    }
+
+    [Theory]
+    [InlineData("TownPresets")]
+    [InlineData("GeneratorPresets")]
+    public void Last_edit_wins_for_the_same_preset_ignoring_case(string list)
+    {
+        var merged = Merge(
+            $$"""{"{{list}}":[{"Name":"Shared","Value":1}]}""",
+            $$"""{"{{list}}":[{"Name":"SHARED","Value":3}]}""",
+            $$"""{"{{list}}":[{"Name":"shared","Value":2},{"Name":"Other","Value":4}]}""");
+
+        var presets = merged[list]!.AsArray();
+        Assert.Equal(2, presets.Count);
+        Assert.Equal(3, presets.Single(p => p!["Name"]!.GetValue<string>() == "SHARED")!["Value"]!.GetValue<int>());
+        Assert.Contains(presets, p => p!["Name"]!.GetValue<string>() == "Other");
+    }
+
+    [Theory]
+    [InlineData("FavouritePrefabs")]
+    [InlineData("OfferedTownPresets")]
+    public void Sets_apply_local_additions_and_removals_ignoring_case(string list)
+    {
+        var merged = Merge(
+            $$"""{"{{list}}":["Remove","Keep","Deleted elsewhere"]}""",
+            $$"""{"{{list}}":["KEEP","Deleted elsewhere","Mine"]}""",
+            $$"""{"{{list}}":["REMOVE","Keep","Theirs"]}""");
+
+        Assert.Equal(new[] { "Keep", "Theirs", "Mine" }, merged[list]!.AsArray().Select(p => p!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void Recent_files_promote_local_entries_in_order_and_keep_the_latest_others_up_to_the_limit()
+    {
+        var merged = Merge(
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Mine","2","1","3","4","5","6","7","8","9"]}""",
+            """{"RecentFiles":["Theirs","mine","1","3","4","5","6","7","8","9"]}""",
+            opened: ["2", "Mine"]);
+
+        Assert.Equal(new[] { "Mine", "2", "Theirs", "1", "3", "4", "5", "6", "7", "8" }, Recent(merged));
+    }
+
+    [Fact]
+    public void Clearing_recents_keeps_entries_the_window_did_not_know()
+    {
+        var merged = Merge(
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":[]}""",
+            """{"RecentFiles":["New","ONE","Two"]}""",
+            removed: ["One", "Two"]);
+
+        Assert.Equal("New", Assert.Single(Recent(merged)));
+    }
+
+    [Fact]
+    public void Removing_one_entry_from_a_full_list_keeps_the_others()
+    {
+        var merged = Merge(
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["1","2","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Theirs","1","2","3","4","5","6","7","8","9"]}""",
+            removed: ["3"]);
+
+        Assert.Equal(new[] { "Theirs", "1", "2", "4", "5", "6", "7", "8", "9" }, Recent(merged));
+    }
+
+    [Fact]
+    public void Adding_to_a_full_list_does_not_remove_the_entry_that_fell_off()
+    {
+        var merged = Merge(
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            opened: ["Mine"]);
+
+        Assert.Equal(new[] { "Mine", "1", "2", "3", "4", "5", "6", "7", "8", "9" }, Recent(merged));
+
+        // The entry that fell off this window's list stays when the latest list still has room for it.
+        merged = Merge(
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
+            """{"RecentFiles":["10"]}""",
+            opened: ["Mine"]);
+
+        Assert.Equal(new[] { "Mine", "10" }, Recent(merged));
+    }
+
+    [Fact]
+    public void Clearing_while_another_window_adds_keeps_its_entry()
+    {
+        var merged = Merge(
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":[]}""",
+            """{"RecentFiles":["Theirs","One","Two"]}""",
+            removed: ["One", "Two"]);
+
+        Assert.Equal(new[] { "Theirs" }, Recent(merged));
+    }
+
+    [Fact]
+    public void A_path_opened_again_after_a_failed_clear_goes_to_the_top()
+    {
+        // The window cleared its list (that save failed), then opened One again; another window cleared and added New.
+        var merged = Merge(
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":["One"]}""",
+            """{"RecentFiles":["New"]}""",
+            opened: ["One"], removed: ["Two"]);
+
+        Assert.Equal(new[] { "One", "New" }, Recent(merged));
+    }
+
+    [Fact]
+    public void Opening_the_top_entry_again_puts_it_above_another_windows_newer_entry()
+    {
+        const string list = """{"RecentFiles":["One","Two"]}""";
+        var merged = Merge(list, list, """{"RecentFiles":["Theirs","One","Two"]}""", opened: ["One"]);
+
+        Assert.Equal(new[] { "One", "Theirs", "Two" }, Recent(merged));
+    }
+
+    [Fact]
+    public void Local_scalar_changes_win_and_other_settings_come_from_the_latest_file()
+    {
+        var merged = Merge(
+            """{"WindowWidth":900,"Theme":"Flat","OpenInGameAfterExport":true,"FutureOption":1}""",
+            """{"WindowWidth":1000,"Theme":"Flat","FutureOption":1}""",
+            """{"WindowWidth":1100,"Theme":"Modern","OpenInGameAfterExport":true,"FutureOption":2,"NewOption":{"On":true}}""");
+
+        Assert.Equal(1000, merged["WindowWidth"]!.GetValue<int>());
+        Assert.Equal("Modern", merged["Theme"]!.GetValue<string>());
+        Assert.False(merged.ContainsKey("OpenInGameAfterExport"));
+        Assert.Equal(2, merged["FutureOption"]!.GetValue<int>());
+        Assert.True(merged["NewOption"]!["On"]!.GetValue<bool>());
+    }
+}

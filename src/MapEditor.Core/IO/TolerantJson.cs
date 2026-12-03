@@ -37,13 +37,21 @@ public static class TolerantJson
     /// <typeparamref name="T"/>. Adds a note to <paramref name="notes"/> for each value that was reset. When the file
     /// isn't JSON, or a value was reset, it also keeps a copy of the file beside it (see <see cref="CopyPath"/>), as the
     /// next save writes over the file. Throws <see cref="IOException"/> or <see cref="UnauthorizedAccessException"/>
-    /// when the file can't be read.
+    /// when the file can't be read. With <paramref name="failOnInvalidJson"/>, an unreadable JSON root also throws
+    /// <see cref="JsonException"/> after recording the note and keeping a copy.
     /// </summary>
-    public static T ReadFile<T>(string path, ICollection<string> notes, JsonSerializerOptions? options = null)
+    public static T ReadFile<T>(string path, ICollection<string> notes, JsonSerializerOptions? options = null,
+        bool failOnInvalidJson = false)
         where T : class, new()
     {
-        if (!File.Exists(path)) return new T();
-        string text = File.ReadAllText(path);
+        string text;
+        try
+        {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            text = reader.ReadToEnd();
+        }
+        catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { return new T(); }
         string name = Path.GetFileName(path);
         var resets = new List<string>();
         T? value;
@@ -53,7 +61,9 @@ public static class TolerantJson
         }
         catch (JsonException ex)
         {
-            notes.Add($"{name} can't be read, so all its values use their defaults: {ex.Message}{KeepCopy(path)}");
+            string fallback = failOnInvalidJson ? "" : ", so all its values use their defaults";
+            notes.Add($"{name} can't be read{fallback}: {ex.Message}{KeepCopy(path)}");
+            if (failOnInvalidJson) throw;
             return new T();
         }
 

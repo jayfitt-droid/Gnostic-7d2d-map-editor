@@ -7,6 +7,8 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
+    private (double Width, double Height, double? Left, double? Top, bool Maximized) _initialPlacement;
+
     /// <summary>Restores the normal bounds before Windows shows or maximizes the window.</summary>
     private void RestoreWindowPlacement()
     {
@@ -56,21 +58,29 @@ public partial class MainWindow
         }
     }
 
-    /// <summary>Saves the normal bounds even when the window is maximized or minimized.</summary>
-    private void SaveWindowPlacement()
+    /// <summary>Reads the normal bounds even when the window is maximized or minimized.</summary>
+    private (double Width, double Height, double? Left, double? Top, bool Maximized) ReadWindowPlacement()
     {
         var bounds = RestoreBounds;
-        _settings.WindowMaximized = WindowState == WindowState.Maximized;
+        bool maximized = WindowState == WindowState.Maximized;
         nint window = new WindowInteropHelper(this).Handle;
         if (bounds.IsEmpty || HwndSource.FromHwnd(window)?.CompositionTarget is not { } target)
-            return;
+            return (0, 0, null, null, maximized);
 
         // Undo WPF's HWND-to-DIP conversion so that monitor origins stay in one desktop coordinate system.
         var position = target.TransformToDevice.Transform(bounds.TopLeft);
-        _settings.WindowLeft = Math.Round(position.X);
-        _settings.WindowTop = Math.Round(position.Y);
-        _settings.WindowWidth = bounds.Width;
-        _settings.WindowHeight = bounds.Height;
+        return (bounds.Width, bounds.Height, Math.Round(position.X), Math.Round(position.Y), maximized);
+    }
+
+    private void SaveWindowPlacement()
+    {
+        var current = ReadWindowPlacement();
+        if (current.Maximized != _initialPlacement.Maximized) _settings.WindowMaximized = current.Maximized;
+        if (current.Left is null) return;
+        if (current.Left != _initialPlacement.Left) _settings.WindowLeft = current.Left;
+        if (current.Top != _initialPlacement.Top) _settings.WindowTop = current.Top;
+        if (current.Width != _initialPlacement.Width) _settings.WindowWidth = current.Width;
+        if (current.Height != _initialPlacement.Height) _settings.WindowHeight = current.Height;
     }
 
     private bool MoveWindow(nint window, WindowPlacement.Bounds bounds, double scaleX, double scaleY)

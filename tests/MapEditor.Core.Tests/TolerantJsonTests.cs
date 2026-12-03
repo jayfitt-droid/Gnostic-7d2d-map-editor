@@ -43,6 +43,46 @@ public sealed class TolerantJsonTests : IDisposable
         public bool Maximized { get; set; }
     }
 
+    private sealed class ExtensibleSettings
+    {
+        public int WindowWidth { get; set; }
+        public string Theme { get; set; } = "Flat";
+
+        [JsonExtensionData]
+        public Dictionary<string, JsonElement>? UnknownSettings { get; set; }
+    }
+
+    [Fact]
+    public void Settings_save_read_repairs_known_values_and_preserves_future_settings()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        File.WriteAllText(path, """{"WindowWidth":"wide","Theme":"Modern","Future":{"On":true}}""");
+        var notes = new List<string>();
+
+        var read = TolerantJson.ReadFile<ExtensibleSettings>(path, notes, failOnInvalidJson: true);
+        var snapshot = JsonSerializer.SerializeToNode(read)!.AsObject();
+
+        Assert.Equal(0, read.WindowWidth);
+        Assert.Equal("Modern", read.Theme);
+        Assert.True(snapshot["Future"]!["On"]!.GetValue<bool>());
+        Assert.Contains(notes, note => note.Contains("WindowWidth"));
+    }
+
+    [Fact]
+    public void Settings_save_read_rejects_an_unreadable_root_but_allows_a_missing_file()
+    {
+        string path = Path.Combine(_dir, "settings.json");
+        var notes = new List<string>();
+        Assert.Equal("Flat", TolerantJson.ReadFile<ExtensibleSettings>(path, notes, failOnInvalidJson: true).Theme);
+        Assert.Empty(notes);
+
+        const string broken = "{ broken";
+        File.WriteAllText(path, broken);
+        Assert.Throws<JsonException>(() => TolerantJson.ReadFile<ExtensibleSettings>(path, notes, failOnInvalidJson: true));
+        Assert.Contains("can't be read", Assert.Single(notes));
+        Assert.Equal(broken, File.ReadAllText(Assert.Single(Directory.GetFiles(_dir, "*.bad"))));
+    }
+
     private static Model Full() => new()
     {
         GameFolder = @"D:\Games\7 Days To Die",

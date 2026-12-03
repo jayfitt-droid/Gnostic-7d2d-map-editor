@@ -633,13 +633,6 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Starred prefab names. Replaced (not changed) on each toggle, so bindings on it update.</summary>
     [ObservableProperty] private IReadOnlySet<string> _favourites = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
 
-    public void ToggleFavourite(PrefabInfo p)
-    {
-        var set = new HashSet<string>(Favourites, StringComparer.OrdinalIgnoreCase);
-        if (!set.Remove(p.Name)) set.Add(p.Name);
-        Favourites = set;
-    }
-
     partial void OnFavouritesChanged(IReadOnlySet<string> value)
     {
         if (PrefabCategory == "Favourites") RefreshPrefabResults();
