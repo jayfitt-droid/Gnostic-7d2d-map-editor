@@ -53,13 +53,13 @@ public sealed class FeatureStageTests : IDisposable
         File.WriteAllBytes(Path.Combine(_dir, name + ".raw"), bytes);
     }
 
-    private static World Flat(float metres = 40, Func<int, int, float>? ground = null)
+    private static World Flat(float metres = 40, Func<int, int, float>? ground = null, int size = Size)
     {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size) };
+        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
         if (ground is null) Array.Fill(world.Height.Data, TerrainBrush.ToRaw(metres));
         else
-            for (int z = 0; z < Size; z++)
-                for (int x = 0; x < Size; x++)
+            for (int z = 0; z < size; z++)
+                for (int x = 0; x < size; x++)
                     world.Height[x, z] = TerrainBrush.ToRaw(ground(x, z));
         return world;
     }
@@ -82,6 +82,23 @@ public sealed class FeatureStageTests : IDisposable
             session ?? new EditSession("Features", world));
 
     private static int Wet(World world) => world.Water!.Data.Count(w => w > 0);
+
+    /// <summary>Pins the seeded lake and crater heights, water and records used to remove the stamps.</summary>
+    [Fact]
+    public void A_seeded_features_run_gives_the_same_world_and_records()
+    {
+        var world = Flat(size: 1200);
+        var features = new List<Feature>();
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Generate features", session =>
+            Run(world, Options(lakes: 2, craters: 2, seed: 3), features, session: session)));
+
+        Assert.Contains(features, feature => feature.Drawn && feature.Kind == FeatureKind.Lake && feature.Water.Count > 0);
+        Assert.Contains(features, feature => feature.Drawn && feature.Kind == FeatureKind.Crater);
+        SeededFingerprint.Check(GeneratorStage.Features,
+            ("heights", SeededFingerprint.Raster(world.Height), "B59358AE11257CF349E5443EFACDE1C386CCD482AAB3C5DE369A749EB022D7E6"),
+            ("water", SeededFingerprint.Raster(world.Water!), "A7EE8327346B34B1416A9E4AA0422E779A990A2D7F73A07D2EE417506671D7FD"),
+            ("feature records", SeededFingerprint.Record(features), "A14BD471293E9C29703DA05C4FC6B3EC26ED619F1601D07005CBBCBA30BD97E8"));
+    }
 
     [Fact]
     public void Rwgmixer_gives_each_feature_its_default_count_and_scale()

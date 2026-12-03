@@ -22,11 +22,11 @@ public sealed class SpawnStageTests
     ]);
 
     /// <summary>Flat forest, the east third desert.</summary>
-    private static World Land()
+    private static World Land(int size = Size)
     {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size) };
+        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
         Array.Fill(world.Height.Data, World.MetresToHeight(40));
-        var biomes = new Grid<byte>(Size / 4, Size / 4);
+        var biomes = new Grid<byte>(size / 4, size / 4);
         for (int z = 0; z < biomes.Height; z++)
             for (int x = biomes.Width * 2 / 3; x < biomes.Width; x++)
                 biomes[x, z] = 1;
@@ -56,6 +56,32 @@ public sealed class SpawnStageTests
     private static float Gap(World world) =>
         world.Spawns.SelectMany((a, i) => world.Spawns.Skip(i + 1).Select(b => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z))))
             .DefaultIfEmpty(float.MaxValue).Min();
+
+    /// <summary>Pins the seeded spawn points, by a gravel road and topped up, and the records used to remove them.</summary>
+    [Fact]
+    public void A_seeded_spawns_run_gives_the_same_world_and_records()
+    {
+        var world = Land();
+        var placed = new List<PlacedSpawn>();
+        var edits = new EditRunner(new UndoStack());
+        WildernessPoi? camp = null;
+        Assert.True(edits.Run(world, "Place trader and camp", session =>
+        {
+            session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
+            Put(world, "trader_rekt", 1500, 1500);
+            camp = RoadFrom(world, "camp_01");
+        }));
+        SpawnResult? result = null;
+        Assert.True(edits.Run(world, "Generate spawns", session =>
+            result = Run(world, placed, [camp!], new SpawnOptions { Seed = 9, Min = 8 }, session)));
+
+        Assert.Equal(8, world.Spawns.Count);
+        Assert.Equal(2, result!.ByRoad);
+        Assert.Equal(6, result.TopUp);
+        SeededFingerprint.Check(GeneratorStage.Spawns,
+            ("spawn points", SeededFingerprint.Record(world.Spawns), "5717CEA91AA3B53AD1AB4B4EE05BA019D2F45C7F6D5799B7E249E25DC5E65D19"),
+            ("spawn records", SeededFingerprint.Record(placed), "89442ACC8DE58509E75E4D18F0B6DA6AA6C109F0227C2BF7739D0FA75BEE3F16"));
+    }
 
     [Fact]
     public void Gravel_roads_get_spawns_in_easy_cells_near_a_trader_60_m_apart()

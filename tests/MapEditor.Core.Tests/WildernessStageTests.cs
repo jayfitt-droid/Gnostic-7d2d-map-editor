@@ -39,13 +39,13 @@ public sealed class WildernessStageTests
     ]);
 
     /// <summary>Gentle hills, the west half forest and the east desert.</summary>
-    private static World Land()
+    private static World Land(int size = Size)
     {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size) };
-        for (int z = 0; z < Size; z++)
-            for (int x = 0; x < Size; x++)
+        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
+        for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
                 world.Height[x, z] = TerrainBrush.ToRaw(40 + 3 * MathF.Sin(x / 200f) * MathF.Cos(z / 170f));
-        var biomes = new Grid<byte>(Size / 4, Size / 4);
+        var biomes = new Grid<byte>(size / 4, size / 4);
         for (int z = 0; z < biomes.Height; z++)
             for (int x = biomes.Width / 2; x < biomes.Width; x++)
                 biomes[x, z] = 1;
@@ -53,10 +53,10 @@ public sealed class WildernessStageTests
         return world;
     }
 
-    private static void Highway(World world, float z)
+    private static void Highway(World world, float z, EditSession? session = null)
     {
-        var path = new RoadPath([new Vector2(100, z), new Vector2(Size - 100, z)], RoadType.Asphalt, 9);
-        RoadOp.Draw(world, path, new EditSession("Road", world));
+        var path = new RoadPath([new Vector2(100, z), new Vector2(world.Size - 100, z)], RoadType.Asphalt, 9);
+        RoadOp.Draw(world, path, session ?? new EditSession("Road", world));
     }
 
     private static WildernessResult Run(World world, List<WildernessPoi> pois, WildernessOptions? options = null, EditSession? session = null,
@@ -65,6 +65,40 @@ public sealed class WildernessStageTests
             session ?? new EditSession("Wilderness", world), keepClear: keepClear);
 
     private static string? BiomeAt(World world, int gx, int gz) => TownGenerator.BiomeTagAt(world, BiomeTable.Vanilla, gx, gz);
+
+    /// <summary>Pins seeded POIs and gravel roads, including the ground data needed to take them down.</summary>
+    [Fact]
+    public void A_seeded_wilderness_run_gives_the_same_world_and_records()
+    {
+        var world = Land(1500);
+        var pois = new List<WildernessPoi>();
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Draw highway", session => Highway(world, 750, session)));
+        Assert.True(edits.Run(world, "Generate wilderness", session =>
+            Run(world, pois, new WildernessOptions { Seed = 7, Amount = 0 }, session)));
+
+        Assert.NotEmpty(world.Prefabs);
+        Assert.Contains(pois, poi => poi.Road is not null);
+        var records = pois.Select(poi =>
+        {
+            var record = poi.Clone();
+            record.Ground = SeededFingerprint.UnpackGround(poi.Ground);
+            record.Road = null;
+            return record;
+        });
+        var roads = pois.Select(poi =>
+        {
+            var road = poi.Road?.Clone();
+            if (road is not null) road.Ground = SeededFingerprint.UnpackGround(road.Ground);
+            return road;
+        });
+        SeededFingerprint.Check(GeneratorStage.Wilderness,
+            ("heights", SeededFingerprint.Raster(world.Height), "5A8361DE993C57C513F63BDE1A604A55F6F0A84E8C8700E3C19EA2D86F6AC843"),
+            ("roads", SeededFingerprint.Raster(world.Roads!), "1CD8A16199CE195D0D051993ECEA3B99EAC23D8515F2A418FDA4CFF170BDEFA3"),
+            ("prefabs", SeededFingerprint.Record(world.Prefabs), "4E0D9ED478E4080389D3B6E3CAA0F7D0A8DAA186038BB44D11F3D0D7723AFC84"),
+            ("wilderness POI records", SeededFingerprint.Record(records), "D580AAE173B6A10BB5B8FCAE103F906AB63EB95DD1EA4117663B24E35EF165BE"),
+            ("wilderness road records", SeededFingerprint.Record(roads), "EA8245532F3D357E448FC12C7CDB88457A73ABC866DCEA4DEA193CFF200E0E2C"));
+    }
 
     [Fact]
     public void Counts_come_from_the_biome_class_else_the_shared_one()
