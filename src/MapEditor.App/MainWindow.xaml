@@ -623,6 +623,14 @@
                                     <TextBlock Text="Erase" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
+                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding PictureTool}"
+                                                        AutomationProperties.Name="Picture" Margin="2,0,0,0"
+                                                        ToolTip="Move and scale the guide picture">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{x:Static local:Icons.Picture}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Picture" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:LandToolToggleButton>
                             <local:LandToolToggleButton x:Name="SelectBoxesTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding SelectTool}"
                                                         AutomationProperties.Name="Select boxes" Margin="2,0,0,0">
                                 <StackPanel Orientation="Horizontal">
@@ -1182,6 +1190,21 @@
                           Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding CanBuildLand}">
                 <StackPanel x:Name="LandPanel" Margin="16,12">
                     <TextBlock Text="Land" FontSize="18" FontWeight="SemiBold" />
+                    <TextBlock Text="Picture" Margin="0,12,0,4" />
+                    <Button Content="Import picture..." Click="ImportLandPicture_Click" HorizontalAlignment="Left" />
+                    <StackPanel Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Margin="0,10,0,2">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding PictureOpacity, StringFormat={}{0}%}" />
+                            <TextBlock Text="Opacity" />
+                        </DockPanel>
+                        <Slider Minimum="0" Maximum="100" Value="{Binding PictureOpacity}" IsSnapToTickEnabled="True"
+                                TickFrequency="1" AutomationProperties.Name="Opacity" />
+                        <CheckBox Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0,4,0,0" />
+                        <WrapPanel Margin="0,4,0,0">
+                            <Button Content="Fit to map" Click="FitLandPicture_Click" Margin="0,0,6,4" />
+                            <Button Content="Remove picture" Click="RemoveLandPicture_Click" Margin="0,0,0,4" />
+                        </WrapPanel>
+                    </StackPanel>
                     <StackPanel Margin="0,12,0,0" Visibility="{Binding UsesBrush, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel Margin="0,0,0,4">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding BrushSize, StringFormat={}{0} m}" />
@@ -1254,6 +1277,7 @@
                             </TextBlock>
                             <TextBlock Text="Use Select boxes to move a box. Drag a handle to resize it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
                             <TextBlock Text="Paint with Brush to add land, or with Erase to make water." Style="{StaticResource HintText}" Margin="0,6,0,0" />
+                            <TextBlock Text="Import a picture to trace over it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

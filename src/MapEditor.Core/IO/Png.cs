@@ -23,6 +23,16 @@ public static class Png
 {
     private static readonly byte[] Signature = [0x89, (byte)'P', (byte)'N', (byte)'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
+    /// <summary>Reads the dimensions from a complete PNG header, including interlaced pictures.</summary>
+    internal static (int Width, int Height)? HeaderSize(ReadOnlySpan<byte> data)
+    {
+        if (data.Length < 33 || !data.StartsWith(Signature) || !data[8..16].SequenceEqual("\0\0\0\rIHDR"u8))
+            return null;
+        uint crc = Crc32.Update(0xFFFFFFFFu, data[12..29]) ^ 0xFFFFFFFFu;
+        if (BinaryPrimitives.ReadUInt32BigEndian(data[29..]) != crc) return null;
+        return (BinaryPrimitives.ReadInt32BigEndian(data[16..]), BinaryPrimitives.ReadInt32BigEndian(data[20..]));
+    }
+
     public static PngInfo ReadInfo(string path)
     {
         using var stream = File.OpenRead(path);

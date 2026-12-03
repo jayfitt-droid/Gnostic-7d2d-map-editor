@@ -42,14 +42,20 @@ public sealed record LandTrace(List<Point> Points, bool CutsWater, bool Closed =
 /// <summary>The saved drawing's outlines in map coordinates.</summary>
 public sealed record LandOutline(IReadOnlyList<(Rect Bounds, bool CutsWater)> Boxes, IReadOnlyList<LandTrace> Strokes);
 
+/// <summary>The guide image and its placement in map coordinates.</summary>
+public sealed record LandPicturePreview(ImageSource Image, Rect Bounds, double Opacity, bool Selected);
+
 /// <summary>The drawn coast and outlines in Land mode, in map coordinates.</summary>
 public sealed record LandPreview(ImageSource? Coast, IReadOnlyList<(Rect Bounds, bool CutsWater)> Boxes, int? Selected)
 {
     public LandTrace? Trace { get; init; }
     public BrushCursor? Brush { get; init; }
+    public LandPicturePreview? Picture { get; init; }
 
     /// <summary>The corners and side midpoints used for both drawing and picking resize handles.</summary>
-    internal static Point[] ResizeHandles(Rect box) =>
+    internal static Point[] ResizeHandles(Rect box, bool cornersOnly = false) => cornersOnly
+        ? [box.TopLeft, box.TopRight, box.BottomLeft, box.BottomRight]
+        :
     [
         box.TopLeft, box.TopRight, box.BottomLeft, box.BottomRight,
         new(box.Left + box.Width / 2, box.Top), new(box.Left + box.Width / 2, box.Bottom),

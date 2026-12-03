@@ -10,7 +10,7 @@ using MapEditor.Core.Rendering;
 
 namespace MapEditor.App.Editing;
 
-public enum LandTool { Rectangle, Outline, Brush, Erase, Select }
+public enum LandTool { Rectangle, Outline, Brush, Erase, Select, Picture }
 
 /// <summary>Edits a draft and shows its coastline without changing the world.</summary>
 public sealed partial class LandToolController(MapView map, MainViewModel vm) : ObservableObject
@@ -40,7 +40,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public event EventHandler? HistoryChanged;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RectangleTool), nameof(OutlineTool), nameof(BrushTool),
-        nameof(EraseTool), nameof(SelectTool), nameof(UsesBrush))]
+        nameof(EraseTool), nameof(SelectTool), nameof(UsesBrush), nameof(PictureTool))]
     private LandTool _tool;
 
     public bool RectangleTool { get => Tool == LandTool.Rectangle; set { if (value) Tool = LandTool.Rectangle; } }
@@ -60,11 +60,16 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         }
     }
 
-    partial void OnToolChanged(LandTool value)
+    partial void OnToolChanged(LandTool oldValue, LandTool newValue)
     {
-        if (_brushDrag is not null) CancelGesture();
+        if (_brushDrag is not null || _pictureDrag is not null
+            || (newValue == LandTool.Picture && (_drag is not null || _trace is not null)))
+            CancelGesture();
         UpdateBrushCursor();
-        if (value is LandTool.Outline or LandTool.Brush or LandTool.Erase) SelectedIndex = -1;
+        if (newValue is LandTool.Outline or LandTool.Brush or LandTool.Erase or LandTool.Picture) SelectedIndex = -1;
+        ShowPicture();
+        if (PictureTool) ShowPictureStatus();
+        else if (oldValue == LandTool.Picture) vm.Status = "Draw the land, then click Build World.";
         map.Cursor = null;
     }
 
@@ -86,7 +91,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         {
             if (!SetProperty(ref _selectedIndex, value)) return;
             // A box picked from the list needs the Select boxes tool for its handles.
-            if (value >= 0 && (OutlineTool || UsesBrush)) Tool = LandTool.Select;
+            if (value >= 0 && (OutlineTool || UsesBrush || PictureTool)) Tool = LandTool.Select;
             ShowBoxes();
             RefreshOptions();
         }
@@ -94,7 +99,8 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public string? UndoName => _history?.UndoName;
     public string? RedoName => _history?.RedoName;
-    public bool IsDragging => _drag is not null || _sliderBox is not null || _trace is not null || _brushDrag is not null;
+    public bool IsDragging => _drag is not null || _sliderBox is not null || _trace is not null || _brushDrag is not null
+        || _pictureDrag is not null;
 
     private LandBox? SelectedBox => _sliderBox ?? (_history is { } h && _selectedIndex >= 0 && _selectedIndex < h.Boxes.Count
         ? h.Boxes[_selectedIndex] : null);
@@ -122,22 +128,28 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         set { if (SelectedBox is { } b) ChangeBox(b with { Roughness = Math.Clamp(value, 0, 100) }, "change roughness"); }
     }
 
-    public void Begin(int size, LandDrawing? drawing)
+    public void Begin(int size, LandDrawing? drawing, LandGuide? guide)
     {
+        _landSession++;
         _size = size;
         _history = new(drawing);
         Tool = _history.Boxes.Count > 0 ? LandTool.Select : LandTool.Rectangle;
         map.Cursor = null;
         map.LandPreview = new(null, [], null);
         DrawingChanged(-1);
+        LoadPicture(guide);
     }
 
     public void End()
     {
+        _landSession++;
         _history = null;
         _drag = null;
         _trace = null;
         _brushDrag = null;
+        _pictureDrag = null;
+        _guide = null;
+        _picture = null;
         _sliderBox = null;
         _pendingPreview = null;
         _previewSession++;
@@ -197,6 +209,12 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public void CancelGesture()
     {
         map.Cursor = null;
+        if (_pictureDrag is not null)
+        {
+            _pictureDrag = null;
+            ShowPicture();
+            return;
+        }
         if (_brushDrag is not null && _history is { } history)
         {
             _brushDrag = null;
@@ -224,10 +242,15 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         if (_history is not { } h) return;
         if (e.CaptureLost)
         {
-            if (_drag is not null || _trace is not null || _brushDrag is not null) CancelGesture();
+            if (_drag is not null || _trace is not null || _brushDrag is not null || _pictureDrag is not null) CancelGesture();
             return;
         }
         if (vm.IsBusy) return;
+        if (PictureTool)
+        {
+            PictureInput(e);
+            return;
+        }
         if (_trace is not null || (OutlineTool && _drag is null))
         {
             OutlineInput(h, e);
@@ -436,11 +459,11 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         return null;
     }
 
-    private Point? HitHandle(Point point, Rect rect)
+    private Point? HitHandle(Point point, Rect rect, bool cornersOnly = false)
     {
         double grab = 8 / map.Scale, nearest = double.PositiveInfinity;
         Point? picked = null;
-        foreach (var handle in LandPreview.ResizeHandles(rect))
+        foreach (var handle in LandPreview.ResizeHandles(rect, cornersOnly))
         {
             var offset = point - handle;
             if (Math.Abs(offset.X) > grab || Math.Abs(offset.Y) > grab || offset.LengthSquared >= nearest) continue;
@@ -453,6 +476,11 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public void UpdateCursor(Point? point)
     {
         if (_history is not { } h || IsDragging || map.IsPanning) return;
+        if (PictureTool)
+        {
+            map.Cursor = !vm.IsBusy && point is { } position ? PictureCursor(position) : null;
+            return;
+        }
         map.Cursor = !OutlineTool && !UsesBrush && !vm.IsBusy && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && point is { } at
             && HitBoxHandle(at, h.Boxes) is { } hit ? ResizeCursor(MapRect(h.Boxes[hit.Index]), hit.Handle) : null;
     }

@@ -818,6 +818,16 @@ public sealed class MapView : FrameworkElement
         if (drawing.Coast is { } coast) dc.DrawImage(coast, world);
         else dc.DrawRectangle(LandSea, null, world);
 
+        if (drawing.Picture is { } picture)
+        {
+            var bounds = new Rect(MapToScreen(picture.Bounds.TopLeft), MapToScreen(picture.Bounds.BottomRight));
+            var image = new DrawingGroup { Opacity = picture.Opacity };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.HighQuality);
+            image.Children.Add(new ImageDrawing(picture.Image, bounds));
+            dc.DrawDrawing(image);
+            if (picture.Selected) DrawLandSelection(dc, bounds, cornersOnly: true);
+        }
+
         if (ShowLandGrid)
         {
             dc.PushClip(new RectangleGeometry(world));
@@ -842,11 +852,15 @@ public sealed class MapView : FrameworkElement
             dc.DrawGeometry(null, SelectedLandBoxPen, path);
         }
         // Draw the selection over all other boxes so their outlines cannot cover its handles.
-        if (selection is not { } box) return;
-        dc.DrawRectangle(null, CursorShadowPen, box);
+        if (selection is { } box) DrawLandSelection(dc, box);
+    }
+
+    private static void DrawLandSelection(DrawingContext dc, Rect box, bool cornersOnly = false)
+    {
+        if (!cornersOnly) dc.DrawRectangle(null, CursorShadowPen, box);
         dc.DrawRectangle(null, SelectedLandBoxPen, box);
         if (box.Width > 0 && box.Height > 0)
-            foreach (var handle in LandPreview.ResizeHandles(box))
+            foreach (var handle in LandPreview.ResizeHandles(box, cornersOnly))
             {
                 bool corner = (handle.X == box.Left || handle.X == box.Right) && (handle.Y == box.Top || handle.Y == box.Bottom);
                 double size = corner ? 7 : 5;
