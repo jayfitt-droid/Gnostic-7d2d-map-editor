@@ -49,7 +49,8 @@ public partial class MainWindow
             Map.LandOutline = new(
                 drawing.Boxes.Select(b => (new Rect(b.X0, world.Size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0), b.CutsWater)).ToArray(),
                 drawing.Strokes.Select(stroke => new LandTrace(
-                    stroke.Points.Select(p => new Point(p.X, world.Size - p.Z)).ToList(), stroke.CutsWater)).ToArray());
+                    stroke.Points.Select(p => new Point(p.X, world.Size - p.Z)).ToList(), stroke.CutsWater,
+                    Closed: stroke.Radius == 0)).ToArray());
         else
             Map.LandOutline = null;
     }
@@ -123,6 +124,12 @@ public partial class MainWindow
             Keyboard.Modifiers == (ModifierKeys.Control | ModifierKeys.Shift) && e.Key == Key.Z)
         {
             UndoLand(redo: e.Key == Key.Y || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
+            e.Handled = true;
+        }
+        else if (!_vm.IsBusy && Keyboard.Modifiers == ModifierKeys.None && _landTools.UsesBrush
+            && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets)
+        {
+            _landTools.BrushSize = (int)Math.Round(_landTools.BrushSize * (e.Key == Key.OemOpenBrackets ? 1 / 1.2 : 1.2));
             e.Handled = true;
         }
         else if (!_vm.IsBusy && Keyboard.Modifiers == ModifierKeys.None && ReferenceEquals(Keyboard.FocusedElement, Map))

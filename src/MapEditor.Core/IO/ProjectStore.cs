@@ -26,7 +26,8 @@ public static class ProjectStore
     /// 5 (v2.3.0): <see cref="Ops.LandShapeKind.Drawn"/> and its drawing. Older projects have no drawing.
     /// 6 (v2.4.0): <see cref="ProjectSettings.Pins"/>, the playtest notes from Game Link. Older projects have none.
     /// 7 (v2.4.0): Ground records store values before and after edits (#306). Older records are still supported.
-    /// 8 (v2.6.0): land strokes in <see cref="Ops.LandDrawing.Strokes"/> and a drawing order on boxes and strokes (#111). Older projects have none.
+    /// 8 (v2.6.0): outline and brush strokes in <see cref="Ops.LandDrawing.Strokes"/> and a drawing order on boxes and strokes (#111).
+    /// Older projects have none. A stroke without a radius is an outline.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -460,13 +461,17 @@ public static class ProjectStore
                 boxes[i] = box with { X0 = bounds.X0, Z0 = bounds.Z0, X1 = bounds.X1, Z1 = bounds.Z1 };
         }
         var strokes = drawing.Strokes;
-        strokes.RemoveAll(stroke => stroke is null || stroke.Points.Count < 3);
+        strokes.RemoveAll(stroke => stroke is null || stroke.Points.Count < (stroke.Radius > 0 ? 1 : 3));
         for (int i = 0; i < strokes.Count; i++)
         {
             var stroke = strokes[i];
+            int radius = stroke.Radius > 0
+                ? Math.Clamp(stroke.Radius, Ops.LandStroke.MinBrushRadius, Ops.LandStroke.MaxBrushRadius) : 0;
             if (stroke.Points.Any(point => point != point.Clamp(size)))
                 strokes[i] = new(stroke.CutsWater, stroke.Points.Select(point => point.Clamp(size)).ToArray())
-                    { Order = stroke.Order };
+                    { Order = stroke.Order, Radius = radius };
+            else if (stroke.Radius != radius)
+                strokes[i] = stroke with { Radius = radius };
         }
     }
 
