@@ -164,10 +164,10 @@ public sealed class ProjectHistoryTests : IDisposable
         ProjectStore.Load(path, out var loaded);
         AssertSaved(settings.History, loaded.History, undo);
 
-        var autosave = new AutosaveStore(Path.Combine(_dir, "autosave"));
+        using var autosave = new AutosaveStore(Path.Combine(_dir, "autosave"));
         using var snapshot = WorldSnapshot.Take(world);
         Assert.True(await autosave.SaveAsync(snapshot, frozen));
-        ProjectStore.Load(autosave.FindRecovery()!.FullName, out var recovered);
+        ProjectStore.Load(autosave.CopyPath, out var recovered);
         Assert.Equal(2, recovered.History.Count);
         AssertSaved(frozen.History, recovered.History, undo);
     }

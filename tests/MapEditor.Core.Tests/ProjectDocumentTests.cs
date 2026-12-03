@@ -23,7 +23,11 @@ public sealed class ProjectDocumentTests : IDisposable
         _document = new ProjectDocument(_undo, _autosaves);
     }
 
-    public void Dispose() => Directory.Delete(_dir, recursive: true);
+    public void Dispose()
+    {
+        _autosaves.Dispose();
+        Directory.Delete(_dir, recursive: true);
+    }
 
     private string RecoveryFolder => Path.Combine(_dir, "autosave");
 
@@ -163,7 +167,7 @@ public sealed class ProjectDocumentTests : IDisposable
         var world = NewWorld();
         Edit(world);
         Assert.True(await _document.AutosaveAsync());
-        Assert.NotNull(_autosaves.FindRecovery());
+        Assert.True(File.Exists(_autosaves.CopyPath));
 
         var entry = HistoryEntry.Event("Save: Mine.7dmap");
         var save = _document.BeginProjectSave(In("Mine.7dmap"), saveAs: false, entry);
@@ -176,7 +180,7 @@ public sealed class ProjectDocumentTests : IDisposable
         Assert.False(_document.IsDirty);
         Assert.Equal(In("Mine.7dmap"), _document.ProjectPath);
         Assert.Null(_document.SaveFolder(saveAs: false));
-        Assert.Null(_autosaves.FindRecovery());
+        Assert.False(File.Exists(_autosaves.CopyPath));
     }
 
     [Fact]
@@ -264,7 +268,7 @@ public sealed class ProjectDocumentTests : IDisposable
         Assert.False(Export(In("Valley")));
         Assert.False(_document.IsDirty);
         Assert.False(_document.ExportHasChanges);
-        Assert.Null(_autosaves.FindRecovery());
+        Assert.False(File.Exists(_autosaves.CopyPath));
     }
 
     [Fact]
@@ -293,7 +297,7 @@ public sealed class ProjectDocumentTests : IDisposable
 
         Assert.Equal("Valley", world.Name);
         Assert.True(_document.IsDirty);
-        Assert.NotNull(_autosaves.FindRecovery());
+        Assert.True(File.Exists(_autosaves.CopyPath));
         Assert.Equal(In("Valley export"), _document.ExportFolder);
         Assert.False(_document.ExportHasChanges);
         Assert.Null(_document.SaveFolder(saveAs: false));
@@ -430,12 +434,12 @@ public sealed class ProjectDocumentTests : IDisposable
         NewWorld();
         Assert.True(await _document.AutosaveAsync());
         var other = OpenFolder("Other");
-        Assert.Null(_autosaves.FindRecovery());
+        Assert.False(File.Exists(_autosaves.CopyPath));
 
         Edit(other);
         Assert.True(await _document.AutosaveAsync());
         _document.Clear();
-        Assert.Null(_autosaves.FindRecovery());
+        Assert.False(File.Exists(_autosaves.CopyPath));
         Assert.Null(_document.World);
         Assert.False(_document.IsDirty);
         Assert.Null(_document.ExportFolder);
@@ -448,12 +452,16 @@ public sealed class ProjectDocumentTests : IDisposable
         NewWorld();
         _document.Settings.ExportFolder = In("Fresh");
         Assert.True(await _document.AutosaveAsync());
-        string recovery = _autosaves.FindRecovery()!.FullName;
+        _autosaves.Dispose();
 
         // The editor starts again and recovers the work.
         var undo = new UndoStack();
-        var document = new ProjectDocument(undo, new AutosaveStore(RecoveryFolder));
-        var world = ProjectStore.Load(recovery, out var settings, out _);
+        using var autosaves = new AutosaveStore(RecoveryFolder);
+        var document = new ProjectDocument(undo, autosaves);
+        using var claim = autosaves.ClaimRecovery();
+        Assert.NotNull(claim);
+        var world = ProjectStore.Load(claim.File.FullName, out var settings, out _);
+        string recovery = claim.MoveTo(autosaves);
         document.Replace(world, sourcePath: null, recoveryPath: recovery);
         document.SetDirty(true);
         document.UseProject(recovery, settings, recovered: true);
@@ -465,10 +473,9 @@ public sealed class ProjectDocumentTests : IDisposable
 
         // Its next autosave writes the same copy; saving the work deletes it.
         Assert.True(await document.AutosaveAsync());
-        Assert.Equal(recovery, document.Autosaves.FindRecovery()!.FullName);
+        Assert.True(File.Exists(recovery));
         document.EndProjectSave(document.BeginProjectSave(In("Recovered.7dmap"), saveAs: false, HistoryEntry.Event("Save")));
         Assert.False(File.Exists(recovery));
-        Assert.Null(document.Autosaves.FindRecovery());
     }
 
     [Fact]

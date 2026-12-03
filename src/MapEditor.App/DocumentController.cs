@@ -168,8 +168,9 @@ internal sealed class DocumentController
     }
 
     /// <summary>Opens a .7dmap project, or a recovery copy of unsaved work, which is then not linked to its file.</summary>
-    public async Task OpenProjectAsync(string path, bool recovered = false)
+    public async Task OpenProjectAsync(string path, AutosaveStore.RecoveryCopy? recovery = null, string? startupPath = null)
     {
+        bool recovered = recovery is not null;
         _vm.IsBusy = true;
         _vm.Status = "Loading " + Path.GetFileName(path) + "...";
         try
@@ -179,7 +180,8 @@ internal sealed class DocumentController
             string? missingWorldFilesWarning = null;
             var world = await Task.Run(() => ProjectStore.Load(path, out settings, out missingWorldFilesWarning));
             await _host.GameDataLoad;
-            _host.SetWorld(world, sourcePath: null, dirty: recovered, recoveryPath: recovered ? path : null);
+            string? recoveryPath = recovery?.MoveTo(Document.Autosaves);
+            _host.SetWorld(world, sourcePath: null, dirty: recovered, recoveryPath: recoveryPath);
             Document.UseProject(path, settings, recovered);
             _host.ShowProject(settings, recovered,
                 recovered ? $"Recover autosave: {world.Name}" : $"Open project: {Path.GetFileName(path)}");
@@ -187,6 +189,8 @@ internal sealed class DocumentController
             _vm.Status = recovered
                 ? $"Recovered {world.Name} from the autosave. Save it with Ctrl+S."
                 : $"Opened {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s";
+            if (recovered && startupPath is not null)
+                _vm.Status += $" Did not open {Path.GetFileName(Path.TrimEndingDirectorySeparator(startupPath))}.";
             if (!recovered)
             {
                 _settings.LastWorldFolder = path;
@@ -611,18 +615,28 @@ internal sealed class DocumentController
         }
     }
 
-    /// <summary>An autosave left at start-up means the editor did not close normally; offer to bring the work back.</summary>
-    public async Task OfferRecoveryAsync()
+    /// <summary>Stops the autosave timer, so no autosave starts after the window has closed.</summary>
+    public void StopAutosave() => _autosaveTimer.Stop();
+
+    /// <summary>Offers the newest available recovery copy. Returns true if the user chose Recover.</summary>
+    public async Task<bool> OfferRecoveryAsync(string? startupPath)
     {
-        if (Document.Autosaves.FindRecovery() is not { } recovery) return;
+        using var recovery = Document.Autosaves.ClaimRecovery();
+        if (recovery is null) return false;
+
         // Let the window draw first, so the question doesn't sit on a blank window.
         await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-        var when = recovery.LastWriteTime;
+        // The window may have closed meanwhile; the claim is released and the copy stays for the next start.
+        if (!_window.IsLoaded) return false;
+        var when = recovery.File.LastWriteTime;
         var answer = ThemedMessageBox.Show(_window,
-            $"The editor did not close normally last time. Recover the work autosaved at {when:g}?",
-            "Recover unsaved work", MessageBoxButton.YesNo, MessageBoxImage.Question);
-        if (answer == MessageBoxResult.Yes) await OpenProjectAsync(recovery.FullName, recovered: true);
-        else Document.Autosaves.Discard();
+            $"Recover the work autosaved at {when:g}?",
+            "Recover unsaved work", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
+            ["Recover", "Discard", "Not now"]);
+        if (answer == MessageBoxResult.No) recovery.Discard();
+        if (answer != MessageBoxResult.Yes) return false;
+        await OpenProjectAsync(recovery.File.FullName, recovery, startupPath);
+        return true;
     }
 
     // ---- close -------------------------------------------------------------
