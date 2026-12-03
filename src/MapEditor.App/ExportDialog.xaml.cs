@@ -53,8 +53,9 @@ public partial class ExportDialog : Window
         _hasErrors = errors > 0;
         IssuesHeader.Text = issues.Count == 0
             ? "✓ No problems found."
-            : $"{Plural(errors, "error")}, {Plural(warnings, "warning")}. Double-click an issue to close this and find it on the map; it stays in the Issues panel.";
-        IssuesList.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+            : $"{Plural(errors, "error")}, {Plural(warnings, "warning")}";
+        IssuesExpander.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        IssuesExpander.IsExpanded = _hasErrors;
         if (_hasErrors) ExportButton.Content = "Export anyway";
 
         Loaded += (_, _) =>
@@ -125,12 +126,13 @@ public partial class ExportDialog : Window
         if (RebuildNote is null || ExportButton is null) return;
         var folder = CurrentFolder();
         UpdateActions(folder);
+        InfoText.ToolTip = folder;
         if (folder is null)
             InfoText.Text = "Enter a name that can be used as a folder name, and a location.";
         else if (File.Exists(Path.Combine(folder, WorldFiles.Height)))
-            InfoText.Text = $"A world already exists at {folder}. Exporting replaces it.";
+            InfoText.Text = $"A world named '{Path.GetFileName(folder)}' already exists in this location. Exporting replaces it.";
         else if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
-            InfoText.Text = $"{folder} already has files in it; the world files will be added alongside them.";
+            InfoText.Text = $"'{Path.GetFileName(folder)}' already has files in it. The world files will be added alongside them.";
         else
             InfoText.Text = $"Exports to {folder}";
     }
@@ -150,22 +152,23 @@ public partial class ExportDialog : Window
             note = "Use a world name that the game can use for the playtest save. The save name can have up to 50 characters.";
         else if (_gameStatus is null && GameLinkWorld.ModMismatchText(_gameError) is { } mismatch)
             note = mismatch;
-        // A reason that disables both playtest options shows once, under the second one.
         bool canPlaytest = note is null;
         string world = folder is null ? "" : Path.GetFileName(folder);
         string save = GameLinkPlaytest.SaveName(world);
         bool saveExists = canPlaytest && GameLinkPlaytest.SaveExists(GameInstall.UserSavesDir, world);
         NewPlaytestRadio.IsEnabled = canPlaytest;
         PlaytestRadio.IsEnabled = canPlaytest && saveExists;
+        NewPlaytestRadio.ToolTip = note;
+        PlaytestRadio.ToolTip = note ?? (saveExists ? null
+            : $"There is no playtest save '{save}' yet. Use Start a new playtest save in the game.");
         ShowNote(NewPlaytestNote, !canPlaytest ? null : saveExists
             ? $"Makes a backup of '{save}' and deletes it. The game then makes a new '{save}' from the exported world. The player starts new."
             : $"The game makes '{save}' from the exported world.");
-        ShowNote(OpenInGameNote, note ?? (saveExists ? null
-            : $"There is no playtest save '{save}' yet. Use Start a new playtest save in the game."));
 
         string? rebuildReason = GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
             _previousExportFolder, _exportHasChanges, _gameError, _hasPending);
         RebuildRadio.IsEnabled = rebuildReason is null;
+        RebuildRadio.ToolTip = rebuildReason;
         if (RebuildRadio.IsEnabled && ActionPreference == AfterExportAction.Rebuild)
             RebuildRadio.IsChecked = true;
         else if (NewPlaytestRadio.IsEnabled && ActionPreference == AfterExportAction.NewPlaytest)
@@ -175,7 +178,11 @@ public partial class ExportDialog : Window
         else
             DoNothingRadio.IsChecked = true;
 
-        RebuildNote.Text = rebuildReason ?? $"Rebuilds the chunks that your map changes touch, in '{_gameStatus!.Save}'.";
+        ShowNote(RebuildNote, RebuildRadio.IsEnabled
+            ? $"Rebuilds the chunks that your map changes touch, in '{_gameStatus!.Save}'."
+            : null);
+        UnavailableActionHint.Visibility = PlaytestRadio.IsEnabled && RebuildRadio.IsEnabled
+            ? Visibility.Collapsed : Visibility.Visible;
         ExportButton.IsEnabled = folder is not null;
     }
 
