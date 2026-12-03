@@ -506,23 +506,12 @@ internal sealed class DocumentController
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
             // A copy: the writer keeps a new level GUID in the world, and the old bytes say whether it changed.
             byte[]? levelBefore = world.ExtraFiles.TryGetValue(WorldFiles.Level, out var level) ? (byte[])level.Clone() : null;
-            var library = _vm.Prefabs;
-            bool record = changes is null && GameLinkPlaytest.CanOpen(folder, _host.Install);
-            await Task.Run(() =>
-            {
-                // Compared before the write replaces the folder's files.
-                if (record) changes = GameLinkMapChanges.Find(folder, world, library,
-                    () => GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
-                WorldWriter.Write(world, folder, options);
-            });
+            var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
+                _host.Install, _host.RebuildPending, changes);
             string pendingNote = "";
-            try
+            if (pendingError is not null)
             {
-                if (changes is not null) _host.RebuildPending.Add(folder, changes);
-            }
-            catch (Exception ex) when (FileErrors.IsWriteError(ex))
-            {
-                App.LogError(ex);
+                App.LogError(pendingError);
                 pendingNote = " Could not keep the list of changed chunks, so a later rebuild can miss them.";
             }
             // Both a new level GUID kept in the world and an added spawn point are part of what the project saves.
