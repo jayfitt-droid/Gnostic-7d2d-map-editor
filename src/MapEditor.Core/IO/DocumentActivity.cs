@@ -1,4 +1,19 @@
+using MapEditor.Core.Model;
+
 namespace MapEditor.Core.IO;
+
+/// <summary>Whether a command can continue on the document it captured before waiting.</summary>
+public enum WorldWorkState
+{
+    /// <summary>The document is current and the editor is idle.</summary>
+    Ready,
+
+    /// <summary>The document is current, but another operation is running.</summary>
+    Busy,
+
+    /// <summary>The document changed or the editor is closing.</summary>
+    Unavailable,
+}
 
 /// <summary>
 /// What the editor is doing at one moment, and which document commands may run then. A save, export or load writes
@@ -60,6 +75,16 @@ public readonly record struct DocumentActivity
     /// closed, and no stroke or drag is under way.
     /// </summary>
     public bool CanUseWorld => HasWorld && !Busy && !LandMode && !Gesture;
+
+    /// <summary>
+    /// Checks the world by identity after a wait. New World can also pass null for the empty document it started on.
+    /// </summary>
+    public WorldWorkState WorldWorkAfterWait(World? expectedWorld, World? currentWorld)
+    {
+        if (ClosePending || ConfirmingClose || CloseConfirmed || !ReferenceEquals(expectedWorld, currentWorld))
+            return WorldWorkState.Unavailable;
+        return Busy ? WorldWorkState.Busy : WorldWorkState.Ready;
+    }
 
     /// <summary>The autosave can write now: it is on, there is unsaved work, and nothing else writes or changes the world.</summary>
     public bool CanAutosave => AutosaveOn && !Autosaving && Dirty && HasWorld && !Busy && !NewLandWorld && !Gesture;
