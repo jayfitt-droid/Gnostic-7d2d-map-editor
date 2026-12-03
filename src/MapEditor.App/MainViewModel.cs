@@ -4,6 +4,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.Layout;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -84,7 +85,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
-        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard))]
+        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard),
+        nameof(ShownSidePanelWidth), nameof(CompactTownTable))]
     private bool _isLandMode;
 
     public bool IsWorldMode => !IsLandMode;
@@ -948,7 +950,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool SidePanelVisible => IsLandMode || ShowSidePanel;
 
     /// <summary>Whether this run uses the Modern theme.</summary>
-    [ObservableProperty] private bool _isModernTheme;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    private bool _isModernTheme;
 
     /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>
     [ObservableProperty] private bool _sideBarOnRight;
@@ -956,8 +959,10 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Modern theme's activity bar width (DIPs). It stays on screen when the side bar is closed.</summary>
     public const double ActivityBarWidth = 48;
 
+    public const double FlatToolRailWidth = 56;
+
     /// <summary>The Modern theme's activity bar plus, when open, the side bar.</summary>
-    public double SideBarOuterWidth => IsLandMode ? SidePanelWidth : ActivityBarWidth + (ShowSidePanel ? SidePanelWidth : 0);
+    public double SideBarOuterWidth => IsLandMode ? ShownSidePanelWidth : ActivityBarWidth + (ShowSidePanel ? ShownSidePanelWidth : 0);
 
     /// <summary>The open view's name, as the Modern theme's side bar shows it.</summary>
     public string SideBarTitle => SidePanelTab switch
@@ -970,13 +975,21 @@ public sealed partial class MainViewModel : ObservableObject
         _ => "PREFABS",
     };
 
-    /// <summary>The side panel's width (DIPs); drag its left edge to change it.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(CompactTownTable))] private double _sidePanelWidth = DefaultSidePanelWidth;
+    /// <summary>The preferred width (DIPs). Drag the inner edge to change it.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    private double _preferredSidePanelWidth = SidePanelWidth.Default;
+
+    /// <summary>The width inside the window frame.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    private double _sidePanelLayoutWidth;
+
+    internal double SidePanelAvailableWidth =>
+        SidePanelLayoutWidth - (IsLandMode ? 0 : IsModernTheme ? ActivityBarWidth : FlatToolRailWidth);
+
+    public double ShownSidePanelWidth => SidePanelWidth.Shown(PreferredSidePanelWidth, SidePanelAvailableWidth);
 
     /// <summary>Show the size under the town name when a separate estimate column would crowd the table.</summary>
-    public bool CompactTownTable => SidePanelWidth < 440;
-
-    public const double DefaultSidePanelWidth = 400, MinSidePanelWidth = 320, MaxSidePanelWidth = 900;
+    public bool CompactTownTable => ShownSidePanelWidth < 440;
 
     public const int PrefabsTab = 0, PlacedTab = 1, IssuesTab = 2, WorldTab = 3, GenerateTab = 4, HistoryTab = 5;
 
