@@ -656,7 +656,7 @@ If you save a project before you build the towns, the same planned sites show wh
 
 To put a town in a specific position, use the **Town** tool on the ribbon (G).
 
-After **Build**, you can still click **Plan towns** or **Re-roll**. The editor asks first. Then it removes the built towns that are not pinned, with the highways, wilderness POIs and spawns that use them, and plans new towns. Pinned towns stay. Undo puts everything back.
+After **Build**, you can still click **Plan towns** or **Re-roll**. If there are built towns that are not pinned, the editor asks before it removes them. It also removes unpinned lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Then it plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Pinned towns and pinned features stay. Press **Ctrl+Z** to put everything back.
 
 **Clear** removes all planned towns, pinned towns too.
 
