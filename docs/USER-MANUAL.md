@@ -197,7 +197,7 @@ Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does no
 
 #### Show the player on the map
 
-Open **Layers** and select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. The arrow updates about once a second.
+Open **Layers** and select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. When you ride in a vehicle, the arrow follows the direction you look, as shown on the game compass. The arrow updates about once a second.
 
 Select **Follow** to keep the player in view. Any change you make to the view turns off **Follow**. You can drag the map, zoom, or go to an issue. If Game Link loses its connection, the arrow fades and the status bar tells you. The arrow comes back when the game replies from the matching world. Clear **Show player** to hide the arrow.
 
