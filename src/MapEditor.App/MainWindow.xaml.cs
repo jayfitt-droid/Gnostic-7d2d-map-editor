@@ -957,34 +957,28 @@ public partial class MainWindow : Window
             _genTools.Refresh();
             return;
         }
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        try
+        bool ok = await RunBusyAsync(status: null, canCancel: false, async (_, _, _) =>
         {
-            var stages = StagesFor(world, gen);
-            var cells = TownCellsNow(world);
-            var traders = gen.Towns.Traders;
-            g.Planned = await Task.Run(() => stages.PlanTowns(cells, sites, traders));
-        }
-        catch (Exception ex)
-        {
-            // Often run without waiting for it, so a failure must be shown here or nobody sees it.
-            App.LogError(ex);
-            g.Planned = [];
-            g.TownStatusShort = "Planning failed";
-            _vm.Report($"Couldn't plan the towns: {ex.Message}. The world hasn't changed.", MessageKind.Error);
-            _genTools.Refresh();
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-            CloseIfWaiting();
-            return;
-        }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
-        _genTools.Refresh();
+            try
+            {
+                var stages = StagesFor(world, gen);
+                var cells = TownCellsNow(world);
+                var traders = gen.Towns.Traders;
+                g.Planned = await Task.Run(() => stages.PlanTowns(cells, sites, traders));
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // Often run without waiting for it, so a failure must be shown here or nobody sees it.
+                App.LogError(ex);
+                g.Planned = [];
+                g.TownStatusShort = "Planning failed";
+                _vm.Report($"Couldn't plan the towns: {ex.Message}. The world hasn't changed.", MessageKind.Error);
+                _genTools.Refresh();
+                return false;
+            }
+        });
+        if (ok) _genTools.Refresh();
         CloseIfWaiting();
     }
 
@@ -1018,34 +1012,32 @@ public partial class MainWindow : Window
         if (newSeed is { } seed) options.Seed = seed;
         var keep = gen.Sites.Where(s => s.Built || s.Pinned).ToList();
         var stages = StagesFor(world, gen);
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        _vm.Status = "Planning the towns...";
-        var sw = Stopwatch.StartNew();
-        TownSiteResult result;
-        List<PlannedTown> towns;
-        try
+        var outcome = await RunBusyAsync<(TownPlanResult Plan, Stopwatch Timer)?>("Planning the towns...", canCancel: false,
+            async (_, _, sw) =>
+            {
+                try
+                {
+                    var cells = TownCellsNow(world);
+                    var plan = await Task.Run(() => stages.PlanTownSites(cells, options, keep));
+                    return (plan, sw);
+                }
+                catch (Exception ex)
+                {
+                    App.LogError(ex);
+                    // Setting the full text clears the short line, so the short line comes second.
+                    g.TownStatus = $"Planning failed: {ex.Message}";
+                    g.TownStatusShort = "Planning failed";
+                    _vm.Report($"Couldn't plan the towns: {ex.Message}. The world and the sites list haven't changed.", MessageKind.Error);
+                    return null;
+                }
+            });
+        if (outcome is not { } plannedRun)
         {
-            var cells = TownCellsNow(world);
-            (result, towns) = await Task.Run(() => stages.PlanTownSites(cells, options, keep));
-        }
-        catch (Exception ex)
-        {
-            App.LogError(ex);
-            // Setting the full text clears the short line, so the short line comes second.
-            g.TownStatus = $"Planning failed: {ex.Message}";
-            g.TownStatusShort = "Planning failed";
-            _vm.Report($"Couldn't plan the towns: {ex.Message}. The world and the sites list haven't changed.", MessageKind.Error);
-            g.IsRunning = false;
-            _vm.IsBusy = false;
             CloseIfWaiting();
             return;
         }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+        var (plan, sw) = plannedRun;
+        var (result, towns) = plan;
         if (!_edits.Run(world, newSeed is null ? "Plan towns" : "Re-roll towns", session =>
         {
             NoteGeneratorState(session, $"seed {options.Seed}");
@@ -1087,21 +1079,10 @@ public partial class MainWindow : Window
         var g = _vm.Generate;
         var library = _vm.Prefabs;
         var stages = StagesFor(world, gen);
-        StageRun<TownPlanResult>? run = null;
-        EditSession? ran = null;
         int townSeed = gen.Towns.Seed;
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        _vm.Status = "Taking the built towns down and planning new ones...";
-        var sw = Stopwatch.StartNew();
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, newSeed is null ? "Plan towns again" : "Re-roll towns", session =>
-            {
-                ran = session;
-                run = stages.ReplanTowns(session);
-            }, session =>
+        var outcome = await RunStageAsync(world, newSeed is null ? "Plan towns again" : "Re-roll towns",
+            "Taking the built towns down and planning new ones...", canCancel: false,
+            (session, _, _) => stages.ReplanTowns(session), session =>
             {
                 // The seed changes inside the edit, so undo puts the old one back with the towns.
                 NoteGeneratorState(session);
@@ -1109,19 +1090,14 @@ public partial class MainWindow : Window
                 townSeed = gen.Towns.Seed;
                 session.HistoryDetail = $"seed {townSeed}";
             });
-        }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
         _townCells = null;
-        if (!ok || run is null || ran is null)
+        if (outcome is null)
         {
             TownSiteStage.MarkBuilt(world, library, gen.Sites);
             CloseIfWaiting();
             return;
         }
+        var (run, ran, sw) = outcome;
         var (result, towns) = run.Result;
         int takenDown = run.Changes.Towns;
         g.Planned = towns;
@@ -1226,31 +1202,15 @@ public partial class MainWindow : Window
         var library = _vm.Prefabs;
         var stages = StagesFor(world, gen);
         var cells = TownCellsNow(world);
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        _vm.Status = "Building the towns...";
-        var sw = Stopwatch.StartNew();
-        StageRun<TownBuildResult>? run = null;
-        EditSession? ran = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Build towns", session =>
-            {
-                ran = session;
-                run = stages.Towns(session, cells);
-            }, session => NoteGeneratorState(session, $"seed {gen.Towns.Seed}"));
-        }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
-        if (!ok || run is null || ran is null)
+        var outcome = await RunStageAsync(world, "Build towns", "Building the towns...", canCancel: false,
+            (session, _, _) => stages.Towns(session, cells),
+            session => NoteGeneratorState(session, $"seed {gen.Towns.Seed}"));
+        if (outcome is null)
         {
             TownSiteStage.MarkBuilt(world, library, gen.Sites);
             return;
         }
+        var (run, ran, sw) = outcome;
         var (towns, featuresOut) = run.Result;
         g.Planned = [];
         Map.InvalidateRegion(ran.Bounds);
@@ -1307,33 +1267,12 @@ public partial class MainWindow : Window
         g.RefreshFeatureRows(_vm.Mixer);
         int seed = gen.Features.Seed;
         var stages = StagesFor(world, gen);
-        using var cancel = new CancellationTokenSource();
-        _generateCancel = cancel;
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        g.Progress = 0;
-        _vm.Status = "Pressing in lakes, rivers, canyons and craters...";
-        var progress = new Progress<double>(v => g.Progress = v);
-        var sw = Stopwatch.StartNew();
-        StageRun<FeatureResult>? run = null;
-        EditSession? ran = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Generate features", session =>
-            {
-                ran = session;
-                run = stages.Features(session, progress, cancel.Token);
-            }, session => NoteGeneratorState(session, $"seed {seed}"));
-        }
-        finally
-        {
-            _generateCancel = null;
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+        var outcome = await RunStageAsync(world, "Generate features", "Pressing in lakes, rivers, canyons and craters...", canCancel: true,
+            (session, progress, cancel) => stages.Features(session, progress, cancel),
+            session => NoteGeneratorState(session, $"seed {seed}"));
         g.RefreshFeatures();
-        if (!ok || run is null || ran is null) return;
+        if (outcome is null) return;
+        var (run, ran, sw) = outcome;
 
         var result = run.Result;
         NoteHighwaysTakenDown(run.Changes);
@@ -1465,34 +1404,13 @@ public partial class MainWindow : Window
         var g = _vm.Generate;
         int seed = gen.Highways.Seed;
         var stages = StagesFor(world, gen);
-        using var cancel = new CancellationTokenSource();
-        _generateCancel = cancel;
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        g.Progress = 0;
-        _vm.Status = "Laying the highways...";
-        var progress = new Progress<double>(v => g.Progress = v);
-        var sw = Stopwatch.StartNew();
-        StageRun<HighwayResult>? run = null;
-        EditSession? ran = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Generate highways", session =>
-            {
-                ran = session;
-                run = stages.Highways(session, progress, cancel.Token);
-            }, session => NoteGeneratorState(session, $"seed {seed}"));
-        }
-        finally
-        {
-            _generateCancel = null;
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+        var outcome = await RunStageAsync(world, "Generate highways", "Laying the highways...", canCancel: true,
+            (session, progress, cancel) => stages.Highways(session, progress, cancel),
+            session => NoteGeneratorState(session, $"seed {seed}"));
         g.RefreshHighways();
         g.RefreshWilderness();
-        if (!ok || run is null || ran is null) return;
+        if (outcome is null) return;
+        var (run, _, sw) = outcome;
 
         var result = run.Result;
         NoteWildernessTakenDown(run.Changes);
@@ -1587,33 +1505,12 @@ public partial class MainWindow : Window
         int seed = gen.Wilderness.Seed;
         bool roads = gen.Wilderness.Roads;
         var stages = StagesFor(world, gen);
-        using var cancel = new CancellationTokenSource();
-        _generateCancel = cancel;
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        g.Progress = 0;
-        _vm.Status = "Placing wilderness POIs...";
-        var progress = new Progress<double>(v => g.Progress = v);
-        var sw = Stopwatch.StartNew();
-        StageRun<WildernessResult>? run = null;
-        EditSession? ran = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Generate wilderness", session =>
-            {
-                ran = session;
-                run = stages.Wilderness(session, progress, cancel.Token);
-            }, session => NoteGeneratorState(session, $"seed {seed}"));
-        }
-        finally
-        {
-            _generateCancel = null;
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+        var outcome = await RunStageAsync(world, "Generate wilderness", "Placing wilderness POIs...", canCancel: true,
+            (session, progress, cancel) => stages.Wilderness(session, progress, cancel),
+            session => NoteGeneratorState(session, $"seed {seed}"));
         g.RefreshWilderness();
-        if (!ok || run is null || ran is null) return;
+        if (outcome is null) return;
+        var (run, _, sw) = outcome;
 
         var result = run.Result;
         NoteSpawnsTakenDown(run.Changes.Spawns);
@@ -1718,25 +1615,12 @@ public partial class MainWindow : Window
         var g = _vm.Generate;
         int seed = gen.Spawns.Seed;
         var stages = StagesFor(world, gen);
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        _vm.Status = "Placing spawn points...";
-        var sw = Stopwatch.StartNew();
-        StageRun<SpawnResult>? run = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Generate spawns", session =>
-                run = stages.Spawns(session),
-                session => NoteGeneratorState(session, $"seed {seed}"));
-        }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+        var outcome = await RunStageAsync(world, "Generate spawns", "Placing spawn points...", canCancel: false,
+            (session, _, _) => stages.Spawns(session),
+            session => NoteGeneratorState(session, $"seed {seed}"));
         g.RefreshSpawns();
-        if (!ok || run is null) return;
+        if (outcome is null) return;
+        var (run, _, sw) = outcome;
 
         var result = run.Result;
         SetStageStatus(GeneratorStage.Spawns,
@@ -1922,13 +1806,8 @@ public partial class MainWindow : Window
         var stamps = _vm.Stamps;
         var shape = gen.Terrain.Shape.Clone();
         int seed = Random.Shared.Next(1, 1_000_000);
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        _vm.Status = "Planning the biomes again...";
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, "Re-roll biomes", session =>
+        bool ok = await RunBusyAsync("Planning the biomes again...", canCancel: false, (_, _, _) =>
+            _edits.RunInBackgroundAsync(world, "Re-roll biomes", session =>
             {
                 if (!TerrainStage.PlanBiomes(world, layout, shape, stamps, session))
                     throw new InvalidOperationException("The biome map isn't the size New World made it.");
@@ -1939,13 +1818,7 @@ public partial class MainWindow : Window
                 layout.PlannedFor = shape.Clone();
                 // The last run's mountain biome was painted over the old layout; the next terrain run must not put it back.
                 g.LastMask = null;
-            });
-        }
-        finally
-        {
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
+            }));
         g.Refresh();
         if (!ok) return;
         Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
@@ -2004,7 +1877,7 @@ public partial class MainWindow : Window
         // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
         // plan is cleared; an area run drops the sites in the area and its blend band (#348).
         var gen = _projectSettings.Generator;
-        var builtSites = gen?.Sites.Where(s => s.Built).ToList() ?? [];
+        int builtTowns = gen?.Sites.Count(s => s.Built) ?? 0;
         bool hasFeatures = gen?.PlacedFeatures.Any(f => f.Drawn) == true;
         bool hasRoads = gen?.PlacedRoads.Count > 0;
         bool hasWild = gen?.PlacedWilderness.Any(p => p.Drawn) == true;
@@ -2014,46 +1887,20 @@ public partial class MainWindow : Window
                         || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
         bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built && !s.Pinned) == true;
         // The same sites as the run takes down or drops (#321).
-        string? townsLater = area is null
-            ? (builtSites.Count > 0 || plannedToClear
-                ? (builtSites.Count > 0 ? $"{builtSites.Count} built town{(builtSites.Count == 1 ? "" : "s")} will be taken down and the town plan cleared" : "the town plan will be cleared")
-                  + " (pinned towns stay where the land still fits)"
-                : null)
-            : AreaTownsLater(gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region));
+        var areaSites = area is null ? null : gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region);
         // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
         bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
-        string later = string.Join(" and ", new[]
-        {
-            townsLater,
-            hasFeatures ? "lakes, rivers, canyons and craters will be taken out (pinned ones come back on the next Features run)" : null,
-            hasRoads ? "every highway will be taken out" : null,
-            hasWild ? "every wilderness POI and gravel road will be taken out (pinned ones come back on the next Wilderness run)" : null,
-            spawnsLater ? "every spawn point from the Spawn points stage, on the whole map, will be taken down" : null,
-            hasOther ? "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
-        }.Where(t => t is not null));
-        if (later.Length > 0 && ThemedMessageBox.Show(this,
-                $"New ground clears everything built on it: {(area is null ? "" : "in or near the area, ")}{later}.\n\n{action}?",
+        string? question = TerrainRunQuestion.Build(new(action, builtTowns, plannedToClear, areaSites,
+            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther));
+        if (question is not null && ThemedMessageBox.Show(this, question,
                 action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return;
         var stages = StagesFor(world, g.Settings);
-        using var cancel = new CancellationTokenSource();
-        _generateCancel = cancel;
-        _vm.IsBusy = true;
-        g.IsRunning = true;
-        g.Progress = 0;
-        _vm.Status = drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...";
-        var progress = new Progress<double>(v => g.Progress = v);
-        var sw = Stopwatch.StartNew();
-        StageRun<TerrainRunResult>? run = null;
-        EditSession? ran = null;
-        bool ok;
-        try
-        {
-            ok = await _edits.RunInBackgroundAsync(world, drawing is null ? "Generate terrain" : "Build World", session =>
-            {
-                ran = session;
-                run = stages.Terrain(session, options, area, mask, replan, drawing is not null, progress, cancel.Token);
-            }, session =>
+        var outcome = await RunStageAsync(world, action,
+            drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...",
+            canCancel: true,
+            (session, progress, cancel) => stages.Terrain(session, options, area, mask, replan, drawing is not null, progress, cancel),
+            session =>
             {
                 // The drawing stays in the settings after undo, so undoing Build World can go back to Land mode with it.
                 session.BuildsWorld = drawing is not null;
@@ -2062,14 +1909,7 @@ public partial class MainWindow : Window
                         + (drawing.Strokes.Count == 0 ? "" : $", {drawing.Strokes.Count} {(drawing.Strokes.Count == 1 ? "outline" : "outlines")}"));
                 if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawing;
             });
-        }
-        finally
-        {
-            _generateCancel = null;
-            g.IsRunning = false;
-            _vm.IsBusy = false;
-        }
-        if (!ok || run is null || ran is null)
+        if (outcome is null)
         {
             // A cancelled or failed run rolled the towns back up. The drawing was not built, so the settings keep the old one.
             if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawingBefore;
@@ -2079,6 +1919,7 @@ public partial class MainWindow : Window
             return;
         }
         g.RefreshFeatures();
+        var (run, ran, sw) = outcome;
         var (result, sitesCleared, sitesUnusable, built) = run.Result;
         int featuresOut = run.Changes.Features, takenDown = run.Changes.Towns;
         NoteHighwaysTakenDown(run.Changes);
@@ -2120,28 +1961,6 @@ public partial class MainWindow : Window
                       + BridgeNote(run.Changes));
         CloseIfWaiting();
         if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync();
-    }
-
-    /// <summary>
-    /// What an area terrain run does to the town sites in the area and its blend band
-    /// (<see cref="TownSiteStage.UnderNewGround"/>), for the question before it, or null for none (#321).
-    /// </summary>
-    private static string? AreaTownsLater(List<TownSite> sites)
-    {
-        var built = sites.Where(s => s.Built).ToList();
-        var planned = sites.Where(s => !s.Built).ToList();
-        var parts = new List<string>();
-        if (built.Count > 0)
-            parts.Add($"{built.Count} built town{(built.Count == 1 ? "" : "s")} ({Townships(built)}) will be taken down for good");
-        if (planned.Count > 0)
-            parts.Add($"{planned.Count} planned town{(planned.Count == 1 ? "" : "s")} ({Townships(planned)}) will be dropped");
-        return parts.Count == 0 ? null : string.Join(" and ", parts);
-
-        static string Townships(List<TownSite> list)
-        {
-            var names = list.Select(s => GameNames.Township(s.Township)).ToList();
-            return names.Count == 1 ? names[0] : string.Join(", ", names.Take(names.Count - 1)) + " and " + names[^1];
-        }
     }
 
     /// <summary>The Towns status after an area terrain run that took towns down or dropped planned ones (#348).</summary>
