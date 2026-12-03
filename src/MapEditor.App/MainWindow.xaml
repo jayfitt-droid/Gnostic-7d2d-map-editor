@@ -607,6 +607,22 @@
                                     <TextBlock Text="Outline" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
+                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding BrushTool}"
+                                                        AutomationProperties.Name="Brush" Margin="2,0,0,0"
+                                                        ToolTip="Paint land along the coast">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{x:Static local:Icons.Brush}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Brush" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:LandToolToggleButton>
+                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding EraseTool}"
+                                                        AutomationProperties.Name="Erase" Margin="2,0,0,0"
+                                                        ToolTip="Paint water along the coast">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{x:Static local:Icons.Erase}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Erase" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:LandToolToggleButton>
                             <local:LandToolToggleButton x:Name="SelectBoxesTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding SelectTool}"
                                                         AutomationProperties.Name="Select boxes" Margin="2,0,0,0">
                                 <StackPanel Orientation="Horizontal">
@@ -1166,6 +1182,14 @@
                           Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding CanBuildLand}">
                 <StackPanel x:Name="LandPanel" Margin="16,12">
                     <TextBlock Text="Land" FontSize="18" FontWeight="SemiBold" />
+                    <StackPanel Margin="0,12,0,0" Visibility="{Binding UsesBrush, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel Margin="0,0,0,4">
+                            <TextBlock DockPanel.Dock="Right" Text="{Binding BrushSize, StringFormat={}{0} m}" />
+                            <TextBlock Text="Brush size" />
+                        </DockPanel>
+                        <Slider Minimum="32" Maximum="1024" Value="{Binding BrushSize}" IsSnapToTickEnabled="True" TickFrequency="2"
+                                AutomationProperties.Name="Brush size" />
+                    </StackPanel>
                     <TextBlock Text="Box" Margin="0,12,0,4" />
                     <ComboBox ItemsSource="{Binding BoxNames}" SelectedIndex="{Binding SelectedIndex}" MinWidth="0"
                               HorizontalAlignment="Stretch" AutomationProperties.Name="Box">
@@ -1229,6 +1253,7 @@
                                 <Run Text="Hold Alt while you drag" FontWeight="SemiBold" /><Run Text=" over land to make water." />
                             </TextBlock>
                             <TextBlock Text="Use Select boxes to move a box. Drag a handle to resize it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
+                            <TextBlock Text="Paint with Brush to add land, or with Erase to make water." Style="{StaticResource HintText}" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
                 </StackPanel>

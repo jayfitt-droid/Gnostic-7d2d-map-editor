@@ -37,7 +37,7 @@ public sealed record MultiSelectionOverlay(Rect? Box,
     IReadOnlyList<(Rect Bounds, int Front)> Prefabs, IReadOnlyList<(Point Centre, float Rotation)> Spawns);
 
 /// <summary>A Land mode outline in map coordinates.</summary>
-public sealed record LandTrace(List<Point> Points, bool CutsWater);
+public sealed record LandTrace(List<Point> Points, bool CutsWater, bool Closed = true);
 
 /// <summary>The saved drawing's outlines in map coordinates.</summary>
 public sealed record LandOutline(IReadOnlyList<(Rect Bounds, bool CutsWater)> Boxes, IReadOnlyList<LandTrace> Strokes);
@@ -46,6 +46,7 @@ public sealed record LandOutline(IReadOnlyList<(Rect Bounds, bool CutsWater)> Bo
 public sealed record LandPreview(ImageSource? Coast, IReadOnlyList<(Rect Bounds, bool CutsWater)> Boxes, int? Selected)
 {
     public LandTrace? Trace { get; init; }
+    public BrushCursor? Brush { get; init; }
 
     /// <summary>The corners and side midpoints used for both drawing and picking resize handles.</summary>
     internal static Point[] ResizeHandles(Rect box) =>

@@ -25,7 +25,9 @@ public sealed class LandDrawingHistory
     public void Add(LandBox box) => Change("draw box", () => _drawing.Boxes.Add(box with { Order = NextOrder }));
 
     public void AddStroke(LandStroke stroke) =>
-        Change(stroke.CutsWater ? "cut outline" : "draw outline",
+        Change(stroke.Radius > 0
+                ? (stroke.CutsWater ? "erase land" : "brush land")
+                : (stroke.CutsWater ? "cut outline" : "draw outline"),
             () => _drawing.Strokes.Add(stroke with { Order = NextOrder }));
 
     public void Replace(int index, LandBox box, string name)

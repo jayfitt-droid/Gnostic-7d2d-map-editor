@@ -670,7 +670,7 @@ public sealed class MapView : FrameworkElement
         var map = ScreenToMap(p);
         if (_toolDrag) SendPointerToolInput(ToolPhase.Move, map, e);
         _mouseMap = map;
-        if (_brushCursor is not null || _roadPreview is not null || _roadSnapper is not null || _prefabGhost is not null
+        if (_brushCursor is not null || LandPreview?.Brush is not null || _roadPreview is not null || _roadSnapper is not null || _prefabGhost is not null
             || _bridgePreviews is not null || _rulerOverlay is not null) InvalidateVisual();
         CursorMoved?.Invoke(this, map);
     }
@@ -695,7 +695,7 @@ public sealed class MapView : FrameworkElement
     protected override void OnMouseLeave(MouseEventArgs e)
     {
         _mouseMap = null;
-        if (_brushCursor is not null || _bridgePreviews is not null || _rulerOverlay is not null) InvalidateVisual();
+        if (_brushCursor is not null || LandPreview?.Brush is not null || _bridgePreviews is not null || _rulerOverlay is not null) InvalidateVisual();
         CursorMoved?.Invoke(this, null);
     }
 
@@ -726,6 +726,8 @@ public sealed class MapView : FrameworkElement
         if (LandPreview is { } drawing)
         {
             DrawLand(dc, world, drawing);
+            if (_mouseMap is { } mouse && world.Contains(MapToScreen(mouse)))
+                DrawBrushCursor(dc, drawing.Brush);
             return;
         }
 
@@ -782,14 +784,20 @@ public sealed class MapView : FrameworkElement
         DrawRoadPreview(dc);
         DrawBridgePreviews(dc);
         DrawMultiSelection(dc, visible);
-        DrawBrushCursor(dc);
+        DrawBrushCursor(dc, _brushCursor);
         DrawRuler(dc);
         if (LandOutline is { } outline)
         {
             foreach (var (bounds, cutsWater) in outline.Boxes)
                 dc.DrawRectangle(null, cutsWater ? WaterBoxPen : LandBoxPen, new Rect(MapToScreen(bounds.TopLeft), MapToScreen(bounds.BottomRight)));
             foreach (var stroke in outline.Strokes)
-                dc.DrawGeometry(null, stroke.CutsWater ? WaterBoxPen : LandBoxPen, TraceGeometry(stroke, closed: true));
+            {
+                var pen = stroke.CutsWater ? WaterBoxPen : LandBoxPen;
+                if (stroke.Points.Count == 1)
+                    dc.DrawEllipse(pen.Brush, null, MapToScreen(stroke.Points[0]), 1.5, 1.5);
+                else
+                    dc.DrawGeometry(null, pen, TraceGeometry(stroke, stroke.Closed));
+            }
         }
     }
 
@@ -1179,9 +1187,9 @@ public sealed class MapView : FrameworkElement
     private static readonly Brush RoadAsphaltBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 40, 40, 46)));
     private static readonly Brush RoadGravelBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 180, 154, 106)));
 
-    private void DrawBrushCursor(DrawingContext dc)
+    private void DrawBrushCursor(DrawingContext dc, BrushCursor? brush)
     {
-        if (_brushCursor is not { } brush || _mouseMap is not { } m) return;
+        if (brush is null || _mouseMap is not { } m) return;
         var centre = MapToScreen(m);
         double half = brush.SizeMetres / 2 * _scale;
         if (brush.Square)

@@ -200,6 +200,24 @@ public sealed class LandDrawingTests
         Assert.Null(LandStroke.FromTrace(false, [new(0, 36), new(3000, 36), new(3000, 46), new(0, 46)], 4096));
         var square = LandStroke.FromTrace(false, [new(0, 0), new(320, 0), new(320, 320), new(0, 320)], 4096)!;
         Assert.Equal(100, square.CellCount(4096));
+        Assert.Equal(30, square.CellCount(4096, limit: 30));
+    }
+
+    [Fact]
+    public void A_small_stroke_keeps_land_only_when_it_joins_other_land()
+    {
+        const int size = 2048;
+        var box = new LandBox(256, 256, 1280, 1280, Seed: 7, Fill: 80, Order: 1);
+        var field = LandShapes.Build(size, new LandShape { Kind = LandShapeKind.Drawn, Drawing = new() { Boxes = [box] } })!;
+        var inside = LandStroke.FromBrush(false, [new(768, 768)], 64, size)! with { Order = 2 };
+        var alone = LandStroke.FromBrush(false, [new(1800, 1800)], 64, size)! with { Order = 2 };
+
+        LandField With(LandStroke stroke) => LandShapes.Build(size,
+            new LandShape { Kind = LandShapeKind.Drawn, Drawing = new() { Boxes = [box], Strokes = [stroke] } })!;
+
+        Assert.True(field.IsLand(768, 768));
+        Assert.True(inside.KeepsLand(With(inside)));
+        Assert.False(alone.KeepsLand(With(alone)));
     }
 
     [Fact]
@@ -467,6 +485,128 @@ public sealed class LandDrawingTests
             Assert.Equal(shape.Drawing!.Boxes, loaded.Terrain.Shape.Drawing!.Boxes);
             Assert.True(shape.SameLand(loaded.Terrain.Shape));
             Assert.False(loaded.BiomesOutOfDate);
+        }
+        finally
+        {
+            directory.Delete(recursive: true);
+        }
+    }
+
+    [Theory]
+    [InlineData(80)]
+    [InlineData(240)]
+    public void Brush_paints_exact_cell_centres_along_a_dot_or_line(int endX)
+    {
+        const int size = 256, width = size / LandField.Cell, radius = 32;
+        LandPoint[] path = endX == 80 ? [new(80, 80)] : [new(80, 80), new(144, 80), new(endX, 80)];
+        var stroke = Assert.IsType<LandStroke>(LandStroke.FromBrush(false, path, radius, size));
+        var land = new bool[width * width];
+        var forced = Enumerable.Repeat((sbyte)-1, land.Length).ToArray();
+        stroke.Rasterize(size, width, land, forced);
+
+        for (int i = 0; i < land.Length; i++)
+        {
+            int x = i % width * 32 + 16, z = i / width * 32 + 16;
+            int dx = x - Math.Clamp(x, 80, endX), dz = z - 80;
+            bool expected = dx * dx + dz * dz <= radius * radius;
+            Assert.Equal(expected, land[i]);
+            Assert.Equal(expected ? (sbyte)0 : (sbyte)-1, forced[i]);
+        }
+        Assert.Equal(land.Count(cell => cell), stroke.CellCount(size));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Erase_cuts_older_land_and_brush_restores_it(bool outline)
+    {
+        var drawing = new LandDrawing();
+        if (outline) drawing.Strokes.Add(Square(512, 3584));
+        else drawing.Boxes.Add(new(512, 512, 3584, 3584));
+        LandPoint[] path = [new(1500, 2048), new(2600, 2048)];
+        var history = new LandDrawingHistory(drawing);
+
+        Assert.True(BuildDrawing(history.Snapshot()).IsLand(2048, 2048));
+        history.AddStroke(LandStroke.FromBrush(true, path, 192, 4096)!);
+        Assert.Equal("erase land", history.UndoName);
+        Assert.False(BuildDrawing(history.Snapshot()).IsLand(2048, 2048));
+        history.AddStroke(LandStroke.FromBrush(false, path, 192, 4096)!);
+        Assert.True(BuildDrawing(history.Snapshot()).IsLand(2048, 2048));
+        Assert.Equal("brush land", history.UndoName);
+
+        Assert.True(history.Undo());
+        Assert.Equal("brush land", history.RedoName);
+        Assert.False(BuildDrawing(history.Snapshot()).IsLand(2048, 2048));
+        Assert.True(history.Redo());
+        Assert.True(BuildDrawing(history.Snapshot()).IsLand(2048, 2048));
+    }
+
+    [Fact]
+    public void Brush_factory_thins_and_clamps_and_rejects_paths_that_paint_nothing()
+    {
+        var stroke = Assert.IsType<LandStroke>(LandStroke.FromBrush(true,
+            [new(-20, -20), new(4, 0), new(160, 0), new(200, 0), new(999, 0), new(256, 36)],
+            int.MaxValue, 256));
+        Assert.Equal(LandStroke.MaxBrushRadius, stroke.Radius);
+        Assert.True(stroke.CutsWater);
+        Assert.Equal(new LandPoint[] { new(0, 0), new(160, 0), new(256, 36) }, stroke.Points);
+
+        var dot = Assert.IsType<LandStroke>(LandStroke.FromBrush(false, [new(16, 16)], 0, 256));
+        Assert.Equal(LandStroke.MinBrushRadius, dot.Radius);
+        Assert.Null(LandStroke.FromBrush(false, [], 32, 256));
+        Assert.Null(LandStroke.FromBrush(false, [new(0, 0)], LandStroke.MinBrushRadius, 256));
+    }
+
+    [Fact]
+    public void Stroke_equality_and_same_land_include_radius()
+    {
+        var stroke = new LandStroke(false, [new(16, 16)]) { Radius = 32 };
+        var wider = stroke with { Radius = 64 };
+        Assert.NotEqual(stroke, wider);
+        Assert.False(new LandDrawing { Strokes = [stroke] }.SameLand(new LandDrawing { Strokes = [wider] }));
+    }
+
+    [Fact]
+    public void Format_eight_loads_brush_radii_and_treats_missing_radius_as_an_outline()
+    {
+        var shape = Shape();
+        shape.Drawing!.Strokes.AddRange([
+            Square(32, 800) with { Order = 1 },
+            new(true, [new(400, 400)]) { Order = 2, Radius = 192 },
+            new(false, [new(1200, 400)]) { Order = 3, Radius = 600 },
+        ]);
+        var world = NewWorldGenerator.Create(new NewWorldOptions("Brush strokes", 1024, NoiseAmplitude: 0, Shape: shape),
+            StampLibrary.Empty, null);
+        var plan = new BiomePlan(BiomeLayoutKind.Line, BiomeLayout.DefaultShares(BiomeTable.Vanilla));
+        var generator = GeneratorSettings.ForNewWorld(3, [], 35, shape, BiomeLayoutSettings.From(plan, 3, shape));
+        var directory = Directory.CreateTempSubdirectory("mapeditor-brushes-");
+        try
+        {
+            string path = Path.Combine(directory.FullName, "drawing" + ProjectStore.Extension);
+            ProjectStore.Save(world, path, new ProjectStore.ProjectSettings { Generator = generator });
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var entry = zip.GetEntry("project.json")!;
+                JsonNode manifest;
+                using (var stream = entry.Open()) manifest = JsonNode.Parse(stream)!;
+                Assert.Equal(8, manifest["Format"]!.GetValue<int>());
+                var strokes = manifest["DrawnWorldSettings"]!["Generator"]!["Terrain"]!["Shape"]!["Drawing"]!["Strokes"]!;
+                Assert.Equal(192, strokes[1]!["Radius"]!.GetValue<int>());
+                strokes[0]!.AsObject().Remove("Radius");
+                entry.Delete();
+                using var output = zip.CreateEntry("project.json").Open();
+                JsonSerializer.Serialize(output, manifest);
+            }
+            ProjectStore.Load(path, out var settings);
+            var loaded = settings.Generator!.Terrain.Shape.Drawing!.Strokes;
+            Assert.Equal(3, loaded.Count);
+            Assert.Equal(0, loaded[0].Radius);
+            Assert.Equal(4, loaded[0].Points.Count);
+            Assert.Equal(192, loaded[1].Radius);
+            Assert.True(loaded[1].CutsWater);
+            Assert.Equal(LandStroke.MaxBrushRadius, loaded[2].Radius);
+            Assert.Equal(3, loaded[2].Order);
+            Assert.Equal(new LandPoint(1024, 400), Assert.Single(loaded[2].Points));
         }
         finally
         {

@@ -6,9 +6,11 @@ public readonly record struct LandPoint(int X, int Z)
     public LandPoint Clamp(int worldSize) => new(Math.Clamp(X, 0, worldSize), Math.Clamp(Z, 0, worldSize));
 }
 
-/// <summary>A closed outline that adds land or cuts water.</summary>
+/// <summary>A closed outline or a round brush path that adds land or cuts water.</summary>
 public sealed record LandStroke
 {
+    public const int MinBrushRadius = 16, MaxBrushRadius = 512;
+
     public LandStroke(bool cutsWater, IReadOnlyList<LandPoint>? points)
     {
         CutsWater = cutsWater;
@@ -18,6 +20,8 @@ public sealed record LandStroke
     public bool CutsWater { get; }
     public IReadOnlyList<LandPoint> Points { get; }
     public int Order { get; init; }
+    /// <summary>The brush radius in metres. Zero means a closed outline.</summary>
+    public int Radius { get; init; }
 
     /// <summary>Fits a trace to the map and discards points less than eight metres apart.</summary>
     public static LandStroke? FromTrace(bool cutsWater, IEnumerable<LandPoint> trace, int worldSize)
@@ -39,17 +43,126 @@ public sealed record LandStroke
         return stroke.Spans(worldSize).Any() ? stroke : null;
     }
 
-    /// <summary>The number of 32 m cells the outline fills on a world of <paramref name="worldSize"/> metres.</summary>
-    public int CellCount(int worldSize) => Spans(worldSize).Sum(span => span.End - span.Start);
+    /// <summary>Fits a brush path to the map, thinning its points while keeping both ends.</summary>
+    public static LandStroke? FromBrush(bool erase, IEnumerable<LandPoint> path, int radius, int worldSize)
+    {
+        radius = Math.Clamp(radius, MinBrushRadius, MaxBrushRadius);
+        double spacing = Math.Max(4, radius / 4.0);
+        var points = new List<LandPoint>();
+        LandPoint last = default;
+        foreach (var raw in path)
+        {
+            last = raw.Clamp(worldSize);
+            if (points.Count > 0)
+            {
+                double dx = (double)last.X - points[^1].X, dz = (double)last.Z - points[^1].Z;
+                if (dx * dx + dz * dz < spacing * spacing) continue;
+            }
+            points.Add(last);
+        }
+        if (points.Count == 0) return null;
+        if (last != points[^1]) points.Add(last);
+        var stroke = new LandStroke(erase, points) { Radius = radius };
+        return stroke.BrushCells(worldSize).Any() ? stroke : null;
+    }
+
+    /// <summary>
+    /// The number of 32 m cells the stroke fills on a world of <paramref name="worldSize"/> metres, counting no further
+    /// than <paramref name="limit"/>.
+    /// </summary>
+    public int CellCount(int worldSize, int limit = int.MaxValue)
+    {
+        int count = 0;
+        var seen = new bool[(worldSize / LandField.Cell) * (worldSize / LandField.Cell)];
+        foreach (int cell in Cells(worldSize))
+        {
+            if (seen[cell]) continue;
+            seen[cell] = true;
+            if (++count >= limit) break;
+        }
+        return count;
+    }
+
+    /// <summary>True when any cell the stroke paints is land in <paramref name="field"/>, the drawing's land after cleanup.</summary>
+    public bool KeepsLand(LandField field) =>
+        Cells(field.WorldSize).Any(cell => field.IsLandCell(cell % field.Width, cell / field.Width));
+
+    private IEnumerable<int> Cells(int worldSize)
+    {
+        if (Radius > 0) return BrushCells(worldSize);
+        int width = worldSize / LandField.Cell;
+        return Spans(worldSize).SelectMany(span => Enumerable.Range(span.Start, span.End - span.Start).Select(x => x + span.Z * width));
+    }
 
     internal void Rasterize(int worldSize, int width, bool[] land, sbyte[] forced)
     {
+        if (Radius > 0)
+        {
+            foreach (int cell in BrushCells(worldSize))
+                Paint(cell);
+            return;
+        }
+
         foreach (var (z, start, end) in Spans(worldSize))
             for (int x = start; x < end; x++)
+                Paint(x + z * width);
+
+        void Paint(int cell)
+        {
+            land[cell] = !CutsWater;
+            forced[cell] = CutsWater ? (sbyte)-1 : (sbyte)0;
+        }
+    }
+
+    private IEnumerable<int> BrushCells(int worldSize)
+    {
+        if (Points.Count == 0) yield break;
+        int cell = LandField.Cell, width = worldSize / cell;
+        double radiusSquared = (double)Radius * Radius;
+        var a = Points[0].Clamp(worldSize);
+        // A single point is a segment of zero length.
+        for (int i = Points.Count == 1 ? 0 : 1; i < Points.Count; i++)
+        {
+            var b = Points[i].Clamp(worldSize);
+            double dx = (double)b.X - a.X, dz = (double)b.Z - a.Z;
+            double lengthSquared = dx * dx + dz * dz;
+            int firstRow = FirstCell(Math.Min(a.Z, b.Z) - (double)Radius);
+            int lastRow = LastCell(Math.Max(a.Z, b.Z) + (double)Radius);
+            for (int z = firstRow; z <= lastRow; z++)
             {
-                land[x + z * width] = !CutsWater;
-                forced[x + z * width] = CutsWater ? (sbyte)-1 : (sbyte)0;
+                double offsetZ = (z + 0.5) * cell - a.Z;
+                // Only the part of the segment within one radius of this row can cover its cells.
+                double t0 = dz == 0 ? 0 : Math.Clamp((offsetZ - Radius) / dz, 0, 1);
+                double t1 = dz == 0 ? 1 : Math.Clamp((offsetZ + Radius) / dz, 0, 1);
+                double x0 = a.X + t0 * dx, x1 = a.X + t1 * dx;
+                int firstCol = FirstCell(Math.Min(x0, x1) - Radius);
+                int lastCol = LastCell(Math.Max(x0, x1) + Radius);
+                for (int x = firstCol; x <= lastCol; x++)
+                {
+                    double offsetX = (x + 0.5) * cell - a.X;
+                    if (WithinRadius(offsetX, offsetZ, dx, dz, lengthSquared, radiusSquared))
+                        yield return x + z * width;
+                }
             }
+            a = b;
+        }
+
+        int FirstCell(double metres) => Math.Max(0, (int)Math.Ceiling(metres / cell - 0.5));
+        int LastCell(double metres) => Math.Min(width - 1, (int)Math.Floor(metres / cell - 0.5));
+    }
+
+    private static bool WithinRadius(double x, double z, double dx, double dz, double lengthSquared, double radiusSquared)
+    {
+        double projection = x * dx + z * dz;
+        if (projection <= 0) return x * x + z * z <= radiusSquared;
+        if (projection >= lengthSquared)
+        {
+            x -= dx;
+            z -= dz;
+            return x * x + z * z <= radiusSquared;
+        }
+        double cross = x * dz - z * dx;
+        return cross * cross <= radiusSquared * lengthSquared;
     }
 
     /// <summary>The filled runs of cells, row by row, by the non-zero winding rule at cell centres.</summary>

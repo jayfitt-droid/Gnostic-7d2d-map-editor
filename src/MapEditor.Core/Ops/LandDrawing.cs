@@ -28,9 +28,10 @@ public sealed class LandDrawing
             : Boxes.ToHashSet().SetEquals(other.Boxes) && Strokes.Count == other.Strokes.Count
                 && Strokes.Zip(other.Strokes).All(pair => pair.First.Order == pair.Second.Order
                     && pair.First.CutsWater == pair.Second.CutsWater
+                    && pair.First.Radius == pair.Second.Radius
                     && pair.First.Points.SequenceEqual(pair.Second.Points));
 
-    /// <summary>Applies boxes and outlines in drawing order, with water boxes taking precedence over land boxes.</summary>
+    /// <summary>Applies boxes and strokes in drawing order, with water boxes taking precedence over land boxes.</summary>
     internal void Rasterize(int worldSize, bool[] land, sbyte[] forced)
     {
         int w = worldSize / LandField.Cell;
