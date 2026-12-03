@@ -599,6 +599,14 @@
                                     <TextBlock Text="Rectangle" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
+                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding OutlineTool}"
+                                                        AutomationProperties.Name="Outline" Margin="2,0,0,0"
+                                                        ToolTip="Hold the mouse button and trace the coast. Hold Alt to cut out water.">
+                                <StackPanel Orientation="Horizontal">
+                                    <Path Data="{x:Static local:Icons.Outline}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                    <TextBlock Text="Outline" VerticalAlignment="Center" />
+                                </StackPanel>
+                            </local:LandToolToggleButton>
                             <local:LandToolToggleButton x:Name="SelectBoxesTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding SelectTool}"
                                                         AutomationProperties.Name="Select boxes" Margin="2,0,0,0">
                                 <StackPanel Orientation="Horizontal">
@@ -1216,7 +1224,7 @@
                             BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
                         <StackPanel>
                             <TextBlock Style="{StaticResource HintText}" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                                <Run Text="Drag with Rectangle to draw land." />
+                                <Run Text="Drag with Rectangle to draw land, or trace around it with Outline." />
                                 <LineBreak />
                                 <Run Text="Hold Alt while you drag" FontWeight="SemiBold" /><Run Text=" over land to make water." />
                             </TextBlock>

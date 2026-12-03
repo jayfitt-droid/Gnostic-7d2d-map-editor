@@ -159,10 +159,10 @@ public sealed class MapView : FrameworkElement
         set { _landPreview = value; InvalidateVisual(); }
     }
 
-    private IReadOnlyList<(Rect Bounds, bool CutsWater)>? _landOutline;
+    private LandOutline? _landOutline;
 
-    /// <summary>The saved land boxes in map coordinates, drawn over the ground outside Land mode (null: none).</summary>
-    public IReadOnlyList<(Rect Bounds, bool CutsWater)>? LandOutline
+    /// <summary>The saved drawing in map coordinates, shown over the ground outside Land mode.</summary>
+    public LandOutline? LandOutline
     {
         get => _landOutline;
         set { _landOutline = value; InvalidateVisual(); }
@@ -785,8 +785,12 @@ public sealed class MapView : FrameworkElement
         DrawBrushCursor(dc);
         DrawRuler(dc);
         if (LandOutline is { } outline)
-            foreach (var (bounds, cutsWater) in outline)
+        {
+            foreach (var (bounds, cutsWater) in outline.Boxes)
                 dc.DrawRectangle(null, cutsWater ? WaterBoxPen : LandBoxPen, new Rect(MapToScreen(bounds.TopLeft), MapToScreen(bounds.BottomRight)));
+            foreach (var stroke in outline.Strokes)
+                dc.DrawGeometry(null, stroke.CutsWater ? WaterBoxPen : LandBoxPen, TraceGeometry(stroke, closed: true));
+        }
     }
 
     private static readonly Brush LandSea = Frozen(new SolidColorBrush(Color.FromRgb((byte)(CoastColours.DeepWater >> 16),
@@ -795,6 +799,8 @@ public sealed class MapView : FrameworkElement
     private static readonly Pen WaterBoxPen = DashedBoxPen(Brushes.LightSkyBlue, 1.35, 2, 4);
     private static readonly Pen SelectedLandBoxPen = Frozen(new Pen(Brushes.White, 1.5));
     private static readonly Pen LandHandlePen = Frozen(new Pen(CursorShadowPen.Brush, 1));
+    private static readonly Pen LandTraceClosurePen = DashedBoxPen(LandBoxPen.Brush, 1, 4, 3);
+    private static readonly Pen WaterTraceClosurePen = DashedBoxPen(WaterBoxPen.Brush, 1, 4, 3);
 
     private static Pen DashedBoxPen(Brush brush, double width, double dash, double gap) =>
         Frozen(new Pen(brush, width) { DashCap = PenLineCap.Flat, DashStyle = new DashStyle([dash / width, gap / width], 0) });
@@ -819,6 +825,14 @@ public sealed class MapView : FrameworkElement
             if (drawing.Selected == i) selection = rect;
             else dc.DrawRectangle(null, cutsWater ? WaterBoxPen : LandBoxPen, rect);
         }
+        if (drawing.Trace is { Points.Count: > 1 } trace)
+        {
+            var path = TraceGeometry(trace, closed: false);
+            dc.DrawLine(trace.CutsWater ? WaterTraceClosurePen : LandTraceClosurePen,
+                MapToScreen(trace.Points[^1]), MapToScreen(trace.Points[0]));
+            dc.DrawGeometry(null, CursorShadowPen, path);
+            dc.DrawGeometry(null, SelectedLandBoxPen, path);
+        }
         // Draw the selection over all other boxes so their outlines cannot cover its handles.
         if (selection is not { } box) return;
         dc.DrawRectangle(null, CursorShadowPen, box);
@@ -830,6 +844,15 @@ public sealed class MapView : FrameworkElement
                 double size = corner ? 7 : 5;
                 dc.DrawRectangle(Brushes.White, LandHandlePen, new Rect(handle.X - size / 2, handle.Y - size / 2, size, size));
             }
+    }
+
+    private StreamGeometry TraceGeometry(LandTrace trace, bool closed)
+    {
+        var path = new StreamGeometry();
+        using var context = path.Open();
+        context.BeginFigure(MapToScreen(trace.Points[0]), isFilled: false, isClosed: closed);
+        context.PolyLineTo(trace.Points.Skip(1).Select(MapToScreen).ToArray(), isStroked: true, isSmoothJoin: true);
+        return path;
     }
 
     private void DrawRoadPreview(DrawingContext dc)

@@ -53,6 +53,11 @@ public sealed class SaveCompatibilityTests : IDisposable
         // Format 7 adds new ground record kinds. Existing records keep their bytes.
         ["v2.4.0-rc.1"] = ["$.Format"],
         ["v2.4.0-rc.2"] = ["$.Format"],
+        // Format 8 adds outlines to saved drawings.
+        ["v2.4.0-rc.3"] = ["$.Format"],
+        ["v2.4.0"] = ["$.Format"],
+        ["v2.5.0-rc.1"] = ["$.Format"],
+        ["v2.5.0"] = ["$.Format"],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -128,14 +133,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_seven()
+    public void New_project_declares_format_eight()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(7, ProjectStore.FormatVersion);
-        Assert.Equal(7, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(8, ProjectStore.FormatVersion);
+        Assert.Equal(8, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]

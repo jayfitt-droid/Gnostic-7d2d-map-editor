@@ -44,6 +44,7 @@ public static class Icons
     public static Geometry Fit { get; } = Make("M3,8 V3 H8 M16,3 H21 V8 M21,16 V21 H16 M8,21 H3 V16 M8,8 H16 V16 H8 Z");
     public static Geometry Cursor { get; } = Make("M5,3 L5,19 L9,15 L12,21 L14.5,20 L11.5,14 L17,14 Z");
     public static Geometry Rectangle { get; } = Make("M3,5 H21 V19 H3 Z");
+    public static Geometry Outline { get; } = Make("M4,14 C2,10 7,8 9,5 C12,1 14,6 17,6 C22,6 23,13 19,15 C16,17 16,21 12,20 C9,19 10,16 4,14 Z");
     public static Geometry Reroll { get; } = Make("M21,4 V10 H15 M21,10 A9,9 0 1 0 21,15");
     public static Geometry Trash { get; } = Make("M3,6 H21 M9,6 V3 H15 V6 M5,6 L6,21 H18 L19,6 M10,10 V17 M14,10 V17");
     public static Geometry MultiSelect { get; } = Make("M3,7 V3 H7 M10,3 H14 M17,3 H21 V7 M21,10 V13 M3,10 V14 M3,17 V21 H7 M10,21 H12 M10,8 V17 L13,15 L16,21 L18,20 L15,14 H20 Z");

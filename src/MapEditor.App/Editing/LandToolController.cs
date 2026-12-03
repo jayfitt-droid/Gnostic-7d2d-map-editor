@@ -10,12 +10,15 @@ using MapEditor.Core.Rendering;
 
 namespace MapEditor.App.Editing;
 
+public enum LandTool { Rectangle, Outline, Select }
+
 /// <summary>Edits a draft and shows its coastline without changing the world.</summary>
 public sealed partial class LandToolController(MapView map, MainViewModel vm) : ObservableObject
 {
     private LandDrawingHistory? _history;
     private int _size;
     private Drag? _drag;
+    private LandTrace? _trace;
     private LandBox? _sliderBox;
     private int _selectedIndex = -1;
     private LandPreviewRequest? _pendingPreview;
@@ -31,8 +34,19 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public event EventHandler? HistoryChanged;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(RectangleTool))] private bool _selectTool;
-    public bool RectangleTool { get => !SelectTool; set { if (value) SelectTool = false; } }
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(RectangleTool), nameof(OutlineTool), nameof(SelectTool))]
+    private LandTool _tool;
+
+    public bool RectangleTool { get => Tool == LandTool.Rectangle; set { if (value) Tool = LandTool.Rectangle; } }
+    public bool OutlineTool { get => Tool == LandTool.Outline; set { if (value) Tool = LandTool.Outline; } }
+    public bool SelectTool { get => Tool == LandTool.Select; set { if (value) Tool = LandTool.Select; } }
+
+    partial void OnToolChanged(LandTool value)
+    {
+        if (value != LandTool.Outline) return;
+        SelectedIndex = -1;
+        map.Cursor = null;
+    }
 
     public IReadOnlyList<string> BoxNames { get; private set; } = [];
 
@@ -42,6 +56,8 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         set
         {
             if (!SetProperty(ref _selectedIndex, value)) return;
+            // A box picked from the list while tracing outlines switches to Select boxes, so its handles work.
+            if (value >= 0 && OutlineTool) Tool = LandTool.Select;
             ShowBoxes();
             RefreshOptions();
         }
@@ -49,7 +65,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public string? UndoName => _history?.UndoName;
     public string? RedoName => _history?.RedoName;
-    public bool IsDragging => _drag is not null || _sliderBox is not null;
+    public bool IsDragging => _drag is not null || _sliderBox is not null || _trace is not null;
 
     private LandBox? SelectedBox => _sliderBox ?? (_history is { } h && _selectedIndex >= 0 && _selectedIndex < h.Boxes.Count
         ? h.Boxes[_selectedIndex] : null);
@@ -81,7 +97,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     {
         _size = size;
         _history = new(drawing);
-        SelectTool = _history.Boxes.Count > 0;
+        Tool = _history.Boxes.Count > 0 ? LandTool.Select : LandTool.Rectangle;
         map.Cursor = null;
         map.LandPreview = new(null, [], null);
         DrawingChanged(-1);
@@ -91,6 +107,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     {
         _history = null;
         _drag = null;
+        _trace = null;
         _sliderBox = null;
         _pendingPreview = null;
         _previewSession++;
@@ -150,6 +167,11 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public void CancelGesture()
     {
         map.Cursor = null;
+        if (_trace is not null)
+        {
+            ClearTrace();
+            return;
+        }
         if (_drag is null)
         {
             SelectedIndex = -1;
@@ -161,10 +183,16 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public void OnToolInput(object? sender, ToolInputEventArgs e)
     {
-        if (_history is not { } h || vm.IsBusy) return;
+        if (_history is not { } h) return;
         if (e.CaptureLost)
         {
-            if (_drag is not null) CancelGesture();
+            if (_drag is not null || _trace is not null) CancelGesture();
+            return;
+        }
+        if (vm.IsBusy) return;
+        if (_trace is not null || (OutlineTool && _drag is null))
+        {
+            OutlineInput(h, e);
             return;
         }
 
@@ -233,6 +261,47 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         UpdateCursor(e.MapPoint);
     }
 
+    private void OutlineInput(LandDrawingHistory history, ToolInputEventArgs e)
+    {
+        var point = e.MapPoint;
+        if (e.Phase == ToolPhase.Down)
+        {
+            if (!new Rect(0, 0, _size, _size).Contains(point)) return;
+            SelectedIndex = -1;
+            _trace = new([point], (e.Modifiers & ModifierKeys.Alt) != 0);
+        }
+        else if (_trace is { } trace)
+        {
+            trace.Points.Add(new(Math.Clamp(point.X, 0, _size), Math.Clamp(point.Y, 0, _size)));
+            if (e.Phase == ToolPhase.Up)
+            {
+                ClearTrace();
+                var stroke = LandStroke.FromTrace(trace.CutsWater,
+                    trace.Points.Select(p => new LandPoint((int)Math.Round(p.X), (int)Math.Round(_size - p.Y))), _size);
+                if (stroke is null)
+                {
+                    vm.Status = "Outline is too small.";
+                    return;
+                }
+                // Keep the finished outline on the map until the coast preview with it is ready.
+                if (map.LandPreview is { } shown) map.LandPreview = shown with { Trace = trace };
+                history.AddStroke(stroke);
+                DrawingChanged(-1);
+                vm.Status = !stroke.CutsWater && stroke.CellCount(_size) < LandShapes.MinPatchCells
+                    ? "Land smaller than about 360 × 360 m can disappear. Join it to other land or draw it larger."
+                    : "Draw the land, then click Build World.";
+                return;
+            }
+        }
+        if (map.LandPreview is { } preview) map.LandPreview = preview with { Trace = _trace };
+    }
+
+    private void ClearTrace()
+    {
+        _trace = null;
+        if (map.LandPreview is { } preview) map.LandPreview = preview with { Trace = null };
+    }
+
     private int HitBox(Point point, IReadOnlyList<LandBox> boxes)
     {
         if (SelectedBox is { } selected && MapRect(selected).Contains(point)) return SelectedIndex;
@@ -269,7 +338,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public void UpdateCursor(Point? point)
     {
         if (_history is not { } h || IsDragging || map.IsPanning) return;
-        map.Cursor = !vm.IsBusy && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && point is { } at
+        map.Cursor = !OutlineTool && !vm.IsBusy && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && point is { } at
             && HitBoxHandle(at, h.Boxes) is { } hit ? ResizeCursor(MapRect(h.Boxes[hit.Index]), hit.Handle) : null;
     }
 
@@ -314,8 +383,9 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     private LandDrawing SnapshotWith(LandBox box, int index)
     {
-        var drawing = _history!.Snapshot();
-        if (index < 0) drawing.Boxes.Add(box);
+        var history = _history!;
+        var drawing = history.Snapshot();
+        if (index < 0) drawing.Boxes.Add(box with { Order = history.NextOrder });
         else drawing.Boxes[index] = box;
         return drawing;
     }
@@ -370,7 +440,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
                 _pendingPreview = null;
                 var image = await Task.Run(() => CoastImage(request.Size, request.Drawing));
                 if (map.LandPreview is { } current && request.Session == _previewSession)
-                    map.LandPreview = current with { Coast = image };
+                    map.LandPreview = current with { Coast = image, Trace = _trace };
             }
         }
         catch (Exception ex)

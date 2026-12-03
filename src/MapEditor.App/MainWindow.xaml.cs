@@ -2058,7 +2058,8 @@ public partial class MainWindow : Window
                 // The drawing stays in the settings after undo, so undoing Build World can go back to Land mode with it.
                 session.BuildsWorld = drawing is not null;
                 NoteGeneratorState(session, drawing is null ? $"seed {options.Seed}"
-                    : $"{drawing.Boxes.Count} land {(drawing.Boxes.Count == 1 ? "box" : "boxes")}");
+                    : $"{drawing.Boxes.Count} land {(drawing.Boxes.Count == 1 ? "box" : "boxes")}"
+                        + (drawing.Strokes.Count == 0 ? "" : $", {drawing.Strokes.Count} {(drawing.Strokes.Count == 1 ? "outline" : "outlines")}"));
                 if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawing;
             });
         }
