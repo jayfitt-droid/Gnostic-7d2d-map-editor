@@ -23,6 +23,58 @@ public sealed class LandTraceTests
         AssertPicture(picture, new() { Kind = TraceKind.Brightness, Invert = invert }, (x, y) => Disc(x, y) != invert);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Heightmap_finds_the_bright_island_and_can_invert_it(bool invert)
+    {
+        var picture = Picture(25, 25, (x, y) => Disc(x, y) ? 0xffdddddd : 0xff222222);
+        AssertPicture(picture, new() { Kind = TraceKind.Heightmap, Invert = invert }, (x, y) => Disc(x, y) != invert);
+    }
+
+    [Fact]
+    public void Heightmap_only_keeps_an_inland_lake_when_requested()
+    {
+        var picture = Picture(3, 3, (x, y) => (x, y) is (0, 0) or (1, 1) ? 0xff000000 : 0xffffffff);
+        var options = new TraceOptions { Kind = TraceKind.Heightmap };
+        AssertPicture(picture, options, (x, y) => (x, y) != (0, 0));
+        AssertPicture(picture, options with { KeepInlandLakes = true }, (x, y) => (x, y) is not ((0, 0) or (1, 1)));
+    }
+
+    [Fact]
+    public void Raising_sea_level_shrinks_land_and_includes_pixels_at_the_rounded_threshold()
+    {
+        uint[] shades = [0x7f, 0x80, 0xc8];
+        var picture = Picture(3, 1, (x, _) => 0xff000000 | shades[x] * 0x010101);
+        var options = new TraceOptions { Kind = TraceKind.Heightmap, Tolerance = 0 };
+        Assert.Equal(new[] { false, true, true }, LandTrace.Run(picture, options));
+        Assert.Equal(new[] { false, false, true }, LandTrace.Run(picture, options with { SeaLevel = 70 }));
+    }
+
+    [Fact]
+    public void Heightmap_treats_a_transparent_border_as_sea()
+    {
+        var picture = Picture(25, 25, (x, y) => Disc(x, y) ? 0xffffffff : 0x00ffffff);
+        AssertPicture(picture, new() { Kind = TraceKind.Heightmap }, Disc);
+    }
+
+    [Fact]
+    public void Suggested_sea_level_is_between_the_two_brightness_levels()
+    {
+        var picture = Picture(25, 25, (x, y) => Disc(x, y) ? 0xff707070 : 0xff101010);
+        int seaLevel = LandTrace.SuggestSeaLevel(picture);
+        Assert.InRange(seaLevel, 7, 43);
+        AssertPicture(picture, new() { Kind = TraceKind.Heightmap, SeaLevel = seaLevel }, Disc);
+    }
+
+    [Fact]
+    public void A_grey_gradient_needs_explicit_heightmap_selection()
+    {
+        var picture = Picture(256, 4, (x, _) => 0xff000000 | (uint)x * 0x010101);
+        Assert.Equal(TraceKind.Brightness, LandTrace.Guess(picture));
+        AssertPicture(picture, new() { Kind = TraceKind.Heightmap }, (x, _) => x >= 128);
+    }
+
     [Fact]
     public void Outline_can_bridge_a_gap_without_growing_the_coast()
     {
