@@ -1290,12 +1290,23 @@
                             <TextBlock Text="Find land by" Margin="0,0,0,4" />
                             <ComboBox ItemsSource="{Binding TraceKinds}" DisplayMemberPath="Value" SelectedValuePath="Key"
                                       SelectedValue="{Binding TraceKindChoice}" AutomationProperties.Name="Find land by" />
-                            <DockPanel Margin="0,10,0,2">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceTolerance, StringFormat={}{0}%}" />
-                                <TextBlock Text="Tolerance" />
-                            </DockPanel>
-                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
-                                    TickFrequency="1" AutomationProperties.Name="Tolerance" />
+                            <StackPanel Visibility="{Binding ShowsTraceTolerance, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel Margin="0,10,0,2">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TraceTolerance, StringFormat={}{0}%}" />
+                                    <TextBlock Text="Tolerance" />
+                                </DockPanel>
+                                <Slider Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
+                                        TickFrequency="1" AutomationProperties.Name="Tolerance" />
+                            </StackPanel>
+                            <StackPanel Visibility="{Binding ShowsSeaLevel, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel Margin="0,10,0,2">
+                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSeaLevel, StringFormat={}{0}%}" />
+                                    <TextBlock Text="Sea level" />
+                                </DockPanel>
+                                <Slider Minimum="0" Maximum="100" Value="{Binding TraceSeaLevel}" IsSnapToTickEnabled="True"
+                                        TickFrequency="1" AutomationProperties.Name="Sea level" />
+                                <CheckBox Content="Keep inland lakes" IsChecked="{Binding TraceKeepInlandLakes}" Margin="0,6,0,0" />
+                            </StackPanel>
                             <DockPanel Margin="0,10,0,2">
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding TraceCleanUp, StringFormat={}{0}%}" />
                                 <TextBlock Text="Clean up" />

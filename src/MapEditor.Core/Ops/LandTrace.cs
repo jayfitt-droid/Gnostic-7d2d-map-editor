@@ -4,13 +4,17 @@ namespace MapEditor.Core.Ops;
 public sealed record TracePixels(int Width, int Height, byte[] Bgra);
 
 /// <summary>The picture feature used to distinguish land from water.</summary>
-public enum TraceKind { Transparency, Brightness, Outline, Colour, Photo }
+public enum TraceKind { Transparency, Brightness, Outline, Colour, Photo, Heightmap }
 
 /// <summary>Picture classification and world-cell cleanup settings.</summary>
 public sealed record TraceOptions
 {
     public TraceKind Kind { get; init; }
     public int Tolerance { get; init; } = 50;
+    /// <summary>Sea level as a percentage of full brightness, from 0 to 100.</summary>
+    public int SeaLevel { get; init; } = 50;
+    /// <summary>Treats all ground below sea level as water in a heightmap.</summary>
+    public bool KeepInlandLakes { get; init; }
     public int CleanUp { get; init; } = 30;
     public int Smooth { get; init; } = 20;
     public bool Invert { get; init; }
@@ -46,6 +50,10 @@ public static class LandTrace
         return saturation > 51L * (count - transparent) ? TraceKind.Colour : TraceKind.Brightness;
     }
 
+    /// <summary>Suggests a sea level from the heightmap's Otsu threshold, as a percentage from 1 to 99.</summary>
+    public static int SuggestSeaLevel(TracePixels pixels) =>
+        Math.Clamp((Otsu(Luminance(pixels, background: 0)) * 100 + 127) / 255, 1, 99);
+
     /// <summary>Finds land in picture pixels before world-cell smoothing and cleanup.</summary>
     public static bool[] Run(TracePixels pixels, TraceOptions options)
     {
@@ -61,6 +69,13 @@ public static class LandTrace
                 break;
             case TraceKind.Colour:
                 FindByColour(pixels, land, tolerance, options.SeaColour ?? BorderColour(pixels));
+                break;
+            case TraceKind.Heightmap:
+                var heights = Luminance(pixels, background: 0);
+                // Round the sea level to the nearest byte. Pixels at that height are land.
+                int seaHeight = (Math.Clamp(options.SeaLevel, 0, 100) * 255 + 50) / 100;
+                for (int i = 0; i < land.Length; i++) land[i] = heights[i] >= seaHeight;
+                if (!options.KeepInlandLakes) FillInlandWater(land, width, height);
                 break;
             default:
                 var light = Luminance(pixels);
@@ -85,15 +100,15 @@ public static class LandTrace
     public static uint ColourAt(TracePixels pixels, int x, int y)
     {
         int i = (x + y * pixels.Width) * 4;
-        var (blue, green, red) = OverWhite(pixels.Bgra, i);
+        var (blue, green, red) = Blend(pixels.Bgra, i);
         return (uint)(blue | green << 8 | red << 16);
     }
 
-    private static (int Blue, int Green, int Red) OverWhite(byte[] bgra, int i)
+    private static (int Blue, int Green, int Red) Blend(byte[] bgra, int i, int background = 255)
     {
-        int alpha = bgra[i + 3], white = 255 * (255 - alpha);
-        return ((bgra[i] * alpha + white) / 255, (bgra[i + 1] * alpha + white) / 255,
-            (bgra[i + 2] * alpha + white) / 255);
+        int alpha = bgra[i + 3], behind = background * (255 - alpha);
+        return ((bgra[i] * alpha + behind) / 255, (bgra[i + 1] * alpha + behind) / 255,
+            (bgra[i + 2] * alpha + behind) / 255);
     }
 
     private static uint BorderColour(TracePixels pixels)
@@ -130,7 +145,7 @@ public static class LandTrace
         double squared = distance * distance;
         for (int i = 0; i < land.Length; i++)
         {
-            var (b, g, r) = OverWhite(pixels.Bgra, i * 4);
+            var (b, g, r) = Blend(pixels.Bgra, i * 4);
             b -= blue;
             g -= green;
             r -= red;
@@ -138,12 +153,12 @@ public static class LandTrace
         }
     }
 
-    private static byte[] Luminance(TracePixels pixels)
+    private static byte[] Luminance(TracePixels pixels, int background = 255)
     {
         var light = new byte[pixels.Width * pixels.Height];
         for (int i = 0; i < light.Length; i++)
         {
-            var (blue, green, red) = OverWhite(pixels.Bgra, i * 4);
+            var (blue, green, red) = Blend(pixels.Bgra, i * 4, background);
             light[i] = (byte)((29 * blue + 150 * green + 77 * red + 128) >> 8);
         }
         return light;
@@ -274,7 +289,13 @@ public static class LandTrace
     private static bool[] FillOutline(bool[] lines, int width, int height, int radius)
     {
         var enclosed = Expand(lines, width, height, radius, value: true);
-        var queue = new int[lines.Length];
+        FillInlandWater(enclosed, width, height);
+        return Expand(enclosed, width, height, radius, value: false);
+    }
+
+    private static void FillInlandWater(bool[] land, int width, int height)
+    {
+        var queue = new int[land.Length];
         int count = 0;
         for (int x = 0; x < width; x++)
         {
@@ -286,16 +307,15 @@ public static class LandTrace
             Enqueue(y * width);
             Enqueue(y * width + width - 1);
         }
-        count = Flood(enclosed, width, queue, count, from: false, to: true);
-        // The flood's queue is the only water. Everything behind the lines is land.
-        Array.Fill(enclosed, true);
-        foreach (int i in queue.AsSpan(0, count)) enclosed[i] = false;
-        return Expand(enclosed, width, height, radius, value: false);
+        count = Flood(land, width, queue, count, from: false, to: true);
+        // The flood's queue contains all water that reaches the picture edge.
+        Array.Fill(land, true);
+        foreach (int i in queue.AsSpan(0, count)) land[i] = false;
 
         void Enqueue(int i)
         {
-            if (enclosed[i]) return;
-            enclosed[i] = true;
+            if (land[i]) return;
+            land[i] = true;
             queue[count++] = i;
         }
     }

@@ -27,6 +27,7 @@ public sealed partial class LandToolController
         public uint? SeaColour { get; set; }
         public LandMask? Mask { get; set; }
         public bool Applying { get; set; }
+        public bool SeaLevelSuggested { get; set; }
     }
 
     public IReadOnlyDictionary<TraceKind, string> TraceKinds { get; } = new Dictionary<TraceKind, string>
@@ -36,6 +37,7 @@ public sealed partial class LandToolController
         [TraceKind.Outline] = "Outline drawing",
         [TraceKind.Colour] = "Sea colour",
         [TraceKind.Photo] = "Photo of a drawing",
+        [TraceKind.Heightmap] = "Heightmap",
     };
 
     public bool IsTracing => _pictureTrace is not null;
@@ -43,11 +45,15 @@ public sealed partial class LandToolController
     public bool CanChangeTrace => _pictureTrace is { Pixels: not null, Applying: false };
     public bool CanApplyTrace => CanChangeTrace && (_pictureTrace?.Mask is not null || !_pictureTraceWorker.IsCompleted);
     public bool CanPickSeaColour => TraceKindChoice == TraceKind.Colour;
+    public bool ShowsSeaLevel => TraceKindChoice == TraceKind.Heightmap;
+    public bool ShowsTraceTolerance => !ShowsSeaLevel;
     public bool HasSmallTraceIslands => SmallTraceIslands > 0;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPickSeaColour))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanPickSeaColour), nameof(ShowsSeaLevel), nameof(ShowsTraceTolerance))]
     private TraceKind _traceKindChoice;
     [ObservableProperty] private int _traceTolerance = 50;
+    [ObservableProperty] private int _traceSeaLevel = 50;
+    [ObservableProperty] private bool _traceKeepInlandLakes;
     [ObservableProperty] private int _traceCleanUp = 30;
     [ObservableProperty] private int _traceSmooth = 20;
     [ObservableProperty] private bool _traceInvert;
@@ -62,10 +68,22 @@ public sealed partial class LandToolController
     partial void OnTraceKindChoiceChanged(TraceKind value)
     {
         PickSeaColour = false;
+        if (value == TraceKind.Heightmap && _pictureTrace is { Pixels: { } pixels, SeaLevelSuggested: false } session)
+        {
+            session.SeaLevelSuggested = true;
+            int seaLevel = LandTrace.SuggestSeaLevel(pixels);
+            if (TraceSeaLevel != seaLevel)
+            {
+                TraceSeaLevel = seaLevel;
+                return;
+            }
+        }
         QueuePictureTrace();
     }
 
     partial void OnTraceToleranceChanged(int value) => QueuePictureTrace();
+    partial void OnTraceSeaLevelChanged(int value) => QueuePictureTrace();
+    partial void OnTraceKeepInlandLakesChanged(bool value) => QueuePictureTrace();
     partial void OnTraceCleanUpChanged(int value) => QueuePictureTrace();
     partial void OnTraceSmoothChanged(int value) => QueuePictureTrace();
     partial void OnTraceInvertChanged(bool value) => QueuePictureTrace();
@@ -80,6 +98,8 @@ public sealed partial class LandToolController
         var session = new PictureTraceSession(guide.Clone());
         _pictureTrace = session;
         TraceTolerance = 50;
+        TraceSeaLevel = 50;
+        TraceKeepInlandLakes = false;
         TraceCleanUp = 30;
         TraceSmooth = 20;
         TraceInvert = false;
@@ -129,6 +149,7 @@ public sealed partial class LandToolController
             var options = new TraceOptions
             {
                 Kind = TraceKindChoice, Tolerance = TraceTolerance, CleanUp = TraceCleanUp, Smooth = TraceSmooth,
+                SeaLevel = TraceSeaLevel, KeepInlandLakes = TraceKeepInlandLakes,
                 Invert = TraceInvert, SeaColour = session.SeaColour, Flips = session.Flips.ToArray(),
             };
             try
