@@ -21,29 +21,35 @@ public sealed class LandDrawing
     private readonly List<LandStroke> _strokes = [];
     public List<LandStroke> Strokes { get => _strokes; init => _strokes = value ?? []; }
 
-    public LandDrawing Clone() => new() { Boxes = [.. Boxes], Strokes = [.. Strokes] };
+    private readonly List<LandMask> _masks = [];
+    public List<LandMask> Masks { get => _masks; init => _masks = value ?? []; }
+
+    public LandDrawing Clone() => new() { Boxes = [.. Boxes], Strokes = [.. Strokes], Masks = [.. Masks] };
 
     public bool SameLand(LandDrawing? other) =>
-        other is null ? Boxes.Count == 0 && Strokes.Count == 0
+        other is null ? Boxes.Count == 0 && Strokes.Count == 0 && Masks.Count == 0
             : Boxes.ToHashSet().SetEquals(other.Boxes) && Strokes.Count == other.Strokes.Count
+                && Masks.SequenceEqual(other.Masks)
                 && Strokes.Zip(other.Strokes).All(pair => pair.First.Order == pair.Second.Order
                     && pair.First.CutsWater == pair.Second.CutsWater
                     && pair.First.Radius == pair.Second.Radius
                     && pair.First.Points.SequenceEqual(pair.Second.Points));
 
-    /// <summary>Applies boxes and strokes in drawing order, with water boxes taking precedence over land boxes.</summary>
+    /// <summary>Applies boxes, strokes and masks in drawing order.</summary>
     internal void Rasterize(int worldSize, bool[] land, sbyte[] forced)
     {
         int w = worldSize / LandField.Cell;
-        if (Strokes.Count == 0)
+        var masks = Masks.Count == 0 ? [] : Masks.Where(mask => mask is not null && mask.Width == w && mask.HasValidRuns()).ToArray();
+        if (Strokes.Count == 0 && masks.Length == 0)
         {
             foreach (var box in Boxes.OrderBy(b => b.CutsWater))
                 RasterizeBox(box, worldSize, w, land, forced);
             return;
         }
 
-        var items = Boxes.Select(box => (box.Order, Box: (LandBox?)box, Stroke: (LandStroke?)null))
-            .Concat(Strokes.Select(stroke => (stroke.Order, Box: (LandBox?)null, Stroke: (LandStroke?)stroke)));
+        var items = Boxes.Select(box => (box.Order, Box: (LandBox?)box, Stroke: (LandStroke?)null, Mask: (LandMask?)null))
+            .Concat(Strokes.Select(stroke => (stroke.Order, Box: (LandBox?)null, Stroke: (LandStroke?)stroke, Mask: (LandMask?)null)))
+            .Concat(masks.Select(mask => (mask.Order, Box: (LandBox?)null, Stroke: (LandStroke?)null, Mask: (LandMask?)mask)));
         var waterShapes = new bool[land.Length];
         foreach (var group in items.GroupBy(item => item.Order).OrderBy(group => group.Key))
         {
@@ -56,8 +62,15 @@ public sealed class LandDrawing
             {
                 if (item.Box is { } box)
                     RasterizeBox(box, worldSize, w, land, forced, box.CutsWater ? null : waterShapes);
-                else
-                    item.Stroke!.Rasterize(worldSize, w, land, forced);
+                else if (item.Stroke is { } stroke)
+                    stroke.Rasterize(worldSize, w, land, forced);
+                else if (item.Mask?.Decode() is { } cells)
+                    for (int i = 0; i < cells.Length; i++)
+                    {
+                        if (cells[i] == 0) continue;
+                        land[i] = cells[i] > 0;
+                        forced[i] = cells[i] < 0 ? (sbyte)-1 : (sbyte)0;
+                    }
             }
         }
     }

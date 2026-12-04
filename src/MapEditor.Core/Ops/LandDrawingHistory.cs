@@ -18,11 +18,16 @@ public sealed class LandDrawingHistory
     public string? UndoName => _undo.UndoName;
     public string? RedoName => _undo.RedoName;
     public int NextOrder => 1 + _drawing.Boxes.Select(box => box.Order)
-        .Concat(_drawing.Strokes.Select(stroke => stroke.Order)).DefaultIfEmpty().Max();
+        .Concat(_drawing.Strokes.Select(stroke => stroke.Order))
+        .Concat(_drawing.Masks.Select(mask => mask.Order)).DefaultIfEmpty().Max();
 
     public LandDrawing Snapshot() => _drawing.Clone();
 
     public void Add(LandBox box) => Change("draw box", () => _drawing.Boxes.Add(box with { Order = NextOrder }));
+
+    /// <summary>Adds a traced mask as one undo step.</summary>
+    public void AddMask(LandMask mask) =>
+        Change("trace picture", () => _drawing.Masks.Add(mask with { Order = NextOrder }));
 
     public void AddStroke(LandStroke stroke) =>
         Change(stroke.Radius > 0
@@ -46,6 +51,7 @@ public sealed class LandDrawingHistory
         var session = new EditSession(name);
         session.TouchList(_drawing.Boxes, box => box, GridRect.Empty); // Boxes are immutable.
         session.TouchList(_drawing.Strokes, stroke => stroke, GridRect.Empty);
+        session.TouchList(_drawing.Masks, mask => mask, GridRect.Empty);
         change();
         _undo.Push(session);
     }
