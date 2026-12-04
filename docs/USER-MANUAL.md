@@ -243,7 +243,12 @@ On an island world, the share of each biome is a share of the land. The coast se
 5. Click **Outline**. Hold the mouse button and trace around the land. Release the button to close the loop and fill it with land. Hold **Alt** when you start to trace to cut out water. The newest box or outline goes on top. A water box always goes on top of a land box. Outlines stay in place when you move a box. Press **Ctrl+Z** to remove the last outline you drew.
 6. Click **Brush** and drag to paint land. Click **Erase** and drag to paint water. Set **Brush size** in the **Land** panel, or press **[** to make the brush smaller and **]** to make it larger. The newest stroke goes on top of earlier drawing. The editor does not add an outline or brush stroke whose land is smaller than about 360 × 360 m and does not touch other land.
 7. To use a picture as a guide, click **Import picture...** in the **Land** panel and select a PNG or JPEG. Click **Picture** in the toolbar. Drag the picture to move it, or drag a corner to change its size. Set **Opacity** so that you can see the picture and the map.
-8. To find the land in the picture, click **Trace...** and check **Find land by**. For **Sea colour**, click **Pick sea colour**, then click the sea in the picture. Set **Tolerance**, **Clean up** and **Smooth**. Click an incorrect area in the preview to switch all connected cells of the same type between land and sea. Click **Apply**. The trace is one undo step. You cannot open the trace again after you apply it. Use **Brush** and **Erase** to correct the coast.
+8. To find the land in the picture, click **Trace...** and check **Find land by**.
+
+   - For **Sea colour**, click **Pick sea colour**, then click the sea in the picture.
+   - For a heightmap, select **Heightmap** in **Find land by** and set **Sea level**. Only low ground joined to the edge of the picture becomes sea. Select **Keep inland lakes** to make all low ground water. The editor uses the heightmap only to find the coast.
+
+   Set **Tolerance** if shown, then set **Clean up** and **Smooth**. Click an incorrect area in the preview to switch all connected cells of the same type between land and sea. Click **Apply**. The trace is one undo step. You cannot open the trace again after you apply it. Use **Brush** and **Erase** to correct the coast.
 9. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the drawing.
 
 The `.7dmap` includes the guide picture. The exported world has no guide picture. **Cancel** keeps the picture and its settings, but in a new world **Cancel** closes the world.
