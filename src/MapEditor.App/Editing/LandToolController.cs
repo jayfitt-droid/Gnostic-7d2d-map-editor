@@ -18,7 +18,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     private LandDrawingHistory? _history;
     private int _size;
     private Drag? _drag;
-    private LandTrace? _trace;
+    private Map.LandTrace? _trace;
     private BrushDrag? _brushDrag;
     private int _brushSize = 192;
     private LandBox? _sliderBox;
@@ -78,7 +78,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         if (map.LandPreview is { } preview)
             map.LandPreview = preview with
             {
-                Brush = UsesBrush ? new(_brushDrag is { } drag ? drag.Radius * 2 : BrushSize) : null,
+                Brush = UsesBrush && !IsTracing ? new(_brushDrag is { } drag ? drag.Radius * 2 : BrushSize) : null,
             };
     }
 
@@ -100,7 +100,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public string? UndoName => _history?.UndoName;
     public string? RedoName => _history?.RedoName;
     public bool IsDragging => _drag is not null || _sliderBox is not null || _trace is not null || _brushDrag is not null
-        || _pictureDrag is not null;
+        || _pictureDrag is not null || IsTracing;
 
     private LandBox? SelectedBox => _sliderBox ?? (_history is { } h && _selectedIndex >= 0 && _selectedIndex < h.Boxes.Count
         ? h.Boxes[_selectedIndex] : null);
@@ -142,6 +142,8 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public void End()
     {
+        ClosePictureTrace();
+        _traceCache.Clear();
         _landSession++;
         _history = null;
         _drag = null;
@@ -240,6 +242,11 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public void OnToolInput(object? sender, ToolInputEventArgs e)
     {
         if (_history is not { } h) return;
+        if (IsTracing)
+        {
+            if (!vm.IsBusy) PictureTraceInput(e);
+            return;
+        }
         if (e.CaptureLost)
         {
             if (_drag is not null || _trace is not null || _brushDrag is not null || _pictureDrag is not null) CancelGesture();

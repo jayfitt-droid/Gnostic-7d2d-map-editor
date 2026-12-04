@@ -589,9 +589,10 @@
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
                     <TextBlock Text="Land mode" FontWeight="SemiBold" FontSize="15" Margin="0,0,20,0" VerticalAlignment="Center" />
-                    <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" CornerRadius="5" Padding="2">
+                    <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" CornerRadius="5" Padding="2"
+                            IsEnabled="{Binding CanBuildLand}">
                         <StackPanel x:Name="LandTools" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle"
-                                    IsEnabled="{Binding DataContext.CanBuildLand, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    IsEnabled="{Binding CanUseLandTools}">
                             <local:LandToolToggleButton x:Name="RectangleTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding RectangleTool}"
                                                         AutomationProperties.Name="Rectangle">
                                 <StackPanel Orientation="Horizontal">
@@ -1190,6 +1191,7 @@
                           Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding CanBuildLand}">
                 <StackPanel x:Name="LandPanel" Margin="16,12">
                     <TextBlock Text="Land" FontSize="18" FontWeight="SemiBold" />
+                    <StackPanel Visibility="{Binding CanUseLandTools, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Picture" Margin="0,12,0,4" />
                     <Button Content="Import picture..." Click="ImportLandPicture_Click" HorizontalAlignment="Left" />
                     <StackPanel Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
@@ -1201,6 +1203,7 @@
                                 TickFrequency="1" AutomationProperties.Name="Opacity" />
                         <CheckBox Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0,4,0,0" />
                         <WrapPanel Margin="0,4,0,0">
+                            <Button Content="Trace..." Click="TraceLandPicture_Click" Margin="0,0,6,4" />
                             <Button Content="Fit to map" Click="FitLandPicture_Click" Margin="0,0,6,4" />
                             <Button Content="Remove picture" Click="RemoveLandPicture_Click" Margin="0,0,0,4" />
                         </WrapPanel>
@@ -1277,9 +1280,48 @@
                             </TextBlock>
                             <TextBlock Text="Use Select boxes to move a box. Drag a handle to resize it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
                             <TextBlock Text="Paint with Brush to add land, or with Erase to make water." Style="{StaticResource HintText}" Margin="0,6,0,0" />
-                            <TextBlock Text="Import a picture to trace over it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
+                            <TextBlock Text="Import a picture to trace over it, or click Trace to find its land." Style="{StaticResource HintText}" Margin="0,6,0,0" />
                         </StackPanel>
                     </Border>
+                    </StackPanel>
+                    <StackPanel Visibility="{Binding IsTracing, Converter={StaticResource BoolToVisibility}}">
+                        <TextBlock Text="Trace" Margin="0,12,0,4" />
+                        <StackPanel IsEnabled="{Binding CanChangeTrace}">
+                            <TextBlock Text="Find land by" Margin="0,0,0,4" />
+                            <ComboBox ItemsSource="{Binding TraceKinds}" DisplayMemberPath="Value" SelectedValuePath="Key"
+                                      SelectedValue="{Binding TraceKindChoice}" AutomationProperties.Name="Find land by" />
+                            <DockPanel Margin="0,10,0,2">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceTolerance, StringFormat={}{0}%}" />
+                                <TextBlock Text="Tolerance" />
+                            </DockPanel>
+                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
+                                    TickFrequency="1" AutomationProperties.Name="Tolerance" />
+                            <DockPanel Margin="0,10,0,2">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceCleanUp, StringFormat={}{0}%}" />
+                                <TextBlock Text="Clean up" />
+                            </DockPanel>
+                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceCleanUp}" IsSnapToTickEnabled="True"
+                                    TickFrequency="1" AutomationProperties.Name="Clean up" />
+                            <DockPanel Margin="0,10,0,2">
+                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSmooth, StringFormat={}{0}%}" />
+                                <TextBlock Text="Smooth" />
+                            </DockPanel>
+                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceSmooth}" IsSnapToTickEnabled="True"
+                                    TickFrequency="1" AutomationProperties.Name="Smooth" />
+                            <CheckBox Content="Invert" IsChecked="{Binding TraceInvert}" Margin="0,6,0,0" />
+                            <ToggleButton Content="Pick sea colour" IsChecked="{Binding PickSeaColour}" Margin="0,6,0,0"
+                                          HorizontalAlignment="Left" Visibility="{Binding CanPickSeaColour, Converter={StaticResource BoolToVisibility}}" />
+                        </StackPanel>
+                        <TextBlock Text="Click an area on the map to flip it between land and sea."
+                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                        <TextBlock Text="{Binding SmallTraceIslandsText}"
+                                   Visibility="{Binding HasSmallTraceIslands, Converter={StaticResource BoolToVisibility}}"
+                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                        <WrapPanel Margin="0,10,0,0">
+                            <Button Content="Apply" Click="ApplyLandTrace_Click" IsEnabled="{Binding CanApplyTrace}" Margin="0,0,6,0" />
+                            <Button Content="Cancel" Click="CancelLandTrace_Click" />
+                        </WrapPanel>
+                    </StackPanel>
                 </StackPanel>
             </ScrollViewer>
             <DockPanel Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">

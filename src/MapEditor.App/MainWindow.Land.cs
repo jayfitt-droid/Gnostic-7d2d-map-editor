@@ -1,5 +1,6 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
@@ -50,7 +51,7 @@ public partial class MainWindow
             && (drawing.Boxes.Count > 0 || drawing.Strokes.Count > 0))
             Map.LandOutline = new(
                 drawing.Boxes.Select(b => (new Rect(b.X0, world.Size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0), b.CutsWater)).ToArray(),
-                drawing.Strokes.Select(stroke => new LandTrace(
+                drawing.Strokes.Select(stroke => new Map.LandTrace(
                     stroke.Points.Select(p => new Point(p.X, world.Size - p.Z)).ToList(), stroke.CutsWater,
                     Closed: stroke.Radius == 0)).ToArray());
         else
@@ -64,7 +65,9 @@ public partial class MainWindow
 
     private async void BuildLand_Click(object sender, RoutedEventArgs e)
     {
-        if (_vm.IsBusy || _landTools.IsDragging || _landTools.Snapshot() is not { } draft) return;
+        if (_vm.IsBusy) return;
+        _landTools.CancelPictureTrace();
+        if (_landTools.IsDragging || _landTools.Snapshot() is not { } draft) return;
         await GenerateTerrainAsync(draft);
     }
 
@@ -125,6 +128,24 @@ public partial class MainWindow
 
     private void FitLandPicture_Click(object sender, RoutedEventArgs e) => _landTools.FitPicture();
 
+    private async void TraceLandPicture_Click(object sender, RoutedEventArgs e)
+    {
+        Map.Focus();
+        await _landTools.StartTrace();
+    }
+
+    private async void ApplyLandTrace_Click(object sender, RoutedEventArgs e)
+    {
+        await _landTools.ApplyPictureTrace();
+        Map.Focus();
+    }
+
+    private void CancelLandTrace_Click(object sender, RoutedEventArgs e)
+    {
+        _landTools.CancelPictureTrace();
+        Map.Focus();
+    }
+
     private void RemoveLandPicture_Click(object sender, RoutedEventArgs e)
     {
         if (ConfirmPictureChange("Remove the guide picture?")) _landTools.RemovePicture();
@@ -160,6 +181,14 @@ public partial class MainWindow
     {
         if (e.Key == Key.F1) return false;
         if (e.Handled) return true;
+        if (e.Key == Key.Escape && Keyboard.FocusedElement is ComboBoxItem or MenuItem or ComboBox { IsDropDownOpen: true })
+            return true;
+        if (_landTools.IsTracing && e.Key == Key.Escape && ReferenceEquals(Keyboard.FocusedElement, Map))
+        {
+            _landTools.CancelPictureTrace();
+            e.Handled = true;
+            return true;
+        }
         if (e.SystemKey is Key.LeftAlt or Key.RightAlt)
         {
             e.Handled = true;
@@ -171,7 +200,7 @@ public partial class MainWindow
             UndoLand(redo: e.Key == Key.Y || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift));
             e.Handled = true;
         }
-        else if (!_vm.IsBusy && Keyboard.Modifiers == ModifierKeys.None && _landTools.UsesBrush
+        else if (!_vm.IsBusy && !_landTools.IsTracing && Keyboard.Modifiers == ModifierKeys.None && _landTools.UsesBrush
             && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets)
         {
             _landTools.BrushSize = (int)Math.Round(_landTools.BrushSize * (e.Key == Key.OemOpenBrackets ? 1 / 1.2 : 1.2));

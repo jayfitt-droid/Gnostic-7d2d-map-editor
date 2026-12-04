@@ -122,6 +122,7 @@ public sealed partial class LandToolController
 
     private void SetPicture(LandGuide? guide, BitmapSource? bitmap)
     {
+        CancelPictureTrace();
         _pictureDrag = null;
         _guide = guide;
         _picture = bitmap;
@@ -146,7 +147,7 @@ public sealed partial class LandToolController
         }
     }
 
-    private static BitmapSource Decode(byte[] bytes, int pixelWidth, int pixelHeight)
+    private static BitmapSource Decode(byte[] bytes, int pixelWidth, int pixelHeight, int maxSide = 4096)
     {
         using var stream = new MemoryStream(bytes, writable: false);
         var bitmap = new BitmapImage();
@@ -154,9 +155,9 @@ public sealed partial class LandToolController
         bitmap.StreamSource = stream;
         bitmap.CacheOption = BitmapCacheOption.OnLoad;
         int longSide = Math.Max(pixelWidth, pixelHeight);
-        if (longSide > 4096)
+        if (longSide > maxSide)
         {
-            double scale = 4096.0 / longSide;
+            double scale = (double)maxSide / longSide;
             bitmap.DecodePixelWidth = Math.Max(1, (int)Math.Round(pixelWidth * scale));
             bitmap.DecodePixelHeight = Math.Max(1, (int)Math.Round(pixelHeight * scale));
         }
@@ -185,7 +186,7 @@ public sealed partial class LandToolController
         map.LandPreview = preview with
         {
             Picture = _guide is { Visible: true } guide && _picture is { } picture
-                ? new(picture, bounds ?? PictureRect(guide), guide.Opacity / 100.0, PictureTool)
+                ? new(picture, bounds ?? PictureRect(guide), guide.Opacity / 100.0, PictureTool && !IsTracing)
                 : null,
         };
     }

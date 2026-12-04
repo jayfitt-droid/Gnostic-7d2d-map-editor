@@ -135,7 +135,7 @@ public sealed class LandDrawingTests
         var land = new LandBox(256, 256, 3840, 3840);
         var water = new LandBox(1280, 1280, 2816, 2816, CutsWater: true);
         var baseline = Cells(Build(land, water));
-        var drawing = new LandDrawing { Boxes = [land, water], Strokes = [] };
+        var drawing = new LandDrawing { Boxes = [land, water], Strokes = [], Masks = [] };
         Assert.Equal(baseline, Cells(BuildDrawing(drawing)));
 
         drawing.Strokes.Add(new(false, [new(1024, 1024), new(2048, 2048), new(3072, 3072)]));

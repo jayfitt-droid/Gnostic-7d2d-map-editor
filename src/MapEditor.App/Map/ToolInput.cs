@@ -45,12 +45,16 @@ public sealed record LandOutline(IReadOnlyList<(Rect Bounds, bool CutsWater)> Bo
 /// <summary>The guide image and its placement in map coordinates.</summary>
 public sealed record LandPicturePreview(ImageSource Image, Rect Bounds, double Opacity, bool Selected);
 
+/// <summary>A world-aligned mask clipped to the guide picture's rectangle.</summary>
+public sealed record LandPictureTracePreview(ImageSource Image, Rect PictureBounds);
+
 /// <summary>The drawn coast and outlines in Land mode, in map coordinates.</summary>
 public sealed record LandPreview(ImageSource? Coast, IReadOnlyList<(Rect Bounds, bool CutsWater)> Boxes, int? Selected)
 {
     public LandTrace? Trace { get; init; }
     public BrushCursor? Brush { get; init; }
     public LandPicturePreview? Picture { get; init; }
+    public LandPictureTracePreview? PictureTrace { get; init; }
 
     /// <summary>The corners and side midpoints used for both drawing and picking resize handles.</summary>
     internal static Point[] ResizeHandles(Rect box, bool cornersOnly = false) => cornersOnly

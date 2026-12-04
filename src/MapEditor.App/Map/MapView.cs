@@ -828,6 +828,15 @@ public sealed class MapView : FrameworkElement
             if (picture.Selected) DrawLandSelection(dc, bounds, cornersOnly: true);
         }
 
+        if (drawing.PictureTrace is { } pictureTrace)
+        {
+            var clip = new Rect(MapToScreen(pictureTrace.PictureBounds.TopLeft), MapToScreen(pictureTrace.PictureBounds.BottomRight));
+            var image = new DrawingGroup { ClipGeometry = new RectangleGeometry(clip) };
+            RenderOptions.SetBitmapScalingMode(image, BitmapScalingMode.NearestNeighbor);
+            image.Children.Add(new ImageDrawing(pictureTrace.Image, world));
+            dc.DrawDrawing(image);
+        }
+
         if (ShowLandGrid)
         {
             dc.PushClip(new RectangleGeometry(world));
