@@ -226,9 +226,21 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 
 ## 4. Worlds and projects
 
+### Start screen
+
+- Click **New world...** to choose settings for a new world.
+- Click **Draw your own land** to open Land mode with the default settings for a new world.
+- Click an entry under **Recent** to open it again. Each entry shows the name and type. The size and last modified date appear when available.
+- Click **Open...** under **Get started** to select a project or a world file.
+- Click **Open World Folder...** to select a world folder.
+- Click **Guided tours...** to choose a tour.
+- If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
+
+The tool options, side panel and mini map are hidden on the start screen.
+
 ### Make a new world
 
-1. Click **New World** (Ctrl+N).
+1. Click **New world...** on the start screen or press **Ctrl+N**.
 2. Type a name, and set the size, the ground height and the seed.
 3. Under **Land shape**, select one of these:
    - **Land to the edges** puts land on all of the map. Then set the **Edges**.
@@ -277,8 +289,8 @@ To open a saved drawing, go to **Generate > Terrain** and click **Edit land**. *
 
 ### Open a world
 
-- Click **Open** (Ctrl+O). Select a project (`.7dmap`), or the `dtm.raw` or `map_info.xml` of a world.
-- Or click **File > Open World Folder** and select the world folder.
+- Click **Open...** or press **Ctrl+O**. Select a project (`.7dmap`), or the `dtm.raw` or `map_info.xml` file of a world.
+- To open a folder, click **Open World Folder...**. Select the world folder.
 
 Double-click a `.7dmap` file in File Explorer to open it in the installed editor. The portable copy does not register this file type.
 
@@ -792,7 +804,7 @@ The stage uses all traders in the world. These can come from stage 2, from the T
 
 ### Guided tours
 
-In **Help > Guided tours**, select **Draw your own islands** or **Stages and tools together**.
+Click **Guided tours...** on the start screen or go to **Help > Guided tours**. Select **Draw your own islands** or **Stages and tools together**.
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
 
 The editor can offer the islands tour after you make a new world. Click **Start tour** to start it.
@@ -800,7 +812,7 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 ### A complete generated world
 
-1. Click **New World**. Select the size and a biome layout.
+1. Click **New world...** on the start screen. Select the size and a biome layout.
 2. In the Generate panel, select a preset, or keep **Game defaults**.
 3. Run stage 1. Change the terrain with the terrain tools if necessary.
 4. Run stage 2: click **Plan towns**, review the towns, then click **Build**.
@@ -817,7 +829,7 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 ### A world with land that you draw
 
-1. Click **New World** (Ctrl+N). Under **Land shape**, select **Draw your own**. Select the biomes, then click **Create**. Land mode opens.
+1. Click **New world...** on the start screen or press **Ctrl+N**. Under **Land shape**, select **Draw your own**. Select the biomes. Click **Create**. Land mode opens.
 2. Click **Rectangle** to draw land boxes. Click **Outline** to trace land by hand. With **Rectangle** or **Outline**, hold **Alt** when you start to draw to make water. Use **Brush** to paint land and **Erase** to paint water along the coast.
 3. Click **Select boxes** to move or resize a box. In the **Land** panel, set **Fill** and **Roughness** for each box.
 4. Click **Build World**. The editor makes the terrain (stage 1) and the biomes for your land.
