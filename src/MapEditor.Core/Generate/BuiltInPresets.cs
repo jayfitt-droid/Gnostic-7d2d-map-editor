@@ -11,8 +11,21 @@ public static class BuiltInPresets
     public static IReadOnlyList<GeneratorPreset> All { get; } =
     [
         GeneratorPreset.GameDefaults,
-        Make("Big cities", "Towns at 60% of the game's count, each up to twice the street tiles.",
-            (s, m) => ScaleTowns(s, m, towns: 0.6f, roadside: 1, maxTiles: 2)),
+        Make("Big cities", "Half the towns, with up to 2.5 times the street tiles per town.",
+            (s, m) => ScaleTowns(s, m, towns: 0.5f, roadside: 1, maxTiles: 2.5f)),
+        Make("Many cities", "2.5 times the towns, with the game's street tile limits.",
+            (s, m) => ScaleTowns(s, m, towns: 2.5f, roadside: 1, maxTiles: 1)),
+        Make("Many small towns", "150% of the towns and roadside stops, with town street tile limits reduced to 60% or the minimum.",
+            (s, m) => ScaleTowns(s, m, towns: 1.5f, roadside: 1.5f, maxTiles: 0.6f)),
+        Make("Road trip", "Twice the roadside stops, more winding highways, a second road allowed between towns, and bridges where water splits the land, including shortcuts.",
+            (s, m) =>
+            {
+                ScaleTowns(s, m, towns: 1, roadside: 2, maxTiles: 1);
+                s.Highways.SecondRoad = true;
+                s.Highways.Wiggle = 0.3f;
+                s.Highways.Bridges = true;
+                s.Highways.BridgeShortcuts = true;
+            }),
         Make("Frontier", "Half the towns, 150% roadside stops, many harder wilderness POIs, gravel roads up to 1.5 km.",
             (s, m) =>
             {
@@ -22,26 +35,30 @@ public static class BuiltInPresets
                 s.Wilderness.TierBias = 0.5f;
                 s.Wilderness.MaxRoad = 1500;
             }),
-        Make("Border towns", "The game's counts; towns may cross biome borders, and every town gets a trader.",
+        Make("Easy start", "Easier wilderness POIs, a trader in each town, and at least 20 spawns across all biomes, by roads within 1.2 km of a trader.",
             (s, _) =>
             {
-                s.Towns.CrossBorders = true;
                 s.Towns.Traders = TraderMode.OnePerTown;
-            }),
-        Make("Easy start", "Easier wilderness POIs; at least 20 spawns, in every biome, by roads within 1.2 km of a trader.",
-            (s, _) =>
-            {
                 s.Wilderness.TierBias = -0.6f;
                 s.Spawns.Biomes = [.. TownSiteStage.BiomeTags];
                 s.Spawns.Min = 20;
                 s.Spawns.TraderDistance = 1200;
             }),
-        Make("Rugged", "Plains 2, hills 4, mountains 5; lakes on mountains too; twice the canyons.",
+        Make("Hardcore", "70% of the towns, more and harder wilderness POIs, and twice the craters.",
+            (s, m) =>
+            {
+                ScaleTowns(s, m, towns: 0.7f, roadside: 1, maxTiles: 1);
+                s.Wilderness.Amount = 2;
+                s.Wilderness.CountScale = 1.5f;
+                s.Wilderness.TierBias = 0.8f;
+                ScaleFeature(s, FeatureKind.Crater, 2);
+            }),
+        Make("Rugged", "Plains 1, hills 3, mountains 6, with lakes on mountains too and three times the canyons.",
             (s, _) =>
             {
-                s.Terrain.Weights = new TerrainWeights(2, 4, 5);
+                s.Terrain.Weights = new TerrainWeights(1, 3, 6);
                 s.Features.MountainLakes = true;
-                ScaleFeature(s, FeatureKind.Canyon, 2);
+                ScaleFeature(s, FeatureKind.Canyon, 3);
             }),
         Make("Flatlands", "Plains 7, hills 3, no mountains; half the canyons.",
             (s, _) =>
@@ -49,7 +66,7 @@ public static class BuiltInPresets
                 s.Terrain.Weights = new TerrainWeights(7, 3, 0);
                 ScaleFeature(s, FeatureKind.Canyon, 0.5f);
             }),
-        Make("Waterways", "Long rivers of up to 12 stamps, twice the lakes and rivers, causeways up to 100 m.",
+        Make("Waterways", "Long rivers of up to 12 stamps, twice the lakes and rivers, causeways up to 100 m, and bridges where water splits the land.",
             (s, _) =>
             {
                 s.Features.LongRivers = true;
@@ -57,12 +74,7 @@ public static class BuiltInPresets
                 ScaleFeature(s, FeatureKind.Lake, 2);
                 ScaleFeature(s, FeatureKind.River, 2);
                 s.Highways.CausewayMax = 100;
-            }),
-        Make("Wasteland heavy", "Harder wilderness POIs and twice the craters; spawns in the forest, as the game does.",
-            (s, _) =>
-            {
-                s.Wilderness.TierBias = 0.6f;
-                ScaleFeature(s, FeatureKind.Crater, 2);
+                s.Highways.Bridges = true;
             }),
     ];
 

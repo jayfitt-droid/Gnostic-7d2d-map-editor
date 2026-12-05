@@ -15,7 +15,9 @@ public sealed class PresetTests
             <property class="town"><property name="tiles" value="4,6"/><property name="count" value="1, 3, 5"/></property>
             <property class="roadside"><property name="tiles" value="1,1"/><property name="count" value="2, 4, 6"/></property>
             <property class="lakes"><property name="count" value="1, 2, 3"/></property>
+            <property class="rivers"><property name="count" value="1, 2, 3"/></property>
             <property class="canyons"><property name="count" value="2, 4, 6"/></property>
+            <property class="craters"><property name="count" value="1, 2, 3"/></property>
           </world>
           <township name="town"/>
           <township name="roadside"/>
@@ -79,19 +81,75 @@ public sealed class PresetTests
         Assert.Equal(2, Count(game, FeatureKind.Lake));
 
         var big = Using("Big cities");
-        Assert.Equal((2, 12), (Row(big, "town").Count, Row(big, "town").MaxTiles));
+        Assert.Equal((2, 15), (Row(big, "town").Count, Row(big, "town").MaxTiles));
         Assert.Equal((4, 1), (Row(big, "roadside").Count, Row(big, "roadside").MaxTiles));
+
+        var many = Using("Many cities");
+        Assert.Equal((8, 6), (Row(many, "town").Count, Row(many, "town").MaxTiles));
+        Assert.Equal(4, Row(many, "roadside").Count);
+
+        var small = Using("Many small towns");
+        Assert.Equal((4, 4, 4), (Row(small, "town").Count, Row(small, "town").MinTiles, Row(small, "town").MaxTiles));
+        Assert.Equal((6, 1), (Row(small, "roadside").Count, Row(small, "roadside").MaxTiles));
+
+        var roadTrip = Using("Road trip");
+        Assert.Equal((3, 6), (Row(roadTrip, "town").Count, Row(roadTrip, "town").MaxTiles));
+        Assert.Equal(8, Row(roadTrip, "roadside").Count);
+        Assert.True(roadTrip.Highways.SecondRoad);
+        Assert.Equal(0.3f, roadTrip.Highways.Wiggle);
+        Assert.True(roadTrip.Highways.Bridges);
+        Assert.True(roadTrip.Highways.BridgeShortcuts);
 
         var frontier = Using("Frontier");
         Assert.Equal(6, Row(frontier, "roadside").Count);
         Assert.Equal((2, 1.5f, 0.5f), (frontier.Wilderness.Amount, frontier.Wilderness.CountScale, frontier.Wilderness.TierBias));
 
-        Assert.Equal(4, Count(Using("Waterways"), FeatureKind.Lake));
-        Assert.Equal(8, Count(Using("Rugged"), FeatureKind.Canyon));
-        Assert.Equal(2, Count(Using("Flatlands"), FeatureKind.Canyon));
-        Assert.Equal(new TerrainWeights(7, 3, 0), Using("Flatlands").Terrain.Weights);
-        Assert.True(Using("Border towns").Towns.CrossBorders);
-        Assert.Equal(5, Using("Easy start").Spawns.Biomes.Count);
+        var easy = Using("Easy start");
+        Assert.Equal(TraderMode.OnePerTown, easy.Towns.Traders);
+        Assert.Equal(-0.6f, easy.Wilderness.TierBias);
+        Assert.Equal(5, easy.Spawns.Biomes.Count);
+        Assert.Equal((20, 1200), (easy.Spawns.Min, easy.Spawns.TraderDistance));
+
+        var hardcore = Using("Hardcore");
+        Assert.Equal((2, 6), (Row(hardcore, "town").Count, Row(hardcore, "town").MaxTiles));
+        Assert.Equal(4, Row(hardcore, "roadside").Count);
+        Assert.Equal((2, 1.5f, 0.8f), (hardcore.Wilderness.Amount, hardcore.Wilderness.CountScale, hardcore.Wilderness.TierBias));
+        Assert.Equal(4, Count(hardcore, FeatureKind.Crater));
+
+        var rugged = Using("Rugged");
+        Assert.Equal(new TerrainWeights(1, 3, 6), rugged.Terrain.Weights);
+        Assert.True(rugged.Features.MountainLakes);
+        Assert.Equal(12, Count(rugged, FeatureKind.Canyon));
+
+        var flatlands = Using("Flatlands");
+        Assert.Equal(2, Count(flatlands, FeatureKind.Canyon));
+        Assert.Equal(new TerrainWeights(7, 3, 0), flatlands.Terrain.Weights);
+
+        var waterways = Using("Waterways");
+        Assert.Equal(4, Count(waterways, FeatureKind.Lake));
+        Assert.Equal(4, Count(waterways, FeatureKind.River));
+        Assert.True(waterways.Features.LongRivers);
+        Assert.Equal(12, waterways.Features.RiverSegments);
+        Assert.Equal(100, waterways.Highways.CausewayMax);
+        Assert.True(waterways.Highways.Bridges);
+    }
+
+    [Fact]
+    public void Built_in_presets_appear_in_display_order()
+    {
+        string[] names = ["Game defaults", "Big cities", "Many cities", "Many small towns", "Road trip",
+            "Frontier", "Easy start", "Hardcore", "Rugged", "Flatlands", "Waterways"];
+
+        Assert.Equal(names, BuiltInPresets.All.Select(p => p.Name));
+    }
+
+    [Theory]
+    [InlineData("Border towns")]
+    [InlineData("Wasteland heavy")]
+    public void Removed_preset_names_fall_back_to_game_defaults(string name)
+    {
+        Assert.False(BuiltInPresets.IsBuiltIn(name));
+        Assert.Equal("Game defaults", NewWorldPreferences.FindPreset(name, BuiltInPresets.All).Name);
     }
 
     [Fact]
@@ -101,13 +159,13 @@ public sealed class PresetTests
         int seed = s.Towns.Seed;
         var big = BuiltInPresets.All.Single(p => p.Name == "Big cities");
         s.Apply(big, Mixer);
-        Assert.Equal(2, Row(s, "town").Count);
+        Assert.Equal((2, 15), (Row(s, "town").Count, Row(s, "town").MaxTiles));
         Assert.Equal(seed, s.Towns.Seed);
         // A preset saved from it is plain settings; the built-in parts aren't stored.
         var saved = JsonSerializer.Deserialize<GeneratorPreset>(JsonSerializer.Serialize(s.ToPreset("Mine")))!;
         Assert.False(saved.BuiltIn);
         Assert.Null(saved.Adjust);
-        Assert.Equal(12, saved.Towns.Rows.Single(r => r.Township == "town").MaxTiles);
+        Assert.Equal(15, saved.Towns.Rows.Single(r => r.Township == "town").MaxTiles);
         Assert.True(BuiltInPresets.IsBuiltIn(" rugged "));
         Assert.False(BuiltInPresets.IsBuiltIn("Mine"));
     }
