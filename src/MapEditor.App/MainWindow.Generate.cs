@@ -17,11 +17,24 @@ public partial class MainWindow
     /// Shows the open world's generator settings in the Generate panel, making them first for a world that has none
     /// (an opened RWG world, or a project from before the generator).
     /// </summary>
-    private void LoadGeneratorSettings()
+    private void LoadGeneratorSettings(GeneratorPreset? preset = null)
     {
         if (_world is not { } world) return;
         var settings = _projectSettings.Generator ??= GeneratorSettings.ForNewWorld(Random.Shared.Next(1, 1_000_000),
             [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], 35);
+        if (preset is not null)
+        {
+            // Fresh settings already use the game's defaults. Keep their feature rows implicit.
+            if (!ReferenceEquals(preset, BuiltInPresets.All[0])) settings.Apply(preset, _vm.Mixer);
+            var presets = _vm.Generate.Presets;
+            var listed = presets.FirstOrDefault(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
+            if (listed is null)
+            {
+                presets.Add(preset);
+                listed = preset;
+            }
+            PresetBox.SelectedItem = listed;
+        }
         if (settings.Towns.Rows.Count == 0) settings.Towns.Rows = TownSiteStage.DefaultRows(_vm.Mixer);
         _townCells = null;
         var g = _vm.Generate;

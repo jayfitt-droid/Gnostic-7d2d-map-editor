@@ -10,7 +10,9 @@ public partial class MainWindow
 {
     private sealed record GenerationBatch(IProgress<double>? Progress, CancellationToken Cancel);
 
-    private async void GenerateAll_Click(object sender, RoutedEventArgs e)
+    private async void GenerateAll_Click(object sender, RoutedEventArgs e) => await GenerateAllAsync();
+
+    private async Task GenerateAllAsync()
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;

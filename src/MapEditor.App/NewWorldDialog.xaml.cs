@@ -11,55 +11,61 @@ namespace MapEditor.App;
 
 public partial class NewWorldDialog : Window
 {
-    private static readonly int[] Sizes = [2048, 3072, 4096, 6144, 8192, 10240, 12288, 14336, 16384];
-
     private readonly List<ShareRow> _shares;
 
-    public NewWorldDialog(BiomeTable biomes)
+    public NewWorldDialog(BiomeTable biomes, NewWorldPreferences? preferences, IReadOnlyList<GeneratorPreset> presets)
     {
         InitializeComponent();
-        var defaults = DefaultOptions(biomes, LandShapeKind.Edges);
-        NameBox.Text = defaults.Name;
-        SizeBox.ItemsSource = Sizes.Select(s => $"{s} ({s / 1024.0:0.#}k)").ToList();
-        SizeBox.SelectedIndex = Array.IndexOf(Sizes, defaults.Size);
-        BaseHeightBox.Text = defaults.BaseHeight.ToString(CultureInfo.CurrentCulture);
-        SeedBox.Text = defaults.Seed.ToString(CultureInfo.InvariantCulture);
+        var settings = (preferences ?? new NewWorldPreferences()).Normalize(biomes, presets);
+        var sizes = NewWorldPreferences.Sizes.ToList();
+        NameBox.Text = "My World";
+        SizeBox.ItemsSource = sizes.Select(s => $"{s} ({s / 1024.0:0.#}k)").ToList();
+        SizeBox.SelectedIndex = sizes.IndexOf(settings.Size);
+        BaseHeightBox.Text = settings.BaseHeight.ToString(CultureInfo.CurrentCulture);
+        SeedBox.Text = NewSeed().ToString(CultureInfo.InvariantCulture);
+        PresetBox.ItemsSource = presets;
+        PresetBox.SelectedItem = NewWorldPreferences.FindPreset(settings.PresetName, presets);
 
         var choices = AvailableBiomes(biomes).ToList();
         BiomeBox.ItemsSource = choices;
-        BiomeBox.SelectedItem = DefaultBiome(choices);
+        BiomeBox.SelectedItem = choices.FirstOrDefault(b => b.Name == settings.BiomeName);
 
-        LayoutBox.ItemsSource = BiomeLayoutChoice.For(LandShapeKind.Edges);
-        _shares = defaults.BiomePlan!.Shares.Select(s => new ShareRow(s.Name, s.Color, s.Weight)).ToList();
+        _shares = choices.Select(b => new ShareRow(b.Name, b.Color, settings.BiomeShares[b.Name])).ToList();
         foreach (var row in _shares)
             row.PropertyChanged += (_, e) =>
             {
                 if (e.PropertyName == nameof(ShareRow.Weight)) UpdatePercents();
             };
         SharesList.ItemsSource = _shares;
-        SetBiomeDefaults();
-        // The generator's terrain follows the biomes, as RWG's does, so a new world starts with RWG's layout.
-        BiomeModeBox.SelectedIndex = 1;
+        UpdatePercents();
+        BiomeModeBox.SelectedIndex = settings.GeneratesBiomes ? 1 : 0;
 
         var edges = Edges;
         for (int i = 0; i < edges.Length; i++)
         {
             edges[i].ItemsSource = Enum.GetValues<EdgeStyle>();
-            edges[i].SelectedItem = defaults.Edges![i];
+            edges[i].SelectedItem = settings.Edges[i];
         }
 
         PeninsulaEdgeBox.ItemsSource = Enum.GetValues<MapEdge>();
-        PeninsulaEdgeBox.SelectedItem = defaults.Shape!.PeninsulaEdge;
-        LandSlider.Value = defaults.Shape.LandPercent;
-        RoughSlider.Value = defaults.Shape.Roughness;
-        IslandsSlider.Value = defaults.Shape.Islands;
+        PeninsulaEdgeBox.SelectedItem = settings.PeninsulaEdge;
+        LandSlider.Value = settings.LandPercent;
+        RoughSlider.Value = settings.Roughness;
+        IslandsSlider.Value = settings.Islands;
         ShapeBox.ItemsSource = LandShapeChoice.All;
-        ShapeBox.SelectedIndex = 0;
+        ShapeBox.SelectedItem = LandShapeChoice.All.First(choice => choice.Kind == settings.Shape);
+        LayoutBox.SelectedItem = BiomeLayoutChoice.For(settings.Shape).First(choice => choice.Kind == settings.Layout);
+        // The action buttons have no access keys: WPF fires one without Alt when a button has the focus (#389).
+        Loaded += (_, _) =>
+        {
+            NameBox.Focus();
+            NameBox.SelectAll();
+        };
     }
 
     internal static NewWorldOptions DefaultOptions(BiomeTable biomes, LandShapeKind kind)
     {
-        int seed = Random.Shared.Next(1, 100000);
+        int seed = NewSeed();
         return new("My World", 6144, BaseHeight: 35, NoiseAmplitude: 0, Seed: seed,
             Biome: DefaultBiome(AvailableBiomes(biomes))?.Color ?? 0x004000,
             Edges: [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land],
@@ -82,9 +88,12 @@ public partial class NewWorldDialog : Window
 
     private void Shape_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (ShapePanel is null || EdgesGrid is null) return;
+        if (PrimaryButton is null) return;
         bool shaped = ShapeKind != LandShapeKind.Edges;
-        ShapePanel.Visibility = shaped && ShapeKind != LandShapeKind.Drawn ? Visibility.Visible : Visibility.Collapsed;
+        bool drawn = ShapeKind == LandShapeKind.Drawn;
+        ShapePanel.Visibility = shaped && !drawn ? Visibility.Visible : Visibility.Collapsed;
+        PrimaryButton.Content = drawn ? "Start drawing land" : "Create & Generate";
+        BlankButton.Visibility = drawn ? Visibility.Collapsed : Visibility.Visible;
         // A shape decides the edges itself.
         EdgesGrid.Visibility = EdgesLabel.Visibility = shaped ? Visibility.Collapsed : Visibility.Visible;
         IslandsRow.Visibility = ShapeKind == LandShapeKind.Archipelago ? Visibility.Visible : Visibility.Collapsed;
@@ -96,9 +105,22 @@ public partial class NewWorldDialog : Window
         LayoutBox.SelectedItem = layouts.FirstOrDefault(l => l.Kind == kind) ?? layouts[0];
     }
 
-    public NewWorldOptions? Options { get; private set; }
+    internal NewWorldOptions Options { get; private set; } = null!;
+    internal NewWorldPreferences Preferences { get; private set; } = null!;
+    internal GeneratorPreset Preset => (GeneratorPreset)PresetBox.SelectedItem;
+    internal bool Generate { get; private set; }
 
     private ComboBox[] Edges => [EdgeN, EdgeE, EdgeS, EdgeW];
+
+    private static int NewSeed() => Random.Shared.Next(1, 100000);
+
+    private void Reroll_Click(object sender, RoutedEventArgs e)
+    {
+        int seed;
+        do { seed = NewSeed(); }
+        while (int.TryParse(SeedBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int current) && seed == current);
+        SeedBox.Text = seed.ToString(CultureInfo.InvariantCulture);
+    }
 
     private void Create_Click(object sender, RoutedEventArgs e)
     {
@@ -140,9 +162,26 @@ public partial class NewWorldDialog : Window
         };
 
         // Flat ground: the Generate panel's terrain stage raises it.
-        Options = new NewWorldOptions(name, Sizes[SizeBox.SelectedIndex], (float)baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
+        Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], (float)baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
             (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? 0x004000,
             Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape);
+        Preferences = new NewWorldPreferences
+        {
+            Size = Options.Size,
+            Shape = shape.Kind,
+            LandPercent = shape.LandPercent,
+            Roughness = shape.Roughness,
+            Islands = shape.Islands,
+            PeninsulaEdge = shape.PeninsulaEdge,
+            GeneratesBiomes = GeneratesBiomes,
+            BiomeName = (BiomeBox.SelectedItem as BiomeDefinition)?.Name,
+            Layout = ((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
+            BiomeShares = _shares.ToDictionary(s => s.Name, s => s.Weight),
+            PresetName = Preset.Name,
+            BaseHeight = Options.BaseHeight,
+            Edges = Options.Edges!,
+        };
+        Generate = sender == PrimaryButton && ShapeKind != LandShapeKind.Drawn;
         DialogResult = true;
     }
 
@@ -150,9 +189,9 @@ public partial class NewWorldDialog : Window
 
     private void BiomeMode_Changed(object sender, SelectionChangedEventArgs e)
     {
-        if (BiomeBox is null || LayoutPanel is null) return;
+        if (SharesPanel is null) return;
         BiomeBox.Visibility = GeneratesBiomes ? Visibility.Collapsed : Visibility.Visible;
-        LayoutPanel.Visibility = GeneratesBiomes ? Visibility.Visible : Visibility.Collapsed;
+        LayoutBox.Visibility = SharesPanel.Visibility = GeneratesBiomes ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BiomeDefaults_Click(object sender, RoutedEventArgs e) => SetBiomeDefaults();
@@ -170,8 +209,6 @@ public partial class NewWorldDialog : Window
         int total = _shares.Sum(s => s.Weight);
         foreach (var row in _shares) row.PercentText = total == 0 ? "0%" : $"{100.0 * row.Weight / total:0}%";
     }
-
-
     /// <summary>One biome's slider in the generated layout.</summary>
     private sealed class ShareRow(string name, uint color, int weight) : ObservableObject
     {

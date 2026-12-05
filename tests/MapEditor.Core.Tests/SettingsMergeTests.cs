@@ -1,4 +1,6 @@
+using System.Text.Json;
 using System.Text.Json.Nodes;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 
 namespace MapEditor.Core.Tests;
@@ -14,6 +16,29 @@ public sealed class SettingsMergeTests
             new HashSet<string>(removed ?? [], StringComparer.OrdinalIgnoreCase));
 
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
+
+    [Fact]
+    public void New_world_settings_round_trip_and_merge_with_other_window_changes()
+    {
+        var baseline = Parse("""{"WindowWidth":900,"NewWorld":null}""");
+        var mine = (JsonObject)baseline.DeepClone();
+        mine["NewWorld"] = JsonSerializer.SerializeToNode(new NewWorldPreferences
+        {
+            Size = 8192,
+            PresetName = "Frontier",
+            BiomeShares = new() { ["pine_forest"] = 30 },
+        });
+        var latest = Parse("""{"WindowWidth":1000}""");
+
+        var merged = SettingsMerge.Merge(baseline, mine, latest, maxRecentFiles: 10);
+        var staleSave = SettingsMerge.Merge(baseline, baseline, merged, maxRecentFiles: 10);
+        var saved = staleSave["NewWorld"]!.Deserialize<NewWorldPreferences>()!;
+
+        Assert.Equal(1000, staleSave["WindowWidth"]!.GetValue<int>());
+        Assert.Equal(8192, saved.Size);
+        Assert.Equal("Frontier", saved.PresetName);
+        Assert.Equal(30, saved.BiomeShares["pine_forest"]);
+    }
 
     [Fact]
     public void Closing_a_stale_window_keeps_a_town_preset_saved_by_another_window()

@@ -31,6 +31,7 @@ public sealed class AppSettings
 
     public string? GameFolder { get; set; }
     public string? LastWorldFolder { get; set; }
+    public NewWorldPreferences? NewWorld { get; set; }
     public AfterExportAction? AfterExport { get; set; }
 
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

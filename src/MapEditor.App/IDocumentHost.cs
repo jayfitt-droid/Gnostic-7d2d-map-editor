@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Tours;
@@ -63,7 +64,10 @@ internal interface IDocumentHost
     void RecordHistoryEvent(HistoryEntry entry);
 
     /// <summary>Shows the world's generator settings in the Generate panel.</summary>
-    void LoadGeneratorSettings();
+    void LoadGeneratorSettings(GeneratorPreset? preset);
+
+    /// <summary>Runs the remaining generator stages for the current world.</summary>
+    Task GenerateAllAsync();
 
     /// <summary>Opens Land mode for a new world with a drawn shape.</summary>
     void EnterLandModeForNewWorld();

@@ -47,7 +47,7 @@ public static class GuidedTours
 
     public static Tour DrawIslands { get; } = new("Draw your own islands",
     [
-        new("new-world", "New World", "Click New World. Under Land shape, select Draw your own, then click Create.",
+        new("new-world", "New World", "Click New World. Under Land shape, select Draw your own, then click Start drawing land.",
             TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
         new("rectangle", "Rectangle", "Select Rectangle. Drag boxes on the map to make islands. Hold Alt to draw water.",
             TourTarget.Rectangle, TourCondition.LandBoxDrawn, TourCondition.OutsideLandMode),
@@ -69,7 +69,7 @@ public static class GuidedTours
 
     public static Tour StagesAndTools { get; } = new("Stages and tools together",
     [
-        new("new-world", "New World", "Click New World. Keep Land to the edges, then click Create.",
+        new("new-world", "New World", "Click New World. Select Land to the edges, then click Create blank.",
             TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
         Terrain,
         new("raise", "Raise", "Select Raise and drag on the map to make a hill.", TourTarget.Raise, TourCondition.Raised),

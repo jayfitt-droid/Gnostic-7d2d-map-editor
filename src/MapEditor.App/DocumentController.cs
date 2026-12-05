@@ -85,10 +85,18 @@ internal sealed class DocumentController
     // ---- new / open --------------------------------------------------------
 
     /// <summary>File > New World: asks about unsaved changes, then makes a world from the New World dialog.</summary>
-    public Task NewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(ChooseNewWorldOptions));
+    public async Task NewWorldAsync()
+    {
+        bool generate = false;
+        await OnceAtATime(async () =>
+        {
+            generate = await CreateNewWorldAsync(ChooseNewWorldOptions);
+        });
+        if (generate) await _host.GenerateAllAsync();
+    }
 
     public Task DrawNewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(
-        () => NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn)));
+        () => new NewWorldRequest(NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn))));
 
     /// <summary>File > Open: asks about unsaved changes, then opens a project or a world chosen in the file dialog.</summary>
     public Task OpenAsync() => OnceAtATime(ChooseAndOpenAsync);
@@ -116,19 +124,25 @@ internal sealed class DocumentController
         }
     }
 
-    private NewWorldOptions? ChooseNewWorldOptions()
+    private sealed record NewWorldRequest(NewWorldOptions Options, GeneratorPreset? Preset = null, bool Generate = false);
+
+    private NewWorldRequest? ChooseNewWorldOptions()
     {
-        var dialog = new NewWorldDialog(_vm.Biomes) { Owner = _window };
-        return dialog.ShowDialog() == true ? dialog.Options : null;
+        var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
+        var dialog = new NewWorldDialog(_vm.Biomes, _settings.NewWorld, presets) { Owner = _window };
+        if (dialog.ShowDialog() != true) return null;
+        _settings.NewWorld = dialog.Preferences;
+        _settings.Save();
+        return new NewWorldRequest(dialog.Options, dialog.Preset, dialog.Generate);
     }
 
-    private async Task CreateNewWorldAsync(Func<NewWorldOptions?> chooseOptions)
+    private async Task<bool> CreateNewWorldAsync(Func<NewWorldRequest?> chooseOptions)
     {
         var previousWorld = Document.World;
-        if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
+        if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return false;
         await _host.GameDataLoad;
-        if (!_host.CanResumeWorldWork(previousWorld)) return;
-        if (chooseOptions() is not { } options) return;
+        if (!_host.CanResumeWorldWork(previousWorld) || chooseOptions() is not { } request) return false;
+        var options = request.Options;
 
         _vm.IsBusy = true;
         _vm.Status = "Creating " + options.Name + "...";
@@ -143,7 +157,7 @@ internal sealed class DocumentController
             Document.Settings.Generator = GeneratorSettings.ForNewWorld(options.Seed,
                 options.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], options.BaseHeight, options.Shape,
                 options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null);
-            _host.LoadGeneratorSettings();
+            _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;
             _vm.Status = template is null
@@ -156,6 +170,7 @@ internal sealed class DocumentController
             _vm.IsBusy = false;
         }
         _host.TourWorldCreated();
+        return request.Generate;
     }
 
     private async Task ChooseAndOpenAsync()
