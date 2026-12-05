@@ -197,11 +197,11 @@ Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does no
 
 #### Show the player on the map
 
-Open **Layers** and select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. When you ride in a vehicle, the arrow follows the direction you look, as shown on the game compass. The arrow updates about once a second.
+When the game has this world open, the Game Link plug is green and the player buttons appear in the bottom-right corner of the map. The buttons stay while **Show player** is on or while there is a trail. Select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. When you ride in a vehicle, the arrow follows the direction you look, as shown on the game compass. The arrow updates about once a second.
 
-Select **Follow** to keep the player in view. Any change you make to the view turns off **Follow**. You can drag the map, zoom, or go to an issue. If Game Link loses its connection, the arrow fades and the status bar tells you. The arrow comes back when the game replies from the matching world. Clear **Show player** to hide the arrow.
+Select **Follow player** to keep the player in view. Any change you make to the view turns off **Follow player**. You can drag the map, zoom, or go to an issue. If Game Link loses its connection, the arrow fades and the status bar tells you. The arrow comes back when the game replies from the matching world. Clear **Show player** to hide the arrow.
 
-While **Show player** is on, the editor records where you go and draws a purple trail. Select **Show trail** to show it. Clear **Show trail** to hide it. Select **Clear trail** to remove it. The editor starts a new trail when the game opens a different save or world, when you start a new playtest save, or when you open another world. The editor keeps the trail in memory. When you close the editor, you lose the trail.
+While **Show player** is on, the editor records where you go and draws a purple trail. Select **Show trail** to show it. Clear **Show trail** to hide it. The **Clear trail** button appears when there is a trail. Select **Clear trail** to remove it. The editor starts a new trail when the game opens a different save or world, when you start a new playtest save, or when you open another world. The editor keeps the trail in memory. When you close the editor, you lose the trail.
 
 ##### Add playtest pins
 
