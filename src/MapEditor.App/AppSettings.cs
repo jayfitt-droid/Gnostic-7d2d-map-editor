@@ -170,6 +170,8 @@ public sealed class AppSettings
         }
         foreach (string note in notes) App.LogNote(note);
 
+        // Compare edits with the names this window saw. Apply the same migration to the latest file under the save lock.
+        settings.NewWorld = BuiltInPresets.MigrateSavedPresetNames(settings.GeneratorPresets, settings.NewWorld);
         settings._baseline = Snapshot(settings);
         settings.AfterExport = GameLinkRebuild.ExportPreference(settings.AfterExport, settings.OpenInGameAfterExport);
         settings.OpenInGameAfterExport = null;
@@ -212,6 +214,7 @@ public sealed class AppSettings
             Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
             using var settingsLock = LockFile();
             var latest = TolerantJson.ReadFile<AppSettings>(FilePath, notes, failOnInvalidJson: true);
+            latest.NewWorld = BuiltInPresets.MigrateSavedPresetNames(latest.GeneratorPresets, latest.NewWorld);
             if (_offerStarterPresets) StarterTownPresets.AddNew(latest.TownPresets, latest.OfferedTownPresets);
             if (_migrateRecentFiles) latest.MigrateRecentFiles();
             var merged = SettingsMerge.Merge(_baseline ?? Snapshot(new AppSettings()), Snapshot(this), Snapshot(latest),

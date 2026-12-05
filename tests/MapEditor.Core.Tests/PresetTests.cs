@@ -1,4 +1,5 @@
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
@@ -34,6 +35,48 @@ public sealed class PresetTests
 
     private static TownRow Row(GeneratorSettings s, string township) => s.Towns.Rows.Single(r => r.Township == township);
     private static int Count(GeneratorSettings s, FeatureKind kind) => s.Features.Rows.Single(r => r.Kind == kind).Count;
+
+    [Theory]
+    [InlineData("Hardcore", "Hardcore (saved)")]
+    [InlineData("hardcore", "hardcore (saved)")]
+    [InlineData(" Hardcore ", "Hardcore (saved)")]
+    public void Saved_preset_clashes_are_renamed_with_their_settings_intact(string oldName, string newName)
+    {
+        var preset = Using("Big cities").ToPreset(oldName);
+        List<GeneratorPreset> saved = [preset];
+        var expected = JsonSerializer.SerializeToNode(preset)!;
+        expected["Name"] = newName;
+
+        Assert.True(BuiltInPresets.RenameClashes(saved, out var renamed));
+
+        Assert.Equal(newName, renamed[oldName]);
+        Assert.True(JsonNode.DeepEquals(expected, JsonSerializer.SerializeToNode(Assert.Single(saved))));
+    }
+
+    [Fact]
+    public void Saved_presets_with_no_clashes_are_left_alone()
+    {
+        List<GeneratorPreset> saved = [new() { Name = "My preset" }];
+
+        Assert.False(BuiltInPresets.RenameClashes(saved, out var renamed));
+
+        Assert.Empty(renamed);
+        Assert.Equal("My preset", Assert.Single(saved).Name);
+    }
+
+    [Fact]
+    public void Saved_presets_skip_taken_names_and_keep_their_order()
+    {
+        List<GeneratorPreset> saved =
+        [
+            new() { Name = "Hardcore" }, new() { Name = "HARDCORE (saved) " }, new() { Name = "hardcore" },
+        ];
+
+        Assert.True(BuiltInPresets.RenameClashes(saved, out var renamed));
+
+        Assert.Equal(new[] { "Hardcore (saved 2)", "HARDCORE (saved) ", "hardcore (saved 3)" }, saved.Select(p => p.Name));
+        Assert.Equal("Hardcore (saved 2)", renamed["hardcore"]);
+    }
 
     [Fact]
     public void Saved_preset_has_no_tooltip()

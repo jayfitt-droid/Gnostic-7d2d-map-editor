@@ -81,6 +81,33 @@ public static class BuiltInPresets
     /// <summary>Whether a name belongs to a built-in preset (saving under it is refused).</summary>
     public static bool IsBuiltIn(string name) => All.Any(p => p.Name.Equals(name.Trim(), StringComparison.OrdinalIgnoreCase));
 
+    /// <summary>Renames saved presets and updates the remembered New World preset name.</summary>
+    public static NewWorldPreferences? MigrateSavedPresetNames(List<GeneratorPreset> saved, NewWorldPreferences? newWorld) =>
+        RenameClashes(saved, out var renamed) ? newWorld?.FollowPresetRename(renamed) : newWorld;
+
+    /// <summary>Renames saved presets that use built-in names, keeping their list order and settings.</summary>
+    public static bool RenameClashes(List<GeneratorPreset> saved, out IReadOnlyDictionary<string, string> renamed)
+    {
+        var names = All.Concat(saved).Select(p => p.Name.Trim()).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        var changes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        renamed = changes;
+        foreach (var preset in saved)
+        {
+            string oldName = preset.Name;
+            if (!IsBuiltIn(oldName)) continue;
+
+            string name = oldName.Trim();
+            string newName = $"{name} (saved)";
+            for (int suffix = 2; !names.Add(newName); suffix++)
+                newName = $"{name} (saved {suffix})";
+
+            // A name lookup used the first matching saved preset.
+            changes.TryAdd(oldName, newName);
+            preset.Name = newName;
+        }
+        return changes.Count > 0;
+    }
+
     private static GeneratorPreset Make(string name, string summary, Action<GeneratorSettings, RwgMixer> adjust) =>
         new() { Name = name, Summary = summary, BuiltIn = true, Adjust = adjust };
 
