@@ -845,6 +845,20 @@ To change the land later, go to **Generate > Terrain** and click **Edit land**. 
 3. Click **Generate**.
 4. Save the world.
 
+### Run stages from the command line
+
+Use `mapeditor-cli generate` to run stages on a saved project that has Generate settings. The command uses the settings and seeds in the project. It needs a game install.
+
+```text
+mapeditor-cli generate MyMap.7dmap --stages highways,wilderness --out MyMap-New.7dmap
+```
+
+Use commas between stage names. Choose from `terrain`, `towns`, `features`, `highways`, `wilderness` and `spawns`. Use `all` to run all stages. The command runs the selected stages in the same order as the Generate panel.
+
+Use `--seed <number>` to change the seed when you select one stage. Use `--out <file.7dmap>` to save to a different file. Without `--out`, the command replaces the input file. Use `--export <worldFolder>` to export the world after the project saves. Use a new or empty folder for the export.
+
+The command reports the generated items it removes and how many tool bridges it can build again. Run any later stages that you want to add again.
+
 ## 9. Validate and export the world
 
 ### Validate

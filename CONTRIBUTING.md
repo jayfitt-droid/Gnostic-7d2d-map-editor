@@ -17,7 +17,7 @@ CI also starts the editor and fails if it doesn't come up cleanly (`build/smoke-
 |---|---|
 | `src/MapEditor.Core` | World model, file I/O (its own PNG codec, no alpha premultiply), `.7dmap` projects, validation, terrain/paint/road/prefab/town operations, the generator, game-install discovery |
 | `src/MapEditor.App` | WPF editor (Fluent theme, follows the Windows light/dark setting). It has no test project: put logic that can be tested in Core |
-| `src/MapEditor.Cli` | `mapeditor-cli` with `info`, `roundtrip`, `export`, `validate`, `compare`, `render`, `new` and `installs`, for testing and scripting |
+| `src/MapEditor.Cli` | `mapeditor-cli` with `info`, `roundtrip`, `export`, `validate`, `compare`, `render`, `new`, `generate` and `installs`, for testing and scripting |
 | `tests/MapEditor.Core.Tests` | xUnit v3 tests |
 
 ## Rules for code
