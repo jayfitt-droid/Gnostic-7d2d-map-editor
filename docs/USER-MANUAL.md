@@ -228,6 +228,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 
 ### Start screen
 
+- Click **Make world** on the **Quick world** card to generate a complete world.
 - Click **New world...** to choose settings for a new world.
 - Click **Draw your own land** to open Land mode with the default settings for a new world.
 - Click an entry under **Recent** to open it again. Each entry shows the name and type. The size and last modified date appear when available.
@@ -237,6 +238,16 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
 
 The tool options, side panel and mini map are hidden on the start screen.
+
+### Make a quick world
+
+1. Select a **Size** if you want to change the default of 6k.
+2. Select a **Preset** if you want to change **Game defaults**.
+3. Click **Make world**.
+
+The editor uses a random seed. It puts land on all four edges and uses the game's biome layout.
+The **Generate** panel shows the progress. Click **Cancel** to discard the quick world and return to the start screen.
+When generation finishes, use **Validate** and **Export World...** as needed. Press **Ctrl+S** to save the new project.
 
 ### Make a new world
 
