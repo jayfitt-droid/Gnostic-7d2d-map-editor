@@ -82,7 +82,7 @@ public partial class MainWindow
     /// <summary>Shows a stage action's status bar text, then sends the stage card texts that the action set to the Messages panel.</summary>
     private void ShowRunStatus(string status)
     {
-        _vm.Status = status;
+        if (!_vm.Generate.IsBatchRunning) _vm.Status = status;
         PostStageNotes();
     }
 
@@ -93,20 +93,19 @@ public partial class MainWindow
     private void PostStageNotes()
     {
         foreach (var (stage, text) in _stageNotes)
-        {
-            string name = stage switch
-            {
-                GeneratorStage.Terrain => "Terrain",
-                GeneratorStage.TownSites => "Town sites",
-                GeneratorStage.Features => "Features",
-                GeneratorStage.Highways => "Highways",
-                GeneratorStage.Wilderness => "Wilderness",
-                _ => "Spawn points",
-            };
-            _vm.Messages.Add($"{name}: {text}", MessageKind.Normal, stage.ToString());
-        }
+            _vm.Messages.Add($"{StageName(stage)}: {text}", MessageKind.Normal, stage.ToString());
         _stageNotes.Clear();
     }
+
+    private static string StageName(GeneratorStage stage) => stage switch
+    {
+        GeneratorStage.Terrain => "Terrain",
+        GeneratorStage.TownSites => "Town sites",
+        GeneratorStage.Features => "Features",
+        GeneratorStage.Highways => "Highways",
+        GeneratorStage.Wilderness => "Wilderness",
+        _ => "Spawn points",
+    };
 
     private GeneratorStages StagesFor(World world, GeneratorSettings settings) =>
         new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes),
@@ -129,28 +128,28 @@ public partial class MainWindow
 
     private async void FeaturesReroll_Click(object sender, RoutedEventArgs e)
     {
-        await RerollAsync(() => _vm.Generate.FeatureSeed = Random.Shared.Next(1, 1_000_000), GenerateFeaturesAsync);
+        await RerollAsync(() => _vm.Generate.FeatureSeed = Random.Shared.Next(1, 1_000_000), () => GenerateFeaturesAsync());
     }
 
     /// <summary>
     /// Runs the features stage in the background as one edit: the last run's features come out (placed and pinned
     /// ones stay) and new ones are pressed in.
     /// </summary>
-    private async Task GenerateFeaturesAsync()
+    private async Task<bool> GenerateFeaturesAsync(GenerationBatch? batch = null)
     {
-        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
-        if (!FeaturesReady()) return;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
+        if (!FeaturesReady()) return false;
         var g = _vm.Generate;
         g.RefreshFeatureRows(_vm.Mixer);
         int seed = gen.Features.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate features", "Pressing in lakes, rivers, canyons and craters...", canCancel: true,
             (session, progress, cancel) => stages.Features(session, progress, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"));
+            session => NoteGeneratorState(session, $"seed {seed}"), batch);
         g.RefreshFeatures();
-        if (outcome is null) return;
+        if (outcome is null) return false;
         var (run, ran, sw) = outcome;
 
         var result = run.Result;
@@ -166,7 +165,8 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _genTools.Refresh();
         ShowRunStatus($"Features done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
-        if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync();
+        if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync(batch);
+        return true;
     }
 
     private void FeaturesDefaults_Click(object sender, RoutedEventArgs e)
@@ -270,24 +270,24 @@ public partial class MainWindow
 
     private async void HighwaysReroll_Click(object sender, RoutedEventArgs e)
     {
-        await RerollAsync(() => _vm.Generate.HighwaySeed = Random.Shared.Next(1, 1_000_000), GenerateHighwaysAsync);
+        await RerollAsync(() => _vm.Generate.HighwaySeed = Random.Shared.Next(1, 1_000_000), () => GenerateHighwaysAsync());
     }
 
     /// <summary>Runs the highways stage in the background as one edit: the last run's roads come out and new ones go in.</summary>
-    private async Task GenerateHighwaysAsync()
+    private async Task<bool> GenerateHighwaysAsync(GenerationBatch? batch = null)
     {
-        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var g = _vm.Generate;
         int seed = gen.Highways.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate highways", "Laying the highways...", canCancel: true,
             (session, progress, cancel) => stages.Highways(session, progress, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"));
+            session => NoteGeneratorState(session, $"seed {seed}"), batch);
         g.RefreshHighways();
         g.RefreshWilderness();
-        if (outcome is null) return;
+        if (outcome is null) return false;
         var (run, _, sw) = outcome;
 
         var result = run.Result;
@@ -313,6 +313,7 @@ public partial class MainWindow
         _prefabTools.Refresh();
         _genTools.Refresh();
         ShowRunStatus($"Highways done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
+        return true;
     }
 
     private void HighwaysRemove_Click(object sender, RoutedEventArgs e)
@@ -368,25 +369,25 @@ public partial class MainWindow
 
     private async void WildernessReroll_Click(object sender, RoutedEventArgs e)
     {
-        await RerollAsync(() => _vm.Generate.WildernessSeed = Random.Shared.Next(1, 1_000_000), GenerateWildernessAsync);
+        await RerollAsync(() => _vm.Generate.WildernessSeed = Random.Shared.Next(1, 1_000_000), () => GenerateWildernessAsync());
     }
 
     /// <summary>Runs the wilderness stage in the background as one edit: the last run's POIs and roads come out (pinned ones stay) and new ones go in.</summary>
-    private async Task GenerateWildernessAsync()
+    private async Task<bool> GenerateWildernessAsync(GenerationBatch? batch = null)
     {
-        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
-        if (!WildernessReady()) return;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
+        if (!WildernessReady()) return false;
         var g = _vm.Generate;
         int seed = gen.Wilderness.Seed;
         bool roads = gen.Wilderness.Roads;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate wilderness", "Placing wilderness POIs...", canCancel: true,
             (session, progress, cancel) => stages.Wilderness(session, progress, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"));
+            session => NoteGeneratorState(session, $"seed {seed}"), batch);
         g.RefreshWilderness();
-        if (outcome is null) return;
+        if (outcome is null) return false;
         var (run, _, sw) = outcome;
 
         var result = run.Result;
@@ -402,6 +403,7 @@ public partial class MainWindow
         _prefabTools.Refresh();
         _genTools.Refresh();
         ShowRunStatus($"Wilderness done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes it all out again." + BridgeNote(run.Changes));
+        return true;
     }
 
     private void WildernessDefaults_Click(object sender, RoutedEventArgs e)
@@ -479,23 +481,23 @@ public partial class MainWindow
 
     private async void SpawnsReroll_Click(object sender, RoutedEventArgs e)
     {
-        await RerollAsync(() => _vm.Generate.SpawnSeed = Random.Shared.Next(1, 1_000_000), GenerateSpawnsAsync);
+        await RerollAsync(() => _vm.Generate.SpawnSeed = Random.Shared.Next(1, 1_000_000), () => GenerateSpawnsAsync());
     }
 
     /// <summary>Runs the spawns stage as one edit: the last run's spawns come out (hand-placed ones stay) and new ones go in.</summary>
-    private async Task GenerateSpawnsAsync()
+    private async Task<bool> GenerateSpawnsAsync(GenerationBatch? batch = null)
     {
-        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var g = _vm.Generate;
         int seed = gen.Spawns.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate spawns", "Placing spawn points...", canCancel: false,
-            (session, _, _) => stages.Spawns(session),
-            session => NoteGeneratorState(session, $"seed {seed}"));
+            (session, _, cancel) => stages.Spawns(session, cancel),
+            session => NoteGeneratorState(session, $"seed {seed}"), batch);
         g.RefreshSpawns();
-        if (outcome is null) return;
+        if (outcome is null) return false;
         var (run, _, sw) = outcome;
 
         var result = run.Result;
@@ -508,6 +510,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         ShowRunStatus($"Spawns done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them out again.");
+        return true;
     }
 
     private void SpawnsDefaults_Click(object sender, RoutedEventArgs e)
@@ -651,37 +654,31 @@ public partial class MainWindow
     /// Runs the terrain stage in the background as one edit: the whole map, or the area picked in the panel. Cancel
     /// rolls it back.
     /// </summary>
-    private Task GenerateTerrainAsync() => GenerateTerrainAsync(null);
+    private Task<bool> GenerateTerrainAsync() => GenerateTerrainAsync(null);
 
-    private async Task GenerateTerrainAsync(LandDrawing? drawing)
+    private async Task<bool> GenerateTerrainAsync(LandDrawing? drawing, GenerationBatch? batch = null)
     {
-        if (_world is not { } world || RefuseWhileBusy()) return;
+        if (_world is not { } world || (batch is null && RefuseWhileBusy())) return false;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var g = _vm.Generate;
-        var stamps = _vm.Stamps;
         string action = drawing is null ? "Generate terrain" : "Build World";
         if (drawing is null && !g.CanGenerateLandShape)
         {
             _vm.Status = "Click Edit land to draw the land first.";
-            return;
+            return false;
         }
-        if (drawing is null && stamps.WithPrefix("plains").Count + stamps.WithPrefix("hills").Count + stamps.WithPrefix("mountains").Count == 0)
-        {
-            ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Settings > Game Folder.",
-                "Generate terrain", MessageBoxButton.OK, MessageBoxImage.Information);
-            return;
-        }
+        if (drawing is null && !TerrainStampsReady()) return false;
         if (world.Biomes is null)
         {
             _vm.Status = "This world has no biome map, which the terrain follows. Paint biomes first.";
-            return;
+            return false;
         }
-        GridRect? area = drawing is not null || g.WholeMap ? null : g.Area;
-        if (drawing is null && !g.WholeMap && area is null)
+        GridRect? area = drawing is not null || batch is not null || g.WholeMap ? null : g.Area;
+        if (drawing is null && batch is null && !g.WholeMap && area is null)
         {
             _vm.Status = "Select an area first: press Select area in the Generate panel, then drag on the map.";
-            return;
+            return false;
         }
 
         var options = g.Settings.Terrain.Clone();
@@ -711,7 +708,8 @@ public partial class MainWindow
             hasFeatures, hasRoads, hasWild, spawnsLater, hasOther));
         if (question is not null && ThemedMessageBox.Show(this, question,
                 action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
-            return;
+            return false;
+        if (batch is not null && !CanResumeWorldWork(world, ownsBusyState: true)) return false;
         var stages = StagesFor(world, g.Settings);
         var outcome = await RunStageAsync(world, action,
             drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...",
@@ -726,14 +724,14 @@ public partial class MainWindow
                         + (drawing.Strokes.Count == 0 ? "" : $", {drawing.Strokes.Count} {(drawing.Strokes.Count == 1 ? "stroke" : "strokes")}")
                         + (drawing.Masks.Count == 0 ? "" : $", {drawing.Masks.Count} {(drawing.Masks.Count == 1 ? "trace" : "traces")}"));
                 if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawing;
-            });
+            }, batch);
         if (outcome is null)
         {
             // A cancelled or failed run rolled the towns back up. The drawing was not built, so the settings keep the old one.
             if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawingBefore;
             if (gen is not null) TownSiteStage.MarkBuilt(world, library, gen.Sites);
             g.RefreshFeatures();
-            return;
+            return false;
         }
         g.RefreshFeatures();
         var (run, ran, sw) = outcome;
@@ -776,7 +774,18 @@ public partial class MainWindow
         ShowRunStatus($"Generated the terrain for {where} in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote} Undo (Ctrl+Z) puts the old ground back."
                       + BuiltNote(built)
                       + BridgeNote(run.Changes));
-        if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync();
+        if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync(batch);
+        return true;
+    }
+
+    private bool TerrainStampsReady()
+    {
+        var stamps = _vm.Stamps;
+        if (stamps.WithPrefix("plains").Count + stamps.WithPrefix("hills").Count + stamps.WithPrefix("mountains").Count > 0)
+            return true;
+        ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Settings > Game Folder.",
+            "Generate terrain", MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
     }
 
     /// <summary>The Towns status after an area terrain run that took towns down or dropped planned ones (#348).</summary>

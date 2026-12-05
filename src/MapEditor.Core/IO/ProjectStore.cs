@@ -490,6 +490,7 @@ public static class ProjectStore
         g.PlacedSpawns ??= [];
         g.PlacedSpawns.RemoveAll(s => s is null);
         g.Done ??= [];
+        g.RanEmpty ??= [];
         if (g.Biomes is { } b)
         {
             b.Shares ??= [];

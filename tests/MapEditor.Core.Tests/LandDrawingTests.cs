@@ -391,7 +391,7 @@ public sealed class LandDrawingTests
             session.TouchState(settings, () => settings.Terrain.Shape.Drawing,
                 value => settings.Terrain.Shape.Drawing = (LandDrawing?)value, ReferenceEquals);
             settings.Terrain.Shape.Drawing = drawing;
-        }));
+        }, cancel: TestContext.Current.CancellationToken));
         Assert.Equal(0, world.Water[640, 1024]);
         Assert.Equal(StampOp.DefaultWaterLevel, world.Water[1900, 1024]);
         Assert.True(settings.BiomesOutOfDate);

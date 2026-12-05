@@ -444,10 +444,11 @@ public partial class MainWindow : Window
     }
 
     /// <summary>Re-checks a command's world after a wait, reporting only a refusal due to busy work.</summary>
-    private bool CanResumeWorldWork(World? world)
+    private bool CanResumeWorldWork(World? world, bool ownsBusyState = false)
     {
         if (!IsLoaded) return false;
         var state = _documentController.Activity.WorldWorkAfterWait(world, _world);
+        if (state == WorldWorkState.Busy && ownsBusyState) return true;
         if (state == WorldWorkState.Busy) RefuseWhileBusy();
         return state == WorldWorkState.Ready;
     }
@@ -823,6 +824,7 @@ public partial class MainWindow : Window
         switch (e.PropertyName)
         {
             case nameof(MainViewModel.IsBusy):
+                _vm.Generate.EditorBusy = _vm.IsBusy;
                 if (_vm.IsBusy) _clipboard.Cancel();
                 UpdateWorldStatsWhileBusy();
                 // Commands that check IsBusy are not re-queried by WPF on their own.

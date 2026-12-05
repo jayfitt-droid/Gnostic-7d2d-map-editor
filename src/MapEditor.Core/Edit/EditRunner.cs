@@ -54,8 +54,10 @@ public sealed class EditRunner(UndoStack undo)
     /// the calling thread; a cancelled edit (OperationCanceledException) is rolled back and reported as failed too.
     /// <paramref name="prepare"/> runs first on the calling thread, for what must be read there, such as
     /// <see cref="EditSession.TouchState"/>.
+    /// <paramref name="cancel"/> is checked on the calling thread before the edit commits.
     /// </summary>
-    public async Task<bool> RunInBackgroundAsync(World world, string name, Action<EditSession> change, Action<EditSession>? prepare = null)
+    public async Task<bool> RunInBackgroundAsync(World world, string name, Action<EditSession> change,
+        Action<EditSession>? prepare = null, CancellationToken cancel = default)
     {
         var session = Begin(world, name);
         prepare?.Invoke(session);
@@ -64,6 +66,7 @@ public sealed class EditRunner(UndoStack undo)
         try
         {
             await Task.Run(() => change(session));
+            cancel.ThrowIfCancellationRequested();
         }
         catch (Exception ex)
         {

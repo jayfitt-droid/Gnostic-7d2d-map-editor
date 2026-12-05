@@ -80,7 +80,7 @@ public static class SpawnStage
     /// <paramref name="session"/>. <paramref name="placed"/> is updated in place, and is part of the undo step.
     /// </summary>
     public static SpawnResult Run(World world, SpawnOptions options, List<PlacedSpawn> placed, PrefabLibrary library, BiomeTable biomes,
-        IEnumerable<TownSite> sites, IEnumerable<WildernessPoi> wilderness, EditSession session)
+        IEnumerable<TownSite> sites, IEnumerable<WildernessPoi> wilderness, EditSession session, CancellationToken cancel = default)
     {
         int removed = TakeDown(world, placed, session);
         var all = new GridRect(0, 0, world.Size, world.Size);
@@ -136,6 +136,7 @@ public static class SpawnStage
         if (traders.Count > 0)
             foreach (var poi in wilderness.Where(p => p.Drawn && p.Road is { Points.Count: >= 5 }).OrderBy(p => p.RoadOrder))
             {
+                cancel.ThrowIfCancellationRequested();
                 var points = poi.Road!.Points;
                 for (int i = 2; i < points.Count - 2 && world.Spawns.Count < max; i++)
                 {
@@ -175,6 +176,7 @@ public static class SpawnStage
                 }
             foreach (var (gx, gz, _) in free.OrderBy(f => f.D).ThenBy(f => f.Gz).ThenBy(f => f.Gx))
             {
+                cancel.ThrowIfCancellationRequested();
                 if (world.Spawns.Count >= min) break;
                 if (!Room(new Vector2(gx, gz))) continue;
                 Add(gx, gz, false);

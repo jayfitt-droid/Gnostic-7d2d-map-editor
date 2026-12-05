@@ -80,7 +80,7 @@ public sealed class EditTransactionTests
         {
             s.Touch(world.Height, new GridRect(0, 0, 10, 10));
             world.Height[0, 0] = 1;
-        }, state.Touch);
+        }, state.Touch, TestContext.Current.CancellationToken);
         state.Status = "Done.";
 
         undo.Undo();
@@ -125,7 +125,7 @@ public sealed class EditTransactionTests
             s.Touch(world.Height, all);
             Array.Fill(world.Height.Data, World.MetresToHeight(90));
             throw new OperationCanceledException();
-        }));
+        }, cancel: TestContext.Current.CancellationToken));
         Assert.Equal(height, world.Height.Data);
         Assert.IsType<OperationCanceledException>(Assert.Single(failures).Error);
         Assert.False(undo.CanUndo);
@@ -134,7 +134,7 @@ public sealed class EditTransactionTests
         {
             s.Touch(world.Height, all);
             Array.Fill(world.Height.Data, World.MetresToHeight(90));
-        }));
+        }, cancel: TestContext.Current.CancellationToken));
         Assert.Equal("Raise all", Assert.Single(commits).Name);
         undo.Undo();
         Assert.Equal(height, world.Height.Data);
@@ -153,7 +153,7 @@ public sealed class EditTransactionTests
             s.TouchList(world.Prefabs, p => p.Clone(), GridRect.Empty);
             world.Prefabs.Add(new PrefabInstance { Name = "b" });
             shownDuring = world.ShownPrefabs.Count;
-        }));
+        }, cancel: TestContext.Current.CancellationToken));
         Assert.Equal(before, shownDuring);
         Assert.Equal(before + 1, world.ShownPrefabs.Count);
     }

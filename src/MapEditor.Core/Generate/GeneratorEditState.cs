@@ -15,7 +15,7 @@ public static class GeneratorEditState
         var before = seedsBefore;
         session.TouchState(settings, () =>
         {
-            var state = new State([.. settings.Done], (TerrainType[]?)settings.TerrainPlan?.Clone(),
+            var state = new State([.. settings.Done], [.. settings.RanEmpty], (TerrainType[]?)settings.TerrainPlan?.Clone(),
                 settings.Biomes, settings.Biomes?.PlannedFor.Clone(), before ?? SeedsOf(settings));
             before = null;
             return state;
@@ -23,6 +23,7 @@ public static class GeneratorEditState
         {
             var state = (State)value!;
             settings.Done = [.. state.Done];
+            settings.RanEmpty = [.. state.RanEmpty];
             settings.TerrainPlan = (TerrainType[]?)state.Plan?.Clone();
             settings.Biomes = state.Biomes;
             var seeds = state.Seeds;
@@ -42,6 +43,6 @@ public static class GeneratorEditState
         [settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed, settings.Features.Seed,
             settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed, settings.Biomes?.Seed ?? 0];
 
-    private sealed record State(HashSet<GeneratorStage> Done, TerrainType[]? Plan,
+    private sealed record State(HashSet<GeneratorStage> Done, HashSet<GeneratorStage> RanEmpty, TerrainType[]? Plan,
         BiomeLayoutSettings? Biomes, LandShape? PlannedFor, int[] Seeds);
 }
