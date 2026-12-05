@@ -460,6 +460,7 @@
     </Window.InputBindings>
     <Window.CommandBindings>
         <CommandBinding Command="{x:Static local:MainWindow.NewWorldCommand}" Executed="NewWorld_Executed" CanExecute="CanOpen_CanExecute" />
+        <CommandBinding Command="{x:Static local:MainWindow.QuickWorldCommand}" Executed="QuickWorld_Executed" CanExecute="CanOpen_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.MessagesCommand}" Executed="Messages_Executed" />
         <CommandBinding Command="{x:Static local:MainWindow.OpenCommand}" Executed="Open_Executed" CanExecute="CanOpen_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.OpenWorldCommand}" Executed="OpenWorld_Executed" CanExecute="CanOpen_CanExecute" />
@@ -2872,6 +2873,39 @@
                         </Border>
 
                         <StackPanel Grid.Row="1" Grid.Column="2">
+                            <Border Padding="12" Margin="0,0,0,6" BorderThickness="1" CornerRadius="4"
+                                    Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
+                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                <StackPanel>
+                                    <DockPanel>
+                                        <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Generate}" Style="{StaticResource StartActionIcon}" />
+                                        <StackPanel>
+                                            <TextBlock Text="Quick world" FontSize="16" FontWeight="SemiBold" />
+                                            <TextBlock Text="A complete world in one click." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Grid Margin="0,10,0,10">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Grid.RowDefinitions>
+                                            <RowDefinition Height="Auto" />
+                                            <RowDefinition Height="Auto" />
+                                        </Grid.RowDefinitions>
+                                        <TextBlock Text="Size" VerticalAlignment="Center" Margin="0,0,12,6" />
+                                        <ComboBox x:Name="QuickWorldSize" Grid.Column="1" HorizontalAlignment="Stretch"
+                                                  Margin="0,0,0,6" AutomationProperties.Name="Size" />
+                                        <TextBlock Grid.Row="1" Text="Preset" VerticalAlignment="Center" Margin="0,0,12,0" />
+                                        <ComboBox x:Name="QuickWorldPreset" Grid.Row="1" Grid.Column="1" HorizontalAlignment="Stretch"
+                                                  DisplayMemberPath="Name" AutomationProperties.Name="Preset" />
+                                    </Grid>
+                                    <Button HorizontalAlignment="Left" Style="{DynamicResource AccentButtonStyle}"
+                                            Command="{x:Static local:MainWindow.QuickWorldCommand}" AutomationProperties.Name="Make world">
+                                        <AccessText Text="Ma_ke world" />
+                                    </Button>
+                                </StackPanel>
+                            </Border>
                             <Button x:Name="NewWorldTarget" Command="{x:Static local:MainWindow.NewWorldCommand}"
                                     Style="{StaticResource StartActionCard}" AutomationProperties.Name="New world...">
                                 <DockPanel>

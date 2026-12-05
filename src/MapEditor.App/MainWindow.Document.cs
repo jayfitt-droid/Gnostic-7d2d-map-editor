@@ -54,11 +54,13 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.LoadGeneratorSettings(GeneratorPreset? preset) => LoadGeneratorSettings(preset);
 
-    Task IDocumentHost.GenerateAllAsync() => GenerateAllAsync();
+    bool IDocumentHost.GenerationGameDataReady(string title) => GenerationGameDataReady(title);
+
+    Task<GenerateAllResult> IDocumentHost.GenerateAllAsync() => GenerateAllAsync();
 
     void IDocumentHost.EnterLandModeForNewWorld() => EnterLandMode(newWorld: true);
 
-    void IDocumentHost.TourWorldCreated() => TourWorldCreated();
+    void IDocumentHost.TourWorldCreated(bool offerTour) => TourWorldCreated(offerTour);
 
     void IDocumentHost.RecordTourAction(TourCondition action) => RecordTourAction(action);
 

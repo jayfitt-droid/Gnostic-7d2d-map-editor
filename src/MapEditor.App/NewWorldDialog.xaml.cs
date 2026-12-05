@@ -19,7 +19,7 @@ public partial class NewWorldDialog : Window
         var settings = (preferences ?? new NewWorldPreferences()).Normalize(biomes, presets);
         var sizes = NewWorldPreferences.Sizes.ToList();
         NameBox.Text = "My World";
-        SizeBox.ItemsSource = sizes.Select(s => $"{s} ({s / 1024.0:0.#}k)").ToList();
+        SizeBox.ItemsSource = sizes.Select(SizeLabel).ToList();
         SizeBox.SelectedIndex = sizes.IndexOf(settings.Size);
         BaseHeightBox.Text = settings.BaseHeight.ToString(CultureInfo.CurrentCulture);
         SeedBox.Text = NewSeed().ToString(CultureInfo.InvariantCulture);
@@ -62,6 +62,8 @@ public partial class NewWorldDialog : Window
             NameBox.SelectAll();
         };
     }
+
+    internal static string SizeLabel(int size) => $"{size} ({size / 1024.0:0.#}k)";
 
     internal static NewWorldOptions DefaultOptions(BiomeTable biomes, LandShapeKind kind)
     {

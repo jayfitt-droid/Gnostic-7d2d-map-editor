@@ -6,46 +6,63 @@ using MapEditor.Core.Model;
 
 namespace MapEditor.App;
 
+internal enum GenerateAllResult
+{
+    Completed,
+    Stopped,
+    Cancelled,
+}
+
 public partial class MainWindow
 {
     private sealed record GenerationBatch(IProgress<double>? Progress, CancellationToken Cancel);
 
     private async void GenerateAll_Click(object sender, RoutedEventArgs e) => await GenerateAllAsync();
 
-    private async Task GenerateAllAsync()
+    private async Task<GenerateAllResult> GenerateAllAsync()
     {
-        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen)
+            return GenerateAllResult.Stopped;
         await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
+        if (!CanResumeWorldWork(world)) return GenerateAllResult.Stopped;
 
         var g = _vm.Generate;
         g.RefreshFeatureRows(_vm.Mixer);
         var remaining = GeneratorPlan.Remaining(gen, _vm.Mixer);
         string label = g.GenerateAllLabel;
-        if (remaining.Count == 0 || !GenerateAllReady(world, gen, remaining[0], label)) return;
+        if (remaining.Count == 0) return GenerateAllResult.Completed;
+        if (!GenerateAllReady(world, gen, remaining[0], label)) return GenerateAllResult.Stopped;
 
         g.IsBatchRunning = true;
         try
         {
-            await RunBusyAsync(label, canCancel: true, async (progress, cancel, timer) =>
+            return await RunBusyAsync(label, canCancel: true, async (progress, cancel, timer) =>
             {
                 var batch = new GenerationBatch(progress, cancel);
                 var finished = new HashSet<GeneratorStage>();
                 while (true)
                 {
+                    // All stages done counts as done, even when Cancel came during a last stage that can't stop.
                     var next = GeneratorPlan.Remaining(gen, _vm.Mixer).Where(stage => !finished.Contains(stage)).ToList();
                     if (next.Count == 0)
                     {
                         _vm.Status = $"{label}: ran {finished.Count} stages in {timer.Elapsed.TotalSeconds:0.0} s.";
-                        return true;
+                        return GenerateAllResult.Completed;
+                    }
+
+                    if (cancel.IsCancellationRequested)
+                    {
+                        _vm.Status = $"{label}: cancelled after {finished.Count} completed stages.";
+                        return GenerateAllResult.Cancelled;
                     }
 
                     var stage = next[0];
                     string name = StageName(stage);
-                    if (!cancel.IsCancellationRequested && CanResumeWorldWork(world, ownsBusyState: true))
+                    string previousStatus = _vm.Status;
+                    if (CanResumeWorldWork(world, ownsBusyState: true))
                     {
                         g.Progress = 0;
-                        _vm.Status = $"{label}: stage {finished.Count + 1} of {finished.Count + next.Count}, {name}...";
+                        previousStatus = _vm.Status = $"{label}: stage {finished.Count + 1} of {finished.Count + next.Count}, {name}...";
                         if (await RunBatchStageAsync(stage, gen, batch))
                         {
                             finished.Add(stage);
@@ -53,8 +70,15 @@ public partial class MainWindow
                         }
                     }
 
-                    _vm.Status = $"{label}: stopped at {name} after {finished.Count} completed stages ({timer.Elapsed.TotalSeconds:0.0} s).";
-                    return false;
+                    if (cancel.IsCancellationRequested)
+                    {
+                        _vm.Status = $"{label}: cancelled at {name} after {finished.Count} completed stages.";
+                        return GenerateAllResult.Cancelled;
+                    }
+
+                    if (_vm.Status == previousStatus)
+                        _vm.Status = $"{label}: stopped at {name} after {finished.Count} completed stages ({timer.Elapsed.TotalSeconds:0.0} s).";
+                    return GenerateAllResult.Stopped;
                 }
             });
         }
@@ -77,12 +101,7 @@ public partial class MainWindow
             _vm.Status = "This world has no biome map, which the terrain follows. Paint biomes first.";
             return false;
         }
-        if (_install is null || _vm.Mixer == RwgMixer.Empty || _vm.Prefabs.Count == 0)
-        {
-            ThemedMessageBox.Show(this, "Set the game folder under Settings > Game Folder so the editor can load the game's generation data.",
-                label, MessageBoxButton.OK, MessageBoxImage.Information);
-            return false;
-        }
+        if (!GenerationGameDataReady(label)) return false;
 
         // Earlier stages can invalidate later stages that already have a mark.
         var possible = GeneratorRunner.Order.Where(stage => stage >= first && !GeneratorPlan.IsOff(gen, _vm.Mixer, stage));
@@ -99,6 +118,14 @@ public partial class MainWindow
             if (!ready) return false;
         }
         return true;
+    }
+
+    private bool GenerationGameDataReady(string title)
+    {
+        if (_install is not null && _vm.Mixer != RwgMixer.Empty && _vm.Prefabs.Count != 0) return true;
+        ThemedMessageBox.Show(this, "Set the game folder under Settings > Game Folder so the editor can load the game's generation data.",
+            title, MessageBoxButton.OK, MessageBoxImage.Information);
+        return false;
     }
 
     private Task<bool> RunBatchStageAsync(GeneratorStage stage, GeneratorSettings gen, GenerationBatch batch) => stage switch

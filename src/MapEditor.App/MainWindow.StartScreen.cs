@@ -1,23 +1,48 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 
 namespace MapEditor.App;
 
 public partial class MainWindow
 {
+    public static readonly RoutedUICommand QuickWorldCommand = new("Make world", nameof(QuickWorldCommand), typeof(MainWindow));
+
     private void InitializeStartScreen()
     {
+        var sizes = NewWorldPreferences.Sizes.ToList();
+        QuickWorldSize.ItemsSource = sizes.Select(NewWorldDialog.SizeLabel).ToList();
+        QuickWorldSize.SelectedIndex = sizes.IndexOf(new NewWorldPreferences().Size);
+        RefreshQuickWorldPresets();
+
         _settings.RecentFilesChanged += async (_, _) =>
         {
             if (StartPanel.IsVisible) await RefreshStartRecentsAsync();
         };
         StartPanel.IsVisibleChanged += async (_, _) =>
         {
-            if (StartPanel.IsVisible) await RefreshStartRecentsAsync();
+            if (!StartPanel.IsVisible) return;
+            RefreshQuickWorldPresets();
+            await RefreshStartRecentsAsync();
         };
+    }
+
+    private void RefreshQuickWorldPresets()
+    {
+        var selectedName = (QuickWorldPreset.SelectedItem as GeneratorPreset)?.Name;
+        var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
+        QuickWorldPreset.ItemsSource = presets;
+        QuickWorldPreset.SelectedItem = NewWorldPreferences.FindPreset(selectedName, presets);
+    }
+
+    private async void QuickWorld_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        if (QuickWorldSize.SelectedIndex >= 0 && QuickWorldPreset.SelectedItem is GeneratorPreset preset)
+            await _documentController.QuickWorldAsync(NewWorldPreferences.Sizes[QuickWorldSize.SelectedIndex], preset);
     }
 
     private async Task RefreshStartRecentsAsync()
