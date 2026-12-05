@@ -842,6 +842,9 @@ Click **Guided tours...** on the start screen or go to **Help > Guided tours**. 
 - **Trace a picture**
 - **Change a world you have**
 
+If the open world is not a drawn world, **Draw your own islands** and **Trace a picture** start with **New World**.
+**Draw your own islands** ends with a tip after **Build World**.
+
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
 
 The editor can offer the islands tour after you click **Create blank** or **Start drawing land** in the New World dialog, or **Draw your own land** on the start screen.
