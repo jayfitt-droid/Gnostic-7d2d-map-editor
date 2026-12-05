@@ -326,6 +326,7 @@ public partial class MainWindow
             _vm.Report($"The world was exported. {error} The game did not open '{save}'.", MessageKind.Error);
             return false;
         }
+        ClearPlayerTrail();
         if (reset.Backup is { } backup) _vm.Report($"Made a backup of '{save}' and deleted it. Backup: {backup}", MessageKind.Normal);
         if (cancel.IsCancellationRequested)
         {
