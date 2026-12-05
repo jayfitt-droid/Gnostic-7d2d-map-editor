@@ -184,6 +184,105 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Features_keeps_empty_highways_out_of_remaining_when_there_are_no_towns()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.True(edits.Run(world, "Features", s => stages.Features(s)));
+
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.DoesNotContain(GeneratorStage.Highways, GeneratorPlan.Remaining(settings, _data.Mixer));
+    }
+
+    [Fact]
+    public void Towns_keeps_empty_highways_when_no_sites_are_planned()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.True(edits.Run(world, "Towns", s => Assert.Empty(stages.Towns(s).Result.Towns)));
+
+        Assert.Empty(settings.Sites);
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+    }
+
+    [Fact]
+    public void Features_clears_empty_highways_when_there_is_a_town_without_a_site()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var data = _data with { Prefabs = StageLibrary };
+        var stages = new GeneratorStages(world, settings, data);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.True(edits.Run(world, "Features before town placement", s => stages.Features(s)));
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.True(edits.Run(world, "Place town tile", s =>
+        {
+            s.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, Size, Size));
+            world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_downtown_cap", Position = new Int3(-724, 35, -724) });
+        }));
+        Assert.Single(HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, settings.Sites));
+        Assert.Empty(settings.Sites);
+
+        Assert.True(edits.Run(world, "Features after town placement", s => stages.Features(s)));
+
+        Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.Contains(GeneratorStage.Highways, GeneratorPlan.Remaining(settings, data.Mixer));
+    }
+
+    [Theory]
+    [InlineData(false, StageMark.NothingPlaced)]
+    [InlineData(true, StageMark.NotRun)]
+    public void Terrain_keeps_empty_highways_without_towns_unless_building_the_world(bool buildWorld, StageMark expected)
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+        var cancel = TestContext.Current.CancellationToken;
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.True(edits.Run(world, "Terrain", s => stages.Terrain(s, buildingWorld: buildWorld, cancel: cancel)));
+
+        Assert.Equal(expected, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+    }
+
+    [Fact]
+    public void Features_undo_and_redo_restore_stage_marks_with_empty_highways()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.Equal([GeneratorStage.Highways], settings.RanEmpty);
+        Assert.True(edits.Run(world, "Features", s => stages.Features(s)));
+        Assert.Contains(GeneratorStage.Features, settings.Done);
+
+        Assert.NotNull(undo.Undo());
+        Assert.Empty(settings.Done);
+        Assert.Equal([GeneratorStage.Highways], settings.RanEmpty);
+
+        Assert.NotNull(undo.Redo());
+        Assert.Equal([GeneratorStage.Features], settings.Done);
+        Assert.Equal([GeneratorStage.Highways], settings.RanEmpty);
+    }
+
+    [Fact]
     public void Remaining_stages_skip_only_disabled_or_completed_stages()
     {
         var settings = NewSettings();
@@ -245,7 +344,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Take_down_makes_completed_stages_remaining_again()
+    public void Take_down_makes_wilderness_and_spawns_remaining_again()
     {
         var world = Forest();
         var settings = NewSettings();
@@ -259,12 +358,10 @@ public sealed class GeneratorRunnerTests : IDisposable
         Assert.Equal([GeneratorStage.Terrain], GeneratorPlan.Remaining(settings, _data.Mixer));
 
         Assert.True(edits.Run(world, "Features", s => stages.Features(s)));
-        Assert.Empty(settings.RanEmpty);
-        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.Highways, GeneratorStage.Wilderness, GeneratorStage.Spawns],
+        Assert.Equal([GeneratorStage.Highways], settings.RanEmpty);
+        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.Wilderness, GeneratorStage.Spawns],
             GeneratorPlan.Remaining(settings, _data.Mixer));
 
-        Assert.True(edits.Run(world, "Highways again", s => stages.Highways(s)));
-        Assert.Contains(GeneratorStage.Highways, settings.RanEmpty);
         Assert.True(edits.Run(world, "Remove highways", s => stages.Remove(GeneratorStage.Highways, s)));
         Assert.Empty(settings.RanEmpty);
     }
