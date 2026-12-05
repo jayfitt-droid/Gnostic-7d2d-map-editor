@@ -42,6 +42,105 @@ public sealed class GeneratorRunnerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    [Fact]
+    public void Running_highways_again_takes_down_later_stages_and_rebuilds_the_tool_bridge()
+    {
+        var (world, settings, bridges, _) = WithCompletedStages();
+        Assert.Single(settings.PlacedWilderness).Pinned = false;
+        var bridge = Assert.Single(bridges);
+
+        var report = Assert.Single(GeneratorRunner.RunAgain(world, settings, _data with { Prefabs = StageLibrary },
+            bridges, [GeneratorStage.Highways], seed: 5, cancel: TestContext.Current.CancellationToken));
+
+        Assert.Equal(GeneratorStage.Highways, report.Stage);
+        Assert.Equal(5, settings.Highways.Seed);
+        Assert.Contains("(seed 5)", report.Summary);
+        Assert.Equal(new StageChanges(Highways: 1, Wilderness: 1, Spawns: 1, BridgesRebuilt: 1), report.Changes);
+        Assert.DoesNotContain(GeneratorStage.Wilderness, settings.Done);
+        Assert.DoesNotContain(GeneratorStage.Spawns, settings.Done);
+        Assert.Empty(settings.PlacedWilderness);
+        Assert.Empty(settings.PlacedSpawns);
+        var rebuilt = Assert.Single(bridges);
+        Assert.NotSame(bridge, rebuilt);
+        Assert.Equal(bridge.Where, rebuilt.Where);
+        Assert.All(rebuilt.Prefabs, p => Assert.Contains(world.Prefabs, p.Matches));
+    }
+
+    [Fact]
+    public void Running_towns_again_replans_and_builds_when_an_unpinned_town_is_built()
+    {
+        var (world, settings, bridges, _) = WithCompletedStages();
+        var oldSite = Assert.Single(settings.Sites);
+        settings.Sites.Add(new TownSite { Township = "town", Cells = [[4, 2]], Exact = true });
+        settings.Towns.Rows = [new TownRow { Township = "town", Count = 1 }];
+        int seed = settings.Towns.Seed;
+        var mixer = RwgMixer.Parse(XDocument.Parse("""
+            <rwgmixer>
+              <township name="town"><property name="spawn_gateway" value="false"/></township>
+              <district name="downtown"><property name="spawn_weight" value="1"/><property name="required_township" value="town"/></district>
+            </rwgmixer>
+            """), Size);
+
+        var report = Assert.Single(GeneratorRunner.RunAgain(world, settings, _data with { Mixer = mixer, Prefabs = StageLibrary },
+            bridges, [GeneratorStage.TownSites], cancel: TestContext.Current.CancellationToken));
+
+        var site = Assert.Single(settings.Sites);
+        Assert.NotSame(oldSite, site);
+        Assert.False(site.Exact);
+        Assert.True(site.Built);
+        Assert.Equal(seed, settings.Towns.Seed);
+        Assert.Equal(new StageChanges(Towns: 1, Features: 1, Highways: 1, Wilderness: 1, Spawns: 1, BridgesRebuilt: 1),
+            report.Changes);
+        Assert.Single(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        Assert.Single(bridges);
+    }
+
+    [Fact]
+    public void Running_towns_again_with_no_town_rows_marks_the_stage_as_run_empty()
+    {
+        var (world, settings, bridges, _) = WithCompletedStages();
+        Assert.False(Assert.Single(settings.Sites).Pinned);
+        settings.Towns.Rows = [new TownRow { Township = "town", Count = 0 }];
+
+        var report = Assert.Single(GeneratorRunner.RunAgain(world, settings, _data with { Prefabs = StageLibrary },
+            bridges, [GeneratorStage.TownSites], cancel: TestContext.Current.CancellationToken));
+
+        Assert.Empty(settings.Sites);
+        Assert.Equal(1, report.Changes.Towns);
+        Assert.DoesNotContain(GeneratorStage.TownSites, settings.Done);
+        Assert.Contains(GeneratorStage.TownSites, settings.RanEmpty);
+    }
+
+    [Fact]
+    public void Running_terrain_again_requires_a_biome_map_and_any_selected_land_drawing()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var biomes = world.Biomes;
+        var cancel = TestContext.Current.CancellationToken;
+        world.Biomes = null;
+
+        var noBiomes = Assert.Throws<InvalidOperationException>(() =>
+            GeneratorRunner.RunAgain(world, settings, _data, [], [GeneratorStage.Terrain], cancel: cancel));
+        Assert.Contains("no biome map", noBiomes.Message);
+
+        world.Biomes = biomes;
+        settings.Terrain.Shape.Kind = LandShapeKind.Drawn;
+        var noDrawing = Assert.Throws<InvalidOperationException>(() =>
+            GeneratorRunner.RunAgain(world, settings, _data, [], [GeneratorStage.Terrain], cancel: cancel));
+        Assert.Contains("no land drawing", noDrawing.Message);
+    }
+
+    [Fact]
+    public void Running_several_stages_again_refuses_a_seed_override()
+    {
+        var error = Assert.Throws<ArgumentException>(() =>
+            GeneratorRunner.RunAgain(Forest(), NewSettings(), _data, [], [GeneratorStage.Highways, GeneratorStage.Spawns],
+                seed: 5, cancel: TestContext.Current.CancellationToken));
+
+        Assert.Contains("exactly one stage", error.Message);
+    }
+
     private static World Forest()
     {
         var world = new World { Name = "R", Size = Size, Height = new Grid<ushort>(Size, Size) };
