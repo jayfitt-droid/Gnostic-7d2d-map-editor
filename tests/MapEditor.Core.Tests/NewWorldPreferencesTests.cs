@@ -6,6 +6,32 @@ namespace MapEditor.Core.Tests;
 
 public sealed class NewWorldPreferencesTests
 {
+    [Theory]
+    [InlineData("HARDCORE", "Hardcore (saved)")]
+    [InlineData("My preset", "My preset")]
+    public void Remembered_name_follows_a_saved_preset_rename(string oldName, string newName)
+    {
+        List<GeneratorPreset> saved = [new() { Name = "Hardcore" }];
+        var preferences = new NewWorldPreferences { PresetName = oldName, Size = 8192 };
+        BuiltInPresets.RenameClashes(saved, out var renamed);
+
+        var result = preferences.FollowPresetRename(renamed);
+
+        Assert.Equal(preferences with { PresetName = newName }, result);
+    }
+
+    [Fact]
+    public void Remembered_name_stays_on_the_preset_that_already_has_the_saved_suffix()
+    {
+        List<GeneratorPreset> saved = [new() { Name = "Hardcore" }, new() { Name = "Hardcore (saved)" }];
+        var preferences = new NewWorldPreferences { PresetName = "Hardcore (saved)" };
+
+        var result = BuiltInPresets.MigrateSavedPresetNames(saved, preferences);
+
+        Assert.Equal("Hardcore (saved 2)", saved[0].Name);
+        Assert.Equal("Hardcore (saved)", result!.PresetName);
+    }
+
     [Fact]
     public void Uses_defaults_for_unavailable_or_invalid_choices()
     {

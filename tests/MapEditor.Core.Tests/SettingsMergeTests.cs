@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
@@ -16,6 +17,79 @@ public sealed class SettingsMergeTests
             new HashSet<string>(removed ?? [], StringComparer.OrdinalIgnoreCase));
 
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
+
+    private static JsonObject MigrateSavedPresets(JsonObject settings)
+    {
+        var presets = settings["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
+        var preferences = settings["NewWorld"]?.Deserialize<NewWorldPreferences>();
+        preferences = BuiltInPresets.MigrateSavedPresetNames(presets, preferences);
+        var migrated = (JsonObject)settings.DeepClone();
+        migrated["GeneratorPresets"] = JsonSerializer.SerializeToNode(presets);
+        migrated["NewWorld"] = JsonSerializer.SerializeToNode(preferences);
+        return migrated;
+    }
+
+    [Fact]
+    public void Renaming_a_saved_generator_preset_replaces_the_old_name_on_save()
+    {
+        var preset = new GeneratorPreset { Name = "Hardcore", Highways = new() { Wiggle = 0.4f } };
+        var oldFile = new JsonObject
+        {
+            ["GeneratorPresets"] = JsonSerializer.SerializeToNode(new[] { preset, new GeneratorPreset { Name = "Other" } }),
+            ["NewWorld"] = JsonSerializer.SerializeToNode(new NewWorldPreferences { PresetName = "HARDCORE" }),
+        };
+        var baseline = MigrateSavedPresets(oldFile);
+
+        var merged = SettingsMerge.Merge(baseline, baseline, MigrateSavedPresets(oldFile), maxRecentFiles: 10);
+
+        var stored = merged["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
+        Assert.Equal(new[] { "Hardcore (saved)", "Other" }, stored.Select(p => p.Name));
+        Assert.Equal(0.4f, stored[0].Highways.Wiggle);
+        Assert.Equal("Hardcore (saved)", merged["NewWorld"]!["PresetName"]!.GetValue<string>());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stale_migrated_window_keeps_other_windows_preset_and_new_world_changes(bool deletePreset)
+    {
+        var oldFile = Parse("""{"GeneratorPresets":[{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore"}}""");
+        var baseline = MigrateSavedPresets(oldFile);
+        var otherWindow = MigrateSavedPresets(oldFile);
+        var presets = otherWindow["GeneratorPresets"]!.AsArray();
+        var renamed = Assert.Single(presets, p => p!["Name"]!.GetValue<string>() == "Hardcore (saved)");
+        if (deletePreset)
+            presets.Remove(renamed);
+        else
+            renamed!["Highways"]!["Wiggle"] = 0.75f;
+        otherWindow["NewWorld"] = JsonSerializer.SerializeToNode(new NewWorldPreferences
+        {
+            Size = 8192,
+            Shape = LandShapeKind.Archipelago,
+            PresetName = "Road trip",
+        });
+        var latest = SettingsMerge.Merge(baseline, otherWindow, MigrateSavedPresets(oldFile), maxRecentFiles: 10);
+
+        var merged = SettingsMerge.Merge(baseline, baseline, MigrateSavedPresets(latest), maxRecentFiles: 10);
+
+        Assert.True(JsonNode.DeepEquals(otherWindow["GeneratorPresets"], merged["GeneratorPresets"]));
+        Assert.True(JsonNode.DeepEquals(otherWindow["NewWorld"], merged["NewWorld"]));
+    }
+
+    [Fact]
+    public void Saving_migrates_a_clashing_name_written_after_load_by_an_older_window()
+    {
+        var baseline = MigrateSavedPresets(Parse("""{"GeneratorPresets":[{"Name":"Hardcore (saved)"}]}"""));
+        var latest = Parse("""
+            {"GeneratorPresets":[{"Name":"Hardcore (saved)"},{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore"}}
+            """);
+
+        var merged = SettingsMerge.Merge(baseline, baseline, MigrateSavedPresets(latest), maxRecentFiles: 10);
+
+        var stored = merged["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
+        Assert.Equal(new[] { "Hardcore (saved)", "Hardcore (saved 2)" }, stored.Select(p => p.Name));
+        Assert.Equal("Hardcore (saved 2)", merged["NewWorld"]!["PresetName"]!.GetValue<string>());
+    }
 
     [Fact]
     public void New_world_settings_round_trip_and_merge_with_other_window_changes()

@@ -29,6 +29,9 @@ public sealed record NewWorldPreferences
         presets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
         ?? BuiltInPresets.All[0];
 
+    public NewWorldPreferences FollowPresetRename(IReadOnlyDictionary<string, string> renamed) =>
+        renamed.TryGetValue(PresetName, out var name) ? this with { PresetName = name } : this;
+
     public NewWorldPreferences Normalize(BiomeTable biomes, IEnumerable<GeneratorPreset> presets)
     {
         var defaults = new NewWorldPreferences();
