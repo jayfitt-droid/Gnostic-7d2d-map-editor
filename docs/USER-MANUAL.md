@@ -186,7 +186,7 @@ You need a project file (`.7dmap`) first. After an export, or if you opened a wo
 
 Right-click a POI or a place on the map and click **Take Picture**. The game moves the player near the target. It takes a close view from above with the HUD hidden.
 
-The camera faces the front of a POI if there is room. The game waits for the area to draw before it takes the picture. The editor shows an error if this takes more than 20 seconds.
+The camera faces the front of a POI if there is room. The game waits for the area to draw before it takes the picture. The editor shows an error if this takes more than 20 seconds. If the area does not draw in time for a picture in a group, the editor tries that picture one more time.
 
 The editor saves the PNG in a folder next to the `.7dmap` file. For `My World.7dmap`, the folder is `My World pictures`. The status bar shows where the editor saved the picture.
 
