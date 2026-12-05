@@ -87,7 +87,7 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 
 ### Choose a theme
 
-The editor has two themes. Both themes use the light or dark setting of Windows.
+The editor has two themes.
 
 | Theme | What it shows |
 |---|---|
@@ -98,6 +98,8 @@ To change the theme:
 
 1. Click **Settings > Theme**, then click **Flat** or **Modern**.
 2. Click **Restart now**. If the world has changes, the editor asks you to save them.
+
+To change the colours in either theme, click **Settings > Theme**, then click **System**, **Light**, or **Dark**. The colours change immediately. **System** is the default and uses the light or dark setting of Windows.
 
 The tools and the panels do the same work in the two themes. The Modern theme has these differences:
 

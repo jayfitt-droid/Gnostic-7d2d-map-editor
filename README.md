@@ -45,6 +45,7 @@ The window is laid out like Microsoft Paint:
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
 **Settings > Theme** switches between **Flat**, the layout above, and **Modern**, with the menus in a slim title bar, one row of named tools and a side bar you can put on either side.
+Both layouts offer **System**, **Light**, and **Dark** colours.
 
 The usual workflow:
 
