@@ -92,7 +92,7 @@ public partial class MainWindow
     private async void TeleportPin_Click(object sender, RoutedEventArgs e)
     {
         if (sender is not FrameworkElement { DataContext: PinRow row } || !_vm.CanTeleportIssues ||
-            _world is not { } world || PinMapPoint(row.Pin, world.Size) is null) return;
+            _world is not { } world || GamePositionMapPoint(row.Pin.X, row.Pin.Z, world.Size) is null) return;
 
         int x = Math.Clamp((int)Math.Floor(row.Pin.X), world.GridToWorld(0), world.GridToWorld(world.Size - 1));
         int z = Math.Clamp((int)Math.Floor(row.Pin.Z), world.GridToWorld(0), world.GridToWorld(world.Size - 1));
@@ -126,16 +126,21 @@ public partial class MainWindow
     private void JumpToPin()
     {
         if (PinsList.SelectedItem is not PinRow row || _world is not { } world ||
-            PinMapPoint(row.Pin, world.Size) is not { } point) return;
+            GamePositionMapPoint(row.Pin.X, row.Pin.Z, world.Size) is not { } point) return;
+        CenterOnGamePosition(point);
+    }
+
+    private void CenterOnGamePosition(Point point)
+    {
         double target = Math.Min(Map.ActualWidth, Map.ActualHeight) / 300;
         if (Map.Scale < target) Map.ZoomTo(target);
         Map.CenterOn(point);
     }
 
-    internal static Point? PinMapPoint(GameLinkPin pin, int size)
+    internal static Point? GamePositionMapPoint(float gameX, float gameZ, int size)
     {
         int half = size / 2;
-        double x = half + (double)pin.X, y = size - (half + (double)pin.Z);
+        double x = half + (double)gameX, y = size - (half + (double)gameZ);
         return x >= 0 && x <= size && y >= 0 && y <= size ? new Point(x, y) : null;
     }
 }

@@ -87,6 +87,7 @@ public partial class MainWindow
             {
                 ShowGameLinkStatus(null);
                 _pinsUnsupported = false;
+                _showUnsupported = false;
                 return;
             }
 
@@ -99,6 +100,7 @@ public partial class MainWindow
                 ShowGameLinkStatus(reply.Status, reply.Error);
                 if (canShowPlayer) ShowPlayerFromReply(world, folder, reply);
                 await PollPinsAsync(world, folder, reply.Status, request.Token);
+                await PollShowRequestAsync(world, folder, reply.Status, request.Token);
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested)
             {
