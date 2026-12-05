@@ -134,6 +134,9 @@ public static class GuidedTours
 /// <summary>Whether new worlds should offer a tour after the user's choice.</summary>
 public static class TourOffer
 {
+    /// <summary>Offers the islands tour before generation so the user can draw islands first.</summary>
+    public static bool ForNewWorld(bool generate) => !generate;
+
     public static bool ShouldShow(bool dismissed) => !dismissed;
 
     public static bool IsDismissed(bool dismissed, bool started, bool dontShowAgain) =>

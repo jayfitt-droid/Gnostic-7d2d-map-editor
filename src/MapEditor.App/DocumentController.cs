@@ -157,7 +157,8 @@ internal sealed class DocumentController
         if (dialog.ShowDialog() != true) return null;
         _settings.NewWorld = dialog.Preferences;
         _settings.Save();
-        return new NewWorldRequest(dialog.Options, dialog.Preset, dialog.Generate);
+        return new NewWorldRequest(dialog.Options, dialog.Preset, dialog.Generate,
+            OfferTour: TourOffer.ForNewWorld(dialog.Generate));
     }
 
     private async Task<bool> CreateNewWorldAsync(Func<NewWorldRequest?> chooseOptions)
