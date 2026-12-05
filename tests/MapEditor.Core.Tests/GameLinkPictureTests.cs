@@ -15,6 +15,62 @@ public sealed class GameLinkPictureTests
     };
 
     [Theory]
+    [InlineData(GameLinkError.None)]
+    [InlineData(GameLinkError.PictureFailed)]
+    [InlineData(GameLinkError.PictureRenderTimeout)]
+    public async Task RenderTimeoutRetriesOnceAndReturnsTheSecondReply(GameLinkError secondError)
+    {
+        var timeout = new GameLinkReply(GameLinkError.PictureRenderTimeout);
+        var second = new GameLinkReply(secondError);
+        int attempts = 0;
+        var reply = await GameLinkPicture.TakeWithRetryAsync(
+            () => Task.FromResult(++attempts == 1 ? timeout : second),
+            () => Task.FromResult(true), TestContext.Current.CancellationToken);
+
+        Assert.Equal(2, attempts);
+        Assert.Same(second, reply);
+    }
+
+    [Theory]
+    [InlineData(GameLinkError.None)]
+    [InlineData(GameLinkError.PictureFailed)]
+    public async Task SuccessAndOtherErrorsDoNotCheckForRetry(GameLinkError error)
+    {
+        var first = new GameLinkReply(error);
+        var reply = await GameLinkPicture.TakeWithRetryAsync(() => Task.FromResult(first),
+            () => throw new InvalidOperationException("Unexpected retry check"), TestContext.Current.CancellationToken);
+
+        Assert.Same(first, reply);
+    }
+
+    [Theory]
+    [InlineData(false, false, false)]
+    [InlineData(true, true, false)]
+    [InlineData(true, false, true)]
+    public async Task RenderTimeoutDoesNotRetryWhenDeniedOrCancelled(bool canRetry, bool cancelDuringCapture,
+        bool cancelDuringCheck)
+    {
+        using var cancellation = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var timeout = new GameLinkReply(GameLinkError.PictureRenderTimeout);
+        int attempts = 0, checks = 0;
+        var reply = await GameLinkPicture.TakeWithRetryAsync(() =>
+        {
+            attempts++;
+            if (cancelDuringCapture) cancellation.Cancel();
+            return Task.FromResult(timeout);
+        }, () =>
+        {
+            checks++;
+            if (cancelDuringCheck) cancellation.Cancel();
+            return Task.FromResult(canRetry);
+        }, cancellation.Token);
+
+        Assert.Equal(1, attempts);
+        Assert.Equal(cancelDuringCapture ? 0 : 1, checks);
+        Assert.Same(timeout, reply);
+    }
+
+    [Theory]
     [InlineData(10, 12, 20)]
     [InlineData(120, 65, 90)]
     public void PictureFramesTheRotatedPoiFromTheSouth(int width, int height, int depth)

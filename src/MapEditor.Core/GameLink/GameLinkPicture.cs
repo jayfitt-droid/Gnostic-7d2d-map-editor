@@ -11,6 +11,18 @@ public readonly record struct GameLinkPicture(Int3 Camera, Int3 Look)
 
     public (int X, int Z) StandingPoint => (Camera.X, Camera.Z);
 
+    /// <summary>Takes a picture and retries a render timeout once if the batch can continue.</summary>
+    /// <remarks>No ConfigureAwait(false): the editor's retry check updates the status bar on the UI thread.</remarks>
+    public static async Task<GameLinkReply> TakeWithRetryAsync(Func<Task<GameLinkReply>> take,
+        Func<Task<bool>> canRetry, CancellationToken cancel)
+    {
+        var reply = await take();
+        if (reply.Error == GameLinkError.PictureRenderTimeout && !cancel.IsCancellationRequested &&
+            await canRetry() && !cancel.IsCancellationRequested)
+            return await take();
+        return reply;
+    }
+
     /// <summary>The ground heading towards the target, rounded to the nearest compass direction.</summary>
     public Facing? StandingFacing
     {

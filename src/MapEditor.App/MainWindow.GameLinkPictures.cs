@@ -58,12 +58,13 @@ public partial class MainWindow
             {
                 for (int i = 0; i < targets.Count && SameProject() && !token.IsCancellationRequested; i++)
                 {
+                    string progress = $"Picture {i + 1} of {targets.Count}...";
                     _vm.Report(batch
-                        ? $"Picture {i + 1} of {targets.Count}... Press Shift-Esc to cancel. {lastFailure}".TrimEnd()
+                        ? $"{progress} Press Shift-Esc to cancel. {lastFailure}".TrimEnd()
                         : "Taking picture...", MessageKind.Progress);
 
                     var (path, error) = await CapturePictureAsync(targets[i], pictures, game.World, world, exportFolder,
-                        SameProject, token);
+                        SameProject, token, batch ? $"{progress} Taking it again. Press Shift-Esc to cancel. {lastFailure}".TrimEnd() : null);
                     if (path is not null) saved++;
                     if (error is not null)
                     {
@@ -95,7 +96,8 @@ public partial class MainWindow
     }
 
     private async Task<(string? Path, string? Error)> CapturePictureAsync(PictureTarget target, string folder,
-        string gameWorld, World world, string? exportFolder, Func<bool> sameProject, CancellationToken cancel)
+        string gameWorld, World world, string? exportFolder, Func<bool> sameProject, CancellationToken cancel,
+        string? retryProgress)
     {
         if (target.Frame is not { } frame)
             return (null, "This issue has no place on the map.");
@@ -140,9 +142,39 @@ public partial class MainWindow
                 cancel.ThrowIfCancellationRequested();
                 if (!sameProject()) return (null, null);
                 // Let the mod restore the view and the editor save this PNG if Shift-Esc is pressed during capture.
-                var picture = await _gameLink.TakePictureAsync(frame.Camera, frame.Look);
-                if (picture.FileName is not { } file) return (null, GameLinkErrorText(picture.Error));
+                Task<GameLinkReply> TakeAsync() => _gameLink.TakePictureAsync(frame.Camera, frame.Look);
+                string? retryError = null;
+                var picture = retryProgress is null
+                    ? await TakeAsync()
+                    : await GameLinkPicture.TakeWithRetryAsync(TakeAsync, () => CanRetryAsync(retryProgress), cancel);
+                if (picture.FileName is not { } file) return (null, retryError ?? GameLinkErrorText(picture.Error));
                 return await Task.Run(() => CopyGameLinkPicture(target.Name, frame.Look, folder, file));
+
+                async Task<bool> CanRetryAsync(string progress)
+                {
+                    if (!sameProject()) return false;
+                    try
+                    {
+                        var (retryGame, statusError) = await CheckGameAsync();
+                        if (cancel.IsCancellationRequested || !sameProject()) return false;
+                        if (retryGame is null)
+                        {
+                            retryError = statusError;
+                            return false;
+                        }
+                        if (GameLinkReadinessError(retryGame) is { } readinessError)
+                        {
+                            retryError = GameLinkErrorText(readinessError);
+                            return false;
+                        }
+                        _vm.Report(progress, MessageKind.Progress);
+                        return true;
+                    }
+                    catch (OperationCanceledException) when (cancel.IsCancellationRequested)
+                    {
+                        return false;
+                    }
+                }
             }
             chunksWaited = true;
         }
