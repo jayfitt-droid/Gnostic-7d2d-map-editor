@@ -6,6 +6,7 @@ public enum TourCondition
     None, WorldOpen, OutsideLandMode, LandBoxDrawn, DrawnTerrainBuilt, TerrainGenerated,
     TownSitesGenerated, FeaturesGenerated, HighwaysGenerated, WildernessGenerated, SpawnsGenerated,
     Raised, Smoothed, TownBuilt, RoadDrawn, Validated, Exported,
+    PictureImported, PictureTraced, PrefabMoved, PrefabReplaced, SpawnStageRan,
 }
 
 /// <summary>The editor control a step describes.</summary>
@@ -13,6 +14,14 @@ public enum TourTarget
 {
     NewWorld, Rectangle, SelectBoxes, BuildWorld, Terrain, TownSites, Features, Highways, Wilderness, Spawns,
     Raise, Smooth, Town, Road, Validate, Export,
+    ImportPicture, Picture, Trace, Brush, OpenWorld, Select, ReplacePrefab,
+}
+
+public static class TourTargetExtensions
+{
+    /// <summary>Whether the target is for the kind of world change now taking place.</summary>
+    public static bool MatchesWorldChange(this TourTarget target, bool creating) =>
+        target == (creating ? TourTarget.NewWorld : TourTarget.OpenWorld);
 }
 
 /// <summary>A tip and the editor state that completes it or makes it unavailable.</summary>
@@ -33,7 +42,7 @@ public sealed record TourStep(string Id, string Title, string Text, TourTarget T
 /// <summary>A named sequence of guided editor steps.</summary>
 public sealed record Tour(string Name, IReadOnlyList<TourStep> Steps);
 
-/// <summary>The two tours offered by the editor.</summary>
+/// <summary>The guided tours offered by the editor.</summary>
 public static class GuidedTours
 {
     private static readonly TourStep Terrain = new("terrain", "Stage 1. Terrain", "Click Generate to make the terrain.",
@@ -45,14 +54,12 @@ public static class GuidedTours
     private static readonly TourStep Export = new("export", "Export", "Press Ctrl+E to export the world to the game.",
         TourTarget.Export, TourCondition.Exported);
 
-    public static Tour DrawIslands { get; } = new("Draw your own islands",
+    private static readonly TourStep NewDrawnWorld = new("new-world", "New World",
+        "Click New World. Under Land shape, select Draw your own, then click Start drawing land.",
+        TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen);
+
+    private static readonly TourStep[] DrawnWorldSteps =
     [
-        new("new-world", "New World", "Click New World. Under Land shape, select Draw your own, then click Start drawing land.",
-            TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
-        new("rectangle", "Rectangle", "Select Rectangle. Drag boxes on the map to make islands. Hold Alt to draw water.",
-            TourTarget.Rectangle, TourCondition.LandBoxDrawn, TourCondition.OutsideLandMode),
-        new("select-boxes", "Select boxes", "Click Select boxes, then click a box to move or resize it. Set Fill and Roughness in the Land panel.",
-            TourTarget.SelectBoxes, SkipIf: TourCondition.OutsideLandMode),
         new("build-world", "Build World", "Click Build World to make the ground, beaches and biomes.",
             TourTarget.BuildWorld, TourCondition.DrawnTerrainBuilt, TourCondition.OutsideLandMode),
         Terrain with { ExplainDrawnTerrain = true },
@@ -65,6 +72,16 @@ public static class GuidedTours
         new("wilderness", "Stage 5. Wilderness POIs and gravel roads", "Click Generate.",
             TourTarget.Wilderness, TourCondition.WildernessGenerated),
         Spawns, Validate, Export,
+    ];
+
+    public static Tour DrawIslands { get; } = new("Draw your own islands",
+    [
+        NewDrawnWorld,
+        new("rectangle", "Rectangle", "Select Rectangle. Drag boxes on the map to make islands. Hold Alt to draw water.",
+            TourTarget.Rectangle, TourCondition.LandBoxDrawn, TourCondition.OutsideLandMode),
+        new("select-boxes", "Select boxes", "Click Select boxes, then click a box to move or resize it. Set Fill and Roughness in the Land panel.",
+            TourTarget.SelectBoxes, SkipIf: TourCondition.OutsideLandMode),
+        .. DrawnWorldSteps,
     ]);
 
     public static Tour StagesAndTools { get; } = new("Stages and tools together",
@@ -85,6 +102,32 @@ public static class GuidedTours
         new("wilderness", "Stage 5. Wilderness POIs and gravel roads", "Click Generate. Gravel roads can join your road.",
             TourTarget.Wilderness, TourCondition.WildernessGenerated),
         Spawns, Validate, Export,
+    ]);
+
+    public static Tour TracePicture { get; } = new("Trace a picture",
+    [
+        NewDrawnWorld,
+        new("import-picture", "Import picture", "Click Import picture... in the Land panel. Select a map picture or a heightmap (PNG or JPEG).",
+            TourTarget.ImportPicture, TourCondition.PictureImported, TourCondition.OutsideLandMode),
+        new("picture", "Picture", "Select Picture. Drag the picture to move it, or drag a corner to change its size. Set Opacity so that you can see the map.",
+            TourTarget.Picture, SkipIf: TourCondition.OutsideLandMode),
+        new("trace", "Trace", "Click Trace... in the Land panel. Under Find land by, select Sea colour or Heightmap. Click a wrong area in the preview to switch it. Click Apply.",
+            TourTarget.Trace, TourCondition.PictureTraced, TourCondition.OutsideLandMode),
+        new("fix-coast", "Brush and Erase", "Select Brush to paint land or Erase to paint water along the coast. Click Next when the coast looks right.",
+            TourTarget.Brush, SkipIf: TourCondition.OutsideLandMode),
+        .. DrawnWorldSteps,
+    ]);
+
+    public static Tour ChangeWorld { get; } = new("Change a world you have",
+    [
+        new("open-world", "Open World Folder", "Click Open World Folder... and select a world folder from the game.",
+            TourTarget.OpenWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
+        new("move-poi", "Select", "Click Select on the ribbon, then drag a POI to move it.",
+            TourTarget.Select, TourCondition.PrefabMoved),
+        new("replace-poi", "Replace a POI", "Click a POI. On its info card, click Replace..., select a new prefab in the Prefabs tab, then click Replace.",
+            TourTarget.ReplacePrefab, TourCondition.PrefabReplaced),
+        Spawns with { Text = "Click Generate to make new spawn points.", Done = TourCondition.SpawnStageRan },
+        Validate, Export,
     ]);
 }
 

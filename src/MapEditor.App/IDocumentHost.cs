@@ -76,7 +76,7 @@ internal interface IDocumentHost
     void EnterLandModeForNewWorld();
 
     /// <summary>A guided tour can carry on, or be offered, now that a world was made.</summary>
-    void TourWorldCreated(bool offerTour);
+    void TourWorldReady(bool offerTour);
 
     /// <summary>Tells the guided tour that the user did this.</summary>
     void RecordTourAction(TourCondition action);

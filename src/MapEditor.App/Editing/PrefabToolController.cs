@@ -68,6 +68,8 @@ public sealed class PrefabToolController
 
     /// <summary>A click picked one of the Bridge tool's bridges: the whole bridge is wanted instead.</summary>
     public event EventHandler<PlacedBridge>? BridgePicked;
+    public event EventHandler? PrefabMoved;
+    public event EventHandler? PrefabReplaced;
 
     /// <summary>Whether a prefab is a piece of one of the Highways stage's bridges, which can't be changed by hand.</summary>
     public Func<PrefabInstance, bool>? IsStageBridge { get; set; }
@@ -303,7 +305,7 @@ public sealed class PrefabToolController
                 var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session);
                 placed = p;
                 AddParts(world, info, new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation), lot?.Tile);
-            }))
+            }, PrefabReplaced))
             return;
         Select(placed);
         // Stop placing, so the next click selects instead of dropping another copy.
@@ -372,18 +374,20 @@ public sealed class PrefabToolController
             _vm.Status = InTheWay(clash);
             return;
         }
-        MoveTo(world, p, spot, _dropInLot, "Move " + p.Name, _dropCovered);
+        var moved = _vm.IsSelectTool && spot.Position != p.Position ? PrefabMoved : null;
+        MoveTo(world, p, spot, _dropInLot, "Move " + p.Name, _dropCovered, moved);
         _dropCovered = [];
     }
 
-    private void MoveTo(World world, PrefabInstance p, PrefabSpot spot, bool inLot, string label, List<PrefabInstance>? covered = null)
+    private void MoveTo(World world, PrefabInstance p, PrefabSpot spot, bool inLot, string label,
+        List<PrefabInstance>? covered = null, EventHandler? onCommitted = null)
     {
         if (Locked(p) || CoversBridge(covered ?? [])) return;
         if (!Run(world, label, session =>
             {
                 foreach (var old in covered ?? []) PrefabPlacer.Delete(world, Library, old, session);
                 PrefabPlacer.Move(world, Library, p, spot, _vm.PrefabFlatten, session, inLot);
-            }))
+            }, onCommitted))
             return;
         Select(p);
         _vm.Status = $"Moved {p.Name} to {Where(spot)}{Replacing(covered ?? [])}.";
@@ -801,19 +805,19 @@ public sealed class PrefabToolController
         _map.InvalidateVisual();
     }
 
-    private void Commit(EditSession session)
+    private bool Commit(EditSession session)
     {
         _map.InvalidateRegion(session.Bounds);
         _map.InvalidateVisual();
-        _edits.Commit(session);
+        return _edits.Commit(session);
     }
 
     /// <summary>Runs one edit as a transaction; false if it failed and was rolled back.</summary>
-    private bool Run(World world, string name, Action<EditSession> change)
+    private bool Run(World world, string name, Action<EditSession> change, EventHandler? onCommitted = null)
     {
         var session = _edits.Begin(world, name);
         if (!_edits.Step(session, change)) return false;
-        Commit(session);
+        if (Commit(session)) onCommitted?.Invoke(this, EventArgs.Empty);
         return true;
     }
 }

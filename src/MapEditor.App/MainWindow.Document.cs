@@ -60,7 +60,7 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.EnterLandModeForNewWorld() => EnterLandMode(newWorld: true);
 
-    void IDocumentHost.TourWorldCreated(bool offerTour) => TourWorldCreated(offerTour);
+    void IDocumentHost.TourWorldReady(bool offerTour) => TourWorldReady(offerTour);
 
     void IDocumentHost.RecordTourAction(TourCondition action) => RecordTourAction(action);
 

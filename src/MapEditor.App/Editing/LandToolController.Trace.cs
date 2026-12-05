@@ -218,6 +218,8 @@ public sealed partial class LandToolController
         QueuePictureTrace();
     }
 
+    public event EventHandler? PictureTraced;
+
     /// <summary>Waits for the current settings, then adds the trace as one draft edit.</summary>
     public async Task ApplyPictureTrace()
     {
@@ -237,6 +239,7 @@ public sealed partial class LandToolController
         Tool = LandTool.Brush;
         DrawingChanged(-1);
         vm.Status = "Traced the picture. Fix the coast with Brush and Erase.";
+        PictureTraced?.Invoke(this, EventArgs.Empty);
     }
 
     public void CancelPictureTrace()
