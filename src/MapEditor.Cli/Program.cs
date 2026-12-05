@@ -27,6 +27,7 @@ try
         ["compare", var a, var b] => Compare(a, b),
         ["topview", var output, .. var names] when names.Length > 0 => TopView(output, names),
         ["new", var output, .. var rest] => New(output, rest),
+        ["generate", var project, .. var rest] => Generate(project, rest),
         _ => Usage(),
     };
 }
@@ -59,7 +60,7 @@ static int Help(string command)
 /// <summary>The arguments of <paramref name="args"/> that must name a folder or file: the words after the command.</summary>
 static IEnumerable<string> PathArguments(string[] args) => args.Length == 0 ? [] : args.Skip(1).Take(args[0] switch
 {
-    "info" or "validate" or "topview" or "new" => 1,
+    "info" or "validate" or "topview" or "new" or "generate" => 1,
     "roundtrip" or "render" or "export" or "compare" => 2,
     _ => 0,
 });
@@ -114,6 +115,13 @@ static string UsageText() => """
             --bridge-max <20-4000>     With --bridges: the longest bridge, in metres (default 1500).
             --shortcut-bridges         With --bridges: also bridge islands that are many bridges apart by road.
             --project <file.7dmap>     Also save a project, with the Generate settings, to carry on in the app.
+        mapeditor-cli generate <project.7dmap> --stages <list> [options]
+            Run Generate stages on a saved project using its settings.
+            --stages <list>            Run exactly these stages, in Generate order. Use comma-separated names:
+                                       terrain, towns, features, highways, wilderness, spawns, or all.
+            --seed <n>                 Set the seed when running a single stage (default: keep the saved seed).
+            --out <file.7dmap>         Save to this file (default: replace the input project).
+            --export <worldFolder>     Export the game world after saving. The folder must be empty or new.
         """;
 
 static int New(string output, string[] args)
@@ -201,13 +209,8 @@ static int New(string output, string[] args)
         return BadArguments(ex.Message);
     }
 
-    var installPath = GameInstall.FindCandidates().FirstOrDefault();
-    var install = installPath is null ? null : GameInstall.Open(installPath);
-    if (generate && install is null)
-    {
-        Console.Error.WriteLine("--generate needs the game's own stamps, prefabs and rwgmixer.xml, and no game install was found.");
-        return 1;
-    }
+    var install = FirstGameInstall();
+    if (generate && install is null) return MissingGenerationInstall("--generate");
     // The game's own biomes.xml, so mod biomes can be named too.
     var biomes = install is null ? BiomeTable.Vanilla : BiomeTable.Load(install);
     BiomeDefinition FindBiome(string name) =>
@@ -262,8 +265,9 @@ static int New(string output, string[] args)
         plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape));
     if (generate)
     {
-        var mixer = RwgMixer.Load(install!, size);
-        settings.Apply(preset ?? GeneratorPreset.GameDefaults, mixer);
+        Console.WriteLine($"Made the {size}x{size} world in {sw.Elapsed.TotalSeconds:0.0} s. Loading prefabs...");
+        var data = LoadGenerationData(install!, size, stamps, biomes);
+        settings.Apply(preset ?? GeneratorPreset.GameDefaults, data.Mixer);
         if (bridges)
         {
             // Bridges are part of the join-up pass, as the app's "Bridge islands" is.
@@ -272,8 +276,6 @@ static int New(string output, string[] args)
             settings.Highways.BridgeShortcuts = shortcutBridges;
             if (bridgeMax is { } max) settings.Highways.BridgeMax = max;
         }
-        Console.WriteLine($"Made the {size}x{size} world in {sw.Elapsed.TotalSeconds:0.0} s. Loading prefabs...");
-        var data = new GeneratorData(stamps, mixer, PrefabLibrary.Load(install!), biomes);
         GeneratorStage? running = null;
         GeneratorRunner.Run(world, settings, data, stages ?? GeneratorRunner.Order,
             new SyncProgress<(GeneratorStage Stage, double Done)>(p =>
@@ -308,7 +310,117 @@ static int New(string output, string[] args)
     return 0;
 }
 
-static List<GeneratorStage> Stages(string list)
+static int Generate(string project, string[] args)
+{
+    List<GeneratorStage>? stages = null;
+    int? seed = null;
+    string output = project;
+    string? export = null;
+    try
+    {
+        for (int i = 0; i < args.Length; i++)
+        {
+            string option = args[i];
+            if (option is not ("--stages" or "--seed" or "--out" or "--export"))
+                throw new ArgumentException($"Unknown option '{option}'.");
+            if (i + 1 >= args.Length || args[i + 1].StartsWith("--"))
+                throw new ArgumentException($"{option} needs a value.");
+            string value = args[++i];
+            switch (option)
+            {
+                case "--stages": stages = Stages(value, includeEarlier: false); break;
+                case "--seed": seed = Number(value, option, int.MinValue, int.MaxValue); break;
+                case "--out":
+                    if (!value.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase))
+                        throw new ArgumentException($"--out must name a {ProjectStore.Extension} file.");
+                    output = value;
+                    break;
+                case "--export": export = value; break;
+            }
+        }
+        if (stages is null) throw new ArgumentException("generate requires --stages <list>.");
+        if (seed is not null && stages.Count != 1)
+            throw new ArgumentException("--seed requires exactly one stage.");
+        // Check the export folder now: the stages can take minutes, and the project is saved before the export.
+        if (export is not null && File.Exists(export))
+            throw new ArgumentException($"--export: '{export}' is a file. Name a new or empty folder.");
+        if (export is not null && Directory.Exists(export) && Directory.EnumerateFileSystemEntries(export).Any())
+            throw new ArgumentException($"--export: '{export}' is not empty. Name a new or empty folder.");
+    }
+    catch (ArgumentException ex)
+    {
+        return BadArguments(ex.Message);
+    }
+
+    var world = ProjectStore.Load(project, out var settings, out string? missingWorldFiles);
+    // The save can replace the input file, so show what the load could not keep, as the app does.
+    if (missingWorldFiles is not null) Console.Error.WriteLine("Warning: " + missingWorldFiles);
+    foreach (string warning in world.Warnings) Console.Error.WriteLine("Warning: " + warning);
+    if (settings.Generator is not { } generator)
+        return BadArguments("The project has no Generate settings. Set up Generate in the editor first.");
+    var install = FirstGameInstall();
+    if (install is null) return MissingGenerationInstall("generate");
+
+    try
+    {
+        var data = LoadGenerationData(install, world.Size);
+        // As the app does when it opens a project: prefabs still at ground level as read get their box Y.
+        GroundLevel.Resolve(world, data.Prefabs);
+        GeneratorRunner.RunAgain(world, generator, data, settings.Bridges, stages, seed, PrintStageReport);
+        // A new project file is not linked to the old one's export folder, as after Save As in the app.
+        if (!string.Equals(Path.GetFullPath(output), Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))
+            settings.ForgetExportForSaveAs(world.Name, output);
+        // The world changed since the last export, as after an edit in the app.
+        if (settings.ExportFolder is not null) settings.ExportHasChanges = true;
+        ProjectStore.Save(world, output, settings);
+        Console.WriteLine($"Saved the project to {Path.GetFullPath(output)}");
+        if (export is not null)
+        {
+            ExportWorld(world, export, overwrite: false, data.Prefabs);
+            Console.WriteLine($"Export folder: {Path.GetFullPath(export)}");
+        }
+        return 0;
+    }
+    catch (InvalidOperationException ex)
+    {
+        Console.Error.WriteLine(ex.Message);
+        return 1;
+    }
+}
+
+static void PrintStageReport(StageReport report)
+{
+    Console.WriteLine($"  {GeneratorRunner.Name(report.Stage),-10} {report.Time.TotalSeconds,5:0.0} s  {report.Summary}");
+    var changes = report.Changes;
+    var removed = new List<string>();
+    void Count(int count, string name)
+    {
+        if (count > 0) removed.Add($"{count} {name}");
+    }
+    Count(changes.Towns, "towns");
+    Count(changes.Features, "features");
+    Count(changes.Highways, "highways");
+    Count(changes.Wilderness, "wilderness POIs");
+    Count(changes.Spawns, "spawns");
+    if (removed.Count > 0) Console.WriteLine($"    Took down {string.Join(", ", removed)}");
+    if (changes.BridgesRebuilt + changes.BridgesDropped > 0)
+        Console.WriteLine($"    {changes.BridgesRebuilt} tool bridges built again, {changes.BridgesDropped} couldn't be");
+}
+
+static GameInstall? FirstGameInstall() =>
+    GameInstall.FindCandidates().FirstOrDefault() is { } path ? GameInstall.Open(path) : null;
+
+static int MissingGenerationInstall(string command)
+{
+    Console.Error.WriteLine($"{command} needs the game's own stamps, prefabs and rwgmixer.xml, and no game install was found.");
+    return 1;
+}
+
+static GeneratorData LoadGenerationData(GameInstall install, int size, StampLibrary? stamps = null, BiomeTable? biomes = null) =>
+    new(stamps ?? StampLibrary.Load(install), RwgMixer.Load(install, size), PrefabLibrary.Load(install),
+        biomes ?? BiomeTable.Load(install));
+
+static List<GeneratorStage> Stages(string list, bool includeEarlier = true)
 {
     var named = new List<GeneratorStage>();
     foreach (string name in list.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
@@ -320,6 +432,7 @@ static List<GeneratorStage> Stages(string list)
         named.Add(match[0]);
     }
     if (named.Count == 0) throw new ArgumentException("--stages needs at least one stage.");
+    if (!includeEarlier) return named.Distinct().ToList();
     // Each stage builds on the ones before it, so the run goes from terrain up to the last one named.
     var order = GeneratorRunner.Order.ToList();
     return [.. order.Take(named.Max(order.IndexOf) + 1)];
@@ -471,12 +584,14 @@ static World Load(string source) =>
         ? ProjectStore.Load(source)
         : WorldReader.Read(source);
 
-static int Export(string project, string output, bool overwrite)
+static int Export(string project, string output, bool overwrite) =>
+    ExportWorld(ProjectStore.Load(project), output, overwrite);
+
+static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs = null)
 {
     var sw = Stopwatch.StartNew();
-    var world = ProjectStore.Load(project);
     world.Name = Path.GetFileName(Path.GetFullPath(output));
-    WorldWriter.Write(world, output, new WorldWriteOptions { Overwrite = overwrite, NewLevelGuid = true });
+    WorldWriter.Write(world, output, new WorldWriteOptions { Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs });
     Console.WriteLine($"Exported {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s");
     return 0;
 }

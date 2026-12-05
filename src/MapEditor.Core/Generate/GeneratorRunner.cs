@@ -2,6 +2,7 @@ using System.Runtime.ExceptionServices;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Generate;
 
@@ -9,7 +10,10 @@ namespace MapEditor.Core.Generate;
 public sealed record GeneratorData(StampLibrary Stamps, RwgMixer Mixer, PrefabLibrary Prefabs, BiomeTable Biomes);
 
 /// <summary>What one stage did, in a line, and how long it took.</summary>
-public sealed record StageReport(GeneratorStage Stage, string Summary, TimeSpan Time);
+public sealed record StageReport(GeneratorStage Stage, string Summary, TimeSpan Time)
+{
+    public StageChanges Changes { get; init; } = new();
+}
 
 /// <summary>
 /// Runs Generate stages one after another with no one watching, as the Generate panel does when each button is
@@ -18,8 +22,7 @@ public sealed record StageReport(GeneratorStage Stage, string Summary, TimeSpan 
 /// <see cref="GeneratorSettings.Done"/>), so a project saved afterwards opens in the app ready to carry on.
 /// </summary>
 /// <remarks>
-/// It only adds stages. A stage that has run, or any later one, would have to be taken down first (the app does
-/// that), so asking for one is refused.
+/// <see cref="Run"/> adds stages. Use <see cref="RunAgain"/> to run stages with the Generate panel's take-down rules.
 /// </remarks>
 public static class GeneratorRunner
 {
@@ -47,15 +50,51 @@ public static class GeneratorRunner
         if (already.Count > 0)
             throw new InvalidOperationException($"The {Name(already[0])} stage has already run on this world. Run stages only after the last one that ran.");
 
-        // As the Generate panel does when it loads a world: empty town rows take the game's numbers, and the
-        // feature rows follow the mixer.
-        if (settings.Towns.Rows.Count == 0) settings.Towns.Rows = TownSiteStage.DefaultRows(data.Mixer);
-        if (data.Mixer.Townships.Count > 0 || settings.Features.Rows.Count > 0)
-            settings.Features.Rows = FeatureStage.RowsFor(settings.Features, data.Mixer);
+        ApplyRowDefaults(settings, data.Mixer);
+        return RunStages(world, settings, new GeneratorStages(world, settings, data, addOnly: true), run,
+            runAgain: false, seed: null, progress, finished, cancel);
+    }
 
-        var generator = new GeneratorStages(world, settings, data, addOnly: true);
+    /// <summary>
+    /// Runs the named stages in order, taking down affected output and updating the tool bridges in place.
+    /// Each stage runs in one edit. A seed override applies to a single stage.
+    /// </summary>
+    public static List<StageReport> RunAgain(World world, GeneratorSettings settings, GeneratorData data,
+        List<PlacedBridge> bridges, IEnumerable<GeneratorStage> stages, int? seed = null,
+        Action<StageReport>? finished = null, CancellationToken cancel = default)
+    {
+        var wanted = stages.ToHashSet();
+        var run = Order.Where(wanted.Contains).ToList();
+        if (seed is not null && run.Count != 1)
+            throw new ArgumentException("A seed override requires exactly one stage.", nameof(seed));
+        if (run.Count == 0) return [];
+        if (wanted.Contains(GeneratorStage.Terrain))
+        {
+            if (world.Biomes is null)
+                throw new InvalidOperationException("The world has no biome map, which the terrain follows.");
+            var shape = settings.Terrain.Shape;
+            if (shape.Kind == LandShapeKind.Drawn && shape.Drawing is null)
+                throw new InvalidOperationException("The land shape is set to Drawn, but the project has no land drawing. Draw the land in the editor first.");
+        }
+        ApplyRowDefaults(settings, data.Mixer);
+        return RunStages(world, settings, new GeneratorStages(world, settings, data, bridges, bridgeWrecks: true),
+            run, runAgain: true, seed, progress: null, finished, cancel);
+    }
+
+    private static void ApplyRowDefaults(GeneratorSettings settings, RwgMixer mixer)
+    {
+        // Match the Generate panel: empty town rows take the game's numbers, and feature rows follow the mixer.
+        if (settings.Towns.Rows.Count == 0) settings.Towns.Rows = TownSiteStage.DefaultRows(mixer);
+        if (mixer.Townships.Count > 0 || settings.Features.Rows.Count > 0)
+            settings.Features.Rows = FeatureStage.RowsFor(settings.Features, mixer);
+    }
+
+    private static List<StageReport> RunStages(World world, GeneratorSettings settings, GeneratorStages generator,
+        List<GeneratorStage> stages, bool runAgain, int? seed, IProgress<(GeneratorStage Stage, double Done)>? progress,
+        Action<StageReport>? finished, CancellationToken cancel)
+    {
         var reports = new List<StageReport>();
-        foreach (var stage in run)
+        foreach (var stage in stages)
         {
             cancel.ThrowIfCancellationRequested();
             progress?.Report((stage, 0));
@@ -64,22 +103,85 @@ public static class GeneratorRunner
             var edits = new EditRunner(new UndoStack());
             edits.Failed += (_, failure) => ExceptionDispatchInfo.Throw(failure.Error);
             string summary = "";
-            edits.Run(world, Name(stage), session => summary = stage switch
+            StageChanges changes = new();
+            string Summarize<T>(StageRun<T> run, Func<StageRun<T>, string> summarize)
             {
-                GeneratorStage.Terrain => Terrain(generator.Terrain(session, progress: stageProgress, cancel: cancel).Result.Terrain, settings.Terrain.Seed),
-                GeneratorStage.TownSites => Towns(generator.Towns(session, cancel: cancel), settings.Towns.Seed),
-                GeneratorStage.Features => Features(generator.Features(session, stageProgress, cancel).Result, settings.Features.Seed),
-                GeneratorStage.Highways => Highways(generator.Highways(session, stageProgress, cancel).Result, settings.Highways.Seed),
-                GeneratorStage.Wilderness => Wilderness(generator.Wilderness(session, stageProgress, cancel).Result, settings.Wilderness),
-                GeneratorStage.Spawns => Spawns(generator.Spawns(session).Result, settings.Spawns.Seed, world.Spawns.Count),
-                _ => throw new ArgumentOutOfRangeException(nameof(stages), stage, null),
+                changes = run.Changes;
+                return summarize(run);
+            }
+            edits.Run(world, Name(stage), session =>
+            {
+                if (seed is int value) SetSeed(settings, stage, value, session);
+                summary = stage switch
+                {
+                    GeneratorStage.Terrain => Summarize(RunTerrain(generator, session, stageProgress, cancel),
+                        run => Terrain(run.Result.Terrain, settings.Terrain.Seed)),
+                    GeneratorStage.TownSites => Summarize(RunTowns(generator, settings, session, runAgain, seed, cancel),
+                        run => Towns(run, settings.Towns.Seed)),
+                    GeneratorStage.Features => Summarize(generator.Features(session, stageProgress, cancel),
+                        run => Features(run.Result, settings.Features.Seed)),
+                    GeneratorStage.Highways => Summarize(generator.Highways(session, stageProgress, cancel),
+                        run => Highways(run.Result, settings.Highways.Seed)),
+                    GeneratorStage.Wilderness => Summarize(generator.Wilderness(session, stageProgress, cancel),
+                        run => Wilderness(run.Result, settings.Wilderness)),
+                    GeneratorStage.Spawns => Summarize(generator.Spawns(session, cancel),
+                        run => Spawns(run.Result, settings.Spawns.Seed, world.Spawns.Count)),
+                    _ => throw new ArgumentOutOfRangeException(nameof(stages), stage, null),
+                };
             });
             progress?.Report((stage, 1));
-            var report = new StageReport(stage, summary, DateTime.UtcNow - started);
+            var report = new StageReport(stage, summary, DateTime.UtcNow - started) { Changes = changes };
             reports.Add(report);
             finished?.Invoke(report);
         }
         return reports;
+    }
+
+    private static void SetSeed(GeneratorSettings settings, GeneratorStage stage, int seed, EditSession session)
+    {
+        GeneratorEditState.Touch(session, settings);
+        switch (stage)
+        {
+            case GeneratorStage.Terrain: settings.Terrain.Seed = seed; break;
+            case GeneratorStage.TownSites: settings.Towns.Seed = seed; break;
+            case GeneratorStage.Features: settings.Features.Seed = seed; break;
+            case GeneratorStage.Highways: settings.Highways.Seed = seed; break;
+            case GeneratorStage.Wilderness: settings.Wilderness.Seed = seed; break;
+            case GeneratorStage.Spawns: settings.Spawns.Seed = seed; break;
+        }
+    }
+
+    private static StageRun<TerrainRunResult> RunTerrain(GeneratorStages generator, EditSession session,
+        IProgress<double>? progress, CancellationToken cancel)
+    {
+        var run = generator.Terrain(session, area: null, previousMask: null, replan: null, buildingWorld: false,
+            progress: progress, cancel: cancel);
+        // Bridges on the ground being regenerated are removed without a rebuild attempt.
+        return run with { Changes = run.Changes with { BridgesDropped = run.Changes.BridgesDropped + run.Result.Built.Bridges } };
+    }
+
+    private static StageRun<TownBuildResult> RunTowns(GeneratorStages generator, GeneratorSettings settings,
+        EditSession session, bool runAgain, int? seed, CancellationToken cancel)
+    {
+        if (!runAgain || (seed is null && settings.Sites.Any(s => !s.Built) && !settings.Sites.Any(s => s.Built && !s.Pinned)))
+            return generator.Towns(session, cancel: cancel);
+
+        var plan = generator.ReplanTowns(session, cancel);
+        // As Generate all does: no new site to build leaves the stage marked as run with nothing placed.
+        if (!settings.Sites.Any(s => !s.Built))
+            return new(new([], 0), plan.Changes, 0, plan.Notes);
+        var build = generator.Towns(session, cancel: cancel);
+        var changes = build.Changes with
+        {
+            Towns = plan.Changes.Towns + build.Changes.Towns,
+            Features = plan.Changes.Features + build.Changes.Features,
+            Highways = plan.Changes.Highways + build.Changes.Highways,
+            Wilderness = plan.Changes.Wilderness + build.Changes.Wilderness,
+            Spawns = plan.Changes.Spawns + build.Changes.Spawns,
+            // Build tries the surviving bridges again. Count each bridge by its final outcome.
+            BridgesDropped = plan.Changes.BridgesDropped + build.Changes.BridgesDropped,
+        };
+        return build with { Changes = changes, Notes = [.. plan.Notes, .. build.Notes] };
     }
 
     /// <summary>A stage's name as the Generate panel shows it, in lower case.</summary>
