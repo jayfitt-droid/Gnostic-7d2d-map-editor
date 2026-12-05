@@ -374,4 +374,23 @@ public sealed class LandShapeTests
         Assert.Equal(GeneratorSettings.LandSeed(77), s.Terrain.Shape.Seed);
         Assert.NotEqual(s.Terrain.Seed, s.Terrain.Shape.Seed);
     }
+
+    [Fact]
+    public void Shaping_steps_stop_with_a_plain_cancel_exception()
+    {
+        const int size = 1024;
+        var field = LandShapes.Build(size, Shape(LandShapeKind.Island))!;
+        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
+        var region = new GridRect(0, 0, size, size);
+        using var cancel = new CancellationTokenSource();
+        cancel.Cancel();
+        var session = new EditRunner(new UndoStack()).Begin(world, "Shape");
+
+        // A cancel must reach the edit as OperationCanceledException, not wrapped, so the run shows as cancelled (#438).
+        Assert.IsType<OperationCanceledException>(Record.Exception(() => LandShapes.Press(world.Height, field, region, cancel: cancel.Token)));
+        Assert.IsType<OperationCanceledException>(Record.Exception(() => LandShapes.FillSea(world.Height, world.Water, field, region, cancel.Token)));
+        Assert.IsType<OperationCanceledException>(Record.Exception(() => LandShapes.FillSea(world.Height, world.Water, field, region, session, cancel.Token)));
+        Assert.IsType<OperationCanceledException>(Record.Exception(() => StampOp.FinalizeWater(world.Height, world.Water, region, cancel.Token)));
+        session.Rollback();
+    }
 }

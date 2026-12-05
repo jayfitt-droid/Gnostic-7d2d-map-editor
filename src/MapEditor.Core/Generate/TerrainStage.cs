@@ -246,6 +246,7 @@ public static class TerrainStage
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null)
     {
+        cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
         var selected = (area ?? new GridRect(0, 0, tiles, tiles)).Clamp(tiles, tiles);
         if (selected.IsEmpty) throw new ArgumentException("The area holds no whole 256 m tile.", nameof(area));
@@ -292,7 +293,9 @@ public static class TerrainStage
         // Where the stamps are drawn: the world itself, or for an area a scratch copy blended in afterwards.
         var region = area is null ? new GridRect(0, 0, world.Size, world.Size)
             : BlendRegion(areaMetres, world.Size);
+        cancel.ThrowIfCancellationRequested();
         session.Touch(world.Height, region);
+        cancel.ThrowIfCancellationRequested();
 
         Grid<ushort> target;
         if (area is null)
@@ -300,7 +303,9 @@ public static class TerrainStage
             target = world.Height;
             ushort baseRaw = TerrainBrush.ToRaw(options.BaseHeight);
             Array.Fill(target.Data, baseRaw);
+            cancel.ThrowIfCancellationRequested();
             ClearWater(world.Water ??= new Grid<byte>(world.Size, world.Size), session);
+            cancel.ThrowIfCancellationRequested();
             // A land shape decides the edges itself.
             if (land is null) NewWorldGenerator.AddBorders(world, options.Edges, stamps, new Random(options.Seed + 1), session);
         }
@@ -310,6 +315,7 @@ public static class TerrainStage
             Array.Fill(target.Data, TerrainBrush.ToRaw(options.BaseHeight));
         }
 
+        cancel.ThrowIfCancellationRequested();
         for (int i = 0; i < draws.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -321,29 +327,38 @@ public static class TerrainStage
         }
 
         // RWG keeps the ground at least 2 m up (AdjustHeights).
+        cancel.ThrowIfCancellationRequested();
         ushort floor = TerrainBrush.ToRaw(2);
         if (area is null)
         {
-            Parallel.For(0, target.Height, z =>
+            Parallel.For(0, target.Height, new ParallelOptions { CancellationToken = cancel }, z =>
             {
                 foreach (ref var h in target.Row(z)) if (h < floor) h = floor;
             });
-            if (land is not null) LandShapes.Press(target, land, region);
-            StampOp.FinalizeWater(world.Height, world.Water!, region);
-            if (land is not null) LandShapes.FillSea(world.Height, world.Water!, land, region, session);
+            cancel.ThrowIfCancellationRequested();
+            if (land is not null) LandShapes.Press(target, land, region, cancel: cancel);
+            cancel.ThrowIfCancellationRequested();
+            StampOp.FinalizeWater(world.Height, world.Water!, region, cancel);
+            cancel.ThrowIfCancellationRequested();
+            if (land is not null) LandShapes.FillSea(world.Height, world.Water!, land, region, session, cancel);
         }
         else
         {
-            if (land is not null) LandShapes.Press(target, land, region, region.X0, region.Z0);
-            Blend(world.Height, target, region, areaMetres, floor);
+            if (land is not null) LandShapes.Press(target, land, region, region.X0, region.Z0, cancel);
+            cancel.ThrowIfCancellationRequested();
+            Blend(world.Height, target, region, areaMetres, floor, cancel);
+            cancel.ThrowIfCancellationRequested();
             if (world.Water is null && land is not null) world.Water = new Grid<byte>(world.Size, world.Size);
             if (world.Water is { } water)
             {
                 session.Touch(water, region);
-                StampOp.FinalizeWater(world.Height, water, region);
-                if (land is not null) LandShapes.FillSea(world.Height, water, land, region);
+                cancel.ThrowIfCancellationRequested();
+                StampOp.FinalizeWater(world.Height, water, region, cancel);
+                cancel.ThrowIfCancellationRequested();
+                if (land is not null) LandShapes.FillSea(world.Height, water, land, region, cancel);
             }
         }
+        cancel.ThrowIfCancellationRequested();
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
     }
 
@@ -618,9 +633,10 @@ public static class TerrainStage
     /// Writes an area's new terrain into the world: fully inside the area, fading to the old ground over
     /// <see cref="Feather"/> metres around it.
     /// </summary>
-    private static void Blend(Grid<ushort> height, Grid<ushort> scratch, GridRect region, GridRect area, ushort floor)
+    private static void Blend(Grid<ushort> height, Grid<ushort> scratch, GridRect region, GridRect area, ushort floor,
+        CancellationToken cancel = default)
     {
-        Parallel.For(region.Z0, region.Z1, z =>
+        Parallel.For(region.Z0, region.Z1, new ParallelOptions { CancellationToken = cancel }, z =>
         {
             var row = height.Row(z);
             var src = scratch.Row(z - region.Z0);

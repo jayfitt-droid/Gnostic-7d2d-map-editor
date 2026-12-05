@@ -492,10 +492,11 @@ public static class LandShapes
     /// (0, 0) sits at world (<paramref name="offsetX"/>, <paramref name="offsetZ"/>): the sea's ground drops to the sea
     /// floor and the land rises from a beach at the water's edge to the terrain inland.
     /// </summary>
-    public static void Press(Grid<ushort> height, LandField field, GridRect region, int offsetX = 0, int offsetZ = 0)
+    public static void Press(Grid<ushort> height, LandField field, GridRect region, int offsetX = 0, int offsetZ = 0,
+        CancellationToken cancel = default)
     {
         const float water = StampOp.DefaultWaterLevel;
-        Parallel.For(region.Z0, region.Z1, z =>
+        Parallel.For(region.Z0, region.Z1, new ParallelOptions { CancellationToken = cancel }, z =>
         {
             var row = height.Row(z - offsetZ);
             for (int x = region.X0; x < region.X1; x++)
@@ -530,13 +531,15 @@ public static class LandShapes
     /// Fills the sea with water over <paramref name="region"/>: every cell off the coast, and low ground near it, whose
     /// ground is under the water's surface. Lakes and rivers already there are kept.
     /// </summary>
-    public static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region) =>
-        FillSea(height, water, field, region, null);
+    public static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region,
+        CancellationToken cancel = default) =>
+        FillSea(height, water, field, region, null, cancel);
 
-    internal static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession? session)
+    internal static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession? session,
+        CancellationToken cancel = default)
     {
-        if (session is not null) TouchSeaBlocks(height, water, field, region, session);
-        Parallel.For(region.Z0, region.Z1, z =>
+        if (session is not null) TouchSeaBlocks(height, water, field, region, session, cancel);
+        Parallel.For(region.Z0, region.Z1, new ParallelOptions { CancellationToken = cancel }, z =>
         {
             var h = height.Row(z);
             var w = water.Row(z);
@@ -549,7 +552,8 @@ public static class LandShapes
         water == 0 && height / 257f - 0.5f <= StampOp.DefaultWaterLevel && field.Sample(x, z) < LandField.Cell;
 
     /// <summary>Finds the blocks that will gain sea water, then saves them on the edit thread before filling.</summary>
-    private static void TouchSeaBlocks(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession session)
+    private static void TouchSeaBlocks(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession session,
+        CancellationToken cancel = default)
     {
         if (region.IsEmpty) return;
         const int block = EditSession.TileSize;
@@ -557,11 +561,12 @@ public static class LandShapes
         int columns = (region.X1 - 1) / block - firstX + 1;
         int rows = (region.Z1 - 1) / block - firstZ + 1;
         var wet = new GridRect[columns * rows];
-        Parallel.For(0, rows, row =>
+        Parallel.For(0, rows, new ParallelOptions { CancellationToken = cancel }, row =>
         {
             int z = (firstZ + row) * block;
             for (int col = 0; col < columns; col++)
             {
+                cancel.ThrowIfCancellationRequested();
                 int x = (firstX + col) * block;
                 var rect = new GridRect(Math.Max(x, region.X0), Math.Max(z, region.Z0),
                     Math.Min(x + block, region.X1), Math.Min(z + block, region.Z1));
@@ -569,7 +574,10 @@ public static class LandShapes
             }
         });
         foreach (var rect in wet)
+        {
+            cancel.ThrowIfCancellationRequested();
             if (!rect.IsEmpty) session.Touch(water, rect);
+        }
 
         bool HasSea(GridRect rect)
         {
