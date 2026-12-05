@@ -8,6 +8,16 @@ public static class HeightRaw
 {
     public static Grid<ushort> Read(string path)
     {
+        int size = ReadSize(path);
+        var data = new ushort[size * size];
+        using (var stream = File.OpenRead(path))
+            stream.ReadExactly(MemoryMarshal.AsBytes(data.AsSpan()));
+        if (!BitConverter.IsLittleEndian) SwapAll(data);
+        return new Grid<ushort>(size, size, data);
+    }
+
+    internal static int ReadSize(string path)
+    {
         long length = new FileInfo(path).Length;
         if (length == 0 || length > 2L * ProjectStore.MaxWorldSize * ProjectStore.MaxWorldSize)
             throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes; a heightmap is 1 to {ProjectStore.MaxWorldSize} metres square.");
@@ -15,11 +25,7 @@ public static class HeightRaw
         if ((long)size * size * 2 != length)
             throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes, which is not a square uint16 heightmap.");
 
-        var data = new ushort[size * size];
-        using (var stream = File.OpenRead(path))
-            stream.ReadExactly(MemoryMarshal.AsBytes(data.AsSpan()));
-        if (!BitConverter.IsLittleEndian) SwapAll(data);
-        return new Grid<ushort>(size, size, data);
+        return size;
     }
 
     public static void Write(string path, Grid<ushort> height)

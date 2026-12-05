@@ -70,6 +70,7 @@ public sealed class AppSettings
     }
 
     public const int MaxRecentFiles = 10;
+    public event EventHandler? RecentFilesChanged;
 
     /// <summary>Prefab names starred in the browser, kept by name so they carry across worlds and game updates.</summary>
     public List<string> FavouritePrefabs { get; set; } = [];
@@ -83,20 +84,26 @@ public sealed class AppSettings
         RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
         RecentFiles.Insert(0, path);
         if (RecentFiles.Count > MaxRecentFiles) RecentFiles.RemoveRange(MaxRecentFiles, RecentFiles.Count - MaxRecentFiles);
+        RecentFilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>Removes a recent entry, even if later additions fill the list before a save succeeds.</summary>
     public void RemoveRecent(string path)
     {
         if (RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0)
+        {
             _removedRecentFiles.Add(path);
+            RecentFilesChanged?.Invoke(this, EventArgs.Empty);
+        }
     }
 
     /// <summary>Clears the paths this window knows about.</summary>
     public void ClearRecent()
     {
+        if (RecentFiles.Count == 0) return;
         _removedRecentFiles.UnionWith(RecentFiles);
         RecentFiles.Clear();
+        RecentFilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>The ribbon's size: automatic, full or compact (View > Ribbon).</summary>
@@ -221,12 +228,14 @@ public sealed class AppSettings
                 throw;
             }
 
+            bool recentsChanged = !RecentFiles.SequenceEqual(saved.RecentFiles, StringComparer.Ordinal);
             CopySettings(saved);
             _baseline = merged;
             _offerStarterPresets = false;
             _migrateRecentFiles = false;
             _openedRecentFiles.Clear();
             _removedRecentFiles.Clear();
+            if (recentsChanged) RecentFilesChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)

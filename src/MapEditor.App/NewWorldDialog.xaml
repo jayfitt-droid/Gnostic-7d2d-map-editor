@@ -35,13 +35,13 @@
         </Grid.Resources>
 
         <TextBlock Grid.Row="0" Text="Name" />
-        <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" Text="My World" />
+        <TextBox Grid.Row="0" Grid.Column="1" x:Name="NameBox" />
 
         <TextBlock Grid.Row="1" Text="Size (metres)" />
         <ComboBox Grid.Row="1" Grid.Column="1" x:Name="SizeBox" />
 
         <TextBlock Grid.Row="2" Text="Ground height (m)" />
-        <TextBox Grid.Row="2" Grid.Column="1" x:Name="BaseHeightBox" Text="35"
+        <TextBox Grid.Row="2" Grid.Column="1" x:Name="BaseHeightBox"
                  ToolTip="Ground height before the terrain is generated (RWG's is 35 m). Water sits at 30 m, so stay above that for dry land." />
 
         <TextBlock Grid.Row="3" Text="Seed" />
@@ -55,19 +55,19 @@
                 <DockPanel Margin="0,2">
                     <TextBlock DockPanel.Dock="Left" Text="Land" Width="80" Margin="0" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=LandSlider, StringFormat={}{0:0}%}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                    <Slider x:Name="LandSlider" Minimum="10" Maximum="80" Value="45" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                    <Slider x:Name="LandSlider" Minimum="10" Maximum="80" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                             AutomationProperties.Name="Land share" ToolTip="Share of the map that is land" />
                 </DockPanel>
                 <DockPanel Margin="0,2">
                     <TextBlock DockPanel.Dock="Left" Text="Rough coast" Width="80" Margin="0" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=RoughSlider, StringFormat={}{0:0}%}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                    <Slider x:Name="RoughSlider" Minimum="0" Maximum="100" Value="50" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"
+                    <Slider x:Name="RoughSlider" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"
                             AutomationProperties.Name="Coastline roughness" ToolTip="How ragged the coastline is: smooth at 0, bays and headlands at 100" />
                 </DockPanel>
                 <DockPanel x:Name="IslandsRow" Margin="0,2">
                     <TextBlock DockPanel.Dock="Left" Text="Islands" Width="80" Margin="0" />
                     <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=IslandsSlider}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                    <Slider x:Name="IslandsSlider" Minimum="2" Maximum="12" Value="6" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                    <Slider x:Name="IslandsSlider" Minimum="2" Maximum="12" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                             AutomationProperties.Name="Islands" ToolTip="How many islands to start with; small ones may be dropped" />
                 </DockPanel>
                 <DockPanel x:Name="PeninsulaRow">

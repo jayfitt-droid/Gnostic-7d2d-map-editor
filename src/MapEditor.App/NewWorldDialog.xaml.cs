@@ -18,16 +18,19 @@ public partial class NewWorldDialog : Window
     public NewWorldDialog(BiomeTable biomes)
     {
         InitializeComponent();
+        var defaults = DefaultOptions(biomes, LandShapeKind.Edges);
+        NameBox.Text = defaults.Name;
         SizeBox.ItemsSource = Sizes.Select(s => $"{s} ({s / 1024.0:0.#}k)").ToList();
-        SizeBox.SelectedIndex = Array.IndexOf(Sizes, 6144);
-        SeedBox.Text = Random.Shared.Next(1, 100000).ToString(CultureInfo.InvariantCulture);
+        SizeBox.SelectedIndex = Array.IndexOf(Sizes, defaults.Size);
+        BaseHeightBox.Text = defaults.BaseHeight.ToString(CultureInfo.CurrentCulture);
+        SeedBox.Text = defaults.Seed.ToString(CultureInfo.InvariantCulture);
 
-        var choices = biomes.Biomes.Where(b => !b.Name.Contains("underwater", StringComparison.OrdinalIgnoreCase)).ToList();
+        var choices = AvailableBiomes(biomes).ToList();
         BiomeBox.ItemsSource = choices;
-        BiomeBox.SelectedItem = choices.FirstOrDefault(b => b.Name.Contains("forest") && !b.Name.Contains("burnt")) ?? choices.FirstOrDefault();
+        BiomeBox.SelectedItem = DefaultBiome(choices);
 
         LayoutBox.ItemsSource = BiomeLayoutChoice.For(LandShapeKind.Edges);
-        _shares = BiomeLayout.DefaultShares(biomes).Select(s => new ShareRow(s.Name, s.Color, s.Weight)).ToList();
+        _shares = defaults.BiomePlan!.Shares.Select(s => new ShareRow(s.Name, s.Color, s.Weight)).ToList();
         foreach (var row in _shares)
             row.PropertyChanged += (_, e) =>
             {
@@ -38,17 +41,42 @@ public partial class NewWorldDialog : Window
         // The generator's terrain follows the biomes, as RWG's does, so a new world starts with RWG's layout.
         BiomeModeBox.SelectedIndex = 1;
 
-        foreach (var box in Edges)
+        var edges = Edges;
+        for (int i = 0; i < edges.Length; i++)
         {
-            box.ItemsSource = Enum.GetValues<EdgeStyle>();
-            box.SelectedItem = EdgeStyle.Land;
+            edges[i].ItemsSource = Enum.GetValues<EdgeStyle>();
+            edges[i].SelectedItem = defaults.Edges![i];
         }
 
         PeninsulaEdgeBox.ItemsSource = Enum.GetValues<MapEdge>();
-        PeninsulaEdgeBox.SelectedItem = MapEdge.South;
+        PeninsulaEdgeBox.SelectedItem = defaults.Shape!.PeninsulaEdge;
+        LandSlider.Value = defaults.Shape.LandPercent;
+        RoughSlider.Value = defaults.Shape.Roughness;
+        IslandsSlider.Value = defaults.Shape.Islands;
         ShapeBox.ItemsSource = LandShapeChoice.All;
         ShapeBox.SelectedIndex = 0;
     }
+
+    internal static NewWorldOptions DefaultOptions(BiomeTable biomes, LandShapeKind kind)
+    {
+        int seed = Random.Shared.Next(1, 100000);
+        return new("My World", 6144, BaseHeight: 35, NoiseAmplitude: 0, Seed: seed,
+            Biome: DefaultBiome(AvailableBiomes(biomes))?.Color ?? 0x004000,
+            Edges: [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land],
+            BiomePlan: new BiomePlan(BiomeLayoutChoice.For(kind)[0].Kind, BiomeLayout.DefaultShares(biomes)),
+            Shape: new LandShape
+            {
+                Kind = kind,
+                Seed = GeneratorSettings.LandSeed(seed),
+                Drawing = kind == LandShapeKind.Drawn ? new LandDrawing() : null,
+            });
+    }
+
+    private static IEnumerable<BiomeDefinition> AvailableBiomes(BiomeTable biomes) =>
+        biomes.Biomes.Where(b => !b.Name.Contains("underwater", StringComparison.OrdinalIgnoreCase));
+
+    private static BiomeDefinition? DefaultBiome(IEnumerable<BiomeDefinition> choices) =>
+        choices.FirstOrDefault(b => b.Name.Contains("forest") && !b.Name.Contains("burnt")) ?? choices.FirstOrDefault();
 
     private LandShapeKind ShapeKind => (ShapeBox.SelectedItem as LandShapeChoice)?.Kind ?? LandShapeKind.Edges;
 

@@ -88,6 +88,7 @@ public partial class MainWindow : Window
         _document = _documentController.Document;
         InitializeComponent();
         DataContext = _vm;
+        InitializeStartScreen();
         Overview.Target = Map;
         PlayerOverlay.Target = Map;
         PlayerTrailOverlay.Attach(Map, _playerTrail);
@@ -232,10 +233,12 @@ public partial class MainWindow : Window
         _install = null;
         if (_settings.GameFolder is not { } folder || !GameInstall.IsValid(folder))
         {
+            _vm.NeedsGameFolder = true;
             UseNoGameData("Not set. Use Settings > Game Folder so biomes, prefabs and stamps are available.");
             return;
         }
 
+        _vm.NeedsGameFolder = false;
         _vm.GameFolderText = folder + "\n(loading prefabs...)";
         var sw = Stopwatch.StartNew();
         GameInstall install;
@@ -420,7 +423,7 @@ public partial class MainWindow : Window
         }
         QueueWorldStats();
         _vm.WorldSizeText = $"{world.Size} × {world.Size} m";
-        StartPanel.Visibility = Visibility.Collapsed;
+        _vm.HasWorld = true;
         UpdateTitle();
         UpdateZoomText();
         UpdateToolState();
@@ -530,11 +533,11 @@ public partial class MainWindow : Window
         _vm.CursorText = "";
         Map.Renderer = null;
         Overview.SetRenderer(null, _vm.Layers);
-        StartPanel.Visibility = Visibility.Visible;
+        _vm.HasWorld = false;
         UpdateTitle();
         UpdateToolState();
         CommandManager.InvalidateRequerySuggested();
-        _vm.Status = "Closed. Open a world with File > Open (Ctrl+O), or start one with File > New World (Ctrl+N).";
+        _vm.Status = MainViewModel.StartStatus;
         CancelOpenInGameWait("The world was closed.");
     }
 
@@ -1178,7 +1181,7 @@ public partial class MainWindow : Window
         for (int i = 0; i < _settings.RecentFiles.Count; i++)
         {
             string path = _settings.RecentFiles[i];
-            bool isProject = path.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase);
+            bool isProject = RecentWorld.IsProject(path);
             string name = isProject ? Path.GetFileNameWithoutExtension(path) : Path.GetFileName(path.TrimEnd('\\', '/')) + " (world folder)";
             // Underscores in names are doubled so they aren't taken as access keys.
             string accessKey = i < 9 ? $"_{i + 1} " : "";
@@ -1202,7 +1205,7 @@ public partial class MainWindow : Window
 
     private async void RecentItem_Click(object sender, RoutedEventArgs e)
     {
-        if (sender is MenuItem { Tag: string path }) await _documentController.OpenRecentAsync(path);
+        if (sender is FrameworkElement { Tag: string path }) await _documentController.OpenRecentAsync(path);
     }
 
     /// <summary>F12 saves what the window draws to %TEMP%\mapeditor-snapshot.png (a debugging aid).</summary>
