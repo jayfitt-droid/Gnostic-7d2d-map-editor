@@ -12,7 +12,7 @@ It needs Windows 10 or 11 (64-bit) and a copy of 7 Days to Die (v3.x).
 
 What changed in each version is in the [changelog](CHANGELOG.md).
 
-The [user manual](docs/USER-MANUAL.md) explains every tool and each stage of the Generate panel.
+Use **Generate all** to make a world in one run, or run each stage yourself. The [user manual](docs/USER-MANUAL.md) explains every tool and each stage of the Generate panel.
 
 ## Gnostic Game Link (optional)
 

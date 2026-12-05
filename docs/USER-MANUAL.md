@@ -513,6 +513,19 @@ The Town tool leaves a gap of at least 150 m from street tiles that stay in the 
 
 The **Generate** tab in the side panel makes the world in stages, the way the game's world generator does.
 
+### Make the world in one run
+
+1. Set the game folder under **Settings > Game Folder**.
+2. Set the options for the stages you want to run.
+3. Click **Generate all** at the top of the panel.
+4. If the editor asks to replace the terrain, click **OK** to continue.
+
+The terrain stage uses the whole map. The town stage plans and builds towns in two undo steps. If you already have a town plan, the editor builds it.
+
+If some stages are complete, click **Generate remaining** to run the stages that still need to run. This includes stages that an earlier stage made out of date. A stage that ran and placed nothing counts as complete. The editor skips town sites and features if all their counts are zero. It skips wilderness POIs if the percentage next to **Game count** is zero.
+
+The status bar shows the current stage. Click **Cancel** to stop the run. Completed steps stay in the world. Press **Ctrl+Z** to undo one step. Click **Re-roll** on a stage to run it again with a new seed.
+
 ### The stages
 
 | Stage | What it makes |
