@@ -241,6 +241,14 @@ public sealed class GuidedToursTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void OfferForNewWorldDependsOnImmediateGeneration(bool generate, bool offer)
+    {
+        Assert.Equal(offer, TourOffer.ForNewWorld(generate));
+    }
+
+    [Theory]
     [InlineData(false, true, false, false)]
     [InlineData(false, false, true, false)]
     [InlineData(false, false, false, true)]
