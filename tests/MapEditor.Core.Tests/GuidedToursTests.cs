@@ -249,6 +249,14 @@ public sealed class GuidedToursTests
     }
 
     [Theory]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    public void OfferStaysOpenUntilGenerationStarts(bool generateRunning, bool staysOpen)
+    {
+        Assert.Equal(staysOpen, TourOffer.StaysOpen(generateRunning));
+    }
+
+    [Theory]
     [InlineData(false, true, false, false)]
     [InlineData(false, false, true, false)]
     [InlineData(false, false, false, true)]

@@ -137,6 +137,9 @@ public static class TourOffer
     /// <summary>Offers the islands tour before generation so the user can draw islands first.</summary>
     public static bool ForNewWorld(bool generate) => !generate;
 
+    /// <summary>The offer closes when a Generate run starts: the islands tour is for a world that isn't built yet.</summary>
+    public static bool StaysOpen(bool generateRunning) => !generateRunning;
+
     public static bool ShouldShow(bool dismissed) => !dismissed;
 
     public static bool IsDismissed(bool dismissed, bool started, bool dontShowAgain) =>
