@@ -632,6 +632,8 @@ A preset is a saved set of Generate settings.
 - To save your settings, type a name and click **Save**.
 - To remove a preset that you saved, select it and click **Delete**.
 
+If a saved preset has the same name as a built-in preset, the editor adds ` (saved)` to the saved preset's name.
+
 The editor has eleven built-in presets. Each preset starts from the game's settings for your world size.
 
 | Preset | What it changes |
