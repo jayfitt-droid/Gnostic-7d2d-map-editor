@@ -831,7 +831,13 @@ The stage uses all traders in the world. These can come from stage 2, from the T
 
 ### Guided tours
 
-Click **Guided tours...** on the start screen or go to **Help > Guided tours**. Select **Draw your own islands** or **Stages and tools together**.
+Click **Guided tours...** on the start screen or go to **Help > Guided tours**. Select a tour.
+
+- **Draw your own islands**
+- **Stages and tools together**
+- **Trace a picture**
+- **Change a world you have**
+
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
 
 The editor can offer the islands tour after you make a new world. Click **Start tour** to start it.
