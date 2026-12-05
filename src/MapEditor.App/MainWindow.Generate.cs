@@ -6,6 +6,7 @@ using MapEditor.Core.Generate;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Tours;
 
 namespace MapEditor.App;
 
@@ -532,6 +533,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         ShowRunStatus($"Spawns done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them out again.");
+        RecordTourAction(TourCondition.SpawnStageRan);
         return true;
     }
 

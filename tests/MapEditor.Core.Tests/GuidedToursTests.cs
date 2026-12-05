@@ -152,17 +152,91 @@ public sealed class GuidedToursTests
         Assert.True(runner.IsFinished);
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void StepsHaveUniqueIdsAndText(bool islands)
+    [Fact]
+    public void TracePictureAdvancesAfterImportAndApply()
     {
-        var tour = islands ? GuidedTours.DrawIslands : GuidedTours.StagesAndTools;
-        Assert.Equal(tour.Steps.Count, tour.Steps.Select(step => step.Id).Distinct().Count());
-        Assert.All(tour.Steps, step =>
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
+        Assert.Equal("import-picture", runner.Current?.Id);
+
+        state.Add(TourCondition.PictureImported);
+        runner.Update();
+        Assert.Equal("picture", runner.Current?.Id);
+        runner.Next();
+        Assert.Equal("trace", runner.Current?.Id);
+
+        state.Add(TourCondition.PictureTraced);
+        runner.Update();
+        Assert.Equal("fix-coast", runner.Current?.Id);
+        runner.Next();
+        Assert.Equal("build-world", runner.Current?.Id);
+    }
+
+    [Fact]
+    public void TracePictureSkipsLandStepsWhenLeavingLandMode()
+    {
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
+        Assert.Equal("import-picture", runner.Current?.Id);
+
+        state.Add(TourCondition.OutsideLandMode);
+        runner.Update();
+        Assert.Equal("terrain", runner.Current?.Id);
+        Assert.False(runner.CanGoBack);
+    }
+
+    [Fact]
+    public void ChangeWorldAdvancesAfterOpenMoveReplaceAndFreshSpawns()
+    {
+        var state = new HashSet<TourCondition>();
+        var runner = new TourRunner(GuidedTours.ChangeWorld, state.Contains);
+        Assert.Equal("open-world", runner.Current?.Id);
+
+        state.UnionWith([TourCondition.WorldOpen, TourCondition.SpawnsGenerated]);
+        runner.Update();
+        Assert.Equal("move-poi", runner.Current?.Id);
+
+        state.Add(TourCondition.PrefabMoved);
+        runner.Update();
+        Assert.Equal("replace-poi", runner.Current?.Id);
+
+        state.Add(TourCondition.PrefabReplaced);
+        runner.Update();
+        Assert.Equal("spawns", runner.Current?.Id);
+
+        state.Add(TourCondition.SpawnStageRan);
+        runner.Update();
+        Assert.Equal("validate", runner.Current?.Id);
+    }
+
+    [Fact]
+    public void ChangeWorldSkipsOpenWithAWorldAlreadyOpen()
+    {
+        var runner = new TourRunner(GuidedTours.ChangeWorld, condition => condition == TourCondition.WorldOpen);
+        Assert.Equal("move-poi", runner.Current?.Id);
+        Assert.False(runner.CanGoBack);
+    }
+
+    [Fact]
+    public void OnlyMatchingTargetsKeepTheTourOnAWorldChange()
+    {
+        var targets = Enum.GetValues<TourTarget>();
+        Assert.Equal([TourTarget.NewWorld], targets.Where(target => target.MatchesWorldChange(creating: true)));
+        Assert.Equal([TourTarget.OpenWorld], targets.Where(target => target.MatchesWorldChange(creating: false)));
+    }
+
+    [Fact]
+    public void StepsHaveUniqueIdsAndText()
+    {
+        Tour[] tours = [GuidedTours.DrawIslands, GuidedTours.StagesAndTools, GuidedTours.TracePicture, GuidedTours.ChangeWorld];
+        Assert.All(tours, tour =>
         {
-            Assert.False(string.IsNullOrWhiteSpace(step.Title));
-            Assert.False(string.IsNullOrWhiteSpace(step.Text));
+            Assert.Equal(tour.Steps.Count, tour.Steps.Select(step => step.Id).Distinct().Count());
+            Assert.All(tour.Steps, step =>
+            {
+                Assert.False(string.IsNullOrWhiteSpace(step.Title));
+                Assert.False(string.IsNullOrWhiteSpace(step.Text));
+            });
         });
     }
 

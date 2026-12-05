@@ -601,6 +601,8 @@
                     <MenuItem Header="_Guided tours">
                         <MenuItem Header="Draw your own islands" Click="DrawIslandsTour_Click" />
                         <MenuItem Header="Stages and tools together" Click="StagesAndToolsTour_Click" />
+                        <MenuItem Header="Trace a picture" Click="TracePictureTour_Click" />
+                        <MenuItem Header="Change a world you have" Click="ChangeWorldTour_Click" />
                     </MenuItem>
                     <MenuItem Header="_Keyboard Shortcuts" InputGestureText="F1" Click="Shortcuts_Click" IsEnabled="{Binding IsWorldMode}" />
                     <MenuItem Header="Check for _Updates..." Click="CheckUpdates_Click" IsEnabled="{Binding CanCheckForUpdates}" />
@@ -656,7 +658,7 @@
                                     <TextBlock Text="Outline" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
-                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding BrushTool}"
+                            <local:LandToolToggleButton x:Name="BrushTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding BrushTool}"
                                                         AutomationProperties.Name="Brush" Margin="2,0,0,0"
                                                         ToolTip="Paint land along the coast">
                                 <StackPanel Orientation="Horizontal">
@@ -672,7 +674,7 @@
                                     <TextBlock Text="Erase" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
-                            <local:LandToolToggleButton Style="{StaticResource LandToolToggle}" IsChecked="{Binding PictureTool}"
+                            <local:LandToolToggleButton x:Name="PictureToolTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding PictureTool}"
                                                         AutomationProperties.Name="Picture" Margin="2,0,0,0"
                                                         ToolTip="Move and scale the guide picture">
                                 <StackPanel Orientation="Horizontal">
@@ -1235,7 +1237,7 @@
                     <TextBlock Text="Land" FontSize="18" FontWeight="SemiBold" />
                     <StackPanel Visibility="{Binding CanUseLandTools, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Picture" Margin="0,12,0,4" />
-                    <Button Content="Import picture..." Click="ImportLandPicture_Click" HorizontalAlignment="Left" />
+                    <Button x:Name="ImportPictureTarget" Content="Import picture..." Click="ImportLandPicture_Click" HorizontalAlignment="Left" />
                     <StackPanel Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
                         <DockPanel Margin="0,10,0,2">
                             <TextBlock DockPanel.Dock="Right" Text="{Binding PictureOpacity, StringFormat={}{0}%}" />
@@ -1245,7 +1247,7 @@
                                 TickFrequency="1" AutomationProperties.Name="Opacity" />
                         <CheckBox Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0,4,0,0" />
                         <WrapPanel Margin="0,4,0,0">
-                            <Button Content="Trace..." Click="TraceLandPicture_Click" Margin="0,0,6,4" />
+                            <Button x:Name="TraceTarget" Content="Trace..." Click="TraceLandPicture_Click" Margin="0,0,6,4" />
                             <Button Content="Fit to map" Click="FitLandPicture_Click" Margin="0,0,6,4" />
                             <Button Content="Remove picture" Click="RemoveLandPicture_Click" Margin="0,0,0,4" />
                         </WrapPanel>
@@ -1371,7 +1373,7 @@
                                    Visibility="{Binding HasSmallTraceIslands, Converter={StaticResource BoolToVisibility}}"
                                    Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                         <WrapPanel Margin="0,10,0,0">
-                            <Button Content="Apply" Click="ApplyLandTrace_Click" IsEnabled="{Binding CanApplyTrace}" Margin="0,0,6,0" />
+                            <Button x:Name="ApplyTraceTarget" Content="Apply" Click="ApplyLandTrace_Click" IsEnabled="{Binding CanApplyTrace}" Margin="0,0,6,0" />
                             <Button Content="Cancel" Click="CancelLandTrace_Click" />
                         </WrapPanel>
                     </StackPanel>
@@ -2675,7 +2677,7 @@
                             <Button Content="▲ PgUp" IsEnabled="{Binding CardHasActions}" ToolTip="Raise one block (the ground stays)" Margin="0,0,3,0" Padding="2,4" Click="PrefabRaise_Click" />
                             <Button Content="▼ PgDn" IsEnabled="{Binding CardHasActions}" ToolTip="Lower one block (the ground stays)" Padding="2,4" Click="PrefabLower_Click" />
                         </UniformGrid>
-                        <Button Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
+                        <Button x:Name="ReplacePrefabTarget" Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
                                 Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
                                 ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
                             <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
@@ -2936,7 +2938,7 @@
                                     </StackPanel>
                                 </DockPanel>
                             </Button>
-                            <Button Command="{x:Static local:MainWindow.OpenWorldCommand}"
+                            <Button x:Name="OpenWorldTarget" Command="{x:Static local:MainWindow.OpenWorldCommand}"
                                     Style="{StaticResource StartActionCard}" AutomationProperties.Name="Open World Folder...">
                                 <DockPanel>
                                     <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.WorldSize}" Style="{StaticResource StartActionIcon}" />
@@ -2952,6 +2954,8 @@
                                     <ContextMenu>
                                         <MenuItem Header="Draw your own islands" Click="DrawIslandsTour_Click" />
                                         <MenuItem Header="Stages and tools together" Click="StagesAndToolsTour_Click" />
+                                        <MenuItem Header="Trace a picture" Click="TracePictureTour_Click" />
+                                        <MenuItem Header="Change a world you have" Click="ChangeWorldTour_Click" />
                                     </ContextMenu>
                                 </Button.ContextMenu>
                                 <DockPanel>

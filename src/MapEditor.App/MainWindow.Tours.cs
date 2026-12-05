@@ -17,7 +17,7 @@ public partial class MainWindow
     private bool _showingTourOffer;
     private bool _tourUpdateQueued;
     private readonly HashSet<TourCondition> _tourActions = [];
-    private FrameworkElement? _lastTownTarget;
+    private FrameworkElement? _lastDynamicTourTarget;
     private TourTipContent? _shownTourTip;
 
     private void InitializeTours()
@@ -45,6 +45,8 @@ public partial class MainWindow
         };
         _edits.Committed += (_, _) => QueueTourUpdate();
         _landTools.HistoryChanged += (_, _) => QueueTourUpdate();
+        _landTools.PropertyChanged += TourViewChanged;
+        _landTools.PictureTraced += (_, _) => RecordTourAction(TourCondition.PictureTraced);
         _tools.ToolEditCommitted += (_, tool) => RecordTourAction(tool switch
         {
             EditorTool.Raise => TourCondition.Raised,
@@ -53,6 +55,8 @@ public partial class MainWindow
             _ => TourCondition.None,
         });
         _townTools.TownBuilt += (_, _) => RecordTourAction(TourCondition.TownBuilt);
+        _prefabTools.PrefabMoved += (_, _) => RecordTourAction(TourCondition.PrefabMoved);
+        _prefabTools.PrefabReplaced += (_, _) => RecordTourAction(TourCondition.PrefabReplaced);
         _vm.PropertyChanged += TourViewChanged;
         _vm.Generate.PropertyChanged += TourViewChanged;
         RootDock.LayoutUpdated += (_, _) =>
@@ -63,6 +67,8 @@ public partial class MainWindow
 
     private void DrawIslandsTour_Click(object sender, RoutedEventArgs e) => StartTour(GuidedTours.DrawIslands);
     private void StagesAndToolsTour_Click(object sender, RoutedEventArgs e) => StartTour(GuidedTours.StagesAndTools);
+    private void TracePictureTour_Click(object sender, RoutedEventArgs e) => StartTour(GuidedTours.TracePicture);
+    private void ChangeWorldTour_Click(object sender, RoutedEventArgs e) => StartTour(GuidedTours.ChangeWorld);
 
     private void StartTour(Tour tour)
     {
@@ -90,10 +96,10 @@ public partial class MainWindow
 
     private void TourWorldChanging(bool creating)
     {
-        if (!creating || _tour?.Current?.Target != TourTarget.NewWorld) EndTour();
+        if (_tour?.Current?.Target.MatchesWorldChange(creating) != true) EndTour();
     }
 
-    private void TourWorldCreated(bool offerTour)
+    private void TourWorldReady(bool offerTour)
     {
         if (_world is null) return;
         if (_tour is not null)
@@ -134,6 +140,7 @@ public partial class MainWindow
         TourCondition.HighwaysGenerated => _vm.Generate.HighwayDone,
         TourCondition.WildernessGenerated => _vm.Generate.WildernessDone,
         TourCondition.SpawnsGenerated => _vm.Generate.SpawnDone,
+        TourCondition.PictureImported => _landTools.HasPicture,
         _ => _tourActions.Contains(condition),
     };
 
@@ -145,7 +152,8 @@ public partial class MainWindow
             or nameof(GenerateViewModel.TerrainDone) or nameof(GenerateViewModel.TownDone)
             or nameof(GenerateViewModel.FeatureDone) or nameof(GenerateViewModel.HighwayDone)
             or nameof(GenerateViewModel.WildernessDone) or nameof(GenerateViewModel.SpawnDone)
-            or nameof(GenerateViewModel.HasPlan))
+            or nameof(GenerateViewModel.HasPlan) or nameof(LandToolController.HasPicture)
+            or nameof(LandToolController.IsTracing))
             QueueTourUpdate();
     }
 
@@ -172,8 +180,12 @@ public partial class MainWindow
             ShowTourTip(tip);
             PositionTourTip();
         }
-        else if (previous?.Target == TourTarget.TownSites && TownsTourTarget() != _lastTownTarget)
+        else if (previous is { Target: TourTarget.TownSites or TourTarget.Trace } &&
+                 FindTourTarget(previous.Target) != _lastDynamicTourTarget)
+        {
             RevealTourTarget(previous);
+            PositionTourTip();
+        }
     }
 
     private void ShowTourStep()
@@ -204,8 +216,10 @@ public partial class MainWindow
 
     private void RevealTourTarget(TourStep step)
     {
-        if (step.Target == TourTarget.TownSites) _lastTownTarget = TownsTourTarget();
-        if (step.Target != TourTarget.NewWorld && TourStage(step.Target) == 0) return;
+        if (step.Target is TourTarget.TownSites or TourTarget.Trace)
+            _lastDynamicTourTarget = FindTourTarget(step.Target);
+        if (step.Target is not (TourTarget.NewWorld or TourTarget.OpenWorld or TourTarget.ImportPicture or TourTarget.Trace)
+            && TourStage(step.Target) == 0) return;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (_tour?.Current == step && FindTourTarget(step.Target) is { IsVisible: true } target)
@@ -229,6 +243,7 @@ public partial class MainWindow
     private FrameworkElement? FindTourTarget(TourTarget target) => target switch
     {
         TourTarget.NewWorld => NewWorldTarget,
+        TourTarget.OpenWorld => OpenWorldTarget,
         TourTarget.Rectangle => RectangleTarget,
         TourTarget.SelectBoxes => SelectBoxesTarget,
         TourTarget.BuildWorld => BuildWorldTarget,
@@ -244,6 +259,12 @@ public partial class MainWindow
         TourTarget.Road => ToolTarget(BuildGroup, EditorTool.Road),
         TourTarget.Validate => ValidateAction,
         TourTarget.Export => ExportAction,
+        TourTarget.ImportPicture => ImportPictureTarget,
+        TourTarget.Picture => PictureToolTarget,
+        TourTarget.Trace => _landTools.IsTracing ? ApplyTraceTarget : TraceTarget,
+        TourTarget.Brush => BrushTarget,
+        TourTarget.Select => ToolTarget(NavigateGroup, EditorTool.Select),
+        TourTarget.ReplacePrefab => ReplacePrefabTarget,
         _ => null,
     };
 
@@ -263,9 +284,15 @@ public partial class MainWindow
             TourTip.Place(bounds, VisibleTourTarget(anchor, bounds), TipSide.BelowOrAbove);
         }
         else if (_tour?.Current?.Target is { } key)
-            // The start screen's New world card has cards above and below it, and the Recent list to its left.
-            TourTip.Place(bounds, VisibleTourTarget(FindTourTarget(key), bounds),
-                key == TourTarget.NewWorld ? TipSide.Right : TourStage(key) > 0 ? TipSide.Beside : TipSide.BelowOrAbove);
+            TourTip.Place(bounds, VisibleTourTarget(FindTourTarget(key), bounds), key switch
+            {
+                TourTarget.NewWorld or TourTarget.OpenWorld => TipSide.Right,
+                // The info card sits next to the side bar: keep the tip off the Prefabs tab the step asks for.
+                TourTarget.ReplacePrefab => _vm.SideBarOnRight ? TipSide.Beside : TipSide.Right,
+                TourTarget.ImportPicture or TourTarget.Trace => TipSide.Beside,
+                _ when TourStage(key) > 0 => TipSide.Beside,
+                _ => TipSide.BelowOrAbove,
+            });
     }
 
     private Rect VisibleTourTarget(FrameworkElement? target, Rect bounds)

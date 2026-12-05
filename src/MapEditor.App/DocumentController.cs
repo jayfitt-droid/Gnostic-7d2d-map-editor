@@ -193,7 +193,7 @@ internal sealed class DocumentController
         {
             _vm.IsBusy = false;
         }
-        _host.TourWorldCreated(request.OfferTour);
+        _host.TourWorldReady(request.OfferTour);
         return request.Generate;
     }
 
@@ -257,6 +257,7 @@ internal sealed class DocumentController
         {
             _vm.IsBusy = false;
         }
+        _host.TourWorldReady(offerTour: false);
         if (Document.Settings.Generator?.Sites.Any(s => !s.Built) == true) await _host.ReplanTownsAsync();
     }
 
@@ -297,11 +298,13 @@ internal sealed class DocumentController
         {
             _vm.Report("Failed to load world", MessageKind.Error);
             ThemedMessageBox.Show(_window, ex.Message, "Open World", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
         }
         finally
         {
             _vm.IsBusy = false;
         }
+        _host.TourWorldReady(offerTour: false);
     }
 
     /// <summary>File > Open Recent: offers to drop an entry that can't be found, else asks about unsaved changes and opens it.</summary>
