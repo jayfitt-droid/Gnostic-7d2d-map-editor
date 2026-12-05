@@ -846,6 +846,7 @@ Do the action in each tip or click **Next**. Click **Back** to see an earlier st
 
 The editor can offer the islands tour after you click **Create blank** or **Start drawing land** in the New World dialog, or **Draw your own land** on the start screen.
 The editor skips the offer when **Create & Generate** or **Quick world** runs **Generate all**.
+The offer closes when a Generate run starts.
 Click **Start tour** to start the tour.
 To stop the offer without starting the tour, select **Don't show again**, then click **Close**.
 
