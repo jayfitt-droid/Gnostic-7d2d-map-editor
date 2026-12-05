@@ -147,7 +147,17 @@ public partial class MainWindow
     private void TourViewChanged(object? sender, PropertyChangedEventArgs e)
     {
         if (sender == _vm.Generate && e.PropertyName == nameof(GenerateViewModel.IsRunning))
-            TourTip.SetNavigationEnabled(!_vm.Generate.IsRunning);
+        {
+            if (_showingTourOffer && !TourOffer.StaysOpen(_vm.Generate.IsRunning))
+            {
+                SaveTourOfferChoice(started: false);
+                EndTour();
+            }
+            else
+            {
+                TourTip.SetNavigationEnabled(!_vm.Generate.IsRunning);
+            }
+        }
         if (e.PropertyName is nameof(MainViewModel.IsLandMode) or nameof(MainViewModel.IsBusy)
             or nameof(GenerateViewModel.TerrainDone) or nameof(GenerateViewModel.TownDone)
             or nameof(GenerateViewModel.FeatureDone) or nameof(GenerateViewModel.HighwayDone)
