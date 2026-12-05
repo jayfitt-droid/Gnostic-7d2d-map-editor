@@ -576,6 +576,8 @@ The status bar shows the current stage. Click **Cancel** to stop the run. Comple
 
 Click the name of a stage to open its card. One card is open at a time. A **Done** label shows on each stage that you completed. Click **Help** in a stage to read more about its settings.
 
+In the Modern theme, **Nothing placed** shows on a stage that ran and placed nothing. **Generate remaining** skips that stage.
+
 Each card shows the settings that you change most, and a row of buttons. The other settings and the stage's **Seed** are under **More settings**. The editor starts with **More settings** closed. Click it to open it.
 
 Under the name of each stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
