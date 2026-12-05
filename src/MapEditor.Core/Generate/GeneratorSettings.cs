@@ -247,6 +247,9 @@ public sealed class GeneratorPreset
     /// <summary>One line on what the preset changes, shown under the preset list; empty for saved presets.</summary>
     [JsonIgnore] public string Summary { get; init; } = "";
 
+    /// <summary>The preset summary to show in a tooltip, or null if blank.</summary>
+    [JsonIgnore] public string? ToolTip => string.IsNullOrWhiteSpace(Summary) ? null : Summary;
+
     /// <summary>Comes with the editor: it can't be deleted or saved over.</summary>
     [JsonIgnore] public bool BuiltIn { get; init; }
 

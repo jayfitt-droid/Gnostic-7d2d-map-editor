@@ -34,6 +34,43 @@ public sealed class PresetTests
     private static int Count(GeneratorSettings s, FeatureKind kind) => s.Features.Rows.Single(r => r.Kind == kind).Count;
 
     [Fact]
+    public void Saved_preset_has_no_tooltip()
+    {
+        var saved = Using("Big cities").ToPreset("Mine");
+
+        Assert.Equal("", saved.Summary);
+        Assert.Null(saved.ToolTip);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(" \t")]
+    public void Blank_preset_summary_has_no_tooltip(string? summary)
+    {
+        var preset = new GeneratorPreset { Summary = summary! };
+
+        Assert.Null(preset.ToolTip);
+    }
+
+    [Fact]
+    public void Built_in_preset_tooltips_show_the_summary()
+    {
+        Assert.All(BuiltInPresets.All.Append(GeneratorPreset.GameDefaults), preset =>
+        {
+            Assert.False(string.IsNullOrWhiteSpace(preset.ToolTip));
+            Assert.Equal(preset.Summary, preset.ToolTip);
+        });
+    }
+
+    [Fact]
+    public void Preset_json_omits_the_tooltip()
+    {
+        var json = JsonSerializer.SerializeToElement(GeneratorPreset.GameDefaults);
+
+        Assert.False(json.TryGetProperty(nameof(GeneratorPreset.ToolTip), out _));
+    }
+
+    [Fact]
     public void Built_in_presets_scale_the_games_numbers()
     {
         var game = Using("Game defaults");
