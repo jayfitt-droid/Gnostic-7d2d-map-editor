@@ -120,7 +120,7 @@ public static class GuidedTours
 
     public static Tour ChangeWorld { get; } = new("Change a world you have",
     [
-        new("open-world", "Open World Folder", "Click Open World Folder... and select a world folder from the game.",
+        new("open-world", "Open a world", "Click Open... and select the map_info.xml file in a world folder from the game.",
             TourTarget.OpenWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
         new("move-poi", "Select", "Click Select on the ribbon, then drag a POI to move it.",
             TourTarget.Select, TourCondition.PrefabMoved),

@@ -8,6 +8,7 @@
     <Application.Resources>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <local:RgbToBrushConverter x:Key="RgbToBrush" />
+        <local:BackdropOpacityConverter x:Key="BackdropOpacity" />
         <local:PreviewImageConverter x:Key="PreviewImage" />
         <local:SeverityGlyphConverter x:Key="SeverityGlyph" />
         <local:SeverityBrushConverter x:Key="SeverityBrush" />
