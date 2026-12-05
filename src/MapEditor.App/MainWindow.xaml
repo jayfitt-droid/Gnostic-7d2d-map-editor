@@ -589,6 +589,10 @@
                     <MenuItem Header="_Theme">
                         <MenuItem x:Name="ThemeFlatItem" Header="_Flat" Tag="Flat" IsCheckable="True" Click="Theme_Click" />
                         <MenuItem x:Name="ThemeModernItem" Header="_Modern" Tag="Modern" IsCheckable="True" Click="Theme_Click" />
+                        <Separator />
+                        <MenuItem x:Name="ColourModeSystemItem" Header="_System" Tag="System" IsCheckable="True" Click="ColourMode_Click" />
+                        <MenuItem x:Name="ColourModeLightItem" Header="_Light" Tag="Light" IsCheckable="True" Click="ColourMode_Click" />
+                        <MenuItem x:Name="ColourModeDarkItem" Header="_Dark" Tag="Dark" IsCheckable="True" Click="ColourMode_Click" />
                     </MenuItem>
                 </MenuItem>
                 <MenuItem Header="_Help">

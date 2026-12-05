@@ -202,6 +202,9 @@ public partial class MainWindow
         const int hitTest = 0x84, buttonDown = 0xA1, buttonUp = 0xA2, mouseLeave = 0x2A2, maximizeArea = 9;
         switch (message)
         {
+            // While a light or dark change applies the window's style again, the button can be off the window for a moment.
+            case hitTest when PresentationSource.FromVisual(MaximizeButton) is null:
+                break;
             case hitTest:
                 var point = MaximizeButton.PointFromScreen(new Point((short)(lParam & 0xFFFF), (short)(lParam >> 16 & 0xFFFF)));
                 bool over = MaximizeButton.IsVisible && point.X >= 0 && point.Y >= 0

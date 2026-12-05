@@ -23,7 +23,7 @@ internal static class ModernTheme
     private static DispatcherTimer? _refresh;
     private static bool _dark;
 
-    /// <summary>Applies the colours and keeps them matched to the Windows light or dark setting.</summary>
+    /// <summary>Applies the colours and keeps them matched to the active Fluent theme.</summary>
     public static void Start()
     {
         Apply();
@@ -32,12 +32,7 @@ internal static class ModernTheme
 
         // Windows tells WPF about the change at about the same time, so wait for Fluent to swap its colours first.
         _refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        _refresh.Tick += (_, _) =>
-        {
-            _refresh.Stop();
-            Apply();
-            foreach (Window window in Application.Current.Windows) Paint(window);
-        };
+        _refresh.Tick += (_, _) => Refresh();
         SystemEvents.UserPreferenceChanged += (_, e) =>
         {
             if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
@@ -47,6 +42,14 @@ internal static class ModernTheme
                     _refresh.Start();
                 });
         };
+    }
+
+    /// <summary>Rebuilds the Modern colours after Fluent changes and repaints all open windows.</summary>
+    public static void Refresh()
+    {
+        _refresh?.Stop();
+        Apply();
+        foreach (Window window in Application.Current.Windows) Paint(window);
     }
 
     private static void Apply()
