@@ -154,6 +154,35 @@ public sealed class GeneratorRunnerTests : IDisposable
     private static GeneratorSettings NewSettings() =>
         GeneratorSettings.ForNewWorld(4, [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], 35);
 
+    [Theory]
+    [InlineData(false, false, StageMark.NotRun)]
+    [InlineData(true, false, StageMark.Done)]
+    [InlineData(false, true, StageMark.NothingPlaced)]
+    [InlineData(true, true, StageMark.Done)]
+    public void Stage_mark_reflects_completion_sets(bool done, bool ranEmpty, StageMark expected)
+    {
+        var settings = NewSettings();
+        const GeneratorStage stage = GeneratorStage.Highways;
+        if (done) settings.Done.Add(stage);
+        if (ranEmpty) settings.RanEmpty.Add(stage);
+
+        Assert.Equal(expected, GeneratorPlan.Mark(settings, stage));
+    }
+
+    [Fact]
+    public void Highways_with_no_towns_are_marked_nothing_placed()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+
+        Assert.Empty(settings.PlacedRoads);
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+    }
+
     [Fact]
     public void Remaining_stages_skip_only_disabled_or_completed_stages()
     {
