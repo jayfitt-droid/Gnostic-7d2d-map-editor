@@ -896,11 +896,15 @@ Some issues have a **Fix** button. Click it to fix the issue. Then Validate runs
 
 Other issues need you to decide what to do, so they have no **Fix** button.
 
-### Check the issues in the game
+### Check the world in the game
 
-With Gnostic Game Link installed, click **Teleport** on an issue in the **Issues** tab. The editor selects that row and takes you to it in the game. You cannot click the buttons while Game Link has no connection to the game. Issues with no place on the map have no **Teleport** button.
+With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Start the game with Game Link to enable the **Teleport** buttons. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
 
-Select **Enable in-game shortcuts**. These shortcuts work only while the game or the editor is in front. Press **Ctrl+Alt+Right** to go to the issue after the selected row. Press **Ctrl+Alt+Left** to go to the issue before it. The shortcuts skip rows with no place on the map and rows at the same stop as the selected issue. Click a different row to start from there. With no row selected, **Ctrl+Alt+Right** takes you to the first issue with a place on the map. The **Issues** tab and **Help > Keyboard Shortcuts** show both shortcuts. Clear the check box when you finish. The editor also turns the shortcuts off when you close the world or open another one.
+Issues with no place on the map have no **Teleport** button. The same applies to rows in the other lists.
+
+Select **Enable in-game shortcuts**. These shortcuts work while the game or the editor is in front. Press **Ctrl+Alt+Right** to go to the next stop. Press **Ctrl+Alt+Left** to go to the previous stop. The shortcuts skip rows without a teleport destination and rows at the same stop as the selected row. Click a different row to start from there. With no row selected, **Ctrl+Alt+Right** takes you to the first available stop. Clear the check box when you finish. The editor turns the shortcuts off when you close the world or open another one.
+
+Select **Issues** to use **Teleport list...** or **Take pictures...**.
 
 You can make a list of teleport commands, one for each issue that Validate finds. Then you can go to each issue in the game.
 
@@ -1041,8 +1045,8 @@ Press **F1** in the editor to see this list.
 | Ctrl+C, Ctrl+V | Copy or paste items in Select and Multi-select |
 | Ctrl+N, Ctrl+O, Ctrl+S, Ctrl+Shift+S, Ctrl+E | New, open, save, save project as, export |
 | Ctrl+F | Search the prefabs. If the **Placed** tab is open, search the prefabs in your world |
-| Ctrl+Alt+Left | Teleport to the previous issue when **Enable in-game shortcuts** is on in the **Issues** tab |
-| Ctrl+Alt+Right | Teleport to the next issue when **Enable in-game shortcuts** is on in the **Issues** tab |
+| Ctrl+Alt+Left | Teleport to the previous stop when **Enable in-game shortcuts** is on in the **Issues** tab |
+| Ctrl+Alt+Right | Teleport to the next stop when **Enable in-game shortcuts** is on in the **Issues** tab |
 | Shift+Esc | Stop a group of pictures. Stop the wait for the game to save, the automatic teleport or the rebuild wait |
 | F7, F1 | Validate, show shortcuts |
 
