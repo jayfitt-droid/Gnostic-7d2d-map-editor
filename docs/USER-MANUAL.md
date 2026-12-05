@@ -212,6 +212,16 @@ While **Show player** is on, the editor records where you go and draws a purple 
 
 You can add pins before you open the editor. Game Link keeps the pins when you close the game. Undo does not change pins.
 
+##### Show your place in the editor
+
+1. In the editor, open the project that you exported for the world in the game.
+2. In the game, press **F1** to open the console.
+3. Enter `editor`.
+
+The editor centres the map on your place within a few seconds. It selects the POI you stand in when you are outside Land mode. If the editor is behind the game, its taskbar button flashes.
+
+Game Link keeps the request until the editor gets it, even when the editor is closed. It keeps only the newest request for each world.
+
 ## 4. Worlds and projects
 
 ### Make a new world

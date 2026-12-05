@@ -1,6 +1,6 @@
 # Gnostic Game Link: developer guide
 
-Gnostic Game Link is a small mod for 7 Days to Die 3.4. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, and collect playtest pins. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
+Gnostic Game Link is a small mod for 7 Days to Die 3.4. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
 
 This guide is for developers. To install and use the mod with the editor, see the [user manual](USER-MANUAL.md#use-gnostic-game-link).
 
@@ -10,7 +10,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - A client connects, sends **one request line**, reads **one reply line**, and closes the connection. Each connection serves exactly one request.
 - Requests are short ASCII text. Replies are one line of JSON, encoded as UTF-8 and ended with `\n`.
 - The mod serves **one connection at a time**. The game starts each request on Unity's main thread. A picture takes several frames and completes even if the client disconnects.
-- The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS` and `PINSACK` work in any game state.
+- The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS`, `PINSACK` and `SHOW` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
 The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
@@ -55,6 +55,7 @@ GNOSTICLINK 2 <token> PINS
 GNOSTICLINK 2 <token> PINS <world-key>
 GNOSTICLINK 2 <token> PINS <world-key> <after-id>
 GNOSTICLINK 2 <token> PINSACK <id>
+GNOSTICLINK 2 <token> SHOW <world-key>
 ```
 
 ### STATUS
@@ -195,6 +196,20 @@ Enter `pin <note>` in the local game console while playing in single-player or a
 After you save the pins, send `PINSACK <id>` with the last saved pin's ID. The ID is a nonzero GUID represented by 32 lowercase hexadecimal characters. The mod removes that pin and all earlier pins in the same world. To acknowledge an unfiltered batch, send one acknowledgment per saved world. A repeated acknowledgment for a removed ID still returns `{"ok":true}`.
 
 The mod stores the queue in `%APPDATA%\7DaysToDie\GnosticGameLink\pins.tsv`. Each tab-separated line stores the ID, X, Y, Z, heading, ISO 8601 timestamp, and Base64-encoded UTF-8 world name, save name and note. The file survives a game restart. The mod skips damaged lines.
+
+### SHOW
+
+In the local game console, enter `editor` in single-player or as host. The mod saves the player's position and heading for the editor.
+
+Send `SHOW <world-key>` with the same world key format as `PINS`. If the world has a pending request, the mod removes it from the queue and returns it once:
+
+```json
+{"ok":true,"show":{"id":"ae0123456789abcdef0123456789abcd","x":-4.5,"y":65,"z":18.25,"yaw":135,"world":"Test World","save":"Test Save","time":"2026-11-23T12:34:56+00:00"}}
+```
+
+If the world has no pending request, the reply is `{"ok":true}`.
+
+The mod keeps only the latest request per world, up to 16 worlds. It drops the oldest request when the queue is full. The queue uses the same format as `pins.tsv`, with empty notes, and persists across game restarts in `%APPDATA%\7DaysToDie\GnosticGameLink\show.tsv`.
 
 ## Errors
 
