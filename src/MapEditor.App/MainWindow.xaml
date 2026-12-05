@@ -2687,19 +2687,19 @@
                         </Style>
                     </StackPanel.Style>
                     <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding ShowPlayer, Mode=TwoWay}"
-                                  AutomationProperties.Name="Show player" ToolTip="Show your live position and facing with Gnostic Game Link">
+                                  AutomationProperties.Name="Show player" ToolTip="Show player: show your live position and facing with Gnostic Game Link.">
                         <Path Data="{x:Static local:Icons.Spawn}" Style="{StaticResource IconPath}" />
                     </ToggleButton>
                     <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding FollowPlayer, Mode=TwoWay}" IsEnabled="{Binding ShowPlayer}"
-                                  AutomationProperties.Name="Follow player" ToolTip="Keep the player in view. Moving or zooming the map turns Follow off.">
+                                  AutomationProperties.Name="Follow player" ToolTip="Follow player: keep the player in view. Moving or zooming the map turns it off.">
                         <Path Data="{x:Static local:Icons.Locate}" Style="{StaticResource IconPath}" />
                     </ToggleButton>
                     <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding ShowPlayerTrail, Mode=TwoWay}"
-                                  AutomationProperties.Name="Show trail" ToolTip="Draw where the player went in this playtest. The trail is not saved.">
+                                  AutomationProperties.Name="Show trail" ToolTip="Show trail: draw where the player went in this playtest. The trail is not saved.">
                         <Path Data="{x:Static local:Icons.Trail}" Style="{StaticResource IconPath}" />
                     </ToggleButton>
                     <Button x:Name="ClearPlayerTrailButton" Style="{StaticResource PlayerMapButton}" Visibility="Collapsed" Click="ClearPlayerTrail_Click"
-                            AutomationProperties.Name="Clear trail" ToolTip="Remove the trail">
+                            AutomationProperties.Name="Clear trail" ToolTip="Clear trail: remove the trail.">
                         <Path Data="{x:Static local:Icons.Erase}" Style="{StaticResource IconPath}" />
                     </Button>
                 </StackPanel>
