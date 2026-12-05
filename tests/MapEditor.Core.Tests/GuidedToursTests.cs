@@ -45,24 +45,32 @@ public sealed class GuidedToursTests
         Assert.Equal("raise", runner.Current?.Id);
     }
 
-    [Fact]
-    public void PresetWorldSkipsLandModeSteps()
+    [Theory]
+    [InlineData(false, "rectangle")]
+    [InlineData(true, "import-picture")]
+    public void DrawingTourWaitsForADrawnWorld(bool tracePicture, string firstDrawingStep)
     {
         var state = new HashSet<TourCondition> { TourCondition.OutsideLandMode };
-        var runner = new TourRunner(GuidedTours.DrawIslands, state.Contains);
+        var tour = tracePicture ? GuidedTours.TracePicture : GuidedTours.DrawIslands;
+        var runner = new TourRunner(tour, state.Contains);
         Assert.Equal("new-world", runner.Current?.Id);
 
         state.Add(TourCondition.WorldOpen);
         runner.Update();
-        Assert.Equal("terrain", runner.Current?.Id);
+        Assert.Equal("new-world", runner.Current?.Id);
+        Assert.Equal("new-world", new TourRunner(tour, state.Contains).Current?.Id);
+
+        state.Add(TourCondition.DrawnWorldOpen);
+        state.Remove(TourCondition.OutsideLandMode);
+        runner.Update();
+        Assert.Equal(firstDrawingStep, runner.Current?.Id);
         Assert.False(runner.CanGoBack);
-        Assert.Equal("Click Generate to make the terrain.", runner.Current?.Body(state.Contains));
     }
 
     [Fact]
-    public void TourFromOfferStartsWithRectangleAndExplainsTerrainAfterBuild()
+    public void IslandsTourFromOfferEndsWithATipAfterBuildWorld()
     {
-        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.DrawnWorldOpen };
         var runner = new TourRunner(GuidedTours.DrawIslands, state.Contains);
         Assert.Equal("rectangle", runner.Current?.Id);
 
@@ -71,20 +79,32 @@ public sealed class GuidedToursTests
         Assert.Equal("select-boxes", runner.Current?.Id);
         runner.Next();
         Assert.Equal("build-world", runner.Current?.Id);
+        runner.Update();
+        Assert.Equal("build-world", runner.Current?.Id);
 
         state.UnionWith([TourCondition.OutsideLandMode, TourCondition.DrawnTerrainBuilt, TourCondition.TerrainGenerated]);
         runner.Update();
-        Assert.Equal("terrain", runner.Current?.Id);
-        Assert.Contains("Build World made the terrain.", runner.Current?.Body(state.Contains));
+        Assert.Equal("next-tour", runner.Current?.Id);
+        Assert.Contains("Help > Guided tours > Stages and tools together", runner.Tip?.Body);
+        Assert.Equal("next-tour", new TourRunner(GuidedTours.DrawIslands, state.Contains).Current?.Id);
+
         runner.Next();
-        Assert.Equal("town-sites", runner.Current?.Id);
+        Assert.True(runner.IsFinished);
+    }
+
+    [Fact]
+    public void IslandsTourHasOnlyDrawingStepsAndAnUnanchoredFinalTip()
+    {
+        Assert.Equal(
+            [TourTarget.NewWorld, TourTarget.Rectangle, TourTarget.SelectBoxes, TourTarget.BuildWorld, TourTarget.None],
+            GuidedTours.DrawIslands.Steps.Select(step => step.Target));
     }
 
     [Fact]
     public void TerrainTipTextFollowsTheBuiltWorldWhileShown()
     {
-        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.OutsideLandMode };
-        var runner = new TourRunner(GuidedTours.DrawIslands, state.Contains);
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.DrawnWorldOpen, TourCondition.OutsideLandMode };
+        var runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
         Assert.Equal("terrain", runner.Current?.Id);
         var before = runner.Tip;
 
@@ -98,24 +118,26 @@ public sealed class GuidedToursTests
         runner.Update();
         Assert.Equal("terrain", runner.Current?.Id);
         Assert.Equal(before, runner.Tip);
+
+        state.UnionWith([TourCondition.DrawnTerrainBuilt, TourCondition.TerrainGenerated]);
+        runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
+        Assert.Equal("terrain", runner.Current?.Id);
+        Assert.Equal("Build World made the terrain. Click Next.", runner.Tip?.Body);
+        runner.Next();
+        Assert.Equal("town-sites", runner.Current?.Id);
     }
 
     [Fact]
     public void TipDoesNotChangeWhenTheStepTextIgnoresTheWorld()
     {
-        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.DrawnWorldOpen };
         var runner = new TourRunner(GuidedTours.DrawIslands, state.Contains);
         Assert.Equal("rectangle", runner.Current?.Id);
         var before = runner.Tip;
 
-        state.Add(TourCondition.OutsideLandMode);
+        state.Add(TourCondition.PictureImported);
         runner.Update();
-        Assert.Equal("terrain", runner.Current?.Id);
-
-        var terrain = runner.Tip;
-        runner.Update();
-        Assert.Equal(terrain, runner.Tip);
-        Assert.NotNull(before);
+        Assert.Equal(before, runner.Tip);
     }
 
     [Theory]
@@ -155,7 +177,7 @@ public sealed class GuidedToursTests
     [Fact]
     public void TracePictureAdvancesAfterImportAndApply()
     {
-        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.DrawnWorldOpen };
         var runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
         Assert.Equal("import-picture", runner.Current?.Id);
 
@@ -175,7 +197,7 @@ public sealed class GuidedToursTests
     [Fact]
     public void TracePictureSkipsLandStepsWhenLeavingLandMode()
     {
-        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.DrawnWorldOpen };
         var runner = new TourRunner(GuidedTours.TracePicture, state.Contains);
         Assert.Equal("import-picture", runner.Current?.Id);
 

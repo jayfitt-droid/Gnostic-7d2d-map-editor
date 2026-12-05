@@ -130,6 +130,7 @@ public partial class MainWindow
     private bool TourConditionHolds(TourCondition condition) => condition switch
     {
         TourCondition.WorldOpen => _world is not null,
+        TourCondition.DrawnWorldOpen => _world is not null && _projectSettings.Generator?.Terrain.Shape is { Kind: LandShapeKind.Drawn },
         TourCondition.OutsideLandMode => !_vm.IsLandMode,
         TourCondition.LandBoxDrawn => _vm.IsLandMode && _landTools.BoxNames.Count > 0,
         TourCondition.DrawnTerrainBuilt => !_vm.IsLandMode && _vm.Generate.TerrainDone &&

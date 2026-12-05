@@ -7,14 +7,17 @@ public enum TourCondition
     TownSitesGenerated, FeaturesGenerated, HighwaysGenerated, WildernessGenerated, SpawnsGenerated,
     Raised, Smoothed, TownBuilt, RoadDrawn, Validated, Exported,
     PictureImported, PictureTraced, PrefabMoved, PrefabReplaced, SpawnStageRan,
+    // A world is open and its terrain shape is Drawn.
+    DrawnWorldOpen,
 }
 
-/// <summary>The editor control a step describes.</summary>
+/// <summary>The editor control a step describes, if any.</summary>
 public enum TourTarget
 {
     NewWorld, Rectangle, SelectBoxes, BuildWorld, Terrain, TownSites, Features, Highways, Wilderness, Spawns,
     Raise, Smooth, Town, Road, Validate, Export,
     ImportPicture, Picture, Trace, Brush, OpenWorld, Select, ReplacePrefab,
+    None,
 }
 
 public static class TourTargetExtensions
@@ -55,13 +58,16 @@ public static class GuidedTours
         TourTarget.Export, TourCondition.Exported);
 
     private static readonly TourStep NewDrawnWorld = new("new-world", "New World",
-        "Click New World. Under Land shape, select Draw your own, then click Start drawing land.",
-        TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen);
+        "Click New World, or press Ctrl+N. Under Land shape, select Draw your own, then click Start drawing land.",
+        TourTarget.NewWorld, TourCondition.DrawnWorldOpen, TourCondition.DrawnWorldOpen);
+
+    private static readonly TourStep BuildWorld = new("build-world", "Build World",
+        "Click Build World to make the ground, beaches and biomes.",
+        TourTarget.BuildWorld, TourCondition.DrawnTerrainBuilt, TourCondition.OutsideLandMode);
 
     private static readonly TourStep[] DrawnWorldSteps =
     [
-        new("build-world", "Build World", "Click Build World to make the ground, beaches and biomes.",
-            TourTarget.BuildWorld, TourCondition.DrawnTerrainBuilt, TourCondition.OutsideLandMode),
+        BuildWorld,
         Terrain with { ExplainDrawnTerrain = true },
         new("town-sites", "Stage 2. Town sites", "Click Plan towns. Look at the towns on the map, then click Build.",
             TourTarget.TownSites, TourCondition.TownSitesGenerated),
@@ -81,7 +87,10 @@ public static class GuidedTours
             TourTarget.Rectangle, TourCondition.LandBoxDrawn, TourCondition.OutsideLandMode),
         new("select-boxes", "Select boxes", "Click Select boxes, then click a box to move or resize it. Set Fill and Roughness in the Land panel.",
             TourTarget.SelectBoxes, SkipIf: TourCondition.OutsideLandMode),
-        .. DrawnWorldSteps,
+        BuildWorld,
+        new("next-tour", "Next: the generator stages",
+            "To learn the generator stages, go to Help > Guided tours > Stages and tools together. Click Next to end this tour.",
+            TourTarget.None),
     ]);
 
     public static Tour StagesAndTools { get; } = new("Stages and tools together",
