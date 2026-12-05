@@ -16,7 +16,7 @@ The [user manual](docs/USER-MANUAL.md) explains every tool and each stage of the
 
 ## Gnostic Game Link (optional)
 
-Gnostic Game Link connects the editor to 7 Days to Die 3.4 on the same PC. Use it to teleport, check validation issues one by one, show your player on the editor map, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor needs Gnostic Game Link 1.2.0.
+Gnostic Game Link connects the editor to 7 Days to Die 3.4 on the same PC. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor needs Gnostic Game Link 1.2.0.
 
 After export, start a new playtest save or continue it at the centre of the editor map view, or rebuild the area around the player in the current save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild the area around the player](docs/USER-MANUAL.md#rebuild-the-area-around-the-player)
 
