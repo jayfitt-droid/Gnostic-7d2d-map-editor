@@ -221,6 +221,48 @@
             <Setter Property="FontFamily" Value="Segoe Fluent Icons, Segoe MDL2 Assets" />
             <Setter Property="FontSize" Value="10" />
         </Style>
+        <Style x:Key="PlayerMapButton" TargetType="ButtonBase">
+            <Setter Property="Width" Value="40" />
+            <Setter Property="Height" Value="40" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource SurfaceStrokeColorFlyoutBrush}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ButtonBase">
+                        <Grid>
+                            <Border CornerRadius="8" Margin="0,2,0,-2" Background="{TemplateBinding BorderBrush}" IsHitTestVisible="False">
+                                <Border.Effect>
+                                    <BlurEffect Radius="5" />
+                                </Border.Effect>
+                            </Border>
+                            <Border x:Name="Chrome" CornerRadius="8" BorderThickness="1" BorderBrush="{TemplateBinding BorderBrush}"
+                                    Background="{TemplateBinding Background}" />
+                            <Border x:Name="Interaction" CornerRadius="8" IsHitTestVisible="False" />
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="ToggleButton.IsChecked" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Interaction" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Interaction" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Modern theme (#63): a Generate stage, a full-width row with its chevron on the left. -->
         <Style x:Key="ModernStageExpander" TargetType="Expander">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -775,17 +817,6 @@
                                                   ToolTip="The world's 150 m street-tile grid. Town sites and the Town tool put towns on it. Shows once you zoom in far enough." />
                                         <Separator Margin="0,6" />
                                         <CheckBox Content="_Dim the map (prefabs stand out)" IsChecked="{Binding DimMap}" Margin="0,3" />
-                                        <Separator Margin="0,6" />
-                                        <CheckBox x:Name="ShowPlayerCheck" Content="Show player" IsChecked="{Binding ShowPlayer}"
-                                                  IsEnabled="False" Margin="0,3" ToolTip="Show your live position and facing with Gnostic Game Link" />
-                                        <CheckBox Content="Follow" IsChecked="{Binding FollowPlayer}" IsEnabled="{Binding ShowPlayer}"
-                                                  Margin="22,3,0,3" AutomationProperties.Name="Follow player"
-                                                  ToolTip="Keep the player in view. Moving or zooming the map turns Follow off." />
-                                        <CheckBox x:Name="ShowPlayerTrailCheck" Content="Show trail" IsChecked="{Binding ShowPlayerTrail}"
-                                                  IsEnabled="False" Margin="22,3,0,3"
-                                                  ToolTip="Draw where the player went in this playtest. The trail is not saved." />
-                                        <Button x:Name="ClearPlayerTrailButton" Content="Clear trail" IsEnabled="False" Margin="22,3,0,3"
-                                                HorizontalAlignment="Left" Click="ClearPlayerTrail_Click" />
                                     </StackPanel>
                                 </Border>
                             </Popup>
@@ -2602,8 +2633,68 @@
                 </ScrollViewer>
             </Border>
 
-            <map:MiniMap x:Name="Overview" Width="200" Height="200" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
-                         Visibility="{Binding WorldMiniMapVisible, Converter={StaticResource BoolToVisibility}}" />
+            <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <StackPanel HorizontalAlignment="Right">
+                    <StackPanel.Style>
+                        <Style TargetType="StackPanel">
+                            <Setter Property="Margin" Value="12" />
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <!-- Shown while the game runs this world (green plug), and while the player or a trail is shown, so they can be turned off. -->
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Generate.HasWorld}" Value="True" />
+                                        <Condition Binding="{Binding IsWorldMode}" Value="True" />
+                                        <Condition Binding="{Binding GameLinkIndicator.State}" Value="{x:Static gamelink:GameLinkIndicatorState.ThisWorld}" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Generate.HasWorld}" Value="True" />
+                                        <Condition Binding="{Binding IsWorldMode}" Value="True" />
+                                        <Condition Binding="{Binding ShowPlayer}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding Generate.HasWorld}" Value="True" />
+                                        <Condition Binding="{Binding IsWorldMode}" Value="True" />
+                                        <Condition Binding="{Binding Visibility, ElementName=ClearPlayerTrailButton}" Value="Visible" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                                <DataTrigger Binding="{Binding WorldMiniMapVisible}" Value="True">
+                                    <Setter Property="Margin" Value="12,12,12,0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </StackPanel.Style>
+                    <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding ShowPlayer, Mode=TwoWay}"
+                                  AutomationProperties.Name="Show player" ToolTip="Show your live position and facing with Gnostic Game Link">
+                        <Path Data="{x:Static local:Icons.Spawn}" Style="{StaticResource IconPath}" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding FollowPlayer, Mode=TwoWay}" IsEnabled="{Binding ShowPlayer}"
+                                  AutomationProperties.Name="Follow player" ToolTip="Keep the player in view. Moving or zooming the map turns Follow off.">
+                        <Path Data="{x:Static local:Icons.Locate}" Style="{StaticResource IconPath}" />
+                    </ToggleButton>
+                    <ToggleButton Style="{StaticResource PlayerMapButton}" IsChecked="{Binding ShowPlayerTrail, Mode=TwoWay}"
+                                  AutomationProperties.Name="Show trail" ToolTip="Draw where the player went in this playtest. The trail is not saved.">
+                        <Path Data="{x:Static local:Icons.Trail}" Style="{StaticResource IconPath}" />
+                    </ToggleButton>
+                    <Button x:Name="ClearPlayerTrailButton" Style="{StaticResource PlayerMapButton}" Visibility="Collapsed" Click="ClearPlayerTrail_Click"
+                            AutomationProperties.Name="Clear trail" ToolTip="Remove the trail">
+                        <Path Data="{x:Static local:Icons.Erase}" Style="{StaticResource IconPath}" />
+                    </Button>
+                </StackPanel>
+                <map:MiniMap x:Name="Overview" Grid.Row="1" Width="200" Height="200" Margin="12" HorizontalAlignment="Right" VerticalAlignment="Bottom"
+                             Visibility="{Binding WorldMiniMapVisible, Converter={StaticResource BoolToVisibility}}" />
+            </Grid>
 
             <!-- Shown until a world is open. -->
             <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="StartPanel">

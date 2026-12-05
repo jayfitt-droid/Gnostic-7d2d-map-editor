@@ -49,8 +49,6 @@ public partial class MainWindow
     private void ResetPlayerTracking()
     {
         _vm.ShowPlayer = false;
-        ShowPlayerCheck.IsEnabled = _world is not null;
-        ShowPlayerTrailCheck.IsEnabled = ShowPlayerCheck.IsEnabled;
         ClearPlayerTrail();
     }
 
@@ -66,7 +64,7 @@ public partial class MainWindow
     private void ClearPlayerTrail()
     {
         _playerTrail.Clear();
-        ClearPlayerTrailButton.IsEnabled = false;
+        ClearPlayerTrailButton.Visibility = Visibility.Collapsed;
         PlayerTrailOverlay.TrailChanged();
     }
 
@@ -143,7 +141,7 @@ public partial class MainWindow
         if (marker is not { } player) _playerTrail.Break();
         else if (_playerTrail.Add(status.World, status.Save, player.MapX, player.MapY))
         {
-            ClearPlayerTrailButton.IsEnabled = true;
+            ClearPlayerTrailButton.Visibility = Visibility.Visible;
             PlayerTrailOverlay.TrailChanged();
         }
         PlayerOverlay.SetMarker(marker);
