@@ -37,7 +37,8 @@ public sealed partial class MainViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(Layers))]
     private int _layersVersion;
 
-    private string _status = "Open a world with File > Open World (Ctrl+O).";
+    internal const string StartStatus = "Open a world with File > Open... (Ctrl+O).";
+    private string _status = StartStatus;
 
     /// <summary>
     /// The status bar text. Each text set here is also a normal line in the Messages panel, also when it is the same as
@@ -79,6 +80,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private WorldStatsViewModel? _worldStats;
     [ObservableProperty] private string _worldStatsStatus = "";
     [ObservableProperty] private string _gameFolderText = "";
+    [ObservableProperty] private bool _needsGameFolder;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanBuildLand), nameof(CanCheckForUpdates))] private bool _isBusy;
 
     /// <summary>An update check or install is running. Only one runs at a time.</summary>
@@ -87,7 +89,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
         nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard),
-        nameof(ShownSidePanelWidth), nameof(CompactTownTable))]
+        nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(WorldToolsVisible), nameof(SideBarVisible))]
     private bool _isLandMode;
 
     public bool IsWorldMode => !IsLandMode;
@@ -377,7 +379,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// The info card: the prefab selected on the map, or with the Trader tool the trader it will place, so the card
     /// always shows the trader picked in the options.
     /// </summary>
-    public bool ShowPrefabCard => !IsLandMode && (IsTraderTool ? SelectedTrader is not null : HasPrefabSelection && (IsPrefabTool || IsSelectTool));
+    public bool ShowPrefabCard => WorldToolsVisible && (IsTraderTool ? SelectedTrader is not null : HasPrefabSelection && (IsPrefabTool || IsSelectTool));
 
     /// <summary>
     /// The card's Replace… button was clicked: the next pick in the browser is the replacement for the map prefab, and the
@@ -901,7 +903,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>The changing help text on the Modern theme's map card. Empty hides the card.</summary>
     public string HintCardText =>
-        IsLandMode ? "" : (IsTownTool ? TownText : IsPrefabTool ? PlacementText : ShowSelectionText ? SelectionText : "") ?? "";
+        !WorldToolsVisible ? "" : (IsTownTool ? TownText : IsPrefabTool ? PlacementText : ShowSelectionText ? SelectionText : "") ?? "";
 
     /// <summary>One row of icons with no group names, and fewer reserved lines under the tool options.</summary>
     public bool IsCompactRibbon => IsModernTheme || RibbonMode == RibbonMode.Compact || RibbonMode == RibbonMode.Auto && WindowIsShort;
@@ -937,14 +939,21 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible))] private bool _showToolOptions = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible))] private bool _showSidePanel;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible), nameof(SideBarVisible))]
+    private bool _showSidePanel;
 
-    public bool WorldOptionsVisible => IsWorldMode && ShowToolOptions;
-    public bool WorldMiniMapVisible => IsWorldMode && ShowMiniMap;
-    public bool SidePanelVisible => IsLandMode || ShowSidePanel;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible), nameof(WorldOptionsVisible),
+        nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(HintCardText), nameof(ShowPrefabCard))]
+    private bool _hasWorld;
+
+    public bool WorldToolsVisible => HasWorld && IsWorldMode;
+    public bool WorldOptionsVisible => WorldToolsVisible && ShowToolOptions;
+    public bool WorldMiniMapVisible => WorldToolsVisible && ShowMiniMap;
+    public bool SidePanelVisible => HasWorld && (IsLandMode || ShowSidePanel);
+    public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);
 
     /// <summary>Whether this run uses the Modern theme.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(SideBarVisible))]
     private bool _isModernTheme;
 
     /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>

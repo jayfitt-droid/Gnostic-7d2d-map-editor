@@ -85,12 +85,15 @@ internal sealed class DocumentController
     // ---- new / open --------------------------------------------------------
 
     /// <summary>File > New World: asks about unsaved changes, then makes a world from the New World dialog.</summary>
-    public Task NewWorldAsync() => OnceAtATime(CreateNewWorldAsync);
+    public Task NewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(ChooseNewWorldOptions));
+
+    public Task DrawNewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(
+        () => NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn)));
 
     /// <summary>File > Open: asks about unsaved changes, then opens a project or a world chosen in the file dialog.</summary>
     public Task OpenAsync() => OnceAtATime(ChooseAndOpenAsync);
 
-    /// <summary>File > Open World Folder: asks about unsaved changes, then opens a world folder chosen in the dialog.</summary>
+    /// <summary>Asks about unsaved changes, then opens a world folder chosen in the dialog.</summary>
     public Task OpenWorldFolderAsync() => OnceAtATime(ChooseAndOpenWorldFolderAsync);
 
     /// <summary>
@@ -113,14 +116,19 @@ internal sealed class DocumentController
         }
     }
 
-    private async Task CreateNewWorldAsync()
+    private NewWorldOptions? ChooseNewWorldOptions()
+    {
+        var dialog = new NewWorldDialog(_vm.Biomes) { Owner = _window };
+        return dialog.ShowDialog() == true ? dialog.Options : null;
+    }
+
+    private async Task CreateNewWorldAsync(Func<NewWorldOptions?> chooseOptions)
     {
         var previousWorld = Document.World;
         if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
         await _host.GameDataLoad;
         if (!_host.CanResumeWorldWork(previousWorld)) return;
-        var dialog = new NewWorldDialog(_vm.Biomes) { Owner = _window };
-        if (dialog.ShowDialog() != true || dialog.Options is not { } options) return;
+        if (chooseOptions() is not { } options) return;
 
         _vm.IsBusy = true;
         _vm.Status = "Creating " + options.Name + "...";
@@ -258,11 +266,15 @@ internal sealed class DocumentController
     }
 
     /// <summary>File > Open Recent: offers to drop an entry that can't be found, else asks about unsaved changes and opens it.</summary>
-    public async Task OpenRecentAsync(string path)
+    public Task OpenRecentAsync(string path) => OnceAtATime(() => OpenRecentPathAsync(path));
+
+    private async Task OpenRecentPathAsync(string path)
     {
-        if (Activity.OpeningOrBusy) return;
-        bool isProject = path.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase);
-        if (isProject ? !File.Exists(path) : !Directory.Exists(path))
+        var previousWorld = Document.World;
+        bool isProject = RecentWorld.IsProject(path);
+        bool exists = await Task.Run(() => isProject ? File.Exists(path) : Directory.Exists(path));
+        if (!_host.CanResumeWorldWork(previousWorld)) return;
+        if (!exists)
         {
             if (ThemedMessageBox.Show(_window, $"{path}\n\nThis can't be found. It may have been moved, renamed or deleted. Remove it from the list?",
                     "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
@@ -272,7 +284,6 @@ internal sealed class DocumentController
             }
             return;
         }
-        var previousWorld = Document.World;
         if (!await ConfirmDiscardAsync() || !_host.CanResumeWorldWork(previousWorld)) return;
         if (isProject) await OpenProjectAsync(path);
         else await OpenWorldAsync(path);

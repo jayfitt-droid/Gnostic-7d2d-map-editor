@@ -205,7 +205,7 @@ public partial class MainWindow
     private void RevealTourTarget(TourStep step)
     {
         if (step.Target == TourTarget.TownSites) _lastTownTarget = TownsTourTarget();
-        if (TourStage(step.Target) == 0) return;
+        if (step.Target != TourTarget.NewWorld && TourStage(step.Target) == 0) return;
         _ = Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
         {
             if (_tour?.Current == step && FindTourTarget(step.Target) is { IsVisible: true } target)

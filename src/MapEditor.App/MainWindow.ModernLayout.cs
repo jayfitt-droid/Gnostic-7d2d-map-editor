@@ -9,8 +9,6 @@ public partial class MainWindow
     {
         _vm.IsModernTheme = true;
         UseModernTitleBar();
-        System.Windows.Data.BindingOperations.ClearBinding(SidePanel, VisibilityProperty);
-        SidePanel.Visibility = Visibility.Visible;
         SidePanel.SetBinding(WidthProperty, nameof(MainViewModel.SideBarOuterWidth));
         SidePanelClose.Visibility = Visibility.Collapsed;
         SideTabs.Margin = new Thickness(0);

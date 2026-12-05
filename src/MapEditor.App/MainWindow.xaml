@@ -695,7 +695,7 @@
 
         <!-- The ribbon: tool groups with their names underneath. -->
         <Border DockPanel.Dock="Top" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Padding" Value="10,6,10,4" />
@@ -1198,7 +1198,7 @@
 
         <!-- Left rail: brush size and strength, like Paint's size and opacity sliders. -->
         <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -1225,7 +1225,7 @@
 
         <!-- Side panel: the prefab browser, validation issues and world info. -->
         <Border x:Name="SidePanel" DockPanel.Dock="Right" Width="{Binding ShownSidePanelWidth}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding SidePanelVisible, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding SideBarVisible, Converter={StaticResource BoolToVisibility}}">
             <Grid>
             <ScrollViewer VerticalScrollBarVisibility="Auto"
                           Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding CanBuildLand}">
@@ -2708,17 +2708,182 @@
             </Grid>
 
             <!-- Shown until a world is open. -->
-            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" x:Name="StartPanel">
-                <TextBlock Text="{x:Static local:App.ProductName}" FontSize="28" FontWeight="SemiBold" HorizontalAlignment="Center" />
-                <TextBlock Text="Make a new world, or open a project or a world folder." Style="{StaticResource HintText}"
-                           HorizontalAlignment="Center" Margin="0,6,0,16" />
-                <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
-                    <Button x:Name="NewWorldTarget" Content="New World..." Style="{DynamicResource AccentButtonStyle}" Command="{x:Static local:MainWindow.NewWorldCommand}"
-                            MinWidth="130" Margin="0,0,8,0" />
-                    <Button Content="_Open..." Command="{x:Static local:MainWindow.OpenCommand}" MinWidth="110" Margin="0,0,8,0" />
-                    <Button Content="Open World Fol_der..." Command="{x:Static local:MainWindow.OpenWorldCommand}" MinWidth="150" />
+            <ScrollViewer x:Name="StartPanel" VerticalAlignment="Center" VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding HasWorld}" Value="True">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <ScrollViewer.Resources>
+                    <Style x:Key="StartActionCard" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                        <Setter Property="HorizontalAlignment" Value="Stretch" />
+                        <Setter Property="HorizontalContentAlignment" Value="Left" />
+                        <Setter Property="Padding" Value="12" />
+                        <Setter Property="Margin" Value="0,0,0,6" />
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" />
+                        <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                    </Style>
+                    <Style x:Key="StartActionIcon" TargetType="Path" BasedOn="{StaticResource IconPath}">
+                        <Setter Property="Width" Value="24" />
+                        <Setter Property="Height" Value="24" />
+                        <Setter Property="Margin" Value="0,0,12,0" />
+                    </Style>
+                    <Style x:Key="StartRecentButton" TargetType="Button">
+                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <Setter Property="Background" Value="{DynamicResource SubtleFillColorTransparentBrush}" />
+                        <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                        <Setter Property="Padding" Value="12,9" />
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="Button">
+                                    <Border x:Name="Chrome" Background="{TemplateBinding Background}" Padding="{TemplateBinding Padding}" CornerRadius="4">
+                                        <ContentPresenter VerticalAlignment="Center" />
+                                    </Border>
+                                    <ControlTemplate.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsKeyboardFocused" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        </Trigger>
+                                        <Trigger Property="IsPressed" Value="True">
+                                            <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                        </Trigger>
+                                    </ControlTemplate.Triggers>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ScrollViewer.Resources>
+                <StackPanel MaxWidth="900" Margin="24">
+                    <TextBlock Text="{x:Static local:App.ProductName}" FontSize="28" FontWeight="SemiBold" Margin="0,0,0,16" />
+                    <Border Padding="12" Margin="0,0,0,16" BorderThickness="1" CornerRadius="6"
+                            Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
+                            BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                            Visibility="{Binding NeedsGameFolder, Converter={StaticResource BoolToVisibility}}">
+                        <DockPanel>
+                            <Button DockPanel.Dock="Right" Content="Set ga_me folder..." Click="GameFolder_Click" Margin="12,0,0,0" />
+                            <TextBlock Text="Set the game folder to use game data for generation and export." VerticalAlignment="Center" TextWrapping="Wrap" />
+                        </DockPanel>
+                    </Border>
+                    <Grid>
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="24" />
+                            <ColumnDefinition Width="300" />
+                        </Grid.ColumnDefinitions>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="Auto" />
+                        </Grid.RowDefinitions>
+
+                        <TextBlock Text="Recent" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                        <TextBlock Grid.Column="2" Text="Get started" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+
+                        <Border Grid.Row="1" VerticalAlignment="Top" BorderThickness="1" CornerRadius="6" SnapsToDevicePixels="True"
+                                Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
+                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                            <StackPanel>
+                                <TextBlock x:Name="EmptyStartRecents" Text="Worlds you open or save appear here."
+                                           Style="{StaticResource HintText}" Margin="12" />
+                                <ItemsControl x:Name="StartRecentList">
+                                    <ItemsControl.ItemTemplate>
+                                        <DataTemplate>
+                                            <StackPanel>
+                                                <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}"
+                                                        Visibility="{Binding ShowDivider, Converter={StaticResource BoolToVisibility}}" />
+                                                <Button Style="{StaticResource StartRecentButton}" Tag="{Binding Entry.Path}"
+                                                        Click="RecentItem_Click" ToolTip="{Binding Entry.Path}"
+                                                        AutomationProperties.Name="{Binding Entry.Name}" AutomationProperties.HelpText="{Binding Entry.Details}">
+                                                    <Grid>
+                                                        <Grid.ColumnDefinitions>
+                                                            <ColumnDefinition Width="*" />
+                                                            <ColumnDefinition Width="96" />
+                                                            <ColumnDefinition Width="72" />
+                                                            <ColumnDefinition Width="108" />
+                                                        </Grid.ColumnDefinitions>
+                                                        <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                                        <TextBlock Grid.Column="1" Text="{Binding Entry.TypeText}"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Grid.Column="2" Text="{Binding Entry.SizeText}" TextAlignment="Right"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Grid.Column="3" Text="{Binding Entry.DateText}" TextAlignment="Right"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                    </Grid>
+                                                </Button>
+                                            </StackPanel>
+                                        </DataTemplate>
+                                    </ItemsControl.ItemTemplate>
+                                </ItemsControl>
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel Grid.Row="1" Grid.Column="2">
+                            <Button x:Name="NewWorldTarget" Command="{x:Static local:MainWindow.NewWorldCommand}"
+                                    Style="{StaticResource StartActionCard}" AutomationProperties.Name="New world...">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Generate}" Style="{StaticResource StartActionIcon}" />
+                                    <StackPanel>
+                                        <AccessText Text="_New world..." FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Choose the size, terrain and biomes." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Click="DrawNewWorld_Click"
+                                    Style="{StaticResource StartActionCard}" AutomationProperties.Name="Draw your own land">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Outline}" Style="{StaticResource StartActionIcon}" />
+                                    <StackPanel>
+                                        <AccessText Text="_Draw your own land" FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Start drawing in Land mode." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Command="{x:Static local:MainWindow.OpenCommand}"
+                                    Style="{StaticResource StartActionCard}" AutomationProperties.Name="Open...">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Package}" Style="{StaticResource StartActionIcon}" />
+                                    <StackPanel>
+                                        <AccessText Text="_Open..." FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Open a project or a world." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Command="{x:Static local:MainWindow.OpenWorldCommand}"
+                                    Style="{StaticResource StartActionCard}" AutomationProperties.Name="Open World Folder...">
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.WorldSize}" Style="{StaticResource StartActionIcon}" />
+                                    <StackPanel>
+                                        <AccessText Text="Open World Fo_lder..." FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Open a world from the game's folder." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                            <Button Click="StartTours_Click" Margin="0"
+                                    Style="{StaticResource StartActionCard}" AutomationProperties.Name="Guided tours...">
+                                <Button.ContextMenu>
+                                    <ContextMenu>
+                                        <MenuItem Header="Draw your own islands" Click="DrawIslandsTour_Click" />
+                                        <MenuItem Header="Stages and tools together" Click="StagesAndToolsTour_Click" />
+                                    </ContextMenu>
+                                </Button.ContextMenu>
+                                <DockPanel>
+                                    <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Messages}" Style="{StaticResource StartActionIcon}" />
+                                    <StackPanel>
+                                        <AccessText Text="_Guided tours..." FontSize="16" FontWeight="SemiBold" />
+                                        <TextBlock Text="Learn the editor step by step." Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    </StackPanel>
+                                </DockPanel>
+                            </Button>
+                        </StackPanel>
+                    </Grid>
                 </StackPanel>
-            </StackPanel>
+            </ScrollViewer>
         </Grid>
     </DockPanel>
     <Canvas x:Name="TourLayer">

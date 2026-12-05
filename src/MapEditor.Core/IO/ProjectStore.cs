@@ -246,6 +246,29 @@ public static class ProjectStore
 
     public static World Load(string path, out ProjectSettings settings) => Load(path, out settings, out _);
 
+    internal static int? ReadSize(string path)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var entry = zip.GetEntry(ManifestEntry);
+        if (entry is null || entry.Length > MaxManifestBytes) return null;
+
+        // Size is near the start of manifests we write. Reading a bounded prefix avoids loading the world or its history.
+        using var stream = entry.Open();
+        var prefix = new byte[(int)Math.Min(entry.Length, 64 * 1024)];
+        stream.ReadExactly(prefix);
+        // Load reads a hand-edited manifest with a UTF-8 BOM, so skip it here too.
+        var json = prefix.AsSpan();
+        if (json.StartsWith((ReadOnlySpan<byte>)[0xEF, 0xBB, 0xBF])) json = json[3..];
+        var reader = new Utf8JsonReader(json, isFinalBlock: prefix.Length == entry.Length, state: default);
+        while (reader.Read())
+        {
+            if (reader.CurrentDepth == 1 && reader.TokenType == JsonTokenType.PropertyName && reader.ValueTextEquals("Size"u8))
+                return reader.Read() && reader.TokenType == JsonTokenType.Number && reader.TryGetInt32(out int size)
+                    && size is > 0 and <= MaxWorldSize ? size : null;
+        }
+        return null;
+    }
+
     /// <summary>Loads a project and returns a warning to show before saving if any listed world files are missing.</summary>
     public static World Load(string path, out ProjectSettings settings, out string? missingWorldFilesWarning)
     {
