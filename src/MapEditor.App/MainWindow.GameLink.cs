@@ -24,11 +24,12 @@ public partial class MainWindow
 
     /// <summary>Checks the running game and sends a teleport or a temporary POI waypoint.</summary>
     private Task RunGameLinkActionAsync(World world, int x, int z, Facing? facing = null,
-        string? waypointPrefab = null, ValidationIssue? issue = null, Action? onTeleported = null)
+        string? waypointPrefab = null, ValidationIssue? issue = null, Action? onTeleported = null, Func<bool>? isCurrentStop = null)
     {
         string? folder = GameLinkExportFolder;
         bool SameExport() => ReferenceEquals(_world, world) && folder == GameLinkExportFolder;
-        bool CanSend() => CanUseGameLink(world) && SameExport() && (issue is null || _issueStepper.StopFor(issue) is not null);
+        bool CanSend() => CanUseGameLink(world) && SameExport() &&
+            (issue is null || _issueStepper.StopFor(issue) is not null) && (isCurrentStop?.Invoke() ?? true);
         bool teleport = waypointPrefab is null;
         return RunCheckedGameLinkActionAsync(folder, CanSend, teleport ? "Teleport Here" : "Add Waypoint",
             teleport ? "Teleport Anyway" : "Add Waypoint Anyway", teleport ? "Teleport cancelled." : "Waypoint cancelled.",

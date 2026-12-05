@@ -92,6 +92,7 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.ShowIssue(ValidationIssue issue)
     {
+        StepThroughList.SelectedValue = TourList.Issues;
         _vm.SidePanelTab = MainViewModel.IssuesTab;
         _vm.ShowSidePanel = true;
         IssuesList.SelectedItem = issue;

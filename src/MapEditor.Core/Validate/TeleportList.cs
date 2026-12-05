@@ -87,12 +87,13 @@ public static class TeleportList
         return (Math.Clamp(x, 0, world.Size - 1), Math.Clamp(z, 0, world.Size - 1), null);
     }
 
-    private static bool IsClear(World world, int x, int z, PrefabLibrary prefabs)
-    {
-        if (!world.Height.Contains(x, z)) return false;
-        if (world.Water is { } water && water[x, z] > 0 && World.HeightToMetres(world.Height[x, z]) <= water[x, z] + 0.5f) return false;
-        return WorldQuery.PrefabAt(world, world.GridToWorld(x), world.GridToWorld(z), prefabs) is null;
-    }
+    private static bool IsClear(World world, int x, int z, PrefabLibrary prefabs) =>
+        IsDryCell(world, x, z) &&
+        WorldQuery.PrefabAt(world, world.GridToWorld(x), world.GridToWorld(z), prefabs) is null;
+
+    internal static bool IsDryCell(World world, int x, int z) =>
+        world.Height.Contains(x, z) &&
+        !(world.Water is { } water && water[x, z] > 0 && World.HeightToMetres(world.Height[x, z]) <= water[x, z] + 0.5f);
 
     /// <summary>The list as Markdown: a table with one row per spot, then the issues with no place.</summary>
     public static string Markdown(World world, IReadOnlyList<TeleportSpot> spots)

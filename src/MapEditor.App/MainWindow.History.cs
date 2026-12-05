@@ -133,6 +133,7 @@ public partial class MainWindow
         _clipboard.Cancel();
         UpdateLandOutline();
         QueueWorldStats();
+        QueueGameTour();
         _townCells = null;
         // Edits, undo and redo move the history; the document's IsDirty compares it with the save point.
         UpdateTitle();

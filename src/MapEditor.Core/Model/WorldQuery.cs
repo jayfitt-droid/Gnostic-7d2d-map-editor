@@ -15,6 +15,9 @@ public sealed record PointInfo(
 
 public static class WorldQuery
 {
+    public static string FormatGameCoordinates(int x, int z) =>
+        $"{Math.Abs((long)x)} {(x >= 0 ? "E" : "W")}, {Math.Abs((long)z)} {(z >= 0 ? "N" : "S")}";
+
     /// <summary>Describes grid cell (<paramref name="x"/>, <paramref name="z"/>); null if outside the world.</summary>
     public static PointInfo? At(World world, int x, int z, BiomeTable biomes, PrefabLibrary prefabs)
     {

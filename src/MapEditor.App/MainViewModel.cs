@@ -1045,9 +1045,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Formats the cursor readout in the game's own terms (E/W, N/S, metres).</summary>
     public static string FormatPoint(PointInfo p)
     {
-        string ew = p.WorldX >= 0 ? $"{p.WorldX} E" : $"{-p.WorldX} W";
-        string ns = p.WorldZ >= 0 ? $"{p.WorldZ} N" : $"{-p.WorldZ} S";
-        var parts = new List<string> { $"{ew}, {ns}", $"height {p.HeightMetres:0.0} m" };
+        var parts = new List<string> { WorldQuery.FormatGameCoordinates(p.WorldX, p.WorldZ), $"height {p.HeightMetres:0.0} m" };
         if (p.Biome is not null) parts.Add(p.Biome);
         if (p.Road != RoadType.None) parts.Add(p.Road.ToString().ToLowerInvariant() + " road");
         if (p.WaterSurface > 0 && p.HeightMetres <= p.WaterSurface + 0.5f) parts.Add($"water {p.WaterSurface - p.HeightMetres:0.0} m deep");

@@ -5,6 +5,7 @@
         xmlns:local="clr-namespace:MapEditor.App"
         xmlns:gamelink="clr-namespace:MapEditor.Core.GameLink;assembly=MapEditor.Core"
         xmlns:ops="clr-namespace:MapEditor.Core.Ops;assembly=MapEditor.Core"
+        xmlns:validate="clr-namespace:MapEditor.Core.Validate;assembly=MapEditor.Core"
         xmlns:messages="clr-namespace:MapEditor.Core.Messages;assembly=MapEditor.Core"
         Title="{x:Static local:App.ProductName}" Width="1400" Height="900" MinWidth="1000" MinHeight="480">
     <Window.Resources>
@@ -1470,6 +1471,9 @@
                                     <Button.Style>
                                         <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                             <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Visibility, ElementName=IssuesList}" Value="Collapsed">
+                                                    <Setter Property="IsEnabled" Value="False" />
+                                                </DataTrigger>
                                                 <MultiDataTrigger>
                                                     <MultiDataTrigger.Conditions>
                                                         <Condition Binding="{Binding Issues.Count}" Value="0" />
@@ -1481,17 +1485,39 @@
                                         </Style>
                                     </Button.Style>
                                 </Button>
-                                <TextBlock Text="{Binding IssuesText}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
+                                <TextBlock Text="{Binding IssuesText}" Style="{StaticResource HintText}" VerticalAlignment="Center"
+                                           Visibility="{Binding Visibility, ElementName=IssuesList}" />
                             </DockPanel>
-                            <StackPanel DockPanel.Dock="Top" Margin="0,4,0,0"
+                            <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0"
                                         Visibility="{Binding GameLinkInstalled, Converter={StaticResource BoolToVisibility}}">
-                                <Button x:Name="TakeIssuePicturesButton" Content="Take pictures..." Click="TakeIssuePictures_Click"
-                                        HorizontalAlignment="Left" IsEnabled="False" ToolTip="Take a picture of each issue in the game" />
+                                <Grid>
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto" />
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <Label Content="Step thro_ugh" Target="{Binding ElementName=StepThroughList}" Padding="0" Margin="0,0,8,0"
+                                           VerticalAlignment="Center" FontWeight="Normal" FontSize="{Binding FontSize, ElementName=IssueHotkeysCheck}"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <ComboBox x:Name="StepThroughList" Grid.Column="1" HorizontalAlignment="Left" MinWidth="130"
+                                              SelectedValuePath="Tag" AutomationProperties.Name="Step through"
+                                              ToolTip="The list to step through in the game"
+                                              SelectionChanged="StepThrough_SelectionChanged">
+                                        <ComboBoxItem Content="Issues" Tag="{x:Static validate:TourList.Issues}" />
+                                        <ComboBoxItem Content="Traders" Tag="{x:Static validate:TourList.Traders}" />
+                                        <ComboBoxItem Content="Spawn points" Tag="{x:Static validate:TourList.SpawnPoints}" />
+                                        <ComboBoxItem Content="Tier 5 POIs" Tag="{x:Static validate:TourList.Tier5Pois}" />
+                                        <ComboBoxItem Content="Towns" Tag="{x:Static validate:TourList.Towns}" />
+                                    </ComboBox>
+                                    <Button x:Name="TakeIssuePicturesButton" Grid.Column="2" Content="Take pictures..." Click="TakeIssuePictures_Click"
+                                            Margin="8,0,0,0" VerticalAlignment="Center" IsEnabled="False"
+                                            ToolTip="Take a picture of each issue in the game" />
+                                </Grid>
                                 <CheckBox x:Name="IssueHotkeysCheck" Content="Enable in-game shortcuts" Click="IssueHotkeys_Click" IsEnabled="False"
-                                          Margin="0,4,0,0" ToolTip="Teleport to the issue before or after the selected row while the game has focus" />
-                                <WrapPanel>
-                                    <TextBlock Text="Ctrl+Alt+Left · Before selection" Style="{StaticResource HintText}" Margin="0,0,12,0" />
-                                    <TextBlock Text="Ctrl+Alt+Right · After selection" Style="{StaticResource HintText}" />
+                                          Margin="0,8,0,0" ToolTip="Teleport to the row before or after the selected row while the game has focus" />
+                                <WrapPanel Margin="28,0,0,0">
+                                    <TextBlock Text="Ctrl+Alt+Left · Previous stop" Style="{StaticResource HintText}" Margin="0,0,12,0" />
+                                    <TextBlock Text="Ctrl+Alt+Right · Next stop" Style="{StaticResource HintText}" />
                                 </WrapPanel>
                             </StackPanel>
                             <Grid>
@@ -1551,6 +1577,28 @@
                                         </DataTemplate>
                                     </ListBox.ItemTemplate>
                                 </ListBox>
+                                <ListBox x:Name="TourStopsList" Visibility="Collapsed" Margin="0,8,0,0" MouseDoubleClick="TourStop_DoubleClick"
+                                         VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
+                                         KeyDown="TourStop_KeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                         AutomationProperties.Name="Tour stops" ToolTip="Double-click or press Enter to find it on the map">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <Button DockPanel.Dock="Right" Content="Teleport" Click="TeleportTourStop_Click" Margin="6,0,0,0"
+                                                        Padding="8,1" FontSize="12" VerticalAlignment="Top"
+                                                        ToolTip="Teleport to this stop in the game"
+                                                        IsEnabled="{Binding DataContext.CanTeleportIssues, RelativeSource={RelativeSource AncestorType=ListBox}}"
+                                                        Visibility="{Binding CanTeleport, Converter={StaticResource BoolToVisibility}}" />
+                                                <StackPanel>
+                                                    <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="12" />
+                                                    <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Style="{StaticResource HintText}" />
+                                                </StackPanel>
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                                <TextBlock x:Name="EmptyTourHint" Visibility="Collapsed" Margin="8,16,8,0"
+                                           TextWrapping="Wrap" Style="{StaticResource HintText}" />
                                 <DockPanel Grid.Row="1" Margin="0,8,0,0">
                                     <TextBlock DockPanel.Dock="Top" Text="Pins" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <ListBox x:Name="PinsList" MouseDoubleClick="Pin_DoubleClick" KeyDown="Pin_KeyDown"

@@ -1,6 +1,5 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
-using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -55,19 +54,15 @@ public sealed record WorldStatistics(
         var poisByTier = new Dictionary<int, int>();
         var poisByBiome = new Dictionary<string, int>(StringComparer.Ordinal);
         var poiColumnsByRow = new Dictionary<int, List<int>>();
-        var tiles = new Dictionary<(int, int), GridRect>();
+        var tiles = new List<GridRect>();
         int traders = 0, streetTiles = 0, pois = 0, unknownTier = 0;
         foreach (var prefab in world.Prefabs)
         {
             cancellationToken.ThrowIfCancellationRequested();
             var info = library.Find(prefab.Name);
-            var footprint = PrefabPlacer.Footprint(world, prefab, library);
-            if (info?.IsStreetTile ?? prefab.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
+            if (TownGroups.StreetTileFootprint(world, prefab, info) is { } tile)
             {
-                if (info is null)
-                    footprint = new GridRect(footprint.X0, footprint.Z0,
-                        footprint.X0 + TownSiteStage.Cell, footprint.Z0 + TownSiteStage.Cell);
-                tiles[(footprint.X0, footprint.Z0)] = footprint;
+                tiles.Add(tile);
                 streetTiles++;
                 continue;
             }
@@ -81,6 +76,7 @@ public sealed record WorldStatistics(
                 poisByTier[tier] = poisByTier.GetValueOrDefault(tier) + 1;
             }
 
+            var footprint = PrefabPlacer.Footprint(world, prefab, library);
             int x = footprint.X0 + (footprint.X1 - footprint.X0) / 2;
             int z = footprint.Z0 + (footprint.Z1 - footprint.Z0) / 2;
             if (biomeLayer is null || !world.Height.Contains(x, z))
@@ -161,43 +157,9 @@ public sealed record WorldStatistics(
         return new WorldStatistics(world.Name, world.Size, World.HeightToMetres(min), World.HeightToMetres(max),
             100.0 * land / area, 100.0 * (area - land) / area, biomePercent,
             asphalt / (1000.0 * AsphaltWidth), gravel / (1000.0 * GravelWidth), world.Prefabs.Count,
-            pois, poisByTier, unknownTier, poisByBiome, streetTiles, CountTowns(tiles), traders, world.Spawns.Count,
+            pois, poisByTier, unknownTier, poisByBiome, streetTiles, TownGroups.Group(tiles).Count, traders, world.Spawns.Count,
             world.Radiation is { } rad ? (rad.Width, rad.Height, radiationPixels) : null,
             world.ExtraFiles.Keys.Order(StringComparer.OrdinalIgnoreCase).ToArray(), [.. world.Warnings]);
-    }
-
-    /// <summary>Counts groups of street tiles whose footprints share part of an edge, allowing a one-metre gap.</summary>
-    private static int CountTowns(Dictionary<(int, int), GridRect> tiles)
-    {
-        var all = tiles.Values.ToArray();
-        var seen = new bool[all.Length];
-        var queue = new Queue<int>();
-        int towns = 0;
-        for (int start = 0; start < all.Length; start++)
-        {
-            if (seen[start]) continue;
-            seen[start] = true;
-            towns++;
-            queue.Enqueue(start);
-            while (queue.TryDequeue(out int current))
-                for (int i = 0; i < all.Length; i++)
-                    if (!seen[i] && SharesEdge(all[current], all[i]))
-                    {
-                        seen[i] = true;
-                        queue.Enqueue(i);
-                    }
-        }
-        return towns;
-    }
-
-    private static bool SharesEdge(GridRect a, GridRect b)
-    {
-        const int Tolerance = 1;
-        int overlapX = Math.Min(a.X1, b.X1) - Math.Max(a.X0, b.X0);
-        int overlapZ = Math.Min(a.Z1, b.Z1) - Math.Max(a.Z0, b.Z0);
-        bool sideBySide = Math.Abs(a.X1 - b.X0) <= Tolerance || Math.Abs(b.X1 - a.X0) <= Tolerance;
-        bool endToEnd = Math.Abs(a.Z1 - b.Z0) <= Tolerance || Math.Abs(b.Z1 - a.Z0) <= Tolerance;
-        return (sideBySide && overlapZ > 0) || (endToEnd && overlapX > 0);
     }
 
     /// <summary>Reads rows in order, retaining one band when the grid is frozen.</summary>

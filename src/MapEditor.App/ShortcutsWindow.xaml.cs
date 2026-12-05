@@ -60,8 +60,8 @@ public partial class ShortcutsWindow : Window
             ]),
             new("Game Link (enable shortcuts in Issues)",
             [
-                new(["Ctrl+Alt+Left"], "Teleport to the issue before the selected row"),
-                new(["Ctrl+Alt+Right"], "Teleport to the issue after the selected row"),
+                new(["Ctrl+Alt+Left"], "Teleport to the previous stop"),
+                new(["Ctrl+Alt+Right"], "Teleport to the next stop"),
                 new(["Shift+Esc"], "Stop a group of pictures or a wait for the game (always on)"),
             ]),
             new("File",

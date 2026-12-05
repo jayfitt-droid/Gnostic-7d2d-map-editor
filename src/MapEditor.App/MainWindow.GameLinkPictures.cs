@@ -20,7 +20,7 @@ public partial class MainWindow
 
     private async void TakeIssuePictures_Click(object sender, RoutedEventArgs e)
     {
-        if (_world is not { } world || _vm.Issues.Count == 0) return;
+        if (ShowingGameTour || _world is not { } world || _vm.Issues.Count == 0) return;
         var targets = _vm.Issues.Select((issue, index) => new PictureTarget($"issue-{index + 1}",
             issue is { X: int x, Z: int z } && TeleportCommand.CoordinatesForCell(world, x, z) is { } cell
                 ? GameLinkPicture.ForSpot(world, cell.X, cell.Z)
