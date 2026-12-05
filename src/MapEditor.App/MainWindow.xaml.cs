@@ -86,6 +86,7 @@ public partial class MainWindow : Window
         DataContext = _vm;
         Overview.Target = Map;
         PlayerOverlay.Target = Map;
+        PlayerTrailOverlay.Attach(Map, _playerTrail);
         PinOverlay.Target = Map;
         PinsList.ItemsSource = _pinRows;
         _gameLinkPollTimer.Tick += PollGameLink_Tick;

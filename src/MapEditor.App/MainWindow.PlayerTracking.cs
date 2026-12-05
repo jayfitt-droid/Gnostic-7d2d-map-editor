@@ -10,6 +10,7 @@ namespace MapEditor.App;
 public partial class MainWindow
 {
     private readonly DispatcherTimer _gameLinkPollTimer = new() { Interval = TimeSpan.FromSeconds(3) };
+    private readonly GameLinkTrail _playerTrail = new();
     private CancellationTokenSource? _gameLinkPollRequest;
     private bool _gameLinkPollingStopped;
     private string? _playerTrackingStatus;
@@ -49,12 +50,24 @@ public partial class MainWindow
     {
         _vm.ShowPlayer = false;
         ShowPlayerCheck.IsEnabled = _world is not null;
+        ShowPlayerTrailCheck.IsEnabled = ShowPlayerCheck.IsEnabled;
+        ClearPlayerTrail();
     }
 
     private void ClearPlayerMarker()
     {
+        _playerTrail.Break();
         PlayerOverlay.SetMarker(null);
         ReportPlayerTrackingStatus(null);
+    }
+
+    private void ClearPlayerTrail_Click(object sender, RoutedEventArgs e) => ClearPlayerTrail();
+
+    private void ClearPlayerTrail()
+    {
+        _playerTrail.Clear();
+        ClearPlayerTrailButton.IsEnabled = false;
+        PlayerTrailOverlay.TrailChanged();
     }
 
     /// <summary>One status request serves the connection indicator and, when enabled, the player marker.</summary>
@@ -114,6 +127,7 @@ public partial class MainWindow
     {
         if (reply.Status is not { } status)
         {
+            _playerTrail.Break();
             PlayerOverlay.FadeMarker();
             ReportPlayerTrackingStatus(reply.Error switch
             {
@@ -124,6 +138,12 @@ public partial class MainWindow
         }
 
         var marker = GameLinkWorld.PlayerMarker(folder, size, status);
+        if (marker is not { } player) _playerTrail.Break();
+        else if (_playerTrail.Add(status.World, status.Save, player.MapX, player.MapY))
+        {
+            ClearPlayerTrailButton.IsEnabled = true;
+            PlayerTrailOverlay.TrailChanged();
+        }
         PlayerOverlay.SetMarker(marker);
         ReportPlayerTrackingStatus(marker is not null ? null : status.State switch
         {

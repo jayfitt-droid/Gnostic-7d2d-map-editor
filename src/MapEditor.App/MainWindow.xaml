@@ -781,6 +781,11 @@
                                         <CheckBox Content="Follow" IsChecked="{Binding FollowPlayer}" IsEnabled="{Binding ShowPlayer}"
                                                   Margin="22,3,0,3" AutomationProperties.Name="Follow player"
                                                   ToolTip="Keep the player in view. Moving or zooming the map turns Follow off." />
+                                        <CheckBox x:Name="ShowPlayerTrailCheck" Content="Show trail" IsChecked="{Binding ShowPlayerTrail}"
+                                                  IsEnabled="False" Margin="22,3,0,3"
+                                                  ToolTip="Draw where the player went in this playtest. The trail is not saved." />
+                                        <Button x:Name="ClearPlayerTrailButton" Content="Clear trail" IsEnabled="False" Margin="22,3,0,3"
+                                                HorizontalAlignment="Left" Click="ClearPlayerTrail_Click" />
                                     </StackPanel>
                                 </Border>
                             </Popup>
@@ -2504,6 +2509,7 @@
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />
             <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True" />
+            <map:PlayerTrailOverlay x:Name="PlayerTrailOverlay" IsHitTestVisible="False" ClipToBounds="True" Visibility="{Binding ShowPlayerTrail, Converter={StaticResource BoolToVisibility}}" />
             <map:PlayerMarkerOverlay x:Name="PlayerOverlay" IsHitTestVisible="False" ClipToBounds="True" />
 
             <!-- Modern theme (#63): the tool's changing help, over the map so the map never moves. Clicks pass through it. -->
