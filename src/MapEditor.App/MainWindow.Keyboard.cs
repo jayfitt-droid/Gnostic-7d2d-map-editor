@@ -1,0 +1,233 @@
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using MapEditor.App.Editing;
+
+namespace MapEditor.App;
+
+public partial class MainWindow
+{
+    private void Shortcuts_Click(object sender, RoutedEventArgs e) => ShowShortcuts();
+
+    private ShortcutsWindow? _shortcuts;
+
+    private void ShowShortcuts()
+    {
+        if (_shortcuts is { } open)
+        {
+            open.Activate();
+            return;
+        }
+        _shortcuts = new ShortcutsWindow(_vm.Tools.Where(t => t.Shortcut.Length > 0)) { Owner = this };
+        _shortcuts.Closed += (_, _) => _shortcuts = null;
+        _shortcuts.Show();
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        // Windows ignores Alt+F4 while the map holds the mouse for a stroke or drag, so close here (the close finishes it).
+        if (!e.Handled && e.Key == Key.System && e.SystemKey == Key.F4 && Keyboard.Modifiers == ModifierKeys.Alt &&
+            ((IDocumentHost)this).GestureUnderWay)
+        {
+            e.Handled = true;
+            Close();
+            return;
+        }
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift &&
+            (CancelLeaveWait() || CancelNewPlaytestSave()))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift &&
+            _openInGameStatus is { } opening && _vm.Status == opening &&
+            CancelOpenInGameWait("Automatic teleport cancelled."))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _rebuildWaitActive &&
+            CancelOpenInGameWait("The game can still finish the rebuild."))
+        {
+            e.Handled = true;
+            return;
+        }
+        if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _pictureBatch is { } pictures)
+        {
+            pictures.Cancel();
+            _vm.Status = "Cancelling pictures...";
+            e.Handled = true;
+            return;
+        }
+        if (TourTip.IsKeyboardFocusWithin && e.Key is Key.Enter or Key.Space) return;
+        if (_vm.IsLandMode && HandleLandKey(e)) return;
+        if (AltTurnsOffSnapping(e)) return;
+        // Leave typing in text boxes alone.
+        if (e.Handled || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        // The map's Ctrl+C and Ctrl+V don't act in the Messages panel: Ctrl+C in its list copies the lines (#393).
+        if (Keyboard.Modifiers == ModifierKeys.Control && !MessagesPanel.IsKeyboardFocusWithin && _clipboard.HandleShortcut(e.Key))
+        {
+            e.Handled = true;
+            return;
+        }
+        // A stroke can start with Shift held, for example to erase a road.
+        if (Keyboard.Modifiers != ModifierKeys.None &&
+            !(e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _tools.IsStroking)) return;
+        // In the Messages panel the keys scroll and select its lines (#393): of the keys below, only F1 and F12 still act.
+        if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
+        if (e.Key != Key.F1 && RefuseWhileBusy())
+        {
+            e.Handled = true;
+            return;
+        }
+
+        if (e.Key == Key.Escape)
+        {
+            // An open list or menu closes itself with Esc.
+            if (Keyboard.FocusedElement is ComboBoxItem or MenuItem or ComboBox { IsDropDownOpen: true }) return;
+            Escape();
+            e.Handled = true;
+            return;
+        }
+        // While a paste is on the pointer, these keys must not reach the originals that are still selected.
+        if (_clipboard.IsPasting && e.Key is Key.Delete or Key.PageUp or Key.PageDown)
+        {
+            if (e.Key == Key.Delete && _clipboard.Cancel()) _vm.Status = "Paste canceled.";
+            e.Handled = true;
+            return;
+        }
+        if (_vm.IsTownTool && e.Key == Key.Enter && _townTools.Accept()) { e.Handled = true; return; }
+        if (_vm.IsBridgeTool)
+        {
+            if (e.Key == Key.Enter && _bridgeTools.Build()) { e.Handled = true; return; }
+            if (e.Key == Key.Delete && _bridgeTools.DeleteSelected()) { e.Handled = true; return; }
+        }
+        if (_vm.IsMultiSelectTool && e.Key is Key.Delete or Key.PageUp or Key.PageDown)
+        {
+            if (e.Key == Key.Delete) _multiSelect.Delete();
+            else _multiSelect.NudgeHeight(e.Key == Key.PageUp ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && (_vm.IsPrefabTool || _vm.IsSpawnTool || _vm.IsSelectTool)) { _prefabTools.DeleteSelected(); e.Handled = true; return; }
+        if (e.Key is Key.PageUp or Key.PageDown && (_vm.IsPrefabTool || _vm.IsSelectTool))
+        {
+            _prefabTools.NudgeHeight(e.Key == Key.PageUp ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+
+        if (_tools.IsDrawingRoad)
+        {
+            switch (e.Key)
+            {
+                case Key.Enter: _tools.FinishRoad(); e.Handled = true; return;
+                case Key.Back: _tools.UndoRoadPoint(); e.Handled = true; return;
+            }
+        }
+
+        if (_vm.IsRulerTool &&
+            (e.Key == Key.Enter && _ruler.Finish() || e.Key == Key.Back && _ruler.RemoveLastPoint()))
+        {
+            e.Handled = true;
+            return;
+        }
+
+        var tool = _vm.Tools.FirstOrDefault(t => t.Shortcut == e.Key.ToString());
+        if (tool is not null)
+        {
+            _vm.SelectedTool = tool.Tool;
+            e.Handled = true;
+            return;
+        }
+
+        switch (e.Key)
+        {
+            case Key.OemOpenBrackets: Resize(1 / 1.2); break;
+            case Key.OemCloseBrackets: Resize(1.2); break;
+            case Key.Q: Rotate(-15); break;
+            case Key.E: Rotate(15); break;
+            case Key.F12: SaveSnapshot(); break;
+            case Key.F1: ShowShortcuts(); break;
+            default: return;
+        }
+        e.Handled = true;
+    }
+
+    /// <summary>
+    /// Esc, as in CAD programs (#35), one step at a time. In any other tool a first Esc stops what that tool is doing (a
+    /// road, a bridge or a town being drawn, a pick in the browser, its selection) and stays in the tool; an Esc with
+    /// nothing to stop goes back to Select and clears the selection. Esc finishes a prefab or spawn drag like a mouse
+    /// release. In Select, the next Esc clears the browser's replacement pick or the selection.
+    /// </summary>
+    private void Escape()
+    {
+        _tools.EndStroke();
+        if (_clipboard.Cancel()) { _vm.Status = "Paste canceled."; return; }
+        if (_vm.IsSelectTool)
+        {
+            _prefabTools.Cancel();
+            return;
+        }
+        // Only the active tool's own work counts, so something left selected in another tool doesn't take an extra Esc.
+        bool stopped = _vm.IsRoadTool && _tools.CancelRoad()
+                       || _vm.IsBridgeTool && _bridgeTools.Cancel()
+                       || _vm.IsRulerTool && _ruler.Cancel()
+                       || _vm.IsTownTool && _townTools.Cancel()
+                       || _vm.IsMultiSelectTool && _multiSelect.Cancel()
+                       || (_vm.IsPrefabTool || _vm.IsSpawnTool) && _prefabTools.Cancel();
+        if (stopped) return;
+        _vm.SelectedPrefabInfo = null;
+        _vm.SelectedTool = EditorTool.Select;
+        while (_prefabTools.Cancel()) { }
+    }
+
+    protected override void OnPreviewKeyUp(KeyEventArgs e)
+    {
+        base.OnPreviewKeyUp(e);
+        if (_vm.IsLandMode && e.SystemKey is Key.LeftAlt or Key.RightAlt)
+        {
+            e.Handled = true;
+            return;
+        }
+        AltTurnsOffSnapping(e);
+    }
+
+    /// <summary>
+    /// With the road, prefab, trader and town tools, Alt is held to place without snapping, so it redraws the preview and
+    /// doesn't open the menu.
+    /// </summary>
+    private bool AltTurnsOffSnapping(KeyEventArgs e)
+    {
+        bool draggingPrefab = _prefabTools.IsDragging;
+        bool draggingGroup = _multiSelect.IsDragging;
+        if (!(_vm.IsRoadTool || _vm.IsPrefabTool || _vm.IsTownTool || draggingPrefab || draggingGroup || _clipboard.IsPasting)
+            || e.Key != Key.System || e.SystemKey is not (Key.LeftAlt or Key.RightAlt)) return false;
+        if (_vm.IsPrefabTool || draggingPrefab) _prefabTools.SnappingChanged();
+        if (draggingGroup) _multiSelect.SnappingChanged();
+        _clipboard.UpdatePreview();
+        Map.InvalidateVisual();
+        e.Handled = true;
+        return true;
+    }
+
+    private void Rotate(double degrees)
+    {
+        // Prefabs turn a quarter at a time; positive quarter turns are counter-clockwise, so Q (-) gives +1.
+        if (_clipboard.Rotate(degrees < 0 ? 1 : -1)) return;
+        if (_vm.IsPrefabTool) _prefabTools.Rotate(degrees < 0 ? 1 : -1);
+        else if (_vm.IsSpawnTool) _prefabTools.RotateSpawn(degrees < 0 ? -45 : 45);
+        else if (_vm.IsSelectTool && _prefabTools.HasSpawnSelected) _prefabTools.RotateSpawn(degrees < 0 ? -45 : 45);
+        else if (_vm.IsSelectTool) _prefabTools.Rotate(degrees < 0 ? 1 : -1);
+        else if (_vm.IsMultiSelectTool) _multiSelect.Rotate(degrees < 0 ? 1 : -1);
+        else if (_vm.SelectedTool == EditorTool.Stamp) _vm.StampRotation = (_vm.StampRotation + degrees + 360) % 360;
+        else if (_vm.HasRadius && _vm.IsSquareBrush) _vm.BrushRotation = (_vm.BrushRotation + degrees + 360) % 360;
+    }
+
+    private void Resize(double factor)
+    {
+        if (_vm.SelectedTool == EditorTool.Stamp) _vm.StampSize = Math.Clamp(_vm.StampSize * factor, 32, 4000);
+        else _vm.BrushRadius = Math.Clamp(_vm.BrushRadius * factor, 2, 800);
+    }
+}
