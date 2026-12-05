@@ -6,14 +6,29 @@ namespace MapEditor.App;
 /// <summary>Help > Keyboard Shortcuts (F1): a reference window that can stay open beside the map.</summary>
 public partial class ShortcutsWindow : Window
 {
+    // Below this width the two columns squeeze the action text next to wide key groups (Ctrl+C / Ctrl+V).
+    private const double TwoColumnWidth = 680;
+    private const double HeaderRowWeight = 1.5;
+
     public sealed record Shortcut(string[] Keys, string Action);
 
-    public sealed record Group(string Title, IReadOnlyList<Shortcut> Items);
+    public sealed record Group(string Title, IReadOnlyList<Shortcut> Items)
+    {
+        public string Heading { get; } = Title.ToUpperInvariant();
+        public IReadOnlyList<ShortcutRow> Rows { get; } = Items.Select((item, index) =>
+            new ShortcutRow(item.Action, GetKeyParts(item.Keys).ToList(), index > 0)).ToList();
+    }
+
+    public sealed record ShortcutRow(string Action, IReadOnlyList<KeyPart> KeyParts, bool HasDivider);
+
+    public sealed record KeyPart(string Text, bool IsSeparator = false);
+
+    private readonly Group[] _groups;
+    private int _columnCount;
 
     public ShortcutsWindow(IEnumerable<ToolItem> tools)
     {
-        InitializeComponent();
-        Groups.ItemsSource = new Group[]
+        _groups = new Group[]
         {
             new("Tools", tools.Select(t => new Shortcut([t.Shortcut], t.Label)).ToList()),
             new("Brushes",
@@ -63,6 +78,54 @@ public partial class ShortcutsWindow : Window
                 new(["F1"], "This list"),
             ]),
         };
+        InitializeComponent();
+    }
+
+    private static IEnumerable<KeyPart> GetKeyParts(string[] keys)
+    {
+        for (int index = 0; index < keys.Length; index++)
+        {
+            if (index > 0)
+                yield return new KeyPart("/", IsSeparator: true);
+
+            string key = keys[index];
+            // A "+" key stays one cap, also at the end of a combination ("Ctrl++").
+            string[] parts = key == "+" ? [key]
+                : key.EndsWith("++") ? [.. key[..^2].Split('+'), "+"]
+                : key.Split('+');
+            foreach (string part in parts)
+                yield return new KeyPart(part);
+        }
+    }
+
+    private void OnScrollViewerSizeChanged(object sender, SizeChangedEventArgs e)
+    {
+        int columnCount = e.NewSize.Width < TwoColumnWidth ? 1 : 2;
+        if (columnCount == _columnCount)
+            return;
+
+        _columnCount = columnCount;
+        bool twoColumns = columnCount == 2;
+        ColumnGap.Width = new GridLength(twoColumns ? 20 : 0);
+        RightColumn.Width = twoColumns ? new GridLength(1, GridUnitType.Star) : new GridLength(0);
+        if (!twoColumns)
+        {
+            LeftGroups.ItemsSource = _groups;
+            RightGroups.ItemsSource = null;
+            return;
+        }
+
+        var columns = new[] { new List<Group>(), new List<Group>() };
+        var rowWeights = new double[columns.Length];
+        foreach (Group group in _groups)
+        {
+            int column = rowWeights[0] <= rowWeights[1] ? 0 : 1;
+            columns[column].Add(group);
+            rowWeights[column] += group.Items.Count + HeaderRowWeight;
+        }
+
+        LeftGroups.ItemsSource = columns[0];
+        RightGroups.ItemsSource = columns[1];
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
