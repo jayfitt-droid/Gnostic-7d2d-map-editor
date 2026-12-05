@@ -241,20 +241,34 @@ The tool options, side panel and mini map are hidden on the start screen.
 ### Make a new world
 
 1. Click **New world...** on the start screen or press **Ctrl+N**.
-2. Type a name, and set the size, the ground height and the seed.
-3. Under **Land shape**, select one of these:
-   - **Land to the edges** puts land on all of the map. Then set the **Edges**.
+2. Type a name.
+3. Select a size.
+4. Select a **Land shape**.
+   - **Land to the edges** puts land across the map.
    - **One island** makes one island with ocean on all sides.
    - **Several islands** makes a group of islands with ocean between them.
-   - **Peninsula** makes land that touches one edge. Select the edge in **Joined to**.
-   - **Draw your own** opens Land mode so you can place land and water yourself.
+   - **Peninsula** makes land that touches one edge.
+   - **Draw your own** lets you place land and water in Land mode.
+5. Select a **Biomes** option.
+   - **One biome** paints the whole map with the biome you select.
+   - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line. For **Several islands**, you can also select **One biome per island**.
+6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
+7. Set the **Seed** or click **Re-roll** for a new seed.
+8. Open **Advanced** if you want to change more settings.
+   - Set **Ground height** to change the starting height.
+   - Set **Edges** for **Land to the edges**.
+   - Set **Land** and **Rough coast** for **One island**, **Several islands** or **Peninsula**.
+   - Set **Islands** for **Several islands**.
+   - Set **Joined to** for **Peninsula**.
+   - Set **Share of the map** for each biome in a generated layout. A share of 0 leaves that biome out.
+9. Choose how to create the world.
+   - Click **Create & Generate** or press **Enter** to create the world and run **Generate all**.
+   - Click **Create blank** to create the world with the selected settings and start each stage yourself.
+   - For **Draw your own**, click **Start drawing land** or press **Enter** to open Land mode. Follow the Land mode steps below.
 
-   For an island or a peninsula, set **Land** (the share of the map that is land) and **Rough coast**. For several islands, also set **Islands**.
-4. Under **Biomes**, select one of these:
-   - **One biome** paints one biome on the whole map.
-   - **All biomes (generated layout)** makes a layout of all the biomes, as the game does. Select where the biomes start: forest or wasteland in the middle, a ring, two rings, or a line. Then set the **Share of the map** for each biome.
-     For **Several islands**, you can also select **One biome per island**. Each island then gets one biome. The forest island is the island with a size near the forest share, near the middle. The islands farther out get the harder biomes in this order: burnt forest, desert, snow, wasteland. The editor tries to give each biome its **Share of the map** of the land. The island sizes are random, so the match is not exact. If there are as many islands as biomes, or more, each biome gets at least one island. A biome with a share of 0 is not used.
-5. Click **Create**. For **Draw your own**, follow the Land mode steps below. For the preset shapes, the editor opens the Generate panel at stage 1.
+The dialog remembers your settings after you create a world. It opens with **Advanced** closed, suggests **My World** as the name, and gives you a new seed.
+
+With **One biome per island**, the editor tries to match each biome's share of the land. Forest goes on an island near the middle. Islands farther out get harder biomes in this order: burnt forest, desert, snow, wasteland. If there are enough islands, each biome with a share above 0 gets at least one island.
 
 The same seed always gives the same biome layout. A biome in the middle stays away from the map edges, so it can get a little less than its share.
 
@@ -812,12 +826,14 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 ### A complete generated world
 
-1. Click **New world...** on the start screen. Select the size and a biome layout.
-2. In the Generate panel, select a preset, or keep **Game defaults**.
-3. Run stage 1. Change the terrain with the terrain tools if necessary.
-4. Run stage 2: click **Plan towns**, review the towns, then click **Build**.
-5. Run stages 3, 4, 5 and 6.
-6. Press **F7** to validate. Then press **Ctrl+E** to export.
+1. Click **New world...** on the start screen.
+2. Select the size.
+3. Select a biome layout.
+4. Select a **Preset**, or keep **Game defaults**.
+5. Click **Create & Generate**.
+6. Wait for the stages to finish.
+7. Press **F7** to validate.
+8. Press **Ctrl+E** to export.
 
 ### A world with your own city
 
@@ -829,7 +845,7 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 ### A world with land that you draw
 
-1. Click **New world...** on the start screen or press **Ctrl+N**. Under **Land shape**, select **Draw your own**. Select the biomes. Click **Create**. Land mode opens.
+1. Click **New world...** on the start screen or press **Ctrl+N**. Under **Land shape**, select **Draw your own**. Select the biomes. Click **Start drawing land**. Land mode opens.
 2. Click **Rectangle** to draw land boxes. Click **Outline** to trace land by hand. With **Rectangle** or **Outline**, hold **Alt** when you start to draw to make water. Use **Brush** to paint land and **Erase** to paint water along the coast.
 3. Click **Select boxes** to move or resize a box. In the **Land** panel, set **Fill** and **Roughness** for each box.
 4. Click **Build World**. The editor makes the terrain (stage 1) and the biomes for your land.
