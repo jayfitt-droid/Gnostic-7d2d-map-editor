@@ -1,6 +1,7 @@
 // Writes a sample .7dmap (and a Generate preset) with the MapEditor.Core of one release. make-sample.ps1 builds it
 // against that release's tag. FORMAT1 marks v1.2.0 and older; NO_GENERATOR marks releases before the Generate panel;
 // NO_PINS marks releases before format 6 (v2.3.0 and older). The v2.4.0-rc.1 sample was made before the tool added a pin.
+// NO_LAND marks v2.5.0 and older, before Land mode outlines, masks, guide pictures and empty stage marks.
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -11,6 +12,10 @@ using MapEditor.Core.GameLink;
 #endif
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+#if !NO_GENERATOR && !NO_LAND
+using MapEditor.Core.Generate;
+using MapEditor.Core.Ops;
+#endif
 
 const int Size = 256;
 var world = new World { Name = "Sample", Size = Size, Height = new Grid<ushort>(Size, Size) };
@@ -51,6 +56,41 @@ var settings = new ProjectStore.ProjectSettings { ExportFolder = @"C:\out\Sample
 #if !NO_GENERATOR
 var gen = new MapEditor.Core.Generate.GeneratorSettings();
 Filler.Fill(gen);
+#if !NO_LAND
+// Use a drawing that fits this world so loading keeps every saved layer.
+int maskWidth = Size / LandField.Cell;
+var cells = new sbyte[maskWidth * maskWidth];
+cells[0] = 1;
+cells[1] = -1;
+var drawing = new LandDrawing
+{
+    Boxes = [new(32, 48, 144, 160, Seed: 7, Fill: 55, Roughness: 35, Order: 1)],
+    Strokes =
+    [
+        new(false, [new(64, 64), new(192, 64), new(128, 192)]) { Order = 2 },
+        new(true, [new(112, 80), new(144, 112)]) { Radius = 32, Order = 3 },
+    ],
+    Masks = [LandMask.FromCells(cells, maskWidth) with { Order = 4 }],
+};
+gen.Terrain.Shape.Kind = LandShapeKind.Drawn;
+gen.Terrain.Shape.Drawing = drawing;
+// Set the kind too: Filler picks an enum's last member, which may not stay Drawn.
+gen.Biomes ??= new();
+gen.Biomes.PlannedFor.Kind = LandShapeKind.Drawn;
+gen.Biomes.PlannedFor.Drawing = drawing.Clone();
+
+using var image = new MemoryStream();
+Png.WriteRows(image, 2, 1, PngPixelFormat.Rgba8, (_, row) => row.Fill(255));
+var guide = LandGuide.FromBytes(image.ToArray());
+guide.X0 = 24;
+guide.Z0 = 40;
+guide.Width = 160;
+guide.Opacity = 65;
+guide.Visible = false;
+settings.LandGuide = guide;
+
+gen.RanEmpty = [GeneratorStage.Wilderness];
+#endif
 settings.Generator = gen;
 #endif
 #if !NO_PINS
