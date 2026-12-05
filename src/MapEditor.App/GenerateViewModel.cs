@@ -877,6 +877,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string TerrainStatusLine => TerrainStatusShort ?? FirstSentence(TerrainStatus);
 
     public bool TerrainDone => _settings.Done.Contains(GeneratorStage.Terrain);
+    public bool TerrainNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Terrain) == StageMark.NotRun;
+    public bool TerrainNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Terrain) == StageMark.NothingPlaced;
 
     partial void OnTerrainStatusChanged(string value)
     {
@@ -893,6 +895,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string TownStatusLine => TownStatusShort ?? FirstSentence(TownStatus);
 
     public bool TownDone => _settings.Done.Contains(GeneratorStage.TownSites);
+    public bool TownNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.TownSites) == StageMark.NotRun;
+    public bool TownNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.TownSites) == StageMark.NothingPlaced;
 
     partial void OnTownStatusChanged(string value)
     {
@@ -909,6 +913,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string FeatureStatusLine => FeatureStatusShort ?? FirstSentence(FeatureStatus);
 
     public bool FeatureDone => _settings.Done.Contains(GeneratorStage.Features);
+    public bool FeatureNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Features) == StageMark.NotRun;
+    public bool FeatureNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Features) == StageMark.NothingPlaced;
 
     partial void OnFeatureStatusChanged(string value)
     {
@@ -925,6 +931,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string HighwayStatusLine => HighwayStatusShort ?? FirstSentence(HighwayStatus);
 
     public bool HighwayDone => _settings.Done.Contains(GeneratorStage.Highways);
+    public bool HighwayNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NotRun;
+    public bool HighwayNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NothingPlaced;
 
     partial void OnHighwayStatusChanged(string value)
     {
@@ -941,6 +949,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string WildernessStatusLine => WildernessStatusShort ?? FirstSentence(WildernessStatus);
 
     public bool WildernessDone => _settings.Done.Contains(GeneratorStage.Wilderness);
+    public bool WildernessNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Wilderness) == StageMark.NotRun;
+    public bool WildernessNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Wilderness) == StageMark.NothingPlaced;
 
     partial void OnWildernessStatusChanged(string value)
     {
@@ -957,6 +967,8 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string SpawnStatusLine => SpawnStatusShort ?? FirstSentence(SpawnStatus);
 
     public bool SpawnDone => _settings.Done.Contains(GeneratorStage.Spawns);
+    public bool SpawnNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Spawns) == StageMark.NotRun;
+    public bool SpawnNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Spawns) == StageMark.NothingPlaced;
 
     partial void OnSpawnStatusChanged(string value)
     {
@@ -965,15 +977,27 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>Raises the done marks on the cards' headers, after a stage ran or was taken out.</summary>
+    /// <summary>Refreshes the completion marks on the card headers after a stage ran or was taken out.</summary>
     public void RefreshDone()
     {
         OnPropertyChanged(nameof(TerrainDone));
+        OnPropertyChanged(nameof(TerrainNotRun));
+        OnPropertyChanged(nameof(TerrainNothingPlaced));
         OnPropertyChanged(nameof(TownDone));
+        OnPropertyChanged(nameof(TownNotRun));
+        OnPropertyChanged(nameof(TownNothingPlaced));
         OnPropertyChanged(nameof(FeatureDone));
+        OnPropertyChanged(nameof(FeatureNotRun));
+        OnPropertyChanged(nameof(FeatureNothingPlaced));
         OnPropertyChanged(nameof(HighwayDone));
+        OnPropertyChanged(nameof(HighwayNotRun));
+        OnPropertyChanged(nameof(HighwayNothingPlaced));
         OnPropertyChanged(nameof(WildernessDone));
+        OnPropertyChanged(nameof(WildernessNotRun));
+        OnPropertyChanged(nameof(WildernessNothingPlaced));
         OnPropertyChanged(nameof(SpawnDone));
+        OnPropertyChanged(nameof(SpawnNotRun));
+        OnPropertyChanged(nameof(SpawnNothingPlaced));
         RefreshGenerateAll();
     }
 

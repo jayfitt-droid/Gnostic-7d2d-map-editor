@@ -38,6 +38,9 @@ public partial class MainWindow
         if (settings.Towns.Rows.Count == 0) settings.Towns.Rows = TownSiteStage.DefaultRows(_vm.Mixer);
         _townCells = null;
         var g = _vm.Generate;
+        const string nothingPlaced = "Ran before and placed nothing.";
+        bool RanEmpty(GeneratorStage stage) => GeneratorPlan.Mark(settings, stage) == StageMark.NothingPlaced;
+
         g.Load(settings, world.Size);
         g.HasWorld = true;
         g.TerrainStatus = settings.Done.Contains(GeneratorStage.Terrain)
@@ -45,7 +48,8 @@ public partial class MainWindow
             : "Not run yet. Generate replaces the whole map's ground, or an area's.";
         TownSiteStage.MarkBuilt(world, _vm.Prefabs, settings.Sites);
         int built = settings.Sites.Count(s => s.Built);
-        g.TownStatus = settings.Sites.Count == 0 ? "Not run yet. Plan towns picks the sites; nothing is built until Build."
+        g.TownStatus = settings.Sites.Count == 0 && RanEmpty(GeneratorStage.TownSites) ? nothingPlaced
+            : settings.Sites.Count == 0 ? "Not run yet. Plan towns picks the sites; nothing is built until Build."
             : built > 0 ? $"{built} town{(built == 1 ? "" : "s")} built." : "Towns planned, not built yet.";
         g.RefreshFeatureRows(_vm.Mixer);
         int features = settings.PlacedFeatures.Count(f => f.Drawn);
@@ -53,17 +57,20 @@ public partial class MainWindow
             : "Not run yet. Generate presses lakes, rivers, canyons and craters into the finished ground.";
         g.HighwayStatus = settings.PlacedRoads.Count > 0
             ? $"{settings.PlacedRoads.Count} road{(settings.PlacedRoads.Count == 1 ? "" : "s")} laid, {settings.PlacedRoads.Sum(r => r.Length) / 1000:0} km."
+            : RanEmpty(GeneratorStage.Highways) ? nothingPlaced
             : "Not run yet. Generate joins the built towns with highways.";
         g.RefreshHighways();
         g.Mixer = _vm.Mixer;
         int wild = settings.PlacedWilderness.Count(p => p.Drawn);
         g.WildernessStatus = wild > 0
             ? $"{wild} POI{(wild == 1 ? "" : "s")} placed, {settings.PlacedWilderness.Count(p => p.Road is not null)} with gravel roads."
+            : RanEmpty(GeneratorStage.Wilderness) ? nothingPlaced
             : "Not run yet. Generate places wilderness POIs away from the towns, each with a gravel road to the nearest road.";
         g.RefreshWilderness();
         int spawns = settings.PlacedSpawns.Count;
         g.SpawnStatus = spawns > 0
             ? $"{spawns} spawn{(spawns == 1 ? "" : "s")} placed; {world.Spawns.Count} in the world."
+            : RanEmpty(GeneratorStage.Spawns) ? nothingPlaced
             : "Not run yet. Generate places spawns by the gravel roads near traders, then tops up to the minimum.";
         g.RefreshSpawns();
         _genTools.Refresh();
@@ -90,6 +97,8 @@ public partial class MainWindow
             case GeneratorStage.Spawns: g.SpawnStatus = text; g.SpawnStatusShort = shortLine; break;
         }
         _stageNotes[stage] = text;
+        // The same text again skips the status change, but the run may have changed another stage's mark.
+        g.RefreshDone();
     }
 
     /// <summary>Shows a stage action's status bar text, then sends the stage card texts that the action set to the Messages panel.</summary>

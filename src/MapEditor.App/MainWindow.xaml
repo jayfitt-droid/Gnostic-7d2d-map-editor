@@ -337,7 +337,7 @@
                 </DataTrigger>
             </Style.Triggers>
         </Style>
-        <!-- Modern theme (#63): "Not run" on a stage, the quiet partner of the Done badge. -->
+        <!-- Modern theme: quiet stage pills for "Not run" and "Nothing placed". -->
         <Style x:Key="ModernNotRunPill" TargetType="Border">
             <Setter Property="Margin" Value="8,0,0,0" />
             <Setter Property="Padding" Value="8,1" />
