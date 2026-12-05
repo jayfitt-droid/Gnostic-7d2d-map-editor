@@ -233,7 +233,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **Draw your own land** to open Land mode with the default settings for a new world.
 - Click an entry under **Recent** to open it again. Each entry shows the name and type. The size and last modified date appear when available.
 - Click **Open...** under **Get started** to select a project or a world file.
-- Click **Open World Folder...** to select a world folder.
+- To select a world folder, go to **File > Open World Folder...**.
 - Click **Guided tours...** to choose a tour.
 - If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
 
