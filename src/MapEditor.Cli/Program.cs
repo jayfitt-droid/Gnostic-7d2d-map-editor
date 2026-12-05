@@ -273,7 +273,7 @@ static int New(string output, string[] args)
             // Bridges are part of the join-up pass, as the app's "Bridge islands" is.
             settings.Highways.JoinUp = true;
             settings.Highways.Bridges = true;
-            settings.Highways.BridgeShortcuts = shortcutBridges;
+            if (shortcutBridges) settings.Highways.BridgeShortcuts = true;
             if (bridgeMax is { } max) settings.Highways.BridgeMax = max;
         }
         GeneratorStage? running = null;
