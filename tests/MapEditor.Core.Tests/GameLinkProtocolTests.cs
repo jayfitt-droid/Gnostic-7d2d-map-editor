@@ -7,6 +7,24 @@ public class GameLinkProtocolTests
 {
     private const string SessionToken = "0123456789abcdef0123456789abcdef";
     private const string Prefix = "GNOSTICLINK 2 " + SessionToken + " ";
+    private const string WorldKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+    [Fact]
+    public void ShowParsesTheWorldKey()
+    {
+        Assert.Equal(GameLinkParseResult.Ok, Read(Prefix + $"SHOW {WorldKey}\n", out var request));
+        Assert.Equal(GameLinkRequestKind.Show, request.Kind);
+        Assert.Equal(WorldKey, request.WorldKey);
+    }
+
+    [Theory]
+    [InlineData("SHOW")]
+    [InlineData("SHOW a")]
+    [InlineData("SHOW A123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")]
+    [InlineData("SHOW  " + WorldKey)]
+    [InlineData("SHOW " + WorldKey + " extra")]
+    public void ShowRejectsMalformedRequests(string command) =>
+        Assert.Equal(GameLinkParseResult.BadRequest, Read(Prefix + command + "\n", out _));
 
     [Theory]
     [InlineData(Prefix + "STATUS\n", "Ok")]

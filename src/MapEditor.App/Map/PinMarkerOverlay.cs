@@ -32,7 +32,7 @@ public sealed class PinMarkerOverlay : FrameworkElement
     {
         var markers = new List<(Point, string)>();
         foreach (var pin in pins)
-            if (MainWindow.PinMapPoint(pin, size) is { } point)
+            if (MainWindow.GamePositionMapPoint(pin.X, pin.Z, size) is { } point)
                 markers.Add((point, pin.Note));
         _markers = markers.ToArray();
         InvalidateVisual();

@@ -47,6 +47,7 @@ public sealed record GameLinkReply(GameLinkError Error, string? Message = null, 
 {
     public bool Ok => Error == GameLinkError.None;
     public IReadOnlyList<GameLinkPin>? Pins { get; init; }
+    public GameLinkPin? Show { get; init; }
 }
 
 /// <summary>Sends one typed request per connection to Gnostic Game Link on IPv4 loopback.</summary>
@@ -135,6 +136,12 @@ public sealed class GameLinkClient
         id == Guid.Empty
             ? Task.FromResult(new GameLinkReply(GameLinkError.BadRequest))
             : SendAsync($"PINSACK {id:N}", GameLinkRequestKind.PinsAck, cancel);
+
+    /// <summary>Consumes the pending show request for this world, if one exists.</summary>
+    public Task<GameLinkReply> TakeShowRequestAsync(string worldKey, CancellationToken cancel = default) =>
+        worldKey is not null && GameLinkPinFile.IsWorldKey(worldKey)
+            ? SendAsync($"SHOW {worldKey}", GameLinkRequestKind.Show, cancel)
+            : Task.FromResult(new GameLinkReply(GameLinkError.BadRequest));
 
     public Task<GameLinkReply> TeleportAsync(int x, int z, Facing? facing, CancellationToken cancel = default)
     {
@@ -246,6 +253,8 @@ public sealed class GameLinkClient
                     : new(GameLinkError.InvalidReply);
             if (kind == GameLinkRequestKind.Pins)
                 return ParsePins(root, message);
+            if (kind == GameLinkRequestKind.Show)
+                return ParseShow(root, message);
             if (kind == GameLinkRequestKind.Picture)
                 return StringProperty(root, "file") is { } file && PictureName.IsMatch(file)
                     ? new(GameLinkError.None, message, FileName: file)
@@ -268,20 +277,36 @@ public sealed class GameLinkClient
         var ids = new HashSet<Guid>();
         foreach (var item in list.EnumerateArray())
         {
-            if (item.ValueKind != JsonValueKind.Object ||
-                StringProperty(item, "id") is not { } textId || !GameLinkPinFile.TryId(textId, out var id) || !ids.Add(id) ||
-                !TryNumber(item, "x", out float x) || !TryNumber(item, "y", out float y) ||
-                !TryNumber(item, "z", out float z) || !TryNumber(item, "yaw", out float yaw) ||
-                StringProperty(item, "world") is not { } world || StringProperty(item, "save") is not { } save ||
-                !item.TryGetProperty("time", out var time) || time.ValueKind != JsonValueKind.String ||
-                !time.TryGetDateTimeOffset(out var timestamp) || StringProperty(item, "note") is not { } note)
+            if (item.ValueKind != JsonValueKind.Object || StringProperty(item, "note") is not { } note ||
+                ParsePosition(item, note) is not { } pin || !ids.Add(pin.Id))
                 return new(GameLinkError.InvalidReply);
 
-            var pin = new GameLinkPin(id, x, y, z, yaw, world, save, timestamp, note);
-            if (!GameLinkPinFile.IsValid(pin)) return new(GameLinkError.InvalidReply);
             pins.Add(pin);
         }
         return new(GameLinkError.None, message) { Pins = pins };
+    }
+
+    private static GameLinkReply ParseShow(JsonElement root, string? message)
+    {
+        if (!root.TryGetProperty("show", out var item)) return new(GameLinkError.None, message);
+        return ParsePosition(item, "") is { } show
+            ? new(GameLinkError.None, message) { Show = show }
+            : new(GameLinkError.InvalidReply);
+    }
+
+    private static GameLinkPin? ParsePosition(JsonElement item, string note)
+    {
+        if (item.ValueKind != JsonValueKind.Object ||
+            StringProperty(item, "id") is not { } textId || !GameLinkPinFile.TryId(textId, out var id) ||
+            !TryNumber(item, "x", out float x) || !TryNumber(item, "y", out float y) ||
+            !TryNumber(item, "z", out float z) || !TryNumber(item, "yaw", out float yaw) ||
+            StringProperty(item, "world") is not { } world || StringProperty(item, "save") is not { } save ||
+            !item.TryGetProperty("time", out var time) || time.ValueKind != JsonValueKind.String ||
+            !time.TryGetDateTimeOffset(out var timestamp))
+            return null;
+
+        var position = new GameLinkPin(id, x, y, z, yaw, world, save, timestamp, note);
+        return GameLinkPinFile.IsValid(position) ? position : null;
     }
 
     private static GameLinkReply ParseStatus(JsonElement root, string? message)

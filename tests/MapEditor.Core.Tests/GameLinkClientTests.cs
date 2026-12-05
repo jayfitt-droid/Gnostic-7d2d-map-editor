@@ -18,6 +18,38 @@ public class GameLinkClientTests : IDisposable
     public void Dispose() => File.Delete(_tokenPath);
 
     [Fact]
+    public async Task ShowReadsTheQueuedPosition()
+    {
+        const string id = "0123456789abcdef0123456789abcdef";
+        string key = GameLinkPins.WorldKey("Test World");
+        var reply = await ExchangeAsync((client, cancel) => client.TakeShowRequestAsync(key, cancel), Prefix + $"SHOW {key}",
+            """{"ok":true,"show":{"id":"0123456789abcdef0123456789abcdef","x":-4.5,"y":65,"z":18.25,"yaw":135,"world":"Test World","save":"Test Save","time":"2026-11-23T12:34:56+00:00"}}""" + "\n");
+
+        Assert.True(reply.Ok);
+        var show = Assert.IsType<GameLinkPin>(reply.Show);
+        Assert.Equal(Guid.ParseExact(id, "N"), show.Id);
+        Assert.Equal((-4.5f, 65f, 18.25f, 135f), (show.X, show.Y, show.Z, show.Yaw));
+        Assert.Equal(("Test World", "Test Save", new DateTimeOffset(2026, 11, 23, 12, 34, 56, TimeSpan.Zero)),
+            (show.World, show.Save, show.Time));
+        Assert.Empty(show.Note);
+    }
+
+    [Theory]
+    [InlineData("""{"ok":true}""", GameLinkError.None)]
+    [InlineData("""{"ok":true,"show":null}""", GameLinkError.InvalidReply)]
+    [InlineData("""{"ok":true,"show":{}}""", GameLinkError.InvalidReply)]
+    [InlineData("""{"ok":true,"show":{"id":"0123456789abcdef0123456789abcdef","x":-4.5,"y":65,"z":18.25,"yaw":135,"world":"","save":"Test Save","time":"2026-11-23T12:34:56+00:00"}}""", GameLinkError.InvalidReply)]
+    [InlineData("""{"ok":false,"error":"bad_request"}""", GameLinkError.BadRequest)]
+    public async Task ShowDistinguishesAnEmptyQueueFromErrors(string json, GameLinkError error)
+    {
+        string key = GameLinkPins.WorldKey("Test World");
+        var reply = await ExchangeAsync((client, cancel) => client.TakeShowRequestAsync(key, cancel),
+            Prefix + $"SHOW {key}", json + "\n");
+        Assert.Equal(error, reply.Error);
+        Assert.Null(reply.Show);
+    }
+
+    [Fact]
     public async Task PinsReadsTheBatchAndAcknowledgesById()
     {
         const string id = "ae0123456789abcdef0123456789abcd";

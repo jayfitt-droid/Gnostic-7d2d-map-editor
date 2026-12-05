@@ -80,6 +80,8 @@ public sealed class GameLinkMod : IModApi
     {
         if (request.Kind is GameLinkRequestKind.Pins or GameLinkRequestKind.PinsAck)
             return GameLinkPinQueue.Handle(request);
+        if (request.Kind == GameLinkRequestKind.Show)
+            return GameLinkShowQueue.Handle(request);
 
         GameManager? game = GameManager.Instance;
         World? world = game == null ? null : game.World;

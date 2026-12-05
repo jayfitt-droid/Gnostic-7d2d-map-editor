@@ -14,6 +14,7 @@
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkRebuildRequest.cs" Link="GameLinkRebuildRequest.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkSaveBackup.cs" Link="GameLinkSaveBackup.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkPin.cs" Link="GameLinkPin.cs" />
+    <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkShowFile.cs" Link="GameLinkShowFile.cs" />
     <Reference Include="Assembly-CSharp" HintPath="$(ManagedDirectory)\Assembly-CSharp.dll" Private="false" />
     <Reference Include="Assembly-CSharp-firstpass" HintPath="$(ManagedDirectory)\Assembly-CSharp-firstpass.dll" Private="false" />
     <Reference Include="LogLibrary" HintPath="$(ManagedDirectory)\LogLibrary.dll" Private="false" />

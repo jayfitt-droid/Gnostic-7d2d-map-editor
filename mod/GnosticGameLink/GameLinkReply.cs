@@ -21,6 +21,17 @@ internal static class GameLinkReply
 
     public static string Accepted(string id) => ToJson(new { ok = true, id });
 
+    public static string Show(GameLinkPin? request) =>
+        request is null ? "{\"ok\":true}" : ToJson(new
+        {
+            ok = true,
+            show = new
+            {
+                id = request.Id.ToString("N"), x = request.X, y = request.Y, z = request.Z, yaw = request.Yaw,
+                world = request.World, save = request.Save, time = request.Time
+            }
+        });
+
     public static string Pins(IEnumerable<GameLinkPin> pins)
     {
         const string start = "{\"ok\":true,\"pins\":[";
