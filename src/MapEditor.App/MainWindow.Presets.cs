@@ -106,8 +106,9 @@ public partial class MainWindow
             return;
         }
         _settings.GeneratorPresets.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
-        _settings.Save();
+        bool saved = _settings.Save();
         LoadPresets();
-        _vm.Status = $"Deleted the preset {preset.Name}.";
+        _vm.Status = saved ? $"Deleted the preset {preset.Name}."
+            : $"Removed the preset {preset.Name}, but couldn't save the editor's settings. Details are in crash.log.";
     }
 }
