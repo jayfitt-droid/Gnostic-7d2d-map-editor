@@ -28,7 +28,11 @@ public sealed partial class GenerateViewModel : ObservableObject
     /// </summary>
     public event EventHandler? SettingsChanged;
 
-    internal void NoteEdit() => SettingsChanged?.Invoke(this, EventArgs.Empty);
+    internal void NoteEdit()
+    {
+        RefreshGenerateAll();
+        SettingsChanged?.Invoke(this, EventArgs.Empty);
+    }
 
     /// <summary>Raises the change for a saved setting's property and <see cref="SettingsChanged"/>.</summary>
     private void Changed([System.Runtime.CompilerServices.CallerMemberName] string? name = null)
@@ -72,7 +76,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public int Tiles => WorldSize / TerrainStage.TileSize;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanGenerateAll))]
     private bool _hasWorld;
 
     [ObservableProperty]
@@ -80,6 +84,29 @@ public sealed partial class GenerateViewModel : ObservableObject
     private bool _isRunning;
 
     [ObservableProperty] private double _progress;
+
+    /// <summary>The running work can be cancelled and reports progress: the panel shows Cancel and the progress bar.</summary>
+    [ObservableProperty] private bool _isCancellable;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGenerateAll))] private bool _editorBusy;
+    [ObservableProperty] private bool _isBatchRunning;
+
+    private bool HasRemainingStages => GeneratorPlan.Remaining(_settings, Mixer ?? RwgMixer.Empty).Count > 0;
+
+    public bool CanGenerateAll => HasWorld && !EditorBusy && HasRemainingStages;
+
+    public string GenerateAllLabel => _settings.Done.Count > 0 || _settings.RanEmpty.Count > 0
+        ? "Generate remaining" : "Generate all";
+
+    public string GenerateAllToolTip => HasRemainingStages
+        ? "Run each stage that still needs to run."
+        : "Every stage is done. Re-roll a stage to run it again.";
+
+    private void RefreshGenerateAll()
+    {
+        OnPropertyChanged(nameof(CanGenerateAll));
+        OnPropertyChanged(nameof(GenerateAllLabel));
+        OnPropertyChanged(nameof(GenerateAllToolTip));
+    }
 
     /// <summary>What the terrain stage did last, or that it hasn't run.</summary>
     [ObservableProperty] private string _terrainStatus = "Not run yet.";
@@ -380,6 +407,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             TownRows.Add(vm);
         }
         OnPropertyChanged(nameof(TownTotalText));
+        RefreshGenerateAll();
     }
 
     /// <summary>Updates the town sites controls after applying a town preset.</summary>
@@ -478,6 +506,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             vm.Edited += (_, _) => NoteEdit();
             FeatureRows.Add(vm);
         }
+        RefreshGenerateAll();
     }
 
     public IReadOnlyList<FeatureKind> FeatureKinds { get; } = FeatureStage.Order;
@@ -710,7 +739,17 @@ public sealed partial class GenerateViewModel : ObservableObject
         }
     }
 
-    public RwgMixer? Mixer { get; set; }
+    public RwgMixer? Mixer
+    {
+        get => _mixer;
+        set
+        {
+            _mixer = value;
+            RefreshGenerateAll();
+        }
+    }
+
+    private RwgMixer? _mixer;
 
     /// <summary>How many POIs each biome gets with these settings.</summary>
     public string WildernessCountsText
@@ -935,6 +974,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(HighwayDone));
         OnPropertyChanged(nameof(WildernessDone));
         OnPropertyChanged(nameof(SpawnDone));
+        RefreshGenerateAll();
     }
 
     // ---- presets -------------------------------------------------------------

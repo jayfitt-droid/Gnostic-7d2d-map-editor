@@ -1643,6 +1643,17 @@
                                     </Style>
                                 </StackPanel.Resources>
 
+                                <DockPanel Margin="0,0,0,8">
+                                    <Button DockPanel.Dock="Left" Content="{Binding Generate.GenerateAllLabel}"
+                                            Style="{DynamicResource AccentButtonStyle}" IsEnabled="{Binding Generate.CanGenerateAll}"
+                                            ToolTip="{Binding Generate.GenerateAllToolTip}" ToolTipService.ShowOnDisabled="True"
+                                            Click="GenerateAll_Click" />
+                                    <Button DockPanel.Dock="Left" Content="Cancel" Margin="6,0,0,0" Click="GenerateCancel_Click"
+                                            Visibility="{Binding Generate.IsCancellable, Converter={StaticResource BoolToVisibility}}" />
+                                    <ProgressBar Maximum="1" Value="{Binding Generate.Progress}" Margin="10,0,0,0" VerticalAlignment="Center"
+                                                 Visibility="{Binding Generate.IsCancellable, Converter={StaticResource BoolToVisibility}}" />
+                                </DockPanel>
+
                                 <TextBlock Text="Make the world in stages, as the game's generator does. Each stage is one undo step."
                                            Style="{StaticResource HintText}" TextWrapping="Wrap" />
 
@@ -1785,10 +1796,6 @@
                                                     IsEnabled="{Binding Generate.CanGenerate}" Click="TerrainGenerate_Click" />
                                             <Button DockPanel.Dock="Left" Content="Re-roll" Margin="6,0,0,0" IsEnabled="{Binding Generate.CanEdit}" Click="TerrainReroll_Click"
                                                     ToolTip="Generate again with a new seed" />
-                                            <Button DockPanel.Dock="Left" Content="Cancel" Margin="6,0,0,0" Click="GenerateCancel_Click"
-                                                    Visibility="{Binding Generate.IsRunning, Converter={StaticResource BoolToVisibility}}" />
-                                            <ProgressBar Maximum="1" Value="{Binding Generate.Progress}" Margin="10,0,0,0" VerticalAlignment="Center"
-                                                         Visibility="{Binding Generate.IsRunning, Converter={StaticResource BoolToVisibility}}" />
                                         </DockPanel>
                                         <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">
                                             <StackPanel IsEnabled="{Binding Generate.CanEdit}">

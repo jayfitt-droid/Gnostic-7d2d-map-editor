@@ -72,6 +72,9 @@ public sealed class GeneratorSettings
     /// <summary>Stages that have run on this world.</summary>
     public HashSet<GeneratorStage> Done { get; set; } = [];
 
+    /// <summary>Stages that finished without placing anything or earning a Done mark.</summary>
+    public HashSet<GeneratorStage> RanEmpty { get; set; } = [];
+
     /// <summary>A stage's first seed for a world seed: the same world seed always gives the same stage seeds.</summary>
     public static int StageSeed(int worldSeed, GeneratorStage stage) => Mix(worldSeed, (ulong)stage + 1);
 
@@ -191,6 +194,7 @@ public sealed class GeneratorSettings
         Spawns = Spawns.Clone(),
         PlacedSpawns = [.. PlacedSpawns.Select(p => p.Clone())],
         Done = [.. Done],
+        RanEmpty = [.. RanEmpty],
     };
 }
 

@@ -56,6 +56,184 @@ public sealed class GeneratorRunnerTests : IDisposable
         GeneratorSettings.ForNewWorld(4, [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], 35);
 
     [Fact]
+    public void Remaining_stages_skip_only_disabled_or_completed_stages()
+    {
+        var settings = NewSettings();
+        var mixer = RwgMixer.Parse(XDocument.Parse("""
+            <rwgmixer><world name="any"><property name="world_size" value="0,99999"/>
+              <property class="lakes"><property name="count" value="1,2,3"/></property>
+            </world></rwgmixer>
+            """), Size);
+        settings.Towns.Rows = [new TownRow { Count = 1 }];
+        Assert.Equal(GeneratorRunner.Order, GeneratorPlan.Remaining(settings, mixer));
+
+        settings.Towns.Rows[0].Count = 0;
+        // Omitted rows use mixer defaults. An explicit zero overrides the lake count.
+        Assert.False(GeneratorPlan.IsOff(settings, mixer, GeneratorStage.Features));
+        settings.Features.Rows = [new FeatureRow { Kind = FeatureKind.Lake, Count = 0 }];
+        settings.Wilderness.CountScale = 0;
+        settings.Spawns.Min = 0;
+        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.Highways, GeneratorStage.Spawns],
+            GeneratorPlan.Remaining(settings, mixer));
+
+        settings.Done.Add(GeneratorStage.Terrain);
+        settings.RanEmpty.Add(GeneratorStage.Highways);
+        Assert.Equal([GeneratorStage.Spawns], GeneratorPlan.Remaining(settings, mixer));
+    }
+
+    [Fact]
+    public void Empty_runs_replacing_previous_output_are_saved_and_undoable()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+
+        settings.Spawns.Min = 1;
+        Assert.True(edits.Run(world, "Place spawns", s => stages.Spawns(s)));
+        Assert.Contains(GeneratorStage.Spawns, settings.Done);
+        Assert.Empty(settings.RanEmpty);
+
+        settings.Spawns.Min = 0;
+        Assert.True(edits.Run(world, "Run spawns again", s => stages.Spawns(s)));
+        Assert.Empty(settings.Done);
+        Assert.Equal([GeneratorStage.Spawns], settings.RanEmpty);
+        Assert.Empty(world.Spawns);
+
+        Assert.NotNull(undo.Undo());
+        Assert.Contains(GeneratorStage.Spawns, settings.Done);
+        Assert.Empty(settings.RanEmpty);
+        Assert.Single(world.Spawns);
+        Assert.NotNull(undo.Redo());
+        Assert.Empty(settings.Done);
+        Assert.Equal([GeneratorStage.Spawns], settings.RanEmpty);
+        Assert.Empty(world.Spawns);
+
+        settings.Spawns.Min = 1;
+        Assert.True(edits.Run(world, "Place spawns again", s => stages.Spawns(s)));
+        Assert.Contains(GeneratorStage.Spawns, settings.Done);
+        Assert.Empty(settings.RanEmpty);
+    }
+
+    [Fact]
+    public void Take_down_makes_completed_stages_remaining_again()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        Assert.True(edits.Run(world, "Wilderness", s => stages.Wilderness(s)));
+        Assert.True(edits.Run(world, "Spawns", s => stages.Spawns(s)));
+        Assert.Equal([GeneratorStage.Highways, GeneratorStage.Wilderness], settings.RanEmpty.Order());
+        Assert.Contains(GeneratorStage.Spawns, settings.Done);
+        Assert.Equal([GeneratorStage.Terrain], GeneratorPlan.Remaining(settings, _data.Mixer));
+
+        Assert.True(edits.Run(world, "Features", s => stages.Features(s)));
+        Assert.Empty(settings.RanEmpty);
+        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.Highways, GeneratorStage.Wilderness, GeneratorStage.Spawns],
+            GeneratorPlan.Remaining(settings, _data.Mixer));
+
+        Assert.True(edits.Run(world, "Highways again", s => stages.Highways(s)));
+        Assert.Contains(GeneratorStage.Highways, settings.RanEmpty);
+        Assert.True(edits.Run(world, "Remove highways", s => stages.Remove(GeneratorStage.Highways, s)));
+        Assert.Empty(settings.RanEmpty);
+    }
+
+    [Fact]
+    public void A_stage_commits_when_the_undo_budget_drops_an_earlier_stage()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var undo = new UndoStack(maxBytes: 1);
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        settings.Spawns.Min = 1;
+        Assert.True(edits.Run(world, "Spawns", s => stages.Spawns(s)));
+        Assert.Single(world.Spawns);
+        Assert.Equal("Spawns", undo.UndoName);
+        Assert.NotNull(undo.Undo());
+        Assert.False(undo.CanUndo);
+        Assert.Contains(GeneratorStage.Highways, settings.RanEmpty);
+    }
+
+    [Fact]
+    public void A_town_plan_with_no_sites_counts_as_complete_until_terrain_changes()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        settings.Towns.Rows = [new TownRow { Count = 1, Township = "town" }];
+        var stages = new GeneratorStages(world, settings, _data);
+        var cells = TownCells.Build(world, _data.Biomes, _data.Prefabs, settings.TerrainPlan);
+        var plan = stages.PlanTownSites(cells, settings.Towns, [], TestContext.Current.CancellationToken);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Plan towns", s => stages.ApplyTownPlan(s, plan.SitePlan, settings.Towns.Seed)));
+        Assert.Empty(settings.Sites);
+        Assert.Contains(GeneratorStage.TownSites, settings.RanEmpty);
+        Assert.DoesNotContain(GeneratorStage.TownSites, GeneratorPlan.Remaining(settings, _data.Mixer));
+
+        Assert.True(edits.Run(world, "Terrain", s => stages.Terrain(s)));
+        Assert.Contains(GeneratorStage.TownSites, GeneratorPlan.Remaining(settings, _data.Mixer));
+    }
+
+    [Fact]
+    public void Planned_towns_not_built_keep_town_sites_remaining()
+    {
+        var settings = NewSettings();
+        settings.Towns.Rows = [new TownRow { Count = 1 }];
+        settings.Done.Add(GeneratorStage.Terrain);
+        settings.Done.Add(GeneratorStage.TownSites);
+        settings.Sites.Add(new TownSite { Built = true, Pinned = true });
+        Assert.DoesNotContain(GeneratorStage.TownSites, GeneratorPlan.Remaining(settings, _data.Mixer));
+
+        settings.Sites.Add(new TownSite());
+        Assert.Contains(GeneratorStage.TownSites, GeneratorPlan.Remaining(settings, _data.Mixer));
+    }
+
+    [Fact]
+    public void A_features_run_that_placed_nothing_is_remaining_again_after_new_terrain()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var edits = new EditRunner(new UndoStack());
+
+        Assert.True(edits.Run(world, "Features", s => stages.Features(s)));
+        Assert.DoesNotContain(settings.PlacedFeatures, f => f.Drawn);
+        Assert.Contains(GeneratorStage.Features, settings.Done);
+        Assert.DoesNotContain(GeneratorStage.Features, GeneratorPlan.Remaining(settings, _data.Mixer));
+
+        Assert.True(edits.Run(world, "Terrain", s => stages.Terrain(s)));
+        Assert.DoesNotContain(GeneratorStage.Features, settings.Done);
+    }
+
+    [Fact]
+    public async Task Cancelling_before_commit_rolls_back_only_the_current_stage()
+    {
+        var world = Forest();
+        var settings = NewSettings();
+        var stages = new GeneratorStages(world, settings, _data);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        Assert.True(edits.Run(world, "Highways", s => stages.Highways(s)));
+        settings.Spawns.Min = 1;
+
+        Assert.False(await edits.RunInBackgroundAsync(world, "Spawns", s =>
+        {
+            stages.Spawns(s, cancel.Token);
+            cancel.Cancel();
+        }, cancel: cancel.Token));
+        Assert.Empty(world.Spawns);
+        Assert.Empty(settings.Done);
+        Assert.Equal([GeneratorStage.Highways], settings.RanEmpty);
+        Assert.Equal("Highways", undo.UndoName);
+    }
+
+    [Fact]
     public void Stages_run_in_order_whatever_order_they_are_asked_in()
     {
         var world = Forest();
@@ -313,13 +491,16 @@ public sealed class GeneratorRunnerTests : IDisposable
                 case GeneratorStage.Wilderness: Read(generator.Wilderness(session, cancel: cancel)); break;
                 case GeneratorStage.Spawns: Read(generator.Spawns(session)); break;
             }
-        }));
+        }, cancel: cancel));
 
         // New ground takes the tool bridge down for good (#302); the other stages build it again, and Spawns leaves it.
         int rebuilt = stage is GeneratorStage.Spawns or GeneratorStage.Terrain ? 0 : 1;
         Assert.Equal(new StageChanges(towns, features, roads, pois, spawns, BridgesRebuilt: rebuilt), changes);
-        var expectedDone = GeneratorRunner.Order.Where(s => s <= lastDone);
+        // This fixture has only one town, so a fresh highways run lays no roads.
+        var expectedDone = GeneratorRunner.Order.Where(s => s <= lastDone
+            && (stage != GeneratorStage.Highways || s != GeneratorStage.Highways));
         Assert.Equal(expectedDone, settings.Done.Order());
+        if (stage == GeneratorStage.Highways) Assert.Contains(stage, settings.RanEmpty);
         if (stage == GeneratorStage.Terrain) Assert.Empty(bridges);
         else
         {
@@ -519,7 +700,7 @@ public sealed class GeneratorRunnerTests : IDisposable
             {
                 GeneratorEditState.Touch(session, settings);
                 settings.Terrain.Seed = oldSeed + 1;
-            }));
+            }, cancel));
 
         var newPlan = settings.TerrainPlan!.ToArray();
         var newHeight = world.Height.Data.ToArray();
@@ -1111,7 +1292,7 @@ public sealed class GeneratorRunnerTests : IDisposable
         edits.Failed += (_, failure) => Assert.IsAssignableFrom<OperationCanceledException>(failure.Error);
 
         Assert.False(await edits.RunInBackgroundAsync(world, "Cancel terrain", session =>
-            generator.Terrain(session, cancel: new CancellationToken(canceled: true))));
+            generator.Terrain(session, cancel: new CancellationToken(canceled: true)), cancel: TestContext.Current.CancellationToken));
 
         Assert.False(undo.CanUndo);
         Assert.Equal(originalHeight, world.Height.Data);

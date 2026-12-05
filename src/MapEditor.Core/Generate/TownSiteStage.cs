@@ -512,11 +512,13 @@ public static class TownSiteStage
     }
 
     /// <summary>Builds the planned towns into the world as part of <paramref name="session"/>. Returns what changed.</summary>
-    public static GridRect Build(World world, PrefabLibrary library, IReadOnlyList<PlannedTown> towns, EditSession session)
+    public static GridRect Build(World world, PrefabLibrary library, IReadOnlyList<PlannedTown> towns, EditSession session,
+        CancellationToken cancel = default)
     {
         var changed = GridRect.Empty;
         foreach (var town in towns)
         {
+            cancel.ThrowIfCancellationRequested();
             changed = changed.Union(TownGenerator.Apply(world, library, town.Plan, session));
             town.Site.Built = true;
         }

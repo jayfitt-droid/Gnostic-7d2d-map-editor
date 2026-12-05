@@ -129,7 +129,22 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Equal((-20.25f, 41f, 33f, 270f), (world.Spawns[1].X, world.Spawns[1].Y, world.Spawns[1].Z, world.Spawns[1].RotationY));
 
         if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
-        else Assert.NotNull(settings.Generator);
+        else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
+    }
+
+    [Fact]
+    public void Empty_stage_results_survive_cloning_and_saving_a_project()
+    {
+        var world = ProjectStore.Load(SamplePath("v2.5.0" + ProjectStore.Extension), out var settings);
+        var generator = settings.Generator!;
+        generator.RanEmpty.UnionWith([GeneratorStage.Highways, GeneratorStage.Wilderness]);
+        var snapshot = settings.Clone();
+        generator.RanEmpty.Clear();
+
+        var path = Path.Combine(_dir, "empty-stages" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, snapshot);
+        ProjectStore.Load(path, out var loaded);
+        Assert.Equal([GeneratorStage.Highways, GeneratorStage.Wilderness], loaded.Generator!.RanEmpty.Order());
     }
 
     [Fact]

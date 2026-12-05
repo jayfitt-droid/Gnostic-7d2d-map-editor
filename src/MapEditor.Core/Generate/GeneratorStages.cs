@@ -98,19 +98,23 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
         cancel.ThrowIfCancellationRequested();
         settings.TerrainPlan = result.Plan;
-        settings.Done.Add(GeneratorStage.Terrain);
-        if (buildingWorld) settings.Done.RemoveWhere(stage => stage != GeneratorStage.Terrain);
-        if (features > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) settings.Done.Remove(GeneratorStage.Features);
-        if (towns + cleared + unusable > 0 && !settings.Sites.Any(s => s.Built)) settings.Done.Remove(GeneratorStage.TownSites);
+        SetCompletion(GeneratorStage.Terrain);
+        if (buildingWorld)
+            foreach (var stage in GeneratorRunner.Order.Skip(1)) ClearCompletion(stage);
+        // New ground on the whole map makes a features run out of date, also one that placed nothing.
+        if ((features > 0 || area is null) && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
+        if (towns + cleared + unusable > 0 && !settings.Sites.Any(s => s.Built)) ClearCompletion(GeneratorStage.TownSites);
+        if (settings.RanEmpty.Contains(GeneratorStage.TownSites)) ClearCompletion(GeneratorStage.TownSites);
         if (result.BiomesPlanned && settings.Biomes is { } planned) planned.PlannedFor = options.Shape.Clone();
         return new(new(result, cleared, unusable, built), changes, result.Stamps, []);
     }
 
     /// <summary>Picks new sites around the ones kept and plans their towns without editing the world.</summary>
-    public TownPlanResult PlanTownSites(TownCells cells, TownSiteOptions options, IReadOnlyList<TownSite> keep)
+    public TownPlanResult PlanTownSites(TownCells cells, TownSiteOptions options, IReadOnlyList<TownSite> keep,
+        CancellationToken cancel = default)
     {
-        var plan = TownSiteStage.Plan(cells, data.Mixer, options, keep);
-        return new(plan, PlanTowns(cells, plan.Sites, options.Traders));
+        var plan = TownSiteStage.Plan(cells, data.Mixer, options, keep, cancel);
+        return new(plan, PlanTowns(cells, plan.Sites, options.Traders, cancel));
     }
 
     /// <summary>Saves the planned sites and their seed as an edit without changing the ground.</summary>
@@ -120,6 +124,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         settings.Towns.Seed = seed;
         ReplaceSites(plan.Sites, session);
         TownSiteStage.MarkBuilt(world, data.Prefabs, settings.Sites);
+        UpdateTownPlanCompletion();
     }
 
     /// <summary>Drops the planned sites that aren't built yet as an edit. Built sites stay.</summary>
@@ -143,22 +148,23 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         || settings.PlacedSpawns.Count > 0;
 
     /// <summary>Takes down unpinned towns and features and later stages, then replans around pinned sites.</summary>
-    public StageRun<TownPlanResult> ReplanTowns(EditSession session)
+    public StageRun<TownPlanResult> ReplanTowns(EditSession session, CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
         var options = settings.Towns.Clone();
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         // Stage 3 sits on the towns' ground, so its unpinned features come out next. A river chain is pinned as a whole.
         int features = RemoveFeatures(session, settings.PlacedFeatures.Where(f => !f.Pinned).ToList());
-        if (features > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) settings.Done.Remove(GeneratorStage.Features);
+        // New towns make a features run out of date, also one that placed nothing.
+        if (!settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
         int towns = TakeDownTowns(settings.Sites.Where(s => !s.Pinned), null, session);
         changes = RestoreBridges(taken, session, changes with { Towns = towns, Features = features });
         // Plan on the ground as it is now, with the bridges back and without the towns that came down.
         var cells = TownCells.Build(world, data.Biomes, data.Prefabs, settings.TerrainPlan, options.CrossBorders);
-        var result = PlanTownSites(cells, options, settings.Sites.Where(s => s.Pinned).ToList());
+        var result = PlanTownSites(cells, options, settings.Sites.Where(s => s.Pinned).ToList(), cancel);
         ReplaceSites(result.SitePlan.Sites, session);
         TownSiteStage.MarkBuilt(world, data.Prefabs, settings.Sites);
-        if (!settings.Sites.Any(s => s.Built)) settings.Done.Remove(GeneratorStage.TownSites);
+        UpdateTownPlanCompletion();
         return new(result, changes, result.Towns.Count, result.SitePlan.Shortfalls);
     }
 
@@ -203,9 +209,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             towns = PlanTowns(cells, sites, options.Traders, cancel);
         }
         if (!_addOnly) changes = changes with { Features = featuresOut };
-        TownSiteStage.Build(world, data.Prefabs, towns, session);
+        TownSiteStage.Build(world, data.Prefabs, towns, session, cancel);
         changes = RestoreBridges(taken, session, changes);
-        settings.Done.Add(GeneratorStage.TownSites);
+        if (featuresOut > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
+        SetCompletion(GeneratorStage.TownSites);
         return new(new(towns, featuresInTheWay), changes, towns.Count, notes);
     }
 
@@ -218,7 +225,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var result = FeatureStage.Run(world, settings.Features.Clone(), settings.PlacedFeatures, data.Stamps, data.Mixer,
             data.Prefabs, settings.Sites, settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel);
         changes = RestoreBridges(taken, session, changes with { Features = result.Removed });
-        settings.Done.Add(GeneratorStage.Features);
+        SetCompletion(GeneratorStage.Features);
         return new(result, changes, result.Added.Count, result.Shortfalls);
     }
 
@@ -231,7 +238,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var result = HighwayStage.Run(world, settings.Highways.Clone(), settings.PlacedRoads, data.Prefabs, data.Mixer,
             settings.Sites, session, progress, cancel, BridgeAreas(taken));
         changes = RestoreBridges(taken, session, changes with { Highways = result.Removed });
-        if (result.Added.Count > 0) settings.Done.Add(GeneratorStage.Highways);
+        SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
         return new(result, changes, result.Added.Count, result.Notes);
     }
 
@@ -245,17 +252,17 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var result = WildernessStage.Run(world, settings.Wilderness.Clone(), settings.PlacedWilderness, data.Prefabs, data.Mixer,
             data.Biomes, settings.Sites, session, progress, cancel, BridgeAreas(taken));
         changes = RestoreBridges(taken, session, changes with { Wilderness = drawn });
-        if (settings.PlacedWilderness.Count > 0) settings.Done.Add(GeneratorStage.Wilderness);
+        SetCompletion(GeneratorStage.Wilderness, settings.PlacedWilderness.Count > 0);
         return new(result, changes, result.Added.Count, result.Notes);
     }
 
     /// <summary>Places spawn points again, keeping hand-placed ones.</summary>
-    public StageRun<SpawnResult> Spawns(EditSession session)
+    public StageRun<SpawnResult> Spawns(EditSession session, CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
         var result = SpawnStage.Run(world, settings.Spawns.Clone(), settings.PlacedSpawns, data.Prefabs, data.Biomes,
-            settings.Sites, settings.PlacedWilderness, session);
-        if (settings.PlacedSpawns.Count > 0) settings.Done.Add(GeneratorStage.Spawns);
+            settings.Sites, settings.PlacedWilderness, session, cancel);
+        SetCompletion(GeneratorStage.Spawns, settings.PlacedSpawns.Count > 0);
         return new(result, new StageChanges(Spawns: result.Removed), result.Added, result.Notes);
     }
 
@@ -276,7 +283,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             GeneratorStage.Spawns => TakeDownFrom(stage, session),
             _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
         };
-        settings.Done.Remove(stage);
+        ClearCompletion(stage);
         return changes;
     }
 
@@ -300,15 +307,36 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     private StageChanges TakeDownFrom(GeneratorStage first, EditSession session)
     {
-        // Newest first, so each puts back the ground it found. Only drawn output changes the panel's Done marks.
+        // Newest first, so each puts back the ground it found. Earlier changes also invalidate empty runs.
         int spawns = SpawnStage.TakeDown(world, settings.PlacedSpawns, session);
         int wilderness = first <= GeneratorStage.Wilderness ? WildernessStage.TakeDown(world, settings.PlacedWilderness, session) : 0;
         int highways = first <= GeneratorStage.Highways && settings.PlacedRoads.Count > 0
             ? HighwayStage.TakeDown(world, settings.PlacedRoads, session) : 0;
-        if (spawns > 0) settings.Done.Remove(GeneratorStage.Spawns);
-        if (wilderness > 0) settings.Done.Remove(GeneratorStage.Wilderness);
-        if (highways > 0) settings.Done.Remove(GeneratorStage.Highways);
+        if (spawns > 0 || settings.RanEmpty.Contains(GeneratorStage.Spawns)) ClearCompletion(GeneratorStage.Spawns);
+        if (first <= GeneratorStage.Wilderness && (wilderness > 0 || settings.RanEmpty.Contains(GeneratorStage.Wilderness)))
+            ClearCompletion(GeneratorStage.Wilderness);
+        if (first <= GeneratorStage.Highways && (highways > 0 || settings.RanEmpty.Contains(GeneratorStage.Highways)))
+            ClearCompletion(GeneratorStage.Highways);
         return new(Highways: highways, Wilderness: wilderness, Spawns: spawns);
+    }
+
+    private void ClearCompletion(GeneratorStage stage)
+    {
+        settings.Done.Remove(stage);
+        settings.RanEmpty.Remove(stage);
+    }
+
+    private void SetCompletion(GeneratorStage stage, bool placed = true)
+    {
+        ClearCompletion(stage);
+        (placed ? settings.Done : settings.RanEmpty).Add(stage);
+    }
+
+    private void UpdateTownPlanCompletion()
+    {
+        const GeneratorStage stage = GeneratorStage.TownSites;
+        if (!settings.Done.Contains(stage) || !settings.Sites.Any(s => s.Built)) ClearCompletion(stage);
+        if (!settings.Sites.Any(s => !s.Built) && !settings.Done.Contains(stage)) SetCompletion(stage, placed: false);
     }
 
     private int TakeDownTowns(IEnumerable<TownSite> sites, GridRect? area, EditSession session)

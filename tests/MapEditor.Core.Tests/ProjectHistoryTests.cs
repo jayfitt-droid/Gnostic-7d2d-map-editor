@@ -45,11 +45,11 @@ public sealed class ProjectHistoryTests : IDisposable
         {
             Raise(world, s);
             throw new OperationCanceledException();
-        }));
+        }, cancel: TestContext.Current.CancellationToken));
         Assert.Empty(history.Entries);
 
         Assert.True(await runner.RunInBackgroundAsync(world, "Generate terrain", s => Raise(world, s),
-            s => s.HistoryDetail = "seed 123"));
+            s => s.HistoryDetail = "seed 123", TestContext.Current.CancellationToken));
         var entry = Assert.Single(history.Entries);
         Assert.Equal(("Edit", "Generate terrain (seed 123)", Area, TimeSpan.Zero),
             (entry.Kind, entry.Text, entry.Bounds, entry.Time.Offset));
