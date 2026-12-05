@@ -23,6 +23,9 @@ public sealed class SaveCompatibilityTests : IDisposable
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>
     private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0"];
 
+    /// <summary>Samples made with Land mode data and an empty stage mark, from v2.6.0 on.</summary>
+    private static readonly HashSet<string> LandSamples = [];
+
     public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0"];
 
     /// <summary>
@@ -128,8 +131,44 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Equal((1.5f, 40f, -7f, 90f), (world.Spawns[0].X, world.Spawns[0].Y, world.Spawns[0].Z, world.Spawns[0].RotationY));
         Assert.Equal((-20.25f, 41f, 33f, 270f), (world.Spawns[1].X, world.Spawns[1].Y, world.Spawns[1].Z, world.Spawns[1].RotationY));
 
-        if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
-        else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
+        if (LandSamples.Contains(release))
+        {
+            var gen = Assert.IsType<GeneratorSettings>(settings.Generator);
+            AssertSampleDrawing(gen.Terrain.Shape);
+            AssertSampleDrawing(Assert.IsType<BiomeLayoutSettings>(gen.Biomes).PlannedFor);
+            Assert.Equal(GeneratorStage.Wilderness, Assert.Single(gen.RanEmpty));
+
+            var guide = Assert.IsType<LandGuide>(settings.LandGuide);
+            Assert.Equal(("png", 2, 1), (guide.Format, guide.PixelWidth, guide.PixelHeight));
+            Assert.Equal((24d, 40d, 160d, 65, false), (guide.X0, guide.Z0, guide.Width, guide.Opacity, guide.Visible));
+            Assert.NotEmpty(guide.Image);
+        }
+        else
+        {
+            Assert.Null(settings.LandGuide);
+            if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
+            else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
+        }
+    }
+
+    private static void AssertSampleDrawing(LandShape shape)
+    {
+        Assert.Equal(LandShapeKind.Drawn, shape.Kind);
+        var drawing = Assert.IsType<LandDrawing>(shape.Drawing);
+        Assert.Equal(new LandBox(32, 48, 144, 160, Seed: 7, Fill: 55, Roughness: 35, Order: 1),
+            Assert.Single(drawing.Boxes));
+        Assert.Collection(drawing.Strokes,
+            outline =>
+            {
+                Assert.Equal((false, 0, 2), (outline.CutsWater, outline.Radius, outline.Order));
+                Assert.Equal<LandPoint>([new(64, 64), new(192, 64), new(128, 192)], outline.Points);
+            },
+            brush =>
+            {
+                Assert.Equal((true, 32, 3), (brush.CutsWater, brush.Radius, brush.Order));
+                Assert.Equal<LandPoint>([new(112, 80), new(144, 112)], brush.Points);
+            });
+        Assert.Equal(new LandMask(4, 8, "L1W1n62"), Assert.Single(drawing.Masks));
     }
 
     [Fact]
