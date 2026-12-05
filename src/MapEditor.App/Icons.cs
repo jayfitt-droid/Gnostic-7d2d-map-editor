@@ -34,6 +34,8 @@ public static class Icons
     public static Geometry Town { get; } = Make("M2,21 H22 M4,21 V10 H10 V21 M10,21 V4 H19 V21 M6,13 H8 M6,17 H8 M13,8 H16 M13,12 H16 M13,16 H16");
     public static Geometry Trader { get; } = Make("M3,3 H21 L22,9 H2 Z M2,9 C2,11.5 7,11.5 7,9 C7,11.5 12,11.5 12,9 C12,11.5 17,11.5 17,9 C17,11.5 22,11.5 22,9 M4,11 V21 H20 V11 M9,21 V15 H15 V21");
     public static Geometry Spawn { get; } = Make("M12,2 a3.5,3.5 0 1,0 0.01,0 Z M5,22 V18 C5,13 19,13 19,18 V22");
+    public static Geometry Locate { get; } = Make("M12,5 A7,7 0 1 0 12,19 A7,7 0 1 0 12,5 Z M12,2 V8 M12,16 V22 M2,12 H8 M16,12 H22 M11.5,12 H12.5");
+    public static Geometry Trail { get; } = Make("M3,20 H4 M8,20 H9 M12,17 V16 M12,12 V11 M15,8 H16 M20,8 L21,7 M21,3 V2");
     public static Geometry Save { get; } = Make("M3,3 H17 L21,7 V21 H3 Z M7,3 V9 H16 V3 M7,21 V14 H17 V21");
     public static Geometry Undo { get; } = Make("M8,4 L3,9 L8,14 M3,9 H15 A6,6 0 0,1 15,21 H9");
     public static Geometry Redo { get; } = Make("M16,4 L21,9 L16,14 M21,9 H9 A6,6 0 0,0 9,21 H15");
