@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Tours;
@@ -51,7 +52,9 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.RecordHistoryEvent(HistoryEntry entry) => RecordHistoryEvent(entry);
 
-    void IDocumentHost.LoadGeneratorSettings() => LoadGeneratorSettings();
+    void IDocumentHost.LoadGeneratorSettings(GeneratorPreset? preset) => LoadGeneratorSettings(preset);
+
+    Task IDocumentHost.GenerateAllAsync() => GenerateAllAsync();
 
     void IDocumentHost.EnterLandModeForNewWorld() => EnterLandMode(newWorld: true);
 
