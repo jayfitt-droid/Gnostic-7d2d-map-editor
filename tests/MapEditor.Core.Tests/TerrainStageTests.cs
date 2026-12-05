@@ -240,6 +240,35 @@ public sealed class TerrainStageTests : IDisposable
         Assert.Equal(biomes, world.Biomes.Indices.Data);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_run_cancelled_at_full_progress_leaves_the_world_as_it_was(bool areaOnly)
+    {
+        var world = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        world.Water![1024, 1024] = 42;
+        var height = (ushort[])world.Height.Data.Clone();
+        var water = (byte[])world.Water.Data.Clone();
+        var biomes = (byte[])world.Biomes!.Indices.Data.Clone();
+        var runner = new EditRunner(new UndoStack());
+        Exception? error = null;
+        runner.Failed += (_, e) => error = e.Error;
+        using var cancel = new CancellationTokenSource();
+        var progress = new SyncProgress(p => { if (p >= 1) cancel.Cancel(); });
+        GridRect? area = areaOnly ? new GridRect(2, 2, 6, 6) : null;
+        var options = new TerrainOptions { Seed = 9, Shape = new LandShape { Kind = LandShapeKind.Island } };
+
+        bool ok = runner.Run(world, "Generate terrain", s =>
+            TerrainStage.Run(world, options, _stamps, Mixer, area, null, s, progress, cancel.Token));
+
+        Assert.True(cancel.IsCancellationRequested);
+        Assert.False(ok);
+        Assert.IsType<OperationCanceledException>(error);
+        Assert.Equal(height, world.Height.Data);
+        Assert.Equal(water, world.Water.Data);
+        Assert.Equal(biomes, world.Biomes.Indices.Data);
+    }
+
     [Fact]
     public void Stage_seeds_follow_the_world_seed_and_settings_survive_a_project()
     {

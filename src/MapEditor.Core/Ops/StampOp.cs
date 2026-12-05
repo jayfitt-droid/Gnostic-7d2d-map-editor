@@ -152,10 +152,11 @@ public static class StampOp
     }
 
     /// <summary>Keeps water only where the terrain is at or below its surface (WorldBuilder.FinalizeWater).</summary>
-    public static void FinalizeWater(Grid<ushort> height, Grid<byte> water, GridRect rect)
+    public static void FinalizeWater(Grid<ushort> height, Grid<byte> water, GridRect rect, CancellationToken cancel = default)
     {
         for (int z = rect.Z0; z < rect.Z1; z++)
         {
+            cancel.ThrowIfCancellationRequested();
             var h = height.Row(z);
             var w = water.Row(z);
             for (int x = rect.X0; x < rect.X1; x++)

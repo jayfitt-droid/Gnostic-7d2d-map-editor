@@ -75,6 +75,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, progress, cancel, replan);
+        cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 
         // An area run keeps the old plan on tiles it did not generate.
@@ -87,12 +88,15 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int cleared = 0, unusable = 0;
         if (!_addOnly && settings.Sites.Count > 0)
         {
+            cancel.ThrowIfCancellationRequested();
             var cells = TownCells.Build(world, data.Biomes, data.Prefabs, result.Plan, settings.Towns.CrossBorders);
             var kept = settings.Sites.Where(s => !underArea.Contains(s)).ToList();
+            cancel.ThrowIfCancellationRequested();
             (cleared, unusable) = TownSiteStage.DropForNewGround(kept, cells, area is null);
             cleared += plannedUnder;
             if (kept.Count != settings.Sites.Count) ReplaceSites(kept, session);
         }
+        cancel.ThrowIfCancellationRequested();
         settings.TerrainPlan = result.Plan;
         settings.Done.Add(GeneratorStage.Terrain);
         if (buildingWorld) settings.Done.RemoveWhere(stage => stage != GeneratorStage.Terrain);
