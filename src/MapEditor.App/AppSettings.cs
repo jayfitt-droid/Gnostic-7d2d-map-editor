@@ -106,6 +106,9 @@ public sealed class AppSettings
     /// <summary>The interface theme: "Flat" or "Modern". Text, so a value this version doesn't know can't reset the other settings.</summary>
     public string Theme { get; set; } = FlatTheme;
 
+    /// <summary>The colour mode: "System", "Light" or "Dark". Text, so a value this version doesn't know can't reset the other settings.</summary>
+    public string ColourMode { get; set; } = "System";
+
     public const string FlatTheme = "Flat", ModernTheme = "Modern";
 
     /// <summary>

@@ -16,6 +16,7 @@ using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Rendering;
+using MapEditor.Core.Theming;
 using MapEditor.Core.Tours;
 using MapEditor.Core.Validate;
 using Microsoft.Win32;
@@ -78,6 +79,9 @@ public partial class MainWindow : Window
 
     public MainWindow()
     {
+        var colourMode = ColourModeSetting.Parse(_settings.ColourMode);
+        // App.xaml already starts in System: setting it again would load Fluent's colours twice.
+        if (colourMode != ColourMode.System) ApplyColourMode(colourMode);
         if (_settings.UsesModernTheme) ModernTheme.Start();
         // Before InitializeComponent: the commands' CanExecute handlers run while it builds the window.
         _documentController = new DocumentController(this, this, _vm, _settings, _undo);
@@ -173,6 +177,7 @@ public partial class MainWindow : Window
 
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
         TickChosenTheme();
+        TickColourMode(colourMode);
         if (_settings.UsesModernTheme) UseModernLayout();
         CheckUpdatesAtStartItem.IsChecked = _settings.CheckForUpdatesAtStart;
 
@@ -543,6 +548,36 @@ public partial class MainWindow : Window
     {
         ThemeFlatItem.IsChecked = _chosenTheme == AppSettings.FlatTheme;
         ThemeModernItem.IsChecked = _chosenTheme == AppSettings.ModernTheme;
+    }
+
+    private void TickColourMode(ColourMode mode)
+    {
+        ColourModeSystemItem.IsChecked = mode == ColourMode.System;
+        ColourModeLightItem.IsChecked = mode == ColourMode.Light;
+        ColourModeDarkItem.IsChecked = mode == ColourMode.Dark;
+    }
+
+    private static void ApplyColourMode(ColourMode mode)
+    {
+#pragma warning disable WPF0001
+        Application.Current.ThemeMode = mode switch
+        {
+            ColourMode.Light => ThemeMode.Light,
+            ColourMode.Dark => ThemeMode.Dark,
+            _ => ThemeMode.System,
+        };
+#pragma warning restore WPF0001
+    }
+
+    private void ColourMode_Click(object sender, RoutedEventArgs e)
+    {
+        var mode = ColourModeSetting.Parse((string)((MenuItem)sender).Tag);
+        TickColourMode(mode);
+        if (_settings.ColourMode == ColourModeSetting.ToText(mode)) return;
+        ApplyColourMode(mode);
+        if (_vm.IsModernTheme) ModernTheme.Refresh();
+        _settings.ColourMode = ColourModeSetting.ToText(mode);
+        _settings.Save();
     }
 
     /// <summary>Saves the chosen theme and offers to restart, because a theme only starts with the editor.</summary>
