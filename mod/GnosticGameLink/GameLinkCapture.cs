@@ -100,6 +100,7 @@ internal static class GameLinkCapture
             else
             {
                 Log.Warning($"[Gnostic Game Link] Target chunks around {look} did not finish drawing in {MaximumRenderSeconds} seconds.");
+                LogUndrawnChunks(chunks, targetChunks, viewRadius);
                 result = GameLinkReply.Error("picture_render_timeout", "The target did not finish rendering in time.");
             }
         }
@@ -187,10 +188,34 @@ internal static class GameLinkCapture
         for (int x = area.MinX; x <= area.MaxX; x++)
         for (int z = area.MinZ; z <= area.MaxZ; z++)
         {
-            if (chunks.GetChunkSync(x, z) is not
-                { IsDisplayed: true, InProgressRegeneration: false, InProgressCopying: false, displayState: Chunk.DisplayState.Done })
-                return false;
+            if (!IsDrawn(chunks.GetChunkSync(x, z))) return false;
         }
         return true;
+    }
+
+    private static bool IsDrawn(Chunk? chunk) => chunk is
+        { IsDisplayed: true, InProgressRegeneration: false, InProgressCopying: false, displayState: Chunk.DisplayState.Done };
+
+    private static void LogUndrawnChunks(ChunkCluster chunks, (int MinX, int MinZ, int MaxX, int MaxZ) area, int viewRadius)
+    {
+        const int maxLogged = 16;
+        var details = new List<string>(maxLogged);
+        int undrawn = 0;
+        for (int x = area.MinX; x <= area.MaxX; x++)
+        for (int z = area.MinZ; z <= area.MaxZ; z++)
+        {
+            var chunk = chunks.GetChunkSync(x, z);
+            if (IsDrawn(chunk)) continue;
+            undrawn++;
+            if (details.Count == maxLogged) continue;
+            details.Add(chunk is null ? $"({x}, {z}) missing"
+                : $"({x}, {z}) IsDisplayed={chunk.IsDisplayed}, displayState={chunk.displayState}, " +
+                    $"InProgressRegeneration={chunk.InProgressRegeneration}, InProgressCopying={chunk.InProgressCopying}");
+        }
+
+        string summary = undrawn == 0 ? "none at timeout" : string.Join("; ", details);
+        if (undrawn > maxLogged) summary += $" and {undrawn - maxLogged} more";
+        Log.Warning($"[Gnostic Game Link] Target chunk area X={area.MinX}..{area.MaxX}, Z={area.MinZ}..{area.MaxZ}, " +
+            $"observer view radius={viewRadius}. Undrawn chunks: {summary}.");
     }
 }
