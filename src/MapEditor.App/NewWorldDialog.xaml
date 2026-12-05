@@ -63,7 +63,7 @@
 
             <TextBlock Grid.Row="5" Text="Preset" />
             <ComboBox Grid.Row="5" Grid.Column="1" x:Name="PresetBox" DisplayMemberPath="Name"
-                      AutomationProperties.Name="Preset" ToolTip="{Binding SelectedItem.Summary, RelativeSource={RelativeSource Self}}" />
+                      AutomationProperties.Name="Preset" ToolTip="{Binding SelectedItem.ToolTip, RelativeSource={RelativeSource Self}}" />
 
             <TextBlock Grid.Row="6" Text="Seed" />
             <Grid Grid.Row="6" Grid.Column="1">
