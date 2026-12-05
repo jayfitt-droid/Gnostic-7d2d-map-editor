@@ -98,6 +98,29 @@ internal sealed class DocumentController
     public Task DrawNewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(
         () => new NewWorldRequest(NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn))));
 
+    /// <summary>
+    /// The start screen's Quick world: makes a world with the default New World choices at the given size, then runs
+    /// Generate all. Cancel during Generate all closes the world again and goes back to the start screen.
+    /// </summary>
+    public async Task QuickWorldAsync(int size, GeneratorPreset preset)
+    {
+        if (!Activity.CanOpen || Document.World is not null) return;
+        bool generate = false;
+        await OnceAtATime(async () =>
+        {
+            generate = await CreateNewWorldAsync(() => _host.GenerationGameDataReady("Quick world")
+                ? new NewWorldRequest(NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Edges) with { Size = size },
+                    preset, Generate: true, OfferTour: false)
+                : null);
+        });
+        if (!generate || Document.World is not { } world) return;
+        // Like New World's Create & Generate, this runs after OnceAtATime so a close request during it isn't held up.
+        // A close asked for before Generate all started stops it without a Cancel: the untouched world goes then too.
+        var result = await _host.GenerateAllAsync();
+        if ((result == GenerateAllResult.Cancelled || result == GenerateAllResult.Stopped && _closeWhenIdle) && Document.World == world)
+            _host.ClearWorld();
+    }
+
     /// <summary>File > Open: asks about unsaved changes, then opens a project or a world chosen in the file dialog.</summary>
     public Task OpenAsync() => OnceAtATime(ChooseAndOpenAsync);
 
@@ -124,7 +147,8 @@ internal sealed class DocumentController
         }
     }
 
-    private sealed record NewWorldRequest(NewWorldOptions Options, GeneratorPreset? Preset = null, bool Generate = false);
+    private sealed record NewWorldRequest(NewWorldOptions Options, GeneratorPreset? Preset = null, bool Generate = false,
+        bool OfferTour = true);
 
     private NewWorldRequest? ChooseNewWorldOptions()
     {
@@ -169,7 +193,7 @@ internal sealed class DocumentController
         {
             _vm.IsBusy = false;
         }
-        _host.TourWorldCreated();
+        _host.TourWorldCreated(request.OfferTour);
         return request.Generate;
     }
 

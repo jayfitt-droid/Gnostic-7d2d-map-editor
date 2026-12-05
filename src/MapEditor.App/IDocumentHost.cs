@@ -66,14 +66,17 @@ internal interface IDocumentHost
     /// <summary>Shows the world's generator settings in the Generate panel.</summary>
     void LoadGeneratorSettings(GeneratorPreset? preset);
 
+    /// <summary>Checks for game data and shows the game folder message if it is missing.</summary>
+    bool GenerationGameDataReady(string title);
+
     /// <summary>Runs the remaining generator stages for the current world.</summary>
-    Task GenerateAllAsync();
+    Task<GenerateAllResult> GenerateAllAsync();
 
     /// <summary>Opens Land mode for a new world with a drawn shape.</summary>
     void EnterLandModeForNewWorld();
 
     /// <summary>A guided tour can carry on, or be offered, now that a world was made.</summary>
-    void TourWorldCreated();
+    void TourWorldCreated(bool offerTour);
 
     /// <summary>Tells the guided tour that the user did this.</summary>
     void RecordTourAction(TourCondition action);

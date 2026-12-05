@@ -93,14 +93,14 @@ public partial class MainWindow
         if (!creating || _tour?.Current?.Target != TourTarget.NewWorld) EndTour();
     }
 
-    private void TourWorldCreated()
+    private void TourWorldCreated(bool offerTour)
     {
         if (_world is null) return;
         if (_tour is not null)
         {
             UpdateTour();
         }
-        else if (TourOffer.ShouldShow(_settings.TourOfferDismissed))
+        else if (offerTour && TourOffer.ShouldShow(_settings.TourOfferDismissed))
         {
             _showingTourOffer = true;
             TourTip.ShowOffer();
@@ -260,10 +260,12 @@ public partial class MainWindow
         if (_showingTourOffer)
         {
             var anchor = _vm.IsLandMode ? (FrameworkElement)RectangleTarget : GenerateAction;
-            TourTip.Place(bounds, VisibleTourTarget(anchor, bounds), preferSide: false);
+            TourTip.Place(bounds, VisibleTourTarget(anchor, bounds), TipSide.BelowOrAbove);
         }
         else if (_tour?.Current?.Target is { } key)
-            TourTip.Place(bounds, VisibleTourTarget(FindTourTarget(key), bounds), preferSide: TourStage(key) > 0);
+            // The start screen's New world card has cards above and below it, and the Recent list to its left.
+            TourTip.Place(bounds, VisibleTourTarget(FindTourTarget(key), bounds),
+                key == TourTarget.NewWorld ? TipSide.Right : TourStage(key) > 0 ? TipSide.Beside : TipSide.BelowOrAbove);
     }
 
     private Rect VisibleTourTarget(FrameworkElement? target, Rect bounds)

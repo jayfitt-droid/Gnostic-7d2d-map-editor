@@ -5,6 +5,9 @@ using System.Windows.Media;
 
 namespace MapEditor.App;
 
+/// <summary>Where a <see cref="TeachingTip"/> goes first: below or above the target, beside it (left first), or to its right.</summary>
+public enum TipSide { BelowOrAbove, Beside, Right }
+
 /// <summary>An in-window, non-modal tip. Only the card itself receives pointer input.</summary>
 public partial class TeachingTip : UserControl
 {
@@ -13,6 +16,7 @@ public partial class TeachingTip : UserControl
     private const double EdgeInset = 16;
     private static readonly Side[] HorizontalFirst = [Side.Left, Side.Right, Side.Below, Side.Above];
     private static readonly Side[] VerticalFirst = [Side.Below, Side.Above, Side.Right, Side.Left];
+    private static readonly Side[] RightFirst = [Side.Right, Side.Left, Side.Below, Side.Above];
     private (Rect Card, Side? Side, double Offset)? _placement;
     private bool _canGoBack;
 
@@ -55,7 +59,7 @@ public partial class TeachingTip : UserControl
     }
 
     /// <summary>Places the card beside the visible target, or in the centre when there is no visible target.</summary>
-    public void Place(Rect bounds, Rect target, bool preferSide)
+    public void Place(Rect bounds, Rect target, TipSide prefer)
     {
         Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
         double width = DesiredSize.Width - 2 * TailLength;
@@ -72,7 +76,13 @@ public partial class TeachingTip : UserControl
 
         double targetX = target.Left + target.Width / 2;
         double targetY = target.Top + target.Height / 2;
-        foreach (Side side in preferSide ? HorizontalFirst : VerticalFirst)
+        var order = prefer switch
+        {
+            TipSide.Beside => HorizontalFirst,
+            TipSide.Right => RightFirst,
+            _ => VerticalFirst,
+        };
+        foreach (Side side in order)
         {
             double x = Math.Clamp(targetX - width / 2, bounds.Left, bounds.Right - width);
             double y = Math.Clamp(targetY - height / 2, bounds.Top, bounds.Bottom - height);
