@@ -3,6 +3,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Threading;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Validate;
@@ -18,20 +19,94 @@ public partial class MainWindow
     private readonly IssueStepper _issueStepper = new();
     private HwndSource? _issueHotkeySource;
 
-    private void ResetIssueSteps() => RebuildIssueSteps([]);
+    private IReadOnlyList<TourStop> _gameTourStops = [];
+    private readonly DispatcherTimer _gameTourTimer = new(DispatcherPriority.Background)
+    {
+        Interval = TimeSpan.FromMilliseconds(250)
+    };
+    private bool _gameTourStale;
+    private TourList SelectedTourList => StepThroughList.SelectedValue is TourList list ? list : TourList.Issues;
+    private bool ShowingGameTour => SelectedTourList != TourList.Issues;
+    private bool ShownListHasStops => ShowingGameTour ? _gameTourStops.Any(s => s.CanTeleport) : _issueStepper.HasStops;
+
+    private void ResetIssueSteps()
+    {
+        StepThroughList.SelectedValue = TourList.Issues;
+        RebuildIssueSteps([]);
+    }
+
+    private void StepThrough_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (TourStopsList is null) return;
+        _gameTourStops = [];
+        TourStopsList.ItemsSource = null;
+        IssuesList.Visibility = ShowingGameTour ? Visibility.Collapsed : Visibility.Visible;
+        RebuildGameTour();
+    }
+
+    private void RebuildGameTour()
+    {
+        // A background edit or a drag may be changing the world: build the tour after it.
+        if (ShowingGameTour && !CanChangeUndoHistory)
+        {
+            QueueGameTour();
+            return;
+        }
+        _gameTourTimer.Stop();
+        _gameTourStale = false;
+        if (ShowingGameTour && _world is { } world)
+        {
+            var stops = GameTour.Build(world, _vm.Prefabs, SelectedTourList);
+            if (!_gameTourStops.SequenceEqual(stops))
+            {
+                var selected = TourStopsList.SelectedItem as TourStop;
+                _gameTourStops = stops;
+                TourStopsList.ItemsSource = stops;
+                TourStopsList.SelectedItem = selected is null ? null : FindCurrentTourStop(selected);
+            }
+        }
+
+        bool empty = ShowingGameTour && _gameTourStops.Count == 0;
+        TourStopsList.Visibility = ShowingGameTour && !empty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTourHint.Visibility = empty ? Visibility.Visible : Visibility.Collapsed;
+        EmptyTourHint.Text = SelectedTourList switch
+        {
+            TourList.Traders => "This world has no traders.",
+            TourList.SpawnPoints => "This world has no spawn points.",
+            TourList.Tier5Pois when _vm.Prefabs.Count == 0 => "Set the game folder to list tier 5 POIs.",
+            TourList.Tier5Pois => "This world has no tier 5 POIs.",
+            TourList.Towns => "This world has no towns.",
+            _ => "",
+        };
+        UpdateIssueStepControls();
+    }
+
+    private void QueueGameTour()
+    {
+        if (!ShowingGameTour) return;
+        _gameTourStale = true;
+        _gameTourTimer.Stop();
+        _gameTourTimer.Start();
+    }
+
+    private TourStop? FindCurrentTourStop(TourStop stop) =>
+        _gameTourStops.FirstOrDefault(s => s == stop) ??
+        _gameTourStops.FirstOrDefault(s => s.X == stop.X && s.Z == stop.Z &&
+            (s.Name == stop.Name || SelectedTourList is TourList.Towns or TourList.SpawnPoints));
 
     private void RebuildIssueSteps(IReadOnlyList<TeleportSpot> spots)
     {
         _issueStepper.Rebuild(spots);
-        if (!_issueStepper.HasStops) StopIssueHotkeys();
         UpdateIssueStepControls();
     }
 
     private void UpdateIssueStepControls()
     {
         _vm.CanTeleportIssues = _vm.GameLinkInstalled && _vm.GameLinkConnected && !_vm.IsBusy && !_gameLinkActionRunning;
-        IssueHotkeysCheck.IsEnabled = _vm.GameLinkInstalled && _issueStepper.HasStops;
-        TakeIssuePicturesButton.IsEnabled = _vm.Issues.Count > 0 && !_vm.IsBusy && !_gameLinkActionRunning;
+        StepThroughList.IsEnabled = _world is not null && !_vm.IsBusy;
+        IssueHotkeysCheck.IsEnabled = _vm.GameLinkInstalled && ShownListHasStops;
+        if (!IssueHotkeysCheck.IsEnabled && _issueHotkeySource is not null) StopIssueHotkeys();
+        TakeIssuePicturesButton.IsEnabled = !ShowingGameTour && _vm.Issues.Count > 0 && !_vm.IsBusy && !_gameLinkActionRunning;
     }
 
     private void SelectIssueRow(ValidationIssue issue)
@@ -47,9 +122,64 @@ public partial class MainWindow
             await TeleportToIssueAsync(issue);
     }
 
-    private Task StepIssueAsync(bool next) =>
-        _issueStepper.AdjacentIssue(_vm.Issues, IssuesList.SelectedIndex, next) is { } row
-            ? TeleportToIssueAsync(row) : Task.CompletedTask;
+    private Task StepShownListAsync(bool next)
+    {
+        if (ShowingGameTour)
+        {
+            if (!CanChangeUndoHistory) return Task.CompletedTask;
+            if (_gameTourStale) RebuildGameTour();
+            return TourStepper.AdjacentStop(_gameTourStops, TourStopsList.SelectedIndex, next) is { } stop
+                ? TeleportToTourStopAsync(stop) : Task.CompletedTask;
+        }
+
+        return _issueStepper.AdjacentIssue(_vm.Issues, IssuesList.SelectedIndex, next) is { } issue
+            ? TeleportToIssueAsync(issue) : Task.CompletedTask;
+    }
+
+    private async void TeleportTourStop_Click(object sender, RoutedEventArgs e)
+    {
+        if (!ShowingGameTour || !CanChangeUndoHistory || sender is not FrameworkElement { DataContext: TourStop stop })
+            return;
+        if (_gameTourStale) RebuildGameTour();
+        if (FindCurrentTourStop(stop) is { } current) await TeleportToTourStopAsync(current);
+    }
+
+    private async Task TeleportToTourStopAsync(TourStop stop)
+    {
+        var (x, z, facing) = stop.StandingCell;
+        if (!_vm.CanTeleportIssues || !stop.CanTeleport || _world is not { } world ||
+            TeleportCommand.CoordinatesForCell(world, x, z) is not { } target) return;
+
+        var stops = _gameTourStops;
+        bool IsCurrentStop() => !_gameTourStale && ReferenceEquals(stops, _gameTourStops);
+        bool selectionChanged = false;
+        void OnSelectionChanged(object sender, SelectionChangedEventArgs e) => selectionChanged = true;
+        TourStopsList.SelectionChanged += OnSelectionChanged;
+        try
+        {
+            await RunGameLinkActionAsync(world, target.X, target.Z, facing, onTeleported: () =>
+            {
+                if (selectionChanged || !IsCurrentStop()) return;
+                TourStopsList.SelectedItem = stop;
+                TourStopsList.ScrollIntoView(stop);
+            }, isCurrentStop: IsCurrentStop);
+        }
+        finally { TourStopsList.SelectionChanged -= OnSelectionChanged; }
+    }
+
+    private void TourStop_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is DependencyObject source &&
+            ItemsControl.ContainerFromElement(TourStopsList, source) is ListBoxItem { DataContext: TourStop stop })
+            JumpToListCell(stop.X, stop.Z);
+    }
+
+    private void TourStop_KeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || e.OriginalSource is Button || TourStopsList.SelectedItem is not TourStop stop) return;
+        JumpToListCell(stop.X, stop.Z);
+        e.Handled = true;
+    }
 
     private async Task TeleportToIssueAsync(ValidationIssue issue)
     {
@@ -70,7 +200,7 @@ public partial class MainWindow
             await RunGameLinkActionAsync(world, target.X, target.Z, standing.Facing, issue: issue, onTeleported: () =>
             {
                 if (!selectionChanged) SelectIssueRow(issue);
-            });
+            }, isCurrentStop: () => !ShowingGameTour);
         }
         finally { IssuesList.SelectionChanged -= OnSelectionChanged; }
     }
@@ -122,7 +252,7 @@ public partial class MainWindow
         {
             if (_issueHotkeySource is { IsDisposed: false } source && IsWindowEnabled(source.Handle) &&
                 GameWindow.IsGameOrEditorInForeground())
-                await StepIssueAsync(next: id == NextIssueHotkey);
+                await StepShownListAsync(next: id == NextIssueHotkey);
         }));
         return IntPtr.Zero;
     }

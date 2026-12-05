@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Model;
+using MapEditor.Core.Validate;
 
 namespace MapEditor.App;
 
@@ -42,7 +43,11 @@ public partial class MainWindow
         bool installed = File.Exists(Path.Combine(folder, "ModInfo.xml")) && File.Exists(Path.Combine(folder, "GnosticGameLink.dll"));
         if (_vm.GameLinkInstalled == installed) return;
         _vm.GameLinkInstalled = installed;
-        if (!installed) StopIssueHotkeys();
+        if (!installed)
+        {
+            StopIssueHotkeys();
+            StepThroughList.SelectedValue = TourList.Issues;
+        }
         UpdateIssueStepControls();
     }
 

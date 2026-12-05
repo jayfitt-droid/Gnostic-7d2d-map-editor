@@ -89,6 +89,7 @@ public partial class MainWindow : Window
         InitializeComponent();
         DataContext = _vm;
         InitializeStartScreen();
+        StepThroughList.SelectedValue = TourList.Issues;
         Overview.Target = Map;
         PlayerOverlay.Target = Map;
         PlayerTrailOverlay.Attach(Map, _playerTrail);
@@ -105,6 +106,10 @@ public partial class MainWindow : Window
             UpdateZoomText();
         };
         _worldStatsTimer.Tick += async (_, _) => await RefreshWorldStatsAsync();
+        _gameTourTimer.Tick += (_, _) =>
+        {
+            if (CanChangeUndoHistory) RebuildGameTour();
+        };
         _vm.PropertyChanged += Vm_PropertyChanged;
         RootDock.SizeChanged += (_, e) => _vm.SidePanelLayoutWidth = e.NewSize.Width;
         // The automatic ribbon goes compact below this height (DIPs): 1366×768 at 100%, or 1080p at 150%.
@@ -274,6 +279,7 @@ public partial class MainWindow : Window
             _vm.SelectedStamp = _vm.StampNames.FirstOrDefault(n => n.StartsWith("mountains")) ?? _vm.StampNames.FirstOrDefault();
         Map.Prefabs = prefabs;
         LoadMixer();
+        RebuildGameTour();
         Map.InvalidateVisual();
         _vm.GameFolderText = $"{folder}\n{prefabs.Count:N0} prefabs, {stamps.Names.Count} stamps, {biomes.Biomes.Count} biomes ({sw.Elapsed.TotalSeconds:0.0} s)"
             + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
@@ -293,6 +299,7 @@ public partial class MainWindow : Window
         _vm.SelectedStamp = null;
         Map.Prefabs = PrefabLibrary.Empty;
         LoadMixer();
+        RebuildGameTour();
         Map.InvalidateVisual();
     }
 
@@ -618,6 +625,7 @@ public partial class MainWindow : Window
         StopGameLinkPolling();
         _vm.ShowPlayer = false;
         StopIssueHotkeys();
+        _gameTourTimer.Stop();
         _documentController.StopAutosave();
         _document.Autosaves.Dispose();
         base.OnClosed(e);
@@ -772,6 +780,7 @@ public partial class MainWindow : Window
     private void IssueCounter_Click(object sender, RoutedEventArgs e)
     {
         if (_vm.IsLandMode) return;
+        StepThroughList.SelectedValue = TourList.Issues;
         _vm.SidePanelTab = MainViewModel.IssuesTab;
         _vm.ShowSidePanel = true;
     }

@@ -17,7 +17,11 @@ public partial class MainWindow
 {
     // ---- validation --------------------------------------------------------
 
-    private async void Validate_Executed(object sender, ExecutedRoutedEventArgs e) => await ValidateAsync(showPanel: true);
+    private async void Validate_Executed(object sender, ExecutedRoutedEventArgs e)
+    {
+        StepThroughList.SelectedValue = TourList.Issues;
+        await ValidateAsync(showPanel: true);
+    }
 
     /// <summary>
     /// Issues fixed with a Fix button while this world is open, for the teleport list (#59). A fix that is undone drops out
@@ -59,7 +63,7 @@ public partial class MainWindow
     /// </summary>
     private async void ExportTeleportList_Click(object sender, RoutedEventArgs e)
     {
-        if (_world is not { } world || RefuseWhileBusy()) return;
+        if (ShowingGameTour || _world is not { } world || RefuseWhileBusy()) return;
         var issues = await ValidateAsync(showPanel: false);
         if (issues is null || !CanResumeWorldWork(world)) return;
         var spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues);
@@ -211,9 +215,14 @@ public partial class MainWindow
     /// <summary>Centres the map on the selected issue and zooms in to about a street tile across.</summary>
     private void JumpToIssue()
     {
-        if (IssuesList.SelectedItem is not ValidationIssue { HasLocation: true } issue || _world is not { } world) return;
+        if (IssuesList.SelectedItem is ValidationIssue { X: int x, Z: int z }) JumpToListCell(x, z);
+    }
+
+    private void JumpToListCell(int x, int z)
+    {
+        if (_world is not { } world) return;
         double target = Math.Min(Map.ActualWidth, Map.ActualHeight) / 300;
         if (Map.Scale < target) Map.ZoomTo(target);
-        Map.CenterOn(new Point(issue.X!.Value + 0.5, world.Size - issue.Z!.Value - 0.5));
+        Map.CenterOn(new Point(x + 0.5, world.Size - z - 0.5));
     }
 }
