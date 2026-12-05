@@ -49,6 +49,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         options ??= settings.Terrain.Clone();
         GeneratorEditState.Touch(session, settings);
+        bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         int tiles = world.Size / TerrainStage.TileSize;
         var region = TerrainStage.RunRegion(area, world.Size);
@@ -106,6 +107,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (towns + cleared + unusable > 0 && !settings.Sites.Any(s => s.Built)) ClearCompletion(GeneratorStage.TownSites);
         if (settings.RanEmpty.Contains(GeneratorStage.TownSites)) ClearCompletion(GeneratorStage.TownSites);
         if (result.BiomesPlanned && settings.Biomes is { } planned) planned.PlannedFor = options.Shape.Clone();
+        if (!buildingWorld) RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(new(result, cleared, unusable, built), changes, result.Stamps, []);
     }
 
@@ -152,6 +154,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         GeneratorEditState.Touch(session, settings);
         var options = settings.Towns.Clone();
+        bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         // Stage 3 sits on the towns' ground, so its unpinned features come out next. A river chain is pinned as a whole.
         int features = RemoveFeatures(session, settings.PlacedFeatures.Where(f => !f.Pinned).ToList());
@@ -165,6 +168,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         ReplaceSites(result.SitePlan.Sites, session);
         TownSiteStage.MarkBuilt(world, data.Prefabs, settings.Sites);
         UpdateTownPlanCompletion();
+        RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(result, changes, result.Towns.Count, result.SitePlan.Shortfalls);
     }
 
@@ -184,6 +188,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             notes = plan.Shortfalls;
         }
         var sites = settings.Sites.Where(s => !s.Built).ToList();
+        bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         // Planning can change each site's reserved cells; take the snapshot before it does.
         if (sites.Count > 0) session.TouchList(settings.Sites, s => s.Clone(), GridRect.Empty);
@@ -213,6 +218,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         changes = RestoreBridges(taken, session, changes);
         if (featuresOut > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
         SetCompletion(GeneratorStage.TownSites);
+        RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(new(towns, featuresInTheWay), changes, towns.Count, notes);
     }
 
@@ -221,11 +227,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
+        bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var result = FeatureStage.Run(world, settings.Features.Clone(), settings.PlacedFeatures, data.Stamps, data.Mixer,
             data.Prefabs, settings.Sites, settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel);
         changes = RestoreBridges(taken, session, changes with { Features = result.Removed });
         SetCompletion(GeneratorStage.Features);
+        RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(result, changes, result.Added.Count, result.Shortfalls);
     }
 
@@ -330,6 +338,12 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         ClearCompletion(stage);
         (placed ? settings.Done : settings.RanEmpty).Add(stage);
+    }
+
+    private void RestoreEmptyHighwaysWithoutTowns(bool highwaysRanEmpty)
+    {
+        if (highwaysRanEmpty && HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, settings.Sites).Count == 0)
+            SetCompletion(GeneratorStage.Highways, placed: false);
     }
 
     private void UpdateTownPlanCompletion()
