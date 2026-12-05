@@ -632,19 +632,21 @@ A preset is a saved set of Generate settings.
 - To save your settings, type a name and click **Save**.
 - To remove a preset that you saved, select it and click **Delete**.
 
-The editor has eight built-in presets. Each preset changes the game's numbers for your world size.
+The editor has eleven built-in presets. Each preset starts from the game's settings for your world size.
 
 | Preset | What it changes |
 |---|---|
-| Game defaults | Nothing. It uses the game's own settings. |
-| Big cities | 60% of the game's town count. Each town can have up to two times the street tiles. |
-| Frontier | Half the towns, 150% of the roadside stops, many harder wilderness POIs, gravel roads up to 1.5 km. |
-| Border towns | The game's counts. Towns can cross biome borders, and each town gets a trader. |
-| Easy start | Easier wilderness POIs. At least 20 spawns in all biomes, near roads, within 1.2 km of a trader. |
-| Rugged | Plains 2, hills 4, mountains 5. Lakes on mountains. Two times the canyons. |
+| Game defaults | Uses the game's own settings. |
+| Big cities | Half the game's town count. Each town can have up to 2.5 times the street tiles. |
+| Many cities | 2.5 times the game's town count. Uses the game's street tile limits. |
+| Many small towns | 150% of the game's towns and roadside stops. The maximum street tile count for each town is 60% of the game's limit, or the minimum if it is higher. |
+| Road trip | Two times the roadside stops. Highways have more bends. Two highways can connect the same towns. Bridges connect land that water divides. Other bridges can give a shorter route. |
+| Frontier | Half the towns and 150% of the roadside stops. More wilderness POIs with higher difficulty. Gravel roads up to 1.5 km. |
+| Easy start | Easier wilderness POIs. Each town gets a trader. At least 20 spawns across all biomes, near roads and within 1.2 km of a trader. |
+| Hardcore | 70% of the game's town count. More wilderness POIs with higher difficulty. Two times the craters. |
+| Rugged | Plains 1, hills 3, mountains 6. Lakes on mountains. Three times the canyons. |
 | Flatlands | Plains 7, hills 3, no mountains. Half the canyons. |
-| Waterways | Long rivers of up to 12 stamps. Two times the lakes and rivers. Causeways up to 100 m. |
-| Wasteland heavy | Harder wilderness POIs and two times the craters. Spawns in the forest, as the game does. |
+| Waterways | Long rivers of up to 12 stamps. Two times the lakes and rivers. Causeways up to 100 m. Bridges connect land that water divides. |
 
 ### Common buttons
 
