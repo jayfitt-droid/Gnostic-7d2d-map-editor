@@ -230,7 +230,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 
 - Click **Make world** on the **Quick world** card to generate a complete world.
 - Click **New world...** to choose settings for a new world.
-- Click **Draw your own land** to open **New World** with **Land shape** set to **Draw your own**. Choose the size and name. Click **Start drawing land**.
+- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project.
 - Click an entry under **Recent** to open it again. Each entry shows the name and type. The size and last modified date appear when available.
 - Click **Open...** under **Get started** to select a project or a world file.
 - To select a world folder, go to **File > Open World Folder...**.
@@ -849,7 +849,7 @@ In Land mode, **Stages and tools together** and **Change a world you have** firs
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
 For a Generate step, the tour also moves on when the stage card shows **Nothing placed**.
 
-The editor can offer the islands tour after you click **Create blank** or **Start drawing land** in the New World dialog.
+The editor can offer the islands tour after you click **Create blank** or **Start drawing land**.
 The editor skips the offer when **Create & Generate** or **Quick world** runs **Generate all**.
 The offer closes when a Generate run starts.
 Click **Start tour** to start the tour.
