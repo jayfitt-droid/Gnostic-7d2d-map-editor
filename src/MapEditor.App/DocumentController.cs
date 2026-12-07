@@ -85,17 +85,17 @@ internal sealed class DocumentController
     // ---- new / open --------------------------------------------------------
 
     /// <summary>File > New World: asks about unsaved changes, then makes a world from the New World dialog.</summary>
-    public async Task NewWorldAsync(LandShapeKind? startShape = null)
+    public async Task NewWorldAsync()
     {
         bool generate = false;
         await OnceAtATime(async () =>
         {
-            generate = await CreateNewWorldAsync(() => ChooseNewWorldOptions(startShape));
+            generate = await CreateNewWorldAsync(ChooseNewWorldOptions);
         });
         if (generate) await _host.GenerateAllAsync();
     }
 
-    public Task DrawNewWorldAsync() => NewWorldAsync(LandShapeKind.Drawn);
+    public Task DrawNewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(ChooseDrawLandOptions));
 
     /// <summary>
     /// The start screen's Quick world: makes a world with the default New World choices at the given size, then runs
@@ -149,17 +149,32 @@ internal sealed class DocumentController
     private sealed record NewWorldRequest(NewWorldOptions Options, GeneratorPreset? Preset = null, bool Generate = false,
         bool OfferTour = true);
 
-    private NewWorldRequest? ChooseNewWorldOptions(LandShapeKind? startShape)
+    private NewWorldRequest? ChooseNewWorldOptions()
     {
         var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
         var preferences = _settings.NewWorld ?? new NewWorldPreferences();
-        if (startShape is { } shape) preferences = preferences.WithShape(shape);
         var dialog = new NewWorldDialog(_vm.Biomes, preferences, presets) { Owner = _window };
         if (dialog.ShowDialog() != true) return null;
         _settings.NewWorld = dialog.Preferences;
         _settings.Save();
         return new NewWorldRequest(dialog.Options, dialog.Preset, dialog.Generate,
             OfferTour: TourOffer.ForNewWorld(dialog.Generate));
+    }
+
+    private NewWorldRequest? ChooseDrawLandOptions()
+    {
+        if (!_host.GenerationGameDataReady("Draw your own land")) return null;
+        var dialog = new DrawLandDialog(_settings.NewWorld?.Size) { Owner = _window };
+        if (dialog.ShowDialog() != true) return null;
+
+        int size = dialog.Size;
+        _settings.NewWorld = (_settings.NewWorld ?? new NewWorldPreferences()) with { Size = size };
+        _settings.Save();
+
+        var options = NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn) with { Size = size };
+        var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
+        var preset = NewWorldPreferences.FindPreset(_settings.NewWorld?.PresetName, presets);
+        return new NewWorldRequest(options, preset, Generate: false, OfferTour: TourOffer.ForNewWorld(false));
     }
 
     private async Task<bool> CreateNewWorldAsync(Func<NewWorldRequest?> chooseOptions)
