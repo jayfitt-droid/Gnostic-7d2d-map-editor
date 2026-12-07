@@ -843,6 +843,7 @@ Click **Guided tours...** on the start screen or go to **Help > Guided tours**. 
 - **Change a world you have**
 
 If the open world is not a drawn world, **Draw your own islands** and **Trace a picture** start with **New World**.
+In Land mode, **Stages and tools together** and **Change a world you have** first tell you to click **Build World** or **Cancel**.
 **Draw your own islands** ends with a tip after **Build World**.
 
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
