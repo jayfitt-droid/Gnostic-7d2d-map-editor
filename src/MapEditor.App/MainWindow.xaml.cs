@@ -31,6 +31,9 @@ public partial class MainWindow : Window
     public static readonly RoutedUICommand SaveCommand = new("Save", nameof(SaveCommand), typeof(MainWindow));
     public static readonly RoutedUICommand SaveAsCommand = new("Save Project As", nameof(SaveAsCommand), typeof(MainWindow));
     public static readonly RoutedUICommand ExportCommand = new("Export World", nameof(ExportCommand), typeof(MainWindow));
+    public static readonly RoutedUICommand ImportHeightmapCommand = new("Import Heightmap", nameof(ImportHeightmapCommand), typeof(MainWindow));
+    public static readonly RoutedUICommand ExportHeightmapCommand = new("Export Heightmap", nameof(ExportHeightmapCommand), typeof(MainWindow));
+    public static readonly RoutedUICommand ExportMapImageCommand = new("Export Map Image", nameof(ExportMapImageCommand), typeof(MainWindow));
     public static readonly RoutedUICommand CloseWorldCommand = new("Close", nameof(CloseWorldCommand), typeof(MainWindow));
     public static readonly RoutedUICommand ValidateCommand = new("Validate", nameof(ValidateCommand), typeof(MainWindow));
     public static readonly RoutedUICommand GenerateCommand = new("Generate", nameof(GenerateCommand), typeof(MainWindow));
@@ -663,7 +666,7 @@ public partial class MainWindow : Window
 
     // ---- heightmap import/export -------------------------------------------
 
-    private void ImportHeightmap_Click(object sender, RoutedEventArgs e)
+    private void ImportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_world is not { } world || RefuseWhileBusy()) return;
         var dialog = new OpenFileDialog { Title = "Import heightmap", Filter = "Heightmaps (*.png;*.raw)|*.png;*.raw" };
@@ -687,7 +690,7 @@ public partial class MainWindow : Window
         }
     }
 
-    private void ExportHeightmap_Click(object sender, RoutedEventArgs e)
+    private void ExportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_world is not { } world) return;
         var dialog = new SaveFileDialog
@@ -713,7 +716,7 @@ public partial class MainWindow : Window
     /// Saves the whole world as a PNG. The starting choice uses the map view's layers, POIs and world grid.
     /// The picture is drawn off the UI thread while edits are held off.
     /// </summary>
-    private async void ExportMapImage_Click(object sender, RoutedEventArgs e)
+    private async void ExportMapImage_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_world is not { } world || RefuseWhileBusy()) return;
         var dialog = new MapImageDialog(world.Size, _vm.Layers, _vm.ShowPrefabs, _vm.ShowWorldGrid) { Owner = this };
