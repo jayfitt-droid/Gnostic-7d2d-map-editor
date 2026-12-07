@@ -17,11 +17,11 @@ public sealed class TerrainRunQuestionTests
     [Theory]
     [InlineData(1, false, "1 built town will be taken down and the town plan cleared")]
     [InlineData(2, true, "2 built towns will be taken down and the town plan cleared")]
-    [InlineData(0, true, "the town plan will be cleared")]
-    public void WholeMapListsTownsAndKeepsThePinnedTownNote(int builtTowns, bool plannedToClear, string towns)
+    [InlineData(0, true, "all planned towns will be cleared")]
+    public void WholeMapListsTownsToTakeDownAndPlansToClear(int builtTowns, bool plannedToClear, string towns)
     {
         var input = Empty with { Action = "Build World", BuiltTowns = builtTowns, PlannedToClear = plannedToClear };
-        Assert.Equal($"New ground clears everything built on it: {towns} (pinned towns stay where the land still fits).\n\nBuild World?",
+        Assert.Equal($"New ground clears everything built on it: {towns}.\n\nBuild World?",
             TerrainRunQuestion.Build(input));
     }
 
@@ -65,9 +65,9 @@ public sealed class TerrainRunQuestionTests
             AreaSites = [], HasFeatures = true, HasRoads = true, HasWild = true, SpawnsLater = true, HasOther = true,
         };
         Assert.Equal("New ground clears everything built on it: in or near the area, "
-            + "lakes, rivers, canyons and craters will be taken out (pinned ones come back on the next Features run) and "
+            + "lakes, rivers, canyons and craters will be taken out (ones placed by hand come back on the next Features run) and "
             + "every highway will be taken out and "
-            + "every wilderness POI and gravel road will be taken out (pinned ones come back on the next Wilderness run) and "
+            + "every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run) and "
             + "every spawn point from the Spawn points stage, on the whole map, will be taken down and "
             + "every other POI, street tile, bridge, road and spawn point will be taken down.\n\nGenerate terrain?",
             TerrainRunQuestion.Build(input));

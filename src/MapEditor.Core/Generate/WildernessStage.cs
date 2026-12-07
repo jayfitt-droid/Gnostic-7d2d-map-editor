@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -92,13 +93,14 @@ public sealed class WildernessPoi
     public int Z { get; set; }
     public int Rotation { get; set; }
 
-    /// <summary>Seeds its marker prefabs and road exit, so a pinned POI comes back the same.</summary>
+    /// <summary>Seeds its marker prefabs and road exit, so a POI placed by hand comes back the same.</summary>
     public int Seed { get; set; }
 
-    /// <summary>Placed by hand: re-running the stage keeps it.</summary>
-    public bool Pinned { get; set; }
+    /// <summary>Placed by hand: running the stage again keeps it.</summary>
+    [JsonPropertyName("Pinned")]
+    public bool ByHand { get; set; }
 
-    /// <summary>Whether it is in the world now (an earlier stage's run takes it out; pinned ones come back on the next run).</summary>
+    /// <summary>Whether it is in the world now (an earlier stage's run takes it out; POIs placed by hand come back on the next run).</summary>
     public bool Drawn { get; set; }
 
     /// <summary>The POI and the prefabs its markers spawned, as placed.</summary>
@@ -116,7 +118,7 @@ public sealed class WildernessPoi
 
     public WildernessPoi Clone() => new()
     {
-        Name = Name, X = X, Z = Z, Rotation = Rotation, Seed = Seed, Pinned = Pinned, Drawn = Drawn,
+        Name = Name, X = X, Z = Z, Rotation = Rotation, Seed = Seed, ByHand = ByHand, Drawn = Drawn,
         Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground, Order = Order, Road = Road?.Clone(), RoadOrder = RoadOrder,
     };
 }
@@ -351,7 +353,7 @@ public static class WildernessStage
     }
 
     /// <summary>
-    /// Takes out the POIs and roads the last run placed (pinned ones stay), then places new ones and lays their roads as
+    /// Takes out the POIs and roads the last run placed (POIs placed by hand stay), then places new ones and lays their roads as
     /// part of <paramref name="session"/>. <paramref name="pois"/> is updated in place, and is part of the undo step.
     /// </summary>
     /// <param name="keepClear">
@@ -366,7 +368,7 @@ public static class WildernessStage
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
         session.TouchList(world.Prefabs, p => p.Clone(), all);
-        int removed = pois.Count(p => !p.Pinned && p.Drawn);
+        int removed = pois.Count(p => !p.ByHand && p.Drawn);
         TakeDown(world, pois, session);
         var notes = new List<string>();
         var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, keepClear);
@@ -376,13 +378,13 @@ public static class WildernessStage
             return new WildernessResult([], notes, removed);
         }
 
-        // Pinned POIs an earlier stage took out come back first, on the ground as it is now.
+        // POIs placed by hand that an earlier stage took out come back first, on the ground as it is now.
         foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
 
         var siteList = sites.ToList();
         var towns = HighwayStage.ReadTowns(world, library, mixer, siteList).Select(t => t.Centre).ToList();
         var cells = new Cells(world, library, biomes, siteList, towns);
-        // Cells holding a POI already (pinned ones just drawn) are used.
+        // Cells holding a POI already (including ones just drawn again) are used.
         foreach (var p in pois) MarkUsed(world, library, cells, p);
 
         var added = new List<WildernessPoi>();
@@ -592,7 +594,7 @@ public static class WildernessStage
         }
     }
 
-    /// <summary>Draws a pinned POI again after an earlier stage took it out.</summary>
+    /// <summary>Draws a POI placed by hand again after an earlier stage took it out.</summary>
     private static void Redraw(Context ctx, WildernessPoi poi)
     {
         if (ctx.Library.Find(poi.Name) is not { } info) return;
@@ -603,7 +605,7 @@ public static class WildernessStage
     // ---- by hand ----
 
     /// <summary>
-    /// Places a POI by hand, pinned, centred on grid point (<paramref name="gx"/>, <paramref name="gz"/>): the given
+    /// Places a POI by hand, centred on grid point (<paramref name="gx"/>, <paramref name="gz"/>): the given
     /// prefab, or the best scoring one there. Nothing is checked: hand placement may go anywhere. It gets a gravel road
     /// if roads are on. Null if there is no prefab to place.
     /// </summary>
@@ -619,7 +621,7 @@ public static class WildernessStage
         var (sx, sz) = info.Footprint(rotation);
         int x0 = Math.Clamp((int)MathF.Round(gx - sx / 2f), 0, Math.Max(0, world.Size - sx));
         int z0 = Math.Clamp((int)MathF.Round(gz - sz / 2f), 0, Math.Max(0, world.Size - sz));
-        var poi = new WildernessPoi { Name = info.Name, X = world.GridToWorld(x0), Z = world.GridToWorld(z0), Rotation = rotation, Seed = seed, Pinned = true };
+        var poi = new WildernessPoi { Name = info.Name, X = world.GridToWorld(x0), Z = world.GridToWorld(z0), Rotation = rotation, Seed = seed, ByHand = true };
         Draw(ctx, poi, info);
         pois.Add(poi);
         if (options.Roads) LayRoads(ctx, [poi], notes ?? [], null, default);
@@ -640,15 +642,15 @@ public static class WildernessStage
 
     /// <summary>
     /// Takes every drawn POI and road out, newest first, putting back the ground each changed, for a re-run or an
-    /// earlier stage's run. Pinned POIs stay in the list, not drawn; the rest are dropped. Returns how many came out.
+    /// earlier stage's run. POIs placed by hand stay in the list, ready to draw again; the rest are dropped. Returns how many came out.
     /// </summary>
     public static int TakeDown(World world, List<WildernessPoi> pois, EditSession session)
     {
         var drawn = pois.Where(p => p.Drawn).ToList();
-        if (drawn.Count == 0 && pois.All(p => p.Pinned)) return 0;
+        if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
         TakeOut(world, drawn, session);
-        pois.RemoveAll(p => !p.Pinned);
+        pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
     }
 

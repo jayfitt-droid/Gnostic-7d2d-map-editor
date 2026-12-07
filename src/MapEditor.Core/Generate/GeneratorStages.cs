@@ -20,9 +20,9 @@ public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheW
 
 /// <summary>
 /// The new ground, its effect on planned town sites, and what else built was taken down for it (prefabs, spawn points
-/// and roads the Generate stages did not place). <see cref="SitesCleared"/> is, after a whole-map run, the unpinned
-/// sites cleared and, after an area run, the planned (unbuilt) sites dropped in the area and its blend band; the built
-/// towns taken down there are <see cref="StageChanges.Towns"/>. <see cref="SitesUnusable"/> is the other sites dropped
+/// and roads the Generate stages did not place). <see cref="SitesCleared"/> counts all sites cleared in a whole-map run
+/// or the unbuilt sites dropped in the area and its blend band in an area run. <see cref="StageChanges.Towns"/> counts
+/// the built towns taken down. <see cref="SitesUnusable"/> counts the other sites dropped
 /// because their ground is now water, mountains or radiation.
 /// </summary>
 public sealed record TerrainRunResult(TerrainResult Terrain, int SitesCleared, int SitesUnusable, BuiltTakenDown Built);
@@ -143,28 +143,28 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     /// <summary>Whether a town re-roll would take generated output out of the world.</summary>
     public static bool TownRerollNeedsTakeDown(GeneratorSettings settings) =>
-        settings.Sites.Any(s => s.Built && !s.Pinned)
-        || settings.PlacedFeatures.Any(f => f.Drawn && !f.Pinned)
+        settings.Sites.Any(s => s.Built)
+        || settings.PlacedFeatures.Any(f => f.Drawn && !f.ByHand)
         || settings.PlacedRoads.Count > 0
         || settings.PlacedWilderness.Any(p => p.Drawn)
         || settings.PlacedSpawns.Count > 0;
 
-    /// <summary>Takes down unpinned towns and features and later stages, then replans around pinned sites.</summary>
+    /// <summary>Takes down built towns, generated features and later stages, then plans new towns.</summary>
     public StageRun<TownPlanResult> ReplanTowns(EditSession session, CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
         var options = settings.Towns.Clone();
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
-        // Stage 3 sits on the towns' ground, so its unpinned features come out next. A river chain is pinned as a whole.
-        int features = RemoveFeatures(session, settings.PlacedFeatures.Where(f => !f.Pinned).ToList());
+        // Stage 3 sits on the towns' ground, so its generated features come out next. Features placed by hand stay.
+        int features = RemoveFeatures(session, settings.PlacedFeatures.Where(f => !f.ByHand).ToList());
         // New towns make a features run out of date, also one that placed nothing.
         if (!settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
-        int towns = TakeDownTowns(settings.Sites.Where(s => !s.Pinned), null, session);
+        int towns = TakeDownTowns(settings.Sites, null, session);
         changes = RestoreBridges(taken, session, changes with { Towns = towns, Features = features });
         // Plan on the ground as it is now, with the bridges back and without the towns that came down.
         var cells = TownCells.Build(world, data.Biomes, data.Prefabs, settings.TerrainPlan, options.CrossBorders);
-        var result = PlanTownSites(cells, options, settings.Sites.Where(s => s.Pinned).ToList(), cancel);
+        var result = PlanTownSites(cells, options, [], cancel);
         ReplaceSites(result.SitePlan.Sites, session);
         TownSiteStage.MarkBuilt(world, data.Prefabs, settings.Sites);
         UpdateTownPlanCompletion();
@@ -181,7 +181,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         List<string> notes = [];
         if (_addOnly)
         {
-            var keep = settings.Sites.Where(s => s.Built || s.Pinned).ToList();
+            var keep = settings.Sites.Where(s => s.Built).ToList();
             var plan = TownSiteStage.Plan(cells, data.Mixer, options, keep, cancel);
             ReplaceSites(plan.Sites, session);
             TownSiteStage.MarkBuilt(world, data.Prefabs, settings.Sites);
@@ -222,7 +222,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return new(new(towns, featuresInTheWay), changes, towns.Count, notes);
     }
 
-    /// <summary>Presses in the features again, keeping pinned ones.</summary>
+    /// <summary>Presses in the features again, keeping features placed by hand.</summary>
     public StageRun<FeatureResult> Features(EditSession session, IProgress<double>? progress = null,
         CancellationToken cancel = default)
     {

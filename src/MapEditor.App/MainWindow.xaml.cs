@@ -164,7 +164,7 @@ public partial class MainWindow : Window
         };
         // Undo and redo can take a selected bridge away.
         _undo.Changed += (_, _) => _bridgeTools.Refresh();
-        // The panel's seeds, weights, rows and pins are generator settings, which the project saves (#14).
+        // The panel's seeds, weights and rows are generator settings, which the project saves (#14).
         _vm.Generate.SettingsChanged += (_, _) => MarkSettingsChanged();
         _vm.Generate.PropertyChanged += (_, _) => _genTools.Refresh();
         // A stage's map tool (Place features, Edit on the map, ...) is put down when another stage card opens, so a

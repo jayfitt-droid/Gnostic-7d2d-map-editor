@@ -91,7 +91,7 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Picks and plans town sites. Plan towns asks before taking down built unpinned towns.
+    /// Picks and plans town sites. Plan towns asks before taking down built towns.
     /// Re-roll also asks when there is later output to take down.
     /// <paramref name="newSeed"/> is Re-roll's new town seed.
     /// </summary>
@@ -101,14 +101,14 @@ public partial class MainWindow
         await _gameDataLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         if (!TownsReady()) return false;
-        if (newSeed is null ? gen.Sites.Any(s => s.Built && !s.Pinned) : GeneratorStages.TownRerollNeedsTakeDown(gen))
+        if (newSeed is null ? gen.Sites.Any(s => s.Built) : GeneratorStages.TownRerollNeedsTakeDown(gen))
         {
             return await TakeDownAndReplanAsync(world, gen, newSeed, batch);
         }
         var g = _vm.Generate;
         var options = gen.Towns.Clone();
         if (newSeed is { } seed) options.Seed = seed;
-        var keep = gen.Sites.Where(s => s.Built || s.Pinned).ToList();
+        var keep = gen.Sites.Where(s => s.Built).ToList();
         var stages = StagesFor(world, gen);
         var outcome = await RunBusyAsync<(TownPlanResult Plan, Stopwatch Timer)?>("Planning the towns...", canCancel: false,
             async (_, cancel, sw) =>
@@ -158,10 +158,10 @@ public partial class MainWindow
     /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task<bool> TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed, GenerationBatch? batch)
     {
-        int builtTowns = gen.Sites.Count(s => s.Built && !s.Pinned);
+        int builtTowns = gen.Sites.Count(s => s.Built);
         string townsDown = builtTowns > 0 ? $"The editor will take down {builtTowns} built town{(builtTowns == 1 ? "" : "s")}. " : "";
         if (ThemedMessageBox.Show(this,
-                townsDown + "Pinned towns stay. The editor will remove any unpinned lakes, rivers, canyons and craters. "
+                townsDown + "The editor will remove generated lakes, rivers, canyons and craters. Features you placed by hand stay. "
                 + "It will also remove any highways, wilderness POIs and spawns placed by Generate.\n\n"
                 + $"{(newSeed is null ? "Plan the towns again?" : "Re-roll the towns?")} Undo (Ctrl+Z) puts everything back.",
                 "Town sites", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)

@@ -2007,9 +2007,9 @@
                                             <Button x:Name="BuildTownsTarget" Content="Build" Margin="0,6,6,0" IsEnabled="{Binding Generate.HasPlan}" Click="TownsBuild_Click"
                                                     ToolTip="Build every planned town as one undo step" />
                                             <Button Content="Re-roll" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="TownsReroll_Click"
-                                                    ToolTip="Plan again with a new seed. Towns you added or pinned stay." />
+                                                    ToolTip="Plan again with a new seed. Built towns are taken down." />
                                             <Button Content="Clear" Margin="0,6,6,0" IsEnabled="{Binding Generate.HasPlan}" Click="TownsClear_Click"
-                                                    ToolTip="Drop every planned town, pinned ones too" />
+                                                    ToolTip="Drop every planned town" />
                                         </WrapPanel>
                                         <TextBlock Text="{Binding Generate.PlanText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
 
@@ -2124,15 +2124,15 @@
 
                                         <WrapPanel Margin="0,12,0,0">
                                             <Button x:Name="GenerateFeaturesTarget" Content="Generate" Style="{DynamicResource AccentButtonStyle}" MinWidth="100" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="FeaturesGenerate_Click"
-                                                    ToolTip="Take out the last run's features and press in new ones, as one undo step. Placed and pinned ones stay." />
+                                                    ToolTip="Take out the last run's features and press in new ones, as one undo step. Items you placed by hand stay." />
                                             <Button Content="Re-roll" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="FeaturesReroll_Click"
-                                                    ToolTip="Generate again with a new seed. Features you placed or pinned stay." />
+                                                    ToolTip="Generate again with a new seed. Features you placed by hand stay." />
                                             <Button Content="Remove all" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="FeaturesRemove_Click"
-                                                    ToolTip="Take every feature out of the world, pinned ones too, as one undo step" />
+                                                    ToolTip="Take every feature out of the world, including ones you placed by hand, as one undo step" />
                                         </WrapPanel>
 
                                         <Button Margin="0,8,0,0" HorizontalAlignment="Left" Click="FeaturesPlace_Click"
-                                                ToolTip="Click empty ground to place a feature there, pinned; click a feature to pick it">
+                                                ToolTip="Click empty ground to place a feature there; click a feature to pick it">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{x:Static local:Icons.Water}" Style="{StaticResource IconPath}" Width="14" Height="14" Margin="0,0,6,0" />
                                                 <TextBlock Text="Place on the map" />
@@ -2148,11 +2148,8 @@
                                                     Visibility="{Binding Generate.HasSelectedFeature, Converter={StaticResource BoolToVisibility}}">
                                                 <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                                     <TextBlock Text="{Binding Generate.SelectedFeatureText}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                    <DockPanel Margin="0,6,0,0">
-                                                        <Button DockPanel.Dock="Left" Content="Drop" Click="FeatureDrop_Click" ToolTip="Take this feature out of the world (a long river goes whole)" />
-                                                        <CheckBox Content="Pinned" IsChecked="{Binding Generate.SelectedFeaturePinned}" Margin="10,0,0,0" MinWidth="0"
-                                                                  ToolTip="Keep this feature when the stage is generated again" />
-                                                    </DockPanel>
+                                                    <Button Margin="0,6,0,0" HorizontalAlignment="Left" Content="Drop" Click="FeatureDrop_Click"
+                                                            ToolTip="Take this feature out of the world (a long river goes whole)" />
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
@@ -2300,11 +2297,11 @@
 
                                         <WrapPanel Margin="0,12,0,0">
                                             <Button x:Name="GenerateWildernessTarget" Content="Generate" Style="{DynamicResource AccentButtonStyle}" MinWidth="100" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="WildernessGenerate_Click"
-                                                    ToolTip="Take out the last run's POIs and roads and place new ones, as one undo step. Placed and pinned ones stay." />
+                                                    ToolTip="Take out the last run's POIs and roads and place new ones, as one undo step" />
                                             <Button Content="Re-roll" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="WildernessReroll_Click"
-                                                    ToolTip="Generate again with a new seed. POIs you placed or pinned stay." />
+                                                    ToolTip="Generate again with a new seed" />
                                             <Button Content="Remove all" Margin="0,6,6,0" IsEnabled="{Binding Generate.HasWilderness}" Click="WildernessRemove_Click"
-                                                    ToolTip="Take out every POI and gravel road this stage placed, pinned ones too, putting back the ground, as one undo step" />
+                                                    ToolTip="Take out every POI and gravel road this stage placed, putting back the ground, as one undo step" />
                                         </WrapPanel>
 
                                         <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">

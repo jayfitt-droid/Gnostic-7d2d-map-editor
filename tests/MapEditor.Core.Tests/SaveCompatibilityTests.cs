@@ -1,6 +1,7 @@
 using System.IO.Compression;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
 using MapEditor.Core.GameLink;
@@ -240,6 +241,44 @@ public sealed class SaveCompatibilityTests : IDisposable
             $"Saving a {release} project again loses or changes what it held:\n" + string.Join("\n", problems));
     }
 
+    [Fact]
+    public void Legacy_generate_placements_round_trip_with_their_saved_names()
+    {
+        string old = Path.Combine(_dir, "legacy" + ProjectStore.Extension);
+        File.Copy(SamplePath("v2.2.0" + ProjectStore.Extension), old);
+        using (var zip = ZipFile.Open(old, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("project.json")!;
+            JsonNode manifest;
+            using (var stream = entry.Open())
+                manifest = JsonNode.Parse(stream)!;
+            manifest["Settings"]!["Generator"] = JsonNode.Parse("""
+                {
+                  "Sites": [{ "Township": "town", "Cells": [[1, 1]], "Pinned": true }],
+                  "PlacedFeatures": [{ "Kind": "Crater", "Pinned": true }],
+                  "PlacedWilderness": [{ "Name": "camp_01", "Pinned": true }]
+                }
+                """);
+            entry.Delete();
+            using var updated = zip.CreateEntry("project.json").Open();
+            JsonSerializer.Serialize(updated, manifest);
+        }
+
+        var world = ProjectStore.Load(old, out var settings);
+        var generator = Assert.IsType<GeneratorSettings>(settings.Generator);
+        Assert.Equal("town", Assert.Single(generator.Sites).Township);
+        Assert.True(Assert.Single(generator.PlacedFeatures).ByHand);
+        Assert.True(Assert.Single(generator.PlacedWilderness).ByHand);
+
+        string resaved = Path.Combine(_dir, "resaved" + ProjectStore.Extension);
+        ProjectStore.Save(world, resaved, settings);
+        using var saved = ReadManifest(resaved);
+        var generate = saved.RootElement.GetProperty("Settings").GetProperty("Generator");
+        Assert.False(generate.GetProperty("Sites")[0].TryGetProperty("Pinned", out _));
+        Assert.True(generate.GetProperty("PlacedFeatures")[0].GetProperty("Pinned").GetBoolean());
+        Assert.True(generate.GetProperty("PlacedWilderness")[0].GetProperty("Pinned").GetBoolean());
+    }
+
     [Theory]
     [MemberData(nameof(PresetSamples))]
     public void Old_generate_preset_keeps_every_saved_value(string release)
@@ -326,10 +365,10 @@ public sealed class SaveCompatibilityTests : IDisposable
         foreach (var type in ReachableEnums())
             if (!SavedEnums.ContainsKey(type))
                 problems.Add($"{type.Name} is saved but not listed in SavedEnums: add \"{Describe(type)}\".");
-        foreach (var (type, pinned) in SavedEnums)
+        foreach (var (type, savedNames) in SavedEnums)
         {
             var now = Describe(type).Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
-            var listed = pinned.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
+            var listed = savedNames.Split(' ', StringSplitOptions.RemoveEmptyEntries).ToHashSet();
             foreach (var member in listed)
                 if (!now.Contains(member))
                     problems.Add($"{type.Name}: {member} is gone or has another value. Old saves hold it. Now: {Describe(type)}");
@@ -383,7 +422,7 @@ public sealed class SaveCompatibilityTests : IDisposable
     private static void Compare(JsonElement old, JsonElement now, string path, Type? type, string[] migrated, List<string> problems)
     {
         if (migrated.Contains(path)) return;
-        if (path == "$.Settings") type = typeof(ProjectStore.ProjectSettings);
+        if (path is "$.Settings" or "$.DrawnWorldSettings") type = typeof(ProjectStore.ProjectSettings);
         type = type is null ? null : Nullable.GetUnderlyingType(type) ?? type;
         var info = type is null ? null : Contract.GetTypeInfo(type);
 
@@ -397,6 +436,8 @@ public sealed class SaveCompatibilityTests : IDisposable
             case JsonValueKind.Object:
                 foreach (var prop in old.EnumerateObject())
                 {
+                    // Old town plans can contain this retired flag. Loading skips it and saving drops it.
+                    if (type == typeof(TownSite) && prop.Name == "Pinned") continue;
                     Type? child = null;
                     if (info?.Kind == JsonTypeInfoKind.Object)
                     {

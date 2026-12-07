@@ -156,8 +156,8 @@ public partial class MainWindow
     }
 
     /// <summary>
-    /// Runs the features stage in the background as one edit: the last run's features come out (placed and pinned
-    /// ones stay) and new ones are pressed in.
+    /// Runs the features stage in the background as one edit. It replaces the last run's features and keeps features
+    /// placed by hand.
     /// </summary>
     private async Task<bool> GenerateFeaturesAsync(GenerationBatch? batch = null)
     {
@@ -241,7 +241,7 @@ public partial class MainWindow
         return true;
     }
 
-    /// <summary>The Place features tool: a click on a feature picks it; anywhere else presses in a pinned one.</summary>
+    /// <summary>The Place features tool: a click on a feature picks it; a click on empty ground places one by hand.</summary>
     private async void FeatureClicked(float x, float z)
     {
         if (_world is not { } world || _vm.IsBusy || _projectSettings.Generator is not { } gen) return;
@@ -284,7 +284,7 @@ public partial class MainWindow
         Map.InvalidateRegion(made.Aggregate(GridRect.Empty, (r, f) => r.Union(f.Reach(world.Size))));
         Map.InvalidateVisual();
         _genTools.Refresh();
-        _vm.Status = $"Placed a {FeatureStage.StampPrefix(kind)}{(made.Count > 1 ? $" of {made.Count} stamps" : "")}, pinned. Undo (Ctrl+Z) takes it out.";
+        _vm.Status = $"Placed a {FeatureStage.StampPrefix(kind)}{(made.Count > 1 ? $" of {made.Count} stamps" : "")}. Undo (Ctrl+Z) takes it out.";
     }
 
     // ---- highways --------------------------------------------------------------
@@ -395,7 +395,7 @@ public partial class MainWindow
         await RerollAsync(() => _vm.Generate.WildernessSeed = Random.Shared.Next(1, 1_000_000), () => GenerateWildernessAsync());
     }
 
-    /// <summary>Runs the wilderness stage in the background as one edit: the last run's POIs and roads come out (pinned ones stay) and new ones go in.</summary>
+    /// <summary>Runs the wilderness stage in the background as one edit: the last run's POIs and roads come out (POIs placed by hand stay) and new ones go in.</summary>
     private async Task<bool> GenerateWildernessAsync(GenerationBatch? batch = null)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
@@ -415,9 +415,9 @@ public partial class MainWindow
 
         var result = run.Result;
         NoteSpawnsTakenDown(run.Changes.Spawns);
-        int pinned = gen.PlacedWilderness.Count(p => p.Pinned);
+        int placedByHand = gen.PlacedWilderness.Count(p => p.ByHand);
         SetStageStatus(GeneratorStage.Wilderness,
-            $"Placed {result.Added.Count} POIs ({result.Prefabs:N0} prefabs){(pinned > 0 ? $", kept {pinned} pinned" : "")}, "
+            $"Placed {result.Added.Count} POIs ({result.Prefabs:N0} prefabs){(placedByHand > 0 ? $", kept {placedByHand} placed" : "")}, "
             + (roads ? $"{result.Roads} gravel roads, {result.RoadKilometres:0} km," : "no roads,")
             + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s." + (result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : ""),
             $"{result.Added.Count} POIs, " + (roads ? $"{result.Roads} gravel roads, {result.RoadKilometres:0} km" : "no roads"));
@@ -723,7 +723,7 @@ public partial class MainWindow
         var region = TerrainStage.RunRegion(area, world.Size);
         bool hasOther = TerrainStage.HasBuilt(world, library, region)
                         || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
-        bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built && !s.Pinned) == true;
+        bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built) == true;
         // The same sites as the run takes down or drops (#321).
         var areaSites = area is null ? null : gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region);
         // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).

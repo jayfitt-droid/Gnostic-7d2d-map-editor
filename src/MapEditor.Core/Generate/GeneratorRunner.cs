@@ -163,7 +163,7 @@ public static class GeneratorRunner
     private static StageRun<TownBuildResult> RunTowns(GeneratorStages generator, GeneratorSettings settings,
         EditSession session, bool runAgain, int? seed, CancellationToken cancel)
     {
-        if (!runAgain || (seed is null && settings.Sites.Any(s => !s.Built) && !settings.Sites.Any(s => s.Built && !s.Pinned)))
+        if (!runAgain || (seed is null && settings.Sites.Any(s => !s.Built) && !settings.Sites.Any(s => s.Built)))
             return generator.Towns(session, cancel: cancel);
 
         var plan = generator.ReplanTowns(session, cancel);

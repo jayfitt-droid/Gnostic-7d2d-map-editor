@@ -17,14 +17,14 @@ public static class TerrainRunQuestion
             : input.BuiltTowns > 0 || input.PlannedToClear
                 ? (input.BuiltTowns > 0
                     ? $"{input.BuiltTowns} built town{(input.BuiltTowns == 1 ? "" : "s")} will be taken down and the town plan cleared"
-                    : "the town plan will be cleared") + " (pinned towns stay where the land still fits)"
+                    : "all planned towns will be cleared")
                 : null;
         string later = string.Join(" and ", new[]
         {
             townsLater,
-            input.HasFeatures ? "lakes, rivers, canyons and craters will be taken out (pinned ones come back on the next Features run)" : null,
+            input.HasFeatures ? "lakes, rivers, canyons and craters will be taken out (ones placed by hand come back on the next Features run)" : null,
             input.HasRoads ? "every highway will be taken out" : null,
-            input.HasWild ? "every wilderness POI and gravel road will be taken out (pinned ones come back on the next Wilderness run)" : null,
+            input.HasWild ? "every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)" : null,
             input.AreaSites is not null && input.SpawnsLater ? "every spawn point from the Spawn points stage, on the whole map, will be taken down" : null,
             input.HasOther ? "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
         }.Where(t => t is not null));
