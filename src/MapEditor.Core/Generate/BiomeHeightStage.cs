@@ -131,7 +131,7 @@ public static class BiomeHeightStage
     // Adjacent copies of the stamp meet at the same alpha, even when its opposite edges differ.
     private static float Mirror(float position) => 1 - MathF.Abs(position % 2 - 1);
 
-    private static (BitArray? Cells, int Towns, long Area) ProtectTowns(World world, PrefabLibrary prefabs,
+    internal static (BitArray? Cells, int Towns, long Area) ProtectTowns(World world, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, Grid<byte> grid, int cell, GridRect cells)
     {
         var built = sites.Where(site => site.Built).Select(site => site.AllCells.Distinct().ToArray()).ToArray();

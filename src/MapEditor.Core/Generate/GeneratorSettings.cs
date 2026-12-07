@@ -15,6 +15,16 @@ public enum GeneratorStage
     Spawns,
 }
 
+// Stored as numbers in projects. Add new choices at the end.
+public enum TerrainBiomeMode
+{
+    CurrentLayout,
+    OneBiome,
+    AllBiomes,
+    PerIsland,
+    ByHeight,
+}
+
 /// <summary>
 /// Everything the Generate panel needs to make a world again: the world seed, each stage's seed and settings, the
 /// tiles painted by hand, and which stages have run. Stored in the project; presets keep only the settings.
@@ -33,6 +43,27 @@ public sealed class GeneratorSettings
     public BiomeLayoutSettings? Biomes { get; set; }
 
     public BiomeBandOptions BiomeBands { get; set; } = new();
+
+    private TerrainBiomeMode _biomeMode;
+
+    public TerrainBiomeMode BiomeMode
+    {
+        get => _biomeMode;
+        set
+        {
+            _biomeMode = value;
+            BiomeBands ??= new();
+            BiomeBands.ByHeight = value == TerrainBiomeMode.ByHeight;
+        }
+    }
+
+    public uint OneBiomeColor { get; set; } = BiomeLayout.ForestColor;
+
+    public BiomeLayoutSettings EnsureBiomeLayout(GameData.BiomeTable biomes) => Biomes ??= new()
+    {
+        Shares = BiomeLayout.DefaultShares(biomes),
+        Seed = WorldSeed,
+    };
 
     /// <summary>
     /// Terrain types an older version painted onto 256 m tiles (x + z * tiles, z from the south); null when none are.
@@ -111,7 +142,7 @@ public sealed class GeneratorSettings
     /// biome layout it generated.
     /// </summary>
     public static GeneratorSettings ForNewWorld(int worldSeed, EdgeStyle[] edges, float baseHeight, LandShape? shape = null,
-        BiomeLayoutSettings? biomes = null, bool biomesByHeight = false)
+        BiomeLayoutSettings? biomes = null, bool biomesByHeight = false, uint? oneBiomeColor = null)
     {
         var settings = new GeneratorSettings();
         settings.SetWorldSeed(worldSeed);
@@ -119,9 +150,29 @@ public sealed class GeneratorSettings
         settings.Terrain.BaseHeight = baseHeight;
         if (shape is not null) settings.Terrain.Shape = shape.Clone();
         settings.Biomes = biomes?.Clone();
-        settings.BiomeBands.ByHeight = biomesByHeight;
+        settings.OneBiomeColor = oneBiomeColor ?? BiomeLayout.ForestColor;
+        // New World has painted the biomes already, so the Terrain card keeps them. By height paints its bands after
+        // the terrain, so it stays the choice.
+        settings.BiomeMode = biomesByHeight ? TerrainBiomeMode.ByHeight : TerrainBiomeMode.CurrentLayout;
+        // One biome per island needs Several islands: off them, the layout is the game's first.
+        if (settings.Biomes is { Layout: BiomeLayoutKind.PerIsland } perIsland && settings.Terrain.Shape.Kind != LandShapeKind.Archipelago)
+            perIsland.Layout = BiomeLayoutKind.CenterForest;
         if (settings.Biomes is not null) settings.Biomes.PlannedFor = settings.Terrain.Shape.Clone();
         return settings;
+    }
+
+    /// <summary>
+    /// After the user changes the land: with Current layout and a saved layout that no longer fits the land, selects
+    /// that layout (One biome per island only on Several islands, else All biomes), so the next Generate plans it for
+    /// the new land. True if the choice changed.
+    /// </summary>
+    public bool FitBiomesToChangedLand()
+    {
+        if (BiomeMode != TerrainBiomeMode.CurrentLayout || Biomes is not { } saved || !BiomesOutOfDate) return false;
+        BiomeMode = saved.Layout == BiomeLayoutKind.PerIsland && Terrain.Shape.Kind == LandShapeKind.Archipelago
+            ? TerrainBiomeMode.PerIsland : TerrainBiomeMode.AllBiomes;
+        if (BiomeMode == TerrainBiomeMode.AllBiomes && saved.Layout == BiomeLayoutKind.PerIsland) saved.Layout = BiomeLayoutKind.CenterForest;
+        return true;
     }
 
     /// <summary>Whether the land shape changed since the biomes were planned, so planning them again would fit it.</summary>
@@ -162,9 +213,8 @@ public sealed class GeneratorSettings
         Terrain.Edges = own.Edges;
         Terrain.BaseHeight = own.BaseHeight;
         Terrain.Shape = own.Shape;
-        bool byHeight = BiomeBands.ByHeight;
         BiomeBands = (preset.BiomeBands ?? new()).Clone();
-        BiomeBands.ByHeight = byHeight;
+        BiomeBands.ByHeight = BiomeMode == TerrainBiomeMode.ByHeight;
         // A preset from before town sites, or the game's defaults, leaves the rows to come from rwgmixer.
         int townSeed = Towns.Seed;
         Towns = preset.Towns.Clone();
@@ -189,6 +239,8 @@ public sealed class GeneratorSettings
         Terrain = Terrain.Clone(),
         Biomes = Biomes?.Clone(),
         BiomeBands = BiomeBands.Clone(),
+        BiomeMode = BiomeMode,
+        OneBiomeColor = OneBiomeColor,
         PaintedTerrain = PaintedTerrain is null ? null : [.. PaintedTerrain],
         TerrainPlan = TerrainPlan is null ? null : [.. TerrainPlan],
         Towns = Towns.Clone(),

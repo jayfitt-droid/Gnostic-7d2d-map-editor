@@ -29,6 +29,10 @@ public sealed class SaveCompatibilityTests : IDisposable
 
     public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0"];
 
+    // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
+    private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
+    private const string DrawnBiomeLayoutPath = "$.DrawnWorldSettings.Generator.Biomes.Layout";
+
     /// <summary>
     /// Saved values that change on purpose when a sample is saved again, by sample and JSON path. For paths other
     /// than $.Format, add an entry only with its migration in ProjectStore.Load and a test of the migrated value.
@@ -45,23 +49,23 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.0.0"] = ["$.Format"],
         // Format 5 added the saved land drawing. Older projects only change their format number.
         ["v2.1.0"] = ["$.Format"],
-        ["v2.2.0-rc.1"] = ["$.Format"],
-        ["v2.2.0-rc.2"] = ["$.Format"],
-        ["v2.2.0-rc.3"] = ["$.Format"],
-        ["v2.2.0"] = ["$.Format"],
+        ["v2.2.0-rc.1"] = ["$.Format", BiomeLayoutPath],
+        ["v2.2.0-rc.2"] = ["$.Format", BiomeLayoutPath],
+        ["v2.2.0-rc.3"] = ["$.Format", BiomeLayoutPath],
+        ["v2.2.0"] = ["$.Format", BiomeLayoutPath],
         // Format 6 added playtest pins.
-        ["v2.3.0-rc.1"] = ["$.Format"],
-        ["v2.3.0-rc.2"] = ["$.Format"],
-        ["v2.3.0-rc.3"] = ["$.Format"],
-        ["v2.3.0"] = ["$.Format"],
+        ["v2.3.0-rc.1"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.3.0-rc.2"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.3.0-rc.3"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.3.0"] = ["$.Format", DrawnBiomeLayoutPath],
         // Format 7 adds new ground record kinds. Existing records keep their bytes.
-        ["v2.4.0-rc.1"] = ["$.Format"],
-        ["v2.4.0-rc.2"] = ["$.Format"],
+        ["v2.4.0-rc.1"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.4.0-rc.2"] = ["$.Format", DrawnBiomeLayoutPath],
         // Format 8 adds outlines to saved drawings.
-        ["v2.4.0-rc.3"] = ["$.Format"],
-        ["v2.4.0"] = ["$.Format"],
-        ["v2.5.0-rc.1"] = ["$.Format"],
-        ["v2.5.0"] = ["$.Format"],
+        ["v2.4.0-rc.3"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.4.0"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.5.0-rc.1"] = ["$.Format", DrawnBiomeLayoutPath],
+        ["v2.5.0"] = ["$.Format", DrawnBiomeLayoutPath],
         // Format 9 adds an optional Land mode draft.
         ["v2.6.0"] = ["$.Format"],
     };
@@ -191,14 +195,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_nine()
+    public void New_project_declares_format_ten()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(9, ProjectStore.FormatVersion);
-        Assert.Equal(9, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(10, ProjectStore.FormatVersion);
+        Assert.Equal(10, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]
@@ -231,12 +235,18 @@ public sealed class SaveCompatibilityTests : IDisposable
         string old = SamplePath(release + ProjectStore.Extension);
         string resaved = Path.Combine(_dir, release + ProjectStore.Extension);
         var world = ProjectStore.Load(old, out var settings);
+        var migrated = Migrated.GetValueOrDefault(release) ?? [];
+        if (migrated.Contains(BiomeLayoutPath) || migrated.Contains(DrawnBiomeLayoutPath))
+        {
+            Assert.Equal(TerrainBiomeMode.AllBiomes, settings.Generator!.BiomeMode);
+            Assert.Equal(BiomeLayoutKind.CenterForest, settings.Generator.Biomes!.Layout);
+        }
         ProjectStore.Save(world, resaved, settings);
 
         var problems = new List<string>();
         using (var before = ReadManifest(old))
         using (var after = ReadManifest(resaved))
-            Compare(before.RootElement, after.RootElement, "$", null, Migrated.GetValueOrDefault(release) ?? [], problems);
+            Compare(before.RootElement, after.RootElement, "$", null, migrated, problems);
         Assert.True(problems.Count == 0,
             $"Saving a {release} project again loses or changes what it held:\n" + string.Join("\n", problems));
     }
@@ -354,6 +364,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         [typeof(MapEdge)] = "North=0 East=1 South=2 West=3",
         [typeof(RoadType)] = "None=0 Gravel=1 Asphalt=2 Water=3",
         [typeof(RwgBiome)] = "Forest=0 BurntForest=1 Desert=2 Snow=3 Wasteland=4",
+        [typeof(TerrainBiomeMode)] = "CurrentLayout=0 OneBiome=1 AllBiomes=2 PerIsland=3 ByHeight=4",
         [typeof(TerrainType)] = "None=0 Plains=1 Hills=2 Mountains=3",
         [typeof(TraderMode)] = "RwgCaps=0 OnePerTown=1",
     };

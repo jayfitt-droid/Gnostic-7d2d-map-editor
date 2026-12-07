@@ -47,7 +47,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     /// <summary>Generates terrain, in tiles covering the whole map or a selected area.</summary>
     public StageRun<TerrainRunResult> Terrain(EditSession session, TerrainOptions? options = null,
-        GridRect? area = null, BiomeMaskRecord? previousMask = null, BiomeLayoutSettings? replan = null,
+        GridRect? area = null, BiomeMaskRecord? previousMask = null,
         bool buildingWorld = false, IProgress<double>? progress = null, CancellationToken cancel = default)
     {
         options ??= settings.Terrain.Clone();
@@ -78,10 +78,22 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
-        bool byHeight = settings.BiomeBands.ByHeight;
+        var mode = settings.BiomeMode;
+        bool byHeight = mode == TerrainBiomeMode.ByHeight;
+        BiomeLayoutSettings? replan = null;
+        uint? oneBiome = null;
+        if (area is null)
+        {
+            if (mode == TerrainBiomeMode.OneBiome) oneBiome = settings.OneBiomeColor;
+            else if (mode is TerrainBiomeMode.AllBiomes or TerrainBiomeMode.PerIsland)
+                replan = settings.EnsureBiomeLayout(data.Biomes);
+            else if (mode == TerrainBiomeMode.CurrentLayout && buildingWorld && settings.Biomes is { } saved
+                     && !options.Shape.SameLand(saved.PlannedFor) && saved.Shares.Any(share => share.Weight > 0))
+                replan = saved;
+        }
         var terrainProgress = byHeight && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
-            cancel, replan, byHeight, settings.Biomes);
+            cancel, replan, byHeight, oneBiome, mode);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 
@@ -116,7 +128,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if ((features > 0 || area is null) && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
         if (towns + cleared + unusable > 0 && !settings.Sites.Any(s => s.Built)) ClearCompletion(GeneratorStage.TownSites);
         if (settings.RanEmpty.Contains(GeneratorStage.TownSites)) ClearCompletion(GeneratorStage.TownSites);
-        if (result.BiomesPlanned && settings.Biomes is { } planned) planned.PlannedFor = options.Shape.Clone();
+        if (result.BiomesPlanned && replan is not null) replan.PlannedFor = options.Shape.Clone();
         if (!buildingWorld) RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(new(result, cleared, unusable, built) { BiomeBands = bands }, changes, result.Stamps, []);
     }
@@ -127,13 +139,32 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>
-    /// Paints height bands on the current ground without running a generator stage. The caller owns the supplied
-    /// working copy of the mountain mask and restores the original if the edit is undone or cancelled.
+    /// Paints the selected biomes onto the current ground. The caller owns the working copy of the mountain mask.
     /// </summary>
     public BiomeHeightResult RepaintBiomes(EditSession session, BiomeMaskRecord? mask = null,
-        IProgress<double>? progress = null, CancellationToken cancel = default) =>
-        BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
-            session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel);
+        IProgress<double>? progress = null, CancellationToken cancel = default)
+    {
+        var mode = settings.BiomeMode;
+        if (mode == TerrainBiomeMode.CurrentLayout) return new(0, 0, 0);
+        if (mode == TerrainBiomeMode.ByHeight)
+            return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
+                session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel);
+
+        cancel.ThrowIfCancellationRequested();
+        GeneratorEditState.Touch(session, settings);
+        var layout = mode == TerrainBiomeMode.OneBiome ? null : settings.EnsureBiomeLayout(data.Biomes);
+        var grid = world.Biomes?.Indices ?? throw new InvalidOperationException("This world has no biome map. Paint biomes first.");
+        int cell = Math.Max(1, world.Size / grid.Width);
+        var (protectedCells, towns, townArea) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites,
+            grid, cell, BiomeHeightStage.CellsIn(grid, cell, null));
+        var shape = settings.Terrain.Shape;
+        var plan = layout is null ? null : TerrainBiomeStage.PlanFor(layout, mode, shape.Kind);
+        var land = plan is null ? null : LandShapes.Build(world.Size, shape);
+        int changed = TerrainBiomeStage.Paint(world, session, plan, settings.OneBiomeColor, layout?.Seed ?? 0,
+            data.Stamps, land, protectedCells, mask, progress, cancel);
+        if (layout is not null) layout.PlannedFor = shape.Clone();
+        return new(changed, towns, townArea);
+    }
 
     /// <summary>Picks new sites around the ones kept and plans their towns without editing the world.</summary>
     public TownPlanResult PlanTownSites(TownCells cells, TownSiteOptions options, IReadOnlyList<TownSite> keep,

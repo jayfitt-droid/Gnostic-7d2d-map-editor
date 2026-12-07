@@ -155,7 +155,7 @@ public sealed class BiomeHeightStageTests
         var world = WorldWithGround(x => x < 512 ? 31 : 140);
         var settings = new GeneratorSettings
         {
-            BiomeBands = { ByHeight = true },
+            BiomeMode = TerrainBiomeMode.ByHeight,
             Done = [GeneratorStage.TownSites, GeneratorStage.Highways],
             RanEmpty = [GeneratorStage.Highways],
             Sites = [new() { Built = true, Cells = [[1, 1]] }],
@@ -187,7 +187,7 @@ public sealed class BiomeHeightStageTests
     public void Cancelling_partway_restores_the_biome_layer_and_leaves_no_undo_step()
     {
         var world = WorldWithGround(_ => 140);
-        var settings = new GeneratorSettings();
+        var settings = new GeneratorSettings { BiomeMode = TerrainBiomeMode.ByHeight };
         var undo = new UndoStack();
         var edits = new EditRunner(undo);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
@@ -206,7 +206,7 @@ public sealed class BiomeHeightStageTests
     public void Terrain_paints_the_new_heights_and_one_undo_restores_ground_and_biomes()
     {
         var world = WorldWithGround(_ => 140);
-        var settings = new GeneratorSettings { Terrain = { BaseHeight = 31 }, BiomeBands = { ByHeight = true } };
+        var settings = new GeneratorSettings { Terrain = { BaseHeight = 31 }, BiomeMode = TerrainBiomeMode.ByHeight };
         ushort[] before = [.. world.Height.Data];
         var undo = new UndoStack();
 
@@ -244,18 +244,16 @@ public sealed class BiomeHeightStageTests
             var settings = new GeneratorSettings
             {
                 Terrain = { Seed = 501, Weights = new(0, 0, 1) },
-                BiomeBands = { ByHeight = true },
+                BiomeMode = TerrainBiomeMode.ByHeight,
             };
+            settings.Terrain.BiomeWeights[RwgBiome.Forest] = new(1, 0, 0);
             if (plannedLayout)
-            {
                 settings.Biomes = BiomeLayoutSettings.From(new(BiomeLayoutKind.Line,
-                    [new("desert", BiomeLayout.DesertColor, 1)]), 50, null);
-                settings.Terrain.BiomeWeights[RwgBiome.Forest] = new(1, 0, 0);
-            }
+                    [new("wasteland", BiomeLayout.WastelandColor, 1)]), 50, null);
             var undo = new UndoStack();
             var first = GenerateTerrain(world, settings, data, undo);
             ushort[] heights = [.. world.Height.Data];
-            Assert.Contains(TerrainType.Mountains, first.Terrain.Plan);
+            Assert.All(first.Terrain.Plan, tile => Assert.Equal(TerrainType.Mountains, tile));
             Assert.True(heights.Max() > World.MetresToHeight(35));
 
             settings.BiomeBands.Bands = [new("Wasteland", BiomeLayout.WastelandColor, 0)];
@@ -274,7 +272,7 @@ public sealed class BiomeHeightStageTests
     public void Area_terrain_paints_only_in_the_area_and_its_blend_band()
     {
         var world = WorldWithGround(_ => 50);
-        var settings = new GeneratorSettings { Terrain = { BaseHeight = 50 }, BiomeBands = { ByHeight = true } };
+        var settings = new GeneratorSettings { Terrain = { BaseHeight = 50 }, BiomeMode = TerrainBiomeMode.ByHeight };
         var area = new GridRect(1, 1, 2, 2);
 
         var result = GenerateTerrain(world, settings, Data, new UndoStack(), area);
@@ -298,7 +296,7 @@ public sealed class BiomeHeightStageTests
         var old = new BiomeMaskRecord();
         old.Note(16 + 16 * biomes.Indices.Width, 0, 1);
         old.Note(80 + 80 * biomes.Indices.Width, 0, 1);
-        var settings = new GeneratorSettings { Terrain = { BaseHeight = 50 }, BiomeBands = { ByHeight = true } };
+        var settings = new GeneratorSettings { Terrain = { BaseHeight = 50 }, BiomeMode = TerrainBiomeMode.ByHeight };
         settings.BiomeBands.Bands = [new("Snow", BiomeLayout.SnowColor, 70, Enabled: false)];
 
         var result = GenerateTerrain(world, settings, Data, new UndoStack(), new(1, 1, 2, 2), old);
@@ -350,12 +348,12 @@ public sealed class BiomeHeightStageTests
     [Fact]
     public void Preset_copies_the_band_settings_and_preserves_the_worlds_mode()
     {
-        var source = new GeneratorSettings { BiomeBands = { ByHeight = true, OnlyBandsThatAreOn = true } };
+        var source = new GeneratorSettings { BiomeMode = TerrainBiomeMode.ByHeight, BiomeBands = { OnlyBandsThatAreOn = true } };
         source.BiomeBands.Bands[0] = source.BiomeBands.Bands[0] with { Start = 2 };
         var preset = source.ToPreset("Height bands");
         Assert.DoesNotContain("ByHeight", JsonSerializer.Serialize(preset));
         var destination = new GeneratorSettings();
-        destination.BiomeBands.ByHeight = true;
+        destination.BiomeMode = TerrainBiomeMode.ByHeight;
 
         destination.Apply(preset);
 
@@ -410,6 +408,7 @@ public sealed class BiomeHeightStageTests
     private static BiomeHeightResult Paint(World world, GeneratorSettings settings, UndoStack? undo = null,
         GeneratorData? data = null, BiomeMaskRecord? mask = null)
     {
+        settings.BiomeMode = TerrainBiomeMode.ByHeight;
         var stages = new GeneratorStages(world, settings, data ?? Data);
         BiomeHeightResult? result = null;
         var edits = new EditRunner(undo ?? new UndoStack());

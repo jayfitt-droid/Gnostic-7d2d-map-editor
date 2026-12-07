@@ -14,6 +14,19 @@
         <local:FavouriteStarConverter x:Key="FavouriteStar" />
         <local:StageOpenConverter x:Key="StageOpen" />
 
+        <DataTemplate x:Key="BiomeShareTemplate">
+            <DockPanel Margin="0,1">
+                <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center"
+                         Stroke="{DynamicResource ControlStrokeColorSecondaryBrush}"
+                         Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
+                <TextBlock DockPanel.Dock="Left" Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" Width="90" Margin="0" TextTrimming="CharacterEllipsis" />
+                <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
+                <Slider Minimum="0" Maximum="50" Value="{Binding Weight}" IsSnapToTickEnabled="True" TickFrequency="1"
+                        VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}"
+                        ToolTip="{Binding Weight}" />
+            </DockPanel>
+        </DataTemplate>
+
         <Style x:Key="SeverityMark" TargetType="TextBlock">
             <Setter Property="Width" Value="20" />
             <Setter Property="FontWeight" Value="Bold" />

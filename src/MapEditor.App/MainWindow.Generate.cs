@@ -135,7 +135,13 @@ public partial class MainWindow
         new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes),
             _projectSettings.Bridges, _vm.BridgeWrecks);
 
-    private async void RepaintBiomes_Click(object sender, RoutedEventArgs e)
+    private async void RepaintBiomes_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync();
+
+    private async void BiomeReroll_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync(reroll: true);
+
+    private void BiomeDefaults_Click(object sender, RoutedEventArgs e) => _vm.Generate.ResetBiomeDefaults();
+
+    private async Task RepaintBiomesAsync(bool reroll = false)
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
@@ -148,21 +154,35 @@ public partial class MainWindow
         }
 
         var g = _vm.Generate;
+        if (!g.CanRepaintBiomes || (reroll && !g.UsesBiomePattern)) return;
+        int? seed = null;
+        if (reroll)
+        {
+            do { seed = Random.Shared.Next(1, 1_000_000); }
+            while (seed == g.BiomeSeed);
+        }
         var stages = StagesFor(world, gen);
         var mask = g.LastMask?.Clone();
         BiomeHeightResult? result = null;
         GridRect bounds = GridRect.Empty;
-        bool ok = await RunBusyAsync("Painting biome height bands...", canCancel: true, (progress, cancel, _) =>
-            _edits.RunInBackgroundAsync(world, "Repaint biomes", session =>
+        bool ok = await RunBusyAsync("Painting biomes...", canCancel: true, (progress, cancel, _) =>
+            _edits.RunInBackgroundAsync(world, reroll ? "Re-roll biomes" : "Repaint biomes", session =>
             {
                 result = stages.RepaintBiomes(session, mask, progress, cancel);
                 bounds = session.Bounds;
             }, session =>
             {
+                if (!g.BiomesByHeight) GeneratorEditState.Touch(session, gen);
+                if (seed is { } newSeed)
+                {
+                    gen.Biomes!.Seed = newSeed;
+                    session.HistoryDetail = $"seed {newSeed}";
+                }
                 GeneratorUndoState.TouchPanel(session, g, trackMaskChanges: true);
                 g.LastMask = mask;
             }, cancel));
         if (!ok || result is null) return;
+        if (reroll) g.Refresh();
 
         _townCells = null;
         Map.InvalidateRegion(bounds);
@@ -676,36 +696,6 @@ public partial class MainWindow
         await RerollAsync(() => _vm.Generate.TerrainSeed = Random.Shared.Next(1, 1_000_000), GenerateTerrainAsync);
     }
 
-    /// <summary>
-    /// A new biome layout on the ground as it is: no terrain run, so a terrain the user likes stays (#26). The new seed
-    /// is set inside the edit, so undo puts the old one back with the old biomes.
-    /// </summary>
-    private async void BiomeReroll_Click(object sender, RoutedEventArgs e)
-    {
-        var g = _vm.Generate;
-        if (_vm.IsBusy || _world is not { } world || _projectSettings.Generator is not { Biomes: { } layout } gen || !g.WholeMap) return;
-        var stamps = _vm.Stamps;
-        var shape = gen.Terrain.Shape.Clone();
-        int seed = Random.Shared.Next(1, 1_000_000);
-        bool ok = await RunBusyAsync("Planning the biomes again...", canCancel: false, (_, _, _) =>
-            _edits.RunInBackgroundAsync(world, "Re-roll biomes", session =>
-            {
-                if (!TerrainStage.PlanBiomes(world, layout, shape, stamps, session))
-                    throw new InvalidOperationException("The biome map isn't the size New World made it.");
-            }, session =>
-            {
-                NoteGeneratorState(session, $"seed {seed}");
-                layout.Seed = seed;
-                layout.PlannedFor = shape.Clone();
-                // The last run's mountain biome was painted over the old layout; the next terrain run must not put it back.
-                g.LastMask = null;
-            }));
-        g.Refresh();
-        if (!ok) return;
-        Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
-        _vm.Status = $"Planned the biomes again with seed {seed}. The ground is unchanged.";
-    }
-
     private async void CoastReroll_Click(object sender, RoutedEventArgs e)
     {
         await RerollAsync(() => _vm.Generate.CoastSeed = Random.Shared.Next(1, 1_000_000), GenerateTerrainAsync);
@@ -732,7 +722,7 @@ public partial class MainWindow
         if (drawing is null && !TerrainStampsReady()) return false;
         if (world.Biomes is null)
         {
-            _vm.Status = "This world has no biome map, which the terrain follows. Paint biomes first.";
+            _vm.Status = "This world has no biome map. Paint biomes first.";
             return false;
         }
         GridRect? area = drawing is not null || batch is not null || g.WholeMap ? null : g.Area;
@@ -746,8 +736,6 @@ public partial class MainWindow
         var drawingBefore = g.Settings.Terrain.Shape.Drawing;
         if (drawing is not null) options.Shape.Drawing = drawing;
         var mask = g.LastMask;
-        var replan = area is null && (g.ReplanBiomes || drawing is not null && !options.Shape.SameLand(g.Settings.Biomes?.PlannedFor))
-            ? g.Settings.Biomes?.Clone() : null;
         var library = _vm.Prefabs;
         // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
         // plan is cleared; an area run drops the sites in the area and its blend band (#348).
@@ -775,7 +763,7 @@ public partial class MainWindow
         var outcome = await RunStageAsync(world, action,
             drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...",
             canCancel: true,
-            (session, progress, cancel) => stages.Terrain(session, options, area, mask, replan, drawing is not null, progress, cancel),
+            (session, progress, cancel) => stages.Terrain(session, options, area, mask, drawing is not null, progress, cancel),
             session =>
             {
                 // The drawing stays in the settings after undo, so undoing Build World can go back to Land mode with it.

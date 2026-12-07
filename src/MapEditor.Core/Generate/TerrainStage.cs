@@ -244,12 +244,12 @@ public static class TerrainStage
     /// A biome layout to plan again, fitted to the land shape, before the terrain (whole-map runs only). It replaces the
     /// biome map, hand painting included.
     /// </param>
-    /// <param name="biomesByHeight">Generate from a separate biome map and leave biome painting to the height bands.</param>
-    /// <param name="biomeLayout">The layout to use for shaping in height mode. Without it, use forest.</param>
+    /// <param name="biomesByHeight">Use one terrain mix and leave biome painting to the height bands.</param>
+    /// <param name="oneBiome">Colour to fill the biome map with on a whole-map run.</param>
     public static TerrainResult Run(World world, TerrainOptions options, StampLibrary stamps, RwgMixer mixer,
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null,
-        bool biomesByHeight = false, BiomeLayoutSettings? biomeLayout = null)
+        bool biomesByHeight = false, uint? oneBiome = null, TerrainBiomeMode biomeMode = TerrainBiomeMode.CurrentLayout)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -267,7 +267,6 @@ public static class TerrainStage
             : BlendRegion(areaMetres, world.Size);
         var land = LandShapes.Build(world.Size, options.Shape);
         bool biomesPlanned = false;
-        var shapingBiomes = biomes;
         // A copy, so a run that fails leaves the caller's record as it was.
         var mask = previousMask?.Clone() ?? new BiomeMaskRecord();
         if (biomesByHeight)
@@ -276,20 +275,24 @@ public static class TerrainStage
             // bands skip (under the sea, under towns, or outside the bands that are on) don't keep a stale colour.
             session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
             mask.Revert(biomeGrid, area is null ? null : BiomeHeightStage.CellsIn(biomeGrid, cell, region));
-            shapingBiomes = biomeLayout is { } layout && layout.Shares.Any(share => share.Weight > 0)
-                ? NewWorldGenerator.GenerateBiomes(world.Size, layout.ToPlan(), stamps, layout.Seed, land)
-                : new IndexedLayer(new Grid<byte>(tiles, tiles), [BiomeLayout.ForestColor]);
         }
         else
         {
             // Put back the last layout-mode run's mountain biome so reruns don't spread it.
             session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
             mask.Revert(biomeGrid, biomeArea);
-            biomesPlanned = area is null && replanBiomes is not null && ReplanBiomes(biomes, world.Size, replanBiomes, stamps, land);
+            if (area is null && (replanBiomes is not null || oneBiome.HasValue))
+            {
+                var planToPaint = replanBiomes is null ? null : TerrainBiomeStage.PlanFor(replanBiomes, biomeMode, options.Shape.Kind);
+                TerrainBiomeStage.Paint(world, session, planToPaint, oneBiome, replanBiomes?.Seed ?? 0,
+                    stamps, land, cancel: cancel);
+                biomesPlanned = true;
+            }
         }
         cancel.ThrowIfCancellationRequested();
 
-        var tileBiome = TileBiomes(shapingBiomes, tiles);
+        // Forest stamp rules with one shared mix. The default tuple has the forest biome.
+        var tileBiome = biomesByHeight ? new (RwgBiome Biome, byte Index)[tiles * tiles] : TileBiomes(biomes, tiles);
         var rand = new Random(options.Seed);
 
         // Tiles that are mostly sea get no terrain, so nothing rises out of the water.
@@ -303,7 +306,7 @@ public static class TerrainStage
                     sea[x + z * tiles] = share[x, z] < 0.5f;
         }
 
-        var plan = Plan(tiles, tileBiome, options, selected, rand, sea);
+        var plan = Plan(tiles, tileBiome, options, selected, rand, sea, biomesByHeight);
         cancel.ThrowIfCancellationRequested();
 
         // Every stamp, in RWG's order: all plains, then hills, then mountains.
@@ -340,7 +343,8 @@ public static class TerrainStage
             var (stamp, at, rule, biomeIndex) = draws[i];
             var local = area is null ? at : at with { X = at.X - region.X0, Z = at.Z - region.Z0 };
             StampOp.Draw(target, null, stamp, local);
-            if (!biomesByHeight && rule.UseBiomeMask) PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
+            if (!biomesByHeight && rule.UseBiomeMask)
+                PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
             progress?.Report((i + 1) / (double)draws.Count);
         }
 
@@ -380,43 +384,11 @@ public static class TerrainStage
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
     }
 
-    /// <summary>
-    /// Plans the biome layout again for <paramref name="shape"/> on the ground as it is, with no terrain run: the
-    /// Biome seed's Re-roll, which leaves a terrain the user likes alone (#26). Unlike RWG, biomes may then sit on
-    /// ground made for others (mountains in wasteland, say): that is the user's choice. False (and nothing changed) if
-    /// the world has no biome map or it isn't the layout's size.
-    /// </summary>
+    /// <summary>Paints a generated biome layout onto the existing ground.</summary>
     public static bool PlanBiomes(World world, BiomeLayoutSettings layout, LandShape shape, StampLibrary stamps, EditSession session)
     {
-        if (world.Biomes is not { } biomes) return false;
-        var grid = biomes.Indices;
-        int cell = world.Size / grid.Width;
-        session.Touch(grid, new GridRect(0, 0, grid.Width, grid.Height), cell);
-        return ReplanBiomes(biomes, world.Size, layout, stamps, LandShapes.Build(world.Size, shape));
-    }
-
-    /// <summary>
-    /// Plans the biome layout again, fitted to <paramref name="land"/>, into the world's biome map (keeping its palette,
-    /// adding any colour it lacks). False if the biome map isn't the layout's size (an imported world).
-    /// </summary>
-    private static bool ReplanBiomes(IndexedLayer biomes, int size, BiomeLayoutSettings layout, StampLibrary stamps, LandField? land)
-    {
-        if (layout.Shares.All(s => s.Weight <= 0)) return false;
-        var fresh = NewWorldGenerator.GenerateBiomes(size, layout.ToPlan(), stamps, layout.Seed, land);
-        var grid = biomes.Indices;
-        if (fresh.Indices.Width != grid.Width || fresh.Indices.Height != grid.Height) return false;
-        var map = new byte[fresh.Palette.Count];
-        for (int i = 0; i < map.Length; i++)
-        {
-            int at = biomes.Palette.IndexOf(fresh.Palette[i]);
-            if (at < 0 && biomes.Palette.Count < 256)
-            {
-                biomes.Palette.Add(fresh.Palette[i]);
-                at = biomes.Palette.Count - 1;
-            }
-            map[i] = (byte)Math.Max(0, at);
-        }
-        for (int i = 0; i < grid.Data.Length; i++) grid.Data[i] = map[fresh.Indices.Data[i]];
+        if (world.Biomes is null || layout.Shares.All(s => s.Weight <= 0)) return false;
+        TerrainBiomeStage.Paint(world, session, layout.ToPlan(), null, layout.Seed, stamps, LandShapes.Build(world.Size, shape));
         return true;
     }
 
@@ -496,7 +468,7 @@ public static class TerrainStage
     /// </summary>
     /// <param name="sea">Tiles left without terrain because they are sea (x + z * tiles); null for none.</param>
     internal static TerrainType[] Plan(int tiles, (RwgBiome Biome, byte Index)[] tileBiome, TerrainOptions options,
-        GridRect selected, Random rand, bool[]? sea = null)
+        GridRect selected, Random rand, bool[]? sea = null, bool useWholeMapWeights = false)
     {
         var plan = new TerrainType[tiles * tiles];
         bool Free(int x, int z) => selected.Contains(x, z) && (sea is null || !sea[x + z * tiles]);
@@ -509,7 +481,7 @@ public static class TerrainStage
                     if (tileBiome[x + z * tiles].Biome == biome && Free(x, z)) positions.Add((x, z));
             if (positions.Count == 0) continue;
 
-            var w = options.WeightsFor(biome);
+            var w = useWholeMapWeights ? options.Weights : options.WeightsFor(biome);
             int pw = Math.Max(0, w.Plains), hw = Math.Max(0, w.Hills), mw = Math.Max(0, w.Mountains);
             float total = pw + hw + mw;
             if (total == 0)

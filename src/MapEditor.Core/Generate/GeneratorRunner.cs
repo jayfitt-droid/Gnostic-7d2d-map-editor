@@ -155,7 +155,7 @@ public static class GeneratorRunner
     private static StageRun<TerrainRunResult> RunTerrain(GeneratorStages generator, EditSession session,
         IProgress<double>? progress, CancellationToken cancel)
     {
-        var run = generator.Terrain(session, area: null, previousMask: null, replan: null, buildingWorld: false,
+        var run = generator.Terrain(session, area: null, previousMask: null, buildingWorld: false,
             progress: progress, cancel: cancel);
         // Bridges on the ground being regenerated are removed without a rebuild attempt.
         return run with { Changes = run.Changes with { BridgesDropped = run.Changes.BridgesDropped + run.Result.Built.Bridges } };

@@ -1829,10 +1829,35 @@
                                             </UniformGrid>
 
                                             <TextBlock Text="Biomes" Style="{StaticResource HintText}" Margin="0,16,0,6" />
-                                            <ComboBox SelectedIndex="{Binding Generate.BiomeMode, Mode=TwoWay}" AutomationProperties.Name="Biomes">
-                                                <ComboBoxItem Content="Current layout" />
-                                                <ComboBoxItem Content="By height" />
+                                            <ComboBox ItemsSource="{Binding Generate.BiomeModeChoices}" SelectedValue="{Binding Generate.BiomeMode}"
+                                                      DisplayMemberPath="Label" SelectedValuePath="Mode" AutomationProperties.Name="Biomes" />
+                                            <ComboBox ItemsSource="{Binding Generate.LandBiomes}" SelectedValue="{Binding Generate.OneBiomeColor}"
+                                                      SelectedValuePath="Color" Margin="0,6,0,0" AutomationProperties.Name="Biome"
+                                                      Visibility="{Binding Generate.UsesOneBiome, Converter={StaticResource BoolToVisibility}}">
+                                                <ComboBox.ItemTemplate>
+                                                    <DataTemplate>
+                                                        <TextBlock Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" />
+                                                    </DataTemplate>
+                                                </ComboBox.ItemTemplate>
                                             </ComboBox>
+                                            <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.UsesBiomePattern, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock DockPanel.Dock="Left" Text="Pattern" Style="{StaticResource GenLabel}" />
+                                                <ComboBox MinWidth="0" ItemsSource="{Binding Generate.BiomeLayouts}" SelectedItem="{Binding Generate.BiomeLayout}"
+                                                          DisplayMemberPath="Label" AutomationProperties.Name="Pattern" />
+                                            </DockPanel>
+                                            <StackPanel Visibility="{Binding Generate.UsesBiomeShares, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="Share of the map" Style="{StaticResource HintText}" Margin="0,8,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Generate.BiomeShareRows}" Focusable="False"
+                                                              ItemTemplate="{StaticResource BiomeShareTemplate}" />
+                                                <Button Content="Game defaults" Click="BiomeDefaults_Click" Margin="0,4,0,0" HorizontalAlignment="Left" />
+                                            </StackPanel>
+                                            <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.UsesBiomePattern, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock DockPanel.Dock="Left" Text="Biome seed" Style="{StaticResource GenLabel}" />
+                                                <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
+                                                        ToolTip="Use a new biome seed on the current ground." />
+                                                <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
+                                                         Text="{Binding Generate.BiomeSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
+                                            </DockPanel>
                                             <StackPanel Visibility="{Binding Generate.BiomesByHeight, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock Text="Start height above sea level" Style="{StaticResource HintText}" Margin="0,8,0,0" />
                                                 <ItemsControl ItemsSource="{Binding Generate.BiomeBandRows}">
@@ -1852,9 +1877,10 @@
                                                           ToolTip="Keep the current biome where a band is off.">
                                                     <TextBlock Text="Only paint the bands that are on" TextWrapping="Wrap" />
                                                 </CheckBox>
-                                                <Button Content="Repaint biomes" Click="RepaintBiomes_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
-                                                        ToolTip="Paint the whole map from its current heights. Keeps the biome under towns." />
                                             </StackPanel>
+                                            <Button Content="Repaint biomes" Click="RepaintBiomes_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                                    Visibility="{Binding Generate.CanRepaintBiomes, Converter={StaticResource BoolToVisibility}}"
+                                                    ToolTip="Paint the whole map on the current ground. Keeps the biome under built towns." />
 
                                             <TextBlock Text="Where" Style="{StaticResource HintText}" Margin="0,10,0,2" />
                                             <RadioButton Content="Whole map" IsChecked="{Binding Generate.WholeMap}" GroupName="GenArea" />
@@ -1879,7 +1905,7 @@
                                                     <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource GenLabel}" />
                                                     <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.TerrainSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Terrain seed" />
                                                 </DockPanel>
-                                                <StackPanel Margin="0,12,0,0">
+                                                <StackPanel Margin="0,12,0,0" Visibility="{Binding Generate.UsesPerBiomeWeights, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock Text="Per biome" FontWeight="SemiBold" Margin="0,0,0,4" />
                                                     <TextBlock Text="Tick a biome to give it its own plains, hills and mountains. Unticked wasteland gets no mountains, as in the game."
                                                                Style="{StaticResource HintText}" Margin="0,0,0,6" />
@@ -1916,31 +1942,12 @@
                                                         </ItemsControl.ItemTemplate>
                                                     </ItemsControl>
                                                 </StackPanel>
-                                                <StackPanel Visibility="{Binding Generate.CanReplanBiomes, Converter={StaticResource BoolToVisibility}}"
-                                                            IsEnabled="{Binding Generate.WholeMap}">
-                                                    <CheckBox IsChecked="{Binding Generate.ReplanBiomes}" Margin="0,12,0,0"
-                                                              ToolTip="Lays New World's biome layout out again to fit the land (whole-map runs only). Replaces biomes painted by hand; undo puts them back.">
-                                                        <TextBlock Text="Plan the biomes again for this land" TextWrapping="Wrap" />
-                                                    </CheckBox>
-                                                    <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.ReplanBiomes, Converter={StaticResource BoolToVisibility}}">
-                                                        <TextBlock DockPanel.Dock="Left" Text="Biome seed" Style="{StaticResource GenLabel}" />
-                                                        <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
-                                                                ToolTip="Plan new biomes on the ground as it is; the terrain is not generated again" />
-                                                        <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.BiomeSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
-                                                    </DockPanel>
-                                                    <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.ReplanBiomes, Converter={StaticResource BoolToVisibility}}">
-                                                        <TextBlock DockPanel.Dock="Left" Text="Layout" Style="{StaticResource GenLabel}" />
-                                                        <ComboBox MinWidth="0" ItemsSource="{Binding Generate.BiomeLayouts}" SelectedItem="{Binding Generate.BiomeLayout}"
-                                                                  DisplayMemberPath="Label" HorizontalAlignment="Stretch" AutomationProperties.Name="Biome layout"
-                                                                  ToolTip="Where each biome goes. On an archipelago, One biome per island gives each island one biome: forest first, harder ones farther out, each close to its share of the land." />
-                                                    </DockPanel>
-                                                </StackPanel>
                                             </StackPanel>
                                         </Expander>
                                         <Expander Style="{StaticResource LinkExpander}" Header="Help" Margin="0,6,0,0" HorizontalAlignment="Stretch">
                                             <StackPanel>
-                                                <TextBlock Text="How much of each biome gets plains, hills and mountains. The numbers are compared with each other; the game uses 4, 4, 2." Style="{StaticResource HintText}" TextWrapping="Wrap" />
-                                                <TextBlock Text="By height paints the bands after Terrain generates the ground. The start heights are measured from the 30 m sea level. Use Repaint biomes to paint from the current ground." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                                <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Only an area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground and keeps the biomes under built towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                                <TextBlock Text="By height uses the Plains, Hills and Mountains settings at the top of this card. It paints the bands after making the ground. Band heights start at the 30 m sea level. With a layout, you can set a mix for each biome under More settings." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                             </StackPanel>
                                         </Expander>
                                     </StackPanel>

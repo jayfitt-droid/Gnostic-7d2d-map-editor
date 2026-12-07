@@ -2,7 +2,6 @@ using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
-using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
@@ -11,7 +10,7 @@ namespace MapEditor.App;
 
 public partial class NewWorldDialog : Window
 {
-    private readonly List<ShareRow> _shares;
+    private readonly BiomeShareEditor _shares;
 
     public NewWorldDialog(BiomeTable biomes, NewWorldPreferences? preferences, IReadOnlyList<GeneratorPreset> presets)
     {
@@ -30,14 +29,8 @@ public partial class NewWorldDialog : Window
         BiomeBox.ItemsSource = choices;
         BiomeBox.SelectedItem = choices.FirstOrDefault(b => b.Name == settings.BiomeName);
 
-        _shares = choices.Select(b => new ShareRow(b.Name, b.Color, settings.BiomeShares[b.Name])).ToList();
-        foreach (var row in _shares)
-            row.PropertyChanged += (_, e) =>
-            {
-                if (e.PropertyName == nameof(ShareRow.Weight)) UpdatePercents();
-            };
-        SharesList.ItemsSource = _shares;
-        UpdatePercents();
+        _shares = new(choices.Select(b => new BiomeShare(b.Name, b.Color, settings.BiomeShares[b.Name])));
+        SharesList.ItemsSource = _shares.Rows;
         BiomeModeBox.SelectedIndex = settings.BiomesByHeight ? 2 : settings.GeneratesBiomes ? 1 : 0;
 
         var edges = Edges;
@@ -80,7 +73,7 @@ public partial class NewWorldDialog : Window
             });
     }
 
-    private static IEnumerable<BiomeDefinition> AvailableBiomes(BiomeTable biomes) =>
+    internal static IEnumerable<BiomeDefinition> AvailableBiomes(BiomeTable biomes) =>
         biomes.Biomes.Where(b => !b.Name.Contains("underwater", StringComparison.OrdinalIgnoreCase));
 
     private static BiomeDefinition? DefaultBiome(IEnumerable<BiomeDefinition> choices) =>
@@ -142,13 +135,13 @@ public partial class NewWorldDialog : Window
         BiomePlan? plan = null;
         if (GeneratesBiomes)
         {
-            if (_shares.All(s => s.Weight <= 0))
+            if (_shares.Rows.All(s => s.Weight <= 0))
             {
                 ErrorText.Text = "Give at least one biome a share of the map.";
                 return;
             }
             plan = new BiomePlan(((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
-                _shares.Select(s => new BiomeShare(s.Name, s.Color, s.Weight)).ToList());
+                _shares.GetShares());
         }
 
         // The coast's seed comes from the world seed, as each stage's does.
@@ -179,7 +172,7 @@ public partial class NewWorldDialog : Window
             BiomesByHeight = BiomesByHeight,
             BiomeName = (BiomeBox.SelectedItem as BiomeDefinition)?.Name,
             Layout = ((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
-            BiomeShares = _shares.ToDictionary(s => s.Name, s => s.Weight),
+            BiomeShares = _shares.Rows.ToDictionary(s => s.Name, s => s.Weight),
             PresetName = Preset.Name,
             BaseHeight = Options.BaseHeight,
             Edges = Options.Edges!,
@@ -203,37 +196,7 @@ public partial class NewWorldDialog : Window
     private void SetBiomeDefaults()
     {
         LayoutBox.SelectedIndex = 0;
-        foreach (var row in _shares) row.Weight = BiomeLayout.DefaultWeight(row.Color);
-        UpdatePercents();
-    }
-
-    /// <summary>Shows each biome's weight as a percentage of them all.</summary>
-    private void UpdatePercents()
-    {
-        int total = _shares.Sum(s => s.Weight);
-        foreach (var row in _shares) row.PercentText = total == 0 ? "0%" : $"{100.0 * row.Weight / total:0}%";
-    }
-    /// <summary>One biome's slider in the generated layout.</summary>
-    private sealed class ShareRow(string name, uint color, int weight) : ObservableObject
-    {
-        public string Name { get; } = name;
-        public uint Color { get; } = color;
-
-        private int _weight = weight;
-
-        public int Weight
-        {
-            get => _weight;
-            set => SetProperty(ref _weight, value);
-        }
-
-        private string _percentText = "";
-
-        public string PercentText
-        {
-            get => _percentText;
-            set => SetProperty(ref _percentText, value);
-        }
+        _shares.ResetDefaults();
     }
 
     private static bool TryNumber(TextBox box, double min, double max, out double value) =>
