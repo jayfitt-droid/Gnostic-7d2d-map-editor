@@ -258,6 +258,7 @@ public partial class MainWindow
         TourTarget.Rectangle => RectangleTarget,
         TourTarget.SelectBoxes => SelectBoxesTarget,
         TourTarget.BuildWorld => BuildWorldTarget,
+        TourTarget.LeaveLand => LeaveLandTarget,
         TourTarget.Terrain => GenerateTerrainTarget,
         TourTarget.TownSites => TownsTourTarget(),
         TourTarget.Features => GenerateFeaturesTarget,

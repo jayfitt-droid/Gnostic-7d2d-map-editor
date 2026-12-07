@@ -18,6 +18,7 @@ public enum TourTarget
     Raise, Smooth, Town, Road, Validate, Export,
     ImportPicture, Picture, Trace, Brush, OpenWorld, Select, ReplacePrefab,
     None,
+    LeaveLand,
 }
 
 public static class TourTargetExtensions
@@ -65,6 +66,10 @@ public static class GuidedTours
         "Click Build World to make the ground, beaches and biomes.",
         TourTarget.BuildWorld, TourCondition.DrawnTerrainBuilt, TourCondition.OutsideLandMode);
 
+    private static readonly TourStep LeaveLand = new("leave-land", "Leave Land mode",
+        "This tour uses the normal tools. Click Build World to keep your land changes, or click Cancel to discard them. Build World clears the later stages.",
+        TourTarget.LeaveLand, SkipIf: TourCondition.OutsideLandMode);
+
     private static readonly TourStep[] DrawnWorldSteps =
     [
         BuildWorld,
@@ -97,6 +102,7 @@ public static class GuidedTours
     [
         new("new-world", "New World", "Click New World. Select Land to the edges, then click Create blank.",
             TourTarget.NewWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
+        LeaveLand,
         Terrain,
         new("raise", "Raise", "Select Raise and drag on the map to make a hill.", TourTarget.Raise, TourCondition.Raised),
         new("smooth", "Smooth", "Select Smooth and drag over the hill to soften it.", TourTarget.Smooth, TourCondition.Smoothed),
@@ -131,6 +137,7 @@ public static class GuidedTours
     [
         new("open-world", "Open a world", "Click Open... and select the map_info.xml file in a world folder from the game.",
             TourTarget.OpenWorld, TourCondition.WorldOpen, TourCondition.WorldOpen),
+        LeaveLand,
         new("move-poi", "Select", "Click Select on the ribbon, then drag a POI to move it.",
             TourTarget.Select, TourCondition.PrefabMoved),
         new("replace-poi", "Replace a POI", "Click a POI. On its info card, click Replace..., select a new prefab in the Prefabs tab, then click Replace.",

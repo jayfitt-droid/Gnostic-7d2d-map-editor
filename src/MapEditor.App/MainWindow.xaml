@@ -631,7 +631,7 @@
         <Border DockPanel.Dock="Top" Padding="12,6" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}">
             <DockPanel>
-                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal">
+                <StackPanel x:Name="LeaveLandTarget" DockPanel.Dock="Right" Orientation="Horizontal">
                     <ProgressBar Width="100" Height="6" Margin="0,0,10,0" Maximum="1" Value="{Binding Generate.Progress}"
                                  Visibility="{Binding Generate.IsRunning, Converter={StaticResource BoolToVisibility}}" />
                     <Button x:Name="BuildWorldTarget" Content="Build World" Style="{DynamicResource AccentButtonStyle}" IsEnabled="{Binding CanBuildLand}" Click="BuildLand_Click" />
