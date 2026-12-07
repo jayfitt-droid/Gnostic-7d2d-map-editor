@@ -85,18 +85,17 @@ internal sealed class DocumentController
     // ---- new / open --------------------------------------------------------
 
     /// <summary>File > New World: asks about unsaved changes, then makes a world from the New World dialog.</summary>
-    public async Task NewWorldAsync()
+    public async Task NewWorldAsync(LandShapeKind? startShape = null)
     {
         bool generate = false;
         await OnceAtATime(async () =>
         {
-            generate = await CreateNewWorldAsync(ChooseNewWorldOptions);
+            generate = await CreateNewWorldAsync(() => ChooseNewWorldOptions(startShape));
         });
         if (generate) await _host.GenerateAllAsync();
     }
 
-    public Task DrawNewWorldAsync() => OnceAtATime(() => CreateNewWorldAsync(
-        () => new NewWorldRequest(NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn))));
+    public Task DrawNewWorldAsync() => NewWorldAsync(LandShapeKind.Drawn);
 
     /// <summary>
     /// The start screen's Quick world: makes a world with the default New World choices at the given size, then runs
@@ -150,10 +149,12 @@ internal sealed class DocumentController
     private sealed record NewWorldRequest(NewWorldOptions Options, GeneratorPreset? Preset = null, bool Generate = false,
         bool OfferTour = true);
 
-    private NewWorldRequest? ChooseNewWorldOptions()
+    private NewWorldRequest? ChooseNewWorldOptions(LandShapeKind? startShape)
     {
         var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
-        var dialog = new NewWorldDialog(_vm.Biomes, _settings.NewWorld, presets) { Owner = _window };
+        var preferences = _settings.NewWorld ?? new NewWorldPreferences();
+        if (startShape is { } shape) preferences = preferences.WithShape(shape);
+        var dialog = new NewWorldDialog(_vm.Biomes, preferences, presets) { Owner = _window };
         if (dialog.ShowDialog() != true) return null;
         _settings.NewWorld = dialog.Preferences;
         _settings.Save();

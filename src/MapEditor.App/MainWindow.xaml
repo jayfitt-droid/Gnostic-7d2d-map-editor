@@ -2951,7 +2951,7 @@
                                 <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Outline}" Style="{StaticResource StartActionIcon}" />
                                 <StackPanel>
                                     <AccessText Text="_Draw your own land" FontSize="16" FontWeight="SemiBold" />
-                                    <TextBlock Text="Start drawing in Land mode." Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                    <TextBlock Text="Choose the size, then draw in Land mode." Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                TextWrapping="Wrap" />
                                 </StackPanel>
                             </DockPanel>
