@@ -846,6 +846,7 @@ If the open world is not a drawn world, **Draw your own islands** and **Trace a 
 In Land mode, **Stages and tools together** and **Change a world you have** first tell you to click **Build World** or **Cancel**.
 **Draw your own islands** ends with a tip after **Build World**.
 
+Tips use dark colours in the light editor and light colours in the dark editor.
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
 For a Generate step, the tour also moves on when the stage card shows **Nothing placed**.
 
