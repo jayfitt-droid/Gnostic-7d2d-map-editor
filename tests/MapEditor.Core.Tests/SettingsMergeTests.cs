@@ -179,6 +179,28 @@ public sealed class SettingsMergeTests
     }
 
     [Fact]
+    public void Pins_added_in_two_windows_stay_in_pin_order()
+    {
+        var merged = Merge(
+            """{"PinnedFiles":[]}""",
+            """{"PinnedFiles":["B"]}""",
+            """{"PinnedFiles":["A"]}""");
+
+        Assert.Equal(new[] { "A", "B" }, merged["PinnedFiles"]!.AsArray().Select(p => p!.GetValue<string>()));
+    }
+
+    [Fact]
+    public void Unpinning_removes_the_pin_from_the_latest_settings()
+    {
+        var merged = Merge(
+            """{"PinnedFiles":["A"]}""",
+            """{"PinnedFiles":[]}""",
+            """{"PinnedFiles":["a","B"]}""");
+
+        Assert.Equal("B", Assert.Single(merged["PinnedFiles"]!.AsArray())!.GetValue<string>());
+    }
+
+    [Fact]
     public void Recent_files_promote_local_entries_in_order_and_keep_the_latest_others_up_to_the_limit()
     {
         var merged = Merge(

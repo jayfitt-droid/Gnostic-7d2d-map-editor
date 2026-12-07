@@ -3022,6 +3022,11 @@
                                             <Button Style="{StaticResource StartRecentButton}" Tag="{Binding Entry.Path}"
                                                     Click="RecentItem_Click" ToolTip="{Binding Entry.Path}"
                                                     AutomationProperties.Name="{Binding Entry.Name}" AutomationProperties.HelpText="{Binding Entry.Details}">
+                                                <Button.ContextMenu>
+                                                    <ContextMenu DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
+                                                        <MenuItem Header="{Binding PinMenuHeader}" Tag="{Binding Entry.Path}" Click="ToggleRecentPin_Click" />
+                                                    </ContextMenu>
+                                                </Button.ContextMenu>
                                                 <Grid>
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
@@ -3029,7 +3034,13 @@
                                                         <ColumnDefinition Width="72" />
                                                         <ColumnDefinition Width="108" />
                                                     </Grid.ColumnDefinitions>
-                                                    <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" Margin="0,0,12,0" />
+                                                    <DockPanel Margin="0,0,12,0">
+                                                        <TextBlock DockPanel.Dock="Left" Text="&#xE718;" FontSize="12" Margin="0,0,6,0"
+                                                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                                                   Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}" />
+                                                        <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" />
+                                                    </DockPanel>
                                                     <TextBlock Grid.Column="1" Text="{Binding Entry.TypeText}"
                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                     <TextBlock Grid.Column="2" Text="{Binding Entry.SizeText}" TextAlignment="Right"
