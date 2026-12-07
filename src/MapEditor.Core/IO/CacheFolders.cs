@@ -9,6 +9,10 @@ public static class CacheFolders
     /// <summary>The installer's folder, named after the Velopack pack id.</summary>
     public const string InstallFolder = "7D2DMapEditor";
 
+    /// <summary>The per-user settings folder under roaming app data.</summary>
+    public static string SettingsFolder =>
+        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), InstallFolder);
+
     /// <summary>The cache folder, next to the install folder.</summary>
     public const string CacheFolder = "7D2DMapEditor-Cache";
 

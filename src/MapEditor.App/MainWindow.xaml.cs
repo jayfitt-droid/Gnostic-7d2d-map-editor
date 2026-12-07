@@ -76,9 +76,9 @@ public partial class MainWindow : Window
     /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
     private bool _closeWhenIdle => _documentController.ClosePending;
     private readonly GameLinkLoadedLayouts _loadedLayouts = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "loaded-layouts"));
+        CacheFolders.SettingsFolder, "loaded-layouts"));
     private readonly GameLinkRebuildPending _rebuildPending = new(Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "rebuild-pending"));
+        CacheFolders.SettingsFolder, "rebuild-pending"));
 
     public MainWindow()
     {

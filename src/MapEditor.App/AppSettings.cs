@@ -13,7 +13,7 @@ namespace MapEditor.App;
 public sealed class AppSettings
 {
     private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "settings.json");
+        CacheFolders.SettingsFolder, "settings.json");
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
     private static readonly TimeSpan LockTimeout = TimeSpan.FromMilliseconds(500);
 

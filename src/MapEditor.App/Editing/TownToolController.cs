@@ -2,7 +2,6 @@ using System.ComponentModel;
 using System.Numerics;
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -400,25 +399,13 @@ public sealed class TownToolController
             return;
         }
 
-        var tiles = plan.Tiles.Select(t =>
-        {
-            var (r, g, b) = t.District!.PreviewColour;
-            return new TownTilePreview(MapRect(t.Cells), Color.FromRgb(r, g, b), t.Exits);
-        }).ToList();
-        var pois = new List<Rect>();
-        var traders = new List<Rect>();
-        foreach (var p in plan.Prefabs)
-        {
-            if (_vm.Prefabs.Find(p.Name) is not { IsStreetTile: false, IsPart: false } info) continue;
-            var (sx, sz) = info.Footprint(p.Rotation);
-            (info.IsTrader ? traders : pois).Add(_map.FootprintMapRect(p.Position.X, p.Position.Z, sx, sz));
-        }
         var removed = plan.Removed
             .Where(p => _vm.Prefabs.Find(p.Name) is not { IsPart: true })
             .Select(p => MapRect(PrefabPlacer.Footprint(world, p, _vm.Prefabs))).ToList();
         var roads = plan.Roads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
         var off = _offRoads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
-        _map.TownPreview = new TownPreview(MapRect(selection), tiles, pois, traders, removed, roads) { OffRoads = off, Handles = true };
+        _map.TownPreview = TownPlanPreview.Create(world, _map, _vm.Prefabs, plan, plan.Tiles, MapRect(selection))
+            with { Removed = removed, Roads = roads, OffRoads = off, Handles = true };
         _vm.TownText = Describe(plan, _offRoads.Count);
     }
 

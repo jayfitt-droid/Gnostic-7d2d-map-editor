@@ -457,7 +457,7 @@ public static class WildernessStage
         var centre = new Vector2(x0 + 75, z0 + 75);
         var info = ctx.Picker.Best([], 0, 0, 0, 0, centre, biome);
         if (info is null) return null;
-        int seed = Hash(ctx.Options.Seed, cx, cz, 4096953);
+        int seed = SeedHash.Mix(ctx.Options.Seed, cx, cz, 4096953);
         var rand = new Random(seed);
         for (int attempt = 0; attempt < 6; attempt++)
         {
@@ -503,16 +503,7 @@ public static class WildernessStage
         // A drawn bridge and its ramps are a road, so the POI keeps the gap from them too.
         foreach (var o in ctx.KeepClear)
             if (o.X0 - gap < rect.X1 && o.X1 + gap > rect.X0 && o.Z0 - gap < rect.Z1 && o.Z1 + gap > rect.Z0) return false;
-        if (world.Roads is { } roads)
-        {
-            var near = new GridRect(rect.X0 - gap, rect.Z0 - gap, rect.X1 + gap, rect.Z1 + gap).Clamp(world.Size, world.Size);
-            for (int z = near.Z0; z < near.Z1; z++)
-            {
-                var row = roads.Row(z);
-                for (int x = near.X0; x < near.X1; x++)
-                    if (row[x] != 0) return false;
-            }
-        }
+        if (RoadCells.Near(world, rect, gap).Any()) return false;
 
         int mx = (rect.X0 + rect.X1) / 2, mz = (rect.Z0 + rect.Z1) / 2;
         int mid = (int)MathF.Ceiling(World.HeightToMetres(world.Height[mx, mz]));
@@ -592,9 +583,9 @@ public static class WildernessStage
             var instance = new PrefabInstance { Name = pick.Name, Position = child.Position, Rotation = child.Rotation };
             made.Add(instance);
             ctx.Picker.Register(instance);
-            SpawnMarkers(ctx, pick, child, Hash(seed, child.X, child.Z, depth + 1), depth + 1, made);
+            SpawnMarkers(ctx, pick, child, SeedHash.Mix(seed, child.X, child.Z, depth + 1), depth + 1, made);
         }
-        foreach (var part in PrefabPlacer.MarkerParts(ctx.Library, parent, spot, Hash(seed, spot.X, spot.Z, depth + 9), "wilderness", shuffle: false))
+        foreach (var part in PrefabPlacer.MarkerParts(ctx.Library, parent, spot, SeedHash.Mix(seed, spot.X, spot.Z, depth + 9), "wilderness", shuffle: false))
         {
             made.Add(part);
             ctx.Picker.Register(part);
@@ -693,7 +684,7 @@ public static class WildernessStage
         if (library.Find(poi.Name) is not { } info) return null;
         var exits = info.RotatedMarkers(poi.Rotation).Where(m => m.Type == MarkerType.RoadExit).ToList();
         if (exits.Count == 0) return null;
-        var m = exits[new Random(Hash(poi.Seed, poi.X, poi.Z, 77)).Next(exits.Count)];
+        var m = exits[new Random(SeedHash.Mix(poi.Seed, poi.X, poi.Z, 77)).Next(exits.Count)];
         var rect = PrefabPlacer.Footprint(world, info, poi.X, poi.Z, poi.Rotation);
         var point = new Vector2(rect.X0 + m.Start.X + m.Size.X / 2f, rect.Z0 + m.Start.Z + m.Size.Z / 2f);
         // RWG: half the exit's larger side (most are 3 m, a narrow track), at most its country road's.
@@ -847,20 +838,5 @@ public static class WildernessStage
             if (goals.Count >= 8) break;
         }
         return goals;
-    }
-
-    /// <summary>A seed for one choice, the same on every run.</summary>
-    internal static int Hash(int seed, int a, int b, int c)
-    {
-        unchecked
-        {
-            uint h = 2166136261;
-            foreach (int v in (ReadOnlySpan<int>)[seed, a, b, c])
-            {
-                h = (h ^ (uint)v) * 16777619;
-                h ^= h >> 15;
-            }
-            return (int)(h & int.MaxValue);
-        }
     }
 }

@@ -252,7 +252,7 @@ public static class TownGenerator
         foreach (var cell in CellsIn(world, selection))
         {
             var rect = CellRect(cell);
-            if (IsWet(world, rect)) { wet++; continue; }
+            if (WetGround.InTile(world, rect)) { wet++; continue; }
             if (!options.ReplacePrefabs && footprints.Any(f => Overlaps(f.Rect, rect))) { taken++; continue; }
             valid.Add(cell);
         }
@@ -1039,7 +1039,7 @@ public static class TownGenerator
             foreach (var t in _plan.Tiles)
             {
                 var (shape, rotations) = ShapeFor(t.Exits);
-                var rand = new Random(Hash(_options.Seed, t.Cx, t.Cz, 1));
+                var rand = new Random(SeedHash.Mix(_options.Seed, t.Cx, t.Cz, 1));
                 var info = PickTile("rwg_tile_" + t.District!.PrefabName + ShapeNames[shape], tileCounts, rand)
                            ?? PickTile("rwg_tile_" + ShapeNames[shape], tileCounts, rand);
                 if (info is null)
@@ -1152,7 +1152,7 @@ public static class TownGenerator
             var lots = markers.Where(m => m.Type == MarkerType.POISpawn).OrderByDescending(m => m.Size.X + m.Size.Y + m.Size.Z).ToList();
             if (depth < 5 && lots.Count > 0)
             {
-                var rand = new Random(Hash(_options.Seed, spot.X, spot.Z, depth + 2));
+                var rand = new Random(SeedHash.Mix(_options.Seed, spot.X, spot.Z, depth + 2));
                 foreach (var group in lots.Select(m => m.Group).Distinct().ToList())
                 {
                     // Lots in a group are alternatives and only one is filled, so the trader's lot goes first.
@@ -1201,7 +1201,7 @@ public static class TownGenerator
             if (!_options.AddParts) return;
             // At the tile itself RWG matches part tags against the district's tags, deeper down against its name.
             string partDistrict = depth == 0 ? district.Tags.FirstOrDefault() ?? district.Name : district.Name;
-            foreach (var part in PrefabPlacer.MarkerParts(_library, parent, spot, Hash(_options.Seed, spot.X, spot.Z, depth + 9), partDistrict, taken))
+            foreach (var part in PrefabPlacer.MarkerParts(_library, parent, spot, SeedHash.Mix(_options.Seed, spot.X, spot.Z, depth + 9), partDistrict, taken))
             {
                 if (part.Name.Contains("highway_transition", StringComparison.OrdinalIgnoreCase)) continue;
                 Register(part, countDensity: true);
@@ -1314,19 +1314,6 @@ public static class TownGenerator
 
     private static bool Overlaps(GridRect a, GridRect b) => a.X0 < b.X1 && a.X1 > b.X0 && a.Z0 < b.Z1 && a.Z1 > b.Z0;
 
-    /// <summary>RWG's water test for a street tile, every 3 m; only water standing above the ground counts.</summary>
-    private static bool IsWet(World world, GridRect rect)
-    {
-        if (world.Water is not { } water) return false;
-        for (int z = rect.Z0; z < rect.Z1; z += 3)
-            for (int x = rect.X0; x < rect.X1; x += 3)
-            {
-                byte w = water[x, z];
-                if (w > 0 && World.HeightToMetres(world.Height[x, z]) <= w + 0.5f) return true;
-            }
-        return false;
-    }
-
     private static List<T> Shuffled<T>(List<T> list, Random rand)
     {
         var copy = list.ToList();
@@ -1336,20 +1323,5 @@ public static class TownGenerator
             (copy[i], copy[j]) = (copy[j], copy[i]);
         }
         return copy;
-    }
-
-    /// <summary>A seed for one choice, the same on every run (HashCode is randomised per process).</summary>
-    private static int Hash(int seed, int a, int b, int c)
-    {
-        unchecked
-        {
-            uint h = 2166136261;
-            foreach (int v in (ReadOnlySpan<int>)[seed, a, b, c])
-            {
-                h = (h ^ (uint)v) * 16777619;
-                h ^= h >> 15;
-            }
-            return (int)(h & int.MaxValue);
-        }
     }
 }

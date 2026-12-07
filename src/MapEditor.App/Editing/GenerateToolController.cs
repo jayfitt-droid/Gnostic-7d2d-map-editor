@@ -1,11 +1,9 @@
 using System.Windows;
 using System.Windows.Input;
-using System.Windows.Media;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
-using MapEditor.Core.Ops;
 
 namespace MapEditor.App.Editing;
 
@@ -104,7 +102,8 @@ public sealed class GenerateToolController
         }
         bool show = _vm.ShowSidePanel && _vm.SidePanelTab == MainViewModel.GenerateTab
                     || _vm.SelectedTool is EditorTool.GenerateArea or EditorTool.Features;
-        var previews = G.Planned.Select(t => Preview(world, t)).ToList();
+        var previews = G.Planned.Select(t => TownPlanPreview.Create(world, _map, _vm.Prefabs, t.Plan,
+            t.Plan.Tiles.Where(tile => tile.District is not null), Rect.Empty)).ToList();
         if (show)
         {
             Rect? area = !G.WholeMap && G.Area is { } a ? MapRect(world, a) : null;
@@ -119,26 +118,5 @@ public sealed class GenerateToolController
         }
         else _map.TerrainTiles = null;
         _map.TownPreviews = previews;
-    }
-
-    /// <summary>A planned town as the map draws it: tiles tinted by district, POIs and traders.</summary>
-    private TownPreview Preview(World world, PlannedTown town)
-    {
-        Rect R(GridRect r) => new(r.X0, world.Size - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0);
-        var plan = town.Plan;
-        var tiles = plan.Tiles.Where(t => t.District is not null).Select(t =>
-        {
-            var (r, g, b) = t.District!.PreviewColour;
-            return new TownTilePreview(R(t.Cells), Color.FromRgb(r, g, b), t.Exits);
-        }).ToList();
-        var pois = new List<Rect>();
-        var traders = new List<Rect>();
-        foreach (var p in plan.Prefabs)
-        {
-            if (_vm.Prefabs.Find(p.Name) is not { IsStreetTile: false, IsPart: false } info) continue;
-            var (sx, sz) = info.Footprint(p.Rotation);
-            (info.IsTrader ? traders : pois).Add(_map.FootprintMapRect(p.Position.X, p.Position.Z, sx, sz));
-        }
-        return new TownPreview(Rect.Empty, tiles, pois, traders, [], []);
     }
 }
