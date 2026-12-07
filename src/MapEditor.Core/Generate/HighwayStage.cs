@@ -1254,10 +1254,7 @@ public static partial class HighwayStage
         if (wanted.Count > 0)
         {
             session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
-            var gone = new HashSet<PrefabInstance>();
-            foreach (var w in wanted)
-                if (world.Prefabs.FirstOrDefault(p => !gone.Contains(p) && w.Matches(p)) is { } hit) gone.Add(hit);
-            world.Prefabs.RemoveAll(gone.Contains);
+            PlacedPrefab.RemoveMatches(world.Prefabs, wanted);
         }
         roads.Clear();
         return n;

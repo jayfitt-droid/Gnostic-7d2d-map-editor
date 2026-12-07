@@ -456,10 +456,7 @@ public static class BridgeTool
         for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
-        var gone = new HashSet<PrefabInstance>();
-        foreach (var w in bridge.Prefabs)
-            if (world.Prefabs.FirstOrDefault(p => !gone.Contains(p) && w.Matches(p)) is { } hit) gone.Add(hit);
-        world.Prefabs.RemoveAll(gone.Contains);
+        PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
     }
 
     /// <summary>Builds a bridge and adds it to <paramref name="bridges"/>.</summary>

@@ -41,9 +41,41 @@ public sealed class PlacedPrefab
     public int Z { get; set; }
     public int Rotation { get; set; }
 
-    public bool Matches(PrefabInstance p) =>
-        p.Position.X == X && p.Position.Y == Y && p.Position.Z == Z && (p.Rotation & 3) == (Rotation & 3)
-        && p.Name.Equals(Name, StringComparison.OrdinalIgnoreCase);
+    private readonly record struct MatchKey(Int3 Position, int Rotation, string Name)
+    {
+        public bool Equals(MatchKey other) => Position == other.Position && Rotation == other.Rotation
+            && StringComparer.OrdinalIgnoreCase.Equals(Name, other.Name);
+
+        public override int GetHashCode() => HashCode.Combine(Position, Rotation,
+            Name is null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(Name));
+    }
+
+    private MatchKey Key => new(new Int3(X, Y, Z), Rotation & 3, Name);
+
+    private static MatchKey KeyOf(PrefabInstance p) => new(p.Position, p.Rotation & 3, p.Name);
+
+    public bool Matches(PrefabInstance p) => Key.Equals(KeyOf(p));
+
+    /// <summary>Remove the first unused matching prefab for each record, in world list order.</summary>
+    internal static void RemoveMatches(List<PrefabInstance> prefabs, IReadOnlyCollection<PlacedPrefab> wanted)
+    {
+        if (wanted.Count == 0) return;
+
+        var lookup = new Dictionary<MatchKey, Queue<PrefabInstance>>();
+        foreach (var record in wanted)
+            if (!lookup.ContainsKey(record.Key)) lookup.Add(record.Key, new());
+        foreach (var p in prefabs)
+            if (lookup.TryGetValue(KeyOf(p), out var matches)) matches.Enqueue(p);
+
+        var gone = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
+        foreach (var record in wanted)
+        {
+            var matches = lookup[record.Key];
+            while (matches.TryDequeue(out var hit))
+                if (gone.Add(hit)) break;
+        }
+        prefabs.RemoveAll(gone.Contains);
+    }
 
     public static PlacedPrefab Of(PrefabInstance p) => new() { Name = p.Name, X = p.Position.X, Y = p.Position.Y, Z = p.Position.Z, Rotation = p.Rotation };
 
@@ -643,10 +675,7 @@ public static class WildernessStage
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();
-        var gone = new HashSet<PrefabInstance>();
-        foreach (var w in wanted)
-            if (world.Prefabs.FirstOrDefault(p => !gone.Contains(p) && w.Matches(p)) is { } hit) gone.Add(hit);
-        world.Prefabs.RemoveAll(gone.Contains);
+        PlacedPrefab.RemoveMatches(world.Prefabs, wanted);
         foreach (var p in which)
         {
             p.Drawn = false;
