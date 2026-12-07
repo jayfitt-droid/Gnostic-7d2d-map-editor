@@ -30,6 +30,25 @@ public sealed class AppSettings
     public Dictionary<string, JsonElement>? UnknownSettings { get; set; }
 
     public string? GameFolder { get; set; }
+    public Dictionary<string, string> UserDataFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public string? UserDataFolderFor(string gameFolder)
+    {
+        string key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameFolder));
+        return UserDataFolders.FirstOrDefault(pair =>
+            StringComparer.OrdinalIgnoreCase.Equals(Path.TrimEndingDirectorySeparator(pair.Key), key)).Value;
+    }
+
+    public void SetUserDataFolder(string gameFolder, string? userDataFolder)
+    {
+        string key = Path.TrimEndingDirectorySeparator(Path.GetFullPath(gameFolder));
+        var folders = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (path, folder) in UserDataFolders)
+            folders.TryAdd(Path.TrimEndingDirectorySeparator(path), folder);
+        UserDataFolders = folders;
+        if (userDataFolder is null) UserDataFolders.Remove(key);
+        else UserDataFolders[key] = userDataFolder;
+    }
     public string? LastWorldFolder { get; set; }
     public NewWorldPreferences? NewWorld { get; set; }
     public AfterExportAction? AfterExport { get; set; }

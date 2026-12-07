@@ -52,7 +52,7 @@
                          Content="Rebuild the changed chunks in the open save" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <TextBlock x:Name="RebuildNote" TextWrapping="Wrap" Margin="24,4,0,0"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-            <TextBlock x:Name="UnavailableActionHint" Text="Point at an option that is not available to see why."
+            <TextBlock x:Name="UnavailableActionHint"
                        Margin="0,6,0,0" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
         </StackPanel>
 

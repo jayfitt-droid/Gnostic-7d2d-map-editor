@@ -4,7 +4,7 @@ namespace MapEditor.Core.GameData;
 
 /// <summary>
 /// Friendly names for the editor's lists: "Pine Forest" for pine_forest. Biome and prefab names come from the
-/// game's Data/Config/Localization.csv (English column), read from the install at runtime. Display text only;
+/// game's localization files and the installed mods (English column), read at runtime. Display text only;
 /// saved projects, world files and the CLI keep the game's own names.
 /// </summary>
 public sealed class GameNames
@@ -39,33 +39,53 @@ public sealed class GameNames
         _pois = pois;
     }
 
-    /// <summary>Reads Localization.csv from the install; a missing or unreadable file gives <see cref="Empty"/>.</summary>
+    /// <summary>Reads vanilla names, then applies names from each installed mod in load order.</summary>
     public static GameNames Load(GameInstall install)
     {
-        try
+        var biomes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        var pois = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        string vanilla = Path.Combine(install.ConfigDir, "Localization.csv");
+        Read(File.Exists(vanilla) ? vanilla : Path.ChangeExtension(vanilla, ".txt"));
+        foreach (string mod in install.ModFolders())
         {
-            string path = Path.Combine(install.ConfigDir, "Localization.csv");
-            return File.Exists(path) ? Parse(File.ReadAllText(path)) : Empty;
+            string config = Path.Combine(mod, "Config");
+            Read(Path.Combine(config, "Localization.txt"));
+            Read(Path.Combine(config, "Localization.csv"));
+            Read(Path.Combine(config, "Localization", "English.txt"));
         }
-        catch (IOException) { return Empty; }
-        catch (UnauthorizedAccessException) { return Empty; }
+        return biomes.Count == 0 && pois.Count == 0 ? Empty : new GameNames(biomes, pois);
+
+        void Read(string path)
+        {
+            try
+            {
+                if (File.Exists(path)) ReadNames(File.ReadAllText(path), biomes, pois);
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
+        }
     }
 
     /// <summary>
-    /// Reads Localization.csv text. The columns are found by header name: Key, Type and english. Rows of type
-    /// "POIName" and keys starting biome_ are kept.
+    /// Reads localization text. A Type column limits prefab names to POIName rows.
     /// </summary>
     public static GameNames Parse(string csv)
     {
         var biomes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         var pois = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        var rows = ParseCsv(csv);
-        if (rows.Count == 0) return Empty;
+        ReadNames(csv, biomes, pois);
+        return biomes.Count == 0 && pois.Count == 0 ? Empty : new GameNames(biomes, pois);
+    }
+
+    private static void ReadNames(string csv, Dictionary<string, string> biomes, Dictionary<string, string> pois)
+    {
+        var rows = ParseCsv(csv.TrimStart('\uFEFF'));
+        if (rows.Count == 0) return;
         var header = rows[0];
         int key = header.FindIndex(h => h.Trim().Equals("Key", StringComparison.OrdinalIgnoreCase));
         int type = header.FindIndex(h => h.Trim().Equals("Type", StringComparison.OrdinalIgnoreCase));
         int english = header.FindIndex(h => h.Trim().Equals("english", StringComparison.OrdinalIgnoreCase));
-        if (key < 0 || english < 0) return Empty;
+        if (key < 0 || english < 0) return;
         for (int i = 1; i < rows.Count; i++)
         {
             var row = rows[i];
@@ -75,8 +95,8 @@ public sealed class GameNames
             string kind = type >= 0 && type < row.Count ? row[type].Trim() : "";
             if (kind.Equals("POIName", StringComparison.OrdinalIgnoreCase)) pois[k] = text;
             else if (k.StartsWith("biome_", StringComparison.OrdinalIgnoreCase)) biomes[k["biome_".Length..]] = text;
+            else if (type < 0) pois[k] = text;
         }
-        return new GameNames(biomes, pois);
     }
 
     /// <summary>Splits CSV text into rows of fields. Quoted fields may hold commas, line breaks and doubled quotes.</summary>

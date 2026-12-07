@@ -11,14 +11,23 @@ public static class GameLinkWorldExport
     /// the export still runs and returns the error from the list.
     /// </summary>
     public static Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
-        GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes) =>
-        WriteAsync(folder, world, options, install, pending, changes,
-            GameInstall.UserGeneratedWorldsDir, GameInstall.UserSavesDir, GameInstall.UserModsDir);
+        GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes)
+    {
+        var data = install?.UserData ?? GameUserData.Default;
+        return WriteAsync(folder, world, options, install, pending, changes,
+            data.GeneratedWorldsDir, data.SavesDir, data.ModsDir);
+    }
 
     internal static async Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
         string generatedWorlds, string savesDir, string? userMods = null)
     {
+        if (install is { GameLinkSupported: false })
+        {
+            await Task.Run(() => WorldWriter.Write(world, folder, options));
+            return null;
+        }
+
         if (changes is null && GameLinkPlaytest.IsWorldFolder(folder, generatedWorlds, install?.WorldsDir,
             install?.ModsDir, userMods))
         {

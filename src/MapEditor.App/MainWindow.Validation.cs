@@ -99,7 +99,10 @@ public partial class MainWindow
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return null;
         var library = _vm.Prefabs;
-        bool template = world.ExtraFiles.ContainsKey(WorldFiles.Level) || LevelFile.FindTemplate(_install) is not null;
+        bool incompatibleLevel = LevelFile.NeedsCompatibleTemplate(world.ExtraFiles.GetValueOrDefault(WorldFiles.Level), _install);
+        bool template = _install is { MajorVersion: 2 } ||
+            (!incompatibleLevel && world.ExtraFiles.ContainsKey(WorldFiles.Level)) ||
+            LevelFile.FindTemplate(_install) is not null;
         _vm.IsBusy = true;
         _vm.Status = "Checking the world...";
         List<ValidationIssue> issues;
@@ -115,6 +118,7 @@ public partial class MainWindow
             view.Prefabs.AddRange(world.Prefabs.Select(p => p.Clone()));
             view.Spawns.AddRange(world.Spawns.Select(sp => sp.Clone()));
             foreach (var (k, v) in world.ExtraFiles) view.ExtraFiles[k] = v;
+            if (incompatibleLevel) view.ExtraFiles.Remove(WorldFiles.Level);
             foreach (var (k, v) in world.PassthroughImages) view.PassthroughImages[k] = v;
             // Each copy, with the prefab or spawn it came from, so a fix (#40) acts on the world, not on the copy.
             var prefabOf = new Dictionary<PrefabInstance, PrefabInstance>(ReferenceEqualityComparer.Instance);

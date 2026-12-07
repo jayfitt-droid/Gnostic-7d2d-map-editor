@@ -21,8 +21,9 @@ try
         ["info", var world, "--game", var game] => Info(world, game),
         ["roundtrip", var world, var output, .. var rest] => RoundTrip(world, output, overwrite: rest.Contains("--overwrite")),
         ["installs"] => Installs(),
+        ["installs", "--game", var game] => Installs(game),
         ["render", var world, var output, .. var rest] => Render(world, output, rest.Length > 0 ? int.Parse(rest[0]) : -1),
-        ["export", var project, var output, .. var rest] => Export(project, output, overwrite: rest.Contains("--overwrite")),
+        ["export", var project, var output, .. var rest] => Export(project, output, rest),
         ["validate", var source, .. var rest] => Validate(source, rest),
         ["compare", var a, var b] => Compare(a, b),
         ["topview", var output, .. var names] when names.Length > 0 => TopView(output, names),
@@ -72,13 +73,13 @@ static string UsageText() => """
             or the first detected install.
         mapeditor-cli roundtrip <worldFolder> <outFolder> [--overwrite]
             Load a world, write it back out, re-load the output and compare every layer.
-        mapeditor-cli installs
-            List detected 7 Days to Die installs.
+        mapeditor-cli installs [--game <gameFolder>]
+            Show the version and user data of a selected install or the detected Steam installs.
         mapeditor-cli render <worldFolder> <out.png> [level]
             Render the editor's map view (default: 2 levels below the top) to a PNG.
-        mapeditor-cli export <project.7dmap> <outFolder> [--overwrite]
+        mapeditor-cli export <project.7dmap> <outFolder> [--overwrite] [--game <gameFolder>]
             Write a project as a game world folder.
-            Use prefab data from the first detected game install to write prefabs at ground level.
+            Use the selected game install or the first detected Steam install for prefabs and main.ttw.
         mapeditor-cli validate <worldFolder|project.7dmap> [--bridges-only] [--game <gameFolder>]
             List problems: spawns, traders, prefab overlaps, water and bounds, and every bridge (found from the
             prefabs alone): deck ends against the ground, roads reaching them, ramp grades, ground along the deck,
@@ -248,7 +249,7 @@ static int New(string output, string[] args)
     }
 
     var stamps = install is null ? StampLibrary.Empty : StampLibrary.Load(install);
-    var template = LevelFile.FindTemplate(install);
+    var template = LevelFile.LoadTemplate(install, out var templateSource);
     if (template is null)
     {
         Console.Error.WriteLine("No main.ttw template found; generate any world in the game once first.");
@@ -266,7 +267,7 @@ static int New(string output, string[] args)
             Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight)
         : new NewWorldOptions(Path.GetFileName(output), size, Seed: seed, Biome: color, Edges: styles, BiomePlan: plan,
             Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight);
-    var world = NewWorldGenerator.Create(options, stamps, File.ReadAllBytes(template.Path));
+    var world = NewWorldGenerator.Create(options, stamps, template);
     // The Generate settings, as the app keeps them for a new world.
     var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
         plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight, color);
@@ -315,7 +316,9 @@ static int New(string output, string[] args)
         Console.WriteLine($"Generated with the \"{(preset ?? GeneratorPreset.GameDefaults).Name}\" preset: "
                           + $"{world.Prefabs.Count:N0} prefabs, {world.Spawns.Count} spawns");
     if (project is not null) Console.WriteLine($"Saved the project to {Path.GetFullPath(project)}");
-    Console.WriteLine($"main.ttw from {template.Path} ({template.GameVersion})");
+    Console.WriteLine(templateSource is null
+        ? "Wrote a new main.ttw for game 2.x."
+        : $"main.ttw from {templateSource.Path} ({templateSource.GameVersion})");
     return 0;
 }
 
@@ -385,7 +388,8 @@ static int Generate(string project, string[] args)
         Console.WriteLine($"Saved the project to {Path.GetFullPath(output)}");
         if (export is not null)
         {
-            ExportWorld(world, export, overwrite: false, data.Prefabs);
+            int result = ExportWorld(world, export, overwrite: false, data.Prefabs, install);
+            if (result != 0) return result;
             Console.WriteLine($"Export folder: {Path.GetFullPath(export)}");
         }
         return 0;
@@ -593,22 +597,43 @@ static World Load(string source) =>
         ? ProjectStore.Load(source)
         : WorldReader.Read(source);
 
-static int Export(string project, string output, bool overwrite)
+static int Export(string project, string output, string[] args)
 {
+    bool overwrite = false;
+    string? game = null;
+    for (int i = 0; i < args.Length; i++)
+    {
+        if (args[i] == "--overwrite") overwrite = true;
+        else if (args[i] == "--game" && i + 1 < args.Length && !args[i + 1].StartsWith("--")) game = args[++i];
+        else return BadArguments($"Invalid export option '{args[i]}'. Use --overwrite or --game <gameFolder>.");
+    }
     var world = ProjectStore.Load(project);
-    var install = FirstGameInstall();
+    var install = game is null ? FirstGameInstall() : GameInstall.Open(game);
     var prefabs = install is null ? null : PrefabLibrary.Load(install);
     // As when the app opens a project, give prefabs still at ground level their box Y.
     if (prefabs is not null) GroundLevel.Resolve(world, prefabs);
-    return ExportWorld(world, output, overwrite, prefabs);
+    return ExportWorld(world, output, overwrite, prefabs, install);
 }
 
-static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs)
+static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs, GameInstall? install)
 {
     var sw = Stopwatch.StartNew();
+    byte[]? level = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
+    bool replaceLevel = LevelFile.NeedsCompatibleTemplate(level, install);
+    byte[]? template = null;
+    if (level is null || replaceLevel)
+    {
+        template = LevelFile.LoadTemplate(install);
+        if (template is null)
+            return BadArguments("No compatible main.ttw template found. Generate a world in the selected game, then export again.");
+    }
     world.Name = Path.GetFileName(Path.GetFullPath(output));
-    WorldWriter.Write(world, output, new WorldWriteOptions { Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs });
+    WorldWriter.Write(world, output, new WorldWriteOptions
+    {
+        Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = template,
+    });
     Console.WriteLine($"Exported {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s");
+    if (replaceLevel) Console.WriteLine("Replaced main.ttw for game 2.x and gave the world a new ID.");
     return 0;
 }
 
@@ -670,12 +695,22 @@ static int Compare(string a, string b)
     return differences.Count == 0 ? 0 : 1;
 }
 
-static int Installs()
+static int Installs(string? game = null)
 {
-    var found = GameInstall.FindCandidates();
-    foreach (var path in found) Console.WriteLine(path);
-    if (found.Count == 0) Console.WriteLine("No Steam installs found; pick the game folder manually.");
-    Console.WriteLine("Generated worlds: " + GameInstall.UserGeneratedWorldsDir);
+    IReadOnlyList<string> found = game is null ? GameInstall.FindCandidates() : [game];
+    foreach (var path in found)
+    {
+        var install = GameInstall.Open(path);
+        Console.WriteLine(install.Root);
+        Console.WriteLine($"  Game {install.VersionLabel}");
+        Console.WriteLine($"  User data: {install.UserData.Root} ({install.UserData.SourceText})");
+        Console.WriteLine($"  Generated worlds: {install.UserData.GeneratedWorldsDir}");
+    }
+    if (found.Count == 0)
+    {
+        Console.WriteLine("No Steam installs found. Use --game to select a game folder.");
+        Console.WriteLine("Generated worlds: " + GameUserData.Default.GeneratedWorldsDir);
+    }
     return 0;
 }
 

@@ -30,6 +30,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _followPlayer;
     [ObservableProperty] private bool _showPlayerTrail = true;
     [ObservableProperty] private bool _gameLinkInstalled;
+    [ObservableProperty] private bool _gameLinkSupported = true;
     [ObservableProperty] private bool _gameLinkConnected;
     [ObservableProperty] private GameLinkIndicator _gameLinkIndicator = GameLinkWorld.Indicator(null, null);
     [ObservableProperty] private bool _canTeleportIssues;
@@ -81,6 +82,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private WorldStatsViewModel? _worldStats;
     [ObservableProperty] private string _worldStatsStatus = "";
     [ObservableProperty] private string _gameFolderText = "";
+    [ObservableProperty] private string _gameDataFolderText = "";
+    public const string GameLinkUnsupportedText = "Game Link doesn't work with game 2.x yet.";
     [ObservableProperty] private bool _needsGameFolder;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanBuildLand), nameof(CanCheckForUpdates))] private bool _isBusy;
 

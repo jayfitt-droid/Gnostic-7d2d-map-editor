@@ -589,6 +589,7 @@
                 </MenuItem>
                 <MenuItem Header="_Settings" IsEnabled="{Binding IsWorldMode}">
                     <MenuItem Header="_Game Folder..." Click="GameFolder_Click" />
+                    <MenuItem x:Name="UserDataFolderItem" Header="_User Data Folder..." Click="UserDataFolder_Click" IsEnabled="False" />
                     <MenuItem Header="_Autosave Every 5 Minutes" IsCheckable="True" IsChecked="{Binding Autosave}" />
                     <MenuItem x:Name="CheckUpdatesAtStartItem" Header="_Check for updates at start" IsCheckable="True" Click="CheckUpdatesAtStart_Click" />
                     <MenuItem Header="_Theme">
@@ -1525,7 +1526,18 @@
                             <Grid>
                                 <Grid.RowDefinitions>
                                     <RowDefinition Height="2*" />
-                                    <RowDefinition Height="*" />
+                                    <RowDefinition>
+                                        <RowDefinition.Style>
+                                            <Style TargetType="RowDefinition">
+                                                <Setter Property="Height" Value="*" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GameLinkSupported}" Value="False">
+                                                        <Setter Property="Height" Value="0" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </RowDefinition.Style>
+                                    </RowDefinition>
                                 </Grid.RowDefinitions>
                                 <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" Margin="0,8,0,0" MouseDoubleClick="Issue_DoubleClick"
                                          VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
@@ -1599,7 +1611,8 @@
                                 </ListBox>
                                 <TextBlock x:Name="EmptyTourHint" Visibility="Collapsed" Margin="8,16,8,0"
                                            TextWrapping="Wrap" Style="{StaticResource HintText}" />
-                                <DockPanel Grid.Row="1" Margin="0,8,0,0">
+                                <DockPanel Grid.Row="1" Margin="0,8,0,0"
+                                           Visibility="{Binding GameLinkSupported, Converter={StaticResource BoolToVisibility}}">
                                     <TextBlock DockPanel.Dock="Top" Text="Pins" FontWeight="SemiBold" Margin="0,0,0,4" />
                                     <ListBox x:Name="PinsList" MouseDoubleClick="Pin_DoubleClick" KeyDown="Pin_KeyDown"
                                              VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
@@ -1631,8 +1644,21 @@
                             <StackPanel>
                                 <local:WorldStatsPanel Margin="0,0,6,0" />
                                 <TextBlock Text="Game folder" FontWeight="SemiBold" Margin="0,16,0,4" />
-                                <TextBlock Text="{Binding GameFolderText}" Style="{StaticResource HintText}" />
+                                <TextBlock Text="{Binding GameFolderText}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                 <Button Content="Change..." HorizontalAlignment="Left" Margin="0,8,0,0" Click="GameFolder_Click" />
+                                <TextBlock Text="{Binding GameDataFolderText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" />
+                                <TextBlock Text="{x:Static local:MainViewModel.GameLinkUnsupportedText}" TextWrapping="Wrap" Margin="0,4,0,0">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding GameLinkSupported}" Value="False">
+                                                    <Setter Property="Visibility" Value="Visible" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
                             </StackPanel>
                         </ScrollViewer>
                     </TabItem>
@@ -2633,7 +2659,8 @@
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />
             <map:PlayerTrailOverlay x:Name="PlayerTrailOverlay" IsHitTestVisible="False" ClipToBounds="True" Visibility="{Binding ShowPlayerTrail, Converter={StaticResource BoolToVisibility}}" />
-            <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True" />
+            <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True"
+                                  Visibility="{Binding GameLinkSupported, Converter={StaticResource BoolToVisibility}}" />
             <map:PlayerMarkerOverlay x:Name="PlayerOverlay" IsHitTestVisible="False" ClipToBounds="True" />
 
             <!-- Modern theme (#63): the tool's changing help, over the map so the map never moves. Clicks pass through it. -->

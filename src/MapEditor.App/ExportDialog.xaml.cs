@@ -23,6 +23,7 @@ public partial class ExportDialog : Window
     private readonly string? _previousExportFolder;
     private readonly bool? _exportHasChanges;
     private readonly Func<string, bool>? _hasPending;
+    private GameUserData UserData => _install?.UserData ?? GameUserData.Default;
 
     /// <param name="prefabNote">Shown above the issues, e.g. which prefabs keep RWG's heights; null for none.</param>
     /// <param name="hasPending">Whether earlier exports to a folder left chunks to rebuild (#311).</param>
@@ -146,7 +147,10 @@ public partial class ExportDialog : Window
     private void UpdateActions(string? folder)
     {
         string? note = null;
-        if (folder is null || !GameLinkPlaytest.CanOpen(folder, _install))
+        bool gameLinkSupported = _install?.GameLinkSupported ?? true;
+        if (!gameLinkSupported)
+            note = MainViewModel.GameLinkUnsupportedText;
+        else if (folder is null || !GameLinkPlaytest.CanOpen(folder, _install))
             note = "Export to the game's GeneratedWorlds folder to open it in the game.";
         else if (!GameLinkPlaytest.CanEnterSaveName(GameLinkPlaytest.SaveName(Path.GetFileName(folder))))
             note = "Use a world name that the game can use for the playtest save. The save name can have up to 50 characters.";
@@ -155,7 +159,7 @@ public partial class ExportDialog : Window
         bool canPlaytest = note is null;
         string world = folder is null ? "" : Path.GetFileName(folder);
         string save = GameLinkPlaytest.SaveName(world);
-        bool saveExists = canPlaytest && GameLinkPlaytest.SaveExists(GameInstall.UserSavesDir, world);
+        bool saveExists = canPlaytest && GameLinkPlaytest.SaveExists(UserData.SavesDir, world);
         NewPlaytestRadio.IsEnabled = canPlaytest;
         PlaytestRadio.IsEnabled = canPlaytest && saveExists;
         NewPlaytestRadio.ToolTip = note;
@@ -165,8 +169,10 @@ public partial class ExportDialog : Window
             ? $"Makes a backup of '{save}' and deletes it. The game then makes a new '{save}' from the exported world. The player starts new."
             : $"The game makes '{save}' from the exported world.");
 
-        string? rebuildReason = GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
-            _previousExportFolder, _exportHasChanges, _gameError, _hasPending);
+        string? rebuildReason = gameLinkSupported
+            ? GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
+                _previousExportFolder, _exportHasChanges, _gameError, _hasPending)
+            : MainViewModel.GameLinkUnsupportedText;
         RebuildRadio.IsEnabled = rebuildReason is null;
         RebuildRadio.ToolTip = rebuildReason;
         if (RebuildRadio.IsEnabled && ActionPreference == AfterExportAction.Rebuild)
@@ -183,6 +189,8 @@ public partial class ExportDialog : Window
             : null);
         UnavailableActionHint.Visibility = PlaytestRadio.IsEnabled && RebuildRadio.IsEnabled
             ? Visibility.Collapsed : Visibility.Visible;
+        UnavailableActionHint.Text = gameLinkSupported
+            ? "Point at an option that is not available to see why." : MainViewModel.GameLinkUnsupportedText;
         ExportButton.IsEnabled = folder is not null;
     }
 
@@ -198,7 +206,7 @@ public partial class ExportDialog : Window
         if (dialog.ShowDialog(this) == true) LocationBox.Text = dialog.FolderName;
     }
 
-    private void GameFolder_Click(object sender, RoutedEventArgs e) => LocationBox.Text = GameInstall.UserGeneratedWorldsDir;
+    private void GameFolder_Click(object sender, RoutedEventArgs e) => LocationBox.Text = UserData.GeneratedWorldsDir;
 
     internal Action? ExportClicked { get; init; }
 

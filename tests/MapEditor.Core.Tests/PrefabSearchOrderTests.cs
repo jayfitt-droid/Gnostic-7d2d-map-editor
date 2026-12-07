@@ -21,9 +21,19 @@ public sealed class PrefabSearchOrderTests : IDisposable
         _install = GameInstall.Open(game);
         _userMods = Path.Combine(_dir, "appdata", "Mods");
         _localPrefabs = Path.Combine(_dir, "appdata", "LocalPrefabs");
+        AddMod(Path.Combine(_install.ModsDir, "A_mod"));
+        AddMod(Path.Combine(_install.ModsDir, "b_mod"));
+        AddMod(Path.Combine(_install.ModsDir, "c_mod_without_prefabs"));
+        AddMod(Path.Combine(_userMods, "my_mod"));
     }
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    private static void AddMod(string folder)
+    {
+        Directory.CreateDirectory(folder);
+        File.WriteAllText(Path.Combine(folder, "ModInfo.xml"), "<xml />");
+    }
 
     /// <summary>Writes a prefab whose X size tells which copy it is.</summary>
     private static void Prefab(string folder, string name, int marker)
@@ -44,8 +54,8 @@ public sealed class PrefabSearchOrderTests : IDisposable
         string gameModB = Path.Combine(_install.ModsDir, "b_mod", "Prefabs");
         string userMod = Path.Combine(_userMods, "my_mod", "Prefabs");
         foreach (string folder in new[] { vanilla, gameModB, gameModA, userMod, _localPrefabs }) Directory.CreateDirectory(folder);
-        // A mod with no Prefabs folder adds nothing.
-        Directory.CreateDirectory(Path.Combine(_install.ModsDir, "c_mod_without_prefabs"));
+        // Folders without either ModInfo.xml or Prefabs add nothing.
+        Directory.CreateDirectory(Path.Combine(_install.ModsDir, "stray", "Prefabs"));
 
         Assert.Equal([vanilla, gameModA, gameModB, userMod, _localPrefabs], PrefabLibrary.SearchRoots(_install, _userMods, _localPrefabs));
     }

@@ -18,6 +18,30 @@ public sealed class SettingsMergeTests
 
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
 
+    [Fact]
+    public void User_data_folder_choices_merge_per_install_and_keep_unknown_settings()
+    {
+        var merged = Merge(
+            """{"UserDataFolders":{"Game2":"old"}}""",
+            """{"UserDataFolders":{"Game3":"new"}}""",
+            """{"UserDataFolders":{"game2":"old","Other":"other"},"UnknownSetting":true}""");
+
+        Assert.True(JsonNode.DeepEquals(Parse("""{"Game3":"new","Other":"other"}"""), merged["UserDataFolders"]));
+        Assert.True(merged["UnknownSetting"]!.GetValue<bool>());
+    }
+
+    [Fact]
+    public void User_data_folder_keys_merge_across_case_and_trailing_separators()
+    {
+        var merged = Merge(
+            """{"UserDataFolders":{"Game2/":"first","game2":"duplicate","Game3/":"original"}}""",
+            """{"UserDataFolders":{"Game2":"updated","New":"added"}}""",
+            """{"UserDataFolders":{"GAME2/":"first","game2":"duplicate","GAME3":"original","Other/":"other","other":"duplicate"}}""");
+
+        Assert.True(JsonNode.DeepEquals(Parse("""{"GAME2":"updated","New":"added","Other":"other"}"""),
+            merged["UserDataFolders"]));
+    }
+
     private static JsonObject MigrateSavedPresets(JsonObject settings)
     {
         var presets = settings["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;

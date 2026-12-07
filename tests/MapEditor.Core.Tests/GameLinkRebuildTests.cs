@@ -318,7 +318,7 @@ public class GameLinkRebuildTests
             File.WriteAllText(Path.Combine(config, "biomes.xml"), "");
             File.WriteAllText(Path.Combine(config, "rwgmixer.xml"), "");
             var install = GameInstall.Open(root);
-            string folder = Path.Combine(GameInstall.UserGeneratedWorldsDir, World);
+            string folder = Path.Combine(install.UserData.GeneratedWorldsDir, World);
             Assert.StartsWith("Set the game folder", GameLinkRebuild.UnavailableReason(folder, null, Ready));
             Assert.StartsWith("Export to a world folder", GameLinkRebuild.UnavailableReason(Path.Combine(root, World), install, Ready));
             Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
