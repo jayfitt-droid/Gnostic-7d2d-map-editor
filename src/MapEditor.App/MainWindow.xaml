@@ -1408,19 +1408,13 @@
                                         <DockPanel>
                                             <Button DockPanel.Dock="Left" Style="{StaticResource FlatButton}" Padding="2,0" Margin="-4,0,4,0" Focusable="False"
                                                     Click="FavouriteRow_Click" ToolTip="Favourite (find it under Favourites)" AutomationProperties.Name="Favourite">
-                                                <TextBlock>
+                                                <TextBlock Style="{StaticResource FavouriteStarMark}">
                                                     <TextBlock.Text>
                                                         <MultiBinding Converter="{StaticResource FavouriteStar}">
                                                             <Binding Path="Name" />
                                                             <Binding Path="DataContext.Favourites" RelativeSource="{RelativeSource AncestorType=ListBox}" />
                                                         </MultiBinding>
                                                     </TextBlock.Text>
-                                                    <TextBlock.Foreground>
-                                                        <MultiBinding Converter="{StaticResource FavouriteStar}" ConverterParameter="brush">
-                                                            <Binding Path="Name" />
-                                                            <Binding Path="DataContext.Favourites" RelativeSource="{RelativeSource AncestorType=ListBox}" />
-                                                        </MultiBinding>
-                                                    </TextBlock.Foreground>
                                                 </TextBlock>
                                             </Button>
                                             <TextBlock DockPanel.Dock="Right" Foreground="{DynamicResource TextFillColorSecondaryBrush}" Margin="6,0,0,0">
@@ -1572,9 +1566,7 @@
                                                         </Style>
                                                     </Button.Style>
                                                 </Button>
-                                                <TextBlock DockPanel.Dock="Left" Width="20" FontWeight="Bold"
-                                                           Text="{Binding Severity, Converter={StaticResource SeverityGlyph}}"
-                                                           Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
+                                                <TextBlock DockPanel.Dock="Left" Style="{StaticResource SeverityMark}" />
                                                 <TextBlock Text="{Binding Message}" TextWrapping="Wrap" FontSize="12" />
                                             </DockPanel>
                                         </DataTemplate>
@@ -2639,19 +2631,13 @@
                             <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="4,0" Click="CardFavourite_Click"
                                     Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}"
                                     ToolTip="Favourite (find it under Favourites in the prefab list)" AutomationProperties.Name="Favourite">
-                                <TextBlock>
+                                <TextBlock Style="{StaticResource FavouriteStarMark}">
                                     <TextBlock.Text>
                                         <MultiBinding Converter="{StaticResource FavouriteStar}">
                                             <Binding Path="CardName" />
                                             <Binding Path="Favourites" />
                                         </MultiBinding>
                                     </TextBlock.Text>
-                                    <TextBlock.Foreground>
-                                        <MultiBinding Converter="{StaticResource FavouriteStar}" ConverterParameter="brush">
-                                            <Binding Path="CardName" />
-                                            <Binding Path="Favourites" />
-                                        </MultiBinding>
-                                    </TextBlock.Foreground>
                                 </TextBlock>
                             </Button>
                             <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1" Margin="6,0,4,0" VerticalAlignment="Center"

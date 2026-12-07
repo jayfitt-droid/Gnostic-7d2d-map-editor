@@ -71,9 +71,7 @@
                         <ListBox.ItemTemplate>
                             <DataTemplate>
                                 <DockPanel Margin="0,3">
-                                    <TextBlock DockPanel.Dock="Left" Width="20" FontWeight="Bold"
-                                               Text="{Binding Severity, Converter={StaticResource SeverityGlyph}}"
-                                               Foreground="{Binding Severity, Converter={StaticResource SeverityBrush}}" />
+                                    <TextBlock DockPanel.Dock="Left" Style="{StaticResource SeverityMark}" />
                                     <TextBlock Text="{Binding Message}" TextWrapping="Wrap" />
                                 </DockPanel>
                             </DataTemplate>
