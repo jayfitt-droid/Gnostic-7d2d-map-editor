@@ -53,11 +53,12 @@ public partial class MainWindow
             : settings.Sites.Count == 0 ? "Not run yet. Plan towns picks the sites; nothing is built until Build."
             : built > 0 ? $"{built} town{(built == 1 ? "" : "s")} built." : "Towns planned, not built yet.";
         g.RefreshFeatureRows(_vm.Mixer);
-        int features = settings.PlacedFeatures.Count(f => f.Drawn);
+        int features = StagePlacementCounts.DrawnFeatureStamps(settings.PlacedFeatures);
         g.FeatureStatus = features > 0 ? $"{features} feature stamp{(features == 1 ? "" : "s")} in the world."
             : "Not run yet. Generate presses lakes, rivers, canyons and craters into the finished ground.";
-        g.HighwayStatus = settings.PlacedRoads.Count > 0
-            ? $"{settings.PlacedRoads.Count} road{(settings.PlacedRoads.Count == 1 ? "" : "s")} laid, {settings.PlacedRoads.Sum(r => r.Length) / 1000:0} km."
+        int roads = settings.PlacedRoads.Count;
+        g.HighwayStatus = roads > 0
+            ? $"{roads} road{(roads == 1 ? "" : "s")} laid, {StagePlacementCounts.RoadKilometres(settings.PlacedRoads):0} km."
             : RanEmpty(GeneratorStage.Highways) ? nothingPlaced
             : "Not run yet. Generate joins the built towns with highways.";
         g.RefreshHighways();
@@ -177,9 +178,8 @@ public partial class MainWindow
 
         var result = run.Result;
         NoteHighwaysTakenDown(run.Changes);
-        var counts = string.Join(", ", result.Added.Where(f => f.Chain == 0 || f.Kind == FeatureKind.River)
-            .GroupBy(f => f.Chain != 0 ? -f.Chain : f.GetHashCode()).Select(c => c.First().Kind)
-            .GroupBy(k => k).OrderBy(k => k.Key).Select(k => $"{k.Count()} {(k.Count() == 1 ? FeatureRowViewModel.NameOf(k.Key).ToLowerInvariant() : FeatureStage.Plural(k.Key))}"));
+        var counts = string.Join(", ", StagePlacementCounts.Features(result.Added)
+            .Select(f => $"{f.Count} {(f.Count == 1 ? FeatureRowViewModel.NameOf(f.Kind).ToLowerInvariant() : FeatureStage.Plural(f.Kind))}"));
         SetStageStatus(GeneratorStage.Features,
             (counts.Length == 0 ? "Nothing placed" : "Placed " + counts) + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s."
             + (result.Shortfalls.Count > 0 ? " " + string.Join(" ", result.Shortfalls) : ""),
