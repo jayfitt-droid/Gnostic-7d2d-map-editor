@@ -132,7 +132,7 @@ public static class BridgeOp
     {
         const int Skirt = 6;
         var piers = plan.Piers().ToList();
-        var ground = HighwayStage.Capture(world, piers.Select(r => new GridRect(r.X0 - Skirt - 1, r.Z0 - Skirt - 1, r.X1 + Skirt + 1, r.Z1 + Skirt + 1)), () =>
+        var ground = GroundRecord.Capture(world, piers.Select(r => new GridRect(r.X0 - Skirt - 1, r.Z0 - Skirt - 1, r.X1 + Skirt + 1, r.Z1 + Skirt + 1)), () =>
         {
             foreach (var pier in piers)
             {

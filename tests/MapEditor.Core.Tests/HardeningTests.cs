@@ -73,12 +73,12 @@ public sealed class HardeningTests : IDisposable
     {
         var world = MakeWorld(metres: 200);
         var before = (ushort[])world.Height.Data.Clone();
-        byte[] ground = HighwayStage.Capture(world, [new GridRect(10, 10, 20, 20)], () =>
+        byte[] ground = GroundRecord.Capture(world, [new GridRect(10, 10, 20, 20)], () =>
         {
             for (int z = 10; z < 20; z++)
                 for (int x = 10; x < 20; x++) world.Height[x, z] = World.MetresToHeight(x < 15 ? 5 : 199);
         });
-        HighwayStage.Restore(world, ground, new EditSession("take down"));
+        GroundRecord.Restore(world, ground, new EditSession("take down"));
         Assert.Equal(before, world.Height.Data);
     }
 

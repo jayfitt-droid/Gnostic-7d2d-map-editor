@@ -72,7 +72,7 @@ public sealed class WildernessPoi
     /// <summary>The POI and the prefabs its markers spawned, as placed.</summary>
     public List<PlacedPrefab> Prefabs { get; set; } = [];
 
-    /// <summary>The ground its flattening changed (see <see cref="HighwayStage.Capture(World, IEnumerable{GridRect}, Action)"/>).</summary>
+    /// <summary>The ground its flattening changed (see <see cref="GroundRecord.Capture(World, IEnumerable{GridRect}, Action)"/>).</summary>
     public byte[] Ground { get; set; } = [];
 
     /// <summary>When it was drawn, among the stage's POIs and roads; taken out newest first.</summary>
@@ -609,7 +609,7 @@ public static class WildernessStage
         var spot = new PrefabSpot(poi.X, PrefabPlacer.PrefabY(info, ground), poi.Z, poi.Rotation);
         int blend = PrefabPlacer.PoiBlend;
         var area = new GridRect(rect.X0 - blend - 1, rect.Z0 - blend - 1, rect.X1 + blend + 1, rect.Z1 + blend + 1);
-        poi.Ground = HighwayStage.Capture(world, [area],
+        poi.Ground = GroundRecord.Capture(world, [area],
             () => PrefabPlacer.Flatten(world, rect, ground, blend, ctx.Session, library: ctx.Library));
         poi.Order = ctx.NextOrder++;
 
@@ -717,7 +717,7 @@ public static class WildernessStage
             pieces.Add((p.Order, p.Ground));
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
-        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order)) HighwayStage.Restore(world, ground, session);
+        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order)) GroundRecord.Restore(world, ground, session);
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();
@@ -825,7 +825,7 @@ public static class WildernessStage
             var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
             if (!drivable) { noPath++; continue; }
             var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. points.Select(v => new[] { v.X, v.Y })] };
-            road.Ground = HighwayStage.Capture(world, path, () =>
+            road.Ground = GroundRecord.Capture(world, path, () =>
             {
                 RoadOp.Draw(world, path, line, profile, ctx.Session, ctx.Library);
                 // A sharp turn on a slope, or this road over a highway, can leave a step across the road (#312).

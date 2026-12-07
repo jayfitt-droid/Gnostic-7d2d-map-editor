@@ -1,0 +1,347 @@
+using System.IO.Compression;
+using System.Numerics;
+using MapEditor.Core.Edit;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Generate;
+
+/// <summary>The ground a road or prefab replaced, stored as compressed row runs.</summary>
+internal static class GroundRecord
+{
+    private const int Block = 64;
+
+    /// <summary>
+    /// Runs <paramref name="draw"/> and returns the changed cells as compressed row runs, with each cell's value
+    /// before and after the draw. Height runs (kind 4) come before road runs (kind 5). A cell whose road changed has a
+    /// height entry too, even if its height stayed the same, so <see cref="Restore"/> can see a later regrade there (#318).
+    /// </summary>
+    internal static byte[] Capture(World world, RoadPath road, Action draw) =>
+        Capture(world, road, RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type)), draw);
+
+    /// <summary>As above, along a centreline <paramref name="line"/> the caller has already worked out.</summary>
+    internal static byte[] Capture(World world, RoadPath road, List<Vector2> line, Action draw)
+    {
+        float reach = road.MaxReach + 2;
+        return Capture(world, line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1)), draw);
+    }
+
+    /// <summary>As the road version, for whatever <paramref name="draw"/> changes inside <paramref name="areas"/> (grid metres).</summary>
+    internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw)
+    {
+        world.Roads ??= new Grid<byte>(world.Size, world.Size);
+        int size = world.Size, across = (size + Block - 1) / Block;
+        var blocks = new SortedSet<int>();
+        foreach (var a in areas)
+        {
+            var c = a.Clamp(size, size);
+            if (c.IsEmpty) continue;
+            for (int bz = c.Z0 / Block; bz <= (c.Z1 - 1) / Block; bz++)
+                for (int bx = c.X0 / Block; bx <= (c.X1 - 1) / Block; bx++)
+                    blocks.Add(bx + bz * across);
+        }
+
+        GridRect RectOf(int b) => new GridRect(b % across * Block, b / across * Block, b % across * Block + Block, b / across * Block + Block).Clamp(size, size);
+        var heightBefore = new Dictionary<int, ushort[]>();
+        var roadBefore = new Dictionary<int, byte[]>();
+        foreach (int b in blocks)
+        {
+            var r = RectOf(b);
+            var hb = new ushort[(r.X1 - r.X0) * (r.Z1 - r.Z0)];
+            var rb = new byte[hb.Length];
+            for (int z = r.Z0; z < r.Z1; z++)
+            {
+                world.Height.Row(z)[r.X0..r.X1].CopyTo(hb.AsSpan((z - r.Z0) * (r.X1 - r.X0)));
+                world.Roads.Row(z)[r.X0..r.X1].CopyTo(rb.AsSpan((z - r.Z0) * (r.X1 - r.X0)));
+            }
+            heightBefore[b] = hb;
+            roadBefore[b] = rb;
+        }
+
+        draw();
+
+        using var ms = new MemoryStream();
+        using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
+        using (var w = new BinaryWriter(deflate))
+        {
+            foreach (bool heights in new[] { true, false })
+                foreach (int b in blocks)
+                {
+                    byte kind = heights ? (byte)4 : (byte)5;
+                    var r = RectOf(b);
+                    int width = r.X1 - r.X0;
+                    bool Changed(int x, int z)
+                    {
+                        int o = (z - r.Z0) * width + x - r.X0;
+                        bool road = world.Roads[x, z] != roadBefore[b][o];
+                        return heights ? road || world.Height[x, z] != heightBefore[b][o] : road;
+                    }
+                    for (int z = r.Z0; z < r.Z1; z++)
+                    {
+                        int x = r.X0;
+                        while (x < r.X1)
+                        {
+                            if (!Changed(x, z)) { x++; continue; }
+                            int x0 = x;
+                            while (x < r.X1 && Changed(x, z)) x++;
+                            WriteHeader(w, kind, z, x0, x - x0);
+                            for (int i = x0; i < x; i++)
+                            {
+                                int oi = (z - r.Z0) * width + i - r.X0;
+                                WriteValue(w, kind, heights ? heightBefore[b][oi] : roadBefore[b][oi]);
+                                WriteValue(w, kind, heights ? world.Height[i, z] : world.Roads[i, z]);
+                            }
+                        }
+                    }
+                }
+            w.Write((byte)0);
+        }
+        return ms.ToArray();
+    }
+
+    /// <summary>The road cells <see cref="Capture(World, IEnumerable{GridRect}, Action)"/> recorded, as runs: row <c>Z</c>, from <c>X0</c> for <c>Count</c> cells.</summary>
+    internal static List<(int Z, int X0, int Count)> RoadRuns(byte[] ground)
+    {
+        var runs = new List<(int Z, int X0, int Count)>();
+        if (ground.Length == 0) return runs;
+        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        while (ReadHeader(r) is { } header)
+        {
+            var (kind, z, x0, n) = header;
+            if (IsRoad(kind)) runs.Add((z, x0, n));
+            bool hasAfter = HasAfter(kind);
+            for (int i = 0; i < n; i++)
+            {
+                ReadValue(r, kind);
+                if (hasAfter) ReadValue(r, kind);
+            }
+        }
+        return runs;
+    }
+
+    /// <summary>
+    /// Restores cells that still match the recorded values, except the cells in <paramref name="keep"/> (x + z * size),
+    /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.
+    /// </summary>
+    internal static void Restore(World world, byte[] ground, EditSession session, IReadOnlySet<int>? keep = null)
+    {
+        if (ground.Length == 0) return;
+        world.Roads ??= new Grid<byte>(world.Size, world.Size);
+        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        HashSet<int>? changedHeights = null;
+        while (ReadHeader(r) is { } header)
+        {
+            var (kind, z, x0, n) = header;
+            var rect = new GridRect(x0, z, x0 + n, z + 1);
+            if (IsHeight(kind))
+            {
+                session.Touch(world.Height, rect);
+                var row = world.Height.Row(z);
+                if (kind == 4)
+                {
+                    for (int x = x0; x < rect.X1; x++)
+                    {
+                        int before = ReadValue(r, kind), after = ReadValue(r, kind);
+                        if (keep?.Contains(x + z * world.Size) == true) continue;
+                        if (row[x] == after) row[x] = (ushort)before;
+                        else (changedHeights ??= []).Add(x + z * world.Size);
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < n; i++)
+                        row[x0 + i] = (ushort)Math.Clamp(row[x0 + i] + ReadValue(r, kind), 0, ushort.MaxValue);
+                }
+            }
+            else
+            {
+                session.Touch(world.Roads, rect);
+                var row = world.Roads.Row(z);
+                if (kind == 5)
+                {
+                    for (int x = x0; x < rect.X1; x++)
+                    {
+                        int before = ReadValue(r, kind), after = ReadValue(r, kind);
+                        int key = x + z * world.Size;
+                        // A later road can regrade a cell while leaving the same paint on it.
+                        if (row[x] == after && changedHeights?.Contains(key) != true && keep?.Contains(key) != true) row[x] = (byte)before;
+                    }
+                }
+                else
+                {
+                    for (int i = 0; i < n; i++) row[x0 + i] = (byte)ReadValue(r, kind);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// Hands the cells <paramref name="older"/> changed on to a newer set of records built on top of them, before the older
+    /// records are restored (#317). Where a set in <paramref name="newer"/> (oldest first) found a cell's height or road as
+    /// <paramref name="older"/> left it, the first such set takes over the cell: its "before" becomes the older one's, so it
+    /// puts back the ground from before both when it comes down. A layer that set has no entry for at the cell is added to
+    /// its record, if the cell still holds the older value. Rewritten records are new arrays in the lists, so copies of the
+    /// lists (for undo) keep the old records. Returns the cells (x + z * size) the older records must leave as they are.
+    /// </summary>
+    internal static HashSet<int> HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer)
+    {
+        int size = world.Size;
+        // Per cell, what the older records changed: the value before the first entry and after the last.
+        var heights = new Dictionary<int, (int Before, int After)>();
+        var roads = new Dictionary<int, (int Before, int After)>();
+        foreach (var ground in older)
+            foreach (var run in ReadRuns(ground))
+            {
+                if (run.Kind is not (4 or 5)) continue;
+                var cells = run.Kind == 4 ? heights : roads;
+                for (int i = 0; i < run.Count; i++)
+                {
+                    int key = run.X0 + i + run.Z * size;
+                    int before = cells.TryGetValue(key, out var had) ? had.Before : run.Values[2 * i];
+                    cells[key] = (before, run.Values[2 * i + 1]);
+                }
+            }
+
+        var keep = new HashSet<int>();
+        var open = new HashSet<int>(heights.Keys);
+        open.UnionWith(roads.Keys);
+        foreach (var grounds in newer)
+        {
+            if (open.Count == 0) break;
+            var records = grounds.Select(ReadRuns).ToList();
+            // Each cell's first entry in this set, per layer: later entries in the set start from the set's own values.
+            var firstHeight = new Dictionary<int, (int Record, GroundRun Run, int I)>();
+            var firstRoad = new Dictionary<int, (int Record, GroundRun Run, int I)>();
+            for (int k = 0; k < records.Count; k++)
+                foreach (var run in records[k])
+                    if (run.Kind is 4 or 5)
+                        for (int i = 0; i < run.Count; i++)
+                            (run.Kind == 4 ? firstHeight : firstRoad).TryAdd(run.X0 + i + run.Z * size, (k, run, i));
+            if (firstHeight.Count == 0 && firstRoad.Count == 0) continue;
+
+            var rewritten = new HashSet<int>();
+            var added = new List<(int Record, GroundRun Run)>();
+            foreach (int key in open.ToList())
+            {
+                bool hasHeight = heights.TryGetValue(key, out var height), hasRoad = roads.TryGetValue(key, out var road);
+                bool heightFound = firstHeight.TryGetValue(key, out var heightEntry), roadFound = firstRoad.TryGetValue(key, out var roadEntry);
+                bool onHeight = hasHeight && heightFound && heightEntry.Run.Values[2 * heightEntry.I] == height.After;
+                bool onRoad = hasRoad && roadFound && roadEntry.Run.Values[2 * roadEntry.I] == road.After;
+                if (!onHeight && !onRoad) continue;
+
+                int target = onHeight && onRoad ? Math.Min(heightEntry.Record, roadEntry.Record) : onHeight ? heightEntry.Record : roadEntry.Record;
+                int x = key % size, z = key / size;
+                if (hasHeight) HandCell(4, heightFound, heightEntry, height, world.Height[x, z]);
+                if (hasRoad) HandCell(5, roadFound, roadEntry, road, world.Roads is { } painted ? painted[x, z] : 0);
+                keep.Add(key);
+                open.Remove(key);
+
+                void HandCell(byte kind, bool found, (int Record, GroundRun Run, int I) entry, (int Before, int After) cell, int now)
+                {
+                    if (found)
+                    {
+                        // Built on a value someone else left after the older records: theirs to keep, not the newer set's.
+                        if (entry.Run.Values[2 * entry.I] != cell.After) return;
+                        entry.Run.Values[2 * entry.I] = cell.Before;
+                        rewritten.Add(entry.Record);
+                    }
+                    else if (now == cell.After)
+                    {
+                        added.Add((target, new GroundRun(kind, z, x, 1, [cell.Before, cell.After])));
+                        rewritten.Add(target);
+                    }
+                }
+            }
+
+            foreach (int k in rewritten)
+            {
+                var runs = records[k];
+                // Height runs stay ahead of road runs: Restore reads the heights first.
+                int roadsFrom = runs.FindIndex(r => IsRoad(r.Kind));
+                if (roadsFrom < 0) roadsFrom = runs.Count;
+                grounds[k] = WriteRuns([
+                    .. runs.Take(roadsFrom),
+                    .. added.Where(a => a.Record == k && a.Run.Kind == 4).Select(a => a.Run),
+                    .. runs.Skip(roadsFrom),
+                    .. added.Where(a => a.Record == k && a.Run.Kind == 5).Select(a => a.Run),
+                ]);
+            }
+        }
+        return keep;
+    }
+
+    /// <summary>One run of a ground record, read whole: kinds 4 and 5 hold each cell's before and after in turn, the legacy kinds one value.</summary>
+    private sealed record GroundRun(byte Kind, int Z, int X0, int Count, int[] Values);
+
+    private static List<GroundRun> ReadRuns(byte[] ground)
+    {
+        var runs = new List<GroundRun>();
+        if (ground.Length == 0) return runs;
+        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        while (ReadHeader(r) is { } header)
+        {
+            var (kind, z, x0, n) = header;
+            var values = new int[HasAfter(kind) ? 2 * n : n];
+            for (int i = 0; i < values.Length; i++)
+                values[i] = ReadValue(r, kind);
+            runs.Add(new GroundRun(kind, z, x0, n, values));
+        }
+        return runs;
+    }
+
+    private static byte[] WriteRuns(IEnumerable<GroundRun> runs)
+    {
+        using var ms = new MemoryStream();
+        using (var w = new BinaryWriter(new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)))
+        {
+            foreach (var run in runs)
+            {
+                WriteHeader(w, run.Kind, run.Z, run.X0, run.Count);
+                foreach (int value in run.Values) WriteValue(w, run.Kind, value);
+            }
+            w.Write((byte)0);
+        }
+        return ms.ToArray();
+    }
+
+    private static (byte Kind, int Z, int X0, int Count)? ReadHeader(BinaryReader reader)
+    {
+        byte kind = reader.ReadByte();
+        return kind == 0 ? null : (kind, reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
+    }
+
+    private static void WriteHeader(BinaryWriter writer, byte kind, int z, int x0, int count)
+    {
+        writer.Write(kind);
+        writer.Write(z);
+        writer.Write(x0);
+        writer.Write(count);
+    }
+
+    /// <summary>Height runs: kinds 1 and 3 hold a legacy change, kind 4 each cell's before and after.</summary>
+    private static bool IsHeight(byte kind) => kind is 1 or 3 or 4;
+
+    /// <summary>Road runs: kind 2 holds the legacy value, kind 5 each cell's before and after.</summary>
+    private static bool IsRoad(byte kind) => kind is 2 or 5;
+
+    private static bool HasAfter(byte kind) => kind is 4 or 5;
+
+    private static int ReadValue(BinaryReader reader, byte kind) => kind switch
+    {
+        1 => reader.ReadInt16(),
+        3 => reader.ReadInt32(),
+        4 => reader.ReadUInt16(),
+        _ => reader.ReadByte(),
+    };
+
+    private static void WriteValue(BinaryWriter writer, byte kind, int value)
+    {
+        switch (kind)
+        {
+            case 1: writer.Write((short)value); break;
+            case 3: writer.Write(value); break;
+            case 4: writer.Write((ushort)value); break;
+            default: writer.Write((byte)value); break;
+        }
+    }
+}

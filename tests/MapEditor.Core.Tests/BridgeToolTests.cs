@@ -315,8 +315,8 @@ public sealed class BridgeToolTests : IDisposable
         }
 
         var ground = bytes.ToArray();
-        Assert.Equal((20, 10, 1), Assert.Single(HighwayStage.RoadRuns(ground)));
-        HighwayStage.Restore(world, ground, new EditSession("Restore old record", world));
+        Assert.Equal((20, 10, 1), Assert.Single(GroundRecord.RoadRuns(ground)));
+        GroundRecord.Restore(world, ground, new EditSession("Restore old record", world));
         Assert.Equal(2150, world.Height[10, 20]);
         Assert.Equal(5000, world.Height[11, 20]);
         Assert.Equal((byte)RoadType.Gravel, world.Roads[10, 20]);
@@ -545,7 +545,7 @@ public sealed class BridgeToolTests : IDisposable
             writer.Write((byte)0);
         }
 
-        HighwayStage.Restore(world, bytes.ToArray(), new EditSession("Restore old record", world));
+        GroundRecord.Restore(world, bytes.ToArray(), new EditSession("Restore old record", world));
         Assert.Equal(30000, world.Height[10, 20]);
         Assert.Equal(0, world.Roads[10, 20]);
     }
