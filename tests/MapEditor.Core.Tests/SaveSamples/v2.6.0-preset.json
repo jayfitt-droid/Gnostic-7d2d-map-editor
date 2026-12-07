@@ -1,0 +1,151 @@
+{
+  "Name": "Sample preset",
+  "Terrain": {
+    "Weights": {
+      "Plains": 11,
+      "Hills": 12,
+      "Mountains": 13
+    },
+    "BiomeWeights": {
+      "Wasteland": {
+        "Plains": 17,
+        "Hills": 18,
+        "Mountains": 19
+      }
+    },
+    "Seed": 20,
+    "BaseHeight": 14.5,
+    "Edges": [
+      2,
+      2
+    ],
+    "Shape": {
+      "Kind": "Drawn",
+      "Seed": 27,
+      "LandPercent": 28,
+      "Roughness": 29,
+      "Islands": 30,
+      "PeninsulaEdge": "West",
+      "Drawing": {
+        "Boxes": [
+          {
+            "X0": 32,
+            "Z0": 48,
+            "X1": 144,
+            "Z1": 160,
+            "CutsWater": false,
+            "Seed": 7,
+            "Fill": 55,
+            "Roughness": 35,
+            "Order": 1
+          }
+        ],
+        "Strokes": [
+          {
+            "CutsWater": false,
+            "Points": [
+              {
+                "X": 64,
+                "Z": 64
+              },
+              {
+                "X": 192,
+                "Z": 64
+              },
+              {
+                "X": 128,
+                "Z": 192
+              }
+            ],
+            "Order": 2,
+            "Radius": 0
+          },
+          {
+            "CutsWater": true,
+            "Points": [
+              {
+                "X": 112,
+                "Z": 80
+              },
+              {
+                "X": 144,
+                "Z": 112
+              }
+            ],
+            "Order": 3,
+            "Radius": 32
+          }
+        ],
+        "Masks": [
+          {
+            "Order": 4,
+            "Width": 8,
+            "Cells": "L1W1n62"
+          }
+        ]
+      }
+    }
+  },
+  "Towns": {
+    "Seed": 96,
+    "Rows": [
+      {
+        "Township": "s92",
+        "Count": 100,
+        "MinTiles": 101,
+        "MaxTiles": 102,
+        "Distance": 103,
+        "Biomes": [
+          "s98"
+        ]
+      }
+    ],
+    "EdgeMargin": 99.5,
+    "Traders": 1,
+    "CrossBorders": true
+  },
+  "Features": {
+    "Seed": 125,
+    "Rows": [
+      {
+        "Kind": "Crater",
+        "Count": 129,
+        "ScaleMin": 123.5,
+        "ScaleMax": 124.5
+      }
+    ],
+    "MountainLakes": true,
+    "LongRivers": true,
+    "RiverSegments": 134
+  },
+  "Highways": {
+    "Seed": 161,
+    "Wiggle": 155.5,
+    "CausewayMax": 163,
+    "JoinUp": true,
+    "SecondRoad": true,
+    "Bridges": true,
+    "BridgeMax": 167,
+    "BridgeShortcuts": true,
+    "DeckWrecks": true
+  },
+  "Wilderness": {
+    "Seed": 190,
+    "Amount": 191,
+    "CountScale": 185.5,
+    "TierBias": 186.5,
+    "Gap": 194,
+    "Roads": true,
+    "MaxRoad": 196
+  },
+  "Spawns": {
+    "Seed": 237,
+    "Biomes": [
+      "s232"
+    ],
+    "Min": 240,
+    "Max": 241,
+    "TraderDistance": 242,
+    "NearStarterTrader": true
+  }
+}
