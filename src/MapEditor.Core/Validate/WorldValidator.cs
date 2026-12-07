@@ -109,14 +109,20 @@ public static class WorldValidator
                 issues.Add(new(IssueSeverity.Warning, $"Spawn point at {s.X:0}, {s.Z:0} is under water.", gx, gz, Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s)));
         }
 
-        bool skipRoadSteps = library.Count == 0 && world.Prefabs.Count > 0;
-        if (!skipRoadSteps) CheckRoadSteps(world, library, issues);
+        bool missingPrefabSizes = library.Count == 0 && world.Prefabs.Count > 0;
+        if (!missingPrefabSizes)
+        {
+            CheckRoadSteps(world, library, issues);
+            CheckDistantWater(world, library, issues);
+        }
 
         if (library.Count == 0)
         {
-            issues.Add(new(IssueSeverity.Info, skipRoadSteps && world.Roads is not null
-                ? "The game folder is not set, so prefabs and road steps were not checked."
-                : "The game folder is not set, so prefabs were not checked."));
+            var skipped = new List<string> { "prefabs" };
+            if (missingPrefabSizes && world.Roads is not null) skipped.Add("road steps");
+            if (missingPrefabSizes && world.Water is not null) skipped.Add("dry ground under distant water");
+            string what = skipped.Count == 1 ? skipped[0] : string.Join(", ", skipped[..^1]) + " and " + skipped[^1];
+            issues.Add(new(IssueSeverity.Info, $"The game folder is not set, so {what} were not checked."));
             return issues;
         }
 
@@ -212,6 +218,18 @@ public static class WorldValidator
         }
         if (spots.Count > MaxIssues)
             issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more road steps."));
+    }
+
+    /// <summary>Warns where a chunk's flat water surface hides dry ground from a distance (#525).</summary>
+    private static void CheckDistantWater(World world, PrefabLibrary library, List<ValidationIssue> issues)
+    {
+        var spots = DistantWater.Find(world, library);
+        foreach (var (x, z, depth) in spots.OrderByDescending(s => s.Depth).Take(MaxIssues))
+            issues.Add(new(IssueSeverity.Warning,
+                $"Dry ground is up to {depth:0.0} m below the water's surface seen from a distance. From about 30 m away, the game shows water over it.",
+                x, z, Fix: new IssueFix(FixKind.RaiseGround, At: (x, z))));
+        if (spots.Count > MaxIssues)
+            issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more distant water issues."));
     }
 
     /// <summary>The share of <paramref name="cells"/> under water, in percent.</summary>

@@ -160,13 +160,16 @@ public sealed class PrefabRoadTests
     }
 
     [Theory]
-    [InlineData(true, "The game folder is not set, so prefabs and road steps were not checked.")]
-    [InlineData(false, "The game folder is not set, so prefabs were not checked.")]
-    public void Validate_skips_road_steps_with_prefabs_and_an_empty_library(bool hasRoads, string message)
+    [InlineData(true, false, "The game folder is not set, so prefabs and road steps were not checked.")]
+    [InlineData(false, false, "The game folder is not set, so prefabs were not checked.")]
+    [InlineData(true, true, "The game folder is not set, so prefabs, road steps and dry ground under distant water were not checked.")]
+    [InlineData(false, true, "The game folder is not set, so prefabs and dry ground under distant water were not checked.")]
+    public void Validate_skips_road_steps_with_prefabs_and_an_empty_library(bool hasRoads, bool hasWater, string message)
     {
         var world = WorldWithRoadStep();
         world.Prefabs.Add(PrefabOverRoadStep(world, "modded_tile"));
         if (!hasRoads) world.Roads = null;
+        world.Water = hasWater ? new Grid<byte>(world.Size, world.Size) : null;
 
         var issues = WorldValidator.Validate(world, PrefabLibrary.Empty);
         Assert.DoesNotContain(issues, i => i.Message.Contains("across the road"));
