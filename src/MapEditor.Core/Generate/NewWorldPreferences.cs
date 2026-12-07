@@ -32,6 +32,8 @@ public sealed record NewWorldPreferences
     public NewWorldPreferences FollowPresetRename(IReadOnlyDictionary<string, string> renamed) =>
         renamed.TryGetValue(PresetName, out var name) ? this with { PresetName = name } : this;
 
+    public NewWorldPreferences WithShape(LandShapeKind shape) => this with { Shape = shape };
+
     public NewWorldPreferences Normalize(BiomeTable biomes, IEnumerable<GeneratorPreset> presets)
     {
         var defaults = new NewWorldPreferences();
