@@ -2,14 +2,14 @@
 
 **An optional mod for 7 Days to Die that connects the game to Gnostic - 7D2D Map Editor. Teleport to any spot on the editor's map and take pictures of POIs. Play your world straight after export, and pin notes in the game that show up in the editor.**
 
-## New in 1.2.0
+## New in 1.3.0
 
-- **Save backup before a rebuild.** Game Link makes a backup of the save before **Rebuild the area around the player** changes it. It keeps the last 3 backups of each save. If the backup fails, the game does not rebuild.
-- **Rebuild only the changed chunks.** A rebuild makes only the chunks that your map changes touch, at all places on the map. Other chunks keep their player buildings, loot, bedrolls and land claims.
-- **Trees, rocks and POIs.** In the rebuilt chunks, trees and rocks stand on the new ground. Each POI starts new, with its sleeping enemies and triggers.
-- **Start a new playtest save.** The editor makes a backup of the old playtest save, and the game makes a new one from the exported world.
+- **Show in editor.** Press **F1** and enter `editor`. The editor centres its map on your place and selects the POI you stand in.
+- **Vehicles.** While you ride a vehicle, the player arrow in the editor and your `pin` notes point the way you look.
+- **Backups.** Before a rebuild, Game Link always keeps the backup it just made, also after a change to the computer's clock.
+- **Pictures.** When a picture times out, the game's log lists the chunks that did not draw.
 
-**Gnostic Game Link 1.2.0 needs the editor v2.5.0 or later, and the editor v2.5.0 needs Game Link 1.2.0.** Update both together.
+**Gnostic Game Link 1.3.0 works with the editor v2.5.0 or later. Use the editor v2.6.0 for the `editor` command.** The editor v2.6.0 also works with Game Link 1.2.0, without the changes above.
 
 ## What it does
 
@@ -27,7 +27,11 @@
 
 **Mark a POI.** Right-click a POI and click **Add Waypoint**. The game shows a temporary waypoint on its map and compass.
 
-**See yourself on the map.** **Layers > Show player** shows a purple arrow where you are and the way you face. **Follow** keeps you in view while you walk.
+**See yourself on the map.** **Show player** (bottom right of the map) shows a purple arrow where you are and the way you face, and a trail where you went. **Follow player** keeps you in view while you walk.
+
+**Find your place in the editor.** Press **F1** and enter `editor`. The editor centres its map on you and selects the POI you stand in.
+
+**Step through the map.** In the editor's Issues tab, **Step through** lists the issues, traders, spawn points, tier 5 POIs or towns. Teleport to each in turn, also with **Ctrl+Alt+Right** in the game.
 
 **A plug in the status bar** shows the state of the link. Grey: the game does not reply. Yellow: the game replies, but it does not have this world open. Green: you host the game, and it has this world open. Red: the mod is older than the editor needs, or the session check fails. Point to the plug to see why.
 
@@ -37,14 +41,14 @@ The editor checks that the game has the same world open before it teleports you 
 
 - 7 Days to Die 3.4, with Easy Anti-Cheat (EAC) off
 - Single-player, or a game that you host on the same PC
-- [Gnostic - 7D2D Map Editor](https://7daystodiemods.com/mods/gnostic-7d2d-map-editor) v2.5.0 or later, on the same PC
+- [Gnostic - 7D2D Map Editor](https://7daystodiemods.com/mods/gnostic-7d2d-map-editor) v2.5.0 or later (v2.6.0 for all features), on the same PC
 
 Game Link does not work when you join another player's game or a dedicated server.
 
 ## Install
 
 1. Close the game.
-2. Download **[GnosticGameLink-1.2.0.zip](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.2.0.zip)** from GitHub.
+2. Download **[GnosticGameLink-1.3.0.zip](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.3.0.zip)** from GitHub.
 3. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if it does not exist. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`. If you have an older Game Link, replace its folder.
 4. Start the game with EAC off. With EAC on, the game does not load the mod.
 
@@ -65,7 +69,7 @@ The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/
 
 - Use the playtest save that the editor makes (`<world> Playtest`), not a save that you play for real. For another save, the warning tells you, and **Cancel** is the default button.
 - Move vehicles and collect dropped backpacks first. Finish or drop the quests in the area. If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
-- Read the warning before you click **OK**. Click **Cancel** if you are not sure.
+- Read the warning before you click **Rebuild**. Click **Cancel** if you are not sure.
 
 Game Link makes a backup of the save before the rebuild, in `%AppData%\7DaysToDie\GnosticGameLink\Backups\<world>`. To restore a backup:
 

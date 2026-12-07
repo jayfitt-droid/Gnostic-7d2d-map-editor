@@ -2,25 +2,26 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.5.0
+## New in v2.6.0
 
-**If you use Gnostic Game Link, update Game Link to 1.2.0 together with the editor.** This version does not work with an older Game Link.
+**A world in one click.** On the new start screen, pick a size and a preset, then click **Make world**. The editor generates a complete, playable world.
 
-**Rebuild only what changed.** With Game Link 1.2.0, rebuild all areas of the map you've changed. Trees, rocks and POIs come back on the new ground, with their sleeping enemies. Game Link makes a backup of the save first.
+**Draw your land your way.** Land mode now has **Outline**, **Brush** and **Erase**. Import a map picture or a heightmap and trace the coast from it.
 
-**Start a new playtest save.** Export, and the game starts a new playtest save on the new world. The editor makes a backup of the old one.
+**Generate all.** Run every stage with one click, or only the stages that still need to run. Each stage is still its own undo step.
 
-**Messages panel.** All the status messages of the session in one list, with their times. Copy them into a bug report.
+**Step through the map in the game.** With Gnostic Game Link, teleport to each issue, trader, spawn point, tier 5 POI or town in turn, with a key in the game.
 
-Also a better way to replace a POI. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also a simpler New World dialog, eleven presets, a player trail, two new guided tours, and a Light or Dark theme of your choice. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
 **Generate**
-- Make a complete world in six stages: terrain, town sites, lakes and rivers, highways, wilderness POIs and spawns. Re-roll any stage and keep the rest.
+- Make a complete world in six stages: terrain, town sites, lakes and rivers, highways, wilderness POIs and spawns. Run them all with **Generate all**, or re-roll any stage and keep the rest.
+- **Quick world** on the start screen: a playable world in one click.
 - One island, a chain of islands or a peninsula, with highway bridges between the islands.
-- Or draw your own land with boxes of land and water, then build the terrain from the drawing.
-- Eight presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
+- Or draw your own land with boxes, outlines and a brush, or trace it from a map picture or a heightmap. Then build the terrain from the drawing.
+- Eleven presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
 
 **Terrain**
 - Raise, Lower, Flatten, Smooth, Roughen.
@@ -46,7 +47,7 @@ Also a better way to replace a POI. The [changelog](https://github.com/jayfitt-d
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.2.0 mod. Then start or open the playtest save from Export, teleport to any spot or issue, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player on the map.
+- Install the optional Gnostic Game Link 1.3.0 mod. Then start or open the playtest save from Export, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
 - **Rebuild the area around the player** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
@@ -57,7 +58,7 @@ Also a better way to replace a POI. The [changelog](https://github.com/jayfitt-d
 - Export writes all files first and only then replaces the old ones, so a failed export never breaks a world.
 
 **Easy to learn**
-- Two layouts: Flat (ribbon, palette, brush sliders and status bar) and Modern (one row of tools and a side bar). Both have light and dark modes that follow Windows.
+- Two layouts: Flat (ribbon, palette, brush sliders and status bar) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
 - Guided tours in the Help menu, a Ruler (K) for length and slope, and world statistics on the World tab.
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
@@ -78,7 +79,6 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 ## Known issues
 
 - Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
-- If you open two editor windows, they share one recovery copy and one settings file. Closing one window can remove the other window's recovery copy or its new town presets. ([#137](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/137), [#138](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/138))
 - If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
 - Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
 
@@ -101,7 +101,7 @@ The editor finds the game through Steam. If it can't, use **Settings > Game Fold
 
 ## Quick start
 
-1. **New World** (Ctrl+N), or **Open** (Ctrl+O) an existing world's `map_info.xml` or `dtm.raw`.
+1. On the start screen, click **Make world** for a quick world, **New world...** (Ctrl+N), or **Open...** (Ctrl+O) for an existing world's `map_info.xml` or `dtm.raw`.
 2. Use the tools, the **Generate** panel, or both.
 3. **Save** (Ctrl+S) as a `.7dmap` project while you work.
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
