@@ -46,6 +46,34 @@ public sealed class GuidedToursTests
     }
 
     [Theory]
+    [InlineData(false, "terrain")]
+    [InlineData(true, "move-poi")]
+    public void WorldTourAdvancesWhenLeavingLandMode(bool changeWorld, string nextStep)
+    {
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen };
+        var tour = changeWorld ? GuidedTours.ChangeWorld : GuidedTours.StagesAndTools;
+        var runner = new TourRunner(tour, state.Contains);
+        Assert.Equal("leave-land", runner.Current?.Id);
+
+        state.Add(TourCondition.OutsideLandMode);
+        runner.Update();
+        Assert.Equal(nextStep, runner.Current?.Id);
+        Assert.False(runner.CanGoBack);
+    }
+
+    [Theory]
+    [InlineData(false, "terrain")]
+    [InlineData(true, "move-poi")]
+    public void WorldTourSkipsLeaveLandOutsideLandMode(bool changeWorld, string firstStep)
+    {
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.OutsideLandMode };
+        var tour = changeWorld ? GuidedTours.ChangeWorld : GuidedTours.StagesAndTools;
+        var runner = new TourRunner(tour, state.Contains);
+        Assert.Equal(firstStep, runner.Current?.Id);
+        Assert.False(runner.CanGoBack);
+    }
+
+    [Theory]
     [InlineData(false, "rectangle")]
     [InlineData(true, "import-picture")]
     public void DrawingTourWaitsForADrawnWorld(bool tracePicture, string firstDrawingStep)
@@ -210,7 +238,7 @@ public sealed class GuidedToursTests
     [Fact]
     public void ChangeWorldAdvancesAfterOpenMoveReplaceAndFreshSpawns()
     {
-        var state = new HashSet<TourCondition>();
+        var state = new HashSet<TourCondition> { TourCondition.OutsideLandMode };
         var runner = new TourRunner(GuidedTours.ChangeWorld, state.Contains);
         Assert.Equal("open-world", runner.Current?.Id);
 
@@ -234,7 +262,8 @@ public sealed class GuidedToursTests
     [Fact]
     public void ChangeWorldSkipsOpenWithAWorldAlreadyOpen()
     {
-        var runner = new TourRunner(GuidedTours.ChangeWorld, condition => condition == TourCondition.WorldOpen);
+        var state = new HashSet<TourCondition> { TourCondition.WorldOpen, TourCondition.OutsideLandMode };
+        var runner = new TourRunner(GuidedTours.ChangeWorld, state.Contains);
         Assert.Equal("move-poi", runner.Current?.Id);
         Assert.False(runner.CanGoBack);
     }
