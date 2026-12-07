@@ -340,7 +340,7 @@ Sometimes the editor cannot read an entry in a world file, for example a POI or 
 
 ### Read the world statistics
 
-Open the **World** tab in the side panel. The **Land** and **Water** bar shows the percentage of the full map. **Height range** shows the lowest and highest terrain heights in metres. The biome bars show the percentage of land in each biome. The bars use the same biome colours as the map.
+Open the **World** tab in the side panel. The **Land** and **Water** bar shows the percentage of the full map. **Height range** shows the lowest and highest terrain heights in metres. The biome pie chart shows the percentage of land in each biome. The chart uses the same biome colours as the map.
 
 **Road length (estimate)** gives the length of asphalt and gravel in kilometres. The editor divides the painted area by 18 m for asphalt and by 9 m for gravel. Gravel paint can include road shoulders. Changes in road width change the estimate.
 
