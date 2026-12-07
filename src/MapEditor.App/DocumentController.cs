@@ -433,7 +433,7 @@ internal sealed class DocumentController
 
     /// <summary>
     /// Validates, then asks where to export the world folder, and does what the Export dialog's "After export" choice
-    /// asks: open the world in the game or rebuild the area around the player.
+    /// asks: open the world in the game or rebuild the changed chunks in the open save.
     /// </summary>
     public async Task<bool> ExportAsync()
     {

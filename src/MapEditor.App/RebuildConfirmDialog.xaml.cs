@@ -6,10 +6,10 @@ using MapEditor.Core.GameLink;
 namespace MapEditor.App;
 
 /// <summary>
-/// Asks before "Rebuild the area around the player" (#389): a short warning, with the details folded away as in Export
-/// World. Enter picks the default (Cancel when the warning says so, else Rebuild), Esc or the close button cancels, and
-/// Ctrl+C copies the whole warning. Rebuild has no access key: WPF fires one without Alt when a button has the focus,
-/// so one stray key would start a rebuild that Cancel guards.
+/// Asks before "Rebuild the changed chunks in the open save" (#389): a short warning, with the details folded away as
+/// in Export World. Enter picks the default (Cancel when the warning says so, else Rebuild), Esc or the close button
+/// cancels, and Ctrl+C copies the whole warning. Rebuild has no access key: WPF fires one without Alt when a button has
+/// the focus, so one stray key would start a rebuild that Cancel guards.
 /// </summary>
 public partial class RebuildConfirmDialog : Window
 {

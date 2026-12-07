@@ -49,7 +49,7 @@
             <RadioButton x:Name="PlaytestRadio" GroupName="AfterExport" Margin="0,4,0,0"
                          Content="Open the playtest save in the game" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <RadioButton x:Name="RebuildRadio" GroupName="AfterExport" Margin="0,4,0,0"
-                         Content="Rebuild the area around the player" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
+                         Content="Rebuild the changed chunks in the open save" Click="Action_Click" ToolTipService.ShowOnDisabled="True" />
             <TextBlock x:Name="RebuildNote" TextWrapping="Wrap" Margin="24,4,0,0"
                        Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
             <TextBlock x:Name="UnavailableActionHint" Text="Point at an option that is not available to see why."
