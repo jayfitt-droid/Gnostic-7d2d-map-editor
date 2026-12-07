@@ -208,10 +208,8 @@ public static class GeneratorRunner
 
     private static string Features(FeatureResult result, int seed)
     {
-        // A river is one chain of stamps; count each chain once.
-        var placed = result.Added.Where(f => f.Chain == 0 || f.Kind == FeatureKind.River)
-            .GroupBy(f => f.Chain != 0 ? (object)f.Chain : f).Select(c => c.First().Kind)
-            .GroupBy(k => k).OrderBy(k => k.Key).Select(k => $"{k.Count()} {FeatureStage.Plural(k.Key)}").ToList();
+        var placed = StagePlacementCounts.Features(result.Added)
+            .Select(f => $"{f.Count} {FeatureStage.Plural(f.Kind)}").ToList();
         return (placed.Count == 0 ? "nothing placed" : string.Join(", ", placed)) + $" (seed {seed})"
                + (result.Shortfalls.Count > 0 ? ". " + string.Join(" ", result.Shortfalls) : "");
     }

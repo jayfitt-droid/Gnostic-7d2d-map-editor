@@ -1,0 +1,39 @@
+using MapEditor.Core.Generate;
+
+namespace MapEditor.Core.Tests;
+
+public sealed class StagePlacementCountsTests
+{
+    [Fact]
+    public void Distinct_unchained_features_with_the_same_hash_each_count_once()
+    {
+        // Feature is sealed and uses object identity hashes. Find a collision with real feature instances.
+        var byHash = new Dictionary<int, Feature>();
+        for (int i = 0; i < 250_000; i++)
+        {
+            var feature = new Feature { Kind = FeatureKind.Crater };
+            int hash = feature.GetHashCode();
+            if (byHash.TryAdd(hash, feature)) continue;
+
+            var first = byHash[hash];
+            Assert.NotSame(first, feature);
+            Assert.Equal((FeatureKind.Crater, 2), Assert.Single(StagePlacementCounts.Features([first, feature, first])));
+            return;
+        }
+
+        Assert.Fail("No feature identity hash collision found after 250,000 allocations.");
+    }
+
+    [Fact]
+    public void A_river_chain_with_three_stamps_counts_once()
+    {
+        Feature[] chain =
+        [
+            new() { Chain = 1, Kind = FeatureKind.Lake },
+            new() { Chain = 1, Kind = FeatureKind.River },
+            new() { Chain = 1, Kind = FeatureKind.River },
+        ];
+
+        Assert.Equal((FeatureKind.River, 1), Assert.Single(StagePlacementCounts.Features(chain)));
+    }
+}
