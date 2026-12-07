@@ -1,8 +1,10 @@
 <UserControl x:Class="MapEditor.App.WorldStatsPanel"
              xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:local="clr-namespace:MapEditor.App"
              UseLayoutRounding="True">
     <UserControl.Resources>
+        <local:BiomePieConverter x:Key="BiomePie" />
         <Style x:Key="StatsLabel" TargetType="TextBlock">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="TextWrapping" Value="Wrap" />
@@ -35,22 +37,18 @@
             </Grid>
         </DataTemplate>
         <DataTemplate x:Key="BiomeRow">
-            <StackPanel Margin="0,3,0,4">
-                <DockPanel Margin="0,0,0,3">
-                    <TextBlock DockPanel.Dock="Right" Text="{Binding Percent, StringFormat={}{0:0.0}%}" Style="{StaticResource StatsValue}" />
-                    <TextBlock Text="{Binding Label}" Style="{StaticResource StatsLabel}" />
-                </DockPanel>
-                <Grid Height="6">
-                    <Border Background="{DynamicResource TextFillColorPrimaryBrush}" Opacity="0.20" />
-                    <Rectangle Fill="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                               Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" StrokeThickness="1"
-                               RenderTransformOrigin="0,0">
-                        <Rectangle.RenderTransform>
-                            <ScaleTransform ScaleX="{Binding Fraction}" />
-                        </Rectangle.RenderTransform>
-                    </Rectangle>
-                </Grid>
-            </StackPanel>
+            <Grid Margin="0,2">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <Rectangle Width="10" Height="10" Margin="0,3,6,0" VerticalAlignment="Top"
+                           Fill="{Binding Color, Converter={StaticResource RgbToBrush}}"
+                           Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" StrokeThickness="1" />
+                <TextBlock Grid.Column="1" Text="{Binding Label}" Style="{StaticResource StatsLabel}" />
+                <TextBlock Grid.Column="2" Text="{Binding Percent, StringFormat={}{0:0.0}%}" Style="{StaticResource StatsValue}" />
+            </Grid>
         </DataTemplate>
     </UserControl.Resources>
     <StackPanel>
@@ -95,7 +93,38 @@
 
                         <TextBlock Text="Biomes (% of land)" Style="{StaticResource StatsSection}" />
                         <TextBlock Text="{Binding BiomeStatus}" Style="{StaticResource StatsMessage}" />
-                        <ItemsControl ItemsSource="{Binding Biomes}" ItemTemplate="{StaticResource BiomeRow}" />
+                        <Grid>
+                            <Grid.Style>
+                                <Style TargetType="Grid">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding Biomes.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Grid.Style>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto" />
+                                <ColumnDefinition Width="*" />
+                            </Grid.ColumnDefinitions>
+                            <ItemsControl Width="120" Height="120" VerticalAlignment="Top" Margin="0,0,12,0"
+                                          ItemsSource="{Binding Biomes, Converter={StaticResource BiomePie}}">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <Canvas />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Path Data="{Binding Geometry}" Fill="{Binding Color, Converter={StaticResource RgbToBrush}}"
+                                              Stroke="{DynamicResource TextFillColorSecondaryBrush}" StrokeThickness="1"
+                                              StrokeLineJoin="Round" ToolTip="{Binding Tooltip}" />
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                            <ItemsControl Grid.Column="1" VerticalAlignment="Center"
+                                          ItemsSource="{Binding Biomes}" ItemTemplate="{StaticResource BiomeRow}" />
+                        </Grid>
 
                         <Border BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="0,1,0,0" Margin="0,12,0,0" />
                         <TextBlock Text="Road length (estimate)" Style="{StaticResource StatsSection}"
