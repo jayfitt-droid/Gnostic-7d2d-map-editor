@@ -65,9 +65,6 @@ public sealed class WorldStatsViewModel
     public string ExtraFiles { get; }
     public IReadOnlyList<string> Warnings { get; }
 
-    public sealed record ShareRow(string Label, double Percent, uint Color)
-    {
-        public double Fraction => Percent / 100;
-    }
+    public sealed record ShareRow(string Label, double Percent, uint Color);
     public sealed record ValueRow(string Label, string Value);
 }
