@@ -33,7 +33,7 @@ The editor writes a world folder that the game loads directly. The game does not
 
 The editor reads stamps, prefabs and biome colours from your copy of the game. It does not include game files.
 
-The editor also reads prefabs from your mods and from `%APPDATA%\7DaysToDie\LocalPrefabs`. The game's prefab editor saves your prefabs in that folder. If two prefabs have the same name, the editor uses the prefab from `LocalPrefabs`, as the game does.
+The editor reads prefabs from `LocalPrefabs` in the user data folder. The game's prefab editor saves your prefabs in that folder. The editor also reads prefabs from mods that have a `ModInfo.xml` file. If two prefabs have the same name, the editor uses the prefab from `LocalPrefabs`, as the game does.
 
 ## 2. Before you start
 
@@ -59,9 +59,17 @@ To look for a new version, click **Help > Check for Updates...**. This menu item
 
 ### Set the game folder
 
-The editor finds the game through Steam. If it cannot find the game, click **Settings > Game Folder**. Select the folder that contains the `Data` folder.
+The editor finds the game through Steam. To select a different install, click **Settings > Game Folder...**. Select the folder that contains the `Data` folder.
 
 You can also click **Change...** on the **World** tab. Wait for the current operation to finish before you change the folder. You can edit or save the world again after the editor loads the game data.
+
+#### Game 2.x and Undead Legacy
+
+For game 2.0 through 2.6, select that install in **Settings > Game Folder...**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
+
+To change the folder for this install, click **Settings > User Data Folder...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
+
+With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`. Game Link is unavailable with game 2.x.
 
 ## 3. The window
 
@@ -163,7 +171,7 @@ The game puts you on the ground at that place. The numbers in the command are th
 Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor needs Gnostic Game Link 1.2.0 or later. Install Game Link 1.3.0 to get all the features: with 1.2.0, the `editor` command and the vehicle heading do not work. With a Game Link older than 1.2.0, no Game Link feature works.
 
 1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
-2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
+2. Extract the `GnosticGameLink` folder into `Mods` inside the user data folder shown on the **World** tab. Create the `Mods` folder if you need it. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
 3. Start the game with Easy Anti-Cheat (EAC) off. Play in single-player or host the game on this PC.
 
 ##### Teleport and add a waypoint
@@ -567,7 +575,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 
 ### Make the world in one run
 
-1. Set the game folder under **Settings > Game Folder**.
+1. Set the game folder under **Settings > Game Folder...**.
 2. Set the options for the stages you want to run.
 3. Click **Generate all** at the top of the panel.
 4. If the editor asks to replace the terrain, click **OK** to continue.
@@ -988,14 +996,16 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 ### Export
 
 1. Press **Ctrl+E**, or click **Export**.
-2. Select a folder. To play the world, select the game's `GeneratedWorlds` folder.
+2. To play the world, click **Use the game's GeneratedWorlds folder**. The editor selects the folder for the current install.
 3. The editor validates the world before it writes the world folder. The issues are in a list under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
 
 If the world has no spawn points, the editor adds one on the dry ground nearest the centre. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
 
 The world then shows under **New Game** in the game.
 
-If you export to the same folder again, the world keeps its ID. Uppercase and lowercase letters in the folder name match.
+If you export to the same folder again, the world usually keeps its ID. Uppercase and lowercase letters in the folder name match.
+
+If you export a world from game 3.x to a different folder for game 2.x, the editor checks its `main.ttw`. If the file is too new, the editor replaces it and gives the world a new ID. For game 2.x, the editor uses a compatible template from `GeneratedWorlds` when available. If there is no template, the editor writes a new `main.ttw`.
 
 Under **After export**, select **Do nothing**, **Start a new playtest save in the game**, **Open the playtest save in the game**, or **Rebuild the changed chunks in the open save**. The editor keeps your selection for the next export.
 
@@ -1006,7 +1016,7 @@ The playtest save is a save named `<world> Playtest`. **Export World** has two o
 - **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
 - **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the changed chunks in the open save](#rebuild-the-changed-chunks-in-the-open-save). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
 
-Set the game folder in **Settings > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
+Set the game folder in **Settings > Game Folder...** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
 
 The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the options for the save name, change the world name.
 
@@ -1034,7 +1044,7 @@ Start the game with Gnostic Game Link. Open a save that uses the world you expor
 
 The game rebuilds only the chunks that your map changes touch. A chunk is a square of 16 m by 16 m. The changes can be anywhere on the map. You do not have to go to them first. The editor compares the export with the world files that are already in the export folder. It finds changes to ground height, paint, water, biomes, radiation and POIs. For a POI that you add, move, turn or remove, it uses the old position and the new position. The game also rebuilds all of each POI on these chunks, so it does not cut a POI in half. Chunks that did not change keep their buildings, loot, bedrolls and land claims.
 
-The editor keeps a list of changed chunks for each export folder that the game uses. This includes folders in `GeneratedWorlds`, and world folders of mods in `%APPDATA%\7DaysToDie\Mods`, when the game folder is not set. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
+For game 3.x, the editor keeps a list of changed chunks for each export folder that the game uses. This includes worlds in `GeneratedWorlds` and mod worlds in `Mods` inside the user data folder. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
 
 The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder and the list is empty. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` does not add to the list.
 
@@ -1057,8 +1067,8 @@ If Game Link cannot make the backup, it does not rebuild. For example, the disk 
 To restore a backup:
 
 1. Close the game, or go to the main menu.
-2. Go to the save folder, `%APPDATA%\7DaysToDie\Saves\<world>\<save>`. Rename it, for example to `<save> old`. Do not copy the backup over the save folder: the save can have newer files that the backup does not replace.
-3. Copy the backup folder into `%APPDATA%\7DaysToDie\Saves\<world>`.
+2. Find `Saves\<world>\<save>` inside the user data folder shown on the **World** tab. Rename the save folder, for example to `<save> old`.
+3. Copy the backup folder into `Saves\<world>`. Use the copy as the complete save folder.
 4. Rename the copy to the save name, `<save>`.
 5. Continue the save in the game. When the save is correct, you can delete the `<save> old` folder.
 
@@ -1072,7 +1082,7 @@ If the export fails or you cancel it, the editor keeps the existing PNG file.
 
 Use **Package** to share your maps with other players. The editor puts one or more exported maps into a mod zip. The zip also holds the custom prefabs that the maps use. A player unzips it into the game's `Mods` folder.
 
-1. Set the game folder first (**Settings > Game Folder**). The editor uses it to find the game's own prefabs.
+1. Set the game folder first (**Settings > Game Folder...**). The editor uses it to find the game's own prefabs.
 2. Click **Package**, or click **World > Package Maps**. You do not have to open a world.
 3. Select the maps from the list. The list shows the maps in the game's `GeneratedWorlds` folder.
 4. Type a **Display name**. The editor makes the **Name** (the mod folder name) from it. You can change the name.
