@@ -4,9 +4,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
 using MapEditor.Core.Theming;
-using Microsoft.Win32;
 
 namespace MapEditor.App;
 
@@ -15,39 +13,23 @@ namespace MapEditor.App;
 /// </summary>
 internal static class ModernTheme
 {
-    private const string FluentAssembly = "PresentationFramework.Fluent";
     private const string WindowBrushKey = "SolidBackgroundFillColorBaseBrush";
     private const int DwmCaptionColor = 35;
 
     private static ResourceDictionary? _colours;
-    private static DispatcherTimer? _refresh;
     private static bool _dark;
 
-    /// <summary>Applies the colours and keeps them matched to the active Fluent theme.</summary>
+    /// <summary>Applies the colours before the first window loads.</summary>
     public static void Start()
     {
         Apply();
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((sender, _) => Paint((Window)sender)));
-
-        // Windows tells WPF about the change at about the same time, so wait for Fluent to swap its colours first.
-        _refresh = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
-        _refresh.Tick += (_, _) => Refresh();
-        SystemEvents.UserPreferenceChanged += (_, e) =>
-        {
-            if (e.Category is UserPreferenceCategory.General or UserPreferenceCategory.Color or UserPreferenceCategory.VisualStyle)
-                Application.Current.Dispatcher.BeginInvoke(() =>
-                {
-                    _refresh.Stop();
-                    _refresh.Start();
-                });
-        };
     }
 
     /// <summary>Rebuilds the Modern colours after Fluent changes and repaints all open windows.</summary>
     public static void Refresh()
     {
-        _refresh?.Stop();
         Apply();
         foreach (Window window in Application.Current.Windows) Paint(window);
     }
@@ -59,22 +41,28 @@ internal static class ModernTheme
         _colours = null;
 
         // High contrast belongs to Windows: leave those colours alone.
-        var fluent = merged.FirstOrDefault(d => d.Source?.OriginalString.Contains(FluentAssembly, StringComparison.Ordinal) == true);
+        var fluent = FluentTheme.Current;
         if (fluent is null || SystemParameters.HighContrast) return;
 
+        _dark = FluentTheme.IsDark(fluent);
+        _colours = BuildColours(fluent, _dark);
+        merged.Add(_colours);
+    }
+
+    /// <summary>Builds Modern brush overrides for a set of Fluent colours.</summary>
+    public static ResourceDictionary BuildColours(ResourceDictionary fluent, bool dark)
+    {
         var brushes = new Dictionary<string, Brush>();
         Collect(fluent, brushes);
-        // Fluent's file name doesn't say the mode when it follows Windows, but its text colour does.
-        _dark = brushes.GetValueOrDefault("TextFillColorPrimaryBrush") is SolidColorBrush { Color.R: > 128 };
 
         var accents = new HashSet<uint>();
         foreach (string key in ModernPalette.AccentKeys)
             if (brushes.GetValueOrDefault(key) is SolidColorBrush accent) accents.Add(ToArgb(accent.Color));
 
-        _colours = new ResourceDictionary();
+        var colours = new ResourceDictionary();
         foreach (var (key, brush) in brushes)
-            if (Convert(key, brush, _dark, accents) is { } mapped) _colours[key] = mapped;
-        merged.Add(_colours);
+            if (Convert(key, brush, dark, accents) is { } mapped) colours[key] = mapped;
+        return colours;
     }
 
     /// <summary>Gives a window a solid background and a matching title bar, in place of the Windows backdrop.</summary>
