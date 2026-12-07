@@ -174,6 +174,15 @@ public static class WorldValidator
                 (Math.Max(a.Cells.Z0, b.Cells.Z0) + Math.Min(a.Cells.Z1, b.Cells.Z1)) / 2));
         }
 
+        // After the overlaps, so a town full of dead ends doesn't push them past the cap.
+        foreach (var end in DeadEnds.Find(world, library))
+        {
+            string edge = end.Dir switch { 0 => "north", 1 => "east", 2 => "south", _ => "west" };
+            Add(new(IssueSeverity.Warning,
+                $"{end.Tile.Name}: the street ends at its {edge} edge. No road or street tile meets it there, so it is a dead end.",
+                end.X, end.Z));
+        }
+
         if (listed > MaxIssues)
             issues.Add(new(IssueSeverity.Info, $"… and {listed - MaxIssues:N0} more prefab issues."));
         foreach (var (name, count) in unknown.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
