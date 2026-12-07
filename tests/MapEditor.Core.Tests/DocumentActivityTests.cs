@@ -45,6 +45,7 @@ public sealed class DocumentActivityTests
     public void An_idle_editor_can_open_save_autosave_close_and_update()
     {
         Assert.True(Idle.CanOpen);
+        Assert.True(Idle.CanSave);
         Assert.False(Idle.OpeningOrBusy);
         Assert.True(Idle.CanUseWorld);
         Assert.True(Idle.CanAutosave);
@@ -75,14 +76,19 @@ public sealed class DocumentActivityTests
     }
 
     [Fact]
-    public void Land_mode_blocks_open_and_save_but_not_the_autosave()
+    public void Land_mode_allows_save_open_and_close_when_idle_and_blocks_export()
     {
         var land = Idle with { LandMode = true };
-        Assert.False(land.CanOpen);
+        Assert.True(land.CanOpen);
+        Assert.True(land.CanClose);
+        Assert.False((land with { Gesture = true }).CanClose);
         Assert.False(land.CanUseWorld);
+        Assert.True(land.CanSave);
+        Assert.False((land with { Busy = true }).CanSave);
+        Assert.False((land with { Gesture = true }).CanSave);
+        Assert.False((land with { HasWorld = false }).CanSave);
         Assert.True(land.CanAutosave);
-        // Open Recent checks only for an open or work under way.
-        Assert.False(land.OpeningOrBusy);
+        Assert.False(land.CanCloseWithoutAsking);
     }
 
     [Fact]
@@ -119,9 +125,9 @@ public sealed class DocumentActivityTests
     }
 
     [Fact]
-    public void An_unbuilt_drawn_world_is_never_autosaved_and_closes_without_asking()
+    public void A_new_empty_land_world_skips_autosave_and_closes_without_asking()
     {
-        var drawn = Idle with { NewLandWorld = true };
+        var drawn = Idle with { LandMode = true, NewLandWorld = true };
         Assert.False(drawn.CanAutosave);
         Assert.True(drawn.CanCloseWithoutAsking);
     }

@@ -5,6 +5,7 @@ using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
 using MapEditor.App.Map;
+using MapEditor.Core.IO;
 using MapEditor.Core.Ops;
 using Microsoft.Win32;
 
@@ -14,8 +15,11 @@ public partial class MainWindow
 {
     private readonly LandToolController _landTools;
     private bool _newLandWorld;
+    private ProjectDocument.LandSession? _landSession;
+    private bool IsNewLandWorld => _newLandWorld && _projectSettings.LandDraft is not { IsEmpty: false }
+        && _projectSettings.LandGuide is null;
 
-    private void EnterLandMode(bool newWorld)
+    private void EnterLandMode(bool newWorld, LandDrawing? draft = null)
     {
         if (_world is not { } world || _projectSettings.Generator?.Terrain.Shape is not { Kind: LandShapeKind.Drawn } shape) return;
         _tools.CancelRoad();
@@ -24,7 +28,10 @@ public partial class MainWindow
         _vm.IsLandMode = true;
         UpdateLandOutline();
         _vm.Status = "Draw the land, then click Build World.";
-        _landTools.Begin(world.Size, shape.Drawing, _projectSettings.LandGuide);
+        _landTools.Begin(world.Size, draft ?? shape.Drawing, _projectSettings.LandGuide);
+        _projectSettings.LandDraft = _landTools.Snapshot();
+        _landSession = _document.BeginLandSession();
+        UpdateUndoText();
         UpdateToolState();
         Map.Focus();
     }
@@ -32,6 +39,10 @@ public partial class MainWindow
     private void ExitLandMode()
     {
         _landTools.End();
+        _projectSettings.LandDraft = null;
+        if (_landSession is { } session) _document.EndLandSession(session);
+        _landSession = null;
+        UpdateTitle();
         _vm.IsLandMode = false;
         _newLandWorld = false;
         UpdateLandOutline();
@@ -78,7 +89,7 @@ public partial class MainWindow
             _generateCancel?.Cancel();
             return;
         }
-        CancelLand();
+        if (ConfirmDiscardLand()) CancelLand();
     }
 
     private void CancelLand()
@@ -89,10 +100,22 @@ public partial class MainWindow
         else _vm.Status = "Land edits discarded.";
     }
 
-    private bool ConfirmDiscardLand() =>
-        _landTools.UndoName is null || ThemedMessageBox.Show(this,
-                "Discard the changes in Land mode?", "Land mode", MessageBoxButton.OKCancel,
-                MessageBoxImage.Question) == MessageBoxResult.OK;
+    private bool ConfirmDiscardLand()
+    {
+        var builtDrawing = _projectSettings.Generator?.Terrain.Shape.Drawing;
+        if (_landTools.UndoName is null && _projectSettings.LandDraft?.SameLand(builtDrawing) != false) return true;
+        return ThemedMessageBox.Show(this, "Discard the changes in Land mode?", "Land mode",
+            MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+    }
+
+    private void LandHistoryChanged(object? sender, EventArgs e)
+    {
+        _projectSettings.LandDraft = _landTools.Snapshot();
+        if (_landSession is { } session) _document.MarkLandChanged(session);
+        else MarkSettingsChanged();
+        UpdateTitle();
+        UpdateUndoText();
+    }
 
     private void LandPictureChanged(LandGuide? guide)
     {
@@ -169,7 +192,7 @@ public partial class MainWindow
         _landTools.EndSlider(ReferenceEquals(sender, LandFill) ? "change fill" : "change roughness", e.Canceled);
 
     private bool CanUndoLand(bool redo) =>
-        !_vm.IsBusy && !_landTools.IsDragging && (redo ? _landTools.RedoName : _landTools.UndoName) is not null;
+        !_vm.IsBusy && !_landTools.IsDraggingOrTracing && (redo ? _landTools.RedoName : _landTools.UndoName) is not null;
 
     private void UndoLand(bool redo)
     {

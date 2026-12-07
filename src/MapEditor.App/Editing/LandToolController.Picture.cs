@@ -64,7 +64,7 @@ public sealed partial class LandToolController
             guide.FitToMap(_size);
             SetPicture(guide, bitmap);
             // Don't cancel a stroke the user started while the picture was loading.
-            if (!IsDragging) Tool = LandTool.Picture;
+            if (!IsDraggingOrTracing) Tool = LandTool.Picture;
             CommitPictureChange();
             return true;
         }

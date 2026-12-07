@@ -141,7 +141,7 @@ public sealed class LandMaskTests
     }
 
     [Fact]
-    public void Format_eight_keeps_good_masks_and_drops_invalid_ones()
+    public void Project_load_keeps_good_masks_and_drops_invalid_ones()
     {
         const int size = 512, width = size / LandField.Cell;
         var mask = new LandMask(3, width, "n128L100W28");
@@ -157,7 +157,6 @@ public sealed class LandMaskTests
             string path = Path.Combine(directory.FullName, "masks.7dmap");
             ProjectStore.Save(world, path, new() { Generator = generator });
             ProjectStore.Load(path, out var loaded);
-            Assert.Equal(8, ProjectStore.FormatVersion);
             Assert.Equal(mask, Assert.Single(loaded.Generator!.Terrain.Shape.Drawing!.Masks));
         }
         finally

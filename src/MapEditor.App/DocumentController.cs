@@ -132,7 +132,7 @@ internal sealed class DocumentController
     /// </summary>
     private async Task OnceAtATime(Func<Task> open)
     {
-        if (Activity.OpeningOrBusy) return;
+        if (!Activity.CanOpen) return;
         _opening = true;
         CommandManager.InvalidateRequerySuggested();
         try
@@ -351,13 +351,13 @@ internal sealed class DocumentController
     // ---- save --------------------------------------------------------------
 
     /// <summary>
-    /// Ctrl+S: a project saves to its .7dmap, a world opened from a folder saves back to that folder, and anything
-    /// else asks where to save a project. Returns false if the user cancelled or the save failed.
+    /// Ctrl+S saves a project to its .7dmap. Outside Land mode, a world edited as a folder saves back to that folder.
+    /// Otherwise, asks where to save the project. Returns false if the user cancelled or the save failed.
     /// </summary>
     public async Task<bool> SaveAsync(bool saveAs)
     {
-        if (Document.World is not { } world) return false;
-        if (Document.SaveFolder(saveAs) is { } folder)
+        if (Document.World is not { } world || !Activity.CanSave) return false;
+        if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
             var (ok, _) = await WriteWorldAsync(folder);
             if (ok) _host.RecordHistoryEvent(HistoryEntry.Event($"Save: {Path.GetFileName(folder)}"));
@@ -418,12 +418,14 @@ internal sealed class DocumentController
             _host.SetSavedPinAcks(settings.PendingPinAcks);
             _host.RecordHistoryEvent(entry);
             Document.EndProjectSave(save);
+            _host.ProjectSaved();
             _settings.LastWorldFolder = path;
             _settings.AddRecent(path);
             _settings.Save();
             _host.UpdateTitle();
             _host.QueueWorldStats();
-            _vm.Status = $"Saved {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s. Use Export (Ctrl+E) to make a world the game can load.";
+            _vm.Status = $"Saved {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s."
+                + (_vm.IsLandMode ? "" : " Use Export (Ctrl+E) to make a world the game can load.");
             return true;
         }
         catch (Exception ex) when (FileErrors.IsWriteError(ex))
@@ -716,8 +718,13 @@ internal sealed class DocumentController
     /// First end a stroke or drag under way, for New, Open and Open World Folder: their shortcuts work while the mouse
     /// button is held (#322).
     /// </param>
-    public Task<bool> ConfirmDiscardAsync(bool finishGesture = false) =>
-        Document.ConfirmDiscardAsync(AskToSave, () => SaveAsync(saveAs: false), finishGesture ? _host.FinishGesture : null);
+    public Task<bool> ConfirmDiscardAsync(bool finishGesture = false)
+    {
+        if (finishGesture) _host.FinishGesture();
+        // A new Land mode world with nothing drawn has nothing to save.
+        if (_host.IsNewLandWorld) return Task.FromResult(true);
+        return Document.ConfirmDiscardAsync(AskToSave, () => SaveAsync(saveAs: false));
+    }
 
     private SaveAnswer AskToSave(string worldName) =>
         ThemedMessageBox.Show(_window, $"Save changes to {worldName}?", App.ProductName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
@@ -749,8 +756,7 @@ internal sealed class DocumentController
     }
 
     /// <summary>
-    /// The window's Closing event: waits for a save or autosave that runs, asks about Land mode's changes and unsaved
-    /// changes, and saves the editor's state before it ends.
+    /// The window's Closing event: waits for ongoing work, asks about unsaved changes, and saves the editor's state.
     /// </summary>
     public async void OnClosing(object? sender, CancelEventArgs e)
     {
@@ -772,15 +778,8 @@ internal sealed class DocumentController
             return;
         }
         _closeWhenIdle = false;
-        if (_vm.IsLandMode && !_host.ConfirmDiscardLand())
-        {
-            e.Cancel = true;
-            return;
-        }
-        // Discarding an unbuilt world clears it, so it has no world changes to save.
         if (Activity.CanCloseWithoutAsking)
         {
-            if (_vm.IsLandMode) _host.CancelLand();
             _host.SaveStateForExit("The editor is closing.");
             return;
         }
@@ -789,7 +788,6 @@ internal sealed class DocumentController
         try
         {
             if (!await ConfirmDiscardAsync()) return;
-            if (_vm.IsLandMode) _host.CancelLand();
             CloseConfirmed = true;
             _closeWhenIdle = true;
         }

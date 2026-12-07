@@ -589,7 +589,7 @@ public sealed class LandDrawingTests
                 var entry = zip.GetEntry("project.json")!;
                 JsonNode manifest;
                 using (var stream = entry.Open()) manifest = JsonNode.Parse(stream)!;
-                Assert.Equal(8, manifest["Format"]!.GetValue<int>());
+                manifest["Format"] = 8;
                 var strokes = manifest["DrawnWorldSettings"]!["Generator"]!["Terrain"]!["Shape"]!["Drawing"]!["Strokes"]!;
                 Assert.Equal(192, strokes[1]!["Radius"]!.GetValue<int>());
                 strokes[0]!.AsObject().Remove("Radius");

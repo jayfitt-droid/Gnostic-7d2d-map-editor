@@ -464,13 +464,13 @@
         <CommandBinding Command="{x:Static local:MainWindow.MessagesCommand}" Executed="Messages_Executed" />
         <CommandBinding Command="{x:Static local:MainWindow.OpenCommand}" Executed="Open_Executed" CanExecute="CanOpen_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.OpenWorldCommand}" Executed="OpenWorld_Executed" CanExecute="CanOpen_CanExecute" />
-        <CommandBinding Command="{x:Static local:MainWindow.SaveCommand}" Executed="Save_Executed" CanExecute="HasWorld_CanExecute" />
-        <CommandBinding Command="{x:Static local:MainWindow.SaveAsCommand}" Executed="SaveAs_Executed" CanExecute="HasWorld_CanExecute" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveCommand}" Executed="Save_Executed" CanExecute="CanSave_CanExecute" />
+        <CommandBinding Command="{x:Static local:MainWindow.SaveAsCommand}" Executed="SaveAs_Executed" CanExecute="CanSave_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.ExportCommand}" Executed="Export_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.ImportHeightmapCommand}" Executed="ImportHeightmap_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.ExportHeightmapCommand}" Executed="ExportHeightmap_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.ExportMapImageCommand}" Executed="ExportMapImage_Executed" CanExecute="HasWorld_CanExecute" />
-        <CommandBinding Command="{x:Static local:MainWindow.CloseWorldCommand}" Executed="CloseWorld_Executed" CanExecute="HasWorld_CanExecute" />
+        <CommandBinding Command="{x:Static local:MainWindow.CloseWorldCommand}" Executed="CloseWorld_Executed" CanExecute="CanClose_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.ValidateCommand}" Executed="Validate_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.GenerateCommand}" Executed="Generate_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.PackageCommand}" Executed="Package_Executed" />
@@ -539,7 +539,7 @@
             <Image Source="pack://application:,,,/app.ico" Width="16" Height="16" Margin="6,0,4,0" VerticalAlignment="Center"
                    Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Gnostic" />
             <Menu x:Name="MainMenu" Background="Transparent" VerticalAlignment="Center">
-                <MenuItem Header="_File" IsEnabled="{Binding IsWorldMode}" SubmenuOpened="FileMenu_SubmenuOpened">
+                <MenuItem Header="_File" SubmenuOpened="FileMenu_SubmenuOpened">
                     <MenuItem Header="_New World..." InputGestureText="Ctrl+N" Command="{x:Static local:MainWindow.NewWorldCommand}" />
                     <MenuItem Header="_Open..." InputGestureText="Ctrl+O" Command="{x:Static local:MainWindow.OpenCommand}"
                               ToolTip="Open a project (.7dmap), or a world's dtm.raw or map_info.xml" />
@@ -614,7 +614,7 @@
             </Menu>
             <Border Style="{StaticResource RibbonDivider}" Margin="6,8" />
             <Button Style="{StaticResource FlatButton}" Command="{x:Static local:MainWindow.SaveCommand}" ToolTip="Save (Ctrl+S)"
-                    Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Save">
+                    AutomationProperties.Name="Save">
                 <Path Data="{x:Static local:Icons.Save}" Style="{StaticResource IconPath}" Width="16" Height="16" />
             </Button>
             <Button Style="{StaticResource FlatButton}" Command="{x:Static local:MainWindow.UndoCommand}" ToolTip="{Binding UndoText}"

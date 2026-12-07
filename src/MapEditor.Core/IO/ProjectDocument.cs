@@ -68,6 +68,9 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// <summary>The world differs from what was last saved: a setting changed, or the history is not at the save point.</summary>
     public bool IsDirty => World is not null && (_dirty || !undo.AtSavePoint);
 
+    /// <summary>The last project loaded or saved for this world had a Land mode draft.</summary>
+    public bool HasSavedLandDraft { get; private set; }
+
     /// <summary>The file to open again when the editor restarts: the project, or else the world folder.</summary>
     public string? ReopenPath => ProjectPath ?? SourcePath;
 
@@ -85,6 +88,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         SourcePath = sourcePath;
         SavePath = sourcePath;
         ProjectPath = null;
+        HasSavedLandDraft = false;
         Settings = new ProjectStore.ProjectSettings();
         _dirty = false;
         undo.Clear();
@@ -104,6 +108,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     {
         ProjectPath = recovered ? null : path;
         Settings = settings;
+        HasSavedLandDraft = settings.LandDraft is not null;
         SavePath = recovered ? null : settings.ExportFolder;
     }
 
@@ -113,6 +118,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         autosaves.Discard();
         World = null;
         SourcePath = SavePath = ProjectPath = null;
+        HasSavedLandDraft = false;
         Settings = new ProjectStore.ProjectSettings();
         _exportPosition = null;
         _dirty = false;
@@ -129,6 +135,34 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         _dirty = true;
         _revision++;
         return true;
+    }
+
+    /// <summary>Land mode opened: remembers whether the project had unsaved changes, for <see cref="EndLandSession"/>.</summary>
+    public LandSession BeginLandSession() => new(_dirty, _revision);
+
+    /// <summary>The drawing in Land mode changed: the project has something new to save.</summary>
+    public void MarkLandChanged(LandSession session)
+    {
+        if (MarkSettingsChanged()) session.Changes++;
+    }
+
+    /// <summary>
+    /// Land mode closed and its draft is gone. That is a change if the saved project had a draft. Otherwise, when the
+    /// draft was the only change since Land mode opened, the project is as unsaved as it was then (#506).
+    /// </summary>
+    public void EndLandSession(LandSession session)
+    {
+        if (HasSavedLandDraft) MarkSettingsChanged();
+        else if (World is not null && session.Changes > 0 && _revision - session.Revision == session.Changes)
+            _dirty = session.Dirty;
+    }
+
+    /// <summary>The unsaved-changes state when Land mode opened, and the draft changes since.</summary>
+    public sealed class LandSession(bool dirty, long revision)
+    {
+        internal bool Dirty { get; } = dirty;
+        internal long Revision { get; } = revision;
+        internal int Changes { get; set; }
     }
 
     /// <summary>
@@ -219,6 +253,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     public void EndProjectSave(ProjectSave save)
     {
         ProjectPath = save.Path;
+        HasSavedLandDraft = save.Settings.LandDraft is not null;
         _dirty = _revision != save.Revision;
         undo.MarkSaved(save.Position);
         autosaves.Discard();

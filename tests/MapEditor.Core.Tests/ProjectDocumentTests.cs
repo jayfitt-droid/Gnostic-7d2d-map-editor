@@ -1,6 +1,8 @@
 using MapEditor.Core.Edit;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
@@ -81,6 +83,72 @@ public sealed class ProjectDocumentTests : IDisposable
         var start = _document.BeginExport();
         WriteFolder(folder);
         return _document.EndExport(start, folder, savedChanged);
+    }
+
+    [Fact]
+    public async Task Autosave_keeps_the_land_draft_and_project_save_tracks_its_presence()
+    {
+        NewWorld();
+        var settings = _document.Settings;
+        settings.Generator = new GeneratorSettings();
+        settings.Generator.Terrain.Shape.Kind = LandShapeKind.Drawn;
+        var draft = new LandDrawing { Boxes = [new(8, 16, 192, 256)] };
+        settings.LandDraft = draft;
+        _document.MarkSettingsChanged();
+
+        Assert.True(await _document.AutosaveAsync());
+        Assert.False(_document.HasSavedLandDraft);
+        ProjectStore.Load(_autosaves.CopyPath, out var recovered);
+        Assert.True(draft.SameLand(Assert.IsType<LandDrawing>(recovered.LandDraft)));
+
+        _document.UseProject(_autosaves.CopyPath, recovered, recovered: true);
+        Assert.True(_document.HasSavedLandDraft);
+        recovered.LandDraft = null;
+        _document.MarkSettingsChanged();
+        Assert.True(_document.HasSavedLandDraft);
+        SaveProject(In("Fresh.7dmap"));
+        Assert.False(_document.HasSavedLandDraft);
+
+        recovered.LandDraft = draft;
+        _document.MarkSettingsChanged();
+        SaveProject(In("Fresh.7dmap"));
+        Assert.True(_document.HasSavedLandDraft);
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public void Land_mode_cancel_on_a_saved_project_leaves_it_unchanged()
+    {
+        NewWorld();
+        SaveProject(In("Clean.7dmap"));
+        var session = _document.BeginLandSession();
+        _document.Settings.LandDraft = new LandDrawing { Boxes = [new(8, 16, 192, 256)] };
+        _document.MarkLandChanged(session);
+        _document.MarkLandChanged(session);
+        Assert.True(_document.IsDirty);
+
+        _document.Settings.LandDraft = null;
+        _document.EndLandSession(session);
+        Assert.False(_document.IsDirty);
+    }
+
+    [Fact]
+    public void Land_mode_cancel_keeps_other_changes_and_a_saved_draft_unsaved()
+    {
+        NewWorld();
+        SaveProject(In("Clean.7dmap"));
+        var session = _document.BeginLandSession();
+        _document.MarkLandChanged(session);
+        _document.MarkSettingsChanged();
+        _document.EndLandSession(session);
+        Assert.True(_document.IsDirty);
+
+        _document.Settings.LandDraft = new LandDrawing { Boxes = [new(8, 16, 192, 256)] };
+        SaveProject(In("Clean.7dmap"));
+        session = _document.BeginLandSession();
+        _document.Settings.LandDraft = null;
+        _document.EndLandSession(session);
+        Assert.True(_document.IsDirty);
     }
 
     // ---- opening ---------------------------------------------------------------
