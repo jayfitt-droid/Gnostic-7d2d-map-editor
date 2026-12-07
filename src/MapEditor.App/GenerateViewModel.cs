@@ -45,6 +45,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public void Load(GeneratorSettings settings, int worldSize)
     {
         _settings = settings;
+        if (UsesBiomeShares) settings.EnsureBiomeLayout(_biomeTable);
         WorldSize = worldSize;
         // Tile types painted by hand are gone (#115): the Terrain tools change the ground instead.
         settings.PaintedTerrain = null;
@@ -55,9 +56,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         Planned = [];
         SelectedFeature = null;
         RefreshTownRows();
-        // Another world: the box starts from whether its biomes fit its land.
-        ReplanBiomes = settings.BiomesOutOfDate;
-        OnPropertyChanged(nameof(CanReplanBiomes));
+        ShapeChanged();
         Refresh();
     }
 
@@ -65,6 +64,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public void Refresh()
     {
         BiomeBandRows = [.. _settings.BiomeBands.Bands.Select((_, index) => new BiomeHeightRow(this, index))];
+        LoadBiomeShares();
         OnPropertyChanged(string.Empty);
         foreach (var row in BiomeRows) row.Refresh();
         foreach (var row in TownRows) row.Refresh();
@@ -128,7 +128,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             Changed();
             OnPropertyChanged(nameof(TerrainSeed));
             OnPropertyChanged(nameof(CoastSeed));
-            ShapeChanged();
+            ShapeChanged(edited: true);
         }
     }
 
@@ -144,20 +144,104 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     public IReadOnlyList<BiomeHeightRow> BiomeBandRows { get; private set; } = [];
 
-    public int BiomeMode
+    private static readonly TerrainBiomeChoice[] IslandChoices =
+    [
+        new(TerrainBiomeMode.CurrentLayout, "Current layout"),
+        new(TerrainBiomeMode.OneBiome, "One biome"),
+        new(TerrainBiomeMode.AllBiomes, "All biomes"),
+        new(TerrainBiomeMode.PerIsland, "One biome per island"),
+        new(TerrainBiomeMode.ByHeight, "By height"),
+    ];
+
+    private static readonly IReadOnlyList<TerrainBiomeChoice> LandChoices =
+        IslandChoices.Where(choice => choice.Mode != TerrainBiomeMode.PerIsland).ToArray();
+
+    public IReadOnlyList<TerrainBiomeChoice> BiomeModeChoices => IsArchipelago ? IslandChoices : LandChoices;
+
+    public TerrainBiomeMode BiomeMode
     {
-        get => BiomesByHeight ? 1 : 0;
+        get => _settings.BiomeMode;
         set
         {
-            if (value < 0 || (value == 1) == BiomesByHeight) return;
-            _settings.BiomeBands.ByHeight = value == 1;
-            Changed();
-            OnPropertyChanged(nameof(BiomesByHeight));
-            OnPropertyChanged(nameof(CanReplanBiomes));
+            if (value == BiomeMode || (value == TerrainBiomeMode.PerIsland && !IsArchipelago)) return;
+            _settings.BiomeMode = value;
+            if (UsesBiomeShares) _settings.EnsureBiomeLayout(_biomeTable);
+            LoadBiomeShares();
+            RefreshBiomeMode();
+            NoteEdit();
         }
     }
 
-    public bool BiomesByHeight => _settings.BiomeBands.ByHeight;
+    public bool BiomesByHeight => BiomeMode == TerrainBiomeMode.ByHeight;
+    public bool UsesPerBiomeWeights => !BiomesByHeight;
+    public bool UsesOneBiome => BiomeMode == TerrainBiomeMode.OneBiome;
+    public bool UsesBiomePattern => BiomeMode == TerrainBiomeMode.AllBiomes;
+    public bool UsesBiomeShares => UsesBiomePattern || BiomeMode == TerrainBiomeMode.PerIsland;
+    public bool CanRepaintBiomes => BiomeMode != TerrainBiomeMode.CurrentLayout;
+
+    public IReadOnlyList<BiomeDefinition> LandBiomes { get; private set; } = [];
+
+    private BiomeTable _biomeTable = BiomeTable.Vanilla;
+    private BiomeShareEditor? _biomeShares;
+
+    internal void SetBiomeTable(BiomeTable table)
+    {
+        _biomeTable = table;
+        LandBiomes = NewWorldDialog.AvailableBiomes(table).ToArray();
+        OnPropertyChanged(nameof(LandBiomes));
+        OnPropertyChanged(nameof(OneBiomeColor));
+        LoadBiomeShares();
+    }
+
+    public uint OneBiomeColor
+    {
+        get => _settings.OneBiomeColor;
+        set
+        {
+            if (value == OneBiomeColor) return;
+            _settings.OneBiomeColor = value;
+            Changed();
+        }
+    }
+
+    public IReadOnlyList<BiomeShareRow> BiomeShareRows => _biomeShares?.Rows ?? [];
+
+    private void LoadBiomeShares()
+    {
+        _biomeShares = null;
+        if (_settings.Biomes is { } layout)
+        {
+            var missing = LandBiomes.Where(biome => layout.Shares.All(share => share.Color != biome.Color))
+                .Select(biome => new BiomeShare(biome.Name, biome.Color, 0));
+            var editor = new BiomeShareEditor(layout.Shares.Concat(missing));
+            editor.Changed += () =>
+            {
+                layout.Shares = editor.GetShares();
+                NoteEdit();
+            };
+            _biomeShares = editor;
+        }
+        OnPropertyChanged(nameof(BiomeShareRows));
+    }
+
+    internal void ResetBiomeDefaults()
+    {
+        if (UsesBiomePattern) BiomeLayout = BiomeLayouts[0];
+        _biomeShares?.ResetDefaults();
+    }
+
+    private void RefreshBiomeMode()
+    {
+        OnPropertyChanged(nameof(BiomeMode));
+        OnPropertyChanged(nameof(BiomesByHeight));
+        OnPropertyChanged(nameof(UsesPerBiomeWeights));
+        OnPropertyChanged(nameof(UsesOneBiome));
+        OnPropertyChanged(nameof(UsesBiomePattern));
+        OnPropertyChanged(nameof(UsesBiomeShares));
+        OnPropertyChanged(nameof(CanRepaintBiomes));
+        OnPropertyChanged(nameof(BiomeSeed));
+        OnPropertyChanged(nameof(BiomeLayout));
+    }
 
     public bool OnlyEnabledBiomeBands
     {
@@ -245,7 +329,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             OnPropertyChanged(nameof(IsEdges));
             OnPropertyChanged(nameof(IsArchipelago));
             OnPropertyChanged(nameof(IsPeninsula));
-            ShapeChanged();
+            ShapeChanged(edited: true);
         }
     }
 
@@ -287,27 +371,16 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     private void SetShape(Action change, [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
     {
+        var before = Shape.Clone();
         change();
         Changed(name);
-        ShapeChanged();
+        // A value typed again (042 for 42) is no change of land.
+        ShapeChanged(edited: !Shape.SameLand(before));
     }
 
-    /// <summary>The world came from New World with a generated biome layout, which can be planned again for the land.</summary>
-    public bool CanReplanBiomes => !BiomesByHeight && _settings.Biomes is not null;
-
-    /// <summary>
-    /// Plan the biomes again for the land shape on each whole-map run. Ticked for the user when the shape changes since
-    /// the biomes were planned; only the user unticks it, so it stays on across re-rolls.
-    /// </summary>
-    [ObservableProperty] private bool _replanBiomes;
-
-    /// <summary>
-    /// The seed the biome layout is planned with when <see cref="ReplanBiomes"/> is ticked: New World's at first. The
-    /// same seed on the same land gives the same layout, so Re-roll picks a new one (#26).
-    /// </summary>
     public int BiomeSeed
     {
-        get => _settings.Biomes?.Seed ?? 0;
+        get => _settings.Biomes?.Seed ?? _settings.WorldSeed;
         set
         {
             if (_settings.Biomes is not { } biomes || biomes.Seed == value) return;
@@ -316,28 +389,28 @@ public sealed partial class GenerateViewModel : ObservableObject
         }
     }
 
-    /// <summary>
-    /// Ticks <see cref="ReplanBiomes"/> when the shape no longer matches the one the biomes were planned for. It never
-    /// unticks it: a run that planned them again leaves the user's choice for the next re-roll (issue 2).
-    /// </summary>
-    public void ShapeChanged()
+    /// <param name="edited">
+    /// The user changed the land. With Current layout, the biomes then no longer fit it, so the choice goes to the
+    /// saved layout and the next Generate plans it for the new land (as the old Plan the biomes again box did).
+    /// </param>
+    public void ShapeChanged(bool edited = false)
     {
-        // One biome per island needs an archipelago: off one, the layout goes back to the game's first.
-        if (_settings.Biomes is { Layout: BiomeLayoutKind.PerIsland } biomes && Shape.Kind != LandShapeKind.Archipelago)
-            biomes.Layout = BiomeLayoutKind.CenterForest;
-        if (_settings.BiomesOutOfDate) ReplanBiomes = true;
-        OnPropertyChanged(nameof(CanReplanBiomes));
-        OnPropertyChanged(nameof(BiomeLayouts));
-        OnPropertyChanged(nameof(BiomeLayout));
+        if (edited && _settings.FitBiomesToChangedLand()) LoadBiomeShares();
+        if (BiomeMode == TerrainBiomeMode.PerIsland && !IsArchipelago)
+        {
+            _settings.BiomeMode = TerrainBiomeMode.AllBiomes;
+            _settings.EnsureBiomeLayout(_biomeTable).Layout = BiomeLayoutKind.CenterForest;
+            LoadBiomeShares();
+        }
+        OnPropertyChanged(nameof(BiomeModeChoices));
+        RefreshBiomeMode();
     }
 
-    /// <summary>The layouts the biomes can be planned again with, for the land shape (#46).</summary>
-    public IReadOnlyList<BiomeLayoutChoice> BiomeLayouts => BiomeLayoutChoice.For(Shape.Kind);
+    public IReadOnlyList<BiomeLayoutChoice> BiomeLayouts => BiomeLayoutChoice.Rwg;
 
-    /// <summary>The layout <see cref="ReplanBiomes"/> plans with: New World's at first.</summary>
-    public BiomeLayoutChoice? BiomeLayout
+    public BiomeLayoutChoice BiomeLayout
     {
-        get => _settings.Biomes is { } b ? BiomeLayouts.FirstOrDefault(l => l.Kind == b.Layout) : null;
+        get => BiomeLayouts.FirstOrDefault(layout => layout.Kind == _settings.Biomes?.Layout) ?? BiomeLayouts[0];
         set
         {
             if (value is null || _settings.Biomes is not { } biomes || biomes.Layout == value.Kind) return;

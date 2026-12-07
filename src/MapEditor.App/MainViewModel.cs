@@ -103,6 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
         set
         {
             _biomes = value;
+            Generate.SetBiomeTable(value);
             // Biomes the editor can paint; "underwater" is the game's own lake-bed biome, not a land biome.
             var keep = SelectedBiome?.Name;
             BiomeChoices.Clear();

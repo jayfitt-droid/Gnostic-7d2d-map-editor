@@ -5,6 +5,7 @@ using System.Text.Json.Serialization;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -31,6 +32,7 @@ public static class ProjectStore
     /// A stroke without a radius is an outline. A guide picture has placement in the settings and bytes in land/guide.png
     /// or land/guide.jpg. Older projects have no strokes or guide picture.
     /// 9 (v2.7.0): the drawing open in Land mode, <see cref="ProjectSettings.LandDraft"/> (#506). Older projects have none.
+    /// 10: the Terrain card's biome choice and single-biome colour (#539).
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -45,7 +47,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 9;
+    public const int FormatVersion = 10;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -364,6 +366,17 @@ public static class ProjectStore
         if (manifest.Format < 9 || settings.Generator?.Terrain.Shape.Kind != LandShapeKind.Drawn)
             settings.LandDraft = null;
         FitDrawing(settings.LandDraft, size);
+        if (manifest.Format < 10 && settings.Generator is { } generator)
+        {
+            bool severalIslands = generator.Terrain.Shape.Kind == LandShapeKind.Archipelago;
+            generator.BiomeMode = generator.BiomeBands.ByHeight ? TerrainBiomeMode.ByHeight
+                : !generator.BiomesOutOfDate ? TerrainBiomeMode.CurrentLayout
+                : severalIslands && generator.Biomes!.Layout == BiomeLayoutKind.PerIsland ? TerrainBiomeMode.PerIsland
+                : TerrainBiomeMode.AllBiomes;
+            if (generator.BiomeMode == TerrainBiomeMode.AllBiomes && generator.Biomes is { Layout: BiomeLayoutKind.PerIsland } biomes)
+                biomes.Layout = BiomeLayoutKind.CenterForest;
+        }
+        else if (settings.Generator is { } current) current.BiomeBands.ByHeight = current.BiomeMode == TerrainBiomeMode.ByHeight;
         // Format 4 added the starter-trader spawns option, on by default; older projects keep the old way.
         if (manifest.Format < 4 && settings.Generator is { } gen) gen.Spawns.NearStarterTrader = false;
         missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);
@@ -499,6 +512,7 @@ public static class ProjectStore
         g.Terrain.BiomeWeights ??= [];
         g.Terrain.Edges ??= [Ops.EdgeStyle.Land, Ops.EdgeStyle.Land, Ops.EdgeStyle.Land, Ops.EdgeStyle.Land];
         g.Terrain.Shape ??= new();
+        g.BiomeBands ??= new();
         FitDrawing(g.Terrain.Shape.Drawing, size);
         g.Towns ??= new();
         g.Towns.Rows ??= [];

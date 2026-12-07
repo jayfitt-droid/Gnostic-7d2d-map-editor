@@ -204,7 +204,7 @@ internal sealed class DocumentController
             Document.Settings.Generator = GeneratorSettings.ForNewWorld(options.Seed,
                 options.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], options.BaseHeight, options.Shape,
                 options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null,
-                options.BiomesByHeight);
+                options.BiomesByHeight, options.Biome);
             _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;

@@ -219,6 +219,56 @@ public sealed class TerrainStageTests : IDisposable
             Assert.Equal(i == painted ? (byte)2 : original[i], grid.Data[i]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_layout_run_refreshes_the_mountain_mask_without_replacing_the_layout(bool areaOnly)
+    {
+        var world = TwoBiomes(4096, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        var grid = world.Biomes!.Indices;
+        byte[] original = [.. grid.Data];
+        var mountains = new TerrainOptions { Weights = new(0, 0, 1), Seed = 2 };
+        var first = Run(world, mountains);
+        byte[] masked = [.. grid.Data];
+        GridRect? area = areaOnly ? new(4, 4, 12, 12) : null;
+        var biomeArea = area?.Scale(TerrainStage.TileSize / 8);
+        bool InArea(int i) => biomeArea is not { } a || a.Contains(i % grid.Width, i / grid.Width);
+        Assert.Contains(first.Mask.Cells, InArea);
+        if (areaOnly) Assert.Contains(first.Mask.Cells, i => !InArea(i));
+
+        var settings = new GeneratorSettings
+        {
+            BiomeMode = areaOnly ? TerrainBiomeMode.AllBiomes : TerrainBiomeMode.CurrentLayout,
+            Terrain = new() { Weights = new(1, 0, 0), Seed = 2 },
+        };
+        var stages = new GeneratorStages(world, settings, new(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla));
+        var edits = new EditRunner(new UndoStack());
+        edits.Failed += (_, failure) => throw failure.Error;
+
+        BiomeMaskRecord Generate(BiomeMaskRecord previous)
+        {
+            TerrainResult? result = null;
+            Assert.True(edits.Run(world, "Generate terrain", session =>
+                result = stages.Terrain(session, area: area, previousMask: previous,
+                    cancel: TestContext.Current.CancellationToken).Result.Terrain));
+            return result!.Mask;
+        }
+
+        var flat = Generate(first.Mask);
+        Assert.DoesNotContain(flat.Cells, InArea);
+        for (int i = 0; i < grid.Data.Length; i++)
+            Assert.Equal(InArea(i) ? original[i] : masked[i], grid.Data[i]);
+
+        settings.Terrain = mountains;
+        var repainted = Generate(flat);
+        Assert.Contains(repainted.Cells, InArea);
+        var after = new Grid<byte>(grid.Width, grid.Height);
+        grid.Data.CopyTo(after.Data, 0);
+        repainted.Revert(after, biomeArea);
+        for (int i = 0; i < after.Data.Length; i++)
+            Assert.Equal(InArea(i) ? original[i] : masked[i], after.Data[i]);
+    }
+
     [Fact]
     public void A_cancelled_run_leaves_the_world_as_it_was()
     {

@@ -25,7 +25,10 @@ public static class GeneratorEditState
             settings.Done = [.. state.Done];
             settings.RanEmpty = [.. state.RanEmpty];
             settings.TerrainPlan = (TerrainType[]?)state.Plan?.Clone();
-            settings.Biomes = state.Biomes;
+            // The same layout object, so pattern and share changes made since the edit survive its undo. The Biomes
+            // choice is a setting no edit changes, so undo leaves it alone; a layout made for it since the edit stays
+            // too, so All biomes always has one.
+            settings.Biomes = state.Biomes ?? settings.Biomes;
             var seeds = state.Seeds;
             (settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed,
                 settings.Features.Seed, settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed) =
@@ -35,6 +38,12 @@ public static class GeneratorEditState
                 if (state.PlannedFor is not null) biomes.PlannedFor = state.PlannedFor.Clone();
                 biomes.Seed = seeds[8];
             }
+        }, (a, b) =>
+        {
+            var old = (State)a!;
+            var current = (State)b!;
+            return old.Seeds[8] == current.Seeds[8] && ReferenceEquals(old.Biomes, current.Biomes)
+                && (old.PlannedFor is { } planned ? planned.SameLand(current.PlannedFor) : current.PlannedFor is null);
         });
     }
 

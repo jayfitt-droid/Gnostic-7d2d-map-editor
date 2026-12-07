@@ -269,7 +269,7 @@ static int New(string output, string[] args)
     var world = NewWorldGenerator.Create(options, stamps, File.ReadAllBytes(template.Path));
     // The Generate settings, as the app keeps them for a new world.
     var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
-        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight);
+        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight, color);
     PrefabLibrary? prefabs = null;
     if (generate)
     {

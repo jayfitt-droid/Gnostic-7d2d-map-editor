@@ -144,22 +144,7 @@
                     </StackPanel>
                     <StackPanel Grid.Row="2" Grid.Column="1" x:Name="SharesPanel" Visibility="Collapsed">
                         <TextBlock Text="Share of the map" Margin="0,6,0,0" Foreground="{DynamicResource TextFillColorSecondaryBrush}" FontSize="12" />
-                        <ItemsControl x:Name="SharesList" Focusable="False">
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <DockPanel Margin="0,1">
-                                        <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center"
-                                                 Stroke="{DynamicResource ControlStrokeColorSecondaryBrush}"
-                                                 Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
-                                        <TextBlock DockPanel.Dock="Left" Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" Width="90" Margin="0" TextTrimming="CharacterEllipsis" />
-                                        <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                                        <Slider Minimum="0" Maximum="50" Value="{Binding Weight}" IsSnapToTickEnabled="True" TickFrequency="1"
-                                                VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}"
-                                                ToolTip="{Binding Weight}" />
-                                    </DockPanel>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
+                        <ItemsControl x:Name="SharesList" Focusable="False" ItemTemplate="{StaticResource BiomeShareTemplate}" />
                         <Button Content="Game defaults" HorizontalAlignment="Left" Margin="0,4,0,0" Click="BiomeDefaults_Click"
                                 ToolTip="The layout and shares the game's world generator starts with" />
                     </StackPanel>
