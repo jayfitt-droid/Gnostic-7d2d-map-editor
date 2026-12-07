@@ -15,7 +15,7 @@ public sealed class WorldSnapshot : IDisposable
 {
     private readonly Dictionary<object, IFrozenGrid> _grids = new(ReferenceEqualityComparer.Instance);
 
-    private WorldSnapshot(World world)
+    private WorldSnapshot(World world, bool copyMetadata)
     {
         // Layers are held by reference: a layer added after this point isn't in the snapshot, as it wasn't there.
         var copy = new World
@@ -27,13 +27,16 @@ public sealed class WorldSnapshot : IDisposable
             Roads = world.Roads is { } roads ? Freeze(roads) : null,
             Water = world.Water is { } water ? Freeze(water) : null,
             Radiation = world.Radiation is { } radiation ? Freeze(radiation) : null,
-            MapInfo = new XDocument(world.MapInfo),
         };
-        copy.Prefabs.AddRange(world.Prefabs.Select(p => p.Clone()));
-        copy.Spawns.AddRange(world.Spawns.Select(s => s.Clone()));
-        foreach (var (k, v) in world.PassthroughImages) copy.PassthroughImages[k] = v;
-        foreach (var (k, v) in world.ExtraFiles) copy.ExtraFiles[k] = v;
-        copy.Warnings.AddRange(world.Warnings);
+        if (copyMetadata)
+        {
+            copy.MapInfo = new XDocument(world.MapInfo);
+            copy.Prefabs.AddRange(world.Prefabs.Select(p => p.Clone()));
+            copy.Spawns.AddRange(world.Spawns.Select(s => s.Clone()));
+            foreach (var (k, v) in world.PassthroughImages) copy.PassthroughImages[k] = v;
+            foreach (var (k, v) in world.ExtraFiles) copy.ExtraFiles[k] = v;
+            copy.Warnings.AddRange(world.Warnings);
+        }
         World = copy;
     }
 
@@ -43,7 +46,10 @@ public sealed class WorldSnapshot : IDisposable
     /// </summary>
     public World World { get; }
 
-    public static WorldSnapshot Take(World world) => new(world);
+    public static WorldSnapshot Take(World world) => new(world, copyMetadata: true);
+
+    /// <summary>Captures the raster layers and biome palette for a background map render.</summary>
+    public static WorldSnapshot TakeForRendering(World world) => new(world, copyMetadata: false);
 
     /// <summary>The frozen view of one of <see cref="World"/>'s grids, or null if it isn't one.</summary>
     public FrozenGrid<T>? Find<T>(Grid<T> grid) where T : unmanaged =>
@@ -103,6 +109,37 @@ public sealed class FrozenGrid<T> : IFrozenGrid where T : unmanaged
     public int Height => _grid.Height;
 
     public long KeptBytes => Interlocked.Read(ref _keptBytes);
+
+    // Random access for rendering the overview without copying the full raster.
+    internal T ReadCell(int x, int z)
+    {
+        lock (_lock)
+        {
+            int tx = x / Band;
+            if (_kept[z / Band * _tilesAcross + tx] is not { } tile) return _grid[x, z];
+            int width = Math.Min(Band, _grid.Width - tx * Band);
+            return tile[z % Band * width + x % Band];
+        }
+    }
+
+    internal void CopyRowSegment(int x, int z, Span<T> cells)
+    {
+        lock (_lock)
+        {
+            while (!cells.IsEmpty)
+            {
+                int tx = x / Band;
+                int width = Math.Min(Band, _grid.Width - tx * Band);
+                int count = Math.Min(width - x % Band, cells.Length);
+                var source = _kept[z / Band * _tilesAcross + tx] is { } tile
+                    ? tile.AsSpan(z % Band * width + x % Band, count)
+                    : _grid.Row(z).Slice(x, count);
+                source.CopyTo(cells);
+                cells = cells[count..];
+                x += count;
+            }
+        }
+    }
 
     private void OnBeforeChange(GridRect rect)
     {

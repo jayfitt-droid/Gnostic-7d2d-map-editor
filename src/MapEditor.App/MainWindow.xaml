@@ -3035,21 +3035,38 @@
                                                         <ColumnDefinition Width="108" />
                                                     </Grid.ColumnDefinitions>
                                                     <DockPanel Margin="0,0,12,0">
+                                                        <Border DockPanel.Dock="Left" Width="32" Height="32" Margin="0,0,8,0"
+                                                                VerticalAlignment="Center" SnapsToDevicePixels="True"
+                                                                Background="{DynamicResource SubtleFillColorSecondaryBrush}"
+                                                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" BorderThickness="1">
+                                                            <Grid>
+                                                                <TextBlock x:Name="ThumbnailPlaceholder" Text="&#xE909;" Visibility="Collapsed"
+                                                                           FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+                                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                                           Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                                <Image Source="{Binding Thumbnail}" />
+                                                            </Grid>
+                                                        </Border>
                                                         <TextBlock DockPanel.Dock="Left" Text="&#xE718;" FontSize="12" Margin="0,0,6,0"
                                                                    FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" VerticalAlignment="Center"
                                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}"
                                                                    Visibility="{Binding IsPinned, Converter={StaticResource BoolToVisibility}}" />
-                                                        <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Entry.Name}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
                                                     </DockPanel>
-                                                    <TextBlock Grid.Column="1" Text="{Binding Entry.TypeText}"
+                                                    <TextBlock Grid.Column="1" Text="{Binding Entry.TypeText}" VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock Grid.Column="2" Text="{Binding Entry.SizeText}" TextAlignment="Right"
+                                                    <TextBlock Grid.Column="2" Text="{Binding Entry.SizeText}" TextAlignment="Right" VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                                                    <TextBlock Grid.Column="3" Text="{Binding Entry.DateText}" TextAlignment="Right"
+                                                    <TextBlock Grid.Column="3" Text="{Binding Entry.DateText}" TextAlignment="Right" VerticalAlignment="Center"
                                                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                 </Grid>
                                             </Button>
                                         </StackPanel>
+                                        <DataTemplate.Triggers>
+                                            <DataTrigger Binding="{Binding Thumbnail}" Value="{x:Null}">
+                                                <Setter TargetName="ThumbnailPlaceholder" Property="Visibility" Value="Visible" />
+                                            </DataTrigger>
+                                        </DataTemplate.Triggers>
                                     </DataTemplate>
                                 </ItemsControl.ItemTemplate>
                             </ItemsControl>

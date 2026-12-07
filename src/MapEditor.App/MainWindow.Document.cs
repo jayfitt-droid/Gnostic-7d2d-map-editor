@@ -16,6 +16,8 @@ public partial class MainWindow : IDocumentHost
 {
     Task IDocumentHost.GameDataLoad => _gameDataLoad;
 
+    bool IDocumentHost.CanRenderRecentThumbnail => !_vm.IsLandMode && Map.Renderer is not null;
+
     bool IDocumentHost.CanResumeWorldWork(World? world) => CanResumeWorldWork(world);
 
     GameInstall? IDocumentHost.Install => _install;

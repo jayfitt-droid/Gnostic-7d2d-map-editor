@@ -18,6 +18,9 @@ internal interface IDocumentHost
     /// <summary>The game data load. Every open and export waits for it.</summary>
     Task GameDataLoad { get; }
 
+    /// <summary>Whether the document has a map to show in Recent.</summary>
+    bool CanRenderRecentThumbnail { get; }
+
     /// <summary>Whether a command can continue on the same document after waiting.</summary>
     bool CanResumeWorldWork(World? world);
 

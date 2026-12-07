@@ -1,3 +1,4 @@
+using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 
@@ -26,6 +27,7 @@ public sealed class MapRenderer
 
     private readonly World _world;
     private readonly BiomeTable _biomeTable;
+    private readonly WorldSnapshot? _snapshot;
     // Palette and display colours swapped in together, so a worker never pairs a new palette with old colours.
     private sealed record BiomeColours(uint[] Palette, uint[] Display);
     private volatile BiomeColours _biomeDisplay = new([], []);
@@ -47,6 +49,9 @@ public sealed class MapRenderer
         _biomeTable = biomeTable;
         Levels = LevelCount(world.Size);
     }
+
+    internal MapRenderer(WorldSnapshot snapshot, BiomeTable biomeTable) : this(snapshot.World, biomeTable) =>
+        _snapshot = snapshot;
 
     /// <summary>The biome colour shown by the map before terrain shading.</summary>
     public static uint BiomeDisplayColor(BiomeDefinition biome) =>
@@ -84,6 +89,17 @@ public sealed class MapRenderer
 
     public int TilesAcross(int level) => (_world.Size + (TileSize << level) - 1) / (TileSize << level);
 
+    /// <summary>Renders the top tile and returns the edge length of the part inside the world.</summary>
+    public uint[] RenderOverview(MapLayers layers, out int used)
+    {
+        int top = Levels - 1;
+        int step = MetresPerPixel(top);
+        used = (_world.Size + step - 1) / step;
+        var buffer = new uint[TileSize * TileSize];
+        RenderTile(top, 0, 0, layers, buffer);
+        return buffer;
+    }
+
     /// <summary>
     /// Renders tile (<paramref name="tx"/>, <paramref name="ty"/>) where ty counts down from the north edge.
     /// </summary>
@@ -102,6 +118,12 @@ public sealed class MapRenderer
         var roads = (layers & MapLayers.Roads) != 0 ? _world.Roads : null;
         var radiation = (layers & MapLayers.Radiation) != 0 ? _world.Radiation : null;
         int radiationScale = radiation is null ? 1 : Math.Max(1, size / radiation.Width);
+        var frozenHeight = _snapshot?.Find(height);
+        var frozenBiomes = biomeLayer is null ? null : _snapshot?.Find(biomeLayer.Indices);
+        var frozenWater = water is null ? null : _snapshot?.Find(water);
+        var frozenRoads = roads is null ? null : _snapshot?.Find(roads);
+        var frozenRadiation = radiation is null ? null : _snapshot?.Find(radiation);
+        Span<byte> roadSamples = frozenRoads is null ? [] : stackalloc byte[Math.Min(step, size)];
 
         for (int py = 0; py < TileSize; py++)
         {
@@ -115,22 +137,22 @@ public sealed class MapRenderer
                 int x = (tx * TileSize + px) * step;
                 if (x >= size) { row[px] = 0; continue; }
 
-                float h = height[x, z] / 257f;
-                byte surface = water is null ? (byte)0 : water[x, z];
+                float h = ReadCell(height, frozenHeight, x, z) / 257f;
+                byte surface = water is null ? (byte)0 : ReadCell(water, frozenWater, x, z);
                 bool wet = surface > 0 && h <= surface + 0.5f;
                 // A colour painted while this tile renders may not be in biomeDisplay yet; the tile is redrawn after the edit.
-                int bi = biomes && !wet ? biomeLayer!.Indices[x / biomeScale, z / biomeScale] : 0;
+                int bi = biomes && !wet ? ReadCell(biomeLayer!.Indices, frozenBiomes, x / biomeScale, z / biomeScale) : 0;
                 uint rgb = wet ? CoastColours.AtWaterDepth(surface - h)
                     : biomes && bi < biomeDisplay.Length ? biomeDisplay[bi] : ElevationGrey(h);
                 float r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
 
                 if (shade && !wet)
                 {
-                    float light = Hillshade(height, x, z, step, size);
+                    float light = Hillshade(height, frozenHeight, x, z, step, size);
                     r *= light; g *= light; b *= light;
                 }
 
-                if (roads is not null && RoadAt(roads, x, z, step, size) is var road and not RoadType.None)
+                if (roads is not null && RoadAt(roads, frozenRoads, roadSamples, x, z, step, size) is var road and not RoadType.None)
                 {
                     uint roadColour = road switch
                     {
@@ -141,7 +163,7 @@ public sealed class MapRenderer
                     Blend(ref r, ref g, ref b, roadColour, 0.9f);
                 }
 
-                if (radiation is not null && radiation[x / radiationScale, z / radiationScale] > 0)
+                if (radiation is not null && ReadCell(radiation, frozenRadiation, x / radiationScale, z / radiationScale) > 0)
                     Blend(ref r, ref g, ref b, 0xD02020, 0.45f);
 
                 row[px] = 0xFF000000u | (uint)Math.Min(255f, r) << 16 | (uint)Math.Min(255f, g) << 8 | (uint)Math.Min(255f, b);
@@ -149,14 +171,17 @@ public sealed class MapRenderer
         }
     }
 
+    private static T ReadCell<T>(Grid<T> grid, FrozenGrid<T>? frozen, int x, int z) where T : unmanaged =>
+        frozen is null ? grid[x, z] : frozen.ReadCell(x, z);
+
     /// <summary>Lambert shading lit from the north-west, returning a brightness multiplier around 1.</summary>
-    private static float Hillshade(Grid<ushort> height, int x, int z, int step, int size)
+    private static float Hillshade(Grid<ushort> height, FrozenGrid<ushort>? frozen, int x, int z, int step, int size)
     {
         int x0 = Math.Max(x - step, 0), x1 = Math.Min(x + step, size - 1);
         int z0 = Math.Max(z - step, 0), z1 = Math.Min(z + step, size - 1);
         const float exaggeration = 2f;
-        float dx = (height[x1, z] - height[x0, z]) / 257f / Math.Max(1, x1 - x0) * exaggeration;
-        float dz = (height[x, z1] - height[x, z0]) / 257f / Math.Max(1, z1 - z0) * exaggeration;
+        float dx = (ReadCell(height, frozen, x1, z) - ReadCell(height, frozen, x0, z)) / 257f / Math.Max(1, x1 - x0) * exaggeration;
+        float dz = (ReadCell(height, frozen, x, z1) - ReadCell(height, frozen, x, z0)) / 257f / Math.Max(1, z1 - z0) * exaggeration;
         // Surface normal (-dx, -dz, 1); light from the north-west at 45 degrees.
         const float lx = -0.5f, lz = 0.5f, ly = 0.70710678f;
         float dot = (-dx * lx - dz * lz + ly) / MathF.Sqrt(dx * dx + dz * dz + 1f);
@@ -164,15 +189,16 @@ public sealed class MapRenderer
     }
 
     /// <summary>Road under a pixel; at coarse levels any road in the pixel's block counts, so roads stay visible.</summary>
-    private static RoadType RoadAt(Grid<byte> roads, int x, int z, int step, int size)
+    private static RoadType RoadAt(Grid<byte> roads, FrozenGrid<byte>? frozen, Span<byte> samples, int x, int z, int step, int size)
     {
-        if (step == 1) return (RoadType)roads[x, z];
+        if (step == 1) return (RoadType)ReadCell(roads, frozen, x, z);
         int zEnd = Math.Max(z - step + 1, 0);
         int xEnd = Math.Min(x + step, size);
         var best = RoadType.None;
         for (int zz = z; zz >= zEnd; zz--)
         {
-            var row = roads.Row(zz)[x..xEnd];
+            var row = frozen is null ? roads.Row(zz)[x..xEnd] : samples[..(xEnd - x)];
+            frozen?.CopyRowSegment(x, zz, row);
             int i = row.IndexOfAnyExcept((byte)0);
             if (i < 0) continue;
             var found = (RoadType)row[i];

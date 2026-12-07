@@ -82,10 +82,7 @@ public sealed class MiniMap : FrameworkElement
 
     private static BitmapSource Render(MapRenderer renderer, MapLayers layers)
     {
-        int top = renderer.Levels - 1;
-        var buffer = new uint[MapRenderer.TileSize * MapRenderer.TileSize];
-        renderer.RenderTile(top, 0, 0, layers & ~MapLayers.Radiation, buffer);
-        int used = (int)Math.Ceiling(renderer.World.Size / (double)MapRenderer.MetresPerPixel(top));
+        var buffer = renderer.RenderOverview(layers & ~MapLayers.Radiation, out int used);
         var full = BitmapSource.Create(MapRenderer.TileSize, MapRenderer.TileSize, 96, 96, PixelFormats.Pbgra32, null, buffer, MapRenderer.TileSize * 4);
         var cropped = new CroppedBitmap(full, new Int32Rect(0, 0, used, used));
         cropped.Freeze();
