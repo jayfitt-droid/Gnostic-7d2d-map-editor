@@ -78,6 +78,7 @@ static string UsageText() => """
             Render the editor's map view (default: 2 levels below the top) to a PNG.
         mapeditor-cli export <project.7dmap> <outFolder> [--overwrite]
             Write a project as a game world folder.
+            Use prefab data from the first detected game install to write prefabs at ground level.
         mapeditor-cli validate <worldFolder|project.7dmap> [--bridges-only] [--game <gameFolder>]
             List problems: spawns, traders, prefab overlaps, water and bounds, and every bridge (found from the
             prefabs alone): deck ends against the ground, roads reaching them, ramp grades, ground along the deck,
@@ -263,10 +264,12 @@ static int New(string output, string[] args)
     // The Generate settings, as the app keeps them for a new world.
     var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
         plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape));
+    PrefabLibrary? prefabs = null;
     if (generate)
     {
         Console.WriteLine($"Made the {size}x{size} world in {sw.Elapsed.TotalSeconds:0.0} s. Loading prefabs...");
         var data = LoadGenerationData(install!, size, stamps, biomes);
+        prefabs = data.Prefabs;
         settings.Apply(preset ?? GeneratorPreset.GameDefaults, data.Mixer);
         if (bridges)
         {
@@ -286,7 +289,7 @@ static int New(string output, string[] args)
             }),
             r => Console.WriteLine($"{r.Time.TotalSeconds,5:0.0} s  {r.Summary}"));
     }
-    WorldWriter.Write(world, output);
+    WorldWriter.Write(world, output, new WorldWriteOptions { Prefabs = prefabs });
     if (project is not null)
         ProjectStore.Save(world, project, new ProjectStore.ProjectSettings { ExportFolder = Path.GetFullPath(output), Generator = settings });
     string land = shape.Kind switch
@@ -584,10 +587,17 @@ static World Load(string source) =>
         ? ProjectStore.Load(source)
         : WorldReader.Read(source);
 
-static int Export(string project, string output, bool overwrite) =>
-    ExportWorld(ProjectStore.Load(project), output, overwrite);
+static int Export(string project, string output, bool overwrite)
+{
+    var world = ProjectStore.Load(project);
+    var install = FirstGameInstall();
+    var prefabs = install is null ? null : PrefabLibrary.Load(install);
+    // As when the app opens a project, give prefabs still at ground level their box Y.
+    if (prefabs is not null) GroundLevel.Resolve(world, prefabs);
+    return ExportWorld(world, output, overwrite, prefabs);
+}
 
-static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs = null)
+static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs)
 {
     var sw = Stopwatch.StartNew();
     world.Name = Path.GetFileName(Path.GetFullPath(output));
