@@ -169,7 +169,7 @@ public static partial class HighwayStage
         public IEnumerable<Tile> Gateways => Tiles.Where(t => t.Gateway);
     }
 
-    private static Vector2 Outward(int dir) => dir switch { 0 => new(0, 1), 1 => new(1, 0), 2 => new(0, -1), _ => new(-1, 0) };
+    internal static Vector2 Outward(int dir) => dir switch { 0 => new(0, 1), 1 => new(1, 0), 2 => new(0, -1), _ => new(-1, 0) };
 
     /// <summary>The grid position of an edge neighbour, allowing the generator's one-metre tolerance.</summary>
     internal static (int X, int Z)? AdjacentStreetTile(GridRect tile, int dir, Func<(int, int), bool> hasTile)
@@ -193,10 +193,10 @@ public static partial class HighwayStage
         return Array.IndexOf(TownGenerator.ShapeNames, token);
     }
 
-    /// <summary>Groups the world's street tiles into towns (tiles touching edge to edge) and finds their open exits.</summary>
-    public static List<Town> ReadTowns(World world, PrefabLibrary library, RwgMixer mixer, IEnumerable<TownSite> sites)
+    /// <summary>Reads the street tiles and their real exits, keyed by the corner of each footprint.</summary>
+    internal static Dictionary<(int X, int Z), (PrefabInstance Prefab, Tile Tile)> ReadStreetTiles(World world, PrefabLibrary library)
     {
-        var tiles = new Dictionary<(int, int), Tile>();
+        var tiles = new Dictionary<(int, int), (PrefabInstance, Tile)>();
         foreach (var p in world.Prefabs)
         {
             if (library.Find(p.Name) is not { IsStreetTile: true } info) continue;
@@ -206,10 +206,17 @@ public static partial class HighwayStage
             for (int r = 0; r < 4; r++)
                 if (TownGenerator.TileRotation(info, r) == (p.Rotation & 3)) { rotations = r; break; }
             var rect = PrefabPlacer.Footprint(world, p, library);
-            tiles[(rect.X0, rect.Z0)] = new Tile(rect, TownGenerator.ShapeExitsAt(shape, rotations), info.District == "gateway");
+            tiles[(rect.X0, rect.Z0)] = (p, new Tile(rect, TownGenerator.ShapeExitsAt(shape, rotations), info.District == "gateway"));
         }
+        return tiles;
+    }
+
+    /// <summary>Groups the world's street tiles into towns (tiles touching edge to edge) and finds their open exits.</summary>
+    public static List<Town> ReadTowns(World world, PrefabLibrary library, RwgMixer mixer, IEnumerable<TownSite> sites)
+    {
+        var tiles = ReadStreetTiles(world, library);
         Func<(int, int), bool> hasTile = tiles.ContainsKey;
-        Tile? Neighbour(Tile t, int dir) => AdjacentStreetTile(t.Rect, dir, hasTile) is { } pos ? tiles[pos] : null;
+        Tile? Neighbour(Tile t, int dir) => AdjacentStreetTile(t.Rect, dir, hasTile) is { } pos ? tiles[pos].Tile : null;
 
         var siteOf = new Dictionary<(int, int), TownSite>();
         foreach (var s in sites)
@@ -218,7 +225,7 @@ public static partial class HighwayStage
 
         var towns = new List<Town>();
         var seen = new HashSet<Tile>();
-        foreach (var start in tiles.Values.OrderBy(t => t.Rect.Z0).ThenBy(t => t.Rect.X0))
+        foreach (var start in tiles.Values.Select(entry => entry.Tile).OrderBy(t => t.Rect.Z0).ThenBy(t => t.Rect.X0))
         {
             if (!seen.Add(start)) continue;
             var town = new Town { Id = towns.Count };
