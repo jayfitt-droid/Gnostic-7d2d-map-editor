@@ -267,6 +267,7 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
 5. Select a **Biomes** option.
    - **One biome** paints the whole map with the biome you select.
    - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line. For **Several islands**, you can also select **One biome per island**.
+   - **By height** starts the world with forest. Terrain paints biome bands when it generates the ground.
 6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
 7. Set the **Seed** or click **Re-roll** for a new seed.
 8. Open **Advanced** if you want to change more settings.
@@ -684,7 +685,7 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 - **Per biome** (under **More settings**): tick a biome to give it its own numbers. A wasteland that you do not tick gets no mountains, as in the game.
 - **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
 - **Edges** (only for **Land to the edges**): select an edge type for the north, east, south and west edges. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
-- **Plan the biomes again for this land** (under **More settings**): the editor makes the biome layout from **New World** again, for the land shape. The editor ticks this setting when you change the shape. It replaces the biomes that you painted. Undo puts them back. This setting shows only for a world with a generated biome layout from **New World**. When you tick it, a **Biome seed** row shows. Its **Re-roll** makes a new biome layout on the ground that you have, and the terrain does not change. A **Layout** row also shows, where you can select a different layout, for example **One biome per island** for **Several islands**.
+- **Plan the biomes again for this land** (under **More settings**, with **Current layout** selected): the editor makes the biome layout from **New World** again, for the land shape. The editor ticks this setting when you change the shape. It replaces the biomes that you painted. Undo puts them back. This setting shows only for a world with a generated biome layout from **New World**. When you tick it, a **Biome seed** row shows. Its **Re-roll** makes a new biome layout on the ground that you have, and the terrain does not change. A **Layout** row also shows, where you can select a different layout, for example **One biome per island** for **Several islands**.
 - **Where**:
   - **Whole map** makes all of the terrain again.
   - **Only an area** makes only the tiles in a rectangle. Click **Select area**, then drag on the map. The new tiles blend into the land around them.
@@ -698,6 +699,16 @@ New terrain removes everything on the new ground: towns, POIs, bridges, roads an
 New terrain for the whole map also clears every planned town. Undo puts the plans back.
 
 New terrain for **Only an area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
+
+#### Biomes
+
+Select **By height** to paint biome bands when you generate the terrain. With **Only an area**, the editor paints the area and the land where the new ground blends into the old ground. The terrain does not follow the painted bands. It follows the biome layout from **New World**, or forest if the world has no layout. Thus the same seed always makes the same ground.
+
+Set each band's start height in metres above sea level. Sea level is 30 m. The default start heights are Desert 0 m, Forest 6 m, Burnt forest 42 m, Wasteland 56 m and Snow 70 m. Wasteland is off by default. The editor keeps the biome below sea level.
+
+Select **Only paint the bands that are on** to keep the current biome where a band is off. Clear it to fill gaps with a band that is on.
+
+Click **Repaint biomes** to paint the whole map from the current heights. The ground stays the same. The editor keeps the biome under built towns.
 
 ### Stage 2: Town sites
 
