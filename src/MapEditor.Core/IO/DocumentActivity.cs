@@ -34,7 +34,7 @@ public readonly record struct DocumentActivity
     /// <summary>Land mode is open.</summary>
     public bool LandMode { get; init; }
 
-    /// <summary>A terrain stroke, or a prefab, group, town or bridge drag, is under way.</summary>
+    /// <summary>A stroke or drag is under way.</summary>
     public bool Gesture { get; init; }
 
     /// <summary>New, Open or Open World Folder is under way (its question or dialog is open).</summary>
@@ -52,7 +52,7 @@ public readonly record struct DocumentActivity
     /// <summary>Settings > Autosave is on.</summary>
     public bool AutosaveOn { get; init; }
 
-    /// <summary>A new world with a drawn shape that is not built yet: it has nothing to save until Build World.</summary>
+    /// <summary>A new, unsaved world in Land mode with no drawing or guide picture.</summary>
     public bool NewLandWorld { get; init; }
 
     /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
@@ -64,17 +64,23 @@ public readonly record struct DocumentActivity
     /// <summary>The user already agreed to close (or restart), so the close asks nothing more.</summary>
     public bool CloseConfirmed { get; init; }
 
-    /// <summary>New, Open and Open World Folder are available: not while one is open, work runs, or in Land mode.</summary>
-    public bool CanOpen => !Opening && !Busy && !LandMode;
+    /// <summary>
+    /// New, Open, Open World Folder and Open Recent are available: not while one is open or work runs. In Land mode
+    /// they ask about unsaved changes, which include the drawing (#506).
+    /// </summary>
+    public bool CanOpen => !Opening && !Busy;
 
-    /// <summary>New, Open, Open World Folder or Open Recent can't start now, because one is open or work runs.</summary>
+    /// <summary>A New or Open command is under way, or work is running.</summary>
     public bool OpeningOrBusy => Opening || Busy;
 
-    /// <summary>
-    /// Save, Save As, Export, Close, Validate and Generate are available: a world is open, no work runs, Land mode is
-    /// closed, and no stroke or drag is under way.
-    /// </summary>
-    public bool CanUseWorld => HasWorld && !Busy && !LandMode && !Gesture;
+    /// <summary>Save and Save As are available when a world is open and no work or gesture is under way.</summary>
+    public bool CanSave => HasWorld && !Busy && !Gesture;
+
+    /// <summary>Close is available when Save is, also in Land mode.</summary>
+    public bool CanClose => CanSave;
+
+    /// <summary>Export, Validate and Generate also require Land mode to be closed.</summary>
+    public bool CanUseWorld => CanSave && !LandMode;
 
     /// <summary>
     /// Checks the world by identity after a wait. New World can also pass null for the empty document it started on.

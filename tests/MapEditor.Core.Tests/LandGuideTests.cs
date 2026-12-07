@@ -165,6 +165,71 @@ public sealed class LandGuideTests : IDisposable
     }
 
     [Fact]
+    public void Project_round_trips_the_land_draft_and_guide_separately_from_built_terrain()
+    {
+        var guide = MakePng(3, 2);
+        guide.FitToMap(Size);
+        guide.Opacity = 72;
+        var draft = new LandDrawing
+        {
+            Boxes = [new(32, 48, 192, 256, Order: 1)],
+            Strokes =
+            [
+                new(false, [new(64, 64), new(128, 64), new(128, 128)]) { Order = 2 },
+                new(true, [new(80, 100), new(160, 200)]) { Order = 3, Radius = 48 },
+            ],
+            Masks = [new(4, Size / LandField.Cell, "L128W128")],
+        };
+        var generator = new GeneratorSettings();
+        var shape = generator.Terrain.Shape;
+        shape.Kind = LandShapeKind.Drawn;
+        var built = new LandDrawing { Boxes = [new(0, 0, 256, 256)] };
+        shape.Drawing = built;
+
+        ProjectStore.Save(MakeWorld(), ProjectPath, new() { Generator = generator, LandGuide = guide, LandDraft = draft });
+        ProjectStore.Load(ProjectPath, out var loaded);
+
+        var loadedDraft = Assert.IsType<LandDrawing>(loaded.LandDraft);
+        Assert.True(draft.SameLand(loadedDraft));
+        Assert.True(built.SameLand(loaded.Generator!.Terrain.Shape.Drawing));
+        Assert.False(loadedDraft.SameLand(loaded.Generator.Terrain.Shape.Drawing));
+        var loadedGuide = Assert.IsType<LandGuide>(loaded.LandGuide);
+        Assert.Equal(guide.Image, loadedGuide.Image);
+        Assert.Equal((guide.X0, guide.Z0, guide.Width, guide.Height, guide.Opacity),
+            (loadedGuide.X0, loadedGuide.Z0, loadedGuide.Width, loadedGuide.Height, loadedGuide.Opacity));
+
+        var clone = Assert.IsType<LandDrawing>(loaded.Clone().LandDraft);
+        clone.Boxes.Clear();
+        clone.Strokes.Clear();
+        clone.Masks.Clear();
+        Assert.True(draft.SameLand(loadedDraft));
+    }
+
+    [Theory]
+    [InlineData(LandShapeKind.Drawn)]
+    [InlineData(LandShapeKind.Edges)]
+    public void Project_load_fits_a_land_draft_only_for_a_drawn_shape(LandShapeKind kind)
+    {
+        var generator = new GeneratorSettings();
+        generator.Terrain.Shape.Kind = kind;
+        var draft = new LandDrawing
+        {
+            Boxes = [new(-32, 48, Size + 32, 256), new(-128, 48, -32, 256)],
+            Masks = [new(1, 1, "L1")],
+        };
+        ProjectStore.Save(MakeWorld(), ProjectPath, new() { Generator = generator, LandDraft = draft });
+        ProjectStore.Load(ProjectPath, out var loaded);
+
+        if (kind == LandShapeKind.Drawn)
+        {
+            var fitted = Assert.IsType<LandDrawing>(loaded.LandDraft);
+            Assert.Equal(new LandBox(0, 48, Size, 256), Assert.Single(fitted.Boxes));
+            Assert.Empty(fitted.Masks);
+        }
+        else Assert.Null(loaded.LandDraft);
+    }
+
+    [Fact]
     public void Export_omits_the_guide_picture()
     {
         ProjectStore.Save(MakeWorld(), ProjectPath, new() { LandGuide = MakePng(3, 2) });

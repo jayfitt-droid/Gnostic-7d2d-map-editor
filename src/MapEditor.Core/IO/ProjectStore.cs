@@ -30,6 +30,7 @@ public static class ProjectStore
     /// 8 (v2.6.0): outline and brush strokes, traced masks, and drawing order in <see cref="Ops.LandDrawing"/> (#111).
     /// A stroke without a radius is an outline. A guide picture has placement in the settings and bytes in land/guide.png
     /// or land/guide.jpg. Older projects have no strokes or guide picture.
+    /// 9 (v2.7.0): the drawing open in Land mode, <see cref="ProjectSettings.LandDraft"/> (#506). Older projects have none.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -44,7 +45,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 8;
+    public const int FormatVersion = 9;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -101,6 +102,10 @@ public static class ProjectStore
         [JsonIgnore]
         public List<HistoryEntry> History { get; set; } = [];
 
+        /// <summary>The drawing open in Land mode, separate from the drawing used to build the terrain.</summary>
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public LandDrawing? LandDraft { get; set; }
+
         /// <summary>Clears the export link and returns true if the Save As file has a different project name.</summary>
         public bool ForgetExportForSaveAs(string currentName, string path)
         {
@@ -126,6 +131,7 @@ public static class ProjectStore
             LandGuide = LandGuide?.Clone(),
             PendingPinAcks = new(PendingPinAcks),
             History = [.. History],
+            LandDraft = LandDraft?.Clone(),
         };
     }
 
@@ -355,6 +361,9 @@ public static class ProjectStore
             settings.PendingPinAcks.Clear();
         }
         FillMissing(settings, size);
+        if (manifest.Format < 9 || settings.Generator?.Terrain.Shape.Kind != LandShapeKind.Drawn)
+            settings.LandDraft = null;
+        FitDrawing(settings.LandDraft, size);
         // Format 4 added the starter-trader spawns option, on by default; older projects keep the old way.
         if (manifest.Format < 4 && settings.Generator is { } gen) gen.Spawns.NearStarterTrader = false;
         missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);
@@ -490,7 +499,7 @@ public static class ProjectStore
         g.Terrain.BiomeWeights ??= [];
         g.Terrain.Edges ??= [Ops.EdgeStyle.Land, Ops.EdgeStyle.Land, Ops.EdgeStyle.Land, Ops.EdgeStyle.Land];
         g.Terrain.Shape ??= new();
-        FitDrawing(g.Terrain.Shape, size);
+        FitDrawing(g.Terrain.Shape.Drawing, size);
         g.Towns ??= new();
         g.Towns.Rows ??= [];
         g.Towns.Rows.RemoveAll(r => r is null);
@@ -518,13 +527,13 @@ public static class ProjectStore
         {
             b.Shares ??= [];
             b.PlannedFor ??= new();
-            FitDrawing(b.PlannedFor, size);
+            FitDrawing(b.PlannedFor.Drawing, size);
         }
     }
 
-    private static void FitDrawing(Ops.LandShape shape, int size)
+    private static void FitDrawing(LandDrawing? drawing, int size)
     {
-        if (shape.Drawing is not { } drawing) return;
+        if (drawing is null) return;
         var boxes = drawing.Boxes;
         boxes.RemoveAll(box => box is null || box.Bounds.Clamp(size, size).IsEmpty);
         for (int i = 0; i < boxes.Count; i++)

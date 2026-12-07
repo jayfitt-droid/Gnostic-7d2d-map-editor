@@ -61,6 +61,8 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.4.0"] = ["$.Format"],
         ["v2.5.0-rc.1"] = ["$.Format"],
         ["v2.5.0"] = ["$.Format"],
+        // Format 9 adds an optional Land mode draft.
+        ["v2.6.0"] = ["$.Format"],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -75,6 +77,7 @@ public sealed class SaveCompatibilityTests : IDisposable
     {
         var world = ProjectStore.Load(SamplePath(release + ProjectStore.Extension), out var settings);
 
+        Assert.Null(settings.LandDraft);
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);
         Assert.Equal((ushort)(10000 + 7 * 3 + 9 * 5), world.Height[7, 9]);
@@ -187,14 +190,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_eight()
+    public void New_project_declares_format_nine()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(8, ProjectStore.FormatVersion);
-        Assert.Equal(8, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(9, ProjectStore.FormatVersion);
+        Assert.Equal(9, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]

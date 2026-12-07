@@ -35,10 +35,12 @@ public sealed class LandDrawingHistory
                 : (stroke.CutsWater ? "cut outline" : "draw outline"),
             () => _drawing.Strokes.Add(stroke with { Order = NextOrder }));
 
-    public void Replace(int index, LandBox box, string name)
+    public bool Replace(int index, LandBox box, string name)
     {
         box = box with { Order = _drawing.Boxes[index].Order };
-        if (_drawing.Boxes[index] != box) Change(name, () => _drawing.Boxes[index] = box);
+        if (_drawing.Boxes[index] == box) return false;
+        Change(name, () => _drawing.Boxes[index] = box);
+        return true;
     }
 
     public void Delete(int index) => Change("delete box", () => _drawing.Boxes.RemoveAt(index));

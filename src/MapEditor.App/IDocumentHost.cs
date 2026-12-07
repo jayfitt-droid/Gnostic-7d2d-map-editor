@@ -24,7 +24,7 @@ internal interface IDocumentHost
     /// <summary>The game install, or null if no game folder is set or it couldn't be read.</summary>
     GameInstall? Install { get; }
 
-    /// <summary>A terrain stroke, or a prefab, group, town or bridge drag, is under way.</summary>
+    /// <summary>A stroke or drag is under way.</summary>
     bool GestureUnderWay { get; }
 
     /// <summary>
@@ -33,7 +33,7 @@ internal interface IDocumentHost
     /// </summary>
     void FinishGesture();
 
-    /// <summary>The world is a new drawn world that Land mode hasn't built yet.</summary>
+    /// <summary>The world is new and unsaved, with no Land mode drawing or guide picture.</summary>
     bool IsNewLandWorld { get; }
 
     /// <summary>The old playtest save is being backed up and deleted before the game starts a new one (#395).</summary>
@@ -54,8 +54,11 @@ internal interface IDocumentHost
     /// <summary>Shows another world: every tool and panel starts on it. The document is replaced as part of this.</summary>
     void SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath = null, bool creating = false);
 
-    /// <summary>Shows the opened project's pins, history (starting with this event), bridges and generator settings.</summary>
+    /// <summary>Shows the opened project's tools and history, and resumes Land mode if it has a draft.</summary>
     void ShowProject(ProjectStore.ProjectSettings settings, bool recovered, string historyText);
+
+    /// <summary>Updates the tools after the project was saved.</summary>
+    void ProjectSaved();
 
     /// <summary>Starts the History panel for the world just opened, with this first event.</summary>
     void BeginHistory(string text);
@@ -147,12 +150,6 @@ internal interface IDocumentHost
 
     /// <summary>Stops the generator stage that runs. Returns false if none runs.</summary>
     bool CancelGenerator();
-
-    /// <summary>Asks before Land mode's own changes are discarded. Returns false if the user wants to stay.</summary>
-    bool ConfirmDiscardLand();
-
-    /// <summary>Leaves Land mode without building; a new drawn world is closed.</summary>
-    void CancelLand();
 
     /// <summary>Stops the wait for the game, deletes the recovery copy, and saves the window position and settings.</summary>
     void SaveStateForExit(string reason);

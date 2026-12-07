@@ -90,7 +90,7 @@ public partial class MainWindow
     /// In Land mode, Redo builds the world again when Land mode has nothing of its own to undo or redo and the next
     /// step in the history is the Build World that was undone.
     /// </summary>
-    private bool CanRedoBuildWorld => _vm.IsLandMode && !_vm.IsBusy && !_landTools.IsDragging
+    private bool CanRedoBuildWorld => _vm.IsLandMode && !_vm.IsBusy && !_landTools.IsDraggingOrTracing
         && _landTools.UndoName is null && _landTools.RedoName is null && _undo.RedoBuildsWorld;
 
     /// <param name="buildsWorld">The step was Build World: undo goes back to Land mode, redo leaves it.</param>

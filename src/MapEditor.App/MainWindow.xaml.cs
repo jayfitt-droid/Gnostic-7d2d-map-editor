@@ -138,7 +138,7 @@ public partial class MainWindow : Window
         _landTools.PictureChanged += LandPictureChanged;
         LandTools.DataContext = LandPanel.DataContext = _landTools;
         Map.LandToolInput += _landTools.OnToolInput;
-        _landTools.HistoryChanged += (_, _) => UpdateUndoText();
+        _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits);
         _prefabTools = new PrefabToolController(Map, _vm, _edits);
         _townTools = new TownToolController(Map, _vm, _edits);
@@ -391,6 +391,7 @@ public partial class MainWindow : Window
     /// <summary>Shows another world: the document is replaced, and every tool and panel starts on the world.</summary>
     private void SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath = null, bool creating = false)
     {
+        if (_vm.IsLandMode) ExitLandMode();
         TourWorldChanging(creating);
         CancelOpenInGameWait("A different world was opened.");
         // Prefabs saved at ground level by the game's editor get box Y, which everything here works in.
@@ -445,6 +446,10 @@ public partial class MainWindow : Window
     // ---- save --------------------------------------------------------------
 
     private void HasWorld_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanUseWorld;
+
+    private void CanSave_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanSave;
+
+    private void CanClose_CanExecute(object sender, CanExecuteRoutedEventArgs e) => e.CanExecute = _documentController.Activity.CanClose;
 
     /// <summary>
     /// True (and says so) while the editor is busy: a save, export or load, a validation, a Generate stage, town
@@ -514,6 +519,7 @@ public partial class MainWindow : Window
     /// <summary>Goes back to the start screen with no world open: the document is cleared, and every tool and panel with it.</summary>
     private void ClearWorld()
     {
+        if (_vm.IsLandMode) ExitLandMode();
         EndTour();
         _tools.World = null;
         _document.Clear();

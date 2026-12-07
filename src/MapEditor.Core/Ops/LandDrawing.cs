@@ -24,10 +24,12 @@ public sealed class LandDrawing
     private readonly List<LandMask> _masks = [];
     public List<LandMask> Masks { get => _masks; init => _masks = value ?? []; }
 
+    [JsonIgnore] public bool IsEmpty => Boxes.Count == 0 && Strokes.Count == 0 && Masks.Count == 0;
+
     public LandDrawing Clone() => new() { Boxes = [.. Boxes], Strokes = [.. Strokes], Masks = [.. Masks] };
 
     public bool SameLand(LandDrawing? other) =>
-        other is null ? Boxes.Count == 0 && Strokes.Count == 0 && Masks.Count == 0
+        other is null ? IsEmpty
             : Boxes.ToHashSet().SetEquals(other.Boxes) && Strokes.Count == other.Strokes.Count
                 && Masks.SequenceEqual(other.Masks)
                 && Strokes.Zip(other.Strokes).All(pair => pair.First.Order == pair.Second.Order

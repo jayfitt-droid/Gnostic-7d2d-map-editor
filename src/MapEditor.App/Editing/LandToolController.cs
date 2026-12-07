@@ -101,7 +101,8 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public string? UndoName => _history?.UndoName;
     public string? RedoName => _history?.RedoName;
     public bool IsDragging => _drag is not null || _sliderBox is not null || _trace is not null || _brushDrag is not null
-        || _pictureDrag is not null || IsTracing;
+        || _pictureDrag is not null;
+    public bool IsDraggingOrTracing => IsDragging || IsTracing;
 
     private LandBox? SelectedBox => _sliderBox ?? (_history is { } h && _selectedIndex >= 0 && _selectedIndex < h.Boxes.Count
         ? h.Boxes[_selectedIndex] : null);
@@ -137,7 +138,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         Tool = _history.Boxes.Count > 0 ? LandTool.Select : LandTool.Rectangle;
         map.Cursor = null;
         map.LandPreview = new(null, [], null);
-        DrawingChanged(-1);
+        RefreshDrawing(-1);
         LoadPicture(guide);
     }
 
@@ -164,7 +165,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public void UndoOrRedo(bool redo)
     {
-        if (IsDragging || _history is not { } h || !(redo ? h.Redo() : h.Undo())) return;
+        if (IsDraggingOrTracing || _history is not { } h || !(redo ? h.Redo() : h.Undo())) return;
         DrawingChanged(Math.Min(SelectedIndex, h.Boxes.Count - 1));
     }
 
@@ -178,7 +179,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public void Delete()
     {
-        if (_history is not { } history || !HasSelection || IsDragging) return;
+        if (_history is not { } history || !HasSelection || IsDraggingOrTracing) return;
         history.Delete(SelectedIndex);
         DrawingChanged(-1);
     }
@@ -189,8 +190,9 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     {
         if (_sliderBox is not { } box || _history is not { } h) return;
         _sliderBox = null;
-        if (!cancelled && SelectedIndex >= 0) h.Replace(SelectedIndex, box, name);
-        DrawingChanged(SelectedIndex);
+        if (!cancelled && SelectedIndex >= 0 && h.Replace(SelectedIndex, box, name))
+            DrawingChanged(SelectedIndex);
+        else RefreshDrawing(SelectedIndex);
     }
 
     private void ChangeBox(LandBox box, string name)
@@ -319,7 +321,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         var finalBox = DragBox(drag, pos);
         if (drag.Index < 0 && finalBox.Bounds.IsEmpty)
         {
-            DrawingChanged(HitBox(e.MapPoint, h.Boxes));
+            RefreshDrawing(HitBox(e.MapPoint, h.Boxes));
             UpdateCursor(e.MapPoint);
             return;
         }
@@ -330,8 +332,9 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             UpdateCursor(e.MapPoint);
             return;
         }
-        h.Replace(drag.Index, finalBox, drag.Handle is null ? "move box" : "resize box");
-        DrawingChanged(drag.Index);
+        if (h.Replace(drag.Index, finalBox, drag.Handle is null ? "move box" : "resize box"))
+            DrawingChanged(drag.Index);
+        else RefreshDrawing(drag.Index);
         UpdateCursor(e.MapPoint);
     }
 
@@ -503,7 +506,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     public void UpdateCursor(Point? point)
     {
-        if (_history is not { } h || IsDragging || map.IsPanning) return;
+        if (_history is not { } h || IsDraggingOrTracing || map.IsPanning) return;
         if (PictureTool)
         {
             map.Cursor = !vm.IsBusy && point is { } position ? PictureCursor(position) : null;
@@ -563,6 +566,12 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
 
     private void DrawingChanged(int selected)
     {
+        RefreshDrawing(selected);
+        HistoryChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    private void RefreshDrawing(int selected)
+    {
         if (_history is not { } h) return;
         BoxNames = h.Boxes.Select((b, i) => $"{i + 1}. {(b.CutsWater ? "Water" : "Land")}").ToList();
         OnPropertyChanged(nameof(BoxNames));
@@ -570,7 +579,6 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         OnPropertyChanged(nameof(SelectedIndex));
         RefreshOptions();
         ShowDrawing(h.Snapshot());
-        HistoryChanged?.Invoke(this, EventArgs.Empty);
     }
 
     private void RefreshOptions()

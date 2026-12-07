@@ -1,3 +1,5 @@
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
@@ -20,12 +22,17 @@ public partial class MainWindow : IDocumentHost
 
     // Null-safe: the commands' CanExecute handlers ask this while InitializeComponent builds the window.
     bool IDocumentHost.GestureUnderWay => _tools is { IsStroking: true } || _prefabTools is { IsDragging: true }
-        || _multiSelect is { IsDragging: true } || _townTools is { IsDragging: true } || _bridgeTools is { IsDragging: true };
+        || _multiSelect is { IsDragging: true } || _townTools is { IsDragging: true } || _bridgeTools is { IsDragging: true }
+        || _landTools is { IsDragging: true };
 
     // The map sends its tools the release it sends when another window takes the mouse, as the file dialog would.
-    void IDocumentHost.FinishGesture() => Map.ReleaseMouseCapture();
+    void IDocumentHost.FinishGesture()
+    {
+        Map.ReleaseMouseCapture();
+        if (_vm.IsLandMode && Mouse.Captured is Thumb thumb) thumb.CancelDrag();
+    }
 
-    bool IDocumentHost.IsNewLandWorld => _newLandWorld;
+    bool IDocumentHost.IsNewLandWorld => IsNewLandWorld;
     bool IDocumentHost.PlaytestSaveStepRunning => _startingNewPlaytest;
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
@@ -46,7 +53,10 @@ public partial class MainWindow : IDocumentHost
         BeginHistory(historyText);
         _bridgeTools.Refresh();
         LoadGeneratorSettings();
+        if (settings.LandDraft is { } draft) EnterLandMode(newWorld: false, draft: draft);
     }
+
+    void IDocumentHost.ProjectSaved() => _newLandWorld = false;
 
     void IDocumentHost.BeginHistory(string text) => BeginHistory(text);
 
@@ -121,10 +131,6 @@ public partial class MainWindow : IDocumentHost
         generating.Cancel();
         return true;
     }
-
-    bool IDocumentHost.ConfirmDiscardLand() => ConfirmDiscardLand();
-
-    void IDocumentHost.CancelLand() => CancelLand();
 
     void IDocumentHost.SaveStateForExit(string reason) => SaveStateForExit(reason);
 }

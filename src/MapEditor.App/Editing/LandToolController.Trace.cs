@@ -91,7 +91,7 @@ public sealed partial class LandToolController
     /// <summary>Opens a trace session and picks the initial picture classification.</summary>
     public async Task StartTrace()
     {
-        if (_guide is not { } guide || _history is null || IsDragging || IsImportingPicture || vm.IsBusy) return;
+        if (_guide is not { } guide || _history is null || IsDraggingOrTracing || IsImportingPicture || vm.IsBusy) return;
         PictureVisible = true;
         SelectedIndex = -1;
         ClearTrace();
@@ -223,7 +223,7 @@ public sealed partial class LandToolController
     /// <summary>Waits for the current settings, then adds the trace as one draft edit.</summary>
     public async Task ApplyPictureTrace()
     {
-        if (!CanApplyTrace || _pictureTrace is not { } session || _history is not { } history) return;
+        if (vm.IsBusy || !CanApplyTrace || _pictureTrace is not { } session || _history is not { } history) return;
         session.Applying = true;
         OnTraceAvailabilityChanged();
         await _pictureTraceWorker;

@@ -49,6 +49,7 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal("Proj", copy.Name);
         Assert.Equal(world.Height.Data, copy.Height.Data);
         Assert.Equal(@"C:\out\Proj", settings.ExportFolder);
+        Assert.Null(settings.LandDraft);
         Assert.Equal("help", copy.Prefabs[0].ExtraAttributes[0].Key);
         Assert.Equal("test", WorldXml.GetProperty(copy.MapInfo, "Description"));
         Assert.Equal([1, 2, 3], copy.ExtraFiles[WorldFiles.Level]);

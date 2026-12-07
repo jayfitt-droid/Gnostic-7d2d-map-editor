@@ -45,14 +45,12 @@ public partial class MainWindow
             _vm.Status = "The editor is busy or closing. Try the update again when the editor is idle.";
             return;
         }
-        if (_vm.IsLandMode && !ConfirmDiscardLand()) return;
-        if (!_newLandWorld && !await _documentController.ConfirmDiscardAsync()) return;
+        if (!IsNewLandWorld && !await _documentController.ConfirmDiscardAsync(finishGesture: true)) return;
         _vm.Status = "Downloading the update...";
         _vm.IsBusy = true;
         try
         {
             await Updates.DownloadAsync(result);
-            if (_vm.IsLandMode) CancelLand();
             _documentController.CloseConfirmed = true;
             SaveStateForExit("The editor is restarting.");
             Updates.Restart(result);
