@@ -236,12 +236,19 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **New world...** to choose settings for a new world.
 - Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project.
 - Click an entry under **Recent** to open it again. Each entry shows the name and type. The size and last modified date appear when available.
+- To keep an entry at the top of **Recent**, right-click it. Click **Pin to Recent**. Pinned entries show a pin icon. They stay on the list when you open other worlds. To release a pinned entry, right-click it. Click **Unpin from Recent**. If the editor cannot find a pinned entry and you remove it from the list, the editor also removes the pin.
 - Click **Open...** under **Get started** to select a project or a world file.
 - To select a world folder, go to **File > Open World Folder...**.
 - Click **Guided tours...** to choose a tour.
 - If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
 
 The tool options, side panel and mini map are hidden on the start screen.
+
+### Open a recent world or project
+
+Go to **File > Open Recent**. Click an entry to open it. Pinned entries are above the other entries.
+
+To clear the list when it has pinned entries, click **Clear Unpinned Items**. Pinned entries stay on the list. If there are no pinned entries, click **Clear Recent List**.
 
 ### Make a quick world
 
