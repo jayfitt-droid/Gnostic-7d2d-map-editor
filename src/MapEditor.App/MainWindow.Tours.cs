@@ -135,13 +135,9 @@ public partial class MainWindow
         TourCondition.LandBoxDrawn => _vm.IsLandMode && _landTools.BoxNames.Count > 0,
         TourCondition.DrawnTerrainBuilt => !_vm.IsLandMode && _vm.Generate.TerrainDone &&
             _projectSettings.Generator?.Terrain.Shape is { Kind: LandShapeKind.Drawn, Drawing: not null },
-        TourCondition.TerrainGenerated => _vm.Generate.TerrainDone,
-        TourCondition.TownSitesGenerated => _vm.Generate.TownDone,
-        TourCondition.FeaturesGenerated => _vm.Generate.FeatureDone,
-        TourCondition.HighwaysGenerated => _vm.Generate.HighwayDone,
-        TourCondition.WildernessGenerated => _vm.Generate.WildernessDone,
-        TourCondition.SpawnsGenerated => _vm.Generate.SpawnDone,
         TourCondition.PictureImported => _landTools.HasPicture,
+        _ when TourStageConditions.StageFor(condition) is { } stage =>
+            _world is not null && TourStageConditions.StageRan(_vm.Generate.Settings, stage),
         _ => _tourActions.Contains(condition),
     };
 
@@ -163,6 +159,9 @@ public partial class MainWindow
             or nameof(GenerateViewModel.TerrainDone) or nameof(GenerateViewModel.TownDone)
             or nameof(GenerateViewModel.FeatureDone) or nameof(GenerateViewModel.HighwayDone)
             or nameof(GenerateViewModel.WildernessDone) or nameof(GenerateViewModel.SpawnDone)
+            or nameof(GenerateViewModel.TerrainNothingPlaced) or nameof(GenerateViewModel.TownNothingPlaced)
+            or nameof(GenerateViewModel.FeatureNothingPlaced) or nameof(GenerateViewModel.HighwayNothingPlaced)
+            or nameof(GenerateViewModel.WildernessNothingPlaced) or nameof(GenerateViewModel.SpawnNothingPlaced)
             or nameof(GenerateViewModel.HasPlan) or nameof(LandToolController.HasPicture)
             or nameof(LandToolController.IsTracing))
             QueueTourUpdate();
