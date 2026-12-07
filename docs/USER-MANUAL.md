@@ -156,7 +156,7 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor needs Gnostic Game Link 1.2.0. With an older Game Link, no Game Link feature works.
+Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor needs Gnostic Game Link 1.2.0 or later. Install Game Link 1.3.0 to get all the features: with 1.2.0, the `editor` command and the vehicle heading do not work. With a Game Link older than 1.2.0, no Game Link feature works.
 
 1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
@@ -176,7 +176,7 @@ If the editor cannot connect to Game Link, it shows a message. You can still use
 
 Each time you start the game, Game Link makes a new token. The editor uses this token to connect. If you get a token error, start the game again. If the problem continues, install the mod that matches the editor.
 
-If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is older than the editor needs, or if the mod rejects the session. Install Gnostic Game Link 1.2.0, or start the game again. Point to the icon to read the connection status.
+If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is older than the editor needs, or if the mod rejects the session. Install Gnostic Game Link 1.3.0, or start the game again. Point to the icon to read the connection status.
 
 After a teleport, the status bar tells you if the editor has changes since export. Export again to use the latest terrain. A saved game keeps the terrain in chunks that it already generated.
 

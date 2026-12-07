@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS`, `PINSACK` and `SHOW` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading; the protocol does not change. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later, and 1.3.0 for all its features.
 
 ## Session token
 

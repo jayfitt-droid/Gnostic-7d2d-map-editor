@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <Version>1.2.0</Version>
+    <Version>1.3.0</Version>
     <Authors>Gnostic</Authors>
     <Product>Gnostic Game Link</Product>
     <ManagedDirectory>$(GamePath)\7DaysToDie_Data\Managed</ManagedDirectory>
