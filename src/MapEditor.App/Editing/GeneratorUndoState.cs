@@ -20,8 +20,12 @@ internal sealed record GeneratorUndoState(
     public static void Touch(EditSession session, GeneratorSettings gen, GenerateViewModel panel, int[]? seedsBefore = null)
     {
         GeneratorEditState.Touch(session, gen, seedsBefore);
-        session.TouchState(panel, () => Capture(panel), state => ((GeneratorUndoState)state!).Restore(panel));
+        TouchPanel(session, panel);
     }
+
+    public static void TouchPanel(EditSession session, GenerateViewModel panel, bool trackMaskChanges = false) =>
+        session.TouchState(panel, () => Capture(panel), state => ((GeneratorUndoState)state!).Restore(panel),
+            trackMaskChanges ? (a, b) => ((GeneratorUndoState)a!).LastMask?.Count == ((GeneratorUndoState)b!).LastMask?.Count : null);
 
     private static GeneratorUndoState Capture(GenerateViewModel g) => new(
         (TerrainType[]?)g.LastPlan?.Clone(),

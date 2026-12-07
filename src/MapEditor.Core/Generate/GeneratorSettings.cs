@@ -32,6 +32,8 @@ public sealed class GeneratorSettings
     /// </summary>
     public BiomeLayoutSettings? Biomes { get; set; }
 
+    public BiomeBandOptions BiomeBands { get; set; } = new();
+
     /// <summary>
     /// Terrain types an older version painted onto 256 m tiles (x + z * tiles, z from the south); null when none are.
     /// Tile-type painting was removed (#115) and the terrain stage no longer reads them. Kept so older projects load.
@@ -109,7 +111,7 @@ public sealed class GeneratorSettings
     /// biome layout it generated.
     /// </summary>
     public static GeneratorSettings ForNewWorld(int worldSeed, EdgeStyle[] edges, float baseHeight, LandShape? shape = null,
-        BiomeLayoutSettings? biomes = null)
+        BiomeLayoutSettings? biomes = null, bool biomesByHeight = false)
     {
         var settings = new GeneratorSettings();
         settings.SetWorldSeed(worldSeed);
@@ -117,6 +119,7 @@ public sealed class GeneratorSettings
         settings.Terrain.BaseHeight = baseHeight;
         if (shape is not null) settings.Terrain.Shape = shape.Clone();
         settings.Biomes = biomes?.Clone();
+        settings.BiomeBands.ByHeight = biomesByHeight;
         if (settings.Biomes is not null) settings.Biomes.PlannedFor = settings.Terrain.Shape.Clone();
         return settings;
     }
@@ -129,6 +132,7 @@ public sealed class GeneratorSettings
     {
         Name = name,
         Terrain = Terrain.Clone(),
+        BiomeBands = new() { Bands = [.. BiomeBands.Bands], OnlyBandsThatAreOn = BiomeBands.OnlyBandsThatAreOn },
         Towns = Towns.Clone(),
         Features = Features.Clone(),
         Highways = Highways.Clone(),
@@ -158,6 +162,9 @@ public sealed class GeneratorSettings
         Terrain.Edges = own.Edges;
         Terrain.BaseHeight = own.BaseHeight;
         Terrain.Shape = own.Shape;
+        bool byHeight = BiomeBands.ByHeight;
+        BiomeBands = (preset.BiomeBands ?? new()).Clone();
+        BiomeBands.ByHeight = byHeight;
         // A preset from before town sites, or the game's defaults, leaves the rows to come from rwgmixer.
         int townSeed = Towns.Seed;
         Towns = preset.Towns.Clone();
@@ -181,6 +188,7 @@ public sealed class GeneratorSettings
         WorldSeed = WorldSeed,
         Terrain = Terrain.Clone(),
         Biomes = Biomes?.Clone(),
+        BiomeBands = BiomeBands.Clone(),
         PaintedTerrain = PaintedTerrain is null ? null : [.. PaintedTerrain],
         TerrainPlan = TerrainPlan is null ? null : [.. TerrainPlan],
         Towns = Towns.Clone(),
@@ -229,6 +237,9 @@ public sealed class GeneratorPreset
 {
     public string Name { get; set; } = "";
     public TerrainOptions Terrain { get; set; } = new();
+
+    /// <summary>Null in a preset saved before biome height bands were added.</summary>
+    public BiomeBandOptions? BiomeBands { get; set; }
 
     /// <summary>Town rows and the edge margin; empty rows mean rwgmixer's defaults for the world's size.</summary>
     public TownSiteOptions Towns { get; set; } = new();

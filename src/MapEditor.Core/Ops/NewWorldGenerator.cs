@@ -23,6 +23,7 @@ public enum EdgeStyle
 /// <param name="Edges">North, east, south, west.</param>
 /// <param name="BiomePlan">A generated layout of several biomes (RWG's method), from the same seed.</param>
 /// <param name="Shape">The land's outline, which replaces border stamps when it has a coastline.</param>
+/// <param name="BiomesByHeight">Start with forest for height bands painted by Terrain.</param>
 public sealed record NewWorldOptions(
     string Name,
     int Size,
@@ -33,7 +34,8 @@ public sealed record NewWorldOptions(
     uint Biome = 0x004000,
     EdgeStyle[]? Edges = null,
     BiomePlan? BiomePlan = null,
-    LandShape? Shape = null);
+    LandShape? Shape = null,
+    bool BiomesByHeight = false);
 
 /// <summary>Creates a blank world ready for editing.</summary>
 public static class NewWorldGenerator
@@ -62,9 +64,9 @@ public static class NewWorldGenerator
         });
 
         var land = o.Shape is { } shape ? LandShapes.Build(size, shape) : null;
-        world.Biomes = o.BiomePlan is { } plan
+        world.Biomes = !o.BiomesByHeight && o.BiomePlan is { } plan
             ? GenerateBiomes(size, plan, stamps, o.Seed, land)
-            : new IndexedLayer(new Grid<byte>(size / 8, size / 8), [o.Biome]);
+            : new IndexedLayer(new Grid<byte>(size / 8, size / 8), [o.BiomesByHeight ? BiomeLayout.ForestColor : o.Biome]);
         world.Roads = new Grid<byte>(size, size);
         world.Water = new Grid<byte>(size, size);
         world.Radiation = new Grid<byte>(size / 32, size / 32);

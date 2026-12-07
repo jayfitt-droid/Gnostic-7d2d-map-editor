@@ -135,6 +135,43 @@ public partial class MainWindow
         new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes),
             _projectSettings.Bridges, _vm.BridgeWrecks);
 
+    private async void RepaintBiomes_Click(object sender, RoutedEventArgs e)
+    {
+        if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
+        await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
+        if (world.Biomes is null)
+        {
+            _vm.Status = LayerPaint.CantPaintBiome(world, BiomeLayout.ForestColor)
+                ?? "This world has no biome map. Paint biomes first.";
+            return;
+        }
+
+        var g = _vm.Generate;
+        var stages = StagesFor(world, gen);
+        var mask = g.LastMask?.Clone();
+        BiomeHeightResult? result = null;
+        GridRect bounds = GridRect.Empty;
+        bool ok = await RunBusyAsync("Painting biome height bands...", canCancel: true, (progress, cancel, _) =>
+            _edits.RunInBackgroundAsync(world, "Repaint biomes", session =>
+            {
+                result = stages.RepaintBiomes(session, mask, progress, cancel);
+                bounds = session.Bounds;
+            }, session =>
+            {
+                GeneratorUndoState.TouchPanel(session, g, trackMaskChanges: true);
+                g.LastMask = mask;
+            }, cancel));
+        if (!ok || result is null) return;
+
+        _townCells = null;
+        Map.InvalidateRegion(bounds);
+        SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownsKept > 0 ? result.TownSummary : null);
+        ShowRunStatus(result.Summary);
+        // Town types follow the biome, so planned sites are planned again on the new biomes.
+        if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync();
+    }
+
     // ---- features --------------------------------------------------------------
 
     private bool FeaturesReady()
@@ -781,7 +818,8 @@ public partial class MainWindow
         // The planned outlines show only the sites left: none, and Build is off, when no unbuilt site is left (#250).
         if (gen?.Sites.Any(s => !s.Built) != true) g.Planned = [];
         string where = area is null ? "the whole map" : "the area";
-        string biomesNote = result.BiomesPlanned ? " The biomes were planned again for the land." : "";
+        string biomesNote = run.Result.BiomeBands is { } bands ? $" {bands.Summary}"
+            : result.BiomesPlanned ? " The biomes were planned again for the land." : "";
         SetStageStatus(GeneratorStage.Terrain, $"Generated {where} with seed {options.Seed}: {result.Stamps:N0} stamps in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote}",
             $"Generated {where}, {result.Stamps:N0} stamps");
         if (drawing is not null)

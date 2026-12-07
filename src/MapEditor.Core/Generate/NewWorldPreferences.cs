@@ -18,6 +18,7 @@ public sealed record NewWorldPreferences
     public int Islands { get; init; } = DefaultShape.Islands;
     public MapEdge PeninsulaEdge { get; init; } = DefaultShape.PeninsulaEdge;
     public bool GeneratesBiomes { get; init; } = true;
+    public bool BiomesByHeight { get; init; }
     public string? BiomeName { get; init; }
     public BiomeLayoutKind Layout { get; init; } = BiomeLayoutKind.CenterForest;
     public Dictionary<string, int> BiomeShares { get; init; } = [];

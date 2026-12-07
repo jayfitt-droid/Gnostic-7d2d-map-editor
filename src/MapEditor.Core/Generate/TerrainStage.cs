@@ -108,6 +108,8 @@ public sealed class BiomeMaskRecord
         return back;
     }
 
+    internal void Forget(int cell) => _cells.Remove(cell);
+
     internal IEnumerable<int> Cells => _cells.Keys;
 }
 
@@ -237,14 +239,17 @@ public static class TerrainStage
     /// Generates the terrain into <paramref name="world"/> as part of <paramref name="session"/>.
     /// </summary>
     /// <param name="area">Tiles to generate (in 256 m tiles); null for the whole map, which also resets the ground and redraws the edges.</param>
-    /// <param name="previousMask">The last run's biome mask, put back first so re-runs don't pile up.</param>
+    /// <param name="previousMask">The last run's mountain mask. Layout mode reverts it, and height mode drops its records in the run region.</param>
     /// <param name="replanBiomes">
     /// A biome layout to plan again, fitted to the land shape, before the terrain (whole-map runs only). It replaces the
     /// biome map, hand painting included.
     /// </param>
+    /// <param name="biomesByHeight">Generate from a separate biome map and leave biome painting to the height bands.</param>
+    /// <param name="biomeLayout">The layout to use for shaping in height mode. Without it, use forest.</param>
     public static TerrainResult Run(World world, TerrainOptions options, StampLibrary stamps, RwgMixer mixer,
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
-        IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null)
+        IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null,
+        bool biomesByHeight = false, BiomeLayoutSettings? biomeLayout = null)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -258,17 +263,33 @@ public static class TerrainStage
         GridRect? biomeArea = area is null ? null
             : new GridRect(areaMetres.X0 / cell, areaMetres.Z0 / cell, areaMetres.X1 / cell, areaMetres.Z1 / cell);
 
-        // Put back the last run's mountain biome first, so tiles keep the biome they had and re-runs don't spread it.
+        var region = area is null ? new GridRect(0, 0, world.Size, world.Size)
+            : BlendRegion(areaMetres, world.Size);
+        var land = LandShapes.Build(world.Size, options.Shape);
+        bool biomesPlanned = false;
+        var shapingBiomes = biomes;
         // A copy, so a run that fails leaves the caller's record as it was.
         var mask = previousMask?.Clone() ?? new BiomeMaskRecord();
-        session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
-        mask.Revert(biomeGrid, biomeArea);
-
-        var land = LandShapes.Build(world.Size, options.Shape);
-        bool biomesPlanned = area is null && replanBiomes is not null && ReplanBiomes(biomes, world.Size, replanBiomes, stamps, land);
+        if (biomesByHeight)
+        {
+            // Height bands replace mountain biome paint. Put back an older run's mountain paint first, so cells the
+            // bands skip (under the sea, under towns, or outside the bands that are on) don't keep a stale colour.
+            session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
+            mask.Revert(biomeGrid, area is null ? null : BiomeHeightStage.CellsIn(biomeGrid, cell, region));
+            shapingBiomes = biomeLayout is { } layout && layout.Shares.Any(share => share.Weight > 0)
+                ? NewWorldGenerator.GenerateBiomes(world.Size, layout.ToPlan(), stamps, layout.Seed, land)
+                : new IndexedLayer(new Grid<byte>(tiles, tiles), [BiomeLayout.ForestColor]);
+        }
+        else
+        {
+            // Put back the last layout-mode run's mountain biome so reruns don't spread it.
+            session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
+            mask.Revert(biomeGrid, biomeArea);
+            biomesPlanned = area is null && replanBiomes is not null && ReplanBiomes(biomes, world.Size, replanBiomes, stamps, land);
+        }
         cancel.ThrowIfCancellationRequested();
 
-        var tileBiome = TileBiomes(world, tiles);
+        var tileBiome = TileBiomes(shapingBiomes, tiles);
         var rand = new Random(options.Seed);
 
         // Tiles that are mostly sea get no terrain, so nothing rises out of the water.
@@ -290,9 +311,6 @@ public static class TerrainStage
         foreach (var (type, block) in new[] { (TerrainType.Plains, 4), (TerrainType.Hills, 2), (TerrainType.Mountains, 1) })
             AddClusters(draws, type, block, tiles, plan, selected, tileBiome, stamps, mixer, rand);
 
-        // Where the stamps are drawn: the world itself, or for an area a scratch copy blended in afterwards.
-        var region = area is null ? new GridRect(0, 0, world.Size, world.Size)
-            : BlendRegion(areaMetres, world.Size);
         cancel.ThrowIfCancellationRequested();
         session.Touch(world.Height, region);
         cancel.ThrowIfCancellationRequested();
@@ -322,7 +340,7 @@ public static class TerrainStage
             var (stamp, at, rule, biomeIndex) = draws[i];
             var local = area is null ? at : at with { X = at.X - region.X0, Z = at.Z - region.Z0 };
             StampOp.Draw(target, null, stamp, local);
-            if (rule.UseBiomeMask) PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
+            if (!biomesByHeight && rule.UseBiomeMask) PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
             progress?.Report((i + 1) / (double)draws.Count);
         }
 
@@ -421,9 +439,12 @@ public static class TerrainStage
 
     /// <summary>The RWG biome and biome-map palette index of each 256 m tile: the colour most of its cells hold.</summary>
     internal static (RwgBiome Biome, byte Index)[] TileBiomes(World world, int tiles)
+        => TileBiomes(world.Biomes!, tiles);
+
+    private static (RwgBiome Biome, byte Index)[] TileBiomes(IndexedLayer biomes, int tiles)
     {
-        var grid = world.Biomes!.Indices;
-        var palette = world.Biomes.Palette;
+        var grid = biomes.Indices;
+        var palette = biomes.Palette;
         int cellsPerTile = Math.Max(1, grid.Width / tiles);
         var result = new (RwgBiome, byte)[tiles * tiles];
         Span<int> counts = stackalloc int[256];

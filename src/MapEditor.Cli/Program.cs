@@ -94,16 +94,16 @@ static string UsageText() => """
             Create a blank world. size = 1024 to 16384, a multiple of 512 (default 4096).
             edges = 4 letters for N,E,S,W: L land, W water, N none (default LLLL).
             --seed <n>                 World seed; the same seed gives the same coast (default: random).
-            --shape <kind>             edges (default), island, archipelago or peninsula. A shape puts
+            --shape <kind>             edges (default), island, archipelago (several islands) or peninsula. A shape puts
                                        ocean on its edges, so it replaces the edges letters.
             --land <10-80>             Share of the map that is land, in percent (default 45).
             --roughness <0-100>        How ragged the coast is (default 50).
-            --islands <2-12>           Islands an archipelago starts with (default 6).
+            --islands <2-12>           Number of islands for the Several islands shape (default 6).
             --edge <side>              north, east, south or west: the edge a peninsula joins (default south).
             --biome <name>             Paint the whole map one biome, by its biomes.xml name (default pine_forest).
-            --biomes <layout>          Grow every land biome as the game's generator does instead. layout =
-                                       centerforest, centerwasteland, circle, circle2 or line.
-            --weight <name>=<0-50>     With --biomes: a biome's share, against the others (default: the game's;
+            --biomes <layout>          centerforest, centerwasteland, circle, circle2, line or by-height.
+                                       With by-height, Terrain paints bands after it shapes the ground.
+            --weight <name>=<0-50>     With a generated layout: a biome's share, against the others (default: the game's;
                                        pine_forest 13, burnt_forest 18, desert 22, snow 23, wasteland 24).
                                        Repeat for each biome to change; 0 leaves a biome out.
             --generate                 Run the Generate stages after making the world, as the Generate panel
@@ -132,6 +132,7 @@ static int New(string output, string[] args)
     var shape = new LandShape();
     string? oneBiome = null;
     BiomeLayoutKind? layout = null;
+    bool biomesByHeight = false;
     var weights = new List<(string Name, int Weight)>();
     bool generate = false;
     List<GeneratorStage>? stages = null;
@@ -172,7 +173,12 @@ static int New(string output, string[] args)
                 case "--islands": shape.Islands = Number(value, arg, LandShape.MinIslands, LandShape.MaxIslands); break;
                 case "--edge": shape.PeninsulaEdge = Choice<MapEdge>(value, arg); break;
                 case "--biome": oneBiome = value; break;
-                case "--biomes": layout = Choice<BiomeLayoutKind>(value, arg); break;
+                case "--biomes":
+                    biomesByHeight = value.Equals("by-height", StringComparison.OrdinalIgnoreCase);
+                    if (!biomesByHeight && !(Enum.TryParse<BiomeLayoutKind>(value, ignoreCase: true, out var kind) && Enum.IsDefined(kind)))
+                        throw new ArgumentException($"{arg} must be one of {string.Join(", ", Enum.GetNames<BiomeLayoutKind>().Select(n => n.ToLowerInvariant()))} or by-height; '{value}' is not.");
+                    layout = biomesByHeight ? null : Choice<BiomeLayoutKind>(value, arg);
+                    break;
                 case "--stages": stages = Stages(value); break;
                 case "--bridge-max": bridgeMax = Number(value, arg, 20, 4000); break;
                 case "--preset":
@@ -199,8 +205,8 @@ static int New(string output, string[] args)
         if (size % 512 != 0) throw new ArgumentException($"size must be a multiple of 512; {size} is not.");
         if (edges.Length != 4 || edges.ToUpperInvariant().Any(c => c is not ('L' or 'W' or 'N')))
             throw new ArgumentException($"edges must be 4 letters, each L, W or N; '{edges}' is not.");
-        if (oneBiome is not null && layout is not null) throw new ArgumentException("Use --biome or --biomes, not both.");
-        if (weights.Count > 0 && layout is null) throw new ArgumentException("--weight needs --biomes.");
+        if (oneBiome is not null && (layout is not null || biomesByHeight)) throw new ArgumentException("Use --biome or --biomes, not both.");
+        if (weights.Count > 0 && layout is null) throw new ArgumentException("--weight needs a generated biome layout.");
         if (!generate && (stages is not null || preset is not null || bridges))
             throw new ArgumentException("--stages, --preset and --bridges need --generate.");
         if (!bridges && (bridgeMax is not null || shortcutBridges)) throw new ArgumentException("--bridge-max and --shortcut-bridges need --bridges.");
@@ -257,13 +263,13 @@ static int New(string output, string[] args)
     const float GenerateBaseHeight = 35;
     var options = generate
         ? new NewWorldOptions(Path.GetFileName(output), size, GenerateBaseHeight, NoiseAmplitude: 0, Seed: seed, Biome: color,
-            Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null)
+            Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight)
         : new NewWorldOptions(Path.GetFileName(output), size, Seed: seed, Biome: color, Edges: styles, BiomePlan: plan,
-            Shape: shape.IsShaped ? shape : null);
+            Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight);
     var world = NewWorldGenerator.Create(options, stamps, File.ReadAllBytes(template.Path));
     // The Generate settings, as the app keeps them for a new world.
     var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
-        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape));
+        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight);
     PrefabLibrary? prefabs = null;
     if (generate)
     {
@@ -295,11 +301,11 @@ static int New(string output, string[] args)
     string land = shape.Kind switch
     {
         LandShapeKind.Island => $"island, {shape.LandPercent}% land",
-        LandShapeKind.Archipelago => $"archipelago of {shape.Islands} islands, {shape.LandPercent}% land",
+        LandShapeKind.Archipelago => $"several islands ({shape.Islands}), {shape.LandPercent}% land",
         LandShapeKind.Peninsula => $"peninsula on the {shape.PeninsulaEdge.ToString().ToLowerInvariant()} edge, {shape.LandPercent}% land",
         _ => $"edges {edges.ToUpperInvariant()}",
     };
-    string biomeText = plan is null
+    string biomeText = biomesByHeight ? "by height" : plan is null
         ? biomes.FindByColor(color)?.Name ?? "one biome"
         : $"{plan.Layout.ToString().ToLowerInvariant()} layout of " + string.Join(", ", plan.Shares.Where(s => s.Weight > 0)
             .Select(s => $"{s.Name} {100.0 * s.Weight / plan.Shares.Sum(t => t.Weight):0}%"));
