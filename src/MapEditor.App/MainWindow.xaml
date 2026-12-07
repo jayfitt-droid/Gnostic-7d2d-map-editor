@@ -826,6 +826,8 @@
                                         <CheckBox Content="_Spawn points" IsChecked="{Binding ShowSpawns}" Margin="0,3" />
                                         <CheckBox Content="World _grid (150 m, where towns snap)" IsChecked="{Binding ShowWorldGrid}" Margin="0,3"
                                                   ToolTip="The world's 150 m street-tile grid. Town sites and the Town tool put towns on it. Shows once you zoom in far enough." />
+                                        <CheckBox Content="Dead _ends" IsChecked="{Binding ShowDeadEnds}" Margin="0,3"
+                                                  ToolTip="Marks street tile exits with no road or street tile in front of them" />
                                         <Separator Margin="0,6" />
                                         <CheckBox Content="_Dim the map (prefabs stand out)" IsChecked="{Binding DimMap}" Margin="0,3" />
                                     </StackPanel>
@@ -2590,6 +2592,7 @@
                          ShowPrefabDetail="{Binding ShowPrefabDetail}"
                          ShowSpawns="{Binding ShowSpawns}"
                          ShowWorldGrid="{Binding ShowWorldGrid}"
+                         ShowDeadEnds="{Binding ShowDeadEnds}"
                          ShowLandGrid="{Binding IsChecked, ElementName=LandGridLayer}"
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />

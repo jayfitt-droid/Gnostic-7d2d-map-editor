@@ -9,6 +9,7 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Rendering;
+using MapEditor.Core.Validate;
 using static MapEditor.App.Map.Freezables;
 
 namespace MapEditor.App.Map;
@@ -75,6 +76,8 @@ public sealed class MapView : FrameworkElement
     private static readonly Brush SpawnFill = Frozen(new SolidColorBrush(Color.FromRgb(60, 220, 90)));
     private static readonly Pen SpawnPen = Frozen(new Pen(Brushes.Black, 1));
     private static readonly Pen SpawnFacingPen = Frozen(new Pen(Brushes.White, 2.5) { EndLineCap = PenLineCap.Triangle });
+    private static readonly Pen DeadEndPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(255, 191, 64)), 2.5));
+    private static readonly Pen DeadEndHaloPen = Frozen(new Pen(Brushes.Black, 5));
     private static readonly Pen EdgeShadowPen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), 6));
     private static readonly Pen EdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(120, 128, 128, 128)), 1));
     private static readonly Pen CursorPen = Frozen(new Pen(Brushes.White, 1.5));
@@ -119,6 +122,7 @@ public sealed class MapView : FrameworkElement
         set
         {
             _renderer = value;
+            RefreshDeadEnds();
             ResetTiles();
             _needsFit = true;
             if (ActualWidth > 0) FitToView();
@@ -128,6 +132,7 @@ public sealed class MapView : FrameworkElement
 
     private PrefabLibrary _prefabs = PrefabLibrary.Empty;
     private PrefabDetailCache _detail = new(PrefabLibrary.Empty);
+    private List<DeadEnd> _deadEnds = [];
 
     public PrefabLibrary Prefabs
     {
@@ -138,8 +143,16 @@ public sealed class MapView : FrameworkElement
             _prefabs = value;
             _detail = new PrefabDetailCache(value);
             _detail.Built += QueueInvalidate;
+            RefreshDeadEnds();
             InvalidateVisual();
         }
+    }
+
+    /// <summary>Updates the markers after a world or library change, or when an edit has committed.</summary>
+    internal void RefreshDeadEnds()
+    {
+        _deadEnds = _renderer is { } renderer ? DeadEnds.Find(renderer.World, _prefabs) : [];
+        if (ShowDeadEnds) InvalidateVisual();
     }
 
     /// <summary>When true, left-button drags go to <see cref="ToolInput"/>; the right button still pans.</summary>
@@ -343,6 +356,16 @@ public sealed class MapView : FrameworkElement
 
     public static readonly DependencyProperty ShowWorldGridProperty = DependencyProperty.Register(
         nameof(ShowWorldGrid), typeof(bool), typeof(MapView),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    public bool ShowDeadEnds
+    {
+        get => (bool)GetValue(ShowDeadEndsProperty);
+        set => SetValue(ShowDeadEndsProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowDeadEndsProperty = DependencyProperty.Register(
+        nameof(ShowDeadEnds), typeof(bool), typeof(MapView),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
     private PrefabGhost? _prefabGhost;
@@ -774,6 +797,7 @@ public sealed class MapView : FrameworkElement
         if (ShowWorldGrid) DrawWorldGrid(dc, visible);
         if (ShowPrefabs) DrawPrefabs(dc, visible);
         if (ShowSpawns) DrawSpawns(dc, visible);
+        if (ShowDeadEnds) DrawDeadEnds(dc, visible);
         DrawSearchMatches(dc, visible);
         DrawTerrainTiles(dc);
         DrawTownPreview(dc);
@@ -1592,6 +1616,23 @@ public sealed class MapView : FrameworkElement
         dc.DrawLine(CursorShadowPen, centre, centre + facing * 16);
         dc.DrawLine(SpawnFacingPen, centre, centre + facing * 16);
         dc.DrawEllipse(selected ? SelectedSpawnFill : SpawnFill, SpawnPen, centre, selected ? 7 : 5, selected ? 7 : 5);
+    }
+
+    private void DrawDeadEnds(DrawingContext dc, Rect visible)
+    {
+        int size = _renderer!.World.Size;
+        foreach (var end in _deadEnds)
+        {
+            var map = new Point(end.X + 0.5, size - end.Z - 0.5);
+            if (!visible.Contains(map)) continue;
+            var centre = MapToScreen(map);
+            // Keep the marker the same size on screen at every zoom. The bar crosses the street.
+            var bar = (end.Dir & 1) == 0 ? new Vector(8, 0) : new Vector(0, 8);
+            dc.DrawEllipse(null, DeadEndHaloPen, centre, 5, 5);
+            dc.DrawLine(DeadEndHaloPen, centre - bar, centre + bar);
+            dc.DrawEllipse(null, DeadEndPen, centre, 5, 5);
+            dc.DrawLine(DeadEndPen, centre - bar, centre + bar);
+        }
     }
 
     private void DrawMultiSelection(DrawingContext dc, Rect visible)

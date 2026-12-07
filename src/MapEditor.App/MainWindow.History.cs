@@ -139,6 +139,7 @@ public partial class MainWindow
         UpdateTitle();
         _vm.RefreshPlaced();
         _multiSelect.Refresh();
+        Map.RefreshDeadEnds();
         if (Map.Renderer is { } renderer) Overview.SetRenderer(renderer, _vm.Layers);
     }
 

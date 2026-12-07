@@ -53,6 +53,9 @@ public sealed class AppSettings
     /// <summary>Whether View > Mini Map is on.</summary>
     public bool ShowMiniMap { get; set; } = true;
 
+    /// <summary>Whether the Dead ends layer is on.</summary>
+    public bool ShowDeadEnds { get; set; }
+
     /// <summary>Whether the Messages panel was open when the editor last closed (#225).</summary>
     public bool ShowMessages { get; set; }
 
