@@ -42,7 +42,7 @@ public sealed class PlacedBridge
     /// <summary>The bottom of its sections, in metres (the deck's top block is <see cref="BridgeOp.Deck"/> above).</summary>
     public int Y { get; set; }
 
-    /// <summary>What each part changed, compressed (see <see cref="HighwayStage"/>): footings first, then each ramp.</summary>
+    /// <summary>What each part changed, compressed (see <see cref="GroundRecord"/>): footings first, then each ramp.</summary>
     public List<byte[]> Grounds { get; set; } = [];
 
     /// <summary>Length of the road at the start, in metres. Zero means no ramp; null means an older record.</summary>
@@ -276,7 +276,7 @@ public static class BridgeTool
         var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
         var direction = Direction(plan, atStart);
         var library = plan.Kit.Library ?? PrefabLibrary.Of([plan.Kit.Tile, plan.Kit.End, .. plan.Kit.Wrecks.Select(w => w.Info)]);
-        return HighwayStage.Capture(world, path, () =>
+        return GroundRecord.Capture(world, path, () =>
         {
             float[] profile;
             // A prefab in the way (a town's street tile, a POI): the ramp ends at its edge, level with its ground there, as the
@@ -453,7 +453,7 @@ public static class BridgeTool
     /// <summary>As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are.</summary>
     private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep)
     {
-        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) HighwayStage.Restore(world, bridge.Grounds[i], session, keep);
+        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         var gone = new HashSet<PrefabInstance>();
@@ -492,7 +492,7 @@ public static class BridgeTool
     {
         int index = bridges.IndexOf(bridge);
         if (index < 0 || index == bridges.Count - 1) return [];
-        return HighwayStage.HandOn(world, bridge.Grounds, [.. bridges.Skip(index + 1).Select(b => b.Grounds)]);
+        return GroundRecord.HandOn(world, bridge.Grounds, [.. bridges.Skip(index + 1).Select(b => b.Grounds)]);
     }
 
     /// <summary>
@@ -698,7 +698,7 @@ public static class BridgeTool
     private static RoadSpan ReadRoadSpan(byte[] ground, PlacedBridge bridge)
     {
         int low = int.MaxValue, high = int.MinValue;
-        foreach (var (z, x0, count) in HighwayStage.RoadRuns(ground))
+        foreach (var (z, x0, count) in GroundRecord.RoadRuns(ground))
         {
             if (bridge.AlongZ)
             {

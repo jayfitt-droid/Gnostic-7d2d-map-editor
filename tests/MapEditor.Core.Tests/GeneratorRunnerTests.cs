@@ -1572,9 +1572,9 @@ public sealed class GeneratorRunnerTests : IDisposable
             var overlap = new GridRect(600, 600, 601, 601);
             var roadGrid = world.Roads!;
             session.Touch(roadGrid, overlap);
-            var highwayGround = HighwayStage.Capture(world, [overlap], () => roadGrid[600, 600] = 7);
+            var highwayGround = GroundRecord.Capture(world, [overlap], () => roadGrid[600, 600] = 7);
             settings.PlacedRoads.Add(new HighwayRoad { Ground = highwayGround });
-            var poiGround = HighwayStage.Capture(world, [overlap], () => roadGrid[600, 600] = 9);
+            var poiGround = GroundRecord.Capture(world, [overlap], () => roadGrid[600, 600] = 9);
             settings.PlacedWilderness.Add(new WildernessPoi { Name = "camp_01", Ground = poiGround, Pinned = true, Drawn = true });
             world.Spawns.Add(new SpawnPoint { X = -700, Y = 35, Z = -700 });
             world.Spawns.Add(new SpawnPoint { X = 0, Y = 35, Z = 0 });
