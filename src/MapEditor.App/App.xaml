@@ -11,9 +11,32 @@
         <local:BackdropOpacityConverter x:Key="BackdropOpacity" />
         <local:PreviewImageConverter x:Key="PreviewImage" />
         <local:SeverityGlyphConverter x:Key="SeverityGlyph" />
-        <local:SeverityBrushConverter x:Key="SeverityBrush" />
         <local:FavouriteStarConverter x:Key="FavouriteStar" />
         <local:StageOpenConverter x:Key="StageOpen" />
+
+        <Style x:Key="SeverityMark" TargetType="TextBlock">
+            <Setter Property="Width" Value="20" />
+            <Setter Property="FontWeight" Value="Bold" />
+            <Setter Property="Text" Value="{Binding Severity, Converter={StaticResource SeverityGlyph}}" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding Severity}" Value="Error">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Severity}" Value="Warning">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="FavouriteStarMark" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Style.Triggers>
+                <Trigger Property="Text" Value="★">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
 
         <!-- A line icon from Icons.cs, drawn in the text colour of the control it sits in. -->
         <Style x:Key="IconPath" TargetType="Path">
