@@ -120,7 +120,9 @@ internal interface IDocumentHost
     /// <summary>Shows an issue double-clicked in the Export dialog in the Issues panel and on the map (#27).</summary>
     void ShowIssue(ValidationIssue issue);
 
-    /// <summary>Checks the game and asks before "Rebuild the area around the player". Null cancels the export.</summary>
+    /// <summary>
+    /// Checks the game and asks before "Rebuild the changed chunks in the open save". Null cancels the export.
+    /// </summary>
     Task<RebuildExport?> PrepareRebuildExportAsync(string folder, World world, GameInstall install, GameLinkStatus initial);
 
     /// <summary>Keeps the status line as the rebuild's result, so the player marker's status doesn't replace it.</summary>

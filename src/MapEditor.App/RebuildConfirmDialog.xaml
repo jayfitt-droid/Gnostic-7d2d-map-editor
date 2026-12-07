@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:gameLink="clr-namespace:MapEditor.Core.GameLink;assembly=MapEditor.Core"
-        Title="Rebuild the area around the player" Width="520" SizeToContent="Height" ResizeMode="NoResize"
+        Title="Rebuild the changed chunks in the open save" Width="520" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="20">
         <!-- The cautions stand out as a banner, like a Windows 11 warning bar, so they don't read as body text (#389). -->
