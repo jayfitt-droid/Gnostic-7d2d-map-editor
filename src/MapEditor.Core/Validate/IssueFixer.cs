@@ -1,3 +1,4 @@
+using System.Collections;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -12,15 +13,18 @@ public enum FixKind
     LevelRoad,
     /// <summary>Move <see cref="IssueFix.Spawn"/> to the nearest dry ground inside the world.</summary>
     MoveSpawn,
+    /// <summary>Raise dry ground above the distant water surface at <see cref="IssueFix.At"/>.</summary>
+    RaiseGround,
 }
 
 /// <summary>A fix a Validate issue offers, with what it applies to.</summary>
-public sealed record IssueFix(FixKind Kind, PrefabInstance? Prefab = null, SpawnPoint? Spawn = null)
+public sealed record IssueFix(FixKind Kind, PrefabInstance? Prefab = null, SpawnPoint? Spawn = null, (int X, int Z)? At = null)
 {
     /// <summary>The button's text.</summary>
     public string Label => Kind switch
     {
         FixKind.LevelRoad => "Level road",
+        FixKind.RaiseGround => "Raise ground",
         _ => "Move spawn",
     };
 }
@@ -45,6 +49,7 @@ public static class IssueFixer
     {
         { Kind: FixKind.LevelRoad, Prefab: { } prefab } => LevelRoad(world, library, prefab, session),
         { Kind: FixKind.MoveSpawn, Spawn: { } spawn } => MoveSpawn(world, library, spawn, session),
+        { Kind: FixKind.RaiseGround, At: { } at } => DistantWater.Raise(world, library, at.X, at.Z, session),
         _ => null,
     };
 
@@ -110,10 +115,10 @@ public static class IssueFixer
     /// Which grid cells from (<paramref name="x0"/>, <paramref name="z0"/>) to (<paramref name="x1"/>, <paramref name="z1"/>),
     /// inclusive, a shown prefab stands on, row by row: the cells <see cref="WorldQuery.PrefabAt"/> finds a prefab at.
     /// </summary>
-    private static bool[] CoveredCells(World world, PrefabLibrary library, int x0, int z0, int x1, int z1)
+    internal static BitArray CoveredCells(World world, PrefabLibrary library, int x0, int z0, int x1, int z1)
     {
         int width = x1 - x0 + 1;
-        var covered = new bool[width * (z1 - z0 + 1)];
+        var covered = new BitArray(width * (z1 - z0 + 1));
         foreach (var p in world.ShownPrefabs)
         {
             var (fx, fz) = library.Find(p.Name)?.Footprint(p.Rotation) ?? (1, 1);
@@ -122,7 +127,10 @@ public static class IssueFixer
             int az = Math.Max(z0, pz), bz = Math.Min(z1, pz + fz - 1);
             if (ax > bx) continue;
             for (int z = az; z <= bz; z++)
-                Array.Fill(covered, true, (z - z0) * width + ax - x0, bx - ax + 1);
+            {
+                int row = (z - z0) * width - x0;
+                for (int x = ax; x <= bx; x++) covered[row + x] = true;
+            }
         }
         return covered;
     }

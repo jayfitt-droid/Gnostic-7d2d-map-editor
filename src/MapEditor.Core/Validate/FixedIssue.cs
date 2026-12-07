@@ -17,10 +17,10 @@ public sealed record FixedIssue(ValidationIssue Issue, string Done, int? X, int?
         return new FixedIssue(issue, done, issue.X, issue.Z);
     }
 
-    /// <summary>Whether this record and <paramref name="other"/> are the same fix on the same prefab or spawn.</summary>
+    /// <summary>Whether this record and <paramref name="other"/> fix the same prefab, spawn or grid cell in the same way.</summary>
     public bool SameFixAs(IssueFix? other) =>
         Issue.Fix is { } fix && other is not null && fix.Kind == other.Kind
-        && ReferenceEquals(fix.Prefab, other.Prefab) && ReferenceEquals(fix.Spawn, other.Spawn);
+        && ReferenceEquals(fix.Prefab, other.Prefab) && ReferenceEquals(fix.Spawn, other.Spawn) && fix.At == other.At;
 
     /// <summary>
     /// Whether the fix still holds: what it fixed is still in <paramref name="world"/>, and Validate's
