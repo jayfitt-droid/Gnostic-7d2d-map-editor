@@ -117,6 +117,10 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 - Press **Home** to see the whole map.
 - Drag with the right mouse button to move the map. This works with every tool.
 
+### Layers
+
+Click **Layers** to choose what the map shows. Select **Dead ends** to mark each street tile exit that has no road or street tile in front of it. The markers update after each edit. You can see them before you run **Validate**.
+
 ### Find a placed prefab
 
 The **Placed** tab lists every POI, street tile and part in your world.
@@ -918,6 +922,7 @@ Press **F7**, or click **Validate**. The **Issues** tab lists the problems that 
 Validate also checks:
 
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
+- **Dead ends**: a street tile exit with no road or street tile in front of it. In the game, the street stops at the edge of the town. Double-click the warning to go to the exit.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
 - **Steps across roads**: a difference in height of more than one block between two adjacent metres of road. Vehicles cannot drive over the step. Use the **Smooth** tool on it. Validate skips road under a prefab, because the game shows the prefab's ground there.
   Validate skips road near a prefab if the prefab library does not have its size. If the game folder is not set, Validate does not check road steps on a map with prefabs.
