@@ -35,7 +35,7 @@ public static class SettingsMerge
             {
                 "TownPresets" or "GeneratorPresets" => MergeNamed(original, value, latest[name],
                     item => item?["Name"]?.GetValue<string>(), compareValues: true),
-                "FavouritePrefabs" or "OfferedTownPresets" => MergeNamed(original, value, latest[name],
+                "FavouritePrefabs" or "OfferedTownPresets" or "PinnedFiles" => MergeNamed(original, value, latest[name],
                     item => item?.GetValue<string>(), compareValues: false),
                 "RecentFiles" => MergeRecent(value, latest[name], maxRecentFiles, openedRecentFiles, removedRecentFiles),
                 _ => value?.DeepClone(),

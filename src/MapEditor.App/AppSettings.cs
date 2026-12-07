@@ -73,6 +73,9 @@ public sealed class AppSettings
         }
     }
 
+    /// <summary>Projects and world folders kept at the top of Recent, in the order they were pinned.</summary>
+    public List<string> PinnedFiles { get; set; } = [];
+
     public const int MaxRecentFiles = 10;
     public event EventHandler? RecentFilesChanged;
 
@@ -91,23 +94,38 @@ public sealed class AppSettings
         RecentFilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>Removes a recent entry, even if later additions fill the list before a save succeeds.</summary>
+    public bool IsPinned(string path) => PinnedFiles.Contains(path, StringComparer.OrdinalIgnoreCase);
+
+    public void PinRecent(string path)
+    {
+        if (IsPinned(path)) return;
+        PinnedFiles.Add(path);
+        RecentFilesChanged?.Invoke(this, EventArgs.Empty);
+    }
+
+    public void UnpinRecent(string path)
+    {
+        if (PinnedFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0)
+            AddRecent(path);
+    }
+
+    /// <summary>Removes a recent entry and its pin, even if the entry has fallen off the recent list.</summary>
     public void RemoveRecent(string path)
     {
-        if (RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0)
+        int unpinned = PinnedFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase));
+        if (RecentFiles.RemoveAll(p => string.Equals(p, path, StringComparison.OrdinalIgnoreCase)) > 0 || unpinned > 0)
         {
             _removedRecentFiles.Add(path);
             RecentFilesChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 
-    /// <summary>Clears the paths this window knows about.</summary>
+    /// <summary>Clears the unpinned paths this window knows about.</summary>
     public void ClearRecent()
     {
-        if (RecentFiles.Count == 0) return;
-        _removedRecentFiles.UnionWith(RecentFiles);
-        RecentFiles.Clear();
-        RecentFilesChanged?.Invoke(this, EventArgs.Empty);
+        _removedRecentFiles.UnionWith(RecentFiles.Where(path => !IsPinned(path)));
+        if (RecentFiles.RemoveAll(path => !IsPinned(path)) > 0)
+            RecentFilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
     /// <summary>The ribbon's size: automatic, full or compact (View > Ribbon).</summary>
@@ -235,7 +253,8 @@ public sealed class AppSettings
                 throw;
             }
 
-            bool recentsChanged = !RecentFiles.SequenceEqual(saved.RecentFiles, StringComparer.Ordinal);
+            bool recentsChanged = !RecentFiles.SequenceEqual(saved.RecentFiles, StringComparer.Ordinal)
+                || !PinnedFiles.SequenceEqual(saved.PinnedFiles, StringComparer.Ordinal);
             CopySettings(saved);
             _baseline = merged;
             _offerStarterPresets = false;

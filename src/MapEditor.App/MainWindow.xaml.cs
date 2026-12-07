@@ -1206,21 +1206,39 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource != sender) return;
         RecentMenu.Items.Clear();
-        for (int i = 0; i < _settings.RecentFiles.Count; i++)
+        var paths = RecentList.Display(_settings.RecentFiles, _settings.PinnedFiles, AppSettings.MaxRecentFiles);
+        int pinnedCount = _settings.PinnedFiles.Count;
+        for (int i = 0; i < paths.Count; i++)
         {
-            string path = _settings.RecentFiles[i];
+            if (i > 0 && i == pinnedCount) RecentMenu.Items.Add(new Separator());
+            string path = paths[i];
             bool isProject = RecentWorld.IsProject(path);
             string name = isProject ? Path.GetFileNameWithoutExtension(path) : Path.GetFileName(path.TrimEnd('\\', '/')) + " (world folder)";
             // Underscores in names are doubled so they aren't taken as access keys.
             string accessKey = i < 9 ? $"_{i + 1} " : "";
             var item = new MenuItem { Header = accessKey + name.Replace("_", "__"), ToolTip = path, Tag = path };
+            if (i < pinnedCount)
+            {
+                var pin = new TextBlock
+                {
+                    Text = "\uE718",
+                    FontFamily = new System.Windows.Media.FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"),
+                    FontSize = 12,
+                };
+                pin.SetResourceReference(TextBlock.ForegroundProperty, "TextFillColorSecondaryBrush");
+                item.Icon = pin;
+            }
             item.Click += RecentItem_Click;
             RecentMenu.Items.Add(item);
         }
         if (RecentMenu.Items.Count > 0)
         {
             RecentMenu.Items.Add(new Separator());
-            var clear = new MenuItem { Header = "_Clear Recent List" };
+            var clear = new MenuItem
+            {
+                Header = pinnedCount > 0 ? "_Clear Unpinned Items" : "_Clear Recent List",
+                IsEnabled = paths.Count > pinnedCount,
+            };
             clear.Click += (_, _) =>
             {
                 _settings.ClearRecent();
