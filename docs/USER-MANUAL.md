@@ -926,12 +926,14 @@ Validate also checks:
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
 - **Steps across roads**: a difference in height of more than one block between two adjacent metres of road. Vehicles cannot drive over the step. Use the **Smooth** tool on it. Validate skips road under a prefab, because the game shows the prefab's ground there.
   Validate skips road near a prefab if the prefab library does not have its size. If the game folder is not set, Validate does not check road steps on a map with prefabs.
+- **Dry ground under distant water**: from about 30 m away, the game shows one flat water surface over each 16 m chunk that has water. Dry ground in that chunk that is lower than the water then looks flooded. Validate lists this ground. It skips a narrow strip of shore, roads and prefab footprints. If the game folder is not set, Validate does not check this on a map with prefabs.
 
 Some issues have a **Fix** button. Click it to fix the issue. Then Validate runs again. Press **Ctrl+Z** to undo a fix.
 
 - **A POI does not meet the road level**: **Level road** sets the road and the ground near the POI to the height of the POI.
   The road then changes height gradually over 20 m. Validate skips this warning for bridges and for car wrecks on a bridge deck.
 - **A spawn point is under water or outside the world**: **Move spawn** moves it to the nearest dry ground. That ground is in the world and not in a prefab.
+- **Dry ground under distant water**: **Raise ground** lifts the dry ground to just above the distant water surface. It slopes the raised ground down to the land around it. Roads, prefab footprints and wet ground keep their height.
 
 Other issues need you to decide what to do, so they have no **Fix** button.
 
