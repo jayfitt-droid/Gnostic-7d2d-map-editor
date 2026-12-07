@@ -21,7 +21,7 @@
 
 **Play your world after export.** In **Export World**, select **After export > Start a new playtest save in the game**. If the game does not run, the editor starts it. If you have a save open, the editor asks first, and the game saves it and goes to the main menu. If there is an old playtest save, the editor makes a backup of it and deletes it. Then the game makes a new save named `<world> Playtest`, and you arrive at the centre of the editor's view. To continue the playtest save, select **Open the playtest save in the game** instead. Your other saves do not change.
 
-**Rebuild the area around the player.** In **Export World**, select **After export > Rebuild the area around the player**. The game saves, and the editor writes the world. Then Game Link makes a backup of the save. The game loads the same save and makes the changed chunks again from the new world. The changes can be anywhere on the map. This changes your save: read "Before a rebuild" below.
+**Rebuild the changed chunks in the open save.** In **Export World**, select **After export > Rebuild the changed chunks in the open save**. The game saves, and the editor writes the world. Then Game Link makes a backup of the save. The game loads the same save and makes the changed chunks again from the new world. The changes can be anywhere on the map. This changes your save: read "Before a rebuild" below.
 
 **Pin notes in the game.** Press **F1** and enter `pin Check the bridge`, or only `pin`. Then open the project for that world. The editor shows each pin on the map and in the **Pins** list in the Issues tab, with **Teleport** and **Delete**. Game Link keeps the pins until you save the project, also when you close the game.
 
@@ -65,7 +65,7 @@ The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/
 
 ## Before a rebuild
 
-**Rebuild the area around the player** changes your save. In the rebuilt chunks, you lose player buildings, loot, land claims and bedrolls. The game can also remove vehicles and dropped backpacks there. A rebuild includes all of each POI on the changed chunks. Each of these POIs starts new, and trees that you cut down in the rebuilt chunks come back.
+**Rebuild the changed chunks in the open save** changes your save. In the rebuilt chunks, you lose player buildings, loot, land claims and bedrolls. The game can also remove vehicles and dropped backpacks there. A rebuild includes all of each POI on the changed chunks. Each of these POIs starts new, and trees that you cut down in the rebuilt chunks come back.
 
 - Use the playtest save that the editor makes (`<world> Playtest`), not a save that you play for real. For another save, the warning tells you, and **Cancel** is the default button.
 - Move vehicles and collect dropped backpacks first. Finish or drop the quests in the area. If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
@@ -83,7 +83,7 @@ Game Link makes a backup of the save before the rebuild, in `%AppData%\7DaysToDi
 
 - The mod listens only on your own PC (127.0.0.1, port 7790). Other computers cannot connect to it.
 - Each time the game starts, the mod makes a new session token in your user folder. It accepts only requests that send this token, so a program that cannot read your files cannot control the game.
-- It does not change your world or other players. Only **Rebuild the area around the player** changes the open save (see above). The playtest save options use the `<world> Playtest` save and do not change your other saves.
+- It does not change your world or other players. Only **Rebuild the changed chunks in the open save** changes your save (see above). The playtest save options use the `<world> Playtest` save and do not change your other saves.
 - Waypoints are temporary. The game does not save them.
 - It needs no other mods and changes no game files.
 

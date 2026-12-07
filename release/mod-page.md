@@ -48,7 +48,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 
 **Play-test in the game**
 - Install the optional Gnostic Game Link 1.3.0 mod. Then start or open the playtest save from Export, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
-- **Rebuild the area around the player** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
+- **Rebuild the changed chunks in the open save** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
 - Undo and redo for every edit.

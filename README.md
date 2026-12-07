@@ -18,7 +18,7 @@ Use **Generate all** to make a world in one run, or run each stage yourself. The
 
 Gnostic Game Link connects the editor to 7 Days to Die 3.4 on the same PC. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later; install 1.3.0 for all the features.
 
-After export, start a new playtest save or continue it at the centre of the editor map view, or rebuild the area around the player in the current save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild the area around the player](docs/USER-MANUAL.md#rebuild-the-area-around-the-player)
+After export, start or continue the playtest save at the centre of the editor map view. You can also rebuild the changed chunks in the open save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild the changed chunks in the open save](docs/USER-MANUAL.md#rebuild-the-changed-chunks-in-the-open-save)
 
 1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it.
