@@ -52,7 +52,7 @@ Download the editor from the [releases page](https://github.com/jayfitt-droid/Gn
 Windows SmartScreen can show "Windows protected your PC". The editor is not signed. Click **More info**, then click **Run anyway**.
 
 The installed editor looks for a new version at start. If a new version is available, the editor opens a dialog.
-Click **Install** to download the new version and restart the editor. The editor asks about unsaved changes, and about changes in Land mode, before the download.
+Click **Install** to download the new version and restart the editor. The editor asks whether to save your changes before the download.
 If the download fails, the editor stays open and keeps your work.
 Click **Later** to close the dialog. To turn off this check, clear **Settings > Check for updates at start**.
 To look for a new version, click **Help > Check for Updates...**. This menu item is unavailable while the editor is busy.
@@ -300,17 +300,20 @@ On an island world, the share of each biome is a share of the land. The coast se
    - For a heightmap, select **Heightmap** in **Find land by** and set **Sea level**. Only low ground joined to the edge of the picture becomes sea. Select **Keep inland lakes** to make all low ground water. The editor uses the heightmap only to find the coast.
 
    Set **Tolerance** if shown, then set **Clean up** and **Smooth**. Click an incorrect area in the preview to switch all connected cells of the same type between land and sea. Click **Apply**. The trace is one undo step. You cannot open the trace again after you apply it. Use **Brush** and **Erase** to correct the coast.
-9. Click **Build World**. The editor makes the ground, beaches, sea floor, ocean and biomes, then opens the normal tools. The map uses the same blue colours for water as the Land mode preview. Save the world as a `.7dmap` project to keep the drawing.
+9. Click **Save** or press **Ctrl+S** to keep the drawing in a `.7dmap` project. The project includes the guide picture and applied traces. When you open the project again, it opens in Land mode. Autosave also includes the drawing.
+10. Click **Build World** when you are ready to make the terrain. The editor makes the ground, beaches, sea floor, ocean and biomes. Then it opens the normal tools. The map uses the same blue colours for water as the Land mode preview.
 
-The `.7dmap` includes the guide picture. The exported world has no guide picture. **Cancel** keeps the picture and its settings, but in a new world **Cancel** closes the world.
+The guide picture and its settings stay with the project when you click **Cancel** in Land mode. The exported world has no guide picture.
 
 Select **Grid Layer** in the Land mode toolbar to show a grid with 150 m squares. See the bottom of the **Land** panel for help with dragging boxes.
 
-If you close the editor or install an update, click **Cancel** in either message about unsaved changes to stay in Land mode and keep your drawing.
+In Land mode, the **File** menu has **New World...**, **Open...**, **Open World Folder...**, **Open Recent**, **Save**, **Save Project As...**, **Close** and **Exit**. Other items are not available until you click **Build World** or **Cancel**.
+
+If you open or start another world, close the world or the editor, or install an update, the editor asks about unsaved changes. Choose **Save** to keep the drawing. Choose **Cancel** in that message to stay in Land mode.
 
 Use **Ctrl+Z** and **Ctrl+Y** in Land mode to undo and redo changes to the drawing. After **Build World**, press **Ctrl+Z** to put back the previous ground. The editor goes back to Land mode with your drawing. You can change it and click **Build World** again. Press **Ctrl+Y** to build the world again. If you click **Cancel**, the map shows dashed lines for the saved boxes and strokes until you build the world.
 
-To open a saved drawing, go to **Generate > Terrain** and click **Edit land**. **Build World** makes the terrain again for the whole map. It removes everything on the map, also the towns and bridges that you drew with the **Town** and **Bridge** tools. Run the later Generate stages again when you need them. **Cancel** discards your changes to the drawing. If you have just started a new world, **Cancel** closes it and returns to the start screen.
+To edit the drawing for terrain you already built, go to **Generate > Terrain**. Click **Edit land**. **Build World** makes the terrain again for the whole map. It removes everything on the map, including towns and bridges you drew with the **Town** and **Bridge** tools. Run the later Generate stages again when you need them. **Cancel** discards the draft and returns to the world. If you have just started a new world and have not saved it, **Cancel** closes it and returns to the start screen.
 
 ### Open a world
 
