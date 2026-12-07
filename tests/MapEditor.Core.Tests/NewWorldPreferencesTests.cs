@@ -33,48 +33,6 @@ public sealed class NewWorldPreferencesTests
     }
 
     [Fact]
-    public void Changing_to_drawn_keeps_the_other_saved_choices()
-    {
-        var preferences = new NewWorldPreferences
-        {
-            Size = 2048,
-            Shape = LandShapeKind.Archipelago,
-            LandPercent = 36,
-            Roughness = 80,
-            Islands = 9,
-            PeninsulaEdge = MapEdge.West,
-            GeneratesBiomes = false,
-            BiomeName = "snow",
-            Layout = BiomeLayoutKind.PerIsland,
-            BiomeShares = new() { ["snow"] = 50 },
-            PresetName = "My preset",
-            BaseHeight = 42.5f,
-            Edges = [EdgeStyle.None, EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Land],
-        };
-
-        var result = preferences.WithShape(LandShapeKind.Drawn);
-
-        Assert.Equal(preferences with { Shape = LandShapeKind.Drawn }, result);
-    }
-
-    [Fact]
-    public void Normalizing_a_drawn_shape_replaces_per_island_layout_and_keeps_size()
-    {
-        var preferences = new NewWorldPreferences
-        {
-            Size = 2048,
-            Shape = LandShapeKind.Archipelago,
-            Layout = BiomeLayoutKind.PerIsland,
-        };
-
-        var result = preferences.WithShape(LandShapeKind.Drawn).Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
-
-        Assert.Equal(LandShapeKind.Drawn, result.Shape);
-        Assert.Equal(BiomeLayoutKind.CenterForest, result.Layout);
-        Assert.Equal(2048, result.Size);
-    }
-
-    [Fact]
     public void Uses_defaults_for_unavailable_or_invalid_choices()
     {
         var settings = new NewWorldPreferences

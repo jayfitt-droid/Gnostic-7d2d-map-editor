@@ -571,7 +571,6 @@ public partial class MainWindow
     }
 
 
-    /// <summary>Generator settings changed (a preset, a seed): the project has something new to save.</summary>
     /// <summary>
     /// Saves the generator's Done marks, plans and status lines in a generator edit's undo step, so undo and redo
     /// bring them back with the ground (#15). Call it on the UI thread before the edit changes anything.
@@ -609,6 +608,7 @@ public partial class MainWindow
         }
     }
 
+    /// <summary>Generator settings changed (a preset, a seed): the project has something new to save.</summary>
     private void MarkSettingsChanged()
     {
         if (_document.MarkSettingsChanged()) UpdateTitle();

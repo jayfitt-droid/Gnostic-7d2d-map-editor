@@ -502,7 +502,6 @@ public static partial class HighwayStage
             return (_world.Water?[x, z] ?? 0) is var wl and > 0 && h <= wl + 0.5f ? null : h;
         }
 
-        /// <summary>Marks the cells within <see cref="BridgeRamp"/> of a bridge (grid metres) as no place to join a highway.</summary>
         /// <summary>
         /// Marks an area (grid metres) as taken, as a prefab's footprint is, so no road is routed through it and no bridge is
         /// planned across it; with its approaches, as a bridge's are, kept out of joins.
@@ -519,6 +518,7 @@ public static partial class HighwayStage
             MarkNoJoin(area);
         }
 
+        /// <summary>Marks the cells within <see cref="BridgeRamp"/> of a bridge (grid metres) as no place to join a highway.</summary>
         public void MarkNoJoin(GridRect bridge)
         {
             int w = Width;
