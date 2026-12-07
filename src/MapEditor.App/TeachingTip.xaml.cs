@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Media;
+using MapEditor.Core.Theming;
 
 namespace MapEditor.App;
 
@@ -28,6 +29,19 @@ public partial class TeachingTip : UserControl
     public event EventHandler? NextRequested;
     public event EventHandler? CloseRequested;
     public bool SuppressOffer => DontShowAgain.IsChecked == true;
+
+    /// <summary>Applies the opposite palette to the card, its controls and their focus visuals.</summary>
+    internal void RefreshColours(bool modern)
+    {
+        if (FluentTheme.Current is not { } editorFluent) return;
+        var mode = TourTipPalette.OppositeMode(FluentTheme.IsDark(editorFluent), SystemParameters.HighContrast);
+        var fluent = FluentTheme.Load(mode);
+        var resources = new ResourceDictionary();
+        resources.MergedDictionaries.Add(fluent);
+        if (modern && mode is not null)
+            resources.MergedDictionaries.Add(ModernTheme.BuildColours(fluent, mode == ColourMode.Dark));
+        Resources = resources;
+    }
 
     public void ShowStep(string title, string text, bool canGoBack) => Show(title, text, canGoBack, offer: false);
 

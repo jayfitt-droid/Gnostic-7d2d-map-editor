@@ -188,6 +188,8 @@ public partial class MainWindow : Window
         TickChosenTheme();
         TickColourMode(colourMode);
         if (_settings.UsesModernTheme) UseModernLayout();
+        TourTip.RefreshColours(_vm.IsModernTheme);
+        FluentTheme.WatchSystemChanges(this, RefreshThemeColours);
         CheckUpdatesAtStartItem.IsChecked = _settings.CheckForUpdatesAtStart;
 
         Loaded += async (_, _) =>
@@ -589,9 +591,15 @@ public partial class MainWindow : Window
         TickColourMode(mode);
         if (_settings.ColourMode == ColourModeSetting.ToText(mode)) return;
         ApplyColourMode(mode);
-        if (_vm.IsModernTheme) ModernTheme.Refresh();
+        RefreshThemeColours();
         _settings.ColourMode = ColourModeSetting.ToText(mode);
         _settings.Save();
+    }
+
+    private void RefreshThemeColours()
+    {
+        if (_vm.IsModernTheme) ModernTheme.Refresh();
+        TourTip.RefreshColours(_vm.IsModernTheme);
     }
 
     /// <summary>Saves the chosen theme and offers to restart, because a theme only starts with the editor.</summary>
