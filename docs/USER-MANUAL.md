@@ -847,6 +847,7 @@ In Land mode, **Stages and tools together** and **Change a world you have** firs
 **Draw your own islands** ends with a tip after **Build World**.
 
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
+For a Generate step, the tour also moves on when the stage card shows **Nothing placed**.
 
 The editor can offer the islands tour after you click **Create blank** or **Start drawing land** in the New World dialog.
 The editor skips the offer when **Create & Generate** or **Quick world** runs **Generate all**.
