@@ -28,6 +28,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     private int _finishedTraceRequest = int.MaxValue;
     private bool _rendering;
     private int _previewSession;
+    private bool _rejectionDialogPending;
 
     private sealed record Drag(Point Start, int Index, LandBox Box, Point? Handle)
     {
@@ -367,7 +368,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             if (stroke is null)
             {
                 ShowDrawing(history.Snapshot());
-                vm.Status = "The brush is too small to paint here. Make it larger.";
+                RejectStroke("The brush is too small to paint here. Make it larger.");
                 return;
             }
             if (!AddStroke(history, stroke)) ShowDrawing(history.Snapshot());
@@ -399,7 +400,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
                     trace.Points.Select(p => new LandPoint((int)Math.Round(p.X), (int)Math.Round(_size - p.Y))), _size);
                 if (stroke is null)
                 {
-                    vm.Status = "Outline is too small.";
+                    RejectStroke("The outline is too small. Draw a larger outline.");
                     return;
                 }
                 if (!AddStroke(history, stroke)) return;
@@ -431,7 +432,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             if (LandShapes.Build(_size, new LandShape { Kind = LandShapeKind.Drawn, Drawing = drawing }) is { } field
                 && !stroke.KeepsLand(field))
             {
-                vm.Status = "Land smaller than about 360 × 360 m is removed. Draw it larger or join it to other land.";
+                RejectStroke("Land smaller than about 360 × 360 m is removed. Draw it larger or join it to other land.");
                 return false;
             }
         }
@@ -439,6 +440,26 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         DrawingChanged(-1);
         vm.Status = "Draw the land, then click Build World.";
         return true;
+    }
+
+    private void RejectStroke(string text)
+    {
+        vm.Status = text;
+        if (_rejectionDialogPending) return;
+        _rejectionDialogPending = true;
+
+        // Let MapView finish the gesture and release mouse capture before opening a modal dialog.
+        _ = map.Dispatcher.BeginInvoke(() =>
+        {
+            try
+            {
+                ThemedMessageBox.Show(Window.GetWindow(map), text, "Land", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            finally
+            {
+                _rejectionDialogPending = false;
+            }
+        });
     }
 
     private void ClearTrace()
