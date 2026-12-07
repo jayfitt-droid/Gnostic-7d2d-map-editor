@@ -59,7 +59,6 @@ public static class Icons
     public static Geometry Panel { get; } = Make("M3,3 H21 V21 H3 Z M15,3 V21");
     public static Geometry ZoomIn { get; } = Make("M10,3 a7,7 0 1,0 0.01,0 Z M15,15 L21,21 M7,10 H13 M10,7 V13");
     public static Geometry ZoomOut { get; } = Make("M10,3 a7,7 0 1,0 0.01,0 Z M15,15 L21,21 M7,10 H13");
-    public static Geometry ChevronUp { get; } = Make("M5,15 L12,8 L19,15");
     public static Geometry ChevronDown { get; } = Make("M5,9 L12,16 L19,9");
     public static Geometry Size { get; } = Make("M4,20 L20,4 M4,14 L14,4 M10,20 L20,10");
     public static Geometry Generate { get; } = Make("M3,21 L15,9 M13,7 L17,11 M8,3 V7 M6,5 H10 M18,13 V17 M16,15 H20 M19,3 V6 M17.5,4.5 H20.5");

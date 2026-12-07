@@ -194,7 +194,7 @@ public sealed class MapView : FrameworkElement
         else if (!captureLost)
             _toolDragThreshold.Update(windowPoint.X, windowPoint.Y);
 
-        SendToolInput(new ToolInputEventArgs(phase, mapPoint, windowPoint, Keyboard.Modifiers, clickCount)
+        SendToolInput(new ToolInputEventArgs(phase, mapPoint, Keyboard.Modifiers, clickCount)
         {
             DragThresholdPassed = _toolDragThreshold.Passed,
             CaptureLost = captureLost,
@@ -216,7 +216,6 @@ public sealed class MapView : FrameworkElement
 
     private RoadPreview? _roadPreview;
 
-    /// <summary>The road being drawn, shown with a rubber band to the mouse.</summary>
     /// <summary>
     /// With no tool active (the Select tool), whether a left press at a map point grabs something there: if so it goes
     /// to the tool as a drag.
@@ -226,6 +225,7 @@ public sealed class MapView : FrameworkElement
     /// <summary>True while a right drag is panning the map.</summary>
     public bool IsPanning => _dragStart is not null;
 
+    /// <summary>The road being drawn, shown with a rubber band to the mouse.</summary>
     public RoadPreview? RoadPreview
     {
         get => _roadPreview;
@@ -564,8 +564,6 @@ public sealed class MapView : FrameworkElement
     public void ZoomTo(double scale) => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), scale / _scale);
 
     public void ZoomBy(double factor) => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), factor);
-
-    public static double MaxZoom => MaxScale;
 
     private double MinScale => _renderer is null ? 0.01 : Math.Min(ActualWidth, ActualHeight) / _renderer.World.Size / 4;
 
