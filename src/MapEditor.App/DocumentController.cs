@@ -28,7 +28,7 @@ internal sealed class DocumentController
 {
     /// <summary>Where the recovery copies of unsaved work are kept.</summary>
     private static readonly string AutosaveFolder = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "autosave");
+        CacheFolders.SettingsFolder, "autosave");
 
     private readonly Window _window;
     private readonly IDocumentHost _host;

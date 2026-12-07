@@ -170,7 +170,7 @@ public sealed class TownCells
                     }
                     biome[i] = Tag(mixed ? b.Indices[Math.Min((x0 + 75) / bs, b.Indices.Width - 1), Math.Min((z0 + 75) / bs, b.Indices.Height - 1)] : first);
                 }
-                if (taken[i] || IsWet(world, rect) || HasRadiation(world, rect)) continue;
+                if (taken[i] || WetGround.InTile(world, rect) || HasRadiation(world, rect)) continue;
                 int cxm = x0 + 75, czm = z0 + 75;
                 if (terrainPlan is not null)
                 {
@@ -182,18 +182,6 @@ public sealed class TownCells
             }
         });
         return new TownCells(width, valid, biome);
-    }
-
-    private static bool IsWet(World world, GridRect rect)
-    {
-        if (world.Water is not { } water) return false;
-        for (int z = rect.Z0; z < rect.Z1; z += 3)
-            for (int x = rect.X0; x < rect.X1; x += 3)
-            {
-                byte w = water[x, z];
-                if (w > 0 && World.HeightToMetres(world.Height[x, z]) <= w + 0.5f) return true;
-            }
-        return false;
     }
 
     private static bool HasRadiation(World world, GridRect rect)
@@ -271,7 +259,7 @@ public static class TownSiteStage
         {
             var type = types[row.Township];
             var allowed = AllowedBiomes(row, type);
-            var rand = new Random(Hash(options.Seed, rowIndex, 1982));
+            var rand = new Random(SeedHash.Mix(options.Seed, rowIndex, 1982));
             bool roadside = type.IsRoadside;
             int margin = (int)(cells.Width * (roadside ? options.EdgeMargin * 1.25f : options.EdgeMargin));
             int lo = margin, hi = cells.Width - margin;
@@ -329,7 +317,7 @@ public static class TownSiteStage
                                 site = new TownSite
                                 {
                                     Township = type.Name,
-                                    Seed = Hash(options.Seed, rowIndex, i + 7),
+                                    Seed = SeedHash.Mix(options.Seed, rowIndex, i + 7),
                                     Cells = [.. layout.Select(c => new[] { c.Item1, c.Item2 })],
                                     Reserve = [.. reserve.Select(c => new[] { c.Item1, c.Item2 })],
                                 };
@@ -766,20 +754,5 @@ public static class TownSiteStage
             }
         }
         return result;
-    }
-
-    /// <summary>A seed for one choice, the same on every run.</summary>
-    private static int Hash(int seed, int a, int b)
-    {
-        unchecked
-        {
-            uint h = 2166136261;
-            foreach (int v in (ReadOnlySpan<int>)[seed, a, b])
-            {
-                h = (h ^ (uint)v) * 16777619;
-                h ^= h >> 15;
-            }
-            return (int)(h & int.MaxValue);
-        }
     }
 }

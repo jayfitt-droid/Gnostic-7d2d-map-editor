@@ -1,5 +1,6 @@
 using System.IO;
 using System.Text.Json;
+using MapEditor.Core.IO;
 
 namespace MapEditor.App;
 
@@ -7,7 +8,7 @@ namespace MapEditor.App;
 public sealed class PackageSettings
 {
     private static readonly string FilePath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "packager.json");
+        CacheFolders.SettingsFolder, "packager.json");
 
     public string Author { get; set; } = "";
     public string Website { get; set; } = "";

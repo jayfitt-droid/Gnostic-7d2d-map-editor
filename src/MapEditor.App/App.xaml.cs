@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Threading;
+using MapEditor.Core.IO;
 
 namespace MapEditor.App;
 
@@ -10,7 +11,7 @@ public partial class App : Application
     public const string ProductName = "Gnostic - 7D2D Map Editor";
 
     public static readonly string CrashLogPath = Path.Combine(
-        Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7D2DMapEditor", "crash.log");
+        CacheFolders.SettingsFolder, "crash.log");
 
     private bool _reportedError;
 

@@ -65,7 +65,7 @@ public static class StampOp
             for (int x = 0; x < w; x++)
             {
                 height[x + z * w] = world.Height[reach.X0 + x, reach.Z0 + z];
-                wet[x + z * w] = IsWet(world, reach.X0 + x, reach.Z0 + z);
+                wet[x + z * w] = WetGround.At(world, reach.X0 + x, reach.Z0 + z);
             }
 
         var rect = Apply(world, stamp, p, session);
@@ -77,13 +77,10 @@ public static class StampOp
                 float change = (world.Height[reach.X0 + x, reach.Z0 + z] - height[x + z * w]) / 257f;
                 if (change < -lowered) lowered = -change;
                 if (change > raised) raised = change;
-                if (!wet[x + z * w] && IsWet(world, reach.X0 + x, reach.Z0 + z)) water++;
+                if (!wet[x + z * w] && WetGround.At(world, reach.X0 + x, reach.Z0 + z)) water++;
             }
         return new StampResult(rect, lowered, raised, water);
     }
-
-    private static bool IsWet(World world, int x, int z) =>
-        world.Water is { } water && water[x, z] > 0 && world.Height[x, z] / 257f - 0.5f <= water[x, z];
 
     /// <summary>The cells a stamp can reach: the rotated square fits inside a circle of radius half*sqrt(2).</summary>
     public static GridRect Reach(StampPlacement p, int width, int height) =>

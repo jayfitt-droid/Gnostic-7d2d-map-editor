@@ -162,27 +162,24 @@ public static class PrefabPlacer
     /// </summary>
     private static float[]? RoadDistance(World world, GridRect area, int reach)
     {
-        if (world.Roads is not { } roads) return null;
         int w = area.X1 - area.X0, d = area.Z1 - area.Z0;
         float[]? result = null;
-        var around = new GridRect(area.X0 - reach, area.Z0 - reach, area.X1 + reach, area.Z1 + reach).Clamp(world.Size, world.Size);
-        for (int z = around.Z0; z < around.Z1; z++)
-            for (int x = around.X0; x < around.X1; x++)
+        foreach (var (x, z, paint) in RoadCells.Near(world, area, reach))
+        {
+            if (!RoadPaint.IsRoad(paint)) continue;
+            if (result is null)
             {
-                if (!RoadPaint.IsRoad(roads[x, z])) continue;
-                if (result is null)
-                {
-                    result = new float[w * d];
-                    Array.Fill(result, float.MaxValue);
-                }
-                for (int nz = Math.Max(area.Z0, z - reach); nz < Math.Min(area.Z1, z + reach + 1); nz++)
-                    for (int nx = Math.Max(area.X0, x - reach); nx < Math.Min(area.X1, x + reach + 1); nx++)
-                    {
-                        int i = (nz - area.Z0) * w + nx - area.X0;
-                        float dist = MathF.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z));
-                        if (dist < result[i]) result[i] = dist;
-                    }
+                result = new float[w * d];
+                Array.Fill(result, float.MaxValue);
             }
+            for (int nz = Math.Max(area.Z0, z - reach); nz < Math.Min(area.Z1, z + reach + 1); nz++)
+                for (int nx = Math.Max(area.X0, x - reach); nx < Math.Min(area.X1, x + reach + 1); nx++)
+                {
+                    int i = (nz - area.Z0) * w + nx - area.X0;
+                    float dist = MathF.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z));
+                    if (dist < result[i]) result[i] = dist;
+                }
+        }
         return result;
     }
 
@@ -195,19 +192,9 @@ public static class PrefabPlacer
     /// </summary>
     public static int? RoadGround(World world, GridRect cells)
     {
-        if (world.Roads is not { } roads) return null;
-        var near = new GridRect(cells.X0 - RoadTouch, cells.Z0 - RoadTouch, cells.X1 + RoadTouch, cells.Z1 + RoadTouch)
-            .Clamp(world.Size, world.Size);
         var heights = new List<float>();
-        for (int z = near.Z0; z < near.Z1; z++)
-            for (int x = near.X0; x < near.X1; x++)
-            {
-                if (!RoadPaint.IsRoad(roads[x, z])) continue;
-                int dx = x < cells.X0 ? cells.X0 - x : x >= cells.X1 ? x - (cells.X1 - 1) : 0;
-                int dz = z < cells.Z0 ? cells.Z0 - z : z >= cells.Z1 ? z - (cells.Z1 - 1) : 0;
-                if (dx * dx + dz * dz > RoadTouch * RoadTouch) continue;
-                heights.Add(World.HeightToMetres(world.Height[x, z]));
-            }
+        foreach (var (x, z) in RoadCells.Touching(world, cells, RoadTouch))
+            heights.Add(World.HeightToMetres(world.Height[x, z]));
         if (heights.Count == 0) return null;
         heights.Sort();
         return (int)MathF.Round(heights[heights.Count / 2]);
@@ -226,19 +213,9 @@ public static class PrefabPlacer
     /// </summary>
     public static float RoadMismatch(World world, GridRect cells, int ground)
     {
-        if (world.Roads is not { } roads) return 0;
-        var near = new GridRect(cells.X0 - RoadTouch, cells.Z0 - RoadTouch, cells.X1 + RoadTouch, cells.Z1 + RoadTouch)
-            .Clamp(world.Size, world.Size);
         float worst = 0;
-        for (int z = near.Z0; z < near.Z1; z++)
-            for (int x = near.X0; x < near.X1; x++)
-            {
-                if (!RoadPaint.IsRoad(roads[x, z])) continue;
-                int dx = x < cells.X0 ? cells.X0 - x : x >= cells.X1 ? x - (cells.X1 - 1) : 0;
-                int dz = z < cells.Z0 ? cells.Z0 - z : z >= cells.Z1 ? z - (cells.Z1 - 1) : 0;
-                if (dx * dx + dz * dz > RoadTouch * RoadTouch) continue;
-                worst = Math.Max(worst, MathF.Abs(World.HeightToMetres(world.Height[x, z]) - ground));
-            }
+        foreach (var (x, z) in RoadCells.Touching(world, cells, RoadTouch))
+            worst = Math.Max(worst, MathF.Abs(World.HeightToMetres(world.Height[x, z]) - ground));
         return worst;
     }
 

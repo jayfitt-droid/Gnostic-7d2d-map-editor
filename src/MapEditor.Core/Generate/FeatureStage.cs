@@ -175,11 +175,9 @@ internal sealed class FeatureCells
 
     private static bool IsWet(World world, int cx, int cz)
     {
-        if (world.Water is not { } water) return false;
         int x = Math.Min(cx * FeatureStage.Cell + FeatureStage.Cell / 2, world.Size - 1);
         int z = Math.Min(cz * FeatureStage.Cell + FeatureStage.Cell / 2, world.Size - 1);
-        byte w = water[x, z];
-        return w > 0 && World.HeightToMetres(world.Height[x, z]) <= w + 0.5f;
+        return WetGround.At(world, x, z);
     }
 
     /// <summary>
@@ -805,10 +803,8 @@ public static class FeatureStage
 
     private static bool IsWet(World world, float x, float z)
     {
-        if (world.Water is not { } water) return false;
         int ix = (int)Math.Clamp(x, 0, world.Size - 1), iz = (int)Math.Clamp(z, 0, world.Size - 1);
-        byte w = water[ix, iz];
-        return w > 0 && world.Height[ix, iz] / 257f - 0.5f <= w;
+        return WetGround.At(world, ix, iz);
     }
 
     /// <summary>
