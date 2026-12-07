@@ -657,15 +657,14 @@ The editor has eleven built-in presets. Each preset starts from the game's setti
 
 Most stages have these buttons:
 
-- **Generate** removes the result of the last run of the stage and makes a new result. It is one undo step.
-- **Remove all** removes everything that the stage made, pinned items too. It puts back the ground. It is one undo step.
+- **Generate** removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
+- **Remove all** removes everything that the stage made. In stage 3, it also removes the features that you placed by hand. It puts back the ground. It is one undo step.
 - **Game numbers** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
-- **Pinned** keeps an item when you run the stage again. The editor pins each item that you put on the map by hand.
 - **Drop** removes one item.
 
 Each stage runs in the background. A progress bar shows. Click **Cancel** to stop the stage.
 
-Stage 3 has the map tool **Place on the map**, and stage 6 has **Edit on the map**. The controls for one item, for example **Place**, **Drop** and **Pinned**, show only while that map tool is on.
+Stage 3 has the map tool **Place on the map**, and stage 6 has **Edit on the map**. The controls for one item, for example **Place** and **Drop**, show only while that map tool is on.
 
 ## 7. The six stages
 
@@ -692,7 +691,7 @@ Click **Generate** to make the terrain.
 
 New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Only an area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
-New terrain for the whole map removes the planned towns of stage 2 that are not pinned, because their ground changed. A pinned town stays if its ground can still hold it. Undo puts the towns back.
+New terrain for the whole map also clears every planned town. Undo puts the plans back.
 
 New terrain for **Only an area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
 
@@ -738,9 +737,9 @@ If you save a project before you build the towns, the same planned sites show wh
 
 To put a town in a specific position, use the **Town** tool on the ribbon (G).
 
-After **Build**, you can still click **Plan towns** or **Re-roll**. If there are built towns that are not pinned, the editor asks before it removes them. It also removes unpinned lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Then it plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Pinned towns and pinned features stay. Press **Ctrl+Z** to put everything back.
+After **Build**, you can still click **Plan towns** or **Re-roll**. If there are built towns, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
 
-**Clear** removes all planned towns, pinned towns too.
+**Clear** removes all planned towns. Built towns stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
 
@@ -760,7 +759,7 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
 - **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. A river that stops on dry land ends in a lake.
 - **River stamps** (under **More settings**): the maximum number of stamps in one long river.
 
-**Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. The editor pins each feature that you place. Click a feature to select it. Then click **Drop** to remove it, or tick **Pinned**. **Drop** removes all of a long river.
+**Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate** or **Re-roll**. **Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
 
 A crater or canyon that touches water fills with water, as in the game.
 
