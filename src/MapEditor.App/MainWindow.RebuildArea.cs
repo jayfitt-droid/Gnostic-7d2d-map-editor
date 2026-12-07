@@ -15,6 +15,7 @@ public partial class MainWindow
 
     private async Task<(GameLinkStatus? Status, GameLinkError Error)> ReadExportGameStatusAsync()
     {
+        if (!_vm.GameLinkSupported) return (null, GameLinkError.None);
         if (_gameLinkActionRunning) return (null, GameLinkError.NoReply);
 
         BeginPlaytestAction();
@@ -84,7 +85,7 @@ public partial class MainWindow
                 {
                     // This export's changes, and the chunks that earlier exports to the folder left (#311).
                     var found = GameLinkMapChanges.Find(folder, world, library,
-                        () => GameInstall.SavedGamesOn(Path.GetFileName(folder)).Count > 0);
+                        () => GameInstall.SavedGamesOn(Path.GetFileName(folder), install.UserData.SavesDir).Count > 0);
                     var pending = _rebuildPending.Read(folder).In(GameLinkRebuild.Bounds(world));
                     return (found, GameLinkRebuild.ExportArea(folder, world, library, player, found.Concat(pending),
                         _loadedLayouts.Read(folder)));

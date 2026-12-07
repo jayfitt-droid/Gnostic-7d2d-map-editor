@@ -53,7 +53,7 @@ public sealed class PackageDialog : Window
 
         root.Children.Add(Header("Maps in GeneratedWorlds"));
         var list = new StackPanel();
-        foreach (var world in MapBundle.ListWorlds(GameInstall.UserGeneratedWorldsDir))
+        foreach (var world in MapBundle.ListWorlds(install.UserData.GeneratedWorldsDir))
         {
             var box = new CheckBox
             {
@@ -65,7 +65,7 @@ public sealed class PackageDialog : Window
             _worlds.Add((box, world));
             list.Children.Add(box);
         }
-        if (_worlds.Count == 0) list.Children.Add(Secondary("No maps found in " + GameInstall.UserGeneratedWorldsDir));
+        if (_worlds.Count == 0) list.Children.Add(Secondary("No maps found in " + install.UserData.GeneratedWorldsDir));
         root.Children.Add(new ScrollViewer
         {
             Content = list, MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

@@ -133,8 +133,8 @@ public sealed record PrefabInfo(
 }
 
 /// <summary>
-/// All prefabs available to a game install: vanilla Data/Prefabs, plus Mods/*/Prefabs in the game folder and in
-/// %APPDATA%\7DaysToDie\Mods, plus the user's own %APPDATA%\7DaysToDie\LocalPrefabs.
+/// All prefabs available to a game install: vanilla Data/Prefabs, prefabs from installed mods, and LocalPrefabs
+/// in the install's user data folder.
 /// </summary>
 public sealed class PrefabLibrary
 {
@@ -158,19 +158,15 @@ public sealed class PrefabLibrary
 
     /// <summary>
     /// The folders that hold an install's prefabs, in load order: a later folder wins on a duplicate name, as in the
-    /// game. <paramref name="userModsDir"/> and <paramref name="localPrefabsDir"/> default to the current user's
-    /// <see cref="GameInstall.UserModsDir"/> and <see cref="GameInstall.UserLocalPrefabsDir"/>.
+    /// game. <paramref name="userModsDir"/> and <paramref name="localPrefabsDir"/> default to the install's user data.
     /// </summary>
     public static IReadOnlyList<string> SearchRoots(GameInstall install, string? userModsDir = null, string? localPrefabsDir = null)
     {
         var roots = new List<string> { install.PrefabsDir };
-        // Mods in the game folder and in the user's AppData, each in name order as the game loads them.
-        foreach (string mods in new[] { install.ModsDir, userModsDir ?? GameInstall.UserModsDir })
-            if (Directory.Exists(mods))
-                roots.AddRange(Directory.EnumerateDirectories(mods).Order(StringComparer.OrdinalIgnoreCase)
-                    .Select(m => Path.Combine(m, "Prefabs")).Where(Directory.Exists));
+        roots.AddRange(install.ModFolders(userModsDir)
+            .Select(m => Path.Combine(m, "Prefabs")).Where(Directory.Exists));
         // The user's own prefabs go last so they win, as in the game.
-        string local = localPrefabsDir ?? GameInstall.UserLocalPrefabsDir;
+        string local = localPrefabsDir ?? install.UserData.LocalPrefabsDir;
         if (Directory.Exists(local)) roots.Add(local);
         return roots;
     }

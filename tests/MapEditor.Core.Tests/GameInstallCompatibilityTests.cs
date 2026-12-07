@@ -1,0 +1,312 @@
+using System.Buffers.Binary;
+using System.Text;
+using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
+using MapEditor.Core.IO;
+using MapEditor.Core.Model;
+
+namespace MapEditor.Core.Tests;
+
+public sealed class GameInstallCompatibilityTests : IDisposable
+{
+    private readonly string _root = Directory.CreateTempSubdirectory("mapeditor-install-").FullName;
+    private string Game => Path.Combine(_root, "game");
+    private string Config => Path.Combine(Game, "Data", "Config");
+    private string Profile => Path.Combine(_root, "player data - test");
+    private const string VanillaNames = "Key,File,Type,UsedInMainMenu,NoTranslate,english\n" +
+        "apartments_01,prefabs,POIName,,,Good Life Apartments\n";
+
+    public GameInstallCompatibilityTests()
+    {
+        Write(Path.Combine(Config, "biomes.xml"), "<biomes />");
+        Write(Path.Combine(Config, "rwgmixer.xml"), "<rwgmixer />");
+    }
+
+    public void Dispose() => Directory.Delete(_root, recursive: true);
+
+    [Theory]
+    [InlineData("txt", 2)]
+    [InlineData("csv", 3)]
+    public void Localization_file_identifies_the_game_major_version(string extension, int major)
+    {
+        Write(Path.Combine(Config, $"Localization.{extension}"), VanillaNames);
+        var install = GameInstall.Open(Game);
+        Assert.Equal(major, install.MajorVersion);
+        Assert.Equal($"{major}.x", install.VersionLabel);
+        Assert.Equal(major == 3, install.GameLinkSupported);
+    }
+
+    [Theory]
+    [InlineData("INF Command line arguments: game -userdatafolder={0} -skipintro")]
+    [InlineData("INF Command line arguments: game -userdatafolder={0} \"-logfile=My Logs/output_log.txt\"")]
+    [InlineData("INF Command line arguments: game -userdatafolder=\"{0}\" -skipintro")]
+    [InlineData("INF Command line arguments: game \"-userdatafolder={0}\" -skipintro")]
+    [InlineData("INF Command line arguments: game -userdatafolder={0}")]
+    [InlineData("INF UserDataFolder: {0}")]
+    public void Newest_log_supplies_user_data_and_version(string line)
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        Write(Path.Combine(Game, "ModLauncher.cfg"), "{}");
+        var old = Log("output_log-old.txt", "INF UserDataFolder: old");
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(-1));
+        Log("output_log.txt", "2026-01-01 INF Version: V 2.6 (b14) Compatibility Version: V 2.6, Build: test\n" +
+            string.Format(System.Globalization.CultureInfo.InvariantCulture, line, Profile));
+
+        var install = GameInstall.Open(Game);
+        Assert.Equal("2.6 (b14)", install.VersionText);
+        Assert.Equal(new GameUserData(Profile, GameUserDataSource.GameLog), install.UserData);
+    }
+
+    [Fact]
+    public void Stale_log_version_is_ignored_but_the_user_data_folder_is_kept()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        Log("output_log.txt", $"INF Version: V 3.4.0 (b6)\nINF UserDataFolder: {Profile}");
+
+        var install = GameInstall.Open(Game);
+
+        Assert.Null(install.VersionText);
+        Assert.Equal("2.x", install.VersionLabel);
+        Assert.Equal(Profile, install.UserData.Root);
+        Assert.Equal("V 2.6 (b14)", LevelFile.ReadHeader(Export(EmptyWorld(), install, "export"))?.GameVersion);
+    }
+
+    [Fact]
+    public void Log_reading_stops_after_finding_the_version_and_user_data()
+    {
+        Log("output_log.txt", $"INF Version: V 3.4 (b6)\nINF UserDataFolder: {Profile}\n" +
+            "INF Command line arguments: game -userdatafolder=other");
+
+        var install = GameInstall.Open(Game);
+
+        Assert.Equal("3.4 (b6)", install.VersionText);
+        Assert.Equal(Profile, install.UserData.Root);
+    }
+
+    [Theory]
+    [InlineData(498, true)]
+    [InlineData(499, false)]
+    public void Log_reading_checks_only_the_first_500_lines(int fillerLines, bool found)
+    {
+        Log("output_log.txt", "INF Version: V 3.4 (b6)\n" + new string('\n', fillerLines) +
+            $"INF UserDataFolder: {Profile}");
+
+        var install = GameInstall.Open(Game);
+
+        Assert.Equal("3.4 (b6)", install.VersionText);
+        Assert.Equal(found ? Profile : GameUserData.Default.Root, install.UserData.Root);
+    }
+
+    [Fact]
+    public void Command_line_user_data_takes_precedence_over_reported_folder()
+    {
+        Log("output_log.txt", $"INF Command line arguments: game -userdatafolder={Profile}\nINF UserDataFolder: other");
+        Assert.Equal(Profile, GameInstall.Open(Game).UserData.Root);
+    }
+
+    [Fact]
+    public void User_data_falls_back_to_mod_launcher_or_default_and_honors_override()
+    {
+        Assert.Equal(GameUserData.Default, GameInstall.Open(Game).UserData);
+        Write(Path.Combine(Game, "ModLauncher.cfg"), "{}");
+        Assert.Equal(new GameUserData(Game, GameUserDataSource.ModLauncher), GameInstall.Open(Game).UserData);
+        Log("output_log.txt", "INF UserDataFolder: detected");
+        Assert.Equal(new GameUserData(Profile, GameUserDataSource.UserOverride), GameInstall.Open(Game, Profile).UserData);
+    }
+
+    [Fact]
+    public void Undead_legacy_moves_worlds_and_saves_inside_user_data()
+    {
+        Write(Path.Combine(Game, "Mods", "UndeadLegacy", "ModInfo.xml"), "<xml />");
+        var data = GameInstall.Open(Game, Profile).UserData;
+        Assert.True(data.HasUndeadLegacy);
+        Assert.Equal(Path.Combine(Profile, "UndeadLegacy", "GeneratedWorlds"), data.GeneratedWorldsDir);
+        Assert.Equal(Path.Combine(Profile, "UndeadLegacy", "Saves"), data.SavesDir);
+        Assert.Equal(Path.Combine(Profile, "Mods"), data.ModsDir);
+        Assert.Equal(Path.Combine(Profile, "LocalPrefabs"), data.LocalPrefabsDir);
+    }
+
+    [Fact]
+    public void Templates_respect_the_install_version_and_user_data()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        Write(Path.Combine(Game, "Mods", "UndeadLegacy", "ModInfo.xml"), "<xml />");
+        var game2 = GameInstall.Open(Game, Profile);
+        string generated = game2.UserData.GeneratedWorldsDir;
+        string old = PutLevel(game2.WorldsDir, "Old", 12);
+        string compatible = PutLevel(generated, "Compatible", 22);
+        string newer = PutLevel(generated, "Newer", 23);
+        File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(1));
+        Assert.Equal(compatible, LevelFile.FindTemplate(game2)?.Path);
+        Assert.False(GameLinkPlaytest.CanOpen(Path.GetDirectoryName(compatible), game2));
+
+        Write(Path.Combine(Config, "Localization.csv"), VanillaNames);
+        var game3 = GameInstall.Open(Game, Profile);
+        Assert.Equal(newer, LevelFile.FindTemplate(game3)?.Path);
+        Assert.True(GameLinkPlaytest.CanOpen(Path.GetDirectoryName(newer), game3));
+    }
+
+    [Theory]
+    [InlineData("txt")]
+    [InlineData("csv")]
+    public void Templates_ignore_large_bundled_pregens(string localizationExtension)
+    {
+        Write(Path.Combine(Config, $"Localization.{localizationExtension}"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        PutLevel(install.WorldsDir, "Pregen06k01", 22, stateSize: 5000);
+        Assert.Null(LevelFile.FindTemplate(install));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("2.6 (b14)")]
+    [InlineData("2.6")]
+    public void Export_to_game_2_writes_an_empty_format_22_level_without_a_generated_template(string? loggedVersion)
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        if (loggedVersion is not null) Log("output_log.txt", $"INF Version: V {loggedVersion}");
+        var install = GameInstall.Open(Game, Profile);
+        PutLevel(install.WorldsDir, "Old", 12);
+        byte[] expectedPrefix = Convert.FromHexString(
+            "7474770016000000" + // Magic and format
+            "0B5620322E36202862313429" + // V 2.6 (b14)
+            "0100000002000000060000000E000000" + // Release type, major, minor, build
+            "000000000000000000000000" + // Reserved, mode, reserved
+            "1F857B42100000001000000010000000000000000400000000000000" + // Water, chunks, provider and seed
+            "00000000000000000000000000000000" + // World time and ticks
+            "0000000000" + // Spawn list version and count
+            "00000000FFFFFFFFFFFFFFFF" + // Next entity ID and save data limit
+            "0000000000000000000000000000000000000000" + // Five empty state sections
+            "0400000020"); // Empty weather section and GUID string length
+
+        var world = EmptyWorld();
+        string path = Export(world, install, "export");
+        var header = LevelFile.ReadHeader(path);
+        Assert.Equal(22, header?.FormatVersion);
+        Assert.Equal("V 2.6 (b14)", header?.GameVersion);
+        var exported = File.ReadAllBytes(path);
+        Assert.Equal(expectedPrefix, exported[..^32]);
+        Assert.True(LevelFile.EndsWithGuid(exported));
+        Assert.Equal(exported, world.ExtraFiles[WorldFiles.Level]);
+
+        var second = File.ReadAllBytes(Export(EmptyWorld(), install, "second"));
+        Assert.NotEqual(exported[^32..], second[^32..]);
+    }
+
+    [Fact]
+    public void Export_to_game_2_replaces_a_format_23_level_and_uses_the_logged_version()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        Log("output_log.txt", "INF Version: V 2.5.1 (b37)");
+        var install = GameInstall.Open(Game, Profile);
+        var world = EmptyWorld();
+        var original = Level(23);
+        world.ExtraFiles[WorldFiles.Level] = original;
+
+        string path = Export(world, install, "export");
+        var header = LevelFile.ReadHeader(path);
+        Assert.Equal(22, header?.FormatVersion);
+        const string version = "V 2.5.1 (b37)";
+        Assert.Equal(version, header?.GameVersion);
+        var exported = File.ReadAllBytes(path);
+        Assert.Equal(Convert.FromHexString("01000000020000000500000025000000"), exported.AsSpan(9 + version.Length, 16).ToArray());
+        Assert.True(LevelFile.EndsWithGuid(exported));
+        Assert.NotEqual(original[^32..], exported[^32..]);
+        Assert.Equal(exported, world.ExtraFiles[WorldFiles.Level]);
+    }
+
+    [Fact]
+    public void Saving_a_world_folder_with_game_2_selected_keeps_its_format_23_level()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        string path = PutLevel(_root, "world", 23);
+        byte[] original = File.ReadAllBytes(path);
+        var world = EmptyWorld();
+        world.ExtraFiles[WorldFiles.Level] = original;
+
+        WorldWriter.Write(world, Path.GetDirectoryName(path)!, new WorldWriteOptions
+        {
+            Install = install, Overwrite = true, PreserveExistingLevel = true,
+        });
+
+        Assert.Equal(original, File.ReadAllBytes(path));
+        Assert.Equal(original, world.ExtraFiles[WorldFiles.Level]);
+    }
+
+    [Fact]
+    public void Export_to_game_2_prefers_a_small_template_from_generated_worlds()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        string template = PutLevel(install.UserData.GeneratedWorldsDir, "Generated", 22);
+        var exported = File.ReadAllBytes(Export(EmptyWorld(), install, "export"));
+        byte[] original = File.ReadAllBytes(template);
+        Assert.Equal(original[..^32], exported[..^32]);
+        Assert.NotEqual(original[^32..], exported[^32..]);
+    }
+
+    private static World EmptyWorld() => new() { Name = "Test", Size = 64, Height = new Grid<ushort>(64, 64) };
+
+    private string Export(World world, GameInstall install, string name)
+    {
+        string output = Path.Combine(_root, name);
+        WorldWriter.Write(world, output, new WorldWriteOptions { Install = install });
+        return Path.Combine(output, WorldFiles.Level);
+    }
+
+    [Fact]
+    public void Names_use_vanilla_txt_and_mods_override_it_in_load_order()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames +
+            "trader_bob,prefabs,POIName,,,Trader Bob\n");
+        string ul = Path.Combine(Game, "Mods", "UndeadLegacy");
+        Write(Path.Combine(ul, "ModInfo.xml"), "<xml />");
+        string english = Path.Combine(ul, "Config", "Localization", "English.txt");
+        Directory.CreateDirectory(Path.GetDirectoryName(english)!);
+        File.WriteAllText(english, "Key,English\napartments_01,\"Apartment Complex 1, \"\"East\"\"\"\n", new UTF8Encoding(true));
+        Write(Path.Combine(Game, "Mods", "z-stray", "Config", "Localization.txt"), VanillaNames);
+
+        var install = GameInstall.Open(Game, Profile);
+        var names = GameNames.Load(install);
+        Assert.Equal("Trader Bob", names.PoiGameName("trader_bob"));
+        Assert.Equal("Apartment Complex 1, \"East\"", names.PoiGameName("apartments_01"));
+
+        string userMod = Path.Combine(install.UserData.ModsDir, "A");
+        Write(Path.Combine(userMod, "ModInfo.xml"), "<xml />");
+        Write(Path.Combine(userMod, "Config", "Localization.txt"), "Key,Type,english\napartments_01,POIName,User Apartments\n");
+        Assert.Equal("User Apartments", GameNames.Load(install).PoiGameName("apartments_01"));
+    }
+
+    private string Log(string name, string text)
+    {
+        string path = Path.Combine(Game, "7DaysToDie_Data", name);
+        Write(path, text);
+        return path;
+    }
+
+    private static void Write(string path, string text)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, text);
+    }
+
+    private static string PutLevel(string root, string name, int format, int stateSize = 0)
+    {
+        string folder = Path.Combine(root, name);
+        Directory.CreateDirectory(folder);
+        string path = Path.Combine(folder, WorldFiles.Level);
+        File.WriteAllBytes(path, Level(format, stateSize));
+        return path;
+    }
+
+    private static byte[] Level(int format, int stateSize = 0)
+    {
+        byte[] level = new byte[9 + stateSize + 33];
+        "ttw\0"u8.CopyTo(level);
+        BinaryPrimitives.WriteInt32LittleEndian(level.AsSpan(4), format);
+        level[^33] = 32;
+        level.AsSpan(level.Length - 32).Fill((byte)'A');
+        return level;
+    }
+}

@@ -7,7 +7,25 @@ namespace MapEditor.Core.GameData;
 /// <summary>A 7 Days to Die install. The editor reads stamps, prefabs and config from its Data folder.</summary>
 public sealed partial class GameInstall
 {
-    private GameInstall(string root) => Root = root;
+    private GameInstall(string root, string? userDataOverride)
+    {
+        Root = root;
+        MajorVersion = !File.Exists(Path.Combine(ConfigDir, "Localization.csv")) &&
+            File.Exists(Path.Combine(ConfigDir, "Localization.txt")) ? 2 : 3;
+        var (version, loggedFolder) = ReadLog(root);
+        VersionText = version?.StartsWith($"{MajorVersion}.", StringComparison.Ordinal) == true ? version : null;
+
+        bool undeadLegacy = File.Exists(Path.Combine(ModsDir, "UndeadLegacy", "ModInfo.xml"));
+        if (loggedFolder is not null)
+            DetectedUserData = new(loggedFolder, GameUserDataSource.GameLog, undeadLegacy);
+        else if (File.Exists(Path.Combine(root, "ModLauncher.cfg")))
+            DetectedUserData = new(root, GameUserDataSource.ModLauncher, undeadLegacy);
+        else
+            DetectedUserData = GameUserData.Default with { HasUndeadLegacy = undeadLegacy };
+
+        UserData = string.IsNullOrWhiteSpace(userDataOverride) ? DetectedUserData
+            : new(Path.GetFullPath(userDataOverride), GameUserDataSource.UserOverride, undeadLegacy);
+    }
 
     public string Root { get; }
     public string DataDir => Path.Combine(Root, "Data");
@@ -16,16 +34,31 @@ public sealed partial class GameInstall
     public string PrefabsDir => Path.Combine(DataDir, "Prefabs");
     public string WorldsDir => Path.Combine(DataDir, "Worlds");
 
-    /// <summary>Where the game saves generated worlds for the current user.</summary>
-    public static string UserGeneratedWorldsDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7DaysToDie", "GeneratedWorlds");
+    /// <summary>Game major version inferred from the localization file. Defaults to 3 if neither file exists.</summary>
+    public int MajorVersion { get; }
+
+    /// <summary>The exact version from the newest install log, when it matches the detected major version.</summary>
+    public string? VersionText { get; }
+    public string VersionLabel => VersionText ?? $"{MajorVersion}.x";
+    /// <summary>The automatically detected folders, before any override.</summary>
+    public GameUserData DetectedUserData { get; }
+    public GameUserData UserData { get; }
+    public bool GameLinkSupported => MajorVersion >= 3;
 
     /// <summary>The game's own Mods folder.</summary>
     public string ModsDir => Path.Combine(Root, "Mods");
 
-    /// <summary>The current user's Mods folder, which the game loads alongside its own since 1.0.</summary>
-    public static string UserModsDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7DaysToDie", "Mods");
+    /// <summary>Mod folders, in the order the game loads them.</summary>
+    public IEnumerable<string> ModFolders(string? userModsDir = null)
+    {
+        foreach (string root in new[] { ModsDir, userModsDir ?? UserData.ModsDir }
+            .Select(p => Path.TrimEndingDirectorySeparator(Path.GetFullPath(p))).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!Directory.Exists(root)) continue;
+            foreach (string folder in Directory.EnumerateDirectories(root).Order(StringComparer.OrdinalIgnoreCase))
+                if (File.Exists(Path.Combine(folder, "ModInfo.xml"))) yield return folder;
+        }
+    }
 
     /// <summary>Where Gnostic Game Link writes its pictures for the current user.</summary>
     public static string GameLinkPicturesDir =>
@@ -35,23 +68,12 @@ public sealed partial class GameInstall
     public static string GameLinkSessionTokenPath => GameLinkProtocol.SessionTokenPath;
 
     /// <summary>
-    /// The current user's own prefabs (where the game's prefab editor saves). The game searches it before mods
-    /// and vanilla, so a prefab here wins on a duplicate name.
-    /// </summary>
-    public static string UserLocalPrefabsDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7DaysToDie", "LocalPrefabs");
-
-    /// <summary>Where the game keeps each world's saved games, as Saves\{world folder name}\{game name}.</summary>
-    public static string UserSavesDir =>
-        Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "7DaysToDie", "Saves");
-
-    /// <summary>
     /// Names of saved games on the world with folder name <paramref name="worldName"/>. Chunks those games
     /// have already generated are stored in the save and are not rebuilt when the world files change.
     /// </summary>
     public static IReadOnlyList<string> SavedGamesOn(string worldName, string? savesDir = null)
     {
-        string dir = Path.Combine(savesDir ?? UserSavesDir, worldName);
+        string dir = Path.Combine(savesDir ?? GameUserData.Default.SavesDir, worldName);
         if (worldName.Length == 0 || !Directory.Exists(dir)) return [];
         return [.. Directory.EnumerateDirectories(dir)
             .Where(game => Directory.Exists(Path.Combine(game, "Region")))
@@ -64,11 +86,57 @@ public sealed partial class GameInstall
         File.Exists(Path.Combine(root, "Data", "Config", "biomes.xml")) &&
         File.Exists(Path.Combine(root, "Data", "Config", "rwgmixer.xml"));
 
-    public static GameInstall Open(string root)
+    public static GameInstall Open(string root, string? userDataOverride = null)
     {
         if (!IsValid(root)) throw new DirectoryNotFoundException($"'{root}' is not a 7 Days to Die install (Data/Config is missing).");
-        return new GameInstall(Path.GetFullPath(root));
+        return new GameInstall(Path.TrimEndingDirectorySeparator(Path.GetFullPath(root)), userDataOverride);
     }
+
+    private static (string? Version, string? Folder) ReadLog(string root)
+    {
+        string data = Path.Combine(root, "7DaysToDie_Data");
+        string? version = null, argumentFolder = null, reportedFolder = null;
+        try
+        {
+            if (!Directory.Exists(data)) return (null, null);
+            var log = new DirectoryInfo(data).EnumerateFiles("output_log*.txt")
+                .OrderByDescending(file => file.LastWriteTimeUtc).FirstOrDefault();
+            if (log is null) return (null, null);
+            using var stream = log.Open(FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+            using var reader = new StreamReader(stream);
+            for (int linesRead = 0; linesRead < 500 && reader.ReadLine() is { } line; linesRead++)
+            {
+                if (version is null && LogVersion().Match(line) is { Success: true } match)
+                    version = match.Groups[1].Value;
+                if (argumentFolder is null && line.Contains("INF Command line arguments:", StringComparison.Ordinal) &&
+                    UserDataArgument().Match(line) is { Success: true } argument)
+                    argumentFolder = LogPath(argument.Groups["path"].Value, root);
+                const string prefix = "INF UserDataFolder:";
+                int start = line.IndexOf(prefix, StringComparison.Ordinal);
+                if (reportedFolder is null && start >= 0) reportedFolder = LogPath(line[(start + prefix.Length)..], root);
+                if (version is not null && (argumentFolder is not null || reportedFolder is not null)) break;
+            }
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            // A log is optional and the game can replace it while the editor starts.
+        }
+        return (version, argumentFolder ?? reportedFolder);
+    }
+
+    private static string? LogPath(string value, string root)
+    {
+        value = value.Trim().Trim('"');
+        if (value.Length == 0) return null;
+        try { return Path.GetFullPath(value, root); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+    }
+
+    [GeneratedRegex(@"INF Version:\s*V\s+(\d+(?:\.\d+)+(?:\s+\(b\d+\))?)")]
+    private static partial Regex LogVersion();
+
+    [GeneratedRegex("""(?:^|\s)(?:-userdatafolder="(?<path>[^"]+)"|"-userdatafolder=(?<path>[^"]+)"|-userdatafolder=(?<path>[^"]+?)(?=\s+"?-[a-z]|$))""", RegexOptions.IgnoreCase)]
+    private static partial Regex UserDataArgument();
 
     /// <summary>Finds installs from Steam's library folders. The user can always pick a folder instead.</summary>
     public static IReadOnlyList<string> FindCandidates()

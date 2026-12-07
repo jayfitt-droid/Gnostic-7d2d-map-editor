@@ -38,10 +38,36 @@ public static class SettingsMerge
                 "FavouritePrefabs" or "OfferedTownPresets" or "PinnedFiles" => MergeNamed(original, value, latest[name],
                     item => item?.GetValue<string>(), compareValues: false),
                 "RecentFiles" => MergeRecent(value, latest[name], maxRecentFiles, openedRecentFiles, removedRecentFiles),
+                "UserDataFolders" => MergeFolderOverrides(original, value, latest[name]),
                 _ => value?.DeepClone(),
             };
         }
         return merged;
+    }
+
+    private static JsonObject MergeFolderOverrides(JsonNode? baseline, JsonNode? mine, JsonNode? latest)
+    {
+        static Dictionary<string, JsonNode?> Index(JsonNode? node)
+        {
+            var entries = new Dictionary<string, JsonNode?>(NameComparer);
+            if (node is JsonObject folders)
+                foreach (var (key, value) in folders)
+                    entries.TryAdd(Path.TrimEndingDirectorySeparator(key), value);
+            return entries;
+        }
+
+        var original = Index(baseline);
+        var current = Index(mine);
+        var result = Index(latest);
+        foreach (string key in original.Keys.Union(current.Keys, NameComparer))
+        {
+            var path = current.GetValueOrDefault(key);
+            if (JsonNode.DeepEquals(original.GetValueOrDefault(key), path)) continue;
+            if (path is null) result.Remove(key);
+            else result[key] = path;
+        }
+        return new JsonObject(result.Select(pair =>
+            KeyValuePair.Create(pair.Key, pair.Value?.DeepClone())));
     }
 
     private static JsonArray MergeNamed(JsonNode? baseline, JsonNode? mine, JsonNode? latest,

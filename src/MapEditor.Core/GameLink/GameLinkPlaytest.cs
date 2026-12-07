@@ -48,8 +48,8 @@ public sealed record GameLinkPlaytestReset(string Folder, string? Backup, string
 public static class GameLinkPlaytest
 {
     public static bool CanOpen(string? folder, GameInstall? install) =>
-        install is not null && IsWorldFolder(folder, GameInstall.UserGeneratedWorldsDir,
-            install.WorldsDir, install.ModsDir, GameInstall.UserModsDir);
+        install is { GameLinkSupported: true } && IsWorldFolder(folder, install.UserData.GeneratedWorldsDir,
+            install.WorldsDir, install.ModsDir, install.UserData.ModsDir);
 
     internal static bool IsWorldFolder(string? folder, string generatedWorlds, string? gameWorlds,
         string? gameMods, string? userMods)
@@ -114,10 +114,11 @@ public static class GameLinkPlaytest
     /// stays. A cancel after that has no effect, so a cancel never leaves the save partly deleted.
     /// </param>
     /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
-    public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default) =>
-        StartNew(GameInstall.UserSavesDir, GameLinkProtocol.RequestDirectory, world, time, cancel);
+    public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default,
+        GameUserData? userData = null) =>
+        StartNew((userData ?? GameUserData.Default).SavesDir, GameLinkProtocol.RequestDirectory, world, time, cancel);
 
-    /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken)"/>
+    /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken, GameUserData?)"/>
     /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
     /// <param name="gameLinkDirectory">The Game Link folder that holds the <c>Backups</c> folder.</param>
     /// <param name="copied">Called after each file of the save is copied to the backup.</param>

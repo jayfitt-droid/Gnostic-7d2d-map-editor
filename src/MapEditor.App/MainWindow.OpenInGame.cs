@@ -178,7 +178,7 @@ public partial class MainWindow
             if (launched)
             {
                 if (OpenInGameStopped(save, wait.Token)) return;
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait.Token)) return;
                 _vm.Status = opening;
                 var start = new ProcessStartInfo(Path.Combine(install.Root, "7DaysToDie.exe"))
                 {
@@ -188,6 +188,8 @@ public partial class MainWindow
                 start.ArgumentList.Add("-LoadSaveGame=true");
                 start.ArgumentList.Add("-world=" + world);
                 start.ArgumentList.Add("-name=" + save);
+                if (install.UserData.Source != GameUserDataSource.Default)
+                    start.ArgumentList.Add("-userdatafolder=" + install.UserData.Root);
                 using var game = Process.Start(start);
             }
             else
@@ -211,9 +213,9 @@ public partial class MainWindow
                 }
 
                 if (OpenInGameStopped(save, wait.Token)) return;
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save, wait.Token)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait.Token)) return;
                 _vm.Status = opening;
-                bool create = !Directory.Exists(Path.Combine(GameInstall.UserSavesDir, world, save));
+                bool create = !Directory.Exists(Path.Combine(install.UserData.SavesDir, world, save));
                 var open = await _gameLink.OpenAsync(world, save, create, wait.Token);
                 operationId = open.OperationId;
                 if (operationId is null)
@@ -298,7 +300,7 @@ public partial class MainWindow
     /// Returns false, after a message, if the game must not open the save: the old save stays, the step was cancelled,
     /// or the editor is closing.
     /// </summary>
-    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, CancellationToken cancel)
+    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, GameUserData userData, CancellationToken cancel)
     {
         _vm.Status = "Backing up the playtest save... Press Shift-Esc to cancel.";
         var time = DateTime.Now;
@@ -306,7 +308,7 @@ public partial class MainWindow
         _startingNewPlaytest = true;
         try
         {
-            reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, cancel));
+            reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, cancel, userData));
         }
         finally
         {

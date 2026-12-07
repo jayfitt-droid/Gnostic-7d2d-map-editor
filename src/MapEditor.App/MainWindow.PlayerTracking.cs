@@ -17,7 +17,9 @@ public partial class MainWindow
     private string? _playerTrackingStatus;
     private bool _centeringOnPlayer;
 
-    private bool CanPollGameLink => !_gameLinkPollingStopped && !_vm.IsBusy && !_gameLinkActionRunning;
+    private bool GameLinkPollingEnabled => _vm.GameLinkSupported && !_gameLinkPollingStopped;
+    private bool CanPollGameLink => GameLinkPollingEnabled && !_vm.IsBusy && !_gameLinkActionRunning;
+    private GameUserData UserData => _install?.UserData ?? GameUserData.Default;
 
     private void UpdatePlayerPolling()
     {
@@ -27,7 +29,7 @@ public partial class MainWindow
             _vm.FollowPlayer = false;
             ClearPlayerMarker();
         }
-        if (!_gameLinkPollingStopped && _gameLinkPollRequest is null) _gameLinkPollTimer.Start();
+        if (GameLinkPollingEnabled && _gameLinkPollRequest is null) _gameLinkPollTimer.Start();
     }
 
     private void StopGameLinkPolling()
@@ -39,8 +41,8 @@ public partial class MainWindow
 
     private void RefreshGameLinkInstallation()
     {
-        string folder = Path.Combine(GameInstall.UserModsDir, "GnosticGameLink");
-        bool installed = File.Exists(Path.Combine(folder, "ModInfo.xml")) && File.Exists(Path.Combine(folder, "GnosticGameLink.dll"));
+        bool installed = _vm.GameLinkSupported && (HasGameLink(UserData.ModsDir) ||
+            (_install is { } install && HasGameLink(install.ModsDir)));
         if (_vm.GameLinkInstalled == installed) return;
         _vm.GameLinkInstalled = installed;
         if (!installed)
@@ -49,6 +51,12 @@ public partial class MainWindow
             StepThroughList.SelectedValue = TourList.Issues;
         }
         UpdateIssueStepControls();
+    }
+
+    private static bool HasGameLink(string modsDir)
+    {
+        string folder = Path.Combine(modsDir, "GnosticGameLink");
+        return File.Exists(Path.Combine(folder, "ModInfo.xml")) && File.Exists(Path.Combine(folder, "GnosticGameLink.dll"));
     }
 
     private void ResetPlayerTracking()
@@ -107,13 +115,13 @@ public partial class MainWindow
             }
             catch (OperationCanceledException) when (request.IsCancellationRequested)
             {
-                // The editor closed.
+                // The editor closed or changed the selected game folder.
             }
         }
         finally
         {
             _gameLinkPollRequest = null;
-            if (!_gameLinkPollingStopped) _gameLinkPollTimer.Start();
+            if (GameLinkPollingEnabled) _gameLinkPollTimer.Start();
         }
     }
 

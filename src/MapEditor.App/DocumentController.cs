@@ -195,9 +195,9 @@ internal sealed class DocumentController
         _vm.Status = "Creating " + options.Name + "...";
         try
         {
-            var template = LevelFile.FindTemplate(_host.Install);
+            var install = _host.Install;
             var stamps = _vm.Stamps;
-            var world = await Task.Run(() => NewWorldGenerator.Create(options, stamps, template is null ? null : File.ReadAllBytes(template.Path)));
+            var world = await Task.Run(() => NewWorldGenerator.Create(options, stamps, LevelFile.LoadTemplate(install)));
             _host.SetWorld(world, sourcePath: null, dirty: true, creating: true);
             _host.BeginHistory($"New world: {world.Name}");
             // The Generate panel takes over from here, starting with the terrain.
@@ -208,7 +208,7 @@ internal sealed class DocumentController
             _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;
-            _vm.Status = template is null
+            _vm.Status = !world.ExtraFiles.ContainsKey(WorldFiles.Level)
                 ? "Created. Note: no main.ttw template was found; generate any world in the game once before saving."
                 : $"Created {options.Name} ({options.Size} m). Save it with Ctrl+S.";
             if (options.Shape?.Kind == LandShapeKind.Drawn) _host.EnterLandModeForNewWorld();
@@ -225,13 +225,15 @@ internal sealed class DocumentController
     {
         var previousWorld = Document.World;
         if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
+        await _host.GameDataLoad;
+        if (!_host.CanResumeWorldWork(previousWorld)) return;
         var dialog = new OpenFileDialog
         {
             Title = "Open a project or world",
             Filter = "Projects and worlds (*.7dmap, dtm.raw, map_info.xml)|*.7dmap;dtm.raw;map_info.xml|Projects (*.7dmap)|*.7dmap|All files (*.*)|*.*",
             InitialDirectory = _settings.LastWorldFolder is { } last && Directory.Exists(Path.GetDirectoryName(last))
                 ? Path.GetDirectoryName(last)!
-                : GameInstall.UserGeneratedWorldsDir,
+                : UserData.GeneratedWorldsDir,
         };
         if (dialog.ShowDialog(_window) != true) return;
         if (dialog.FileName.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase)) await OpenProjectAsync(dialog.FileName);
@@ -290,12 +292,14 @@ internal sealed class DocumentController
     {
         var previousWorld = Document.World;
         if (!await ConfirmDiscardAsync(finishGesture: true) || !_host.CanResumeWorldWork(previousWorld)) return;
+        await _host.GameDataLoad;
+        if (!_host.CanResumeWorldWork(previousWorld)) return;
         var install = _host.Install;
         var dialog = new OpenFolderDialog
         {
             Title = "Select a 7 Days to Die world folder",
-            InitialDirectory = Directory.Exists(GameInstall.UserGeneratedWorldsDir) || install is null
-                ? GameInstall.UserGeneratedWorldsDir
+            InitialDirectory = Directory.Exists(UserData.GeneratedWorldsDir) || install is null
+                ? UserData.GeneratedWorldsDir
                 : install.WorldsDir,
         };
         if (dialog.ShowDialog(_window) != true) return;
@@ -368,7 +372,7 @@ internal sealed class DocumentController
         if (Document.World is not { } world || !Activity.CanSave) return false;
         if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
-            var (ok, _) = await WriteWorldAsync(folder, queueThumbnail: true);
+            var (ok, _) = await WriteWorldAsync(folder, queueThumbnail: true, isExport: false);
             if (ok) _host.RecordHistoryEvent(HistoryEntry.Event($"Save: {Path.GetFileName(folder)}"));
             return ok;
         }
@@ -406,7 +410,12 @@ internal sealed class DocumentController
 
     /// <summary>True if the path is inside GeneratedWorlds or the game's own Worlds folder, where projects must not go.</summary>
     private bool IsGameWorldsPath(string path) =>
-        WorldFiles.IsInside(path, GameInstall.UserGeneratedWorldsDir) || WorldFiles.IsInside(path, _host.Install?.WorldsDir);
+        WorldFiles.IsInside(path, UserData.GeneratedWorldsDir) ||
+        WorldFiles.IsInside(path, GameUserData.Default.GeneratedWorldsDir) ||
+        (UserData.HasUndeadLegacy && WorldFiles.IsInside(path, Path.Combine(UserData.Root, "GeneratedWorlds"))) ||
+        WorldFiles.IsInside(path, _host.Install?.WorldsDir);
+
+    private GameUserData UserData => _host.Install?.UserData ?? GameUserData.Default;
 
     private async Task<bool> SaveProjectAsync(string path, bool saveAs)
     {
@@ -537,9 +546,10 @@ internal sealed class DocumentController
         if (!_host.CanResumeWorldWork(world)) return false;
         var issues = await _host.ValidateAsync();
         if (issues is null || !_host.CanResumeWorldWork(world)) return false;
-        var (location, name) = Document.ExportSuggestion();
         var install = _host.Install;
-        var (gameStatus, gameError) = install is null ? (null, GameLinkError.None) : await _host.ReadExportGameStatusAsync();
+        var (location, name) = Document.ExportSuggestion(install);
+        var (gameStatus, gameError) = install is { GameLinkSupported: true }
+            ? await _host.ReadExportGameStatusAsync() : (null, GameLinkError.None);
         if (_closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world)) return false;
         (int X, int Z)? destination = null;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
@@ -624,7 +634,7 @@ internal sealed class DocumentController
     /// <paramref name="changes"/> gives them when they are already known.
     /// </summary>
     private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false,
-        IReadOnlyCollection<(int X, int Z)>? changes = null, bool queueThumbnail = false)
+        IReadOnlyCollection<(int X, int Z)>? changes = null, bool queueThumbnail = false, bool isExport = true)
     {
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
@@ -635,17 +645,20 @@ internal sealed class DocumentController
         {
             bool newGuid = Document.NeedsNewLevelGuid(folder);
             byte[]? template = null;
-            if (!world.ExtraFiles.ContainsKey(WorldFiles.Level))
+            var install = _host.Install;
+            byte[]? levelBefore = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
+            bool preserveLevel = !isExport || WorldFiles.SameFolder(folder, Document.SourcePath);
+            bool replacedLevel = !preserveLevel && LevelFile.NeedsCompatibleTemplate(levelBefore, install);
+            if (levelBefore is null || replacedLevel)
             {
-                var found = LevelFile.FindTemplate(_host.Install);
-                if (found is null)
+                template = LevelFile.LoadTemplate(install);
+                if (template is null)
                 {
                     _vm.Status = "Export cancelled";
-                    ThemedMessageBox.Show(_window, "The world needs a main.ttw and none could be found to copy. Generate any world in the game once, then export again.",
+                    ThemedMessageBox.Show(_window, "The world needs a compatible main.ttw and none could be found to copy. Generate a world in the selected game, then export again.",
                         "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
                     return (false, false);
                 }
-                template = File.ReadAllBytes(found.Path);
             }
 
             addedSpawn = SpawnHelper.EnsureOne(world);
@@ -659,12 +672,14 @@ internal sealed class DocumentController
 
             var sw = Stopwatch.StartNew();
             write = Document.BeginWorldWrite(folder);
-            var options = new WorldWriteOptions { Overwrite = true, LevelTemplate = template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs };
+            var options = new WorldWriteOptions
+            {
+                Overwrite = true, LevelTemplate = template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs, Install = install,
+                PreserveExistingLevel = preserveLevel,
+            };
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
-            // A copy: the writer keeps a new level GUID in the world, and the old bytes say whether it changed.
-            byte[]? levelBefore = world.ExtraFiles.TryGetValue(WorldFiles.Level, out var level) ? (byte[])level.Clone() : null;
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
-                _host.Install, _host.RebuildPending, changes);
+                install, _host.RebuildPending, changes);
             string pendingNote = "";
             if (pendingError is not null)
             {
@@ -683,6 +698,7 @@ internal sealed class DocumentController
             _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
                 + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
+                + (replacedLevel ? " Replaced main.ttw for game 2.x and gave the world a new ID." : "")
                 + pendingNote;
             if (queueThumbnail) QueueRecentThumbnail(folder);
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
@@ -715,10 +731,11 @@ internal sealed class DocumentController
     /// </summary>
     private void WarnAboutExistingGames(string worldName)
     {
+        string savesDir = UserData.SavesDir;
         IReadOnlyList<string> games;
         try
         {
-            games = GameInstall.SavedGamesOn(worldName);
+            games = GameInstall.SavedGamesOn(worldName, savesDir);
         }
         catch (Exception ex) when (FileErrors.IsWriteError(ex))
         {
@@ -726,13 +743,13 @@ internal sealed class DocumentController
             _vm.Status += " Could not list the game's saves on this world.";
             return;
         }
-        if (games.Count == 0 || !_warnedAboutGames.Add(worldName)) return;
+        if (games.Count == 0 || !_warnedAboutGames.Add(Path.Combine(savesDir, worldName))) return;
         string list = string.Join("\n", games.Take(8).Select(g => "  • " + g)) + (games.Count > 8 ? $"\n  … and {games.Count - 8} more" : "");
         ThemedMessageBox.Show(_window,
             $"The game already has saved games on {worldName}:\n\n{list}\n\n" +
             "Those games keep the terrain, plants and water they have already generated, so your changes only appear " +
             "where they have not been yet. Start a new game on this world to see the changes everywhere.\n\n" +
-            $"Saved games are in {Path.Combine(GameInstall.UserSavesDir, worldName)}.",
+            $"Saved games are in {Path.Combine(savesDir, worldName)}.",
             "Existing games on this world", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 

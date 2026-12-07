@@ -99,8 +99,6 @@ public partial class MainWindow : Window
         PinOverlay.Target = Map;
         PinsList.ItemsSource = _pinRows;
         _gameLinkPollTimer.Tick += PollGameLink_Tick;
-        RefreshGameLinkInstallation();
-        _gameLinkPollTimer.Start();
         Map.CursorMoved += Map_CursorMoved;
         Map.MenuRequested += (_, p) => ShowMapMenu(p);
         Map.ViewChanged += (_, _) =>
@@ -239,40 +237,39 @@ public partial class MainWindow : Window
     /// awaited before every open and generate, so a failed task would fail all of those too (#17). If the folder
     /// can't be read, the editor carries on without game data and says so.
     /// </summary>
-    private async Task LoadGameDataAsync()
+    private async Task<bool> LoadGameDataAsync()
     {
-        _install = null;
         if (_settings.GameFolder is not { } folder || !GameInstall.IsValid(folder))
         {
             _vm.NeedsGameFolder = true;
             UseNoGameData("Not set. Use Settings > Game Folder so biomes, prefabs and stamps are available.");
-            return;
+            return false;
         }
 
         _vm.NeedsGameFolder = false;
         _vm.GameFolderText = folder + "\n(loading prefabs...)";
         var sw = Stopwatch.StartNew();
-        GameInstall install;
+        GameInstall? install = null;
         BiomeTable biomes;
         PrefabLibrary prefabs;
         StampLibrary stamps;
         GameNames names;
         try
         {
-            (install, biomes, prefabs, stamps, names) = await Task.Run(() =>
-            {
-                var gi = GameInstall.Open(folder);
-                return (gi, BiomeTable.Load(gi), PrefabLibrary.Load(gi), StampLibrary.Load(gi), GameNames.Load(gi));
-            });
+            string? userDataOverride = _settings.UserDataFolderFor(folder);
+            var selected = await Task.Run(() => GameInstall.Open(folder, userDataOverride));
+            install = selected;
+            UseGameInstall(install);
+            (biomes, prefabs, stamps, names) = await Task.Run(() =>
+                (BiomeTable.Load(selected), PrefabLibrary.Load(selected), StampLibrary.Load(selected), GameNames.Load(selected)));
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             App.LogError(ex);
-            UseNoGameData($"{folder}\nCouldn't be read, so biomes, prefabs and stamps are unavailable: {ex.Message}");
+            UseNoGameData($"{folder}\nCouldn't be read, so biomes, prefabs and stamps are unavailable: {ex.Message}", install);
             _vm.Report("Couldn't read the game folder: " + ex.Message, MessageKind.Error);
-            return;
+            return false;
         }
-        _install = install;
         _clipboard.Cancel();
         GameNames.Current = names; // before the lists below, which show these names
         _vm.Biomes = biomes;
@@ -289,13 +286,41 @@ public partial class MainWindow : Window
         Map.InvalidateVisual();
         _vm.GameFolderText = $"{folder}\n{prefabs.Count:N0} prefabs, {stamps.Names.Count} stamps, {biomes.Biomes.Count} biomes ({sw.Elapsed.TotalSeconds:0.0} s)"
             + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
+        return true;
+    }
+
+    private void UseGameInstall(GameInstall? install)
+    {
+        _gameLinkPollRequest?.Cancel();
+        _install = install;
+        UserDataFolderItem.IsEnabled = install is not null;
+        _vm.GameLinkSupported = install?.GameLinkSupported ?? true;
+        if (!_vm.GameLinkSupported)
+        {
+            _gameLinkPollTimer.Stop();
+            _pendingShow = null;
+            ResetPlayerTracking();
+        }
+        _vm.GameLinkConnected = false;
+        _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, null);
+        RefreshGameLinkInstallation();
+        UpdatePlayerPolling();
+
+        if (install is null)
+        {
+            _vm.GameDataFolderText = "";
+            return;
+        }
+        var data = install.UserData;
+        _vm.GameDataFolderText = $"Game {install.VersionLabel}\nUser data: {data.Root} ({data.SourceText})"
+            + (data.HasUndeadLegacy ? "\nUndead Legacy: worlds and saves in UndeadLegacy\\GeneratedWorlds and UndeadLegacy\\Saves." : "");
     }
 
     /// <summary>Carries on without game data: the game's vanilla biome colours, no prefabs or stamps.</summary>
-    private void UseNoGameData(string folderText)
+    private void UseNoGameData(string folderText, GameInstall? install = null)
     {
         _clipboard.Cancel();
-        _install = null;
+        if (!ReferenceEquals(_install, install) || install is null) UseGameInstall(install);
         _vm.GameFolderText = folderText;
         GameNames.Current = GameNames.Empty;
         _vm.Biomes = BiomeTable.Vanilla;
@@ -328,34 +353,60 @@ public partial class MainWindow : Window
 
     private async void GameFolder_Click(object sender, RoutedEventArgs e)
     {
-        if (RefuseWhileBusy()) return;
-        if (!_gameDataLoad.IsCompleted)
-        {
-            _vm.Status = "Wait for the game data to finish loading.";
-            return;
-        }
+        if (!CanChangeGameFolder()) return;
 
         var dialog = new OpenFolderDialog
         {
             Title = "Select the 7 Days to Die game folder (the one containing Data)",
             InitialDirectory = _settings.GameFolder ?? "",
         };
-        if (dialog.ShowDialog(this) != true || RefuseWhileBusy()) return;
+        if (dialog.ShowDialog(this) != true || !CanChangeGameFolder()) return;
 
+        if (!GameInstall.IsValid(dialog.FolderName))
+        {
+            ThemedMessageBox.Show(this, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
+                "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        _settings.GameFolder = dialog.FolderName;
+        await ReloadGameDataAsync();
+    }
+
+    private async void UserDataFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (!CanChangeGameFolder() || _install is not { } install) return;
+        var dialog = new OpenFolderDialog
+        {
+            Title = "Select the user data folder for this game",
+            InitialDirectory = install.UserData.Root,
+        };
+        if (dialog.ShowDialog(this) != true || !CanChangeGameFolder()) return;
+        _settings.SetUserDataFolder(install.Root,
+            WorldFiles.SameFolder(dialog.FolderName, install.DetectedUserData.Root) ? null : dialog.FolderName);
+        await ReloadGameDataAsync();
+    }
+
+    private bool CanChangeGameFolder()
+    {
+        if (RefuseWhileBusy()) return false;
+        if (!_gameDataLoad.IsCompleted || _gameLinkActionRunning || !_openInGameTask.IsCompleted)
+        {
+            _vm.Status = "Wait for the current game operation to finish.";
+            return false;
+        }
+        return true;
+    }
+
+    private async Task ReloadGameDataAsync()
+    {
         _vm.IsBusy = true;
         try
         {
-            if (!GameInstall.IsValid(dialog.FolderName))
-            {
-                ThemedMessageBox.Show(this, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
-                    "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return;
-            }
-
             _vm.Status = "Loading game data...";
-            _settings.GameFolder = dialog.FolderName;
             _settings.Save();
-            await (_gameDataLoad = LoadGameDataAsync());
+            var load = LoadGameDataAsync();
+            _gameDataLoad = load;
+            bool loaded = await load;
             if (_world is { } world)
             {
                 // Prefabs the old folder didn't have can be converted now.
@@ -364,7 +415,7 @@ public partial class MainWindow : Window
                 _townTools.Refresh();
                 ShowWorld(world, keepView: true);
             }
-            if (_install is not null && !_documentController.ClosePending)
+            if (loaded && !_documentController.ClosePending)
                 _vm.Status = "Game data loaded.";
         }
         finally
@@ -963,9 +1014,12 @@ public partial class MainWindow : Window
 
         var menu = new ContextMenu { PlacementTarget = Map, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
 
-        var teleportHere = new MenuItem { Header = "Teleport Here" };
-        teleportHere.Click += async (_, _) => await RunGameLinkActionAsync(world, target.X, target.Z);
-        menu.Items.Add(teleportHere);
+        if (_vm.GameLinkSupported)
+        {
+            var teleportHere = new MenuItem { Header = "Teleport Here" };
+            teleportHere.Click += async (_, _) => await RunGameLinkActionAsync(world, target.X, target.Z);
+            menu.Items.Add(teleportHere);
+        }
 
         var teleport = new MenuItem { Header = "Copy _teleport command" };
         foreach (var (header, facing) in new (string, Facing?)[]
@@ -981,7 +1035,7 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(teleport);
 
-        if (GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
+        if (_vm.GameLinkSupported && GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
         {
             var addWaypoint = new MenuItem { Header = new TextBlock { Text = $"Add Waypoint: {waypoint.Name}" } };
             addWaypoint.Click += async (_, _) =>

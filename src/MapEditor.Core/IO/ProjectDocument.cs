@@ -400,10 +400,11 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// Where Export suggests writing the world: next to the folder it was last written to or read from (else the game's
     /// GeneratedWorlds), with that folder's name (else the world's).
     /// </summary>
-    public (string Location, string Name) ExportSuggestion()
+    public (string Location, string Name) ExportSuggestion(GameInstall? install = null)
     {
         var world = World ?? throw new InvalidOperationException("No world is open.");
-        string location = Path.GetDirectoryName(SavePath ?? SourcePath ?? "") is { Length: > 0 } dir ? dir : GameInstall.UserGeneratedWorldsDir;
+        string location = Path.GetDirectoryName(SavePath ?? SourcePath ?? "") is { Length: > 0 } dir
+            ? dir : (install?.UserData ?? GameUserData.Default).GeneratedWorldsDir;
         string name = SavePath is { } saved ? Path.GetFileName(saved) : world.Name;
         return (location, name);
     }

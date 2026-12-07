@@ -15,6 +15,7 @@ public partial class MainWindow
     /// <param name="error">The error of the status reply. A mod mismatch still counts as a connection, so Teleport can explain it.</param>
     private void ShowGameLinkStatus(GameLinkStatus? status, GameLinkError error = GameLinkError.None)
     {
+        if (!_vm.GameLinkSupported) return;
         _vm.GameLinkConnected = status is not null || GameLinkWorld.IsModMismatch(error);
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error);
         // At the main menu or in another world, the game's next load reads the current files (#245).
@@ -68,7 +69,8 @@ public partial class MainWindow
                 };
             }
             _vm.Status = message;
-            if (matches && exportName is not null && await Task.Run(() => HasSavedGameChunks(exportName))
+            string savesDir = UserData.SavesDir;
+            if (matches && exportName is not null && await Task.Run(() => HasSavedGameChunks(exportName, savesDir))
                 && SameExport() && _vm.Status == message)
             {
                 message += " Saves keep terrain in chunks they already generated.";
@@ -134,7 +136,7 @@ public partial class MainWindow
         _ => GameLinkError.NotReady,
     };
 
-    private bool CanUseGameLink(World world) => IsLoaded && !_vm.IsBusy && ReferenceEquals(_world, world);
+    private bool CanUseGameLink(World world) => _vm.GameLinkSupported && IsLoaded && !_vm.IsBusy && ReferenceEquals(_world, world);
 
     private void ShowGameLinkError(GameLinkError error)
     {
@@ -161,11 +163,11 @@ public partial class MainWindow
             MessageBoxImage.Warning, [action, "Cancel"]) == MessageBoxResult.OK;
     }
 
-    private static bool HasSavedGameChunks(string worldName)
+    private static bool HasSavedGameChunks(string worldName, string savesDir)
     {
         try
         {
-            return GameInstall.SavedGamesOn(worldName).Count > 0;
+            return GameInstall.SavedGamesOn(worldName, savesDir).Count > 0;
         }
         catch (Exception ex) when (IsBadInput(ex))
         {
