@@ -141,33 +141,19 @@ public static class WildernessStage
     /// <summary>PrefabManager.GetWildernessPrefab and getScoreForPrefab over the game's wilderness prefabs.</summary>
     internal sealed class Picker
     {
-        private sealed record Candidate(PrefabInfo Info, HashSet<string> Tags, HashSet<string> Themes, SpawnAdjust? Rule, bool RuleByName);
-
-        private readonly World _world;
-        private readonly PrefabLibrary _library;
-        private readonly float _tierWeight;
-        private readonly List<Candidate> _candidates;
-        private readonly Dictionary<string, int> _used = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, List<Vector2>> _byName = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, List<Vector2>> _byTheme = new(StringComparer.OrdinalIgnoreCase);
+        private readonly PoiScoring _scoring;
+        private readonly List<PoiScoring.Candidate> _candidates;
 
         public Picker(World world, PrefabLibrary library, RwgMixer mixer, WildernessOptions options)
         {
-            _world = world;
-            _library = library;
             // RWG adds tier / 5; the slider turns that from favouring easy POIs (-1) to strongly favouring hard ones (+1).
-            _tierWeight = 0.2f + 0.6f * Math.Clamp(options.TierBias, -1, 1);
+            float tierWeight = 0.2f + 0.6f * Math.Clamp(options.TierBias, -1, 1);
+            _scoring = new PoiScoring(world, library, mixer, tier => tier * tierWeight, static cap => cap);
             string[] skip = ["streettile", "part", "navonly", "devonly", "testonly", "biomeonly"];
             var list = library.All
                 .Where(p => p.Tags.Count > 0 && !p.IsStreetTile && !p.IsPart && !p.IsInternal && !p.IsTrader && !skip.Any(p.HasTag) && p.HasTag("wilderness"))
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(p =>
-                {
-                    var tags = new HashSet<string>(p.Tags, StringComparer.OrdinalIgnoreCase);
-                    var themes = new HashSet<string>(p.ThemeTags, StringComparer.OrdinalIgnoreCase);
-                    var (rule, byName) = FirstRule(mixer, p, tags, themes);
-                    return new Candidate(p, tags, themes, rule, byName);
-                })
+                .Select(_scoring.MakeCandidate)
                 .ToList();
             // RWG shuffles its prefab list with the seed, so ties go a different way each world.
             var rand = new Random(options.Seed ^ 0x2545f491);
@@ -182,16 +168,6 @@ public static class WildernessStage
 
         public int Count => _candidates.Count;
 
-        private static (SpawnAdjust?, bool) FirstRule(RwgMixer mixer, PrefabInfo p, HashSet<string> tags, HashSet<string> themes)
-        {
-            foreach (var rule in mixer.SpawnAdjusts)
-            {
-                bool byName = rule.PartialName.Length > 0 && p.Name.Contains(rule.PartialName, StringComparison.OrdinalIgnoreCase);
-                if (byName || rule.Tags.Any(tags.Contains) || rule.Tags.Any(themes.Contains)) return (rule, byName);
-            }
-            return (null, false);
-        }
-
         /// <summary>The best scoring prefab for a spot: matching the marker's tags, fitting the size, far enough from its repeats. Null if none.</summary>
         public PrefabInfo? Best(string[] markerTags, int minX, int minZ, int maxX, int maxZ, Vector2 centre, string? biome)
         {
@@ -200,76 +176,22 @@ public static class WildernessStage
 
         private PrefabInfo? Pick(string[] markerTags, int minX, int minZ, int maxX, int maxZ, Vector2 centre, string? biome, bool nameCheck)
         {
-            Candidate? best = null;
+            PoiScoring.Candidate? best = null;
             float bestScore = float.MinValue;
             foreach (var c in _candidates)
             {
                 if (markerTags.Length > 0 && !markerTags.Any(c.Tags.Contains) && !markerTags.Any(c.Themes.Contains)) continue;
-                if (!SizeValid(c.Info, minX, minZ, maxX, maxZ)) continue;
-                if (!ThemeValid(c, centre, c.Info.ThemeRepeatDistance)) continue;
-                if (nameCheck && !NameValid(c.Info, centre, c.Info.DuplicateRepeatDistance)) continue;
-                float score = Score(c, biome);
+                if (!PoiScoring.SizeValid(c.Info, minX, minZ, maxX, maxZ)) continue;
+                if (!_scoring.ThemeValid(c, centre, c.Info.ThemeRepeatDistance)) continue;
+                if (nameCheck && !_scoring.NameValid(c.Info, centre, c.Info.DuplicateRepeatDistance)) continue;
+                float score = _scoring.Score(c, biome);
                 if (score > bestScore) (best, bestScore) = (c, score);
             }
             return best?.Info;
         }
 
-        private static bool SizeValid(PrefabInfo p, int minX, int minZ, int maxX, int maxZ)
-        {
-            int sx = p.Size.X, sz = p.Size.Z;
-            if ((maxX | maxZ) != 0 && (sx > maxX || sz > maxZ) && (sz > maxX || sx > maxZ)) return false;
-            if ((minX | minZ) == 0 || sx >= minX && sz >= minZ) return true;
-            return sz >= minX && sx >= minZ;
-        }
-
-        private bool ThemeValid(Candidate c, Vector2 centre, int distance)
-        {
-            float limit = (float)distance * distance;
-            foreach (var theme in c.Themes)
-                if (_byTheme.TryGetValue(theme, out var list) && list.Any(p => Vector2.DistanceSquared(p, centre) < limit))
-                    return false;
-            return true;
-        }
-
-        private bool NameValid(PrefabInfo p, Vector2 centre, int distance)
-        {
-            float limit = (float)distance * distance;
-            return !_byName.TryGetValue(p.Name, out var list) || !list.Any(c => Vector2.DistanceSquared(c, centre) < limit);
-        }
-
-        private float Score(Candidate c, string? biome)
-        {
-            float bias = 1, weight = 1;
-            int used = _used.GetValueOrDefault(c.Info.Name);
-            if (c.Rule is { } rule)
-            {
-                if (c.RuleByName && rule.BiomeTags.Count > 0 && (biome is null || !rule.BiomeTags.Contains(biome, StringComparer.OrdinalIgnoreCase)))
-                    return float.MinValue;
-                weight = rule.Weight;
-                bias += rule.Bias;
-                if (used < rule.MinCount) bias += rule.MinCount - used;
-                if (used > 0 && used >= rule.MaxCount) weight = 0;
-            }
-            float score = bias + c.Info.DifficultyTier * _tierWeight;
-            if (used > 0) score /= used + 1f;
-            return score * weight;
-        }
-
         /// <summary>Notes a prefab for the repeat and theme checks of later picks.</summary>
-        public void Register(PrefabInstance p)
-        {
-            _used[p.Name] = _used.GetValueOrDefault(p.Name) + 1;
-            if (_library.Find(p.Name) is not { } info) return;
-            var (sx, sz) = info.Footprint(p.Rotation);
-            var centre = new Vector2(_world.WorldToGrid(p.Position.X) + sx / 2, _world.WorldToGrid(p.Position.Z) + sz / 2);
-            if (!_byName.TryGetValue(p.Name, out var names)) _byName[p.Name] = names = [];
-            names.Add(centre);
-            foreach (var theme in info.ThemeTags)
-            {
-                if (!_byTheme.TryGetValue(theme, out var list)) _byTheme[theme] = list = [];
-                list.Add(centre);
-            }
-        }
+        public void Register(PrefabInstance p) => _scoring.Register(p);
     }
 
     // ---- the cells ----

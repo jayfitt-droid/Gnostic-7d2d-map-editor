@@ -1,6 +1,7 @@
 using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -983,15 +984,11 @@ public static class TownGenerator
         private readonly BiomeTable _biomes;
         private readonly TownPlan _plan;
         private readonly TownOptions _options;
-        private readonly List<Candidate> _candidates;
-        private readonly Dictionary<string, int> _used = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, List<Vector2>> _byName = new(StringComparer.OrdinalIgnoreCase);
-        private readonly Dictionary<string, List<Vector2>> _byTheme = new(StringComparer.OrdinalIgnoreCase);
+        private readonly List<PoiScoring.Candidate> _candidates;
+        private readonly PoiScoring _scoring;
         private readonly List<(Vector2 Centre, float Density)> _dense = [];
         private readonly int _distDiv;
         private int _unfilled;
-
-        private sealed record Candidate(PrefabInfo Info, HashSet<string> Tags, HashSet<string> Themes, SpawnAdjust? Rule, bool RuleByName);
 
         public Filler(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownPlan plan, TownOptions options)
         {
@@ -1001,6 +998,7 @@ public static class TownGenerator
             _biomes = biomes;
             _plan = plan;
             _options = options;
+            _scoring = new PoiScoring(world, library, mixer, static tier => tier / 5f, Scaled);
             _distDiv = world.Size > 4500 ? 1 : world.Size > 3500 ? 2 : world.Size > 2500 ? 3 : 4;
 
             var removed = plan.Removed.ToHashSet();
@@ -1013,13 +1011,7 @@ public static class TownGenerator
             var list = library.All
                 .Where(p => p.Tags.Count > 0 && !p.IsStreetTile && !p.IsPart && !p.IsInternal && !skip.Any(p.HasTag))
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-                .Select(p =>
-                {
-                    var tags = new HashSet<string>(p.Tags, StringComparer.OrdinalIgnoreCase);
-                    var themes = new HashSet<string>(p.ThemeTags, StringComparer.OrdinalIgnoreCase);
-                    var (rule, byName) = FirstRule(p, tags, themes);
-                    return new Candidate(p, tags, themes, rule, byName);
-                })
+                .Select(_scoring.MakeCandidate)
                 .ToList();
             var shuffled = Shuffled(list, new Random(options.Seed ^ 0x5bd1e995));
             // Traders only go in the lots kept for them.
@@ -1027,17 +1019,7 @@ public static class TownGenerator
             _candidates = shuffled.Where(c => !c.Info.IsTrader).ToList();
         }
 
-        private readonly List<Candidate> _traders;
-
-        private (SpawnAdjust?, bool) FirstRule(PrefabInfo p, HashSet<string> tags, HashSet<string> themes)
-        {
-            foreach (var rule in _mixer.SpawnAdjusts)
-            {
-                bool byName = rule.PartialName.Length > 0 && p.Name.Contains(rule.PartialName, StringComparison.OrdinalIgnoreCase);
-                if (byName || rule.Tags.Any(tags.Contains) || rule.Tags.Any(themes.Contains)) return (rule, byName);
-            }
-            return (null, false);
-        }
+        private readonly List<PoiScoring.Candidate> _traders;
 
         /// <summary>The lots kept for traders: the tile's spot and the lot's start within it.</summary>
         private HashSet<(int X, int Z, Int3 Start)> _traderLots = [];
@@ -1101,7 +1083,7 @@ public static class TownGenerator
             var lots = new List<(int X, int Z, Int3 Start, string Group, Vector2 Centre)>();
             foreach (var (_, info, spot) in placed)
                 foreach (var lot in info.RotatedMarkers(spot.Rotation).Where(m => m.Type == MarkerType.POISpawn))
-                    if (_traders.Any(c => SizeValid(c.Info, 0, 0, lot.Size.X, lot.Size.Z)))
+                    if (_traders.Any(c => PoiScoring.SizeValid(c.Info, 0, 0, lot.Size.X, lot.Size.Z)))
                         lots.Add((spot.X, spot.Z, lot.Start, lot.Group,
                             new Vector2(_world.WorldToGrid(spot.X) + lot.Start.X + lot.Size.X / 2f, _world.WorldToGrid(spot.Z) + lot.Start.Z + lot.Size.Z / 2f)));
 
@@ -1138,14 +1120,14 @@ public static class TownGenerator
         private PrefabInfo? ChooseTrader(int maxX, int maxZ, Vector2 centre)
         {
             string? biome = BiomeTagAt(_world, _biomes, (int)centre.X, (int)centre.Y);
-            Candidate? best = null;
+            PoiScoring.Candidate? best = null;
             float bestScore = float.MinValue;
             foreach (var c in _traders)
             {
-                if (!SizeValid(c.Info, 0, 0, maxX, maxZ)) continue;
-                float score = Score(c, biome);
+                if (!PoiScoring.SizeValid(c.Info, 0, 0, maxX, maxZ)) continue;
+                float score = _scoring.Score(c, biome);
                 if (_options.TraderCaps && (score == float.MinValue
-                    || c.Rule is { } rule && _used.GetValueOrDefault(c.Info.Name) >= rule.MaxCount)) continue;
+                    || c.Rule is { } rule && _scoring.UseCount(c.Info.Name) >= rule.MaxCount)) continue;
                 if (best is null || score > bestScore) (best, bestScore) = (c, score);
             }
             return best?.Info;
@@ -1253,7 +1235,7 @@ public static class TownGenerator
             Vector2 centre, float densityLeft, float distanceScale)
         {
             string? biome = BiomeTagAt(_world, _biomes, (int)centre.X, (int)centre.Y);
-            Candidate? best = null;
+            PoiScoring.Candidate? best = null;
             float bestScore = float.MinValue;
             foreach (var c in _candidates)
             {
@@ -1261,62 +1243,19 @@ public static class TownGenerator
                 if (p.DensityScore > densityLeft) continue;
                 if (district.Tags.Count > 0 && !district.Tags.All(c.Tags.Contains)) continue;
                 if (markerTags.Length > 0 ? !markerTags.Any(c.Tags.Contains) : c.Tags.Contains("has")) continue;
-                if (!SizeValid(p, minX, minZ, maxX, maxZ)) continue;
+                if (!PoiScoring.SizeValid(p, minX, minZ, maxX, maxZ)) continue;
                 int themeDistance = c.Themes.Contains("trader") ? p.ThemeRepeatDistance / _distDiv : p.ThemeRepeatDistance;
-                if (!ThemeValid(c, centre, themeDistance)) continue;
-                if (distanceScale > 0 && !NameValid(p, centre, (int)(p.DuplicateRepeatDistance * distanceScale))) continue;
-                float score = Score(c, biome);
+                if (!_scoring.ThemeValid(c, centre, themeDistance)) continue;
+                if (distanceScale > 0 && !_scoring.NameValid(p, centre, (int)(p.DuplicateRepeatDistance * distanceScale))) continue;
+                float score = _scoring.Score(c, biome);
                 if (score > bestScore) (best, bestScore) = (c, score);
             }
             return best?.Info;
         }
 
-        /// <summary>PrefabManager.isSizeValid: fits within max and is at least min, either way round.</summary>
-        private static bool SizeValid(PrefabInfo p, int minX, int minZ, int maxX, int maxZ)
-        {
-            int sx = p.Size.X, sz = p.Size.Z;
-            if ((maxX | maxZ) != 0 && (sx > maxX || sz > maxZ) && (sz > maxX || sx > maxZ)) return false;
-            if ((minX | minZ) == 0 || sx >= minX && sz >= minZ) return true;
-            return sz >= minX && sx >= minZ;
-        }
-
-        private bool ThemeValid(Candidate c, Vector2 centre, int distance)
-        {
-            float limit = (float)distance * distance;
-            foreach (var theme in c.Themes)
-                if (_byTheme.TryGetValue(theme, out var list) && list.Any(p => Vector2.DistanceSquared(p, centre) < limit))
-                    return false;
-            return true;
-        }
-
-        private bool NameValid(PrefabInfo p, Vector2 centre, int distance)
-        {
-            float limit = (float)distance * distance;
-            return !_byName.TryGetValue(p.Name, out var list) || !list.Any(c => Vector2.DistanceSquared(c, centre) < limit);
-        }
-
         /// <summary>An rwgmixer cap, raised for a city bigger than RWG makes (<see cref="TownOptions.LimitScale"/>).</summary>
         private int Scaled(int cap) =>
             cap == int.MaxValue || _options.LimitScale <= 1 ? cap : (int)Math.Min(int.MaxValue, Math.Ceiling(cap * (double)_options.LimitScale));
-
-        /// <summary>PrefabManager.getScoreForPrefab: spawn adjust rules, tier, and fewer points for repeats.</summary>
-        private float Score(Candidate c, string? biome)
-        {
-            float bias = 1, weight = 1;
-            int used = _used.GetValueOrDefault(c.Info.Name);
-            if (c.Rule is { } rule)
-            {
-                if (c.RuleByName && rule.BiomeTags.Count > 0 && (biome is null || !rule.BiomeTags.Contains(biome, StringComparer.OrdinalIgnoreCase)))
-                    return float.MinValue;
-                weight = rule.Weight;
-                bias += rule.Bias;
-                if (used < rule.MinCount) bias += rule.MinCount - used;
-                if (used > 0 && used >= Scaled(rule.MaxCount)) weight = 0;
-            }
-            float score = bias + c.Info.DifficultyTier / 5f;
-            if (used > 0) score /= used + 1f;
-            return score * weight;
-        }
 
         private PrefabInstance Add(PrefabInfo info, PrefabSpot spot)
         {
@@ -1329,18 +1268,8 @@ public static class TownGenerator
         /// <summary>Notes a prefab for the repeat, theme and density checks of later picks.</summary>
         private void Register(PrefabInstance p, bool countDensity)
         {
-            _used[p.Name] = _used.GetValueOrDefault(p.Name) + 1;
-            if (_library.Find(p.Name) is not { } info) return;
-            var (sx, sz) = info.Footprint(p.Rotation);
-            var centre = new Vector2(_world.WorldToGrid(p.Position.X) + sx / 2, _world.WorldToGrid(p.Position.Z) + sz / 2);
-            if (!_byName.TryGetValue(p.Name, out var names)) _byName[p.Name] = names = [];
-            names.Add(centre);
-            foreach (var theme in info.ThemeTags)
-            {
-                if (!_byTheme.TryGetValue(theme, out var list)) _byTheme[theme] = list = [];
-                list.Add(centre);
-            }
-            if (countDensity && info.DensityScore > 6) _dense.Add((centre, info.DensityScore));
+            if (_scoring.Register(p) is { } placed && countDensity && placed.Info.DensityScore > 6)
+                _dense.Add((placed.Centre, placed.Info.DensityScore));
         }
     }
 
