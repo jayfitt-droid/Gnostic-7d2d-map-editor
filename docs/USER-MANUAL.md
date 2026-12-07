@@ -203,7 +203,7 @@ When the game has this world open, the Game Link plug is green and the player bu
 
 Select **Follow player** to keep the player in view. Any change you make to the view turns off **Follow player**. You can drag the map, zoom, or go to an issue. If Game Link loses its connection, the arrow fades and the status bar tells you. The arrow comes back when the game replies from the matching world. Clear **Show player** to hide the arrow.
 
-While **Show player** is on, the editor records where you go and draws a purple trail. Select **Show trail** to show it. Clear **Show trail** to hide it. The **Clear trail** button appears when there is a trail. Select **Clear trail** to remove it. The editor starts a new trail when the game opens a different save or world, when you start a new playtest save, or when you open another world. The editor keeps the trail in memory. When you close the editor, you lose the trail.
+While **Show player** is on, the editor records where you go and draws a yellow trail. Select **Show trail** to show it. Clear **Show trail** to hide it. The **Clear trail** button appears when there is a trail. Select **Clear trail** to remove it. The editor starts a new trail when the game opens a different save or world, when you start a new playtest save, or when you open another world. The editor keeps the trail in memory. When you close the editor, you lose the trail.
 
 ##### Add playtest pins
 
