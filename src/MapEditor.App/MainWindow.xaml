@@ -2593,8 +2593,8 @@
                          ShowLandGrid="{Binding IsChecked, ElementName=LandGridLayer}"
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />
-            <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True" />
             <map:PlayerTrailOverlay x:Name="PlayerTrailOverlay" IsHitTestVisible="False" ClipToBounds="True" Visibility="{Binding ShowPlayerTrail, Converter={StaticResource BoolToVisibility}}" />
+            <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True" />
             <map:PlayerMarkerOverlay x:Name="PlayerOverlay" IsHitTestVisible="False" ClipToBounds="True" />
 
             <!-- Modern theme (#63): the tool's changing help, over the map so the map never moves. Clicks pass through it. -->

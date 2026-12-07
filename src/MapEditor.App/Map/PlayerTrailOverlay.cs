@@ -8,8 +8,10 @@ namespace MapEditor.App.Map;
 /// <summary>Draws the playtest path independently of the live marker's opacity.</summary>
 public sealed class PlayerTrailOverlay : FrameworkElement
 {
-    private static readonly Pen Outline = TrailPen(Brushes.Black, 4);
-    private static readonly Pen Stroke = TrailPen(Frozen(new SolidColorBrush(Color.FromRgb(230, 179, 255))), 2);
+    private const double OutlineWidth = 7;
+
+    private static readonly Pen Outline = TrailPen(Brushes.Black, OutlineWidth);
+    private static readonly Pen Stroke = TrailPen(Frozen(new SolidColorBrush(Color.FromRgb(255, 220, 0))), 4);
 
     private MapView? _map;
     private GameLinkTrail? _trail;
@@ -38,7 +40,8 @@ public sealed class PlayerTrailOverlay : FrameworkElement
     {
         if (_map is not { } map || _trail is not { PointCount: > 0 } trail) return;
         Rect visible = map.VisibleMapRect;
-        visible.Inflate(2 / map.Scale, 2 / map.Scale);
+        double outlineMargin = OutlineWidth / (2 * map.Scale);
+        visible.Inflate(outlineMargin, outlineMargin);
         if (_geometry is null || _geometryScale != map.Scale || !_geometryArea.Contains(visible))
         {
             // Keep a margin around the viewport so nearby pans can reuse the frozen geometry.
