@@ -25,7 +25,10 @@ public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheW
 /// the built towns taken down. <see cref="SitesUnusable"/> counts the other sites dropped
 /// because their ground is now water, mountains or radiation.
 /// </summary>
-public sealed record TerrainRunResult(TerrainResult Terrain, int SitesCleared, int SitesUnusable, BuiltTakenDown Built);
+public sealed record TerrainRunResult(TerrainResult Terrain, int SitesCleared, int SitesUnusable, BuiltTakenDown Built)
+{
+    public BiomeHeightResult? BiomeBands { get; init; }
+}
 
 /// <summary>
 /// Runs one Generate stage inside a caller's edit, including the take-downs it needs and the rebuilding of tool bridges.
@@ -75,7 +78,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
-        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, progress, cancel, replan);
+        bool byHeight = settings.BiomeBands.ByHeight;
+        var terrainProgress = byHeight && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
+        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
+            cancel, replan, byHeight, settings.Biomes);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 
@@ -86,6 +92,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
                 if (!selected.Contains(i % tiles, i / tiles)) result.Plan[i] = last[i];
         }
 
+        // Town planning reads the finished biome map, after the bands have been painted.
+        var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
+            session, options.Seed, blendRegion, progress: progress is null ? null : new TerrainProgress(progress, 0.9, 0.1),
+            cancel: cancel) : null;
         int cleared = 0, unusable = 0;
         if (!_addOnly && settings.Sites.Count > 0)
         {
@@ -108,8 +118,22 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (settings.RanEmpty.Contains(GeneratorStage.TownSites)) ClearCompletion(GeneratorStage.TownSites);
         if (result.BiomesPlanned && settings.Biomes is { } planned) planned.PlannedFor = options.Shape.Clone();
         if (!buildingWorld) RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
-        return new(new(result, cleared, unusable, built), changes, result.Stamps, []);
+        return new(new(result, cleared, unusable, built) { BiomeBands = bands }, changes, result.Stamps, []);
     }
+
+    private sealed class TerrainProgress(IProgress<double> progress, double start, double span) : IProgress<double>
+    {
+        public void Report(double value) => progress.Report(start + span * value);
+    }
+
+    /// <summary>
+    /// Paints height bands on the current ground without running a generator stage. The caller owns the supplied
+    /// working copy of the mountain mask and restores the original if the edit is undone or cancelled.
+    /// </summary>
+    public BiomeHeightResult RepaintBiomes(EditSession session, BiomeMaskRecord? mask = null,
+        IProgress<double>? progress = null, CancellationToken cancel = default) =>
+        BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
+            session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel);
 
     /// <summary>Picks new sites around the ones kept and plans their towns without editing the world.</summary>
     public TownPlanResult PlanTownSites(TownCells cells, TownSiteOptions options, IReadOnlyList<TownSite> keep,

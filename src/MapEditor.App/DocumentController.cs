@@ -197,7 +197,8 @@ internal sealed class DocumentController
             // The Generate panel takes over from here, starting with the terrain.
             Document.Settings.Generator = GeneratorSettings.ForNewWorld(options.Seed,
                 options.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], options.BaseHeight, options.Shape,
-                options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null);
+                options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null,
+                options.BiomesByHeight);
             _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;

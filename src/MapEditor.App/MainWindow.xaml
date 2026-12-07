@@ -1828,6 +1828,34 @@
                                                           ToolTip="West edge" AutomationProperties.Name="West edge" HorizontalAlignment="Stretch" />
                                             </UniformGrid>
 
+                                            <TextBlock Text="Biomes" Style="{StaticResource HintText}" Margin="0,16,0,6" />
+                                            <ComboBox SelectedIndex="{Binding Generate.BiomeMode, Mode=TwoWay}" AutomationProperties.Name="Biomes">
+                                                <ComboBoxItem Content="Current layout" />
+                                                <ComboBoxItem Content="By height" />
+                                            </ComboBox>
+                                            <StackPanel Visibility="{Binding Generate.BiomesByHeight, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock Text="Start height above sea level" Style="{StaticResource HintText}" Margin="0,8,0,0" />
+                                                <ItemsControl ItemsSource="{Binding Generate.BiomeBandRows}">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <DockPanel Margin="0,6,0,0" LastChildFill="False">
+                                                                <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                                <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Margin="0"
+                                                                         Text="{Binding Start, UpdateSourceTrigger=LostFocus}"
+                                                                         AutomationProperties.Name="{Binding HeightLabel}" />
+                                                                <CheckBox Content="{Binding Name}" IsChecked="{Binding Enabled}" VerticalAlignment="Center" />
+                                                            </DockPanel>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                                <CheckBox IsChecked="{Binding Generate.OnlyEnabledBiomeBands}" Margin="0,8,0,0"
+                                                          ToolTip="Keep the current biome where a band is off.">
+                                                    <TextBlock Text="Only paint the bands that are on" TextWrapping="Wrap" />
+                                                </CheckBox>
+                                                <Button Content="Repaint biomes" Click="RepaintBiomes_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
+                                                        ToolTip="Paint the whole map from its current heights. Keeps the biome under towns." />
+                                            </StackPanel>
+
                                             <TextBlock Text="Where" Style="{StaticResource HintText}" Margin="0,10,0,2" />
                                             <RadioButton Content="Whole map" IsChecked="{Binding Generate.WholeMap}" GroupName="GenArea" />
                                             <RadioButton Content="Only an area" IsChecked="{Binding Generate.IsArea}" GroupName="GenArea"
@@ -1912,6 +1940,7 @@
                                         <Expander Style="{StaticResource LinkExpander}" Header="Help" Margin="0,6,0,0" HorizontalAlignment="Stretch">
                                             <StackPanel>
                                                 <TextBlock Text="How much of each biome gets plains, hills and mountains. The numbers are compared with each other; the game uses 4, 4, 2." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                                <TextBlock Text="By height paints the bands after Terrain generates the ground. The start heights are measured from the 30 m sea level. Use Repaint biomes to paint from the current ground." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                             </StackPanel>
                                         </Expander>
                                     </StackPanel>

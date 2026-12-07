@@ -49,6 +49,7 @@
             <ComboBox Grid.Row="3" Grid.Column="1" x:Name="BiomeModeBox" SelectionChanged="BiomeMode_Changed" AutomationProperties.Name="Biomes">
                 <ComboBoxItem Content="One biome" />
                 <ComboBoxItem Content="All biomes (generated layout)" />
+                <ComboBoxItem Content="By height" />
             </ComboBox>
 
             <ComboBox Grid.Row="4" Grid.Column="1" x:Name="BiomeBox" AutomationProperties.Name="Biome">

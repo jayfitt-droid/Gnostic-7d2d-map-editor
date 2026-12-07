@@ -64,6 +64,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     /// <summary>Raises a change for every field, after the settings changed underneath.</summary>
     public void Refresh()
     {
+        BiomeBandRows = [.. _settings.BiomeBands.Bands.Select((_, index) => new BiomeHeightRow(this, index))];
         OnPropertyChanged(string.Empty);
         foreach (var row in BiomeRows) row.Refresh();
         foreach (var row in TownRows) row.Refresh();
@@ -137,6 +138,34 @@ public sealed partial class GenerateViewModel : ObservableObject
         set
         {
             _settings.Terrain.Seed = value;
+            Changed();
+        }
+    }
+
+    public IReadOnlyList<BiomeHeightRow> BiomeBandRows { get; private set; } = [];
+
+    public int BiomeMode
+    {
+        get => BiomesByHeight ? 1 : 0;
+        set
+        {
+            if (value < 0 || (value == 1) == BiomesByHeight) return;
+            _settings.BiomeBands.ByHeight = value == 1;
+            Changed();
+            OnPropertyChanged(nameof(BiomesByHeight));
+            OnPropertyChanged(nameof(CanReplanBiomes));
+        }
+    }
+
+    public bool BiomesByHeight => _settings.BiomeBands.ByHeight;
+
+    public bool OnlyEnabledBiomeBands
+    {
+        get => _settings.BiomeBands.OnlyBandsThatAreOn;
+        set
+        {
+            if (value == OnlyEnabledBiomeBands) return;
+            _settings.BiomeBands.OnlyBandsThatAreOn = value;
             Changed();
         }
     }
@@ -264,7 +293,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     /// <summary>The world came from New World with a generated biome layout, which can be planned again for the land.</summary>
-    public bool CanReplanBiomes => _settings.Biomes is not null;
+    public bool CanReplanBiomes => !BiomesByHeight && _settings.Biomes is not null;
 
     /// <summary>
     /// Plan the biomes again for the land shape on each whole-map run. Ticked for the user when the shape changes since
@@ -996,6 +1025,35 @@ public sealed partial class GenerateViewModel : ObservableObject
     public ObservableCollection<TownPreset> TownPresets { get; } = [];
 
     [ObservableProperty] private string _townPresetName = "";
+}
+
+public sealed class BiomeHeightRow(GenerateViewModel owner, int index) : ObservableObject
+{
+    private BiomeHeightBand Band
+    {
+        get => owner.Settings.BiomeBands.Bands[index];
+        set { owner.Settings.BiomeBands.Bands[index] = value; owner.NoteEdit(); }
+    }
+
+    public string Name => Band.Name;
+    public string HeightLabel => $"{Name} start height above sea level (m)";
+
+    public bool Enabled
+    {
+        get => Band.Enabled;
+        set { if (value == Enabled) return; Band = Band with { Enabled = value }; OnPropertyChanged(); }
+    }
+
+    public int Start
+    {
+        get => Band.Start;
+        set
+        {
+            int start = Math.Max(0, value);
+            if (start != Start) Band = Band with { Start = start };
+            OnPropertyChanged();
+        }
+    }
 }
 
 /// <summary>A biome's row in the Generate panel: its own plains, hills and mountains weights, when ticked.</summary>

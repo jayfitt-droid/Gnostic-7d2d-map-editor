@@ -38,7 +38,7 @@ public partial class NewWorldDialog : Window
             };
         SharesList.ItemsSource = _shares;
         UpdatePercents();
-        BiomeModeBox.SelectedIndex = settings.GeneratesBiomes ? 1 : 0;
+        BiomeModeBox.SelectedIndex = settings.BiomesByHeight ? 2 : settings.GeneratesBiomes ? 1 : 0;
 
         var edges = Edges;
         for (int i = 0; i < edges.Length; i++)
@@ -165,8 +165,8 @@ public partial class NewWorldDialog : Window
 
         // Flat ground: the Generate panel's terrain stage raises it.
         Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], (float)baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
-            (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? 0x004000,
-            Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape);
+            (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? BiomeLayout.ForestColor,
+            Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight);
         Preferences = new NewWorldPreferences
         {
             Size = Options.Size,
@@ -176,6 +176,7 @@ public partial class NewWorldDialog : Window
             Islands = shape.Islands,
             PeninsulaEdge = shape.PeninsulaEdge,
             GeneratesBiomes = GeneratesBiomes,
+            BiomesByHeight = BiomesByHeight,
             BiomeName = (BiomeBox.SelectedItem as BiomeDefinition)?.Name,
             Layout = ((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
             BiomeShares = _shares.ToDictionary(s => s.Name, s => s.Weight),
@@ -188,11 +189,12 @@ public partial class NewWorldDialog : Window
     }
 
     private bool GeneratesBiomes => BiomeModeBox.SelectedIndex == 1;
+    private bool BiomesByHeight => BiomeModeBox.SelectedIndex == 2;
 
     private void BiomeMode_Changed(object sender, SelectionChangedEventArgs e)
     {
         if (SharesPanel is null) return;
-        BiomeBox.Visibility = GeneratesBiomes ? Visibility.Collapsed : Visibility.Visible;
+        BiomeBox.Visibility = BiomeModeBox.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
         LayoutBox.Visibility = SharesPanel.Visibility = GeneratesBiomes ? Visibility.Visible : Visibility.Collapsed;
     }
 

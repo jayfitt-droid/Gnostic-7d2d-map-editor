@@ -115,7 +115,8 @@ public static class GeneratorRunner
                 summary = stage switch
                 {
                     GeneratorStage.Terrain => Summarize(RunTerrain(generator, session, stageProgress, cancel),
-                        run => Terrain(run.Result.Terrain, settings.Terrain.Seed)),
+                        run => Terrain(run.Result.Terrain, settings.Terrain.Seed)
+                            + (run.Result.BiomeBands is { } bands ? $" {bands.Summary}" : "")),
                     GeneratorStage.TownSites => Summarize(RunTowns(generator, settings, session, runAgain, seed, cancel),
                         run => Towns(run, settings.Towns.Seed)),
                     GeneratorStage.Features => Summarize(generator.Features(session, stageProgress, cancel),
