@@ -9,7 +9,7 @@ namespace MapEditor.Core.Tests;
 
 public sealed class TownSiteTests
 {
-    /// <summary>Pins the seeded town sites saved for take-down and the ground and prefabs built from them.</summary>
+    /// <summary>Checks the seeded town sites saved for take-down and the ground and prefabs built from them.</summary>
     [Fact]
     public void A_seeded_town_sites_run_gives_the_same_world_and_records()
     {
@@ -23,7 +23,7 @@ public sealed class TownSiteTests
         SeededFingerprint.Check(GeneratorStage.TownSites,
             ("heights", SeededFingerprint.Raster(world.Height), "DE15AA1CA88E23A146F91860A2040300103F90284A4C263D49D90D5469F3E8F5"),
             ("prefabs", SeededFingerprint.Record(world.Prefabs), "A6DD74712AD21508C957244E9BE221339CE505CBE6B7C3A3A93D3E99D79F963C"),
-            ("town site records", SeededFingerprint.Record(settings.Sites), "367FB73FB8A17FA45DC8BFCE308BF6778CF7AC6B47AC8041A01890E79D4F7221"));
+            ("town site records", SeededFingerprint.Record(settings.Sites), "FE7B2230BD465416891A3785411BB21836F7A43F2ACABDA564B0D6C4937D0B27"));
     }
 
     private static readonly RwgMixer Mixer = RwgMixer.Parse(XDocument.Parse("""
@@ -149,21 +149,21 @@ public sealed class TownSiteTests
     }
 
     [Fact]
-    public void Pinned_towns_stay_and_new_ones_keep_clear_of_them()
+    public void Built_towns_stay_and_new_ones_keep_clear_of_them()
     {
         var world = Desert();
         var cells = Cells(world);
-        var pinned = TownSiteStage.Regrow(cells, Mixer, [], "town", (15, 15), 6, 3)!;
-        pinned.Pinned = true;
-        Assert.Equal(6, pinned.Cells.Count);
+        var built = TownSiteStage.Regrow(cells, Mixer, [], "town", (15, 15), 6, 3)!;
+        built.Built = true;
+        Assert.Equal(6, built.Cells.Count);
 
-        var result = TownSiteStage.Plan(cells, Mixer, Options(), [pinned], TestContext.Current.CancellationToken);
-        Assert.Equal(pinned.Cells.Select(c => (c[0], c[1])), result.Sites[0].Core);
-        Assert.True(result.Sites[0].Pinned);
-        var pinnedCells = pinned.Core.ToHashSet();
+        var result = TownSiteStage.Plan(cells, Mixer, Options(), [built], TestContext.Current.CancellationToken);
+        Assert.Equal(built.Cells.Select(c => (c[0], c[1])), result.Sites[0].Core);
+        Assert.True(result.Sites[0].Built);
+        var builtCells = built.Core.ToHashSet();
         foreach (var s in result.Sites.Skip(1))
             foreach (var (x, z) in s.Core)
-                Assert.False(pinnedCells.Any(p => Math.Abs(p.Cx - x) <= 1 && Math.Abs(p.Cz - z) <= 1), "towns stay outside each other's buffer");
+                Assert.False(builtCells.Any(p => Math.Abs(p.Cx - x) <= 1 && Math.Abs(p.Cz - z) <= 1), "towns stay outside each other's buffer");
     }
 
     [Fact]
@@ -171,7 +171,7 @@ public sealed class TownSiteTests
     {
         var cells = Cells(Desert());
         var first = TownSiteStage.Plan(cells, Mixer, Options(), [], TestContext.Current.CancellationToken).Sites;
-        foreach (var s in first) s.Pinned = true;
+        foreach (var s in first) s.Built = true;
         var again = TownSiteStage.Plan(cells, Mixer, Options(), first, TestContext.Current.CancellationToken);
         Assert.Equal(first.Count, again.Sites.Count);
 
@@ -203,33 +203,19 @@ public sealed class TownSiteTests
     }
 
     [Fact]
-    public void A_whole_map_run_clears_unpinned_sites_and_keeps_pinned_ones_on_dry_land()
+    public void Whole_map_plan_cleanup_clears_every_unbuilt_site()
     {
         var world = Desert();
         var sites = TownSiteStage.Plan(Cells(world), Mixer, Options(), [], TestContext.Current.CancellationToken).Sites;
-        sites[0].Pinned = true;
-        var pinned = sites[0];
+        var built = sites[0];
+        built.Built = true;
+        FloodCore(world, sites[1]);
+        int planned = sites.Count - 1;
 
         var (cleared, unusable) = TownSiteStage.DropForNewGround(sites, Cells(world), wholeMap: true);
-        Assert.Equal(6, cleared);
+        Assert.Equal(planned, cleared);
         Assert.Equal(0, unusable);
-        Assert.Equal([pinned], sites);
-    }
-
-    [Fact]
-    public void A_whole_map_run_drops_a_pinned_site_that_is_now_over_water()
-    {
-        var world = Desert();
-        var sites = TownSiteStage.Plan(Cells(world), Mixer, Options(), [], TestContext.Current.CancellationToken).Sites;
-        sites[0].Pinned = true;
-        sites[1].Pinned = true;
-        var dry = sites[1];
-        FloodCore(world, sites[0]);
-
-        var (cleared, unusable) = TownSiteStage.DropForNewGround(sites, Cells(world), wholeMap: true);
-        Assert.Equal(5, cleared);
-        Assert.Equal(1, unusable);
-        Assert.Equal([dry], sites);
+        Assert.Equal([built], sites);
     }
 
     [Fact]

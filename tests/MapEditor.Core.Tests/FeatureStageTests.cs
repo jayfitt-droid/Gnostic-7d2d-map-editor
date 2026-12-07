@@ -83,7 +83,7 @@ public sealed class FeatureStageTests : IDisposable
 
     private static int Wet(World world) => world.Water!.Data.Count(w => w > 0);
 
-    /// <summary>Pins the seeded lake and crater heights, water and records used to remove the stamps.</summary>
+    /// <summary>Checks the seeded lake and crater heights, water and records used to remove the stamps.</summary>
     [Fact]
     public void A_seeded_features_run_gives_the_same_world_and_records()
     {
@@ -164,24 +164,24 @@ public sealed class FeatureStageTests : IDisposable
     }
 
     [Fact]
-    public void A_rerun_takes_the_last_features_out_exactly_and_keeps_pinned_ones()
+    public void A_rerun_takes_the_last_features_out_exactly_and_keeps_features_placed_by_hand()
     {
         var world = Flat(ground: (x, z) => 38 + (x * 7 + z * 3) % 11);
         var ground = (ushort[])world.Height.Data.Clone();
         var features = new List<Feature>();
         var mixer = Mixer;
-        var pinned = FeatureStage.PlaceByHand(world, FeatureKind.Crater, 2000, 2000, Options(), features, _stamps, mixer,
+        var placed = FeatureStage.PlaceByHand(world, FeatureKind.Crater, 2000, 2000, Options(), features, _stamps, mixer,
             PrefabLibrary.Empty, [], null, 35, 11, new EditSession("Place", world));
-        var withPin = (ushort[])world.Height.Data.Clone();
+        var withCrater = (ushort[])world.Height.Data.Clone();
         Run(world, Options(lakes: 3, canyons: 2), features);
         Assert.Equal(6, features.Count);
-        Assert.NotEqual(withPin, world.Height.Data);
+        Assert.NotEqual(withCrater, world.Height.Data);
 
-        // Nothing asked for: the run takes its own features out and leaves the pinned crater.
+        // Nothing asked for: the run takes its own features out and leaves the crater placed by hand.
         var result = Run(world, Options(lakes: 0), features);
         Assert.Equal(5, result.Removed);
-        Assert.Equal(pinned, features);
-        Assert.Equal(withPin, world.Height.Data);
+        Assert.Equal(placed, features);
+        Assert.Equal(withCrater, world.Height.Data);
         Assert.Equal(0, Wet(world));
 
         FeatureStage.Remove(world, features, features.ToList(), _stamps, new EditSession("Drop", world));
@@ -300,24 +300,24 @@ public sealed class FeatureStageTests : IDisposable
     }
 
     [Fact]
-    public void A_terrain_run_takes_down_features_it_reaches_and_pinned_ones_come_back_on_the_next_run()
+    public void A_terrain_run_takes_down_features_it_reaches_and_features_placed_by_hand_come_back_on_the_next_run()
     {
         var world = Flat();
         var features = new List<Feature>();
         FeatureStage.PlaceByHand(world, FeatureKind.Lake, 600, 600, Options(), features, _stamps, Mixer, PrefabLibrary.Empty, [], null, 35, 1,
             new EditSession("Place", world));
         Run(world, Options(lakes: 3), features);
-        var pin = features.Single(f => f.Pinned);
-        var far = features.Where(f => !f.Pinned && Math.Abs(f.X - 600) > 1200 && Math.Abs(f.Z - 600) > 1200).ToList();
+        var placed = features.Single(f => f.ByHand);
+        var far = features.Where(f => !f.ByHand && Math.Abs(f.X - 600) > 1200 && Math.Abs(f.Z - 600) > 1200).ToList();
 
         int down = FeatureStage.TakeDown(world, features, new GridRect(0, 0, 1000, 1000), _stamps, new EditSession("Terrain", world));
         Assert.True(down >= 1);
-        Assert.Contains(pin, features);
-        Assert.False(pin.Drawn);
+        Assert.Contains(placed, features);
+        Assert.False(placed.Drawn);
         Assert.All(far, f => Assert.Contains(f, features));
 
         Run(world, Options(lakes: 1), features);
-        Assert.True(pin.Drawn);
-        Assert.NotEmpty(pin.Water);
+        Assert.True(placed.Drawn);
+        Assert.NotEmpty(placed.Water);
     }
 }

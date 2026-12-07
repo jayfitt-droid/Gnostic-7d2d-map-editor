@@ -69,9 +69,6 @@ public sealed class TownSite
     public string Township { get; set; } = "";
     public int Seed { get; set; }
 
-    /// <summary>Placed by hand: re-rolling the stage keeps it.</summary>
-    public bool Pinned { get; set; }
-
     /// <summary>Drawn as a box by hand: the town fills exactly its cells, with no outskirts or gateways round them.</summary>
     public bool Exact { get; set; }
 
@@ -89,7 +86,7 @@ public sealed class TownSite
 
     public TownSite Clone() => new()
     {
-        Township = Township, Seed = Seed, Pinned = Pinned, Built = Built, Exact = Exact,
+        Township = Township, Seed = Seed, Built = Built, Exact = Exact,
         Cells = [.. Cells.Select(c => (int[])c.Clone())], Reserve = [.. Reserve.Select(c => (int[])c.Clone())],
     };
 
@@ -241,13 +238,12 @@ public static class TownSiteStage
         })];
 
     /// <summary>
-    /// Plans the town sites: keeps <paramref name="pinned"/> (and any built ones) and adds the rows' towns around
-    /// them. Nothing in the world changes.
+    /// Plans new town sites around the <paramref name="built"/> towns without changing the world.
     /// </summary>
-    public static TownSiteResult Plan(TownCells cells, RwgMixer mixer, TownSiteOptions options, IEnumerable<TownSite> pinned,
+    public static TownSiteResult Plan(TownCells cells, RwgMixer mixer, TownSiteOptions options, IEnumerable<TownSite> built,
         CancellationToken cancel = default)
     {
-        var sites = pinned.Select(s => s.Clone()).ToList();
+        var sites = built.Select(s => s.Clone()).ToList();
         var shortfalls = new List<string>();
         var types = mixer.Townships.ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         var rows = options.Rows.Where(r => r.Count > 0 && types.ContainsKey(r.Township))
@@ -266,7 +262,7 @@ public static class TownSiteStage
             int retries = 80, smallerRetries = 30;
             bool smaller = false;
             string? biome = null;
-            // Count is the total for the township: kept towns (built or pinned) are already part of it.
+            // Count is the total for the township: built towns are already part of it.
             int made = sites.Count(s => s.Township.Equals(row.Township, StringComparison.OrdinalIgnoreCase));
             int min = Math.Max(1, Math.Min(row.MinTiles, row.MaxTiles)), max = Math.Max(min, row.MaxTiles);
 
@@ -543,12 +539,10 @@ public static class TownSiteStage
         [.. sites.Where(s => Overlaps(s.Bounds, region))];
 
     /// <summary>
-    /// Drops the sites that new ground leaves behind. After a whole-map terrain run (<paramref name="wholeMap"/>) every
-    /// site that is not pinned goes, and a pinned one stays only where all its street cells are still usable. After an
-    /// area run only the unbuilt sites outside it are looked at (the caller drops those under it first, see
-    /// <see cref="UnderNewGround"/>), and one goes when any of its street cells is no longer usable.
-    /// <paramref name="cells"/> must be built from the new ground. Returns how many unpinned sites were cleared and
-    /// how many others were dropped because their ground is now water, mountains or radiation.
+    /// Drops every unbuilt site after a whole-map terrain run. After an area run the caller drops the sites under
+    /// the new ground first (see <see cref="UnderNewGround"/>). An unbuilt site outside the area goes when any of its
+    /// street cells is no longer usable. <paramref name="cells"/> must be built from the new ground.
+    /// Returns how many sites were cleared by a whole-map run or dropped because their ground is unusable.
     /// </summary>
     public static (int Cleared, int Unusable) DropForNewGround(List<TownSite> sites, TownCells cells, bool wholeMap)
     {
@@ -556,12 +550,13 @@ public static class TownSiteStage
         for (int i = sites.Count - 1; i >= 0; i--)
         {
             var site = sites[i];
-            if (wholeMap && !site.Pinned)
+            if (site.Built) continue;
+            if (wholeMap)
             {
                 sites.RemoveAt(i);
                 cleared++;
             }
-            else if ((wholeMap || !site.Built) && site.Core.Any(c => !cells.IsValid(c.Cx, c.Cz)))
+            else if (site.Core.Any(c => !cells.IsValid(c.Cx, c.Cz)))
             {
                 sites.RemoveAt(i);
                 unusable++;

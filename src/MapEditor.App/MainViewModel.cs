@@ -174,7 +174,7 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.GenerateArea, "Generate area", "", Icons.Selection,
             "Drag a rectangle over the tiles to generate; the panel's Generate then remakes only those, blended into the land around them."),
         new(EditorTool.Features, "Place features", "", Icons.Water,
-            "Click empty ground to press in the feature picked in the Generate panel, pinned. Click a feature to pick it."),
+            "Click empty ground to press in the feature picked in the Generate panel. Click a feature to pick it."),
     ];
 
     /// <summary>Every tool, for shortcuts.</summary>

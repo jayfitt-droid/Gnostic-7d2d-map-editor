@@ -66,7 +66,7 @@ public sealed class WildernessStageTests
 
     private static string? BiomeAt(World world, int gx, int gz) => TownGenerator.BiomeTagAt(world, BiomeTable.Vanilla, gx, gz);
 
-    /// <summary>Pins seeded POIs and gravel roads, including the ground data needed to take them down.</summary>
+    /// <summary>Checks seeded POIs and gravel roads, including the ground data needed to take them down.</summary>
     [Fact]
     public void A_seeded_wilderness_run_gives_the_same_world_and_records()
     {
@@ -429,34 +429,34 @@ public sealed class WildernessStageTests
     }
 
     [Fact]
-    public void Pinned_pois_stay_through_reruns_and_come_back_after_a_takedown()
+    public void POIs_placed_by_hand_stay_through_reruns_and_come_back_after_a_takedown()
     {
         var world = Land();
         var pois = new List<WildernessPoi>();
         var options = new WildernessOptions { Roads = false };
-        var pinned = WildernessStage.PlaceByHand(world, Library.Find("camp_01"), 1000, 1000, 1, options, pois, Library, Mixer,
+        var placed = WildernessStage.PlaceByHand(world, Library.Find("camp_01"), 1000, 1000, 1, options, pois, Library, Mixer,
             BiomeTable.Vanilla, 5, new EditSession("Place", world));
-        Assert.NotNull(pinned);
-        Assert.True(pinned.Pinned && pinned.Drawn);
+        Assert.NotNull(placed);
+        Assert.True(placed.ByHand && placed.Drawn);
         Assert.Single(world.Prefabs);
 
         var result = Run(world, pois, options);
-        Assert.Contains(pinned, pois);
-        Assert.True(pinned.Drawn);
-        Assert.Single(world.Prefabs, p => p.Name == "camp_01" && p.Position.X == pinned.X && p.Position.Z == pinned.Z);
+        Assert.Contains(placed, pois);
+        Assert.True(placed.Drawn);
+        Assert.Single(world.Prefabs, p => p.Name == "camp_01" && p.Position.X == placed.X && p.Position.Z == placed.Z);
         Assert.Equal(pois.Count, result.Added.Count + 1);
 
         WildernessStage.TakeDown(world, pois, new EditSession("Down", world));
-        Assert.Equal([pinned], pois);
-        Assert.False(pinned.Drawn);
+        Assert.Equal([placed], pois);
+        Assert.False(placed.Drawn);
         Assert.Empty(world.Prefabs);
         Run(world, pois, options);
-        Assert.True(pinned.Drawn);
+        Assert.True(placed.Drawn);
 
         // Remove takes it out for good.
-        WildernessStage.Remove(world, pois, [pinned], new EditSession("Remove", world));
-        Assert.DoesNotContain(pinned, pois);
-        Assert.DoesNotContain(world.Prefabs, p => p.Name == "camp_01" && p.Position.X == pinned.X && p.Position.Z == pinned.Z);
+        WildernessStage.Remove(world, pois, [placed], new EditSession("Remove", world));
+        Assert.DoesNotContain(placed, pois);
+        Assert.DoesNotContain(world.Prefabs, p => p.Name == "camp_01" && p.Position.X == placed.X && p.Position.Z == placed.Z);
     }
 
     [Fact]

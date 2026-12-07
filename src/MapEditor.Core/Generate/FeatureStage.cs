@@ -70,10 +70,11 @@ public sealed class Feature
     /// <summary>The water surface it fills to; 0 for a dry feature.</summary>
     public byte WaterLevel { get; set; }
 
-    /// <summary>Placed by hand: re-running the stage keeps it.</summary>
-    public bool Pinned { get; set; }
+    /// <summary>Placed by hand: running the stage again keeps it.</summary>
+    [JsonPropertyName("Pinned")]
+    public bool ByHand { get; set; }
 
-    /// <summary>Whether it is in the world now (a terrain re-run takes features out; pinned ones come back on the next run).</summary>
+    /// <summary>Whether it is in the world now (a terrain re-run takes features out; features placed by hand come back on the next run).</summary>
     public bool Drawn { get; set; }
 
     /// <summary>The long river this stamp belongs to (its segments and end lake share the number); 0 for none.</summary>
@@ -98,7 +99,7 @@ public sealed class Feature
         Rotation = Rotation,
         BaseHeight = BaseHeight,
         WaterLevel = WaterLevel,
-        Pinned = Pinned,
+        ByHand = ByHand,
         Drawn = Drawn,
         Chain = Chain,
         Cells = [.. Cells.Select(c => (int[])c.Clone())],
@@ -277,7 +278,7 @@ public static class FeatureStage
     }
 
     /// <summary>
-    /// Takes out the features the last run placed (pinned ones stay), then places and presses in new ones as part of
+    /// Takes out the features the last run placed (features placed by hand stay), then places and presses in new ones as part of
     /// <paramref name="session"/>. <paramref name="features"/> is updated in place, and is part of the undo step.
     /// </summary>
     public static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
@@ -287,14 +288,14 @@ public static class FeatureStage
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(features, f => f.Clone(), all);
 
-        // Out with the last run's features; pinned ones stay where they are.
+        // Out with the last run's features; features placed by hand stay where they are.
         int removed = 0;
-        foreach (var f in features.Where(f => !f.Pinned && f.Drawn).ToList())
+        foreach (var f in features.Where(f => !f.ByHand && f.Drawn).ToList())
         {
             TakeOut(world, f, stamps, session);
             removed++;
         }
-        features.RemoveAll(f => !f.Pinned);
+        features.RemoveAll(f => !f.ByHand);
 
         var cells = FeatureCells.Build(world, library, sites, terrainPlan, features);
         var added = new List<Feature>();
@@ -328,7 +329,7 @@ public static class FeatureStage
             if (placed < row.Count) shortfalls.Add($"Placed {placed} of {row.Count} {Plural(row.Kind)}.");
         }
 
-        // Pinned features a terrain run took out come back too, filling to the new ground's level.
+        // Features placed by hand that a terrain run took out come back too, filling to the new ground's level.
         var back = features.Where(f => !f.Drawn).ToList();
         foreach (var f in back.Where(f => f.Chain == 0))
             f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn));
@@ -339,7 +340,7 @@ public static class FeatureStage
     }
 
     /// <summary>
-    /// Places one feature by hand at (<paramref name="x"/>, <paramref name="z"/>), pinned, and presses it in. With long
+    /// Places one feature by hand at (<paramref name="x"/>, <paramref name="z"/>) and presses it in. With long
     /// rivers on, a river runs downhill from there. Nothing is checked: hand placement may go anywhere.
     /// </summary>
     public static List<Feature> PlaceByHand(World world, FeatureKind kind, float x, float z, FeatureOptions options, List<Feature> features,
@@ -367,7 +368,7 @@ public static class FeatureStage
             f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, []);
             made = [f];
         }
-        foreach (var f in made) f.Pinned = true;
+        foreach (var f in made) f.ByHand = true;
         Draw(world, made, stamps, session, null, default);
         features.AddRange(made);
         return made;
@@ -386,7 +387,7 @@ public static class FeatureStage
 
     /// <summary>
     /// Takes out every drawn feature reaching <paramref name="area"/> (world metres; null for all), for a terrain run.
-    /// Pinned ones stay in the list, not drawn; the rest are dropped. Returns how many came out.
+    /// Features placed by hand stay in the list, ready to draw again; the rest are dropped. Returns how many came out.
     /// </summary>
     public static int TakeDown(World world, List<Feature> features, GridRect? area, StampLibrary stamps, EditSession session)
     {
@@ -401,7 +402,7 @@ public static class FeatureStage
             TakeOut(world, f, stamps, session);
             f.Drawn = false;
         }
-        features.RemoveAll(f => !f.Pinned && !f.Drawn);
+        features.RemoveAll(f => !f.ByHand && !f.Drawn);
         return hit.Count;
     }
 

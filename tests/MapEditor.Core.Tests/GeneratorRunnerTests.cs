@@ -1,3 +1,4 @@
+using System.Text.Json;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -46,7 +47,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     public void Running_highways_again_takes_down_later_stages_and_rebuilds_the_tool_bridge()
     {
         var (world, settings, bridges, _) = WithCompletedStages();
-        Assert.Single(settings.PlacedWilderness).Pinned = false;
+        Assert.Single(settings.PlacedWilderness).ByHand = false;
         var bridge = Assert.Single(bridges);
 
         var report = Assert.Single(GeneratorRunner.RunAgain(world, settings, _data with { Prefabs = StageLibrary },
@@ -67,7 +68,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Running_towns_again_replans_and_builds_when_an_unpinned_town_is_built()
+    public void Running_towns_again_replans_and_builds_when_a_town_is_built()
     {
         var (world, settings, bridges, _) = WithCompletedStages();
         var oldSite = Assert.Single(settings.Sites);
@@ -99,7 +100,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     public void Running_towns_again_with_no_town_rows_marks_the_stage_as_run_empty()
     {
         var (world, settings, bridges, _) = WithCompletedStages();
-        Assert.False(Assert.Single(settings.Sites).Pinned);
+        Assert.True(Assert.Single(settings.Sites).Built);
         settings.Towns.Rows = [new TownRow { Township = "town", Count = 0 }];
 
         var report = Assert.Single(GeneratorRunner.RunAgain(world, settings, _data with { Prefabs = StageLibrary },
@@ -411,7 +412,7 @@ public sealed class GeneratorRunnerTests : IDisposable
         settings.Towns.Rows = [new TownRow { Count = 1 }];
         settings.Done.Add(GeneratorStage.Terrain);
         settings.Done.Add(GeneratorStage.TownSites);
-        settings.Sites.Add(new TownSite { Built = true, Pinned = true });
+        settings.Sites.Add(new TownSite { Built = true });
         Assert.DoesNotContain(GeneratorStage.TownSites, GeneratorPlan.Remaining(settings, _data.Mixer));
 
         settings.Sites.Add(new TownSite());
@@ -820,7 +821,7 @@ public sealed class GeneratorRunnerTests : IDisposable
         int tiles = Size / TerrainStage.TileSize;
         settings.TerrainPlan = Enumerable.Repeat(TerrainType.Plains, tiles * tiles).ToArray();
         int cx = (int)x / TownSiteStage.Cell, cz = (int)z / TownSiteStage.Cell;
-        var pit = new Feature { Kind = FeatureKind.Crater, Stamp = "pit_01", Pinned = true, X = x, Z = z, Size = 200, Cells = [[cx, cz]] };
+        var pit = new Feature { Kind = FeatureKind.Crater, Stamp = "pit_01", ByHand = true, X = x, Z = z, Size = 200, Cells = [[cx, cz]] };
         settings.PlacedFeatures.Add(pit);
         var undo = new UndoStack();
         var edits = new EditRunner(undo);
@@ -1155,7 +1156,7 @@ public sealed class GeneratorRunnerTests : IDisposable
         var settings = NewSettings();
         var generator = new GeneratorStages(world, settings, _data);
         var edits = new EditRunner(new UndoStack());
-        var feature = new Feature { Kind = FeatureKind.Crater, Stamp = "plains_01", Pinned = true, X = 585, Z = 375, Size = 60, Cells = [[3, 2]] };
+        var feature = new Feature { Kind = FeatureKind.Crater, Stamp = "plains_01", ByHand = true, X = 585, Z = 375, Size = 60, Cells = [[3, 2]] };
         settings.PlacedFeatures.Add(feature);
         var area = new GridRect(1, 1, 2, 2);
         Assert.InRange(feature.Reach(world.Size).X0 - area.Scale(TerrainStage.TileSize).X1, 1, TerrainStage.Feather - 1);
@@ -1395,33 +1396,27 @@ public sealed class GeneratorRunnerTests : IDisposable
     }
 
     [Fact]
-    public void Replanning_keeps_built_pinned_towns_and_the_town_done_mark()
+    public void Replanning_takes_down_a_built_town_from_an_old_save_and_keeps_a_feature_placed_by_hand()
     {
         var (world, settings, _, generator) = WithCompletedStages();
-        Assert.Single(settings.Sites).Pinned = true;
-        StageRun<TownPlanResult>? run = null;
-        Assert.True(new EditRunner(new UndoStack()).Run(world, "Replan towns", session => run = generator.ReplanTowns(session)));
-
-        Assert.NotNull(run);
-        Assert.Equal(new StageChanges(Features: 1, Highways: 1, Wilderness: 1, Spawns: 1, BridgesRebuilt: 1), run.Changes);
-        Assert.True(Assert.Single(settings.Sites).Built);
-        Assert.Contains(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
-        Assert.Equal([GeneratorStage.Terrain, GeneratorStage.TownSites], settings.Done.Order());
-    }
-
-    [Fact]
-    public void Replanning_takes_out_unpinned_features_and_keeps_pinned_features_drawn()
-    {
-        var (world, settings, _, generator) = WithCompletedStages();
-        var pinned = new Feature { Stamp = "plains_01", Pinned = true, Drawn = true, X = 825, Z = 825, Size = 60 };
-        settings.PlacedFeatures.Add(pinned);
+        settings.Sites[0] = JsonSerializer.Deserialize<TownSite>("""
+            { "Township": "town", "Built": true, "Cells": [[2, 2]], "Pinned": true }
+            """)!;
+        var placed = JsonSerializer.Deserialize<Feature>("""
+            { "Stamp": "plains_01", "Drawn": true, "X": 825, "Z": 825, "Size": 60, "Pinned": true }
+            """)!;
+        settings.PlacedFeatures.Add(placed);
         StageRun<TownPlanResult>? run = null;
 
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Replan towns", session => run = generator.ReplanTowns(session)));
 
-        Assert.Equal(1, run!.Changes.Features);
-        Assert.Same(pinned, Assert.Single(settings.PlacedFeatures));
-        Assert.True(pinned.Drawn);
+        Assert.Equal(1, run!.Changes.Towns);
+        Assert.Equal(1, run.Changes.Features);
+        Assert.Empty(settings.Sites);
+        Assert.DoesNotContain(world.Prefabs, p => p.Name == "rwg_tile_downtown_cap");
+        Assert.DoesNotContain(GeneratorStage.TownSites, settings.Done);
+        Assert.Same(placed, Assert.Single(settings.PlacedFeatures));
+        Assert.True(placed.Drawn);
         Assert.Contains(GeneratorStage.Features, settings.Done);
     }
 
@@ -1488,14 +1483,13 @@ public sealed class GeneratorRunnerTests : IDisposable
         var settings = NewSettings();
         Assert.False(GeneratorStages.TownRerollNeedsTakeDown(settings));
         settings.Done.UnionWith(GeneratorRunner.Order);
-        settings.Sites.Add(new TownSite { Built = true, Pinned = true });
         settings.Sites.Add(new TownSite());
-        settings.PlacedFeatures.Add(new Feature { Drawn = true, Pinned = true });
+        settings.PlacedFeatures.Add(new Feature { Drawn = true, ByHand = true });
         settings.PlacedFeatures.Add(new Feature());
-        settings.PlacedWilderness.Add(new WildernessPoi { Pinned = true });
+        settings.PlacedWilderness.Add(new WildernessPoi { ByHand = true });
         switch (output)
         {
-            case GeneratorStage.TownSites: settings.Sites[1].Built = true; break;
+            case GeneratorStage.TownSites: settings.Sites[0].Built = true; break;
             case GeneratorStage.Features: settings.PlacedFeatures[1].Drawn = true; break;
             case GeneratorStage.Highways: settings.PlacedRoads.Add(new HighwayRoad()); break;
             case GeneratorStage.Wilderness: settings.PlacedWilderness[0].Drawn = true; break;
@@ -1575,7 +1569,7 @@ public sealed class GeneratorRunnerTests : IDisposable
             var highwayGround = GroundRecord.Capture(world, [overlap], () => roadGrid[600, 600] = 7);
             settings.PlacedRoads.Add(new HighwayRoad { Ground = highwayGround });
             var poiGround = GroundRecord.Capture(world, [overlap], () => roadGrid[600, 600] = 9);
-            settings.PlacedWilderness.Add(new WildernessPoi { Name = "camp_01", Ground = poiGround, Pinned = true, Drawn = true });
+            settings.PlacedWilderness.Add(new WildernessPoi { Name = "camp_01", Ground = poiGround, ByHand = true, Drawn = true });
             world.Spawns.Add(new SpawnPoint { X = -700, Y = 35, Z = -700 });
             world.Spawns.Add(new SpawnPoint { X = 0, Y = 35, Z = 0 });
             settings.PlacedSpawns.Add(new PlacedSpawn { X = -700, Y = 35, Z = -700 });

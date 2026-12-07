@@ -23,7 +23,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public GeneratorSettings Settings => _settings;
 
     /// <summary>
-    /// The user changed a setting the project saves (a seed, a weight, a row, a pin), so the window can mark the
+    /// The user changed a setting the project saves (a seed, a weight, or a row), so the window can mark the
     /// project unsaved. Not raised by <see cref="Load"/> or <see cref="Refresh"/>.
     /// </summary>
     public event EventHandler? SettingsChanged;
@@ -519,28 +519,15 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     /// <summary>The feature picked on the map.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedFeature), nameof(SelectedFeatureText), nameof(SelectedFeaturePinned))]
+    [NotifyPropertyChangedFor(nameof(HasSelectedFeature), nameof(SelectedFeatureText))]
     private Feature? _selectedFeature;
 
     public bool HasSelectedFeature => SelectedFeature is not null;
 
     public string SelectedFeatureText => SelectedFeature is { } f
         ? $"{FeatureRowViewModel.NameOf(f.Kind)}{(f.Chain != 0 ? $" (long river, {_settings.PlacedFeatures.Count(e => e.Chain == f.Chain)} stamps)" : "")}, "
-          + $"{f.Size:0} m{(f.WaterLevel > 0 ? $", water at {f.WaterLevel} m" : ", dry")}{(f.Pinned ? ", pinned" : "")}"
+          + $"{f.Size:0} m{(f.WaterLevel > 0 ? $", water at {f.WaterLevel} m" : ", dry")}"
         : "";
-
-    public bool SelectedFeaturePinned
-    {
-        get => SelectedFeature?.Pinned ?? false;
-        set
-        {
-            if (SelectedFeature is not { } f) return;
-            // A long river is kept or dropped as a whole.
-            foreach (var e in _settings.PlacedFeatures.Where(e => e == f || f.Chain != 0 && e.Chain == f.Chain)) e.Pinned = value;
-            Changed();
-            OnPropertyChanged(nameof(SelectedFeatureText));
-        }
-    }
 
     public int FeatureCount => _settings.PlacedFeatures.Count(f => f.Drawn);
 
@@ -549,7 +536,6 @@ public sealed partial class GenerateViewModel : ObservableObject
         if (SelectedFeature is { } f && !_settings.PlacedFeatures.Contains(f)) SelectedFeature = null;
         OnPropertyChanged(nameof(FeatureCount));
         OnPropertyChanged(nameof(SelectedFeatureText));
-        OnPropertyChanged(nameof(SelectedFeaturePinned));
     }
 
     // ---- highways ------------------------------------------------------------
