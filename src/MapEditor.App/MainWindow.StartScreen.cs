@@ -1,7 +1,9 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media.Imaging;
 using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
@@ -19,10 +21,12 @@ public partial class MainWindow
         QuickWorldSize.SelectedIndex = sizes.IndexOf(new NewWorldPreferences().Size);
         RefreshQuickWorldPresets();
 
-        _settings.RecentFilesChanged += async (_, _) =>
+        _settings.RecentFilesChanged += RefreshIfVisible;
+        _documentController.RecentThumbnailChanged += RefreshIfVisible;
+        async void RefreshIfVisible(object? sender, EventArgs e)
         {
             if (StartPanel.IsVisible) await RefreshStartRecentsAsync();
-        };
+        }
         StartPanel.IsVisibleChanged += async (_, _) =>
         {
             if (!StartPanel.IsVisible) return;
@@ -53,8 +57,33 @@ public partial class MainWindow
         EmptyStartRecents.Visibility = rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         await Task.WhenAll(rows.Select(async row =>
         {
-            row.Entry = await Task.Run(row.Entry.ReadMetadata);
+            var entry = row.Entry;
+            var (metadata, thumbnail) = await Task.Run(() => (entry.ReadMetadata(), ReadRecentThumbnail(entry.Path)));
+            row.Entry = metadata;
+            row.Thumbnail = thumbnail;
         }));
+    }
+
+    private static BitmapImage? ReadRecentThumbnail(string path)
+    {
+        try
+        {
+            string file = Path.Combine(DocumentController.RecentThumbnailsFolder, RecentThumbnail.FileName(path));
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.DecodePixelWidth = RecentThumbnail.Size;
+            image.StreamSource = stream;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception)
+        {
+            // A missing or unreadable cache file leaves the map icon in place.
+            return null;
+        }
     }
 
     private async void DrawNewWorld_Click(object sender, RoutedEventArgs e)
@@ -81,6 +110,7 @@ public partial class MainWindow
     private sealed class StartRecentRow(RecentWorld entry, bool showDivider, bool isPinned) : ObservableObject
     {
         private RecentWorld _entry = entry;
+        private BitmapImage? _thumbnail;
         public bool ShowDivider { get; } = showDivider;
         public bool IsPinned { get; } = isPinned;
         public string PinMenuHeader => IsPinned ? "_Unpin from Recent" : "_Pin to Recent";
@@ -88,6 +118,11 @@ public partial class MainWindow
         {
             get => _entry;
             set => SetProperty(ref _entry, value);
+        }
+        public BitmapImage? Thumbnail
+        {
+            get => _thumbnail;
+            set => SetProperty(ref _thumbnail, value);
         }
     }
 }

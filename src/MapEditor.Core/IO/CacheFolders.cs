@@ -19,6 +19,9 @@ public static class CacheFolders
     /// <summary>The folder for prefab pictures on the map.</summary>
     public static string PrefabDetail(string localAppData) => Path.Combine(localAppData, CacheFolder, "PrefabDetail");
 
+    /// <summary>The folder for map pictures on the start screen.</summary>
+    public static string RecentThumbnails(string localAppData) => Path.Combine(localAppData, CacheFolder, "RecentThumbnails");
+
     /// <summary>
     /// Deletes the prefab picture cache that versions before 2.0.0 kept in the install folder, and then the install
     /// folder if that leaves it empty (a portable copy made it, so Setup would refuse to install). An installed editor's

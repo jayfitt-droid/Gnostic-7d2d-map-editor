@@ -30,12 +30,16 @@ internal sealed class DocumentController
     private static readonly string AutosaveFolder = Path.Combine(
         CacheFolders.SettingsFolder, "autosave");
 
+    internal static readonly string RecentThumbnailsFolder = CacheFolders.RecentThumbnails(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+
     private readonly Window _window;
     private readonly IDocumentHost _host;
     private readonly MainViewModel _vm;
     private readonly AppSettings _settings;
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly HashSet<string> _warnedAboutGames = new(StringComparer.OrdinalIgnoreCase);
+    private Task _recentThumbnailWork = Task.CompletedTask;
     private bool _opening; // New, Open or Open World Folder is under way
     private bool _autosaving;
     private bool _closeWhenIdle;
@@ -57,6 +61,8 @@ internal sealed class DocumentController
 
     /// <summary>The open world and what is saved of it.</summary>
     public ProjectDocument Document { get; }
+
+    public event EventHandler? RecentThumbnailChanged;
 
     /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
     public bool ClosePending => _closeWhenIdle;
@@ -275,6 +281,7 @@ internal sealed class DocumentController
         {
             _vm.IsBusy = false;
         }
+        if (!recovered && !Document.IsDirty) QueueRecentThumbnail(path);
         _host.TourWorldReady(offerTour: false);
         if (Document.Settings.Generator?.Sites.Any(s => !s.Built) == true) await _host.ReplanTownsAsync();
     }
@@ -322,6 +329,7 @@ internal sealed class DocumentController
         {
             _vm.IsBusy = false;
         }
+        if (!Document.IsDirty) QueueRecentThumbnail(folder);
         _host.TourWorldReady(offerTour: false);
     }
 
@@ -360,7 +368,7 @@ internal sealed class DocumentController
         if (Document.World is not { } world || !Activity.CanSave) return false;
         if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
-            var (ok, _) = await WriteWorldAsync(folder);
+            var (ok, _) = await WriteWorldAsync(folder, queueThumbnail: true);
             if (ok) _host.RecordHistoryEvent(HistoryEntry.Event($"Save: {Path.GetFileName(folder)}"));
             return ok;
         }
@@ -427,6 +435,7 @@ internal sealed class DocumentController
             _host.QueueWorldStats();
             _vm.Status = $"Saved {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s."
                 + (_vm.IsLandMode ? "" : " Use Export (Ctrl+E) to make a world the game can load.");
+            QueueRecentThumbnail(path);
             return true;
         }
         catch (Exception ex) when (FileErrors.IsWriteError(ex))
@@ -445,6 +454,73 @@ internal sealed class DocumentController
             _vm.IsBusy = false;
             CloseIfWaiting();
         }
+    }
+
+    private void QueueRecentThumbnail(string path)
+    {
+        WorldSnapshot? snapshot = null;
+        try
+        {
+            // Take the snapshot on the editing thread so later edits cannot change what the cache shows.
+            if (_host.CanRenderRecentThumbnail && Document.World is { } world) snapshot = WorldSnapshot.TakeForRendering(world);
+        }
+        catch (Exception)
+        {
+            // Treat a failed snapshot like a missing renderer.
+        }
+        var biomes = _vm.Biomes;
+        var keep = _settings.RecentFiles.Concat(_settings.PinnedFiles).ToArray();
+        // Chained on the thread pool, never the UI thread, so the exit can wait for it (WaitForRecentThumbnails).
+        // Publishes in save/open order, even if a path is saved again before the first write finishes.
+        _recentThumbnailWork = _recentThumbnailWork.ContinueWith(_ =>
+        {
+            try
+            {
+                if (!UpdateRecentThumbnail(path, snapshot, biomes, keep)) return;
+                _window.Dispatcher.BeginInvoke(() => RecentThumbnailChanged?.Invoke(this, EventArgs.Empty));
+            }
+            catch (Exception)
+            {
+                // Thumbnails are a best-effort cache.
+            }
+        }, TaskScheduler.Default);
+    }
+
+    /// <summary>Renders and writes (or deletes) the thumbnail; true when the cache folder changed.</summary>
+    private static bool UpdateRecentThumbnail(string path, WorldSnapshot? snapshot, BiomeTable biomes, string[] keep)
+    {
+        byte[]? rgba = null;
+        using (snapshot)
+        {
+            try
+            {
+                if (snapshot is not null) rgba = RecentThumbnail.Render(snapshot, biomes);
+            }
+            catch (Exception)
+            {
+                // An unavailable overview has the same fallback as a missing renderer.
+            }
+        }
+        string file = Path.Combine(RecentThumbnailsFolder, RecentThumbnail.FileName(path));
+        if (rgba is null)
+        {
+            if (!File.Exists(file)) return false;
+            File.Delete(file);
+            return true;
+        }
+        RecentThumbnail.Write(RecentThumbnailsFolder, path, rgba);
+        RecentThumbnail.Prune(RecentThumbnailsFolder, keep, [], path);
+        return true;
+    }
+
+    /// <summary>
+    /// Lets a thumbnail queued by the last save finish before the editor exits (Save in the close prompt is
+    /// followed at once by the exit). Gives up after a short time: the thumbnail is only a cache.
+    /// </summary>
+    private void WaitForRecentThumbnails()
+    {
+        try { _recentThumbnailWork.Wait(TimeSpan.FromSeconds(3)); }
+        catch (AggregateException) { }
     }
 
     // ---- export ------------------------------------------------------------
@@ -548,7 +624,7 @@ internal sealed class DocumentController
     /// <paramref name="changes"/> gives them when they are already known.
     /// </summary>
     private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false,
-        IReadOnlyCollection<(int X, int Z)>? changes = null)
+        IReadOnlyCollection<(int X, int Z)>? changes = null, bool queueThumbnail = false)
     {
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
@@ -608,6 +684,7 @@ internal sealed class DocumentController
                 + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
                 + pendingNote;
+            if (queueThumbnail) QueueRecentThumbnail(folder);
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
             return (true, savedChanged);
         }
@@ -781,6 +858,7 @@ internal sealed class DocumentController
         _closeWhenIdle = false;
         if (Activity.CanCloseWithoutAsking)
         {
+            WaitForRecentThumbnails();
             _host.SaveStateForExit("The editor is closing.");
             return;
         }
