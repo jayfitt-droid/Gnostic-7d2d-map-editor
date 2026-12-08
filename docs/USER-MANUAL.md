@@ -67,6 +67,8 @@ You can also click **Change...** on the **World** tab. Wait for the current oper
 
 For game 2.0 through 2.6, select that install in **Settings > Game Folder...**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
 
+With a game 2.x folder, the editor arranges town districts as game 2.x does.
+
 To change the folder for this install, click **Settings > User Data Folder...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
 
 With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`. Game Link is unavailable with game 2.x.
