@@ -121,6 +121,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
         cancel.ThrowIfCancellationRequested();
         settings.TerrainPlan = result.Plan;
+        if (area is null) settings.GeneratedLand = options.Shape.Clone();
         SetCompletion(GeneratorStage.Terrain);
         if (buildingWorld)
             foreach (var stage in GeneratorRunner.Order.Skip(1)) ClearCompletion(stage);
@@ -157,7 +158,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int cell = Math.Max(1, world.Size / grid.Width);
         var (protectedCells, towns, townArea) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites,
             grid, cell, BiomeHeightStage.CellsIn(grid, cell, null));
-        var shape = settings.Terrain.Shape;
+        var shape = settings.GeneratedLand ?? settings.Terrain.Shape;
         var plan = layout is null ? null : TerrainBiomeStage.PlanFor(layout, mode, shape.Kind);
         var land = plan is null ? null : LandShapes.Build(world.Size, shape);
         int changed = TerrainBiomeStage.Paint(world, session, plan, settings.OneBiomeColor, layout?.Seed ?? 0,

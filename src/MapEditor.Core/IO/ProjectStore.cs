@@ -186,7 +186,8 @@ public static class ProjectStore
         // Format 4 reads Settings before checking Format. Keep the new named enum out of that field so those
         // editors report the newer format, instead of failing to read the enum before they get to that check.
         bool hasDrawnShape = settings?.Generator is { } gen &&
-            (gen.Terrain.Shape.Kind == Ops.LandShapeKind.Drawn || gen.Biomes?.PlannedFor.Kind == Ops.LandShapeKind.Drawn);
+            (gen.Terrain.Shape.Kind == Ops.LandShapeKind.Drawn || gen.Biomes?.PlannedFor.Kind == Ops.LandShapeKind.Drawn
+                || gen.GeneratedLand?.Kind == Ops.LandShapeKind.Drawn);
         var manifest = new Manifest
         {
             Format = FormatVersion,
@@ -543,6 +544,10 @@ public static class ProjectStore
             b.PlannedFor ??= new();
             FitDrawing(b.PlannedFor.Drawing, size);
         }
+        // A layout's PlannedFor isn't a record of the land on the map: choosing a layout makes one with the default
+        // shape, and Generate without a layout plan leaves it as it was. Older saves keep their old Repaint land.
+        g.GeneratedLand ??= g.Terrain.Shape.Clone();
+        FitDrawing(g.GeneratedLand.Drawing, size);
     }
 
     private static void FitDrawing(LandDrawing? drawing, int size)

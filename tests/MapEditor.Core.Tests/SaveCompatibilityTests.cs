@@ -205,6 +205,61 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Equal(10, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Projects_without_generated_land_use_the_terrain_shape(bool hasLayout)
+    {
+        var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
+        var generator = settings.Generator!;
+        generator.Terrain.Shape = new() { Kind = LandShapeKind.Island, Seed = 10 };
+        generator.Biomes = hasLayout ? new() { PlannedFor = new() { Kind = LandShapeKind.Peninsula, Seed = 20 } } : null;
+
+        string path = Path.Combine(_dir, "no-generated-land" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, settings);
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var entry = zip.GetEntry("project.json")!;
+            JsonNode manifest;
+            using (var stream = entry.Open()) manifest = JsonNode.Parse(stream)!;
+            manifest["Settings"]!["Generator"]!.AsObject().Remove("GeneratedLand");
+            entry.Delete();
+            using var updated = zip.CreateEntry("project.json").Open();
+            JsonSerializer.Serialize(updated, manifest);
+        }
+
+        ProjectStore.Load(path, out var loaded);
+        var restored = Assert.IsType<GeneratorSettings>(loaded.Generator);
+        var source = restored.Terrain.Shape;
+        Assert.True(source.SameLand(restored.GeneratedLand));
+        Assert.NotSame(source, restored.GeneratedLand);
+    }
+
+    [Fact]
+    public void Generated_drawn_land_survives_cloning_and_saving_a_project()
+    {
+        var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
+        var generator = settings.Generator!;
+        generator.Terrain.Shape = new() { Kind = LandShapeKind.Island };
+        generator.Biomes = null;
+        var box = new LandBox(16, 32, world.Size + 1, world.Size + 1);
+        generator.GeneratedLand = new() { Kind = LandShapeKind.Drawn, Drawing = new() { Boxes = [box] } };
+
+        var snapshot = settings.Clone();
+        generator.GeneratedLand.Drawing!.Boxes.Clear();
+        var path = Path.Combine(_dir, "generated-drawn-land" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, snapshot);
+        using var manifest = ReadManifest(path);
+        Assert.True(manifest.RootElement.TryGetProperty("DrawnWorldSettings", out var drawn));
+        Assert.Equal(JsonValueKind.Object, drawn.ValueKind);
+        Assert.Equal("Drawn", drawn.GetProperty("Generator").GetProperty("GeneratedLand").GetProperty("Kind").GetString());
+
+        ProjectStore.Load(path, out var loaded);
+        var generated = Assert.IsType<LandShape>(loaded.Generator!.GeneratedLand);
+        Assert.Equal(LandShapeKind.Drawn, generated.Kind);
+        Assert.Equal(box with { X1 = world.Size, Z1 = world.Size }, Assert.Single(generated.Drawing!.Boxes));
+    }
+
     [Fact]
     public void Project_save_preserves_playtest_pins_and_receipts()
     {
