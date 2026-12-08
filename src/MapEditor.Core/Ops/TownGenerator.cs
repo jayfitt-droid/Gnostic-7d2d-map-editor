@@ -265,7 +265,7 @@ public static class TownGenerator
         while (true)
         {
             plan = new TownPlan { Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0 };
-            town = valid.Count == 0 ? [] : LayOut(plan, mixer, valid, township, options.Seed, world);
+            town = valid.Count == 0 ? [] : LayOut(plan, mixer, valid, township, options.Seed, world, biomes: biomes);
             if (plan.Tiles.Count == 0 || streetTiles.Count == 0) break;
             var area = plan.Tiles.Select(t => t.Cells).ToList();
             var buffers = streetTiles.Where(t => !options.ReplacePrefabs || !area.Any(a => Overlaps(a, t)))
@@ -316,7 +316,7 @@ public static class TownGenerator
         var plan = new TownPlan { Township = options.Township, Seed = options.Seed };
         var usable = new HashSet<(int, int)>(valid);
         usable.UnionWith(core);
-        var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts);
+        var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts, biomes);
         if (plan.Tiles.Count == 0) return plan;
         if (plan.Ground == 0) plan.Ground = TownGround(world, CentreTile(plan.Tiles));
         OpenGateways(plan, town, []);
@@ -330,7 +330,8 @@ public static class TownGenerator
     /// <paramref name="valid"/> is room for outskirts and gateways.
     /// </summary>
     public static Dictionary<(int, int), TownTile> LayOut(TownPlan plan, RwgMixer mixer, HashSet<(int, int)> valid,
-        TownshipType township, int seed, World? world = null, IReadOnlyCollection<(int, int)>? fixedCore = null, bool noOutskirts = false)
+        TownshipType township, int seed, World? world = null, IReadOnlyCollection<(int, int)>? fixedCore = null,
+        bool noOutskirts = false, BiomeTable? biomes = null)
     {
         var town = new Dictionary<(int, int), TownTile>();
         void Add(TownTile t)
@@ -402,8 +403,14 @@ public static class TownGenerator
             return town;
         }
 
+        bool use2x = mixer.GameMajorVersion < 3;
+        var centre = CentreTile(plan.Tiles);
+        bool isWasteland = use2x && world is not null && biomes is not null
+            && BiomeTagAt(world, biomes, (int)centre.Centre.X, (int)centre.Centre.Y) == "wasteland";
         var districts = mixer.Districts.Values
             .Where(d => d.Weight > 0 && d.Townships.Contains(township.Name, StringComparer.OrdinalIgnoreCase)).ToList();
+        if (use2x && !isWasteland)
+            districts.RemoveAll(d => d.Name.Contains("wasteland", StringComparison.Ordinal));
         if (districts.Count == 0)
         {
             plan.Warnings.Add($"rwgmixer.xml has no districts for {township.Name}");
@@ -411,9 +418,11 @@ public static class TownGenerator
             town.Clear();
             return town;
         }
-        var centre = CentreTile(plan.Tiles);
         if (world is not null) plan.Ground = TownGround(world, centre);
-        foreach (var dropped in AssignDistricts(plan.Tiles, districts, centre))
+        var unassigned = use2x
+            ? AssignDistricts2x(plan.Tiles, districts, seed)
+            : AssignDistricts(plan.Tiles, districts, centre);
+        foreach (var dropped in unassigned)
         {
             town.Remove((dropped.Cx, dropped.Cz));
             plan.Tiles.Remove(dropped);
@@ -455,21 +464,13 @@ public static class TownGenerator
     public static List<TownTile> AssignDistricts(IReadOnlyList<TownTile> streets, IReadOnlyList<DistrictType> districts, TownTile centreTile)
     {
         float total = districts.Sum(d => d.Weight);
-        // Weights that add up to nothing (a mod's districts, a hand-edited town) share the tiles evenly instead of
-        // dividing by zero (#22).
-        float Weight(DistrictType d) => total > 0 ? d.Weight / total : 1f / districts.Count;
-        var avoid = districts.ToDictionary(d => d.Name, d => new HashSet<string>(d.AvoidedNeighbours, StringComparer.OrdinalIgnoreCase));
-        foreach (var d in districts)
-            foreach (var other in d.AvoidedNeighbours)
-                if (avoid.TryGetValue(other, out var set)) set.Add(d.Name);
-
+        var avoid = DistrictAvoidances(districts);
         var byCell = streets.ToDictionary(t => (t.Cx, t.Cz));
         var centre = centreTile.Centre + new Vector2(5, 0);
         var free = streets.Where(t => t.District is null).OrderBy(t => Vector2.Distance(centre, t.Centre)).ToList();
         var freeSet = free.ToHashSet();
 
-        bool HasAvoidNeighbour(TownTile t, DistrictType d) => avoid[d.Name].Count > 0
-            && Dir4.Any(o => byCell.GetValueOrDefault((t.Cx + o.X, t.Cz + o.Z)) is { District: { } nd } && avoid[d.Name].Contains(nd.Name));
+        bool HasAvoidNeighbour(TownTile t, DistrictType d) => HasAvoidedSide(byCell, t, avoid[d.Name]);
 
         TownTile? FindFreeWithNeighbour(DistrictType d)
         {
@@ -489,7 +490,8 @@ public static class TownGenerator
         for (int i = 0; i < ordered.Count; i++)
         {
             var d = ordered[i];
-            int share = i == ordered.Count - 1 ? int.MaxValue : (int)MathF.Round(free.Count * Weight(d));
+            float weight = DistrictWeight(d, total, districts.Count);
+            int share = i == ordered.Count - 1 ? int.MaxValue : (int)MathF.Round(free.Count * weight);
             int count = 0;
             for (int k = 0; k < free.Count && count < share; k++)
             {
@@ -506,6 +508,125 @@ public static class TownGenerator
             }
         }
         return free.Where(t => t.District is null).ToList();
+    }
+
+    /// <summary>DistrictPlanner.GenerateDistricts in game 2.x: deal out shuffled tiles, then group the districts.</summary>
+    public static List<TownTile> AssignDistricts2x(IReadOnlyList<TownTile> streets, IReadOnlyList<DistrictType> districts, int seed)
+    {
+        float total = districts.Sum(d => d.Weight);
+        var ordered = districts
+            .OrderByDescending(d => d.Name == "downtown")
+            .ThenByDescending(d => DistrictWeight(d, total, districts.Count))
+            .ToList();
+        var avoid = DistrictAvoidances(districts);
+        var town = streets.ToDictionary(t => (t.Cx, t.Cz));
+        var free = Shuffled(streets.Where(t => t.District is null).ToList(), new Random(seed));
+        for (int i = 0; i < ordered.Count; i++)
+        {
+            var district = ordered[i];
+            int share = i == ordered.Count - 1 ? int.MaxValue
+                : (int)MathF.Round(free.Count * DistrictWeight(district, total, districts.Count));
+            // Tiles already assigned to the outskirts do not use up this share.
+            int assigned = 0;
+            foreach (var tile in free)
+            {
+                if (assigned >= share) break;
+                if (tile.District is not null || HasAvoidedSide(town, tile, avoid[district.Name])) continue;
+                tile.District = district;
+                assigned++;
+            }
+        }
+
+        var dropped = free.Where(t => t.District is null).ToList();
+        foreach (var tile in dropped) town.Remove((tile.Cx, tile.Cz));
+        // GroupDistricts walks the original district list, independently of the order used for shares.
+        GroupDistricts2x(streets, town, districts, avoid, seed);
+        return dropped;
+    }
+
+    // Weights that add up to nothing share the tiles evenly instead of dividing by zero (#22).
+    private static float DistrictWeight(DistrictType district, float total, int count) =>
+        total > 0 ? district.Weight / total : 1f / count;
+
+    private static Dictionary<string, HashSet<string>> DistrictAvoidances(IReadOnlyList<DistrictType> districts)
+    {
+        var avoid = districts.ToDictionary(d => d.Name, d => new HashSet<string>(d.AvoidedNeighbours, StringComparer.OrdinalIgnoreCase));
+        foreach (var district in districts)
+            foreach (var other in district.AvoidedNeighbours)
+                if (avoid.TryGetValue(other, out var set)) set.Add(district.Name);
+        return avoid;
+    }
+
+    private static bool HasAvoidedSide(Dictionary<(int, int), TownTile> town, TownTile tile, HashSet<string> avoid) =>
+        avoid.Count > 0 && Dir4.Any(o =>
+            town.GetValueOrDefault((tile.Cx + o.X, tile.Cz + o.Z)) is { District: { } neighbour } && avoid.Contains(neighbour.Name));
+
+    private static void GroupDistricts2x(IReadOnlyList<TownTile> streets, Dictionary<(int, int), TownTile> town,
+        IReadOnlyList<DistrictType> districts, Dictionary<string, HashSet<string>> avoid, int seed)
+    {
+        var labels = new Dictionary<(int, int), int>();
+        var patches = new List<(string Name, List<TownTile> Tiles)>();
+        for (int round = 0; round < 100; round++)
+        {
+            labels.Clear();
+            patches.Clear();
+            // DistrictPlanner.GroupDistricts uses the last matching labelled neighbour in one street-order pass.
+            foreach (var tile in streets)
+            {
+                if (tile.District is not { } district) continue;
+                int label = patches.Count;
+                foreach (var offset in Dir4)
+                {
+                    var cell = (tile.Cx + offset.X, tile.Cz + offset.Z);
+                    if (labels.TryGetValue(cell, out int neighbourLabel) && patches[neighbourLabel].Name == district.Name)
+                        label = neighbourLabel;
+                }
+                labels.Add((tile.Cx, tile.Cz), label);
+                if (label == patches.Count) patches.Add((district.Name, []));
+                patches[label].Tiles.Add(tile);
+            }
+            if (patches.Count <= districts.Count) break;
+
+            foreach (var district in districts)
+            {
+                var groups = patches.Where(p => p.Name == district.Name).Select(p => p.Tiles)
+                    .OrderByDescending(p => p.Count).ToList();
+                if (groups.Count < 2) continue;
+                var biggest = groups[0];
+                foreach (var patch in groups.Skip(1))
+                    foreach (var tile in patch)
+                    {
+                        if (tile.District?.Name != district.Name) continue;
+                        for (int dir = 0; dir < Dir4.Length; dir++)
+                        {
+                            var neighbour = Neighbour(town, tile, dir);
+                            if (neighbour?.District is not { } other
+                                || other.Kind is DistrictKind.Downtown or DistrictKind.Gateway or DistrictKind.Rural) continue;
+
+                            int swapSeed = unchecked((seed * 31 + neighbour.Cx * 73856093) ^ (neighbour.Cz * 19349663));
+                            var swap = FindDistrictSwap(town, biggest, other, avoid[district.Name], swapSeed);
+                            if (swap is null) continue;
+                            swap.District = district;
+                            tile.District = other;
+                            biggest.Add(swap);
+                            break;
+                        }
+                    }
+            }
+        }
+    }
+
+    private static TownTile? FindDistrictSwap(Dictionary<(int, int), TownTile> town, List<TownTile> biggest,
+        DistrictType other, HashSet<string> avoid, int seed)
+    {
+        Shuffle(biggest, new Random(seed));
+        var directions = Shuffled([0, 1, 2, 3], new Random(seed));
+        foreach (var tile in biggest)
+            foreach (int dir in directions)
+                if (Neighbour(town, tile, dir) is { District: { } district } candidate
+                    && district.Name == other.Name && !HasAvoidedSide(town, candidate, avoid))
+                    return candidate;
+        return null;
     }
 
     /// <summary>Township.CalcCenterStreetTile: the tile nearest the average tile position.</summary>
@@ -1317,11 +1438,16 @@ public static class TownGenerator
     private static List<T> Shuffled<T>(List<T> list, Random rand)
     {
         var copy = list.ToList();
-        for (int i = copy.Count - 1; i > 0; i--)
+        Shuffle(copy, rand);
+        return copy;
+    }
+
+    private static void Shuffle<T>(List<T> list, Random rand)
+    {
+        for (int i = list.Count - 1; i > 0; i--)
         {
             int j = rand.Next(i + 1);
-            (copy[i], copy[j]) = (copy[j], copy[i]);
+            (list[i], list[j]) = (list[j], list[i]);
         }
-        return copy;
     }
 }

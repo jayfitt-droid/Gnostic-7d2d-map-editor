@@ -37,6 +37,15 @@ public sealed class GameInstallCompatibilityTests : IDisposable
     }
 
     [Theory]
+    [InlineData("txt", 2)]
+    [InlineData("csv", 3)]
+    public void Mixer_load_uses_the_selected_install_version(string extension, int major)
+    {
+        Write(Path.Combine(Config, $"Localization.{extension}"), VanillaNames);
+        Assert.Equal(major, RwgMixer.Load(GameInstall.Open(Game), 2048).GameMajorVersion);
+    }
+
+    [Theory]
     [InlineData("INF Command line arguments: game -userdatafolder={0} -skipintro")]
     [InlineData("INF Command line arguments: game -userdatafolder={0} \"-logfile=My Logs/output_log.txt\"")]
     [InlineData("INF Command line arguments: game -userdatafolder=\"{0}\" -skipintro")]

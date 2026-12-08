@@ -135,6 +135,7 @@ public sealed class RwgMixer
         return (scale, counts);
     }
 
+    public int GameMajorVersion { get; init; } = 3;
     public List<TownshipType> Townships { get; } = [];
     public Dictionary<string, DistrictType> Districts { get; } = new(StringComparer.OrdinalIgnoreCase);
 
@@ -146,11 +147,11 @@ public sealed class RwgMixer
     public static RwgMixer Empty { get; } = new();
 
     public static RwgMixer Load(GameInstall install, int worldSize) =>
-        Parse(XDocument.Load(Path.Combine(install.Root, "Data", "Config", "rwgmixer.xml")), worldSize);
+        Parse(XDocument.Load(Path.Combine(install.ConfigDir, "rwgmixer.xml")), worldSize, install.MajorVersion);
 
-    public static RwgMixer Parse(XDocument doc, int worldSize)
+    public static RwgMixer Parse(XDocument doc, int worldSize, int gameMajorVersion = 3)
     {
-        var mixer = new RwgMixer();
+        var mixer = new RwgMixer { GameMajorVersion = gameMajorVersion };
         var root = doc.Root ?? throw new InvalidDataException("rwgmixer.xml has no root element.");
 
         // The world section whose world_size range holds this world gives the township tile counts.
