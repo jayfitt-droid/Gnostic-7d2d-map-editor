@@ -82,6 +82,9 @@ public sealed class SaveCompatibilityTests : IDisposable
     {
         var world = ProjectStore.Load(SamplePath(release + ProjectStore.Extension), out var settings);
 
+        Assert.Null(settings.GameFolder);
+        Assert.Null(settings.GameVersion);
+        Assert.Empty(settings.PrefabFacts);
         Assert.Null(settings.LandDraft);
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);

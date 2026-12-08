@@ -24,13 +24,27 @@ public sealed class AppSettings
     private List<string> _recentFiles = [];
     private readonly HashSet<string> _openedRecentFiles = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _removedRecentFiles = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _openedGameFolders = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> _removedGameFolders = new(StringComparer.OrdinalIgnoreCase);
 
     /// <summary>Settings written by later versions that this version does not use.</summary>
     [JsonExtensionData]
     public Dictionary<string, JsonElement>? UnknownSettings { get; set; }
 
     public string? GameFolder { get; set; }
+    public List<string> RecentGameFolders { get; set; } = [];
     public Dictionary<string, string> UserDataFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
+    public void RememberGameFolder(string folder)
+    {
+        folder = WorldFiles.NormalizeFolder(folder);
+        _openedGameFolders.Add(folder);
+        // Folders no longer on this PC are dropped here and from the merged file too.
+        _removedGameFolders.UnionWith(RecentGameFolders.Where(path => !GameInstall.IsValid(path)));
+        RecentGameFolders = [folder, .. RecentGameFolders.Where(path => GameInstall.IsValid(path)
+            && !WorldFiles.SameFolder(folder, path)).Take(SettingsMerge.MaxRecentGameFolders - 1)];
+        Save();
+    }
 
     public string? UserDataFolderFor(string gameFolder)
     {
@@ -258,7 +272,7 @@ public sealed class AppSettings
             if (_offerStarterPresets) StarterTownPresets.AddNew(latest.TownPresets, latest.OfferedTownPresets);
             if (_migrateRecentFiles) latest.MigrateRecentFiles();
             var merged = SettingsMerge.Merge(_baseline ?? Snapshot(new AppSettings()), Snapshot(this), Snapshot(latest),
-                MaxRecentFiles, _openedRecentFiles, _removedRecentFiles);
+                MaxRecentFiles, _openedRecentFiles, _removedRecentFiles, _openedGameFolders, _removedGameFolders);
             var saved = merged.Deserialize<AppSettings>()!;
             try
             {
@@ -280,6 +294,8 @@ public sealed class AppSettings
             _migrateRecentFiles = false;
             _openedRecentFiles.Clear();
             _removedRecentFiles.Clear();
+            _openedGameFolders.Clear();
+            _removedGameFolders.Clear();
             if (recentsChanged) RecentFilesChanged?.Invoke(this, EventArgs.Empty);
             return true;
         }

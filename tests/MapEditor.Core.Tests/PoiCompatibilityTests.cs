@@ -1,0 +1,221 @@
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.IO;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Tests;
+
+public sealed class PoiCompatibilityTests
+{
+    private static PrefabInfo Poi(string name, int x = 12, int y = 19, int z = 8, int north = 1, int tier = 2) =>
+        new(name, "Prefabs", new(x, y, z), -3, north, tier, [], null) { Zoning = ["rural", "commercial"] };
+
+    private static World WithPrefabs(params string[] names)
+    {
+        var world = new World { Name = "Test", Size = 256, Height = new Grid<ushort>(256, 256) };
+        world.Prefabs.AddRange(names.Select(name => new PrefabInstance { Name = name, Position = new(-20, 30, -10) }));
+        return world;
+    }
+
+    private static List<StoredPrefabInfo> Capture(World world, params PrefabInfo[] prefabs) =>
+        PoiCompatibility.Capture(world, PrefabLibrary.Of(prefabs), []);
+
+    [Fact]
+    public void Saving_refreshes_known_facts_keeps_missing_facts_and_drops_removed_names()
+    {
+        var world = WithPrefabs("Known", "known", "absent", "unknown");
+        var previous = Capture(WithPrefabs("known", "Absent", "removed"), Poi("known"), Poi("Absent"), Poi("removed"));
+        var known = Poi("known", 15, 22, 11, north: 3, tier: 0) with
+        {
+            YOffset = 2, HasDifficultyTier = false, Tags = ["part"], Zoning = ["industrial"],
+        };
+
+        var stored = PoiCompatibility.Capture(world, PrefabLibrary.Of([known]), previous);
+
+        Assert.Collection(stored, facts =>
+        {
+            Assert.Equal("Known", facts.Name);
+            Assert.Equal(new Int3(15, 22, 11), facts.Size);
+            Assert.Equal((2, 3, 0, false, true, false), (facts.YOffset, facts.RotationToFaceNorth,
+                facts.DifficultyTier, facts.HasDifficultyTier, facts.IsPart, facts.IsStreetTile));
+            Assert.Equal(["industrial"], facts.Zoning);
+        }, facts => Assert.Equal(previous[1], facts));
+    }
+
+    [Fact]
+    public void Project_save_copies_and_round_trips_the_game_and_facts()
+    {
+        var tile = Poi("rwg_tile_country");
+        var bridge = Poi("bridge_navezgane");
+        var world = WithPrefabs(tile.Name, bridge.Name);
+        var settings = new ProjectStore.ProjectSettings
+        {
+            GameFolder = @"C:\Games\7 Days to Die", GameVersion = "3.0 b15", PrefabFacts = Capture(world, tile, bridge),
+        };
+        var copy = settings.Clone();
+        settings.PrefabFacts.Clear();
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(dir.FullName, "test.7dmap");
+            ProjectStore.Save(world, path, copy);
+            var loadedWorld = ProjectStore.Load(path, out var loaded);
+
+            Assert.Empty(WorldComparer.Compare(world, loadedWorld));
+            Assert.Equal(settings.GameFolder, loaded.GameFolder);
+            Assert.Equal(settings.GameVersion, loaded.GameVersion);
+            Assert.Equal(2, loaded.PrefabFacts.Count);
+            Assert.True(loaded.PrefabFacts[0].IsStreetTile);
+            Assert.True(loaded.PrefabFacts[1].IsBridge);
+            foreach (var (expected, actual) in copy.PrefabFacts.Zip(loaded.PrefabFacts))
+            {
+                Assert.Equal(expected.Zoning, actual.Zoning);
+                Assert.Equal(expected, actual with { Zoning = expected.Zoning });
+            }
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Missing_detection_groups_case_insensitively_and_reports_each_name_without_a_match()
+    {
+        var world = WithPrefabs("Missing", "missing", "Unknown", "known", "rwg_tile_country", "part_a", "oversize");
+        var stored = Capture(world, Poi("Missing"), Poi("rwg_tile_country"), Poi("part_a") with { Tags = ["part"] },
+            Poi("oversize", x: 1, z: 1));
+        // The street tile name guards older or incomplete facts too.
+        stored[1] = stored[1] with { IsStreetTile = false };
+        var known = Poi("Known");
+
+        var missing = PoiCompatibility.FindMissing(world, PrefabLibrary.Of([known]), stored);
+
+        Assert.Equal(["Missing", "oversize", "part_a", "rwg_tile_country", "Unknown"], missing.Select(p => p.Name));
+        Assert.Equal([2, 1, 1, 1, 1], missing.Select(p => p.Count));
+        Assert.Same(known, missing[0].Replacement);
+        Assert.Same(stored[0], missing[0].Original);
+        Assert.All(missing.Skip(1), p => Assert.Null(p.Replacement));
+        Assert.Null(missing[^1].Original);
+    }
+
+    [Fact]
+    public void Similar_POIs_match_tier_and_zoning_and_maximise_area_then_height_then_name()
+    {
+        var world = WithPrefabs("old", "OLD");
+        world.Prefabs[1].Rotation = 1;
+        var original = Poi("old"); // Facing north, 8 x 12.
+        var best = Poi("alpha", x: 8, y: 20, z: 10, north: 0) with { Zoning = ["COMMERCIAL", "RURAL", "rural"] };
+        PrefabInfo[] options =
+        [
+            Poi("wrong_zone") with { Zoning = ["rural"] },
+            Poi("wrong_tier", tier: 3),
+            Poi("wrong_rotation", north: 0),
+            Poi("too_deep", x: 13, z: 7),
+            Poi("rwg_tile_match"),
+            Poi("part") with { Tags = ["part"] },
+            Poi("internal") with { Tags = ["testonly"] },
+            Poi("small", x: 10, z: 7),
+            Poi("aardvark", x: 10, y: 16),
+            Poi("Zulu", x: 10, y: 18),
+            best,
+        ];
+
+        var missing = Assert.Single(PoiCompatibility.FindMissing(world, PrefabLibrary.Of(options), Capture(world, original)));
+
+        Assert.Same(best, missing.Replacement);
+        Assert.Equal(2, missing.Count);
+    }
+
+    [Fact]
+    public void Missing_bridges_are_kept_and_available_bridges_are_never_picked()
+    {
+        var world = WithPrefabs("RWG_BRIDGE_old", "bridge_navezgane", "old");
+        var stored = Capture(world, Poi("RWG_BRIDGE_old"), Poi("bridge_navezgane"), Poi("old"));
+        // An older facts table lacks the bridge flag.
+        stored[0] = stored[0] with { IsBridge = false };
+        var replacement = Poi("new", x: 11);
+        var library = PrefabLibrary.Of([Poi("bridge_new"), replacement]);
+
+        Assert.Collection(PoiCompatibility.FindMissing(world, library, stored),
+            poi => Assert.Null(poi.Replacement),
+            poi => Assert.Same(replacement, poi.Replacement),
+            poi => Assert.Null(poi.Replacement));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Tier_zero_matches_only_when_both_prefabs_declare_it_or_both_omit_it(bool hasTier)
+    {
+        var world = WithPrefabs("old");
+        var stored = Capture(world, Poi("old", tier: 0) with { HasDifficultyTier = hasTier });
+        var larger = Poi("larger", tier: 0) with { HasDifficultyTier = !hasTier };
+        var matching = Poi("matching", x: 11, tier: 0) with { HasDifficultyTier = hasTier };
+
+        var missing = Assert.Single(PoiCompatibility.FindMissing(world, PrefabLibrary.Of([larger, matching]), stored));
+
+        Assert.Same(matching, missing.Replacement);
+    }
+
+    [Theory]
+    [InlineData(false, null, 30, 33)]
+    [InlineData(true, null, 33, 33)]
+    [InlineData(true, -5, 30, 35)]
+    public void Replacement_preserves_front_centre_and_ground(bool groundLevel, int? convertedOffset, int y, int groundY)
+    {
+        var world = WithPrefabs("old");
+        var old = world.Prefabs[0];
+        old.Position = old.Position with { Y = y };
+        old.GroundLevel = groundLevel;
+        old.GroundLevelOffset = convertedOffset;
+        var original = Assert.Single(Capture(world, Poi("old")));
+        var newInfo = Poi("new", x: 4, z: 8, north: 0) with { YOffset = 2 };
+        var library = PrefabLibrary.Of([newInfo]);
+
+        var placed = PoiCompatibility.BuildReplacement(old, original, newInfo);
+        world.Prefabs[0] = placed;
+
+        Assert.Equal("new", placed.Name);
+        Assert.Equal(3, placed.Rotation);
+        Assert.Equal(new Int3(-18, groundY + 2, -8), placed.Position);
+        Assert.True(placed.GroundLevel);
+        Assert.Equal(2, placed.GroundLevelOffset);
+        Assert.Equal((groundY, true), GroundLevel.ForFile(placed, library));
+        Assert.Equal(0, GroundLevel.Resolve(world, library));
+    }
+
+    [Fact]
+    public void Replacement_removes_contained_parts_and_one_undo_restores_every_instance_in_order()
+    {
+        var world = WithPrefabs("old", "part", "unknown", "OLD", "part", "part");
+        world.Prefabs[1].Position = new(-18, 30, -8);
+        world.Prefabs[3].Position = new(0, 30, 0);
+        world.Prefabs[3].GroundLevel = true;
+        world.Prefabs[3].Rotation = 1;
+        world.Prefabs[4].Position = new(6, 30, 10);
+        world.Prefabs[5].Position = new(-9, 30, -5); // Overlaps the first POI but extends past its east edge.
+        world.Prefabs[0].Type = "custom";
+        world.Prefabs[0].ExtraAttributes.Add(new("custom", "value"));
+        var old = world.Prefabs.Select(p => p.Clone()).ToList();
+        var stored = Capture(world, Poi("old"));
+        var library = PrefabLibrary.Of([Poi("new"), Poi("part", x: 2, z: 2) with { Tags = ["part"] }]);
+        var missing = PoiCompatibility.FindMissing(world, library, stored);
+        var undo = new UndoStack();
+
+        Assert.True(PoiCompatibility.Replace(world, library, new EditRunner(undo), missing));
+        Assert.Equal(["new", "unknown", "new", "part"], world.Prefabs.Select(p => p.Name));
+        Assert.Equal(old[5].Position, world.Prefabs[3].Position);
+        Assert.NotNull(undo.Undo());
+        Assert.Null(undo.Undo());
+        Assert.Equal(old.Count, world.Prefabs.Count);
+        for (int i = 0; i < old.Count; i++)
+        {
+            var (a, b) = (old[i], world.Prefabs[i]);
+            Assert.Equal((a.Name, a.Position, a.Rotation, a.Type, a.GroundLevel, a.GroundLevelOffset),
+                (b.Name, b.Position, b.Rotation, b.Type, b.GroundLevel, b.GroundLevelOffset));
+            Assert.Equal(a.ExtraAttributes, b.ExtraAttributes);
+        }
+    }
+}

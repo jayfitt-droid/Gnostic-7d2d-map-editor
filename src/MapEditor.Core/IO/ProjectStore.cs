@@ -75,6 +75,10 @@ public static class ProjectStore
     /// <summary>Editor state stored beside the world.</summary>
     public sealed class ProjectSettings
     {
+        public string? GameFolder { get; set; }
+        public string? GameVersion { get; set; }
+        public List<StoredPrefabInfo> PrefabFacts { get; set; } = [];
+
         /// <summary>The game world folder this project was opened from or last exported to.</summary>
         public string? ExportFolder { get; set; }
 
@@ -125,6 +129,9 @@ public static class ProjectStore
         /// </summary>
         public ProjectSettings Clone() => new()
         {
+            GameFolder = GameFolder,
+            GameVersion = GameVersion,
+            PrefabFacts = [.. PrefabFacts.Select(info => info with { Zoning = [.. info.Zoning] })],
             ExportFolder = ExportFolder,
             ExportHasChanges = ExportHasChanges,
             Generator = Generator?.Clone(),
@@ -358,6 +365,8 @@ public static class ProjectStore
         if (manifest.Format < 3 || settings.Bridges is null) settings.Bridges = [];
         settings.Pins ??= [];
         settings.PendingPinAcks ??= [];
+        settings.PrefabFacts ??= [];
+        settings.PrefabFacts.RemoveAll(info => info is null || string.IsNullOrWhiteSpace(info.Name) || info.Zoning is null);
         if (manifest.Format < 6)
         {
             settings.Pins.Clear();
