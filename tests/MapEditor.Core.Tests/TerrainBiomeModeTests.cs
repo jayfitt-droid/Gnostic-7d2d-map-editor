@@ -201,6 +201,63 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Theory]
+    [InlineData(BiomeLayoutKind.Circle2)]
+    [InlineData(BiomeLayoutKind.PerIsland)]
+    public void Repainting_uses_the_generated_land_after_the_land_shape_changes(BiomeLayoutKind layout)
+    {
+        var world = NewWorld(2048);
+        var settings = Settings(layout, new LandShape { Kind = LandShapeKind.Island, Seed = 10, LandPercent = 65 });
+        var undo = new UndoStack();
+        Generate(world, settings, undo);
+        Repaint(world, settings, undo);
+        // A Re-roll paints with a new seed: the expected map is that seed painted on the generated land.
+        settings.Biomes!.Seed = Seed + 1;
+        Repaint(world, settings, undo);
+        var expected = Colours(world);
+        Assert.NotNull(undo.Undo());
+        Assert.NotEqual(expected, Colours(world));
+
+        settings.Terrain.Shape.Kind = LandShapeKind.Archipelago;
+        settings.Terrain.Shape.Seed = 25;
+        settings.Terrain.Shape.LandPercent = 35;
+        settings.Biomes!.Seed = Seed + 1;
+        Repaint(world, settings, undo);
+
+        Assert.Equal(expected, Colours(world));
+        Assert.True(settings.BiomesOutOfDate);
+        Assert.Equal(LandShapeKind.Island, settings.Biomes!.PlannedFor.Kind);
+
+        Generate(world, settings, undo);
+        Assert.False(settings.BiomesOutOfDate);
+    }
+
+    [Fact]
+    public void Generated_land_records_whole_map_runs_and_follows_undo_and_redo()
+    {
+        var world = NewWorld();
+        var settings = new GeneratorSettings();
+        var original = new LandShape { Kind = LandShapeKind.Island, Seed = 10 };
+        settings.Terrain.Shape = original.Clone();
+        var undo = new UndoStack();
+
+        Generate(world, settings, undo);
+        Assert.True(original.SameLand(settings.GeneratedLand));
+        Assert.NotSame(settings.Terrain.Shape, settings.GeneratedLand);
+
+        settings.Terrain.Shape.Kind = LandShapeKind.Archipelago;
+        Generate(world, settings, undo, area: new(1, 1, 2, 2));
+        Assert.True(original.SameLand(settings.GeneratedLand));
+
+        Generate(world, settings, undo);
+        Assert.True(settings.Terrain.Shape.SameLand(settings.GeneratedLand));
+
+        Assert.NotNull(undo.Undo());
+        Assert.True(original.SameLand(settings.GeneratedLand));
+        Assert.NotNull(undo.Redo());
+        Assert.True(settings.Terrain.Shape.SameLand(settings.GeneratedLand));
+    }
+
+    [Theory]
     [InlineData(TerrainBiomeMode.OneBiome)]
     [InlineData(TerrainBiomeMode.AllBiomes)]
     [InlineData(TerrainBiomeMode.PerIsland)]
@@ -270,6 +327,8 @@ public sealed class TerrainBiomeModeTests : IDisposable
 
         Assert.Equal(expected, settings.BiomeMode);
         Assert.Equal(expectedLayout, settings.Biomes?.Layout);
+        Assert.True(settings.Terrain.Shape.SameLand(settings.GeneratedLand));
+        Assert.NotSame(settings.Terrain.Shape, settings.GeneratedLand);
         Assert.False(settings.FitBiomesToChangedLand());
     }
 
@@ -360,7 +419,7 @@ public sealed class TerrainBiomeModeTests : IDisposable
             layout is { } kind ? BiomeLayoutSettings.From(new(kind, BiomeLayout.DefaultShares(Data.Biomes)), Seed, shape) : null,
             byHeight, SingleBiome);
 
-    private static World NewWorld() => NewWorldGenerator.Create(new("Terrain biomes", 1024, NoiseAmplitude: 0, Biome: HandPainted),
+    private static World NewWorld(int size = 1024) => NewWorldGenerator.Create(new("Terrain biomes", size, NoiseAmplitude: 0, Biome: HandPainted),
         Data.Stamps, null);
 
     private string Save(World world, GeneratorSettings settings)

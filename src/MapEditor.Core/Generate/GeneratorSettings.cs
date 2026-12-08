@@ -36,6 +36,9 @@ public sealed class GeneratorSettings
 
     public TerrainOptions Terrain { get; set; } = new();
 
+    /// <summary>The land shape used to build the current world or last generate terrain on the whole map.</summary>
+    public LandShape? GeneratedLand { get; set; }
+
     /// <summary>
     /// The biome layout New World generated, so the terrain stage can plan it again for a new land shape. Null for a
     /// world painted with one biome, an opened world, or a project from before land shapes.
@@ -158,6 +161,7 @@ public sealed class GeneratorSettings
         if (settings.Biomes is { Layout: BiomeLayoutKind.PerIsland } perIsland && settings.Terrain.Shape.Kind != LandShapeKind.Archipelago)
             perIsland.Layout = BiomeLayoutKind.CenterForest;
         if (settings.Biomes is not null) settings.Biomes.PlannedFor = settings.Terrain.Shape.Clone();
+        settings.GeneratedLand = settings.Terrain.Shape.Clone();
         return settings;
     }
 
@@ -237,6 +241,7 @@ public sealed class GeneratorSettings
     {
         WorldSeed = WorldSeed,
         Terrain = Terrain.Clone(),
+        GeneratedLand = GeneratedLand?.Clone(),
         Biomes = Biomes?.Clone(),
         BiomeBands = BiomeBands.Clone(),
         BiomeMode = BiomeMode,
