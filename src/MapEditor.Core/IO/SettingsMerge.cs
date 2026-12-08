@@ -6,14 +6,18 @@ namespace MapEditor.Core.IO;
 public static class SettingsMerge
 {
     private static readonly StringComparer NameComparer = StringComparer.OrdinalIgnoreCase;
+    public const int MaxRecentGameFolders = 8;
 
     /// <summary>Applies differences between <paramref name="baseline"/> and <paramref name="mine"/> to a copy of
     /// <paramref name="latest"/>. Unknown settings from the latest file are carried through.</summary>
     /// <param name="openedRecentFiles">Paths this window opened or saved since the baseline: they go to the top of the
     /// recent list, in this window's order.</param>
     /// <param name="removedRecentFiles">Paths this window removed from the recent list since the baseline.</param>
+    /// <param name="openedGameFolders">Game folders this window used since the baseline.</param>
+    /// <param name="removedGameFolders">Game folders this window dropped from its list since the baseline.</param>
     public static JsonObject Merge(JsonObject baseline, JsonObject mine, JsonObject latest, int maxRecentFiles,
-        IReadOnlySet<string>? openedRecentFiles = null, IReadOnlySet<string>? removedRecentFiles = null)
+        IReadOnlySet<string>? openedRecentFiles = null, IReadOnlySet<string>? removedRecentFiles = null,
+        IReadOnlySet<string>? openedGameFolders = null, IReadOnlySet<string>? removedGameFolders = null)
     {
         bool recentChanged = openedRecentFiles is { Count: > 0 } || removedRecentFiles is { Count: > 0 };
         var merged = (JsonObject)latest.DeepClone();
@@ -22,7 +26,8 @@ public static class SettingsMerge
             bool hasValue = mine.TryGetPropertyValue(name, out var value);
             if (hasValue == baseline.TryGetPropertyValue(name, out var original)
                 && JsonNode.DeepEquals(original, value)
-                && !(name == "RecentFiles" && recentChanged))
+                && !(name == "RecentFiles" && recentChanged)
+                && name != "RecentGameFolders")
                 continue;
 
             if (!hasValue)
@@ -38,6 +43,7 @@ public static class SettingsMerge
                 "FavouritePrefabs" or "OfferedTownPresets" or "PinnedFiles" => MergeNamed(original, value, latest[name],
                     item => item?.GetValue<string>(), compareValues: false),
                 "RecentFiles" => MergeRecent(value, latest[name], maxRecentFiles, openedRecentFiles, removedRecentFiles),
+                "RecentGameFolders" => MergeRecent(value, latest[name], MaxRecentGameFolders, openedGameFolders, removedGameFolders, GameFolderKey),
                 "UserDataFolders" => MergeFolderOverrides(original, value, latest[name]),
                 _ => value?.DeepClone(),
             };
@@ -99,16 +105,24 @@ public static class SettingsMerge
     }
 
     private static JsonArray MergeRecent(JsonNode? mine, JsonNode? latest, int limit,
-        IReadOnlySet<string>? opened, IReadOnlySet<string>? removed)
+        IReadOnlySet<string>? opened, IReadOnlySet<string>? removed, Func<string, string>? key = null)
     {
         static string[] Paths(JsonNode? list) =>
             list is JsonArray array ? array.Select(item => item!.GetValue<string>()).ToArray() : [];
 
         // This window's list is newest first, so its opened paths keep the order they were opened in. A path that fell
         // off the end of a full list is not a removal: only removals this window made are taken out of the latest list.
-        var openedHere = Paths(mine).Where(path => opened?.Contains(path) == true);
+        var openedKeys = key is null ? opened : opened?.Select(key).ToHashSet(NameComparer);
+        key ??= path => path;
+        var openedHere = Paths(mine).Where(path => openedKeys?.Contains(key(path)) == true);
         var latestKept = Paths(latest).Where(path => removed?.Contains(path) != true);
         return new JsonArray(openedHere.Concat(latestKept)
-            .Distinct(NameComparer).Take(limit).Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
+            .DistinctBy(key, NameComparer).Take(limit).Select(path => (JsonNode?)JsonValue.Create(path)).ToArray());
+    }
+
+    private static string GameFolderKey(string path)
+    {
+        try { return WorldFiles.NormalizeFolder(path); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException) { return path; }
     }
 }

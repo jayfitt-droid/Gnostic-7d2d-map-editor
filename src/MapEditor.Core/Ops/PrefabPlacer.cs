@@ -532,14 +532,19 @@ public static class PrefabPlacer
     public static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab)
     {
         if (library.Find(prefab.Name) is not { IsPart: false } info) return [];
-        var t = Footprint(world, prefab, library);
+        return Contents(world, library, prefab, Footprint(world, prefab, library), info.IsStreetTile);
+    }
+
+    internal static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab,
+        GridRect bounds, bool isStreetTile)
+    {
         var result = new List<PrefabInstance>();
         foreach (var p in world.Prefabs)
         {
             if (ReferenceEquals(p, prefab) || library.Find(p.Name) is not { IsStreetTile: false } other) continue;
-            if (!info.IsStreetTile && !other.IsPart) continue;
+            if (!isStreetTile && !other.IsPart) continue;
             var r = Footprint(world, p, library);
-            if (r.X0 >= t.X0 && r.Z0 >= t.Z0 && r.X1 <= t.X1 && r.Z1 <= t.Z1) result.Add(p);
+            if (r.X0 >= bounds.X0 && r.Z0 >= bounds.Z0 && r.X1 <= bounds.X1 && r.Z1 <= bounds.Z1) result.Add(p);
         }
         return result;
     }

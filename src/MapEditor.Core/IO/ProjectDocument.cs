@@ -181,11 +181,13 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// Writes unsaved work to the recovery copy from a copy-on-write snapshot, so editing carries on while it is written.
     /// Returns true if the copy is still current when written. Call it on the UI thread; the write runs on a worker.
     /// </summary>
-    public async Task<bool> AutosaveAsync()
+    public async Task<bool> AutosaveAsync(Action<ProjectStore.ProjectSettings>? prepareSettings = null)
     {
         var world = World ?? throw new InvalidOperationException("No world is open.");
         using var snapshot = WorldSnapshot.Take(world);
-        return await autosaves.SaveAsync(snapshot, CopySettings());
+        var settings = CopySettings();
+        prepareSettings?.Invoke(settings);
+        return await autosaves.SaveAsync(snapshot, settings);
     }
 
     /// <summary>

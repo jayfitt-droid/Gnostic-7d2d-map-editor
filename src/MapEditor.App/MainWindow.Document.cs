@@ -6,6 +6,7 @@ using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 using MapEditor.Core.Tours;
 using MapEditor.Core.Validate;
 
@@ -21,6 +22,21 @@ public partial class MainWindow : IDocumentHost
     bool IDocumentHost.CanResumeWorldWork(World? world) => CanResumeWorldWork(world);
 
     GameInstall? IDocumentHost.Install => _install;
+
+    async Task<bool> IDocumentHost.ChangeGameFolderForProjectAsync(string folder)
+    {
+        if (!_gameDataLoad.IsCompleted || _gameLinkActionRunning || !_openInGameTask.IsCompleted) return false;
+        await ChangeGameFolderAsync(folder, refreshWorld: false);
+        return true;
+    }
+
+    bool IDocumentHost.ReplaceMissingPois(World world, IReadOnlyList<MissingPoi> missing)
+    {
+        if (!PoiCompatibility.Replace(world, _vm.Prefabs, _edits, missing)) return false;
+        _prefabTools.Refresh();
+        _townTools.Refresh();
+        return true;
+    }
 
     // Null-safe: the commands' CanExecute handlers ask this while InitializeComponent builds the window.
     bool IDocumentHost.GestureUnderWay => _tools is { IsStroking: true } || _prefabTools is { IsDragging: true }

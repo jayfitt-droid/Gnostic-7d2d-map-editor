@@ -253,11 +253,15 @@ internal sealed class DocumentController
             string? missingWorldFilesWarning = null;
             var world = await Task.Run(() => ProjectStore.Load(path, out settings, out missingWorldFilesWarning));
             await _host.GameDataLoad;
+            string? gameFolderWarning = await SelectProjectGameFolderAsync(settings);
+            if (_closeWhenIdle || !_window.IsLoaded) return;
             string? recoveryPath = recovery?.MoveTo(Document.Autosaves);
             _host.SetWorld(world, sourcePath: null, dirty: recovered, recoveryPath: recoveryPath);
             Document.UseProject(path, settings, recovered);
+            CapturePrefabFacts();
             _host.ShowProject(settings, recovered,
                 recovered ? $"Recover autosave: {world.Name}" : $"Open project: {Path.GetFileName(path)}");
+            if (gameFolderWarning is not null) _vm.Report(gameFolderWarning, MessageKind.Warning);
             _host.UpdateTitle();
             _vm.Status = recovered
                 ? $"Recovered {world.Name} from the autosave. Save it with Ctrl+S."
@@ -282,10 +286,32 @@ internal sealed class DocumentController
         finally
         {
             _vm.IsBusy = false;
+            CloseIfWaiting();
         }
         if (!recovered && !Document.IsDirty) QueueRecentThumbnail(path);
         _host.TourWorldReady(offerTour: false);
         if (Document.Settings.Generator?.Sites.Any(s => !s.Built) == true) await _host.ReplanTownsAsync();
+    }
+
+    private async Task<string?> SelectProjectGameFolderAsync(ProjectStore.ProjectSettings settings)
+    {
+        if (_closeWhenIdle || !_window.IsLoaded || string.IsNullOrWhiteSpace(settings.GameFolder)) return null;
+        string folder = settings.GameFolder;
+        string game = settings.GameVersion is { Length: > 0 } version ? $"game {version}" : "an unknown game version";
+        if (!Path.IsPathFullyQualified(folder) || !GameInstall.IsValid(folder))
+            return $"The game folder for this project ({game}) is unavailable: {folder}. The current game folder is still selected.";
+
+        if (WorldFiles.SameFolder(folder, _host.Install?.Root)) return null;
+        if (ThemedMessageBox.Show(_window, $"This project was saved with {game} in:\n{folder}\n\nSwitch to this game folder?",
+            "Project Game Folder", MessageBoxButton.YesNo, MessageBoxImage.Question, defaultResult: MessageBoxResult.No) != MessageBoxResult.Yes)
+            return null;
+
+        _host.CancelOpenInGameWait("The project uses a different game folder.");
+        await _host.OpenInGameTask;
+        if (_closeWhenIdle || !_window.IsLoaded) return null;
+        if (!await _host.ChangeGameFolderForProjectAsync(folder))
+            return $"The game folder for this project ({game}) could not be selected while a game operation is running: {folder}. The current game folder is still selected.";
+        return null;
     }
 
     private async Task ChooseAndOpenWorldFolderAsync()
@@ -317,6 +343,7 @@ internal sealed class DocumentController
             var world = await Task.Run(() => WorldReader.Read(folder));
             await _host.GameDataLoad;
             _host.SetWorld(world, folder, dirty: false);
+            CapturePrefabFacts();
             _host.BeginHistory($"Open world: {world.Name}");
             _vm.Status = $"Loaded {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s";
             _settings.LastWorldFolder = folder;
@@ -372,6 +399,7 @@ internal sealed class DocumentController
         if (Document.World is not { } world || !Activity.CanSave) return false;
         if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
+            CapturePrefabFacts();
             var (ok, _) = await WriteWorldAsync(folder, queueThumbnail: true, isExport: false);
             if (ok) _host.RecordHistoryEvent(HistoryEntry.Event($"Save: {Path.GetFileName(folder)}"));
             return ok;
@@ -432,7 +460,10 @@ internal sealed class DocumentController
             if (save.ForgotExport) _host.ClearPlayerMarker();
             // A copy of the settings: the Generate panel can change them while the save runs.
             var settings = save.Settings;
+            PrepareProjectGameData(settings);
             await Task.Run(() => ProjectStore.Save(world, path, settings));
+            Document.Settings.GameFolder = settings.GameFolder;
+            Document.Settings.GameVersion = settings.GameVersion;
             _host.SetSavedPinAcks(settings.PendingPinAcks);
             _host.RecordHistoryEvent(entry);
             Document.EndProjectSave(save);
@@ -463,6 +494,21 @@ internal sealed class DocumentController
             _vm.IsBusy = false;
             CloseIfWaiting();
         }
+    }
+
+    public void CapturePrefabFacts()
+    {
+        if (Document.World is { } world && !ReferenceEquals(_vm.Prefabs, PrefabLibrary.Empty))
+            Document.Settings.PrefabFacts = PoiCompatibility.Capture(world, _vm.Prefabs, Document.Settings.PrefabFacts);
+    }
+
+    private void PrepareProjectGameData(ProjectStore.ProjectSettings settings)
+    {
+        if (_host.Install is not { } install || ReferenceEquals(_vm.Prefabs, PrefabLibrary.Empty)) return;
+        settings.GameFolder = install.Root;
+        settings.GameVersion = install.VersionLabel;
+        CapturePrefabFacts();
+        settings.PrefabFacts = [.. Document.Settings.PrefabFacts];
     }
 
     private void QueueRecentThumbnail(string path)
@@ -546,6 +592,26 @@ internal sealed class DocumentController
         if (!_host.CanResumeWorldWork(world)) return false;
         var issues = await _host.ValidateAsync();
         if (issues is null || !_host.CanResumeWorldWork(world)) return false;
+        if (_host.Install is not null && !ReferenceEquals(_vm.Prefabs, PrefabLibrary.Empty))
+        {
+            var missing = PoiCompatibility.FindMissing(world, _vm.Prefabs, Document.Settings.PrefabFacts);
+            if (missing.Count > 0)
+            {
+                var compatibility = new PoiCompatibilityDialog(missing) { Owner = _window };
+                if (compatibility.ShowDialog() != true || !_host.CanResumeWorldWork(world)) return false;
+                if (compatibility.Replace)
+                {
+                    if (!_host.ReplaceMissingPois(world, missing)) return false;
+                    var remaining = missing.Where(poi => poi.Replacement is null).ToList();
+                    int replaced = missing.Sum(poi => poi.Count) - remaining.Sum(poi => poi.Count);
+                    _vm.Report($"Replaced {replaced:N0} missing {(replaced == 1 ? "POI" : "POIs")}.", MessageKind.Routine);
+                    if (remaining.Count > 0)
+                        _vm.Report("Missing POIs kept: " + string.Join(", ", remaining.Select(poi => $"{poi.Name} ({poi.Count:N0})")), MessageKind.Warning);
+                    issues = await _host.ValidateAsync();
+                    if (issues is null || !_host.CanResumeWorldWork(world)) return false;
+                }
+            }
+        }
         var install = _host.Install;
         var (location, name) = Document.ExportSuggestion(install);
         var (gameStatus, gameError) = install is { GameLinkSupported: true }
@@ -762,11 +828,11 @@ internal sealed class DocumentController
     /// </summary>
     private async Task AutosaveAsync()
     {
-        if (!Activity.CanAutosave) return;
+        if (!Activity.CanAutosave || Document.World is null) return;
         _autosaving = true;
         try
         {
-            if (await Document.AutosaveAsync())
+            if (await Document.AutosaveAsync(PrepareProjectGameData))
                 _vm.Report($"Autosaved at {DateTime.Now:t}.", MessageKind.Routine);
         }
         catch (Exception ex)

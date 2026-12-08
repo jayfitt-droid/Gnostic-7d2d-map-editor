@@ -13,11 +13,11 @@ public static class WorldFiles
     public const string MapInfo = "map_info.xml";
     public const string Level = "main.ttw";
 
+    public static string NormalizeFolder(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+
     /// <summary>Compares world folder paths using Windows path casing, without requiring the folders to exist.</summary>
     public static bool SameFolder(string folder, string? otherFolder) =>
-        !string.IsNullOrEmpty(otherFolder) && string.Equals(
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder)),
-            Path.TrimEndingDirectorySeparator(Path.GetFullPath(otherFolder)),
+        !string.IsNullOrEmpty(otherFolder) && string.Equals(NormalizeFolder(folder), NormalizeFolder(otherFolder),
             StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Whether the path is inside <paramref name="folder"/> (not the folder itself), using Windows path casing.</summary>

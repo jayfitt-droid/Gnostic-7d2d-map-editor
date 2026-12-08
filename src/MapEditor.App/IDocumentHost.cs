@@ -4,6 +4,7 @@ using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 using MapEditor.Core.Tours;
 using MapEditor.Core.Validate;
 
@@ -26,6 +27,10 @@ internal interface IDocumentHost
 
     /// <summary>The game install, or null if no game folder is set or it couldn't be read.</summary>
     GameInstall? Install { get; }
+
+    Task<bool> ChangeGameFolderForProjectAsync(string folder);
+
+    bool ReplaceMissingPois(World world, IReadOnlyList<MissingPoi> missing);
 
     /// <summary>A stroke or drag is under way.</summary>
     bool GestureUnderWay { get; }

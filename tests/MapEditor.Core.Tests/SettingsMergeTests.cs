@@ -19,6 +19,47 @@ public sealed class SettingsMergeTests
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
 
     [Fact]
+    public void Selecting_a_game_folder_moves_it_to_the_top_without_losing_other_windows_folders()
+    {
+        var baseline = Parse("""{"RecentGameFolders":["Game2","Game1"]}""");
+        var latest = Parse("""{"RecentGameFolders":["Game3","game2","Game1","A","B","C","D","E"]}""");
+
+        var merged = SettingsMerge.Merge(baseline, baseline, latest, maxRecentFiles: 10,
+            openedGameFolders: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Game2" });
+
+        Assert.Equal(["Game2", "Game3", "Game1", "A", "B", "C", "D", "E"], merged["RecentGameFolders"]!.Deserialize<string[]>()!);
+    }
+
+    [Fact]
+    public void Game_folders_this_window_dropped_stay_out_of_the_merged_list()
+    {
+        var baseline = Parse("""{"RecentGameFolders":["Game1","Gone"]}""");
+        var mine = Parse("""{"RecentGameFolders":["Game2","Game1"]}""");
+        var latest = Parse("""{"RecentGameFolders":["Game1","Gone"]}""");
+
+        var merged = SettingsMerge.Merge(baseline, mine, latest, maxRecentFiles: 10,
+            openedGameFolders: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Game2" },
+            removedGameFolders: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { "Gone" });
+
+        Assert.Equal(["Game2", "Game1"], merged["RecentGameFolders"]!.Deserialize<string[]>()!);
+    }
+
+    [Fact]
+    public void Recent_game_folders_match_full_paths_ignoring_case_and_trailing_separators()
+    {
+        var baseline = Parse("""{"RecentGameFolders":["Game1","Game2/"]}""");
+        var latest = Parse("""{"RecentGameFolders":["Game3/","game3","./GAME2","game2/","Game1"]}""");
+        var merged = SettingsMerge.Merge(baseline, baseline, latest, maxRecentFiles: 10,
+            openedGameFolders: new HashSet<string>(StringComparer.OrdinalIgnoreCase) { Path.GetFullPath("game2") });
+
+        Assert.Equal(["Game2/", "Game3/", "Game1"], merged["RecentGameFolders"]!.Deserialize<string[]>()!);
+
+        merged = SettingsMerge.Merge(baseline, baseline, latest, maxRecentFiles: 10);
+
+        Assert.Equal(["Game3/", "./GAME2", "Game1"], merged["RecentGameFolders"]!.Deserialize<string[]>()!);
+    }
+
+    [Fact]
     public void User_data_folder_choices_merge_per_install_and_keep_unknown_settings()
     {
         var merged = Merge(

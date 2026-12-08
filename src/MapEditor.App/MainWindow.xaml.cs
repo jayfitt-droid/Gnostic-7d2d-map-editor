@@ -237,7 +237,7 @@ public partial class MainWindow : Window
     /// awaited before every open and generate, so a failed task would fail all of those too (#17). If the folder
     /// can't be read, the editor carries on without game data and says so.
     /// </summary>
-    private async Task<bool> LoadGameDataAsync()
+    private async Task<bool> LoadGameDataAsync(bool rememberFolder = false)
     {
         if (_settings.GameFolder is not { } folder || !GameInstall.IsValid(folder))
         {
@@ -286,6 +286,8 @@ public partial class MainWindow : Window
         Map.InvalidateVisual();
         _vm.GameFolderText = $"{folder}\n{prefabs.Count:N0} prefabs, {stamps.Names.Count} stamps, {biomes.Biomes.Count} biomes ({sw.Elapsed.TotalSeconds:0.0} s)"
             + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
+        if (rememberFolder || !_settings.RecentGameFolders.Any(path => GameInstall.IsValid(path) && WorldFiles.SameFolder(install.Root, path)))
+            _settings.RememberGameFolder(install.Root);
         return true;
     }
 
@@ -368,8 +370,44 @@ public partial class MainWindow : Window
                 "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
-        _settings.GameFolder = dialog.FolderName;
-        await ReloadGameDataAsync();
+        await ChangeGameFolderAsync(dialog.FolderName);
+    }
+
+    private void GameFolders_SubmenuOpened(object sender, RoutedEventArgs e)
+    {
+        if (e.OriginalSource != sender || sender is not MenuItem menu) return;
+        menu.Items.Clear();
+        string? current = _install?.Root;
+        foreach (string path in _settings.RecentGameFolders.Where(GameInstall.IsValid).Take(SettingsMerge.MaxRecentGameFolders))
+        {
+            var item = new MenuItem
+            {
+                Header = path.Replace("_", "__"), ToolTip = path, Tag = path,
+                IsCheckable = true, IsChecked = WorldFiles.SameFolder(path, current),
+            };
+            item.Click += RecentGameFolder_Click;
+            menu.Items.Add(item);
+        }
+        if (menu.Items.Count > 0) menu.Items.Add(new Separator());
+        var browse = new MenuItem { Header = "_Browse..." };
+        browse.Click += GameFolder_Click;
+        menu.Items.Add(browse);
+    }
+
+    private async void RecentGameFolder_Click(object sender, RoutedEventArgs e)
+    {
+        if (sender is MenuItem { Tag: string path } item)
+        {
+            item.IsChecked = WorldFiles.SameFolder(path, _install?.Root);
+            if (!item.IsChecked && CanChangeGameFolder() && GameInstall.IsValid(path)) await ChangeGameFolderAsync(path);
+        }
+    }
+
+    private async Task ChangeGameFolderAsync(string folder, bool refreshWorld = true)
+    {
+        _documentController.CapturePrefabFacts();
+        _settings.GameFolder = folder;
+        await ReloadGameDataAsync(refreshWorld, rememberFolder: true);
     }
 
     private async void UserDataFolder_Click(object sender, RoutedEventArgs e)
@@ -397,20 +435,22 @@ public partial class MainWindow : Window
         return true;
     }
 
-    private async Task ReloadGameDataAsync()
+    private async Task ReloadGameDataAsync(bool refreshWorld = true, bool rememberFolder = false)
     {
+        bool wasBusy = _vm.IsBusy;
         _vm.IsBusy = true;
         try
         {
             _vm.Status = "Loading game data...";
             _settings.Save();
-            var load = LoadGameDataAsync();
+            var load = LoadGameDataAsync(rememberFolder);
             _gameDataLoad = load;
             bool loaded = await load;
-            if (_world is { } world)
+            if (refreshWorld && _world is { } world)
             {
                 // Prefabs the old folder didn't have can be converted now.
                 GroundLevel.Resolve(world, _vm.Prefabs);
+                _documentController.CapturePrefabFacts();
                 _prefabTools.Refresh();
                 _townTools.Refresh();
                 ShowWorld(world, keepView: true);
@@ -420,7 +460,8 @@ public partial class MainWindow : Window
         }
         finally
         {
-            _vm.IsBusy = false;
+            _vm.IsBusy = wasBusy;
+            if (!wasBusy) _documentController.CloseIfWaiting();
         }
     }
 

@@ -588,7 +588,9 @@
                     <MenuItem Header="_Package Maps..." Command="{x:Static local:MainWindow.PackageCommand}" />
                 </MenuItem>
                 <MenuItem Header="_Settings" IsEnabled="{Binding IsWorldMode}">
-                    <MenuItem Header="_Game Folder..." Click="GameFolder_Click" />
+                    <MenuItem Header="_Game Folder" SubmenuOpened="GameFolders_SubmenuOpened">
+                        <MenuItem Header="_Browse..." Click="GameFolder_Click" />
+                    </MenuItem>
                     <MenuItem x:Name="UserDataFolderItem" Header="_User Data Folder..." Click="UserDataFolder_Click" IsEnabled="False" />
                     <MenuItem Header="_Autosave Every 5 Minutes" IsCheckable="True" IsChecked="{Binding Autosave}" />
                     <MenuItem x:Name="CheckUpdatesAtStartItem" Header="_Check for updates at start" IsCheckable="True" Click="CheckUpdatesAtStart_Click" />
