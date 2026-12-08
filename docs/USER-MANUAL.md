@@ -733,6 +733,8 @@ With **Whole map**, click **Generate** to apply the selected biome choice and ma
 
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
 
+**Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate**.
+
 With **By height**, set each band's start height in metres above sea level. Sea level is 30 m. The default start heights are Desert 0 m, Forest 6 m, Burnt forest 42 m, Wasteland 56 m and Snow 70 m. Wasteland is off by default. The editor keeps the biome below sea level.
 
 Select **Only paint the bands that are on** to keep the current biome where a band is off. Clear it to fill gaps with a band that is on.
