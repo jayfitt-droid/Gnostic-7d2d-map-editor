@@ -59,13 +59,15 @@ To look for a new version, click **Help > Check for Updates...**. This menu item
 
 ### Set the game folder
 
-The editor finds the game through Steam. To select a different install, click **Settings > Game Folder...**. Select the folder that contains the `Data` folder.
+The editor finds the game through Steam. Open **Settings > Game Folder** to see the game folders you used. The most recent folder is at the top. A tick shows the current folder. Click a folder to switch to it.
+
+To add a game folder, click **Settings > Game Folder > Browse...**. Select the folder that contains the `Data` folder.
 
 You can also click **Change...** on the **World** tab. Wait for the current operation to finish before you change the folder. You can edit or save the world again after the editor loads the game data.
 
 #### Game 2.x and Undead Legacy
 
-For game 2.0 through 2.6, select that install in **Settings > Game Folder...**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
+For game 2.0 through 2.6, select that install in **Settings > Game Folder**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
 
 With a game 2.x folder, the editor arranges town districts as game 2.x does.
 
@@ -344,6 +346,8 @@ To edit the drawing for terrain you already built, go to **Generate > Terrain**.
 
 Double-click a `.7dmap` file in File Explorer to open it in the installed editor. The portable copy does not register this file type.
 
+When you save a project with game data loaded, the project keeps the game folder and version. If the saved folder differs from the current one, the editor asks before it switches. Click **Yes** to use the saved folder. Click **No** to keep the current folder. If the saved folder is unavailable, the editor keeps the current folder and shows a warning in **Messages**. Older projects get these details the next time you save them with game data loaded.
+
 When you open a project with missing world files, the editor shows a warning.
 
 Sometimes the editor cannot read an entry in a world file, for example a POI or a spawn point. Then it leaves out that entry and shows a warning. The rest of the world opens. If `biomes.png` or `radiation.png` does not fit the world size, the editor keeps the file as it is and shows a warning in the **World** tab. The map does not show or paint that layer, and export writes the file back with no change.
@@ -577,7 +581,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 
 ### Make the world in one run
 
-1. Set the game folder under **Settings > Game Folder...**.
+1. Set the game folder under **Settings > Game Folder**.
 2. Set the options for the stages you want to run.
 3. Click **Generate all** at the top of the panel.
 4. If the editor asks to replace the terrain, click **OK** to continue.
@@ -1000,8 +1004,15 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 ### Export
 
 1. Press **Ctrl+E**, or click **Export**.
-2. To play the world, click **Use the game's GeneratedWorlds folder**. The editor selects the folder for the current install.
-3. The editor validates the world before it writes the world folder. The issues are in a list under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
+2. If the **Missing POIs** dialog opens, select one of the options below.
+3. To play the world, click **Use the game's GeneratedWorlds folder**. The editor selects the folder for the current install.
+4. Review the validation results under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
+
+The editor checks each POI against the current game folder before it opens **Export World**. If a POI is missing, the editor shows its name, count and possible replacement.
+
+- Click **Replace with similar POIs** to replace the POIs that have a match. A match has the same zoning and difficulty tier. It fits inside the original footprint. POIs with no match stay in the world. The editor lists them in **Messages** and checks the world again. Press **Ctrl+Z** to undo all the replacements in one step.
+- Click **Export anyway** to continue with the missing POIs in the world.
+- Click **Cancel** to stop the export.
 
 If the world has no spawn points, the editor adds one on the dry ground nearest the centre. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
 
@@ -1020,7 +1031,7 @@ The playtest save is a save named `<world> Playtest`. **Export World** has two o
 - **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
 - **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the changed chunks in the open save](#rebuild-the-changed-chunks-in-the-open-save). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
 
-Set the game folder in **Settings > Game Folder...** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
+Set the game folder in **Settings > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
 
 The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the options for the save name, change the world name.
 
@@ -1086,7 +1097,7 @@ If the export fails or you cancel it, the editor keeps the existing PNG file.
 
 Use **Package** to share your maps with other players. The editor puts one or more exported maps into a mod zip. The zip also holds the custom prefabs that the maps use. A player unzips it into the game's `Mods` folder.
 
-1. Set the game folder first (**Settings > Game Folder...**). The editor uses it to find the game's own prefabs.
+1. Set the game folder first (**Settings > Game Folder**). The editor uses it to find the game's own prefabs.
 2. Click **Package**, or click **World > Package Maps**. You do not have to open a world.
 3. Select the maps from the list. The list shows the maps in the game's `GeneratedWorlds` folder.
 4. Type a **Display name**. The editor makes the **Name** (the mod folder name) from it. You can change the name.
