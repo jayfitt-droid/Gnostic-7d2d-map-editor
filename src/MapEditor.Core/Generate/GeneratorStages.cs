@@ -93,7 +93,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
         var terrainProgress = byHeight && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
-            cancel, replan, byHeight, oneBiome, mode);
+            cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 
@@ -107,7 +107,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // Town planning reads the finished biome map, after the bands have been painted.
         var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
             session, options.Seed, blendRegion, progress: progress is null ? null : new TerrainProgress(progress, 0.9, 0.1),
-            cancel: cancel) : null;
+            cancel: cancel, seaLevel: settings.SeaLevel) : null;
         int cleared = 0, unusable = 0;
         if (!_addOnly && settings.Sites.Count > 0)
         {
@@ -149,7 +149,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (mode == TerrainBiomeMode.CurrentLayout) return new(0, 0, 0);
         if (mode == TerrainBiomeMode.ByHeight)
             return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
-                session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel);
+                session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel, seaLevel: settings.SeaLevel);
 
         cancel.ThrowIfCancellationRequested();
         GeneratorEditState.Touch(session, settings);
@@ -286,7 +286,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var result = FeatureStage.Run(world, settings.Features.Clone(), settings.PlacedFeatures, data.Stamps, data.Mixer,
-            data.Prefabs, settings.Sites, settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel);
+            data.Prefabs, settings.Sites, settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel,
+            settings.GroundOffset);
         changes = RestoreBridges(taken, session, changes with { Features = result.Removed });
         SetCompletion(GeneratorStage.Features);
         RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
@@ -300,7 +301,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         GeneratorEditState.Touch(session, settings);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Wilderness, session);
         var result = HighwayStage.Run(world, settings.Highways.Clone(), settings.PlacedRoads, data.Prefabs, data.Mixer,
-            settings.Sites, session, progress, cancel, BridgeAreas(taken));
+            settings.Sites, session, progress, cancel, BridgeAreas(taken), settings.SeaLevel);
         changes = RestoreBridges(taken, session, changes with { Highways = result.Removed });
         SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
         return new(result, changes, result.Added.Count, result.Notes);

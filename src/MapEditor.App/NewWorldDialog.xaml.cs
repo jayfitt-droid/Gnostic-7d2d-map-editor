@@ -20,7 +20,12 @@ public partial class NewWorldDialog : Window
         NameBox.Text = "My World";
         SizeBox.ItemsSource = sizes.Select(SizeLabel).ToList();
         SizeBox.SelectedIndex = sizes.IndexOf(settings.Size);
-        BaseHeightBox.Text = settings.BaseHeight.ToString(CultureInfo.CurrentCulture);
+        SeaLevelBox.Text = settings.SeaLevel.ToString(CultureInfo.CurrentCulture);
+        KeepGroundBox.IsChecked = settings.KeepGroundHeight;
+        UpdateGroundHeightLabel();
+        BaseHeightBox.Text = (settings.BaseHeight - GroundHeightReference).ToString(CultureInfo.CurrentCulture);
+        KeepGroundBox.Checked += KeepGroundChanged;
+        KeepGroundBox.Unchecked += KeepGroundChanged;
         SeedBox.Text = NewSeed().ToString(CultureInfo.InvariantCulture);
         PresetBox.ItemsSource = presets;
         PresetBox.SelectedItem = NewWorldPreferences.FindPreset(settings.PresetName, presets);
@@ -117,6 +122,22 @@ public partial class NewWorldDialog : Window
         SeedBox.Text = seed.ToString(CultureInfo.InvariantCulture);
     }
 
+    private bool KeepsGroundHeight => KeepGroundBox.IsChecked == true;
+    private int GroundHeightReference => KeepsGroundHeight ? 0 : StampOp.DefaultWaterLevel;
+
+    private void UpdateGroundHeightLabel() =>
+        BaseHeightLabel.Text = KeepsGroundHeight ? "Ground height (m)" : "Ground height above sea level (m)";
+
+    private void KeepGroundChanged(object sender, RoutedEventArgs e)
+    {
+        UpdateGroundHeightLabel();
+        if (double.TryParse(BaseHeightBox.Text, NumberStyles.Float, CultureInfo.CurrentCulture, out double height))
+        {
+            int change = KeepsGroundHeight ? StampOp.DefaultWaterLevel : -StampOp.DefaultWaterLevel;
+            BaseHeightBox.Text = (height + change).ToString(CultureInfo.CurrentCulture);
+        }
+    }
+
     private void Create_Click(object sender, RoutedEventArgs e)
     {
         string name = NameBox.Text.Trim();
@@ -125,12 +146,24 @@ public partial class NewWorldDialog : Window
             ErrorText.Text = "Enter a name that can be used as a folder name.";
             return;
         }
-        if (!TryNumber(BaseHeightBox, 2, 250, out double baseHeight) ||
-            !int.TryParse(SeedBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed))
+        if (!byte.TryParse(SeaLevelBox.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out byte seaLevel) ||
+            seaLevel is < GeneratorSettings.MinSeaLevel or > GeneratorSettings.MaxSeaLevel)
         {
-            ErrorText.Text = "Check the numbers: a ground height of 2-250 and a whole-number seed.";
+            ErrorText.Text = "Enter a whole-number sea level from 10 to 150 m.";
             return;
         }
+        int reference = GroundHeightReference;
+        if (!TryNumber(BaseHeightBox, 2 - reference, 250 - reference, out double groundHeight))
+        {
+            ErrorText.Text = $"Enter a ground height from {2 - reference} to {250 - reference} m.";
+            return;
+        }
+        if (!int.TryParse(SeedBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed))
+        {
+            ErrorText.Text = "Enter a whole-number seed.";
+            return;
+        }
+        float baseHeight = (float)(groundHeight + reference);
 
         BiomePlan? plan = null;
         if (GeneratesBiomes)
@@ -157,9 +190,10 @@ public partial class NewWorldDialog : Window
         };
 
         // Flat ground: the Generate panel's terrain stage raises it.
-        Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], (float)baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
+        Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
             (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? BiomeLayout.ForestColor,
-            Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight);
+            Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight,
+            SeaLevel: seaLevel, KeepGroundHeight: KeepsGroundHeight);
         Preferences = new NewWorldPreferences
         {
             Size = Options.Size,
@@ -175,6 +209,8 @@ public partial class NewWorldDialog : Window
             BiomeShares = _shares.Rows.ToDictionary(s => s.Name, s => s.Weight),
             PresetName = Preset.Name,
             BaseHeight = Options.BaseHeight,
+            SeaLevel = Options.SeaLevel,
+            KeepGroundHeight = Options.KeepGroundHeight,
             Edges = Options.Edges!,
         };
         Generate = sender == PrimaryButton && ShapeKind != LandShapeKind.Drawn;

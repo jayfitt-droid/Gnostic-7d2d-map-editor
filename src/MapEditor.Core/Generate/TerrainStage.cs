@@ -249,7 +249,8 @@ public static class TerrainStage
     public static TerrainResult Run(World world, TerrainOptions options, StampLibrary stamps, RwgMixer mixer,
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null,
-        bool biomesByHeight = false, uint? oneBiome = null, TerrainBiomeMode biomeMode = TerrainBiomeMode.CurrentLayout)
+        bool biomesByHeight = false, uint? oneBiome = null, TerrainBiomeMode biomeMode = TerrainBiomeMode.CurrentLayout,
+        byte seaLevel = StampOp.DefaultWaterLevel, int groundOffset = 0)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -322,18 +323,18 @@ public static class TerrainStage
         if (area is null)
         {
             target = world.Height;
-            ushort baseRaw = TerrainBrush.ToRaw(options.BaseHeight);
+            ushort baseRaw = TerrainBrush.ToRaw(options.BaseHeight + groundOffset);
             Array.Fill(target.Data, baseRaw);
             cancel.ThrowIfCancellationRequested();
             ClearWater(world.Water ??= new Grid<byte>(world.Size, world.Size), session);
             cancel.ThrowIfCancellationRequested();
             // A land shape decides the edges itself.
-            if (land is null) NewWorldGenerator.AddBorders(world, options.Edges, stamps, new Random(options.Seed + 1), session);
+            if (land is null) NewWorldGenerator.AddBorders(world, options.Edges, stamps, new Random(options.Seed + 1), session, seaLevel, groundOffset);
         }
         else
         {
             target = new Grid<ushort>(region.X1 - region.X0, region.Z1 - region.Z0);
-            Array.Fill(target.Data, TerrainBrush.ToRaw(options.BaseHeight));
+            Array.Fill(target.Data, TerrainBrush.ToRaw(options.BaseHeight + groundOffset));
         }
 
         cancel.ThrowIfCancellationRequested();
@@ -342,6 +343,8 @@ public static class TerrainStage
             cancel.ThrowIfCancellationRequested();
             var (stamp, at, rule, biomeIndex) = draws[i];
             var local = area is null ? at : at with { X = at.X - region.X0, Z = at.Z - region.Z0 };
+            // Only absolute stamps carry the ground offset. Additive stamps contribute a height difference.
+            if (!local.Additive) local = local with { HeightOffset = local.HeightOffset + groundOffset };
             StampOp.Draw(target, null, stamp, local);
             if (!biomesByHeight && rule.UseBiomeMask)
                 PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
@@ -350,7 +353,7 @@ public static class TerrainStage
 
         // RWG keeps the ground at least 2 m up (AdjustHeights).
         cancel.ThrowIfCancellationRequested();
-        ushort floor = TerrainBrush.ToRaw(2);
+        ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
         if (area is null)
         {
             Parallel.For(0, target.Height, new ParallelOptions { CancellationToken = cancel }, z =>
@@ -358,15 +361,15 @@ public static class TerrainStage
                 foreach (ref var h in target.Row(z)) if (h < floor) h = floor;
             });
             cancel.ThrowIfCancellationRequested();
-            if (land is not null) LandShapes.Press(target, land, region, cancel: cancel);
+            if (land is not null) LandShapes.Press(target, land, region, cancel: cancel, groundOffset: groundOffset);
             cancel.ThrowIfCancellationRequested();
             StampOp.FinalizeWater(world.Height, world.Water!, region, cancel);
             cancel.ThrowIfCancellationRequested();
-            if (land is not null) LandShapes.FillSea(world.Height, world.Water!, land, region, session, cancel);
+            if (land is not null) LandShapes.FillSea(world.Height, world.Water!, land, region, session, cancel, seaLevel);
         }
         else
         {
-            if (land is not null) LandShapes.Press(target, land, region, region.X0, region.Z0, cancel);
+            if (land is not null) LandShapes.Press(target, land, region, region.X0, region.Z0, cancel, groundOffset);
             cancel.ThrowIfCancellationRequested();
             Blend(world.Height, target, region, areaMetres, floor, cancel);
             cancel.ThrowIfCancellationRequested();
@@ -377,9 +380,12 @@ public static class TerrainStage
                 cancel.ThrowIfCancellationRequested();
                 StampOp.FinalizeWater(world.Height, water, region, cancel);
                 cancel.ThrowIfCancellationRequested();
-                if (land is not null) LandShapes.FillSea(world.Height, water, land, region, cancel);
+                if (land is not null) LandShapes.FillSea(world.Height, water, land, region, cancel, seaLevel);
             }
         }
+        if (groundOffset != seaLevel - StampOp.DefaultWaterLevel && world.Water is { } seaWater
+            && (land is not null || options.Edges.Contains(EdgeStyle.Water)))
+            LandShapes.SpreadSea(world.Height, seaWater, region, seaLevel, session, cancel);
         cancel.ThrowIfCancellationRequested();
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
     }

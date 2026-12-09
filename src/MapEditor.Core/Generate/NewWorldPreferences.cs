@@ -24,6 +24,8 @@ public sealed record NewWorldPreferences
     public Dictionary<string, int> BiomeShares { get; init; } = [];
     public string PresetName { get; init; } = BuiltInPresets.All[0].Name;
     public float BaseHeight { get; init; } = 35;
+    public int SeaLevel { get; init; } = StampOp.DefaultWaterLevel;
+    public bool KeepGroundHeight { get; init; }
     public EdgeStyle[] Edges { get; init; } = [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land];
 
     public static GeneratorPreset FindPreset(string? name, IEnumerable<GeneratorPreset> presets) =>
@@ -63,6 +65,7 @@ public sealed record NewWorldPreferences
             BiomeShares = weights,
             PresetName = FindPreset(PresetName, presets).Name,
             BaseHeight = BaseHeight is >= 2 and <= 250 ? BaseHeight : defaults.BaseHeight,
+            SeaLevel = SeaLevel is >= GeneratorSettings.MinSeaLevel and <= GeneratorSettings.MaxSeaLevel ? SeaLevel : defaults.SeaLevel,
             Edges = Edges is { Length: 4 }
                 ? Edges.Select(edge => Enum.IsDefined(edge) ? edge : EdgeStyle.Land).ToArray()
                 : defaults.Edges,

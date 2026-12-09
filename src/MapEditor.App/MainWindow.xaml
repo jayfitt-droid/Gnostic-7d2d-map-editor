@@ -971,7 +971,7 @@
                             <CheckBox Content="Additive" IsChecked="{Binding StampAdditive}" Margin="16,0,0,0" ToolTip="Add height instead of blending" />
                             <CheckBox Content="Fill water" IsChecked="{Binding StampWater}"
                                       Visibility="{Binding ShowStampWaterOption, Converter={StaticResource BoolToVisibility}}"
-                                      ToolTip="Fill the stamp's low ground with water at 30 m (lake, river and water stamps always do)" />
+                                      ToolTip="Fill the stamp's low ground with water (lake, river and water stamps always do)" />
                         </StackPanel>
 
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
@@ -1933,6 +1933,14 @@
                                                     <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource GenLabel}" />
                                                     <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.TerrainSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Terrain seed" />
                                                 </DockPanel>
+                                                <DockPanel Margin="0,10,0,0">
+                                                    <TextBlock DockPanel.Dock="Left" Text="Sea level" Style="{StaticResource GenLabel}" />
+                                                    <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    <TextBox Style="{StaticResource GenNumberBox}" Text="{Binding Generate.SeaLevel, UpdateSourceTrigger=LostFocus}"
+                                                             AutomationProperties.Name="Sea level (m)" ToolTip="Enter a whole number from 10 to 150" />
+                                                </DockPanel>
+                                                <CheckBox Content="Keep ground where it is" IsChecked="{Binding Generate.KeepGroundHeight}"
+                                                          ToolTip="Keep ground heights when the sea level changes so more or less land floods" />
                                                 <StackPanel Margin="0,12,0,0" Visibility="{Binding Generate.UsesPerBiomeWeights, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock Text="Per biome" FontWeight="SemiBold" Margin="0,0,0,4" />
                                                     <TextBlock Text="Tick a biome to give it its own plains, hills and mountains. Unticked wasteland gets no mountains, as in the game."
@@ -1975,7 +1983,7 @@
                                         <Expander Style="{StaticResource LinkExpander}" Header="Help" Margin="0,6,0,0" HorizontalAlignment="Stretch">
                                             <StackPanel>
                                                 <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Only an area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground and keeps the biomes under built towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
-                                                <TextBlock Text="By height uses the Plains, Hills and Mountains settings at the top of this card. It paints the bands after making the ground. Band heights start at the 30 m sea level. With a layout, you can set a mix for each biome under More settings." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                                <TextBlock Text="By height uses the Plains, Hills and Mountains settings at the top of this card. It paints the bands after making the ground. Band heights start at the project's sea level. With a layout, you can set a mix for each biome under More settings." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                             </StackPanel>
                                         </Expander>
                                     </StackPanel>
@@ -2226,7 +2234,7 @@
                                                     <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.FeatureSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Feature seed" />
                                                 </DockPanel>
                                                 <CheckBox Content="Mountain lakes" IsChecked="{Binding Generate.MountainLakes}" Margin="0,8,0,0"
-                                                          ToolTip="Lakes fill at their own ground level instead of the game's fixed 30 m, so they hold water on high ground and may sit in the mountains" />
+                                                          ToolTip="Lakes fill according to their rim height, so they can hold water high in the mountains" />
                                                 <CheckBox Content="Long rivers" IsChecked="{Binding Generate.LongRivers}" Margin="0,4,0,0"
                                                           ToolTip="Each river runs downhill, stamp after stamp, until it reaches water or the edge; one that runs dry ends in a lake" />
                                                 <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsEnabled="{Binding Generate.LongRivers}"

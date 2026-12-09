@@ -13,6 +13,58 @@ public sealed class LandShapeTests
     private static LandShape Shape(LandShapeKind kind, int seed = 7, int land = 45, MapEdge edge = MapEdge.South) =>
         new() { Kind = kind, Seed = seed, LandPercent = land, PeninsulaEdge = edge };
 
+    [Fact]
+    public void A_low_sea_keeps_a_blank_world_on_the_2_m_floor()
+    {
+        var options = new NewWorldOptions("Low", 1024, BaseHeight: 2, NoiseAmplitude: 0, SeaLevel: 10);
+        var world = NewWorldGenerator.Create(options, StampLibrary.Empty, null);
+        Assert.All(world.Height.Data, raw => Assert.True(World.HeightToMetres(raw) >= 2 - 0.01f, $"{World.HeightToMetres(raw)} m"));
+    }
+
+    [Fact]
+    public void Sea_level_moves_the_coast_and_shelf_unless_ground_is_kept()
+    {
+        var options = new NewWorldOptions("Island", 1024, BaseHeight: 35, NoiseAmplitude: 0, Shape: Shape(LandShapeKind.Island));
+        var original = NewWorldGenerator.Create(options, StampLibrary.Empty, null);
+        var raised = NewWorldGenerator.Create(options with { SeaLevel = 60 }, StampLibrary.Empty, null);
+        var flooded = NewWorldGenerator.Create(options with { SeaLevel = 60, KeepGroundHeight = true }, StampLibrary.Empty, null);
+        var exposed = NewWorldGenerator.Create(options with { SeaLevel = 10, KeepGroundHeight = true }, StampLibrary.Empty, null);
+
+        Assert.True(original.Height.Data.SequenceEqual(flooded.Height.Data));
+        Assert.True(original.Height.Data.SequenceEqual(exposed.Height.Data));
+        var heights = original.Height.Data.Zip(raised.Height.Data, (old, current) => current - old);
+        Assert.True(heights.All(delta => Math.Abs(delta - TerrainBrush.ToRaw(30)) <= 1));
+        var water = original.Water!.Data;
+        Assert.Contains((byte)30, water);
+        Assert.True(water.Zip(raised.Water!.Data).All(cell => cell.Second == (cell.First == 0 ? 0 : 60)));
+        Assert.Contains((byte)60, flooded.Water!.Data);
+        Assert.True(flooded.Water.Data.Count(level => level > 0) > water.Count(level => level > 0));
+        Assert.DoesNotContain(exposed.Water!.Data, level => level > 0);
+    }
+
+    [Fact]
+    public void Raised_sea_reaches_all_connected_low_ground_on_an_island_when_ground_is_kept()
+    {
+        var options = new NewWorldOptions("Island", 1024, BaseHeight: 35, NoiseAmplitude: 0,
+            Shape: Shape(LandShapeKind.Island), SeaLevel: 60, KeepGroundHeight: true);
+        var world = NewWorldGenerator.Create(options, StampLibrary.Empty, null);
+
+        // This flat island has no heights above the new water surface, so the fill must reach every cell.
+        Assert.True(world.Height.Data.Max() / 257f - 0.5f <= options.SeaLevel);
+        Assert.True(world.Water!.Data.AsSpan().IndexOfAnyExcept(options.SeaLevel) < 0);
+    }
+
+    [Fact]
+    public void The_shelf_stays_at_least_two_metres_high_with_a_low_sea()
+    {
+        var options = new NewWorldOptions("Island", 1024, BaseHeight: 35, NoiseAmplitude: 0,
+            Shape: Shape(LandShapeKind.Island), SeaLevel: 10);
+        var world = NewWorldGenerator.Create(options, StampLibrary.Empty, null);
+
+        Assert.Equal(TerrainBrush.ToRaw(2), world.Height.Data.Min());
+        Assert.Equal(options.SeaLevel, world.Water![0, 0]);
+    }
+
     /// <summary>Whether any cell on the edge's outer row is land.</summary>
     private static bool TouchesEdge(LandField f, MapEdge edge)
     {

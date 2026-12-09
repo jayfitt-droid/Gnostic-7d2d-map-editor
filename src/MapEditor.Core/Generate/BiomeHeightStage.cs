@@ -42,7 +42,8 @@ public static class BiomeHeightStage
 
     public static BiomeHeightResult Run(World world, BiomeBandOptions options, StampLibrary stamps, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, EditSession session, int terrainSeed, GridRect? region = null,
-        BiomeMaskRecord? mask = null, IProgress<double>? progress = null, CancellationToken cancel = default)
+        BiomeMaskRecord? mask = null, IProgress<double>? progress = null, CancellationToken cancel = default,
+        byte seaLevel = StampOp.DefaultWaterLevel)
     {
         cancel.ThrowIfCancellationRequested();
         var layer = world.Biomes ?? throw new InvalidOperationException("This world has no editable biome map. Paint biomes first.");
@@ -76,7 +77,7 @@ public static class BiomeHeightStage
             {
                 if (protectedCells is not null && protectedCells[x + z * grid.Width]) continue;
                 int mx = Math.Min(world.Size - 1, x * cell + cell / 2);
-                float height = World.HeightToMetres(world.Height[mx, mz]) - StampOp.DefaultWaterLevel;
+                float height = World.HeightToMetres(world.Height[mx, mz]) - seaLevel;
                 if (height < 0) continue;
 
                 // Shift all the edges together, with less wander where the lowest bands meet the sea.

@@ -43,6 +43,8 @@ public partial class MainWindow
         bool RanEmpty(GeneratorStage stage) => GeneratorPlan.Mark(settings, stage) == StageMark.NothingPlaced;
 
         g.Load(settings, world.Size);
+        _vm.SeaLevel = settings.SeaLevel;
+        _vm.WaterLevel = settings.SeaLevel;
         g.HasWorld = true;
         g.TerrainStatus = settings.Done.Contains(GeneratorStage.Terrain)
             ? $"Generated before, with seed {settings.Terrain.Seed}."
@@ -328,7 +330,7 @@ public partial class MainWindow
             {
                 NoteGeneratorState(session);
                 made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, gen.Sites,
-                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session);
+                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset);
             }))
             return;
         if (made.Count == 0)

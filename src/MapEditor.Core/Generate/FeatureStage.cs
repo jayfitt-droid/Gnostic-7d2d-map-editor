@@ -35,7 +35,7 @@ public sealed class FeatureOptions
     /// <summary>One row per kind; empty means rwgmixer's defaults for the world's size.</summary>
     public List<FeatureRow> Rows { get; set; } = [];
 
-    /// <summary>Lakes hold water at their own ground level, so they may sit on mountain tiles too, instead of RWG's fixed 30 m.</summary>
+    /// <summary>Lakes hold water according to their rim height, so they may sit on mountain tiles too.</summary>
     public bool MountainLakes { get; set; }
 
     /// <summary>Each river is a chain of river stamps running downhill until it reaches water or the map edge, or ends in a lake.</summary>
@@ -86,7 +86,7 @@ public sealed class Feature
     /// <summary>The water cells it filled, as runs [z, x0, x1) of one row each.</summary>
     public List<int[]> Water { get; set; } = [];
 
-    /// <summary>Cells where the ground would have gone under the 2 m floor, as [x, z, raw height not taken off].</summary>
+    /// <summary>Cells where the ground would have gone under the terrain floor, as [x, z, raw height not taken off].</summary>
     public List<int[]> Clipped { get; set; } = [];
 
     public Feature Clone() => new()
@@ -283,7 +283,8 @@ public static class FeatureStage
     /// </summary>
     public static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
         PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight, EditSession session,
-        IProgress<double>? progress = null, CancellationToken cancel = default)
+        IProgress<double>? progress = null, CancellationToken cancel = default,
+        int groundOffset = 0)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(features, f => f.Clone(), all);
@@ -320,7 +321,7 @@ public static class FeatureStage
             {
                 List<Feature>? made = row.Kind == FeatureKind.River && options.LongRivers
                     ? PlaceRiver(world, cells, stamps, names, row, options, baseHeight, rand, nextChain, null)
-                    : PlaceOne(world, cells, stamps, names, row, options, baseHeight, rand, added) is { } one ? [one] : null;
+                    : PlaceOne(world, cells, stamps, names, row, options, baseHeight, rand, added, LakeLevel(groundOffset)) is { } one ? [one] : null;
                 if (made is null) continue;
                 if (made.Any(f => f.Chain != 0)) nextChain++;
                 added.AddRange(made);
@@ -332,9 +333,9 @@ public static class FeatureStage
         // Features placed by hand that a terrain run took out come back too, filling to the new ground's level.
         var back = features.Where(f => !f.Drawn).ToList();
         foreach (var f in back.Where(f => f.Chain == 0))
-            f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn));
+            f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn), LakeLevel(groundOffset));
         var toDraw = back.Concat(added).ToList();
-        Draw(world, toDraw, stamps, session, progress, cancel);
+        Draw(world, toDraw, stamps, session, progress, cancel, groundOffset);
         features.AddRange(added);
         return new FeatureResult(added, shortfalls, removed);
     }
@@ -345,7 +346,7 @@ public static class FeatureStage
     /// </summary>
     public static List<Feature> PlaceByHand(World world, FeatureKind kind, float x, float z, FeatureOptions options, List<Feature> features,
         StampLibrary stamps, RwgMixer mixer, PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight,
-        int seed, EditSession session)
+        int seed, EditSession session, int groundOffset = 0)
     {
         var names = stamps.WithPrefix(StampPrefix(kind));
         if (names.Count == 0) throw new InvalidOperationException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps.");
@@ -365,11 +366,11 @@ public static class FeatureStage
             var stamp = stamps.Get(names[rand.Next(names.Count)]);
             var f = Make(kind, stamp, x, z, RandomScale(row, rand), rand.Next(360), baseHeight);
             f.Cells = CoveredCells(world.Size, x, z, Half(f));
-            f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, []);
+            f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, [], LakeLevel(groundOffset));
             made = [f];
         }
         foreach (var f in made) f.ByHand = true;
-        Draw(world, made, stamps, session, null, default);
+        Draw(world, made, stamps, session, null, default, groundOffset);
         features.AddRange(made);
         return made;
     }
@@ -447,7 +448,7 @@ public static class FeatureStage
     /// footprint free. Null if none has.
     /// </summary>
     private static Feature? PlaceOne(World world, FeatureCells cells, StampLibrary stamps, IReadOnlyList<string> names, FeatureRow row,
-        FeatureOptions options, float baseHeight, Random rand, IEnumerable<Feature> earlier)
+        FeatureOptions options, float baseHeight, Random rand, IEnumerable<Feature> earlier, byte lakeLevel)
     {
         var stamp = stamps.Get(names[rand.Next(names.Count)]);
         float scale = RandomScale(row, rand);
@@ -461,7 +462,7 @@ public static class FeatureStage
             if (cells.Footprint(x, z, Half(f)) is not { } covered) continue;
             cells.Take(covered);
             f.Cells = covered;
-            f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, earlier);
+            f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, earlier, lakeLevel);
             return f;
         }
         return null;
@@ -481,23 +482,27 @@ public static class FeatureStage
         return list;
     }
 
-    /// <summary>RWG's water surface (WorldBuilder.WaterHeight).</summary>
-    private const byte RwgWater = StampOp.DefaultWaterLevel;
+    /// <summary>
+    /// The level lakes and rivers fill to: RWG's 30 m moved by the ground offset. With the ground following the sea
+    /// this is the sea level; with the ground kept where it is, lakes stay at the level their ground was made for.
+    /// </summary>
+    private static byte LakeLevel(int groundOffset) => (byte)Math.Clamp(StampOp.DefaultWaterLevel + groundOffset, 1, 255);
 
     /// <summary>
-    /// The water a feature fills to. Lakes and rivers: RWG's 30 m, or for mountain lakes as far under their own rim
+    /// The water a feature fills to. Lakes and rivers: <see cref="LakeLevel"/>, or for mountain lakes as far under their own rim
     /// as RWG's lakes sit under its base. Canyons and craters: only if they touch water already there or placed
     /// earlier in the run, at that water's level.
     /// </summary>
-    private static byte WaterLevelFor(World world, Feature f, StampImage stamp, FeatureOptions options, float baseHeight, IEnumerable<Feature> earlier)
+    private static byte WaterLevelFor(World world, Feature f, StampImage stamp, FeatureOptions options, float baseHeight,
+        IEnumerable<Feature> earlier, byte lakeLevel)
     {
         switch (f.Kind)
         {
             case FeatureKind.Lake when options.MountainLakes:
-                return Level(RimGround(world, f, stamp) - (baseHeight - RwgWater));
+                return Level(RimGround(world, f, stamp) - (baseHeight - StampOp.DefaultWaterLevel));
             case FeatureKind.Lake:
             case FeatureKind.River:
-                return RwgWater;
+                return lakeLevel;
         }
 
         // RWG checks the stamp's area against the water stamps' areas; here, against water in the world or placed
@@ -574,15 +579,16 @@ public static class FeatureStage
     /// before its water layer, so one feature's ground can't strand another's water.
     /// </summary>
     private static void Draw(World world, List<Feature> features, StampLibrary stamps, EditSession session, IProgress<double>? progress,
-        CancellationToken cancel)
+        CancellationToken cancel, int groundOffset)
     {
+        ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
         for (int i = 0; i < features.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var f = features[i];
             var stamp = stamps.Get(f.Stamp);
             session.Touch(world.Height, f.Reach(world.Size));
-            f.Clipped = Carve(world.Height, f, stamp);
+            f.Clipped = Carve(world.Height, f, stamp, floor);
             progress?.Report((i + 1) / (2.0 * Math.Max(1, features.Count)));
         }
         for (int i = 0; i < features.Count; i++)
@@ -643,21 +649,18 @@ public static class FeatureStage
         return [.. rows.SelectMany(r => r)];
     }
 
-    /// <summary>RWG keeps the ground at least this high (AdjustHeights).</summary>
-    private static readonly ushort Floor = TerrainBrush.ToRaw(2);
-
     /// <summary>
     /// Lowers the ground by what the stamp takes off RWG's base (its height minus the base, times its alpha), keeping
-    /// it above the 2 m floor. Returns the cells the floor held up and by how much, so it can be taken out exactly.
+    /// it above the terrain floor. Returns the cells the floor held up and by how much, so it can be taken out exactly.
     /// </summary>
-    private static List<int[]> Carve(Grid<ushort> height, Feature f, StampImage stamp)
+    private static List<int[]> Carve(Grid<ushort> height, Feature f, StampImage stamp, ushort minHeight)
     {
         var rect = f.Reach(height.Width);
         var clipped = new List<int[]>[Math.Max(0, rect.Z1 - rect.Z0)];
         Walk(height, f, stamp, (z, row, x, delta) =>
         {
             int now = row[x], want = now + delta;
-            int floor = Math.Min(now, Floor);
+            int floor = Math.Min(now, minHeight);
             int set = Math.Clamp(want, floor, ushort.MaxValue);
             row[x] = (ushort)set;
             if (set != want) (clipped[z - rect.Z0] ??= []).Add([x, z, set - want]);
@@ -817,7 +820,7 @@ public static class FeatureStage
     private static List<Feature>? PlaceRiver(World world, FeatureCells cells, StampLibrary stamps, IReadOnlyList<string> names, FeatureRow row,
         FeatureOptions options, float baseHeight, Random rand, int chain, (float X, float Z)? from)
     {
-        float offset = baseHeight - RwgWater;
+        float offset = baseHeight - StampOp.DefaultWaterLevel;
         // Rivers start on high ground: random free cells from the highest quarter.
         List<(int, int)> starts;
         if (from is { } f0) starts = [((int)(f0.X / Cell), (int)(f0.Z / Cell))];

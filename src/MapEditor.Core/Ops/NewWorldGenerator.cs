@@ -1,6 +1,7 @@
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -16,7 +17,7 @@ public enum EdgeStyle
 }
 
 /// <param name="Size">World edge in metres; a multiple of 512.</param>
-/// <param name="BaseHeight">Starting ground height in metres (RWG uses 35; water sits at 30).</param>
+/// <param name="BaseHeight">Starting ground height in metres at the default sea level (RWG uses 35).</param>
 /// <param name="NoiseAmplitude">Peak height variation from noise, in metres (0 for flat).</param>
 /// <param name="NoiseScale">Size of noise features in metres.</param>
 /// <param name="Biome">biomes.png colour for the whole map, when there is no <paramref name="BiomePlan"/>.</param>
@@ -35,7 +36,9 @@ public sealed record NewWorldOptions(
     EdgeStyle[]? Edges = null,
     BiomePlan? BiomePlan = null,
     LandShape? Shape = null,
-    bool BiomesByHeight = false);
+    bool BiomesByHeight = false,
+    byte SeaLevel = StampOp.DefaultWaterLevel,
+    bool KeepGroundHeight = false);
 
 /// <summary>Creates a blank world ready for editing.</summary>
 public static class NewWorldGenerator
@@ -51,13 +54,15 @@ public static class NewWorldGenerator
         int size = o.Size;
         var world = new World { Name = o.Name, Size = size, Height = new Grid<ushort>(size, size) };
 
+        int groundOffset = GeneratorSettings.GetGroundOffset(o.SeaLevel, o.KeepGroundHeight);
         var noise = o.NoiseAmplitude > 0 ? new Noise(o.Seed) : null;
         Parallel.For(0, size, z =>
         {
             var row = world.Height.Row(z);
             for (int x = 0; x < size; x++)
             {
-                float h = o.BaseHeight;
+                // A lower sea lowers the ground with it, but never under RWG's 2 m floor.
+                float h = groundOffset < 0 ? Math.Max(2, o.BaseHeight + groundOffset) : o.BaseHeight + groundOffset;
                 if (noise is not null) h += o.NoiseAmplitude * noise.Fbm(x / o.NoiseScale, z / o.NoiseScale);
                 row[x] = TerrainBrush.ToRaw(h);
             }
@@ -71,18 +76,21 @@ public static class NewWorldGenerator
         world.Water = new Grid<byte>(size, size);
         world.Radiation = new Grid<byte>(size / 32, size / 32);
 
+        var all = new GridRect(0, 0, size, size);
+        var edges = o.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land];
         if (land is not null)
         {
             // The shape decides the edges: the sea is pressed in and filled instead of border stamps.
-            var all = new GridRect(0, 0, size, size);
-            LandShapes.Press(world.Height, land, all);
-            LandShapes.FillSea(world.Height, world.Water, land, all);
+            LandShapes.Press(world.Height, land, all, groundOffset: groundOffset);
+            LandShapes.FillSea(world.Height, world.Water, land, all, seaLevel: o.SeaLevel);
         }
         else
         {
-            var edges = o.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land];
-            AddBorders(world, edges, stamps, new Random(o.Seed));
+            AddBorders(world, edges, stamps, new Random(o.Seed), seaLevel: o.SeaLevel, groundOffset: groundOffset);
         }
+
+        if (groundOffset != o.SeaLevel - StampOp.DefaultWaterLevel && (land is not null || edges.Contains(EdgeStyle.Water)))
+            LandShapes.SpreadSea(world.Height, world.Water, all, o.SeaLevel);
 
         world.MapInfo = new XDocument(new XElement("MapInfo",
             Property("Scale", "1"),
@@ -119,7 +127,8 @@ public static class NewWorldGenerator
     /// Stamps the game's border stamps along each edge every 160 m, as RWG's GenerateBaseStamps does:
     /// land borders sit just inside the edge, water borders 40 m outside it with their water mask filled.
     /// </summary>
-    public static void AddBorders(World world, EdgeStyle[] edges, StampLibrary stamps, Random rand, EditSession? session = null)
+    public static void AddBorders(World world, EdgeStyle[] edges, StampLibrary stamps, Random rand, EditSession? session = null,
+        byte seaLevel = StampOp.DefaultWaterLevel, int groundOffset = 0)
     {
         var land = stamps.WithPrefix("land_border");
         var water = stamps.WithPrefix("water_border");
@@ -146,7 +155,7 @@ public static class NewWorldGenerator
                 };
                 float scale = 0.6f + (float)rand.NextDouble() * 0.25f;
                 StampOp.Apply(world, stamp, new StampPlacement(x, z, stamp.Size * scale, rand.Next(360),
-                    ApplyWater: style == EdgeStyle.Water), session);
+                    HeightOffset: groundOffset, ApplyWater: style == EdgeStyle.Water, WaterLevel: seaLevel), session);
             }
         }
     }

@@ -29,6 +29,17 @@ public sealed class BiomeHeightStageTests
     }
 
     [Fact]
+    public void Biome_bands_start_at_the_projects_sea_level()
+    {
+        var world = WorldWithGround(x => x < 512 ? 59 : 61);
+
+        Paint(world, new() { SeaLevel = 60 });
+
+        Assert.Equal(Existing, BiomeAt(world, 256, 512));
+        Assert.Equal(BiomeLayout.DesertColor, BiomeAt(world, 768, 512));
+    }
+
+    [Fact]
     public void Seeded_noise_breaks_up_a_flat_contour()
     {
         int start = new BiomeBandOptions().Bands[2].Start;

@@ -156,11 +156,14 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Stamp, "Stamp", "T", Icons.Stamp, "Click to press a game stamp (mountain, lake...) into the terrain. Q and E turn it."),
     ];
 
+    private static string WaterHint(byte seaLevel) =>
+        $"Click low ground to flood it up to the level. Shift+click drains. Ctrl+click samples. Sea level is {seaLevel} m.";
+
     public IReadOnlyList<ToolItem> PaintTools { get; } =
     [
         new(EditorTool.Biome, "Paint biome", "B", Icons.Biome, "Drag to paint the biome picked in the palette. Biomes are stored in 8 m cells."),
         new(EditorTool.Radiation, "Paint radiation", "D", Icons.Radiation, "Drag to add radiation, Shift+drag to erase. Stored in 32 m cells."),
-        new(EditorTool.Water, "Water fill", "W", Icons.Water, "Click low ground to flood it up to the level; Shift+click drains, Ctrl+click samples. Sea level is 30 m."),
+        new(EditorTool.Water, "Water fill", "W", Icons.Water, WaterHint(StampOp.DefaultWaterLevel)),
     ];
 
     public IReadOnlyList<ToolItem> BuildTools { get; } =
@@ -286,7 +289,16 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private BiomeDefinition? _selectedBiome;
 
     /// <summary>Water surface for the fill tool, in whole metres (splat4 stores a byte).</summary>
-    [ObservableProperty] private double _waterLevel = 30;
+    [ObservableProperty] private double _waterLevel = StampOp.DefaultWaterLevel;
+
+    [ObservableProperty]
+    private byte _seaLevel = StampOp.DefaultWaterLevel;
+
+    partial void OnSeaLevelChanged(byte value)
+    {
+        WaterLevel = value;
+        PaintTools.First(t => t.Tool == EditorTool.Water).Hint = WaterHint(value);
+    }
 
     public IReadOnlyList<RoadType> RoadTypes { get; } = [RoadType.Asphalt, RoadType.Gravel];
     [ObservableProperty] private RoadType _roadType = RoadType.Asphalt;

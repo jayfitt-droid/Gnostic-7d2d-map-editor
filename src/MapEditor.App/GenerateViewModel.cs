@@ -71,6 +71,33 @@ public sealed partial class GenerateViewModel : ObservableObject
         foreach (var row in FeatureRows) row.Refresh();
     }
 
+    public int SeaLevel
+    {
+        get => _settings.SeaLevel;
+        set
+        {
+            byte level = (byte)Math.Clamp(value, GeneratorSettings.MinSeaLevel, GeneratorSettings.MaxSeaLevel);
+            if (level == _settings.SeaLevel)
+            {
+                if (level != value) OnPropertyChanged();
+                return;
+            }
+            _settings.SeaLevel = level;
+            Changed();
+        }
+    }
+
+    public bool KeepGroundHeight
+    {
+        get => _settings.KeepGroundHeight;
+        set
+        {
+            if (value == _settings.KeepGroundHeight) return;
+            _settings.KeepGroundHeight = value;
+            Changed();
+        }
+    }
+
     public int WorldSize { get; private set; }
 
     /// <summary>256 m tiles along each edge.</summary>

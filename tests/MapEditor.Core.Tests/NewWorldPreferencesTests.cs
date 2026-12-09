@@ -32,6 +32,21 @@ public sealed class NewWorldPreferencesTests
         Assert.Equal("Hardcore (saved)", result!.PresetName);
     }
 
+    [Theory]
+    [InlineData(9, 30)]
+    [InlineData(151, 30)]
+    [InlineData(10, 10)]
+    [InlineData(150, 150)]
+    public void Normalizes_the_remembered_sea_level(int saved, int expected)
+    {
+        var preferences = new NewWorldPreferences { SeaLevel = saved, KeepGroundHeight = true };
+
+        var result = preferences.Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
+
+        Assert.Equal(expected, result.SeaLevel);
+        Assert.True(result.KeepGroundHeight);
+    }
+
     [Fact]
     public void Uses_defaults_for_unavailable_or_invalid_choices()
     {

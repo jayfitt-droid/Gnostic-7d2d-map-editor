@@ -203,8 +203,13 @@ public sealed class TerrainToolController
         }
         var stamp = _vm.Stamps.Get(name);
         bool waterStamp = StampOp.IsWaterStamp(name);
+        int groundOffset = _vm.Generate.Settings.GroundOffset;
         var placement = new StampPlacement((float)grid.X, (float)grid.Y, (float)_vm.StampSize, (float)_vm.StampRotation,
-            (float)_vm.StampStrength, _vm.StampAdditive, ApplyWater: waterStamp || _vm.StampWater);
+            (float)_vm.StampStrength, _vm.StampAdditive, HeightOffset: _vm.StampAdditive ? 0 : groundOffset,
+            ApplyWater: waterStamp || _vm.StampWater,
+            // Water borders are sea; other stamps fill to the level their ground is made for (the sea level unless Keep ground is on).
+            WaterLevel: name.StartsWith("water_border", StringComparison.OrdinalIgnoreCase)
+                ? _vm.SeaLevel : (byte)Math.Clamp(StampOp.DefaultWaterLevel + groundOffset, 1, 255));
         var result = StampOp.ApplyAndMeasure(world, stamp, placement, _session!);
         _map.InvalidateRegion(result.Rect);
         _vm.Status = StampStatus(name, result, placement);

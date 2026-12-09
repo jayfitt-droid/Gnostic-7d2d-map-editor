@@ -208,7 +208,7 @@ public sealed class LandField
 /// </summary>
 public static class LandShapes
 {
-    /// <summary>The sea floor, in metres (the water sits at 30).</summary>
+    /// <summary>The sea floor at the default sea level, in metres.</summary>
     public const float SeaFloor = 18;
 
     /// <summary>Metres out from the coast the sea floor is reached.</summary>
@@ -493,9 +493,12 @@ public static class LandShapes
     /// floor and the land rises from a beach at the water's edge to the terrain inland.
     /// </summary>
     public static void Press(Grid<ushort> height, LandField field, GridRect region, int offsetX = 0, int offsetZ = 0,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, int groundOffset = 0)
     {
-        const float water = StampOp.DefaultWaterLevel;
+        float coastHeight = StampOp.DefaultWaterLevel + groundOffset;
+        float floor = Math.Max(2, SeaFloor + groundOffset);
+        float minimumGround = Math.Max(2, 2 + groundOffset);
+        height.BeforeChange(new GridRect(region.X0 - offsetX, region.Z0 - offsetZ, region.X1 - offsetX, region.Z1 - offsetZ));
         Parallel.For(region.Z0, region.Z1, new ParallelOptions { CancellationToken = cancel }, z =>
         {
             var row = height.Row(z - offsetZ);
@@ -510,7 +513,7 @@ public static class LandShapes
                 {
                     // The shelf: from the water's edge down to the sea floor.
                     float t = Math.Min(1, -s / ShelfWidth);
-                    shaped = water - (water - SeaFloor) * t * t * (3 - 2 * t);
+                    shaped = coastHeight - (coastHeight - floor) * t * t * (3 - 2 * t);
                     h = Math.Min(h, shaped);
                 }
                 else
@@ -518,11 +521,11 @@ public static class LandShapes
                     // The beach: from just above the water up into the terrain, which never pokes out higher than it was.
                     float t = s / BeachWidth;
                     t = t * t * (3 - 2 * t);
-                    float beach = water + 0.6f + s * 0.02f;
+                    float beach = coastHeight + 0.6f + s * 0.02f;
                     h = Math.Min(h, beach + (h - beach) * t);
-                    if (h < water + 0.6f && s > LandField.Cell) h = water + 0.6f;
+                    if (h < coastHeight + 0.6f && s > LandField.Cell) h = coastHeight + 0.6f;
                 }
-                raw = TerrainBrush.ToRaw(Math.Max(h, 2));
+                raw = TerrainBrush.ToRaw(Math.Max(h, minimumGround));
             }
         });
     }
@@ -532,28 +535,92 @@ public static class LandShapes
     /// ground is under the water's surface. Lakes and rivers already there are kept.
     /// </summary>
     public static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region,
-        CancellationToken cancel = default) =>
-        FillSea(height, water, field, region, null, cancel);
+        CancellationToken cancel = default, byte seaLevel = StampOp.DefaultWaterLevel) =>
+        FillSea(height, water, field, region, null, cancel, seaLevel);
 
     internal static void FillSea(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession? session,
-        CancellationToken cancel = default)
+        CancellationToken cancel = default, byte seaLevel = StampOp.DefaultWaterLevel)
     {
-        if (session is not null) TouchSeaBlocks(height, water, field, region, session, cancel);
+        if (session is not null) TouchSeaBlocks(height, water, field, region, session, cancel, seaLevel);
+        else water.BeforeChange(region);
         Parallel.For(region.Z0, region.Z1, new ParallelOptions { CancellationToken = cancel }, z =>
         {
             var h = height.Row(z);
             var w = water.Row(z);
             for (int x = region.X0; x < region.X1; x++)
-                if (WillFillSea(h[x], w[x], field, x, z)) w[x] = StampOp.DefaultWaterLevel;
+                if (WillFillSea(h[x], w[x], field, x, z, seaLevel)) w[x] = seaLevel;
         });
     }
 
-    private static bool WillFillSea(ushort height, byte water, LandField field, int x, int z) =>
-        water == 0 && height / 257f - 0.5f <= StampOp.DefaultWaterLevel && field.Sample(x, z) < LandField.Cell;
+    private static bool WillFillSea(ushort height, byte water, LandField field, int x, int z, byte seaLevel) =>
+        CanFlood(height, water, seaLevel) && field.Sample(x, z) < LandField.Cell;
+
+    private static bool CanFlood(ushort height, byte water, byte seaLevel) =>
+        water == 0 && height / 257f - 0.5f <= seaLevel;
+
+    /// <summary>Spreads existing sea water into adjoining low ground within the run region.</summary>
+    internal static void SpreadSea(Grid<ushort> height, Grid<byte> water, GridRect region, byte seaLevel,
+        EditSession? session = null, CancellationToken cancel = default)
+    {
+        if (region.IsEmpty || seaLevel == 0) return;
+        int width = water.Width;
+        var levels = water.Data;
+        var ground = height.Data;
+        var frontier = new Queue<int>();
+
+        const int tile = EditSession.TileSize;
+        int tilesAcross = (width + tile - 1) / tile;
+        var touched = new bool[tilesAcross * ((water.Height + tile - 1) / tile)];
+        int processed = 0;
+
+        // Seed from the dry side of the shore, draining the queue after each seed. The water array doubles as
+        // the visited array, so the queue only needs to hold the advancing front.
+        for (int z = region.Z0; z < region.Z1; z++)
+        {
+            cancel.ThrowIfCancellationRequested();
+            for (int x = region.X0, cell = x + z * width; x < region.X1; x++, cell++)
+            {
+                if (!CanFlood(ground[cell], levels[cell], seaLevel)) continue;
+                // Sea just outside an area run's region seeds it too; only cells inside the region change.
+                if (!(x > 0 && levels[cell - 1] == seaLevel
+                    || x + 1 < width && levels[cell + 1] == seaLevel
+                    || z > 0 && levels[cell - width] == seaLevel
+                    || z + 1 < water.Height && levels[cell + width] == seaLevel)) continue;
+
+                Flood(x, z, cell);
+                while (frontier.TryDequeue(out int next))
+                {
+                    if ((++processed & 4095) == 0) cancel.ThrowIfCancellationRequested();
+                    int nz = Math.DivRem(next, width, out int nx);
+                    if (nx > region.X0) Flood(nx - 1, nz, next - 1);
+                    if (nx + 1 < region.X1) Flood(nx + 1, nz, next + 1);
+                    if (nz > region.Z0) Flood(nx, nz - 1, next - width);
+                    if (nz + 1 < region.Z1) Flood(nx, nz + 1, next + width);
+                }
+            }
+        }
+
+        void Flood(int x, int z, int cell)
+        {
+            if (!CanFlood(ground[cell], levels[cell], seaLevel)) return;
+            int tx = x / tile, tz = z / tile;
+            int block = tx + tz * tilesAcross;
+            if (!touched[block])
+            {
+                var rect = new GridRect(Math.Max(region.X0, tx * tile), Math.Max(region.Z0, tz * tile),
+                    Math.Min(region.X1, (tx + 1) * tile), Math.Min(region.Z1, (tz + 1) * tile));
+                if (session is null) water.BeforeChange(rect);
+                else session.Touch(water, rect);
+                touched[block] = true;
+            }
+            levels[cell] = seaLevel;
+            frontier.Enqueue(cell);
+        }
+    }
 
     /// <summary>Finds the blocks that will gain sea water, then saves them on the edit thread before filling.</summary>
     private static void TouchSeaBlocks(Grid<ushort> height, Grid<byte> water, LandField field, GridRect region, EditSession session,
-        CancellationToken cancel = default)
+        CancellationToken cancel, byte seaLevel)
     {
         if (region.IsEmpty) return;
         const int block = EditSession.TileSize;
@@ -586,7 +653,7 @@ public static class LandShapes
                 var h = height.Row(z);
                 var w = water.Row(z);
                 for (int x = rect.X0; x < rect.X1; x++)
-                    if (WillFillSea(h[x], w[x], field, x, z)) return true;
+                    if (WillFillSea(h[x], w[x], field, x, z, seaLevel)) return true;
             }
             return false;
         }

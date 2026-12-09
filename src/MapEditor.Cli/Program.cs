@@ -94,6 +94,8 @@ static string UsageText() => """
         mapeditor-cli new <outFolder> [size] [edges] [options]
             Create a blank world. size = 1024 to 16384, a multiple of 512 (default 4096).
             edges = 4 letters for N,E,S,W: L land, W water, N none (default LLLL).
+            --sea-level <m>            Sea level in whole metres, 10-150 (default: 30).
+            --keep-ground              Keep ground heights when the sea level changes.
             --seed <n>                 World seed; the same seed gives the same coast (default: random).
             --shape <kind>             edges (default), island, archipelago (several islands) or peninsula. A shape puts
                                        ocean on its edges, so it replaces the edges letters.
@@ -121,6 +123,8 @@ static string UsageText() => """
             Run Generate stages on a saved project using its settings.
             --stages <list>            Run exactly these stages, in Generate order. Use comma-separated names:
                                        terrain, towns, features, highways, wilderness, spawns, or all.
+            --sea-level <m>            Sea level in whole metres, 10-150 (default: keep the saved level).
+            --keep-ground              Keep ground heights when the sea level changes.
             --seed <n>                 Set the seed when running a single stage (default: keep the saved seed).
             --out <file.7dmap>         Save to this file (default: replace the input project).
             --export <worldFolder>     Export the game world after saving. The folder must be empty or new.
@@ -136,6 +140,8 @@ static int New(string output, string[] args)
     bool biomesByHeight = false;
     var weights = new List<(string Name, int Weight)>();
     bool generate = false;
+    byte seaLevel = StampOp.DefaultWaterLevel;
+    bool keepGround = false;
     List<GeneratorStage>? stages = null;
     GeneratorPreset? preset = null;
     string? project = null;
@@ -160,6 +166,7 @@ static int New(string output, string[] args)
             switch (arg)
             {
                 case "--generate": generate = true; continue;
+                case "--keep-ground": keepGround = true; continue;
                 case "--bridges": bridges = true; continue;
                 case "--shortcut-bridges": shortcutBridges = true; continue;
             }
@@ -168,6 +175,7 @@ static int New(string output, string[] args)
             switch (arg)
             {
                 case "--seed": seed = Number(value, arg, int.MinValue, int.MaxValue); break;
+                case "--sea-level": seaLevel = SeaLevel(value); break;
                 case "--shape": shape.Kind = Choice<LandShapeKind>(value, arg); break;
                 case "--land": shape.LandPercent = Number(value, arg, LandShape.MinLandPercent, LandShape.MaxLandPercent); break;
                 case "--roughness": shape.Roughness = Number(value, arg, 0, 100); break;
@@ -267,10 +275,11 @@ static int New(string output, string[] args)
             Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight)
         : new NewWorldOptions(Path.GetFileName(output), size, Seed: seed, Biome: color, Edges: styles, BiomePlan: plan,
             Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight);
+    options = options with { SeaLevel = seaLevel, KeepGroundHeight = keepGround };
     var world = NewWorldGenerator.Create(options, stamps, template);
     // The Generate settings, as the app keeps them for a new world.
     var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
-        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight, color);
+        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight, color, seaLevel, keepGround);
     PrefabLibrary? prefabs = null;
     if (generate)
     {
@@ -322,10 +331,14 @@ static int New(string output, string[] args)
     return 0;
 }
 
+static byte SeaLevel(string value) => (byte)Number(value, "--sea-level", GeneratorSettings.MinSeaLevel, GeneratorSettings.MaxSeaLevel);
+
 static int Generate(string project, string[] args)
 {
     List<GeneratorStage>? stages = null;
     int? seed = null;
+    byte? seaLevel = null;
+    bool keepGround = false;
     string output = project;
     string? export = null;
     try
@@ -333,7 +346,12 @@ static int Generate(string project, string[] args)
         for (int i = 0; i < args.Length; i++)
         {
             string option = args[i];
-            if (option is not ("--stages" or "--seed" or "--out" or "--export"))
+            if (option == "--keep-ground")
+            {
+                keepGround = true;
+                continue;
+            }
+            if (option is not ("--stages" or "--seed" or "--sea-level" or "--out" or "--export"))
                 throw new ArgumentException($"Unknown option '{option}'.");
             if (i + 1 >= args.Length || args[i + 1].StartsWith("--"))
                 throw new ArgumentException($"{option} needs a value.");
@@ -342,6 +360,7 @@ static int Generate(string project, string[] args)
             {
                 case "--stages": stages = Stages(value, includeEarlier: false); break;
                 case "--seed": seed = Number(value, option, int.MinValue, int.MaxValue); break;
+                case "--sea-level": seaLevel = SeaLevel(value); break;
                 case "--out":
                     if (!value.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase))
                         throw new ArgumentException($"--out must name a {ProjectStore.Extension} file.");
@@ -378,6 +397,8 @@ static int Generate(string project, string[] args)
         var data = LoadGenerationData(install, world.Size);
         // As the app does when it opens a project: prefabs still at ground level as read get their box Y.
         GroundLevel.Resolve(world, data.Prefabs);
+        if (seaLevel is { } level) generator.SeaLevel = level;
+        if (keepGround) generator.KeepGroundHeight = true;
         GeneratorRunner.RunAgain(world, generator, data, settings.Bridges, stages, seed, PrintStageReport);
         // A new project file is not linked to the old one's export folder, as after Save As in the app.
         if (!string.Equals(Path.GetFullPath(output), Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))

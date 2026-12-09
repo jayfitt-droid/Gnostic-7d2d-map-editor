@@ -34,6 +34,23 @@ public sealed class GeneratorSettings
     /// <summary>Gives each stage its first seed.</summary>
     public int WorldSeed { get; set; } = 1;
 
+    public const byte MinSeaLevel = 10;
+    public const byte MaxSeaLevel = 150;
+
+    private byte _seaLevel = StampOp.DefaultWaterLevel;
+    public byte SeaLevel
+    {
+        get => _seaLevel;
+        set => _seaLevel = Math.Clamp(value, MinSeaLevel, MaxSeaLevel);
+    }
+
+    public bool KeepGroundHeight { get; set; }
+
+    [JsonIgnore] public int GroundOffset => GetGroundOffset(SeaLevel, KeepGroundHeight);
+
+    public static int GetGroundOffset(byte seaLevel, bool keepGroundHeight) =>
+        keepGroundHeight ? 0 : seaLevel - StampOp.DefaultWaterLevel;
+
     public TerrainOptions Terrain { get; set; } = new();
 
     /// <summary>The land shape used to build the current world or last generate terrain on the whole map.</summary>
@@ -145,9 +162,10 @@ public sealed class GeneratorSettings
     /// biome layout it generated.
     /// </summary>
     public static GeneratorSettings ForNewWorld(int worldSeed, EdgeStyle[] edges, float baseHeight, LandShape? shape = null,
-        BiomeLayoutSettings? biomes = null, bool biomesByHeight = false, uint? oneBiomeColor = null)
+        BiomeLayoutSettings? biomes = null, bool biomesByHeight = false, uint? oneBiomeColor = null,
+        byte seaLevel = StampOp.DefaultWaterLevel, bool keepGroundHeight = false)
     {
-        var settings = new GeneratorSettings();
+        var settings = new GeneratorSettings { SeaLevel = seaLevel, KeepGroundHeight = keepGroundHeight };
         settings.SetWorldSeed(worldSeed);
         settings.Terrain.Edges = [.. edges];
         settings.Terrain.BaseHeight = baseHeight;
@@ -240,6 +258,8 @@ public sealed class GeneratorSettings
     public GeneratorSettings Clone() => new()
     {
         WorldSeed = WorldSeed,
+        SeaLevel = SeaLevel,
+        KeepGroundHeight = KeepGroundHeight,
         Terrain = Terrain.Clone(),
         GeneratedLand = GeneratedLand?.Clone(),
         Biomes = Biomes?.Clone(),
