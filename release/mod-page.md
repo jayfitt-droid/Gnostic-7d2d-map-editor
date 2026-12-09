@@ -63,7 +63,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md).
 
 ---
 
@@ -107,7 +107,7 @@ The editor finds the game through Steam. If it can't, use **Settings > Game Fold
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
