@@ -269,7 +269,7 @@ To clear the list when it has pinned entries, click **Clear Unpinned Items**. Pi
 3. Click **Make world**.
 
 The editor uses a random seed. It puts land on all four edges and uses the game's biome layout.
-The **Generate** panel shows the progress. Click **Cancel** to discard the quick world and return to the start screen.
+The editor shows the progress. Click **Cancel** to discard the quick world and return to the start screen.
 When generation finishes, use **Validate** and **Export World...** as needed. Press **Ctrl+S** to save the new project.
 
 ### Make a new world
@@ -432,9 +432,14 @@ These tools use a brush. Set the brush size and strength on the left rail. Press
 | **Flatten** | F | Makes the ground the same height. Ctrl+click to take the height from the map. |
 | **Smooth** | S | Makes the ground smoother. |
 | **Roughen** | N | Makes the ground rougher. |
+| **Erode** | P | Moves soil downhill as you drag. |
 | **Stamp** | T | Puts one of the game's terrain stamps on the ground. Press Q or E to turn the stamp. |
 
 With a square brush, press Q or E to turn the brush.
+
+For **Erode**, select **Water** to cut gullies and deposit soil downhill. Select **Weather** to soften steep slopes. Both are on by default. **Strength** sets how much soil moves in each pass of the brush. Erosion keeps the ground under roads, bridges, prefabs and water. It fades into the ground around them.
+
+To erode an open world, select **World > Erode Whole Map...**. Set **Strength** and **Seed**. Select **Water**, **Weather**, or both. Click **Erode**. The dialog keeps your choices until you close the editor. The editor shows the progress. Click **Cancel** during the pass to restore the old ground. Press **Ctrl+Z** after the pass to undo it.
 
 Lake, river and water stamps always fill with water. Water border stamps fill to the project's sea level. Other stamps fill to the level that their ground is made for. This is the sea level, unless **Keep ground where it is** is on. For the other stamps, tick **Fill water** to fill them. Stamps that set a ground height use the project's sea level and **Keep ground where it is** setting. After each stamp, the status bar tells you how much the ground went down or up, and how much new water it made.
 
@@ -713,6 +718,7 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 - With **By height**, set one mix for the whole map.
 - With a biome layout, tick a biome under **More settings** > **Per biome** to set its mix. If you leave wasteland unticked, it gets no mountains.
 - **More settings** > **Sea level** sets the sea level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
+- In **More settings**, select **Erosion** to wear the ground after the terrain takes shape. Erosion is off by default. Set **Strength** to control how much the ground changes. Set the **Seed** below **Strength** to control the erosion pattern. A new world seed also sets a new erosion seed. Changing the preset keeps your erosion settings. When you generate an area, erosion fades at its edges.
 - **More settings** > **Keep ground where it is** keeps the original ground heights. A higher sea covers low ground connected to the sea. A lower sea can expose more ground. With the box clear, the ground moves with the sea.
 - **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
 - **Edges** (only for **Land to the edges**): select an edge type for the north, east, south and west edges. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
@@ -1128,7 +1134,7 @@ Press **F1** in the editor to see this list.
 
 | Key | Action |
 |---|---|
-| V, M, R, L, F, S, N, T | Select, Multi-select, Raise, Lower, Flatten, Smooth, Roughen, Stamp |
+| V, M, R, L, F, S, N, P, T | Select, Multi-select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp |
 | K | Ruler |
 | B, D, W | Paint biome, Paint radiation, Water fill |
 | O, U, I, A, G, H | Road, Bridge, Prefabs, Trader, Town, Spawn points |
