@@ -310,6 +310,7 @@ public partial class MainWindow : Window
             ResetPlayerTracking();
         }
         _vm.GameLinkConnected = false;
+        _gameLinkPlayerReady = false;
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, null);
         RefreshGameLinkInstallation();
         UpdatePlayerPolling();
@@ -1069,10 +1070,14 @@ public partial class MainWindow : Window
         if (TeleportCommand.CoordinatesForCell(world, x, z) is not { } target) return;
 
         var menu = new ContextMenu { PlacementTarget = Map, Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint };
+        // Game Link items show only while the game replies, and work only once the player is in a world (#560).
+        // Copy teleport command always shows.
+        bool gameLink = _vm.GameLinkConnected;
+        bool canAct = _gameLinkPlayerReady && !_gameLinkActionRunning;
 
-        if (_vm.GameLinkSupported)
+        if (_vm.GameLinkSupported && gameLink)
         {
-            var teleportHere = new MenuItem { Header = "Teleport Here" };
+            var teleportHere = new MenuItem { Header = "Teleport Here", IsEnabled = canAct };
             teleportHere.Click += async (_, _) => await RunGameLinkActionAsync(world, target.X, target.Z);
             menu.Items.Add(teleportHere);
         }
@@ -1091,21 +1096,21 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(teleport);
 
-        if (_vm.GameLinkSupported && GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
+        if (_vm.GameLinkSupported && gameLink && GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
         {
-            var addWaypoint = new MenuItem { Header = new TextBlock { Text = $"Add Waypoint: {waypoint.Name}" } };
+            var addWaypoint = new MenuItem { Header = new TextBlock { Text = $"Add Waypoint: {waypoint.Name}" }, IsEnabled = canAct };
             addWaypoint.Click += async (_, _) =>
                 await RunGameLinkActionAsync(world, waypoint.X, waypoint.Z, waypointPrefab: waypoint.Name);
             menu.Items.Add(addWaypoint);
         }
 
-        if (_vm.GameLinkInstalled)
+        if (_vm.GameLinkInstalled && gameLink)
         {
             var poi = GameLinkWorld.PoiAt(world, target.X, target.Z, _vm.Prefabs);
             var picture = new MenuItem
             {
                 Header = new TextBlock { Text = poi is null ? "Take Picture" : $"Take Picture: {poi.Name}" },
-                IsEnabled = !_gameLinkActionRunning,
+                IsEnabled = canAct,
             };
             picture.Click += async (_, _) => await TakeGameLinkPicturesAsync(world,
                 [poi is not null ? PictureOfPrefab(world, poi) : new("spot", GameLinkPicture.ForSpot(world, target.X, target.Z))],
@@ -1114,7 +1119,7 @@ public partial class MainWindow : Window
 
             if (_vm.IsMultiSelectTool && _multiSelect.SelectedPrefabs is { Count: > 0 } selected)
             {
-                var selectionPictures = new MenuItem { Header = "Take pictures of selection", IsEnabled = !_gameLinkActionRunning };
+                var selectionPictures = new MenuItem { Header = "Take pictures of selection", IsEnabled = canAct };
                 selectionPictures.Click += async (_, _) => await TakeGameLinkPicturesAsync(world,
                     selected.Select(p => PictureOfPrefab(world, p)).ToArray(), batch: true);
                 menu.Items.Add(selectionPictures);

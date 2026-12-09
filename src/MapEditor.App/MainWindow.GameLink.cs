@@ -11,12 +11,16 @@ public partial class MainWindow
 {
     private readonly GameLinkClient _gameLink = new();
     private bool _gameLinkActionRunning;
+    // The last status allows a teleport or a picture: the player is alive in a game this PC hosts (#560).
+    // A mod mismatch also counts, so the action can explain it.
+    private bool _gameLinkPlayerReady;
 
     /// <param name="error">The error of the status reply. A mod mismatch still counts as a connection, so Teleport can explain it.</param>
     private void ShowGameLinkStatus(GameLinkStatus? status, GameLinkError error = GameLinkError.None)
     {
         if (!_vm.GameLinkSupported) return;
         _vm.GameLinkConnected = status is not null || GameLinkWorld.IsModMismatch(error);
+        _gameLinkPlayerReady = status is not null ? GameLinkReadinessError(status) is null : GameLinkWorld.IsModMismatch(error);
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error);
         // At the main menu or in another world, the game's next load reads the current files (#245).
         if (GameLinkExportFolder is { } exportFolder && GameLinkLoadedLayouts.ShouldForget(status, exportFolder))
