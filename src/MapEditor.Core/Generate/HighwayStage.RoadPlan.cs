@@ -10,9 +10,9 @@ namespace MapEditor.Core.Generate;
 public static partial class HighwayStage
 {
     private static PathGrid CreatePlanGrid(World world, PrefabLibrary library, HighwayOptions options,
-        IReadOnlyList<GridRect>? keepClear = null, bool detach = false, bool sampleBridgeGround = false)
+        IReadOnlyList<GridRect>? keepClear = null, bool detach = false)
     {
-        var grid = new PathGrid(world, library, options, detach, sampleBridgeGround);
+        var grid = new PathGrid(world, library, options, detach);
         foreach (var area in keepClear ?? []) grid.KeepClear(area);
         foreach (var prefab in world.Prefabs)
         {
@@ -249,8 +249,11 @@ public static partial class HighwayStage
         return a + t * delta;
     }
 
-    /// <summary>A prepared road or town-join edit. Searches do not read or change the world.</summary>
-    public sealed class RoadEditContext
+    /// <summary>
+    /// A prepared road or town-join edit. Searches use the ground as it was when the edit was prepared.
+    /// Dispose the context once all searches have finished.
+    /// </summary>
+    public sealed class RoadEditContext : IDisposable
     {
         private readonly PathGrid grid;
         private readonly List<Town> towns;
@@ -281,6 +284,11 @@ public static partial class HighwayStage
         }
 
         public RoadPlan Source { get; }
+
+        public void Dispose() => grid.Dispose();
+
+        /// <summary>The bare ground the bridge search reads at a point (grid metres), for tests.</summary>
+        internal float? BridgeGroundAt(Vector2 p) => grid.GroundAt(p);
 
         internal RoadPlan UpdateWarnings(World world, RoadPlan result) => UpdateRoadWarnings(world, result, towns);
 
@@ -426,7 +434,7 @@ public static partial class HighwayStage
     private static PathGrid CreateEditGrid(World world, PrefabLibrary library, HighwayOptions options,
         IEnumerable<PlannedRoad> roads, ILookup<Vector2, Exit> exits, BridgeKit? kit, IReadOnlyList<GridRect>? keepClear, bool movesBridge)
     {
-        var grid = CreatePlanGrid(world, library, options, keepClear, detach: true, sampleBridgeGround: kit is not null && (options.Bridges || movesBridge));
+        var grid = CreatePlanGrid(world, library, options, keepClear, detach: true);
         foreach (var road in roads.Where(r => !r.Removed))
         {
             if (road.Bridge is { } bridge)
@@ -442,6 +450,7 @@ public static partial class HighwayStage
                 grid.IndexRoad([.. road.Line.Select(p => p.ToVector())]);
             }
         }
+        if (kit is not null && (options.Bridges || movesBridge)) grid.FreezeBridgeGround(world);
         return grid;
     }
 }

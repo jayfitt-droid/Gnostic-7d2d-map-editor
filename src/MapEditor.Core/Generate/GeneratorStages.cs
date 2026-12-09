@@ -387,14 +387,14 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     public bool JoinPlannedTowns(EditSession session, int from, int to, CancellationToken cancel = default,
         Action<GridRect>? bridgePreviewRestored = null)
     {
-        var context = PrepareRoadEdit(null, bridgePreviewRestored);
+        using var context = PrepareRoadEdit(null, bridgePreviewRestored);
         return context is not null && ApplyRoadEdit(session, context, context.JoinTowns(from, to, cancel));
     }
 
     public bool ChangePlannedRoute(EditSession session, int index, RoadPlanPoint via, CancellationToken cancel = default,
         Action<GridRect>? bridgePreviewRestored = null)
     {
-        var context = PrepareRoadEdit(index, bridgePreviewRestored);
+        using var context = PrepareRoadEdit(index, bridgePreviewRestored);
         return context is not null && ApplyRoadEdit(session, context, context.ChangeRoute(via, cancel));
     }
 
@@ -404,8 +404,17 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (settings.RoadPlan is not { } plan || index is int i && ((uint)i >= plan.Roads.Length || plan.Roads[i].Removed))
             return null;
         var towns = ReadRoadTowns();
-        return OnGroundWithoutToolBridges(taken => new HighwayStage.RoadEditContext(world, data.Prefabs,
-            settings.Highways.Clone(), settings.SeaLevel, plan, towns, index, BridgeAreas(taken)), bridgePreviewRestored);
+        HighwayStage.RoadEditContext? context = null;
+        try
+        {
+            return OnGroundWithoutToolBridges(taken => context = new HighwayStage.RoadEditContext(world, data.Prefabs,
+                settings.Highways.Clone(), settings.SeaLevel, plan, towns, index, BridgeAreas(taken)), bridgePreviewRestored);
+        }
+        catch
+        {
+            context?.Dispose();
+            throw;
+        }
     }
 
     public bool ApplyRoadEdit(EditSession session, HighwayStage.RoadEditContext context, RoadPlan? result) =>

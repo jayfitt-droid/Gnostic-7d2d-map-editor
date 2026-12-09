@@ -192,7 +192,7 @@ public sealed class RoadPlanTests
         var f = new Fixture(joinUp: false);
         if (bridge) f.SplitWithWater();
         var plan = f.Plan();
-        var join = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        using var join = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         var joined = Assert.IsType<RoadPlan>(join.JoinTowns(0, 1, Cancel));
         Assert.Same(plan, f.Settings.RoadPlan);
         Assert.Equivalent(joined.Roads, join.JoinTowns(0, 1, Cancel)!.Roads, strict: true);
@@ -201,7 +201,7 @@ public sealed class RoadPlanTests
 
         int index = bridge ? joined.Roads.IndexOf(Assert.Single(joined.Roads, r => r.Bridge is not null)) : 0;
         var point = new RoadPlanPoint(520, bridge ? joined.Roads[index].Bridge!.Line : 730);
-        var move = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(index));
+        using var move = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(index));
         var preview = Assert.IsType<RoadPlan>(move.ChangeRoute(point, Cancel));
         var water = f.World.Water;
         f.World.Water = null;
@@ -261,7 +261,7 @@ public sealed class RoadPlanTests
         f.Settings.RoadPlan = original with { Roads = [target], Unconnected = [warning] };
         var source = f.Settings.RoadPlan;
         var cursor = target.Line[target.Line.Length / 2];
-        var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         var preview = Assert.IsType<RoadPlan>(edit.JoinTownToRoad(town.Id, 0, cursor, Cancel));
         var join = preview.Roads[^1];
         Assert.Equal(target with { Pinned = true }, preview.Roads[0]);
@@ -314,7 +314,7 @@ public sealed class RoadPlanTests
         var town = f.Stages.ReadRoadTowns().Single(t => t.Centre.Y > 750);
         var warning = new RoadPlanPoint(town.Centre);
         var cursor = target.Line[target.Line.Length / 2];
-        var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         var preview = Assert.IsType<RoadPlan>(edit.JoinTownToRoad(town.Id, 1, cursor, Cancel));
         var join = preview.Roads[^1];
         f.Edit("Join town to road", s => Assert.True(f.Stages.ApplyRoadEdit(s, edit, preview)));
@@ -346,7 +346,7 @@ public sealed class RoadPlanTests
         f.Town(2, 1);
         var town = f.Stages.ReadRoadTowns().Single(t => t.Centre.Y < 450);
         var warning = new RoadPlanPoint(town.Centre);
-        var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         var preview = Assert.IsType<RoadPlan>(edit.JoinTownToRoad(town.Id, targetIndex, target.Line[target.Line.Length / 2], Cancel));
         var join = preview.Roads[^1];
         f.Edit("Join town to split road", s => Assert.True(f.Stages.ApplyRoadEdit(s, edit, preview)));
@@ -384,17 +384,19 @@ public sealed class RoadPlanTests
             StartsAtTown = false,
         };
         f.Settings.RoadPlan = plan with { Roads = plan.Roads.SetItem(approachIndex, approach) };
-        var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
-        var deckLine = plan.Roads[deck].Line;
-        Assert.Null(edit.JoinTownToRoad(town.Id, deck, deckLine[deckLine.Length / 2], Cancel));
-        Assert.Null(edit.JoinTownToRoad(town.Id, approachIndex, approach.Line[^2], Cancel));
-        Assert.NotNull(edit.JoinTownToRoad(town.Id, approachIndex, joinable, Cancel));
+        using (var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null)))
+        {
+            var deckLine = plan.Roads[deck].Line;
+            Assert.Null(edit.JoinTownToRoad(town.Id, deck, deckLine[deckLine.Length / 2], Cancel));
+            Assert.Null(edit.JoinTownToRoad(town.Id, approachIndex, approach.Line[^2], Cancel));
+            Assert.NotNull(edit.JoinTownToRoad(town.Id, approachIndex, joinable, Cancel));
+        }
 
         f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, approachIndex)));
         var removed = f.Settings.RoadPlan!;
         Assert.Null(HighwayStage.NearestRoad(removed, approach.Line[^2], 1, includeRemoved: false));
-        edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
-        Assert.Null(edit.JoinTownToRoad(town.Id, approachIndex, approach.Line[^2], Cancel));
+        using var removedEdit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        Assert.Null(removedEdit.JoinTownToRoad(town.Id, approachIndex, approach.Line[^2], Cancel));
     }
 
     [Fact]
@@ -476,7 +478,7 @@ public sealed class RoadPlanTests
         };
         f.Town(3, 1);
         var town = f.Stages.ReadRoadTowns().Single(t => t.Centre.Y < 450);
-        var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         var preview = Assert.IsType<RoadPlan>(edit.JoinTownToRoad(town.Id, 1, middle[middle.Length / 2], Cancel));
         var join = preview.Roads[^1];
         Assert.All(preview.Roads, r => Assert.True(r.Pinned));
@@ -571,6 +573,86 @@ public sealed class RoadPlanTests
 
         f.Edit("Join towns with a new crossing", s => Assert.Equal(removed, f.Stages.JoinPlannedTowns(s, 0, 1, Cancel)));
         Assert.Equal(removed, f.Settings.RoadPlan!.Roads.Any(r => r.Bridge is not null));
+    }
+
+    [Fact]
+    public void Preparing_a_bridge_search_does_not_copy_the_height_and_water_maps()
+    {
+        var f = new Fixture(joinUp: false);
+        f.SplitWithWater();
+        Assert.Empty(f.Plan().Roads);
+
+        long fullGroundBytes = (long)Size * Size * (sizeof(ushort) + sizeof(byte));
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.InRange(allocated, 0, fullGroundBytes / 2);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Prepared_bridge_search_keeps_its_ground_until_disposed(bool raiseWater)
+    {
+        var f = new Fixture(joinUp: false);
+        f.SplitWithWater();
+        Assert.Empty(f.Plan().Roads);
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        var before = Assert.IsType<RoadPlan>(edit.JoinTowns(0, 1, Cancel));
+        var crossing = Assert.Single(before.Roads, road => road.Bridge is not null).Bridge!;
+
+        var water = f.World.Water!;
+        f.Edit("Raise the crossing's ground or water", s =>
+        {
+            if (raiseWater)
+            {
+                var channel = new GridRect(425, 0, 625, Size);
+                s.Touch(water, channel);
+                for (int z = channel.Z0; z < channel.Z1; z++)
+                    water.Row(z)[channel.X0..channel.X1].Fill(70);
+            }
+            else
+            {
+                var banks = new GridRect(350, 0, 700, Size);
+                s.Touch(f.World.Height, banks);
+                for (int z = banks.Z0; z < banks.Z1; z++)
+                    f.World.Height.Row(z)[banks.X0..banks.X1].Fill(TerrainBrush.ToRaw(60));
+            }
+        });
+
+        var after = Assert.IsType<RoadPlan>(edit.JoinTowns(0, 1, Cancel));
+        Assert.Equal(crossing, Assert.Single(after.Roads, road => road.Bridge is not null).Bridge);
+
+        edit.Dispose();
+        // A tile outside the edited area would still allocate on BeforeChange if either watcher were left attached.
+        GridRect untouched = new(64, 64, 65, 65);
+        long allocatedBefore = GC.GetAllocatedBytesForCurrentThread();
+        f.World.Height.BeforeChange(untouched);
+        water.BeforeChange(untouched);
+        long allocatedAfter = GC.GetAllocatedBytesForCurrentThread();
+        Assert.Equal(allocatedBefore, allocatedAfter);
+    }
+
+    [Fact]
+    public void A_prepared_bridge_search_reads_the_ground_under_tool_bridges_bare()
+    {
+        var f = new Fixture(joinUp: false);
+        f.SplitWithWater();
+        var bare = f.World.Height.Data.ToArray();
+        f.Edit("Build tool bridge", s => BridgeTool.Add(f.World, BridgeKit.From(Library)!, f.Bridges,
+            new BridgeLine(false, 525, 485, 8), 41, s, wrecks: false));
+        var built = f.World.Height.Data.ToArray();
+        var water = f.World.Water!;
+        var changed = Enumerable.Range(0, bare.Length)
+            .Where(i => bare[i] != built[i] && World.HeightToMetres(bare[i]) > water.Data[i] + 0.5f).ToList();
+        Assert.NotEmpty(changed);
+        f.Plan();
+
+        using var edit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
+        Assert.Equal(built, f.World.Height.Data);
+        Assert.All(changed, i =>
+            Assert.Equal(World.HeightToMetres(bare[i]), edit.BridgeGroundAt(new Vector2(i % Size, i / Size))));
     }
 
     [Fact]

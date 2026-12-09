@@ -76,25 +76,36 @@ public partial class MainWindow
             || !_gameDataLoad.IsCompletedSuccessfully || !ReferenceEquals(plan, gen.RoadPlan)) return null;
         var stages = StagesFor(world, gen);
         GridRect bridgeBounds = GridRect.Empty;
+        HighwayStage.RoadEditContext? context = null;
         try
         {
-            var context = await RunBusyAsync(null, canCancel: false, async (_, _, _) =>
+            try
             {
-                world.HoldShownPrefabs();
-                try
+                await RunBusyAsync(null, canCancel: false, async (_, _, _) =>
                 {
-                    return await Task.Run(() => stages.PrepareRoadEdit(road, bounds => bridgeBounds = bounds));
-                }
-                finally
-                {
-                    world.ShowLivePrefabs();
-                }
-            });
-            return CanResumeWorldWork(world) && ReferenceEquals(gen.RoadPlan, plan) ? context : null;
+                    world.HoldShownPrefabs();
+                    try
+                    {
+                        return context = await Task.Run(() => stages.PrepareRoadEdit(road, bounds => bridgeBounds = bounds));
+                    }
+                    finally
+                    {
+                        world.ShowLivePrefabs();
+                    }
+                });
+            }
+            finally
+            {
+                if (ReferenceEquals(_world, world)) Map.InvalidateRegion(bridgeBounds);
+            }
+            if (!CanResumeWorldWork(world) || !ReferenceEquals(gen.RoadPlan, plan)) return null;
+            var ready = context;
+            context = null;
+            return ready;
         }
         finally
         {
-            if (ReferenceEquals(_world, world)) Map.InvalidateRegion(bridgeBounds);
+            context?.Dispose();
         }
     }
 
