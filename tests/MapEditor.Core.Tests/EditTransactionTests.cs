@@ -32,6 +32,22 @@ public sealed class EditTransactionTests
         return (runner, undo, failures, commits);
     }
 
+    [Fact]
+    public async Task Every_edit_raises_Started_before_it_changes_the_world()
+    {
+        var world = Flat();
+        var (runner, _, _, _) = Runner();
+        var seen = new List<ushort>();
+        runner.Started += (_, _) => seen.Add(world.Height[10, 10]);
+
+        Assert.True(runner.Run(world, "Raise", s => { s.Touch(world.Height, new GridRect(0, 0, 64, 64)); world.Height[10, 10] += 257; }));
+        await runner.RunInBackgroundAsync(world, "Raise", s => { s.Touch(world.Height, new GridRect(0, 0, 64, 64)); world.Height[10, 10] += 257; }, cancel: TestContext.Current.CancellationToken);
+        var stroke = runner.Begin(world, "Stroke");
+        runner.Commit(stroke);
+
+        Assert.Equal([World.MetresToHeight(40), World.MetresToHeight(41), World.MetresToHeight(42)], seen);
+    }
+
     /// <summary>State outside the world, as the generator's Done marks and status are (#15).</summary>
     private sealed class Bookkeeping
     {

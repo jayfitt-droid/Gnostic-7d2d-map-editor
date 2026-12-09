@@ -1,0 +1,318 @@
+using System.Numerics;
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.Model;
+
+namespace MapEditor.Core.Ops;
+
+public enum MountainRangeType { Mountains, Hills, Highland }
+public enum MountainRangeFoothills { Gentle, Steep, RockSteps, Mixed }
+
+public sealed record MountainRangeSettings(MountainRangeType Type = MountainRangeType.Mountains,
+    MountainRangeFoothills Foothills = MountainRangeFoothills.Gentle, int Height = 150, int SlopeWidth = 250,
+    int RidgeSpacing = 400, int Roughness = 35, int CraggyPeaks = 35, int Seed = 1)
+{
+    public const int MinHeight = -200, MaxHeight = 250;
+    public const int MinSlopeWidth = 50, MaxSlopeWidth = 1000;
+    public const int MinRidgeSpacing = 100, MaxRidgeSpacing = 2000;
+}
+
+/// <summary>Creates additive terrain inside a freehand outline in world grid coordinates.</summary>
+public static partial class MountainRange
+{
+    private const int TileSize = EditSession.TileSize;
+    private const int TileCells = TileSize * TileSize;
+    internal sealed record DistanceTile(GridRect Area, float[] Cells)
+    {
+        public float[] Profile { get; } = new float[ProfileKnots * ProfileKnots];
+    }
+
+    public sealed class Outline
+    {
+        internal Outline(GridRect bounds, DistanceTile[] tiles)
+        {
+            (Bounds, Tiles) = (bounds, tiles);
+            TileIndices = tiles.Select((tile, i) => (Key: TileKey(tile.Area.X0, tile.Area.Z0), Index: i))
+                .ToDictionary(t => t.Key, t => t.Index);
+        }
+
+        internal GridRect Bounds { get; }
+        internal DistanceTile[] Tiles { get; }
+        internal Dictionary<(int X, int Z), int> TileIndices { get; }
+    }
+
+    public sealed class ProtectedOutline
+    {
+        internal ProtectedOutline(Outline outline, float[]?[] distances) => (Outline, Distances) = (outline, distances);
+
+        public Outline Outline { get; }
+        internal float[]?[] Distances { get; }
+    }
+
+    public sealed class Delta
+    {
+        internal Delta(Outline outline, float[][] tiles) => (Outline, Tiles) = (outline, tiles);
+
+        internal Outline Outline { get; }
+        internal float[][] Tiles { get; }
+        public GridRect Bounds => Outline.Bounds;
+
+        public float At(int x, int z) =>
+            Bounds.Contains(x, z) && Outline.TileIndices.TryGetValue(TileKey(x, z), out int tile) ? Tiles[tile][TileIndex(x, z)] : 0;
+    }
+
+    /// <summary>The same proposed heights feed the map preview and the committed edit.</summary>
+    public sealed class HeightPatch
+    {
+        private readonly Dictionary<(int X, int Z), ushort[]> _heights;
+
+        internal HeightPatch(GridRect bounds, Dictionary<(int, int), ushort[]> heights, GridRect[] changedTiles) =>
+            (Bounds, _heights, ChangedTiles) = (bounds, heights, changedTiles);
+
+        public GridRect Bounds { get; }
+        public IReadOnlyList<GridRect> ChangedTiles { get; }
+        public bool HasChanges => ChangedTiles.Count > 0;
+
+        public ushort ReadHeight(Grid<ushort> height, int x, int z) =>
+            Bounds.Contains(x, z) && _heights.TryGetValue(TileKey(x, z), out var tile) ? tile[TileIndex(x, z)] : height[x, z];
+
+        public void Apply(World world, EditSession session)
+        {
+            foreach (var tile in ChangedTiles)
+            {
+                session.Touch(world.Height, tile);
+                var heights = _heights[TileKey(tile.X0, tile.Z0)];
+                int width = tile.X1 - tile.X0;
+                for (int z = tile.Z0; z < tile.Z1; z++)
+                    heights.AsSpan(TileIndex(tile.X0, z), width).CopyTo(world.Height.Row(z).Slice(tile.X0, width));
+            }
+        }
+    }
+
+    private static (int X, int Z) TileKey(int x, int z) => (x / TileSize, z / TileSize);
+    private static int TileIndex(int x, int z) => z % TileSize * TileSize + x % TileSize;
+
+    /// <summary>Returns null for an outline with fewer than four usable interior cells.</summary>
+    public static Delta? Plan(int worldSize, IReadOnlyList<(int X, int Z)> outline, MountainRangeSettings settings,
+        CancellationToken cancel = default) =>
+        MeasureOutline(worldSize, outline, cancel) is { } measured ? Plan(measured, settings, cancel) : null;
+
+    /// <summary>Rasterizes and measures an outline once for repeated previews.</summary>
+    public static Outline? MeasureOutline(int worldSize, IReadOnlyList<(int X, int Z)> outline,
+        CancellationToken cancel = default)
+    {
+        if (outline.Count < 3 || IsCollinear(outline)) return null;
+        var bounds = new GridRect(outline.Min(p => p.X), outline.Min(p => p.Z),
+            outline.Max(p => p.X) + 1, outline.Max(p => p.Z) + 1).Clamp(worldSize, worldSize);
+        if (bounds.IsEmpty) return null;
+        var tiles = Rasterize(outline, bounds, cancel);
+        if (!MeasureDistance(tiles, bounds, cancel)) return null;
+        var measured = new Outline(bounds, tiles);
+        BuildSlopeProfiles(measured, cancel);
+        return measured;
+    }
+
+    public static Delta Plan(Outline outline, MountainRangeSettings settings, CancellationToken cancel = default)
+    {
+        float height = Math.Clamp(settings.Height, MountainRangeSettings.MinHeight, MountainRangeSettings.MaxHeight);
+        var terrain = new MountainRangeTerrain(settings);
+        var tiles = new float[outline.Tiles.Length][];
+        var parallel = new ParallelOptions { CancellationToken = cancel };
+        Parallel.For(0, tiles.Length, parallel, i =>
+        {
+            var values = tiles[i] = new float[TileCells];
+            if (height != 0) FillTerrain(outline.Tiles[i], terrain, values);
+        });
+        if (height == 0) return new Delta(outline, tiles);
+
+        float peak = SmoothDelta(outline, tiles, parallel);
+        float scale = peak > 0 ? height / peak : 0;
+        Parallel.For(0, tiles.Length, parallel, i =>
+        {
+            var values = tiles[i];
+            for (int j = 0; j < values.Length; j++)
+                if (values[j] != 0) values[j] *= scale;
+        });
+        return new Delta(outline, tiles);
+    }
+
+    private static void FillTerrain(DistanceTile tile, MountainRangeTerrain terrain, float[] values)
+    {
+        var (area, distances) = tile;
+        int ox = area.X0 / TileSize * TileSize, oz = area.Z0 / TileSize * TileSize;
+        var profile = tile.Profile;
+        Span<float> row = stackalloc float[ProfileKnots];
+        for (int z = area.Z0 - oz; z < area.Z1 - oz; z++)
+        {
+            var weights = ProfileWeights[z % ProfileStep];
+            int start = z / ProfileStep * ProfileKnots;
+            for (int x = 0; x < ProfileKnots; x++)
+                row[x] = Interpolate(weights, profile[start + x], profile[start + x + ProfileKnots],
+                    profile[start + x + 2 * ProfileKnots], profile[start + x + 3 * ProfileKnots]);
+            for (int x = area.X0 - ox; x < area.X1 - ox; x++)
+            {
+                int cell = z * TileSize + x;
+                float distance = distances[cell];
+                if (distance == 0) continue;
+                int k = x / ProfileStep;
+                float smooth = Interpolate(ProfileWeights[x % ProfileStep], row[k], row[k + 1], row[k + 2], row[k + 3]);
+                float taper = Math.Min(distance / 20, 1);
+                taper = taper * taper * (3 - 2 * taper);
+                // Retain the exact distance near the boundary and on strips narrower than the profile grid.
+                distance = float.Lerp(0.72f * distance, Math.Max(0, smooth), taper);
+                values[cell] = terrain.Height(distance, terrain.Sample(ox + x, oz + z));
+            }
+        }
+    }
+
+    private static float Interpolate(Vector4 w, float a, float b, float c, float d) =>
+        w.X * a + w.Y * b + w.Z * c + w.W * d;
+
+    private static float SmoothDelta(Outline outline, float[][] tiles, ParallelOptions parallel)
+    {
+        // Separable five-tap blur at the metre grid, with samples from adjacent sparse tiles.
+        var horizontal = new float[tiles.Length][];
+        var zero = new float[TileCells];
+        var peaks = new float[tiles.Length];
+        Parallel.For(0, tiles.Length, parallel, i =>
+        {
+            var area = outline.Tiles[i].Area;
+            var (tx, tz) = TileKey(area.X0, area.Z0);
+            var left = Neighbour(tiles, tx - 1, tz);
+            var right = Neighbour(tiles, tx + 1, tz);
+            var blurred = horizontal[i] = new float[TileCells];
+            var values = tiles[i];
+            Span<float> row = stackalloc float[TileSize + 4];
+            for (int z = area.Z0; z < area.Z1; z++)
+            {
+                int start = z % TileSize * TileSize;
+                left.AsSpan(start + TileSize - 2, 2).CopyTo(row);
+                values.AsSpan(start, TileSize).CopyTo(row[2..]);
+                right.AsSpan(start, 2).CopyTo(row[(TileSize + 2)..]);
+                for (int x = 0; x < TileSize; x++)
+                    blurred[start + x] = Blur(row[x], row[x + 1], row[x + 2], row[x + 3], row[x + 4]);
+            }
+        });
+        Parallel.For(0, tiles.Length, parallel, i =>
+        {
+            var (area, distances) = outline.Tiles[i];
+            var (tx, tz) = TileKey(area.X0, area.Z0);
+            var above = Neighbour(horizontal, tx, tz - 1);
+            var below = Neighbour(horizontal, tx, tz + 1);
+            var center = horizontal[i];
+            var values = tiles[i];
+            float peak = 0;
+            for (int z = area.Z0 - tz * TileSize; z < area.Z1 - tz * TileSize; z++)
+            {
+                var a = Row(z - 2);
+                var b = Row(z - 1);
+                var c = Row(z);
+                var d = Row(z + 1);
+                var e = Row(z + 2);
+                int start = z * TileSize;
+                for (int x = area.X0 - tx * TileSize; x < area.X1 - tx * TileSize; x++)
+                {
+                    float distance = distances[start + x];
+                    if (distance == 0) continue;
+                    float taper = Math.Min(distance / 4, 1);
+                    float value = Blur(a[x], b[x], c[x], d[x], e[x]) * taper * taper * (3 - 2 * taper);
+                    values[start + x] = value;
+                    peak = Math.Max(peak, value);
+                }
+            }
+            peaks[i] = peak;
+
+            ReadOnlySpan<float> Row(int z)
+            {
+                var tile = z < 0 ? above : z >= TileSize ? below : center;
+                return tile.AsSpan(((z + TileSize) % TileSize) * TileSize, TileSize);
+            }
+        });
+        return peaks.Max();
+
+        float[] Neighbour(float[][] source, int x, int z) =>
+            outline.TileIndices.TryGetValue((x, z), out int i) ? source[i] : zero;
+    }
+
+    private static float Blur(float a, float b, float c, float d, float e) =>
+        (a + e + 4 * (b + d) + 6 * c) * (1f / 16);
+
+    /// <summary>Resolves protection for repeated previews on the same, unchanged world.</summary>
+    public static ProtectedOutline Protect(World world, PrefabLibrary library, Outline outline,
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, IReadOnlyList<PrefabInstance>? prefabs = null,
+        CancellationToken cancel = default)
+    {
+        var footprints = new ErosionFootprints(world, library, prefabs ?? world.ShownPrefabs, storedPrefabs, cancel);
+        return new ProtectedOutline(outline, MeasureProtection(world, footprints, outline, cancel));
+    }
+
+    public static HeightPatch Prepare(World world, PrefabLibrary library, Delta delta,
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, IReadOnlyList<PrefabInstance>? prefabs = null,
+        CancellationToken cancel = default) =>
+        Prepare(world, Protect(world, library, delta.Outline, storedPrefabs, prefabs, cancel), delta, cancel);
+
+    /// <summary>The lowest ground a basin digs to, in metres.</summary>
+    public const float BasinFloorMetres = 5;
+    /// <summary>How far above the floor the bottom of a basin starts to round off, in metres.</summary>
+    public const float BasinKneeMetres = 10;
+
+    /// <summary>
+    /// Lowers <paramref name="current"/> toward <paramref name="target"/> (both raw heights) but never below the floor:
+    /// below floor + knee the depth eases off smoothly, so a basin deeper than the land gets a rounded bottom, not a flat
+    /// cut. Ground that is already below the target height is never raised.
+    /// </summary>
+    internal static ushort BasinFloor(ushort current, int target)
+    {
+        const float floor = BasinFloorMetres * 257, knee = BasinKneeMetres * 257;
+        float lowered = target >= floor + knee ? target : floor + knee * MathF.Exp((target - floor - knee) / knee);
+        return (ushort)Math.Min(current, (int)MathF.Round(lowered));
+    }
+
+    /// <summary>Adds the range to the existing ground with a gradual transition to protected ground.</summary>
+    public static HeightPatch Prepare(World world, ProtectedOutline protection, Delta delta,
+        CancellationToken cancel = default)
+    {
+        if (!ReferenceEquals(delta.Outline, protection.Outline))
+            throw new ArgumentException("Protection must use the same outline as the delta.", nameof(protection));
+        var output = new ushort[delta.Tiles.Length][];
+        Parallel.For(0, output.Length, new ParallelOptions { CancellationToken = cancel }, i =>
+        {
+            var area = delta.Outline.Tiles[i].Area;
+            var metres = delta.Tiles[i];
+            var distances = protection.Distances[i];
+            Span<ushort> heights = stackalloc ushort[TileCells];
+            bool changed = false;
+            for (int z = area.Z0; z < area.Z1; z++)
+            {
+                var source = world.Height.Row(z);
+                int start = TileIndex(area.X0, z) - area.X0;
+                for (int x = area.X0; x < area.X1; x++)
+                {
+                    int cell = start + x;
+                    ushort current = source[x];
+                    float change = metres[cell];
+                    if (change != 0 && distances is not null)
+                        change = LimitProtectedDelta(change, distances[cell], x, z);
+                    int adjustment = (int)MathF.Round(change * 257);
+                    // A positive adjustment can only raise the ground, including dry ground at sea level.
+                    ushort target = adjustment < 0
+                        ? BasinFloor(current, current + adjustment)
+                        : (ushort)Math.Min(current + adjustment, ushort.MaxValue);
+                    heights[cell] = target;
+                    changed |= current != target;
+                }
+            }
+            if (changed) output[i] = heights.ToArray();
+        });
+        var heightsByTile = new Dictionary<(int, int), ushort[]>();
+        var changedTiles = new List<GridRect>();
+        for (int i = 0; i < output.Length; i++)
+        {
+            if (output[i] is not { } heights) continue;
+            var area = delta.Outline.Tiles[i].Area;
+            heightsByTile.Add(TileKey(area.X0, area.Z0), heights);
+            changedTiles.Add(area);
+        }
+        return new HeightPatch(delta.Bounds, heightsByTile, changedTiles.ToArray());
+    }
+}

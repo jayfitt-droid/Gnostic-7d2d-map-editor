@@ -125,83 +125,102 @@ internal sealed class ErosionProtection
         if (parallel)
             Parallel.For(0, result._tiles.Length, new ParallelOptions { CancellationToken = cancel, MaxDegreeOfParallelism = maxWorkers },
                 () => new byte[ScratchStride * ScratchStride],
-                (i, _, scratch) => { BuildTile(i, scratch); return scratch; }, _ => { });
+                (i, _, scratch) => { FillTile(i, scratch); return scratch; }, _ => { });
         else
         {
             Span<byte> scratch = stackalloc byte[ScratchStride * ScratchStride];
-            for (int i = 0; i < result._tiles.Length; i++) BuildTile(i, scratch);
+            for (int i = 0; i < result._tiles.Length; i++) FillTile(i, scratch);
         }
         return Array.Exists(result._tiles, static tile => tile is not null) ? result : null;
 
-        void BuildTile(int i, Span<byte> scratch)
+        void FillTile(int i, Span<byte> scratch)
         {
             int x0 = (result._left + i % result._columns) * Tile;
             int z0 = (result._bottom + i / result._columns) * Tile;
-            var tile = new GridRect(x0, z0, Math.Min(world.Size, x0 + Tile), Math.Min(world.Size, z0 + Tile));
-            var halo = Expand(tile, Reach, world.Size);
-            int width = halo.X1 - halo.X0, rows = halo.Z1 - halo.Z0;
-            bool covered = candidates[i] is not null;
-            bool initialized = covered;
-            if (initialized) scratch.Clear();
-            if (candidates[i] is { } local)
-                foreach (var footprint in local)
-                {
-                    int left = Math.Max(footprint.X0, halo.X0), right = Math.Min(footprint.X1, halo.X1);
-                    for (int z = Math.Max(footprint.Z0, halo.Z0); z < Math.Min(footprint.Z1, halo.Z1); z++)
-                        scratch.Slice((z - halo.Z0) * width + left - halo.X0, right - left).Fill(Reach);
-                }
-            if (roads is not null || water is not null)
-                for (int z = 0; z < rows; z++)
-                {
-                    Span<byte> road = roads is null ? default : roads.Row(z + halo.Z0).Slice(halo.X0, width);
-                    Span<byte> wet = water is null ? default : water.Row(z + halo.Z0).Slice(halo.X0, width);
-                    if (!road.ContainsAny((byte)RoadType.Asphalt, (byte)RoadType.Gravel) && !wet.ContainsAnyExcept((byte)0))
-                        continue;
-                    if (!initialized)
-                    {
-                        scratch.Clear();
-                        initialized = true;
-                    }
-                    var mask = scratch.Slice(z * width, width);
-                    var heights = world.Height.Row(z + halo.Z0).Slice(halo.X0, width);
-                    for (int x = 0; x < width; x++)
-                        if ((!road.IsEmpty && RoadPaint.IsRoad(road[x]))
-                            || (!wet.IsEmpty && wet[x] > 0 && WetGround.IsWet(heights[x], wet[x])))
-                        {
-                            mask[x] = Reach;
-                            covered = true;
-                        }
-                }
-            if (!covered) return;
+            result._tiles[i] = BuildTile(world, TileArea(x0, z0, world.Size), candidates[i], roads, water, scratch);
+        }
+    }
 
-            // Separable distance sweeps give Manhattan distance to the closest protected cell.
+    private static GridRect TileArea(int x, int z, int size)
+    {
+        int x0 = x / Tile * Tile, z0 = z / Tile * Tile;
+        return new(x0, z0, Math.Min(size, x0 + Tile), Math.Min(size, z0 + Tile));
+    }
+
+    private static byte[]? BuildTile(World world, GridRect tile, IReadOnlyList<GridRect>? candidates,
+        Grid<byte>? roads, Grid<byte>? water, Span<byte> scratch)
+    {
+        int x0 = tile.X0, z0 = tile.Z0;
+        var halo = Expand(tile, Reach, world.Size);
+        int width = halo.X1 - halo.X0, rows = halo.Z1 - halo.Z0;
+        if (!MarkProtectedCells(world.Height, roads, water, halo, candidates, scratch)) return null;
+
+        // Separable distance sweeps give Manhattan distance to the closest protected cell.
+        for (int z = 0; z < rows; z++)
+        {
+            var row = scratch.Slice(z * width, width);
+            for (int x = 1; x < width; x++) row[x] = (byte)Math.Max(row[x], row[x - 1] - 1);
+            for (int x = width - 2; x >= 0; x--) row[x] = (byte)Math.Max(row[x], row[x + 1] - 1);
+        }
+        for (int z = 1; z < rows; z++)
+            Blend(scratch.Slice(z * width, width), scratch.Slice((z - 1) * width, width));
+        for (int z = rows - 2; z >= 0; z--)
+            Blend(scratch.Slice(z * width, width), scratch.Slice((z + 1) * width, width));
+
+        int tileWidth = tile.X1 - tile.X0, tileRows = tile.Z1 - tile.Z0;
+        int start = (z0 - halo.Z0) * width + x0 - halo.X0;
+        bool some = false, all = true;
+        for (int z = 0; z < tileRows; z++)
+        {
+            var row = scratch.Slice(start + z * width, tileWidth);
+            some |= row.ContainsAnyExcept((byte)0);
+            all &= !row.ContainsAnyExcept(Reach);
+        }
+        if (!some) return null;
+        var cells = all ? FullyProtected : new byte[Tile * Tile];
+        if (!all)
+            for (int z = 0; z < tileRows; z++)
+                scratch.Slice(start + z * width, tileWidth).CopyTo(cells.AsSpan(z * Tile, tileWidth));
+        return cells;
+    }
+
+    internal static bool MarkProtectedCells(Grid<ushort> height, Grid<byte>? roads, Grid<byte>? water,
+        GridRect area, IReadOnlyList<GridRect>? candidates, Span<byte> scratch)
+    {
+        int width = area.X1 - area.X0, rows = area.Z1 - area.Z0;
+        bool covered = candidates is { Count: > 0 };
+        bool initialized = covered;
+        if (initialized) scratch.Clear();
+        if (candidates is { } local)
+            foreach (var footprint in local)
+            {
+                int left = Math.Max(footprint.X0, area.X0), right = Math.Min(footprint.X1, area.X1);
+                for (int z = Math.Max(footprint.Z0, area.Z0); z < Math.Min(footprint.Z1, area.Z1); z++)
+                    scratch.Slice((z - area.Z0) * width + left - area.X0, right - left).Fill(Reach);
+            }
+        if (roads is not null || water is not null)
             for (int z = 0; z < rows; z++)
             {
-                var row = scratch.Slice(z * width, width);
-                for (int x = 1; x < width; x++) row[x] = (byte)Math.Max(row[x], row[x - 1] - 1);
-                for (int x = width - 2; x >= 0; x--) row[x] = (byte)Math.Max(row[x], row[x + 1] - 1);
+                Span<byte> road = roads is null ? default : roads.Row(z + area.Z0).Slice(area.X0, width);
+                Span<byte> wet = water is null ? default : water.Row(z + area.Z0).Slice(area.X0, width);
+                if (!road.ContainsAny((byte)RoadType.Asphalt, (byte)RoadType.Gravel) && !wet.ContainsAnyExcept((byte)0))
+                    continue;
+                if (!initialized)
+                {
+                    scratch.Clear();
+                    initialized = true;
+                }
+                var mask = scratch.Slice(z * width, width);
+                var heights = height.Row(z + area.Z0).Slice(area.X0, width);
+                for (int x = 0; x < width; x++)
+                    if ((!road.IsEmpty && RoadPaint.IsRoad(road[x]))
+                        || (!wet.IsEmpty && wet[x] > 0 && WetGround.IsWet(heights[x], wet[x])))
+                    {
+                        mask[x] = Reach;
+                        covered = true;
+                    }
             }
-            for (int z = 1; z < rows; z++)
-                Blend(scratch.Slice(z * width, width), scratch.Slice((z - 1) * width, width));
-            for (int z = rows - 2; z >= 0; z--)
-                Blend(scratch.Slice(z * width, width), scratch.Slice((z + 1) * width, width));
-
-            int tileWidth = tile.X1 - tile.X0, tileRows = tile.Z1 - tile.Z0;
-            int start = (z0 - halo.Z0) * width + x0 - halo.X0;
-            bool some = false, all = true;
-            for (int z = 0; z < tileRows; z++)
-            {
-                var row = scratch.Slice(start + z * width, tileWidth);
-                some |= row.ContainsAnyExcept((byte)0);
-                all &= !row.ContainsAnyExcept(Reach);
-            }
-            if (!some) return;
-            var cells = all ? FullyProtected : new byte[Tile * Tile];
-            if (!all)
-                for (int z = 0; z < tileRows; z++)
-                    scratch.Slice(start + z * width, tileWidth).CopyTo(cells.AsSpan(z * Tile, tileWidth));
-            result._tiles[i] = cells;
-        }
+        return covered;
     }
 
     private static GridRect Expand(GridRect rect, int reach, int size) =>

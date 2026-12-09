@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private readonly MultiSelectToolController _multiSelect;
     private readonly PrefabClipboardController _clipboard;
     private readonly TownToolController _townTools;
+    private readonly MountainRangeToolController _mountainRangeTools;
     private readonly GenerateToolController _genTools;
     private readonly BridgeToolController _bridgeTools;
     private readonly RulerToolController _ruler;
@@ -140,6 +141,7 @@ public partial class MainWindow : Window
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         _prefabTools = new PrefabToolController(Map, _vm, _edits);
         _townTools = new TownToolController(Map, _vm, _edits);
+        _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         InitializeTours();
         _genTools = new GenerateToolController(Map, _vm);
         _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges };
@@ -452,6 +454,7 @@ public partial class MainWindow : Window
             bool loaded = await load;
             if (refreshWorld && _world is { } world)
             {
+                _mountainRangeTools.Cancel();
                 // Prefabs the old folder didn't have can be converted now.
                 GroundLevel.Resolve(world, _vm.Prefabs);
                 _documentController.CapturePrefabFacts();
@@ -508,6 +511,7 @@ public partial class MainWindow : Window
         _multiSelect.SetWorld(world);
         _vm.PlacedWorld = world;
         _townTools.World = world;
+        _mountainRangeTools.World = world;
         _genTools.World = world;
         _bridgeTools.World = world;
         _ruler.World = world;
@@ -630,6 +634,7 @@ public partial class MainWindow : Window
         _multiSelect.SetWorld(null);
         _vm.PlacedWorld = null;
         _townTools.World = null;
+        _mountainRangeTools.World = null;
         _townTools.Refresh();
         _genTools.World = null;
         _bridgeTools.World = null;
@@ -734,6 +739,7 @@ public partial class MainWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
+        _mountainRangeTools.Cancel();
         CancelOpenInGameWait("The editor closed.");
         ClearWorldStatsRequest();
         StopGameLinkPolling();
@@ -952,7 +958,11 @@ public partial class MainWindow : Window
         {
             case nameof(MainViewModel.IsBusy):
                 _vm.Generate.EditorBusy = _vm.IsBusy;
-                if (_vm.IsBusy) _clipboard.Cancel();
+                if (_vm.IsBusy)
+                {
+                    _clipboard.Cancel();
+                    _mountainRangeTools.Cancel(showStatus: true);
+                }
                 UpdateWorldStatsWhileBusy();
                 // Commands that check IsBusy are not re-queried by WPF on their own.
                 CommandManager.InvalidateRequerySuggested();
@@ -972,6 +982,7 @@ public partial class MainWindow : Window
                 KeepPlayerInView(centre: true);
                 break;
             case nameof(MainViewModel.SelectedTool):
+                _mountainRangeTools.Cancel(showStatus: true);
                 _tools.EndStroke();
                 _prefabTools.FinishDrag();
                 _clipboard.Cancel();
@@ -1038,7 +1049,7 @@ public partial class MainWindow : Window
         Map.BrushCursor = _vm.SelectedTool switch
         {
             EditorTool.Select or EditorTool.MultiSelect or EditorTool.Water or EditorTool.Prefab or EditorTool.Trader or EditorTool.Spawn or EditorTool.Town or EditorTool.Bridge
-                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.Ruler => null,
+                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.Ruler or EditorTool.MountainRange => null,
             EditorTool.Road => new BrushCursor(_vm.RoadWidth),
             EditorTool.Stamp => new BrushCursor(_vm.StampSize, Square: true, _vm.StampRotation,
                 _vm.SelectedStamp is { } stamp ? StampPicture.Get(_vm.Stamps, stamp, UpdateToolState) : null),
@@ -1214,6 +1225,7 @@ public partial class MainWindow : Window
     // ---- prefab info card --------------------------------------------------
 
     private void TownReroll_Click(object sender, RoutedEventArgs e) => WithMapFocus(_townTools.Reroll);
+    private void MountainRangeReroll_Click(object sender, RoutedEventArgs e) => WithMapFocus(_mountainRangeTools.Reroll);
 
     private void TraderRandom_Click(object sender, RoutedEventArgs e) => WithMapFocus(_vm.PickRandomTrader);
     private void TownBuild_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _townTools.Accept());

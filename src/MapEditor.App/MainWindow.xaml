@@ -67,7 +67,7 @@
                     <DataTemplate>
                         <StackPanel HorizontalAlignment="Center">
                             <Path Data="{Binding Icon}" Style="{StaticResource IconPath}" HorizontalAlignment="Center" />
-                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" Margin="0,2,0,0" HorizontalAlignment="Center"
+                            <TextBlock Text="{Binding ShortLabel}" FontSize="11" Margin="0,2,0,0" HorizontalAlignment="Center" TextAlignment="Center"
                                        Visibility="{Binding DataContext.ToolNamesShown, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
                     </DataTemplate>
@@ -1214,8 +1214,17 @@
         </Border>
 
         <!-- Left rail: brush size and strength, like Paint's size and opacity sliders. -->
-        <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}">
+        <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="Visibility" Value="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsMountainRangeTool}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
             <Grid>
                 <Grid.RowDefinitions>
                     <RowDefinition Height="*" />
@@ -1238,6 +1247,74 @@
                             AutoToolTipPrecision="2" AutomationProperties.Name="Brush strength" />
                 </DockPanel>
             </Grid>
+        </Border>
+
+        <Border DockPanel.Dock="Left" Width="176" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding MountainRangeOptionsVisible, Converter={StaticResource BoolToVisibility}}">
+            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                <ScrollViewer.Style>
+                    <Style TargetType="ScrollViewer">
+                        <Style.Triggers>
+                            <DataTrigger Binding="{Binding IsBusy}" Value="True">
+                                <Setter Property="IsEnabled" Value="False" />
+                            </DataTrigger>
+                        </Style.Triggers>
+                    </Style>
+                </ScrollViewer.Style>
+                <StackPanel Margin="12,10">
+                    <StackPanel.Resources>
+                        <Style x:Key="RangeSliderRow" TargetType="DockPanel">
+                            <Setter Property="Margin" Value="0,6,0,0" />
+                        </Style>
+                    </StackPanel.Resources>
+                    <TextBlock Text="Type" Style="{StaticResource OptionLabel}" />
+                    <ComboBox SelectedValue="{Binding MountainRangeType}" SelectedValuePath="Tag" Margin="0,2,0,6" AutomationProperties.Name="Type">
+                        <ComboBoxItem Content="Mountains" Tag="{x:Static ops:MountainRangeType.Mountains}" />
+                        <ComboBoxItem Content="Hills" Tag="{x:Static ops:MountainRangeType.Hills}" />
+                        <ComboBoxItem Content="Highland" Tag="{x:Static ops:MountainRangeType.Highland}" />
+                    </ComboBox>
+                    <TextBlock Text="Foothills" Style="{StaticResource OptionLabel}" />
+                    <ComboBox SelectedValue="{Binding MountainRangeFoothills}" SelectedValuePath="Tag" Margin="0,2,0,6" AutomationProperties.Name="Foothills">
+                        <ComboBoxItem Content="Gentle" Tag="{x:Static ops:MountainRangeFoothills.Gentle}" />
+                        <ComboBoxItem Content="Steep" Tag="{x:Static ops:MountainRangeFoothills.Steep}" />
+                        <ComboBoxItem Content="Rock steps" Tag="{x:Static ops:MountainRangeFoothills.RockSteps}" />
+                        <ComboBoxItem Content="Mixed" Tag="{x:Static ops:MountainRangeFoothills.Mixed}" />
+                    </ComboBox>
+                    <DockPanel Style="{StaticResource RangeSliderRow}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MountainRangeHeight, StringFormat={}{0} m}" VerticalAlignment="Center" />
+                        <TextBlock Text="Height" Style="{StaticResource OptionLabel}" />
+                    </DockPanel>
+                    <Slider Minimum="-200" Maximum="250" Value="{Binding MountainRangeHeight}"
+                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Height" />
+                    <DockPanel Style="{StaticResource RangeSliderRow}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MountainRangeSlopeWidth, StringFormat={}{0} m}" VerticalAlignment="Center" />
+                        <TextBlock Text="Slope width" Style="{StaticResource OptionLabel}" />
+                    </DockPanel>
+                    <Slider Minimum="50" Maximum="1000" Value="{Binding MountainRangeSlopeWidth}"
+                            TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Slope width" />
+                    <DockPanel Style="{StaticResource RangeSliderRow}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MountainRangeRidgeSpacing, StringFormat={}{0} m}" VerticalAlignment="Center" />
+                        <TextBlock Text="Ridge spacing" Style="{StaticResource OptionLabel}" />
+                    </DockPanel>
+                    <Slider Minimum="100" Maximum="2000" Value="{Binding MountainRangeRidgeSpacing}"
+                            TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Ridge spacing" />
+                    <DockPanel Style="{StaticResource RangeSliderRow}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MountainRangeRoughness, StringFormat={}{0}%}" VerticalAlignment="Center" />
+                        <TextBlock Text="Roughness" Style="{StaticResource OptionLabel}" />
+                    </DockPanel>
+                    <Slider Minimum="0" Maximum="100" Value="{Binding MountainRangeRoughness}"
+                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Roughness" />
+                    <DockPanel Style="{StaticResource RangeSliderRow}">
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding MountainRangeCraggyPeaks, StringFormat={}{0}%}" VerticalAlignment="Center" />
+                        <TextBlock Text="Craggy peaks" Style="{StaticResource OptionLabel}" />
+                    </DockPanel>
+                    <Slider Minimum="0" Maximum="100" Value="{Binding MountainRangeCraggyPeaks}"
+                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Craggy peaks" />
+                    <TextBlock Text="Seed" Style="{StaticResource OptionLabel}" Margin="0,6,0,2" />
+                    <TextBox x:Name="MountainRangeSeedBox" Text="{Binding MountainRangeSeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seed" />
+                    <Button Content="Re-roll" HorizontalAlignment="Left" Margin="0,6,0,0" Click="MountainRangeReroll_Click" />
+                </StackPanel>
+            </ScrollViewer>
         </Border>
 
         <!-- Side panel: the prefab browser, validation issues and world info. -->

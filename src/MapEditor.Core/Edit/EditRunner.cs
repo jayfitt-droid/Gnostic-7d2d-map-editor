@@ -8,6 +8,12 @@ namespace MapEditor.Core.Edit;
 /// </summary>
 public sealed class EditRunner(UndoStack undo)
 {
+    /// <summary>
+    /// Raised on the calling thread when an edit opens, before it changes the world. Work that reads the world on
+    /// another thread (a tool's preview) stops here.
+    /// </summary>
+    public event EventHandler<EditSession>? Started;
+
     /// <summary>Raised after an edit with changes has been committed to the undo history.</summary>
     public event EventHandler<EditSession>? Committed;
 
@@ -18,7 +24,12 @@ public sealed class EditRunner(UndoStack undo)
     /// Opens an edit that spans several calls, such as a brush stroke: make its changes with <see cref="Step"/>,
     /// then <see cref="Commit"/> it.
     /// </summary>
-    public EditSession Begin(World world, string name) => new(name, world);
+    public EditSession Begin(World world, string name)
+    {
+        var session = new EditSession(name, world);
+        Started?.Invoke(this, session);
+        return session;
+    }
 
     /// <summary>
     /// Makes part of an open edit. If <paramref name="change"/> throws, the whole edit so far is rolled back,

@@ -31,6 +31,7 @@ public enum EditorTool
     /// <summary>Measures distance and height on the map.</summary>
     Ruler,
     Erode,
+    MountainRange,
 }
 
 /// <summary>
@@ -56,6 +57,7 @@ public sealed partial class ToolItem(EditorTool tool, string label, string short
         EditorTool.Prefab => "Prefabs",
         EditorTool.Spawn => "Spawns",
         EditorTool.MultiSelect => "Multi",
+        EditorTool.MountainRange => "Mountain\nrange",
         _ => Label,
     };
 

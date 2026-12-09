@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Rendering;
 
@@ -103,7 +104,8 @@ public sealed class MapRenderer
     /// <summary>
     /// Renders tile (<paramref name="tx"/>, <paramref name="ty"/>) where ty counts down from the north edge.
     /// </summary>
-    public void RenderTile(int level, int tx, int ty, MapLayers layers, Span<uint> bgra)
+    public void RenderTile(int level, int tx, int ty, MapLayers layers, Span<uint> bgra,
+        MountainRange.HeightPatch? heightPreview = null)
     {
         if (bgra.Length < TileSize * TileSize) throw new ArgumentException("Tile buffer too small.", nameof(bgra));
         int size = _world.Size;
@@ -137,7 +139,8 @@ public sealed class MapRenderer
                 int x = (tx * TileSize + px) * step;
                 if (x >= size) { row[px] = 0; continue; }
 
-                float h = ReadCell(height, frozenHeight, x, z) / 257f;
+                ushort raw = ReadHeight(height, frozenHeight, heightPreview, x, z);
+                float h = raw / 257f;
                 byte surface = water is null ? (byte)0 : ReadCell(water, frozenWater, x, z);
                 bool wet = surface > 0 && h <= surface + 0.5f;
                 // A colour painted while this tile renders may not be in biomeDisplay yet; the tile is redrawn after the edit.
@@ -146,9 +149,9 @@ public sealed class MapRenderer
                     : biomes && bi < biomeDisplay.Length ? biomeDisplay[bi] : ElevationGrey(h);
                 float r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
 
-                if (shade && !wet)
+                if (!wet && (shade || heightPreview is not null && raw != height[x, z]))
                 {
-                    float light = Hillshade(height, frozenHeight, x, z, step, size);
+                    float light = Hillshade(height, frozenHeight, heightPreview, x, z, step, size);
                     r *= light; g *= light; b *= light;
                 }
 
@@ -174,14 +177,21 @@ public sealed class MapRenderer
     private static T ReadCell<T>(Grid<T> grid, FrozenGrid<T>? frozen, int x, int z) where T : unmanaged =>
         frozen is null ? grid[x, z] : frozen.ReadCell(x, z);
 
+    private static ushort ReadHeight(Grid<ushort> height, FrozenGrid<ushort>? frozen,
+        MountainRange.HeightPatch? preview, int x, int z) =>
+        preview is null ? ReadCell(height, frozen, x, z) : preview.ReadHeight(height, x, z);
+
     /// <summary>Lambert shading lit from the north-west, returning a brightness multiplier around 1.</summary>
-    private static float Hillshade(Grid<ushort> height, FrozenGrid<ushort>? frozen, int x, int z, int step, int size)
+    private static float Hillshade(Grid<ushort> height, FrozenGrid<ushort>? frozen, MountainRange.HeightPatch? preview,
+        int x, int z, int step, int size)
     {
         int x0 = Math.Max(x - step, 0), x1 = Math.Min(x + step, size - 1);
         int z0 = Math.Max(z - step, 0), z1 = Math.Min(z + step, size - 1);
         const float exaggeration = 2f;
-        float dx = (ReadCell(height, frozen, x1, z) - ReadCell(height, frozen, x0, z)) / 257f / Math.Max(1, x1 - x0) * exaggeration;
-        float dz = (ReadCell(height, frozen, x, z1) - ReadCell(height, frozen, x, z0)) / 257f / Math.Max(1, z1 - z0) * exaggeration;
+        float dx = (ReadHeight(height, frozen, preview, x1, z) - ReadHeight(height, frozen, preview, x0, z))
+            / 257f / Math.Max(1, x1 - x0) * exaggeration;
+        float dz = (ReadHeight(height, frozen, preview, x, z1) - ReadHeight(height, frozen, preview, x, z0))
+            / 257f / Math.Max(1, z1 - z0) * exaggeration;
         // Surface normal (-dx, -dz, 1); light from the north-west at 45 degrees.
         const float lx = -0.5f, lz = 0.5f, ly = 0.70710678f;
         float dot = (-dx * lx - dz * lz + ly) / MathF.Sqrt(dx * dx + dz * dz + 1f);
