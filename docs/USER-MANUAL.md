@@ -211,7 +211,7 @@ The editor saves the PNG in a folder next to the `.7dmap` file. For `My World.7d
 After the editor saves the picture, it deletes the game's copy. If the editor cannot delete the game's copy, the picture stays in both folders.
 
 - To take a picture of each selected POI, use the **Multi-select** tool. Right-click the map and click **Take pictures of selection**.
-- To take a picture of each issue, click **Validate**. In the **Issues** tab, click **Take pictures...**. An issue with no place on the map counts as a failed picture.
+- To take a picture of each issue, click **Validate**. In the **Issues** tab, click **Take pictures...**. You can click it only while the game replies to Game Link and the player is in the world and alive. An issue with no place on the map counts as a failed picture.
 
 Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does not stop them. If the game is taking a picture, it completes that picture first. The status bar shows how many pictures the editor saved and how many failed.
 
@@ -227,7 +227,7 @@ While **Show player** is on, the editor records where you go and draws a yellow 
 
 1. In the game, press **F1** to open the console. Enter `pin Check the bridge` to add a pin with a note. Enter `pin` to add a pin with no note.
 2. In the editor, open the project for the same world. Open **Issues** and find **Pins**. Each row shows the note, coordinates, and time. The map shows a marker for each pin.
-3. Double-click a pin or select it and press **Enter** to find it on the map. Click **Teleport** to go to the pin in the game. Click **Delete** to delete the pin.
+3. Double-click a pin or select it and press **Enter** to find it on the map. Click **Teleport** to go to the pin in the game. You can click it only while the game replies to Game Link and the player is in the world and alive. Click **Delete** to delete the pin.
 4. Save the project to keep your pins. Game Link keeps its copy of each pin until you save the project.
 
 You can add pins before you open the editor. Game Link keeps the pins when you close the game. Undo does not change pins.
@@ -1050,7 +1050,9 @@ Other issues need you to decide what to do, so they have no **Fix** button.
 
 ### Check the world in the game
 
-With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Start the game with Game Link to enable the **Teleport** buttons. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
+With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
+
+You can use **Teleport** and **Take pictures...** only while the game replies to Game Link and the player is in the world and alive.
 
 Issues with no place on the map have no **Teleport** button. The same applies to rows in the other lists.
 
