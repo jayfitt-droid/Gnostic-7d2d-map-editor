@@ -865,6 +865,25 @@ No feature starts in the sea of an island or a peninsula.
 
 This stage connects the towns with asphalt highways. It uses the towns that are in the world when it runs. These can come from stage 2, from the Town tool, or from an opened world.
 
+Build the towns first. Click **Plan roads** to show the routes in red.
+
+- Click a road to select it. The selected road is blue.
+- Press **Del** to remove the selected road. The removed road shows as a dashed line.
+- Press **Del** again to restore the road. The bridge and its approaches are removed or restored together.
+- Press **Esc** or click empty ground to clear the selection.
+- Move the pointer over a road to show its handle. Drag the handle to change the route.
+- Drag from a town to another town or a planned road.
+- A road from a town to a planned road uses the same surface as the planned road. You cannot join a bridge deck or the part of its approach next to the deck.
+- Check the route on the map as you drag. Release the mouse button to keep the route. Press **Esc** during the drag to cancel it. If the route cannot reach the pointer, the preview turns orange.
+- To return from another tool, choose **Select**. Click a planned road where there is no prefab or spawn point.
+- Click **Build** to build the planned roads and bridges in one undo step.
+
+The plan stays visible when you change tabs. A warning on the map and in the Highways card shows when a town has no road. The project saves the plan.
+
+**Re-roll** plans again with a new seed. It keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **Clear** discards the plan. Roads already in the world stay.
+
+If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **Erode Whole Map**, building towns and taking down towns also clear the plan. Undo restores it.
+
 The game's rules connect each town exit to the nearest of its three nearest towns. Big cities get ring roads. Towns that have no exits get gravel roads.
 
 A gravel road goes around a steep hill when it can. Where the road is still too steep, the stage cuts into the hill and fills the dips. Then the road rises no more than 1 m in 4 m (25%). If every route around the hill is too steep, the gravel road goes over the hill, so that the town keeps its road. The stage cuts and fills the ground on that road too. The status line tells you how many gravel roads go over steep hills. Near a town, a POI or another road, a gravel road must stay at their height, so there it can be steeper than 25%. Highways do not change: they keep the game's heights.
@@ -892,7 +911,7 @@ The bottom of each bridge is 5 m above the water, so boats can go under it. The 
 
 If two islands have no straight crossing within the longest bridge, the editor does not connect them. The status line tells you. No other road connects to a highway within 80 m of a bridge.
 
-**Re-roll** gives new routes. **Remove all** removes the roads that this stage made and puts back the ground under them. **Remove all** also removes the bridges and their footings.
+**Remove all** removes the roads and bridges that this stage built and puts back the ground under them.
 
 ### Stage 5: Wilderness POIs and gravel roads
 
