@@ -1549,6 +1549,23 @@
                         </DockPanel>
                     </TabItem>
                     <TabItem Header="_Issues">
+                        <TabItem.Resources>
+                            <Style x:Key="IssueTeleportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.GameLinkConnected, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
+                                        <Setter Property="ToolTip" Value="Start 7 Days to Die with Game Link to teleport." />
+                                    </DataTrigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding DataContext.GameLinkConnected, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True" />
+                                            <Condition Binding="{Binding DataContext.GameLinkPlayerReady, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter Property="ToolTip" Value="Load the world in the game to teleport." />
+                                    </MultiDataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TabItem.Resources>
                         <DockPanel Margin="0,8,0,0">
                             <DockPanel DockPanel.Dock="Top">
                                 <Button DockPanel.Dock="Right" Content="Validate" Command="{x:Static local:MainWindow.ValidateCommand}" Margin="8,0,0,0" />
@@ -1597,8 +1614,25 @@
                                         <ComboBoxItem Content="Towns" Tag="{x:Static validate:TourList.Towns}" />
                                     </ComboBox>
                                     <Button x:Name="TakeIssuePicturesButton" Grid.Column="2" Content="Take pictures..." Click="TakeIssuePictures_Click"
-                                            Margin="8,0,0,0" VerticalAlignment="Center" IsEnabled="False"
-                                            ToolTip="Take a picture of each issue in the game" />
+                                            Margin="8,0,0,0" VerticalAlignment="Center" IsEnabled="False" ToolTipService.ShowOnDisabled="True">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                <Setter Property="ToolTip" Value="Take a picture of each issue in the game" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding GameLinkConnected}" Value="False">
+                                                        <Setter Property="ToolTip" Value="Start 7 Days to Die with Game Link to take pictures." />
+                                                    </DataTrigger>
+                                                    <MultiDataTrigger>
+                                                        <MultiDataTrigger.Conditions>
+                                                            <Condition Binding="{Binding GameLinkConnected}" Value="True" />
+                                                            <Condition Binding="{Binding GameLinkPlayerReady}" Value="False" />
+                                                        </MultiDataTrigger.Conditions>
+                                                        <Setter Property="ToolTip" Value="Load the world in the game to take pictures." />
+                                                    </MultiDataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                    </Button>
                                 </Grid>
                                 <CheckBox x:Name="IssueHotkeysCheck" Content="Enable in-game shortcuts" Click="IssueHotkeys_Click" IsEnabled="False"
                                           Margin="0,8,0,0" ToolTip="Teleport to the row before or after the selected row while the game has focus" />
@@ -1632,16 +1666,12 @@
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="Teleport" Click="TeleportIssue_Click" Margin="6,0,0,0"
                                                         Padding="8,1" FontSize="12" VerticalAlignment="Top"
-                                                        ToolTipService.ShowOnDisabled="True"
                                                         IsEnabled="{Binding DataContext.CanTeleportIssues, RelativeSource={RelativeSource AncestorType=ListBox}}">
                                                     <Button.Style>
-                                                        <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                        <Style TargetType="Button" BasedOn="{StaticResource IssueTeleportButton}">
                                                             <Setter Property="Visibility" Value="Collapsed" />
                                                             <Setter Property="ToolTip" Value="Teleport to this issue in the game" />
                                                             <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding DataContext.GameLinkConnected, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="False">
-                                                                    <Setter Property="ToolTip" Value="Start 7 Days to Die with Game Link to teleport." />
-                                                                </DataTrigger>
                                                                 <MultiDataTrigger>
                                                                     <MultiDataTrigger.Conditions>
                                                                         <Condition Binding="{Binding HasLocation}" Value="True" />
@@ -1682,9 +1712,14 @@
                                             <DockPanel>
                                                 <Button DockPanel.Dock="Right" Content="Teleport" Click="TeleportTourStop_Click" Margin="6,0,0,0"
                                                         Padding="8,1" FontSize="12" VerticalAlignment="Top"
-                                                        ToolTip="Teleport to this stop in the game"
                                                         IsEnabled="{Binding DataContext.CanTeleportIssues, RelativeSource={RelativeSource AncestorType=ListBox}}"
-                                                        Visibility="{Binding CanTeleport, Converter={StaticResource BoolToVisibility}}" />
+                                                        Visibility="{Binding CanTeleport, Converter={StaticResource BoolToVisibility}}">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource IssueTeleportButton}">
+                                                            <Setter Property="ToolTip" Value="Teleport to this stop in the game" />
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
                                                 <StackPanel>
                                                     <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="12" />
                                                     <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Style="{StaticResource HintText}" />
@@ -1709,6 +1744,7 @@
                                                             Padding="8,1" FontSize="12" VerticalAlignment="Top" />
                                                     <Button DockPanel.Dock="Right" Content="Teleport" Click="TeleportPin_Click" Margin="6,0,0,0"
                                                             Padding="8,1" FontSize="12" VerticalAlignment="Top"
+                                                            Style="{StaticResource IssueTeleportButton}"
                                                             IsEnabled="{Binding DataContext.CanTeleportIssues, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                                                     <StackPanel>
                                                         <TextBlock Text="{Binding Note}" TextWrapping="Wrap" FontSize="12" />

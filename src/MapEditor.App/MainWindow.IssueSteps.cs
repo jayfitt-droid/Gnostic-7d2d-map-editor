@@ -102,11 +102,13 @@ public partial class MainWindow
 
     private void UpdateIssueStepControls()
     {
-        _vm.CanTeleportIssues = _vm.GameLinkInstalled && _vm.GameLinkConnected && !_vm.IsBusy && !_gameLinkActionRunning;
+        bool canRunGameLinkAction = _vm.GameLinkInstalled && _vm.GameLinkConnected && _vm.GameLinkPlayerReady &&
+            !_vm.IsBusy && !_gameLinkActionRunning;
+        _vm.CanTeleportIssues = canRunGameLinkAction;
         StepThroughList.IsEnabled = _world is not null && !_vm.IsBusy;
         IssueHotkeysCheck.IsEnabled = _vm.GameLinkInstalled && ShownListHasStops;
         if (!IssueHotkeysCheck.IsEnabled && _issueHotkeySource is not null) StopIssueHotkeys();
-        TakeIssuePicturesButton.IsEnabled = !ShowingGameTour && _vm.Issues.Count > 0 && !_vm.IsBusy && !_gameLinkActionRunning;
+        TakeIssuePicturesButton.IsEnabled = !ShowingGameTour && _vm.Issues.Count > 0 && canRunGameLinkAction;
     }
 
     private void SelectIssueRow(ValidationIssue issue)
