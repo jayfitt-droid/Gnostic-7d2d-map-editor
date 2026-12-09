@@ -319,7 +319,7 @@ public partial class MainWindow : Window
             ResetPlayerTracking();
         }
         _vm.GameLinkConnected = false;
-        _gameLinkPlayerReady = false;
+        _vm.GameLinkPlayerReady = false;
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, null);
         RefreshGameLinkInstallation();
         UpdatePlayerPolling();
@@ -982,6 +982,7 @@ public partial class MainWindow : Window
                 CloseIfWaiting();
                 break;
             case nameof(MainViewModel.GameLinkConnected):
+            case nameof(MainViewModel.GameLinkPlayerReady):
                 UpdateIssueStepControls();
                 break;
             case nameof(MainViewModel.Layers) when Map.Renderer is { } renderer:
@@ -1085,7 +1086,7 @@ public partial class MainWindow : Window
         // Game Link items show only while the game replies, and work only once the player is in a world (#560).
         // Copy teleport command always shows.
         bool gameLink = _vm.GameLinkConnected;
-        bool canAct = _gameLinkPlayerReady && !_gameLinkActionRunning;
+        bool canAct = _vm.GameLinkPlayerReady && !_gameLinkActionRunning;
 
         if (_vm.GameLinkSupported && gameLink)
         {

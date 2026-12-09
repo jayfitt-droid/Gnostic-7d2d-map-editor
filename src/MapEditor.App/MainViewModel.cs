@@ -32,6 +32,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _gameLinkInstalled;
     [ObservableProperty] private bool _gameLinkSupported = true;
     [ObservableProperty] private bool _gameLinkConnected;
+    // A mod mismatch also counts as ready, so the action can explain it.
+    [ObservableProperty] private bool _gameLinkPlayerReady;
     [ObservableProperty] private GameLinkIndicator _gameLinkIndicator = GameLinkWorld.Indicator(null, null);
     [ObservableProperty] private bool _canTeleportIssues;
 
