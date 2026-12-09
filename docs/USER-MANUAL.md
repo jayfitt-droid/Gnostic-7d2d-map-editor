@@ -850,6 +850,8 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
 
 **Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate** or **Re-roll**. **Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
 
+If a terrain run removes a long river that you placed by hand, the next Features run puts it back. Its water level follows the new ground.
+
 A crater or canyon that touches water fills with water, as in the game.
 
 No feature starts in the sea of an island or a peninsula.
