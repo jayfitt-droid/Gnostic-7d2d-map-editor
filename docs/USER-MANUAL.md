@@ -577,6 +577,8 @@ The **Town** tool makes a complete town: streets, districts, POIs, traders and f
    - Change the seed to get a different plan.
 4. Press **Enter** to build the town. Press **Esc** to cancel it. Press **Esc** again to go back to **Select**.
 
+When the map shows the town plan, a legend in the top-right corner of the map shows the colour of each district.
+
 Hold **Alt** when you start to drag to start the grid at the mouse position. Use this to put a town tightly against a road.
 The Town tool leaves a gap of at least 150 m from street tiles that stay in the world.
 
@@ -787,6 +789,8 @@ Towns have a gap of at least one 150 m cell between them.
 1. Click **Plan towns**. The editor selects the town sites and shows each planned town on the map. The planned towns stay on the map on every tab, until you build or clear them. The world does not change yet. This is one undo step. Undo puts back the previous town sites. Redo puts back the new town sites.
 2. Look at the plan on the map. If you do not like it, click **Re-roll** to plan again with a new seed.
 3. Click **Build**. The editor builds all the planned towns: streets, districts, POIs, traders and flat ground. This is one undo step.
+
+A legend in the top-right corner of the map shows the colour of each district in the planned towns.
 
 If you save a project before you build the towns, the same planned sites show when you open it again. You can then click **Build** or **Clear**.
 
