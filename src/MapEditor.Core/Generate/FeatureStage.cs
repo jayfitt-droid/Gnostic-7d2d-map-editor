@@ -86,7 +86,7 @@ public sealed class Feature
     /// <summary>The water cells it filled, as runs [z, x0, x1) of one row each.</summary>
     public List<int[]> Water { get; set; } = [];
 
-    /// <summary>Cells where the ground would have gone under the terrain floor, as [x, z, raw height not taken off].</summary>
+    /// <summary>Height adjustments as [x, z, raw amount]: clipping at the terrain floor and negative long-river channel cuts.</summary>
     public List<int[]> Clipped { get; set; } = [];
 
     public Feature Clone() => new()
@@ -595,6 +595,12 @@ public static class FeatureStage
             f.Clipped = Carve(world.Height, f, stamp, floor);
             progress?.Report((i + 1) / (2.0 * Math.Max(1, features.Count)));
         }
+        foreach (var f in features)
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (f.Kind == FeatureKind.River && f.Chain != 0 && f.WaterLevel > 0)
+                f.Clipped.AddRange(CutChannel(world.Height, f, stamps.Get(f.Stamp), floor));
+        }
         for (int i = 0; i < features.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -615,9 +621,7 @@ public static class FeatureStage
         if (rect.IsEmpty) return [];
         var water = world.Water ??= new Grid<byte>(world.Size, world.Size);
         session.Touch(water, rect);
-        float scale = f.Size / stamp.Size;
-        float angle = -f.Rotation * MathF.PI / 180f;
-        float cos = MathF.Cos(angle), sin = MathF.Sin(angle), centre = stamp.Size / 2f;
+        var coordinates = new StampCoordinates(f, stamp);
         byte level = f.WaterLevel;
         var rows = new List<int[]>[rect.Z1 - rect.Z0];
 
@@ -632,11 +636,7 @@ public static class FeatureStage
             {
                 bool wet = false;
                 if (x < rect.X1 && w[x] == 0 && h[x] / 257f - 0.5f <= level)
-                {
-                    float dx = x - f.X;
-                    float sx = (dx * cos + dz * sin) / scale + centre, sy = (-dx * sin + dz * cos) / scale + centre;
-                    wet = (stamp.HasWater ? stamp.SampleWater(sx, sy) : stamp.SampleAlpha(sx, sy)) >= 1e-5f;
-                }
+                    wet = InWaterMask(stamp, coordinates.At(x - f.X, dz));
                 if (wet)
                 {
                     w[x] = level;
@@ -652,6 +652,95 @@ public static class FeatureStage
         });
         return [.. rows.SelectMany(r => r)];
     }
+
+    /// <summary>Depth of a long river's channel below the water level, in metres.</summary>
+    private const int ChannelDepth = 2;
+
+    /// <summary>Distance over which a channel bank blends back to the ground, in metres.</summary>
+    private const int ChannelBank = 10;
+
+    /// <summary>Lowers exposed ground in a river's water mask and blends the banks. Records the cuts in raw height units.</summary>
+    private static List<int[]> CutChannel(Grid<ushort> height, Feature f, StampImage stamp, ushort floor)
+    {
+        var rect = f.Reach(height.Width);
+        if (rect.IsEmpty) return [];
+
+        int width = rect.X1 - rect.X0, rows = rect.Z1 - rect.Z0;
+        var inMask = new bool[width * rows];
+        var distances = new float[inMask.Length];
+        var coordinates = new StampCoordinates(f, stamp);
+        float surface = (f.WaterLevel + 0.5f) * 257f;
+        int bed = Math.Max(floor, (int)MathF.Round((f.WaterLevel - ChannelDepth) * 257f));
+        bool hasSource = false;
+        for (int z = 0; z < rows; z++)
+        {
+            int worldZ = rect.Z0 + z;
+            float dz = worldZ - f.Z;
+            var row = height.Row(worldZ);
+            for (int x = 0; x < width; x++)
+            {
+                int i = z * width + x, worldX = rect.X0 + x;
+                inMask[i] = InWaterMask(stamp, coordinates.At(worldX - f.X, dz));
+                bool source = inMask[i] && row[worldX] > surface;
+                distances[i] = source ? 0 : ChannelBank + 1;
+                hasSource |= source;
+            }
+        }
+        if (!hasSource) return [];
+
+        // Scan both ways, using the four neighbours already visited in each pass.
+        float diagonal = MathF.Sqrt(2);
+        Spread(0, 0, rows, width, 1);
+        Spread(rows - 1, width - 1, -1, -1, -1);
+
+        var cuts = new List<int[]>();
+        for (int z = 0; z < rows; z++)
+        {
+            int worldZ = rect.Z0 + z;
+            var row = height.Row(worldZ);
+            for (int x = 0; x < width; x++)
+            {
+                int i = z * width + x, worldX = rect.X0 + x;
+                float d = distances[i];
+                if (d > ChannelBank) continue;
+
+                int h = row[worldX];
+                float limit = bed + d / ChannelBank * (h - bed);
+                if (!inMask[i]) limit = Math.Max(limit, Math.Min(h, surface));
+                // The ground past the stamp's area isn't the stamp's to change, so the cut fades out towards its edge
+                // instead of ending in a wall.
+                int edge = Math.Min(Math.Min(x, width - 1 - x), Math.Min(z, rows - 1 - z));
+                if (edge < ChannelBank && limit < h) limit += (1 - edge / (float)ChannelBank) * (h - limit);
+                int newH = Math.Min(h, (int)MathF.Round(limit));
+                if (newH == h) continue;
+                row[worldX] = (ushort)newH;
+                cuts.Add([worldX, worldZ, newH - h]);
+            }
+        }
+        return cuts;
+
+        void Spread(int firstZ, int firstX, int endZ, int endX, int step)
+        {
+            for (int z = firstZ; z != endZ; z += step)
+                for (int x = firstX; x != endX; x += step)
+                {
+                    int i = z * width + x, previousRow = i - step * width;
+                    bool hasPreviousX = x != firstX;
+                    float d = distances[i];
+                    if (hasPreviousX) d = Math.Min(d, distances[i - step] + 1);
+                    if (z != firstZ)
+                    {
+                        d = Math.Min(d, distances[previousRow] + 1);
+                        if (hasPreviousX) d = Math.Min(d, distances[previousRow - step] + diagonal);
+                        if (x + step != endX) d = Math.Min(d, distances[previousRow + step] + diagonal);
+                    }
+                    distances[i] = d;
+                }
+        }
+    }
+
+    private static bool InWaterMask(StampImage stamp, (float X, float Y) p) =>
+        (stamp.HasWater ? stamp.SampleWater(p.X, p.Y) : stamp.SampleAlpha(p.X, p.Y)) >= 1e-5f;
 
     /// <summary>
     /// Lowers the ground by what the stamp takes off RWG's base (its height minus the base, times its alpha), keeping
@@ -672,32 +761,48 @@ public static class FeatureStage
         return [.. clipped.Where(c => c is not null).SelectMany(c => c)];
     }
 
-    /// <summary>Puts back exactly what <see cref="Carve"/> took off.</summary>
+    /// <summary>Puts back what the stamp and any channel cut took off.</summary>
     private static void Uncarve(Grid<ushort> height, Feature f, StampImage stamp)
     {
+        // In the reverse order of the draw, so no step goes under 0: the channel cut first, then the stamp, then the floor.
+        foreach (var c in f.Clipped.Where(c => c[2] < 0)) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
         Walk(height, f, stamp, (_, row, x, delta) => row[x] = (ushort)Math.Clamp(row[x] - delta, 0, ushort.MaxValue));
-        foreach (var c in f.Clipped) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
+        foreach (var c in f.Clipped.Where(c => c[2] > 0)) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
         f.Clipped = [];
     }
 
     private delegate void CellChange(int z, Span<ushort> row, int x, int delta);
+
+    private readonly struct StampCoordinates
+    {
+        private readonly float _scale, _cos, _sin, _centre;
+
+        public StampCoordinates(Feature f, StampImage stamp)
+        {
+            _scale = f.Size / stamp.Size;
+            float angle = -f.Rotation * MathF.PI / 180f;
+            _cos = MathF.Cos(angle);
+            _sin = MathF.Sin(angle);
+            _centre = stamp.Size / 2f;
+        }
+
+        public (float X, float Y) At(float dx, float dz) =>
+            ((dx * _cos + dz * _sin) / _scale + _centre, (-dx * _sin + dz * _cos) / _scale + _centre);
+    }
 
     /// <summary>The stamp's ground change at every cell it reaches, in raw height units, row by row on every core.</summary>
     private static void Walk(Grid<ushort> height, Feature f, StampImage stamp, CellChange change)
     {
         var rect = f.Reach(height.Width);
         if (rect.IsEmpty) return;
-        float scale = f.Size / stamp.Size;
-        float angle = -f.Rotation * MathF.PI / 180f;
-        float cos = MathF.Cos(angle), sin = MathF.Sin(angle), centre = stamp.Size / 2f;
+        var coordinates = new StampCoordinates(f, stamp);
         Parallel.For(rect.Z0, rect.Z1, z =>
         {
             var row = height.Row(z);
             float dz = z - f.Z;
             for (int x = rect.X0; x < rect.X1; x++)
             {
-                float dx = x - f.X;
-                float sx = (dx * cos + dz * sin) / scale + centre, sy = (-dx * sin + dz * cos) / scale + centre;
+                var (sx, sy) = coordinates.At(x - f.X, dz);
                 float alpha = stamp.SampleAlpha(sx, sy);
                 if (alpha < 1e-5f) continue;
                 int delta = (int)MathF.Round((stamp.SampleHeight(sx, sy) - f.BaseHeight) * alpha * 257f);
