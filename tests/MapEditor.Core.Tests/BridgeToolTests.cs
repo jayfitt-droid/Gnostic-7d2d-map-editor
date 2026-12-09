@@ -744,6 +744,71 @@ public sealed class BridgeToolTests : IDisposable
     }
 
     [Fact]
+    public void Adding_a_bridge_clears_the_road_plan_and_undo_restores_it()
+    {
+        var world = Strait();
+        var list = new List<PlacedBridge>();
+        var plan = new RoadPlan(1, true, [], [], []);
+        var generator = new GeneratorSettings { RoadPlan = plan };
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        var line = new BridgeLine(false, 300, SeaFrom - 12, 24);
+
+        Assert.True(edits.Run(world, "Bridge",
+            s => BridgeTool.Add(world, Kit, list, line, BridgeTool.AutoY(world, line), s, generator: generator)));
+        Assert.Single(list);
+        Assert.Null(generator.RoadPlan);
+
+        undo.Undo();
+        Assert.Empty(list);
+        Assert.Same(plan, generator.RoadPlan);
+    }
+
+    [Fact]
+    public void Replacing_a_bridge_clears_the_road_plan()
+    {
+        var world = Strait();
+        var list = new List<PlacedBridge>();
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s)));
+        var bridge = Assert.Single(list);
+        var generator = new GeneratorSettings { RoadPlan = new RoadPlan(1, true, [], [], []) };
+
+        Assert.True(edits.Run(world, "Change bridge height",
+            s => BridgeTool.Replace(world, Kit, list, bridge, bridge.Where, bridge.Y + 4, s, generator: generator)));
+        Assert.Null(generator.RoadPlan);
+    }
+
+    [Fact]
+    public void Rebuilding_bridges_clears_the_road_plan()
+    {
+        var world = Strait();
+        var list = new List<PlacedBridge>();
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s)));
+        var generator = new GeneratorSettings { RoadPlan = new RoadPlan(1, true, [], [], []) };
+
+        Assert.True(edits.Run(world, "Rebuild bridges",
+            s => Assert.Equal((1, 0), BridgeTool.RebuildEvery(world, Kit, list, s, generator: generator))));
+        Assert.Null(generator.RoadPlan);
+    }
+
+    [Fact]
+    public void Deleting_a_bridge_keeps_the_road_plan()
+    {
+        var world = Strait();
+        var list = new List<PlacedBridge>();
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, list, s)));
+        var plan = new RoadPlan(1, true, [], [], []);
+        var generator = new GeneratorSettings { RoadPlan = plan };
+
+        Assert.True(edits.Run(world, "Delete bridge", s => BridgeTool.Remove(world, list, list[0], s)));
+        Assert.Empty(list);
+        Assert.Same(plan, generator.RoadPlan);
+    }
+
+    [Fact]
     public void Moving_and_lengthening_a_bridge_leaves_the_world_as_if_built_there()
     {
         var world = Strait();
