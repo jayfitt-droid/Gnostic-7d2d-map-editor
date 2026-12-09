@@ -53,7 +53,7 @@ public static class PoiCompatibility
         return result;
     }
 
-    private static Dictionary<string, StoredPrefabInfo> Index(IEnumerable<StoredPrefabInfo> stored)
+    internal static Dictionary<string, StoredPrefabInfo> Index(IEnumerable<StoredPrefabInfo> stored)
     {
         var byName = new Dictionary<string, StoredPrefabInfo>(StringComparer.OrdinalIgnoreCase);
         foreach (var info in stored) byName.TryAdd(info.Name, info);

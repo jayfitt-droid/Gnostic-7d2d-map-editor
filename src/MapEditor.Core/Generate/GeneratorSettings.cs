@@ -149,6 +149,7 @@ public sealed class GeneratorSettings
     {
         WorldSeed = seed;
         Terrain.Seed = StageSeed(seed, GeneratorStage.Terrain);
+        Terrain.Erosion = Terrain.Erosion with { Seed = Mix(seed, 0xE4215EEDUL) };
         Terrain.Shape.Seed = LandSeed(seed);
         Towns.Seed = StageSeed(seed, GeneratorStage.TownSites);
         Features.Seed = StageSeed(seed, GeneratorStage.Features);
@@ -235,6 +236,7 @@ public sealed class GeneratorSettings
         Terrain.Edges = own.Edges;
         Terrain.BaseHeight = own.BaseHeight;
         Terrain.Shape = own.Shape;
+        Terrain.Erosion = own.Erosion;
         BiomeBands = (preset.BiomeBands ?? new()).Clone();
         BiomeBands.ByHeight = BiomeMode == TerrainBiomeMode.ByHeight;
         // A preset from before town sites, or the game's defaults, leaves the rows to come from rwgmixer.

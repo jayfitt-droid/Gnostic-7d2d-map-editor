@@ -18,5 +18,5 @@ internal static class WetGround
     }
 
     // From 1 to 255 m, subtracting 0.5f from the height is exact. Below 1 m both forms pass for positive water levels.
-    private static bool IsWet(ushort height, byte level) => World.HeightToMetres(height) <= level + 0.5f;
+    internal static bool IsWet(ushort height, byte level) => World.HeightToMetres(height) <= level + 0.5f;
 }

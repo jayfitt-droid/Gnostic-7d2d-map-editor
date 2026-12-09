@@ -137,7 +137,7 @@ public partial class MainWindow : Window
         LandTools.DataContext = LandPanel.DataContext = _landTools;
         Map.LandToolInput += _landTools.OnToolInput;
         _landTools.HistoryChanged += LandHistoryChanged;
-        _tools = new TerrainToolController(Map, _vm, _edits);
+        _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         _prefabTools = new PrefabToolController(Map, _vm, _edits);
         _townTools = new TownToolController(Map, _vm, _edits);
         InitializeTours();

@@ -34,6 +34,7 @@ public static class GeneratorEditState
             (settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed,
                 settings.Features.Seed, settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed) =
                 (seeds[0], seeds[1], seeds[2], seeds[3], seeds[4], seeds[5], seeds[6], seeds[7]);
+            settings.Terrain.Erosion = settings.Terrain.Erosion with { Seed = seeds[9] };
             if (settings.Biomes is { } biomes)
             {
                 if (state.PlannedFor is not null) biomes.PlannedFor = state.PlannedFor.Clone();
@@ -43,7 +44,8 @@ public static class GeneratorEditState
         {
             var old = (State)a!;
             var current = (State)b!;
-            return old.Seeds[8] == current.Seeds[8] && ReferenceEquals(old.Biomes, current.Biomes)
+            return old.Seeds[8] == current.Seeds[8] && old.Seeds[9] == current.Seeds[9]
+                && ReferenceEquals(old.Biomes, current.Biomes)
                 && (old.GeneratedLand is { } land ? land.SameLand(current.GeneratedLand) : current.GeneratedLand is null)
                 && (old.PlannedFor is { } planned ? planned.SameLand(current.PlannedFor) : current.PlannedFor is null);
         });
@@ -52,7 +54,8 @@ public static class GeneratorEditState
     /// <summary>Captures the seeds before a Re-roll changes one.</summary>
     public static int[] SeedsOf(GeneratorSettings settings) =>
         [settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed, settings.Features.Seed,
-            settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed, settings.Biomes?.Seed ?? 0];
+            settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed, settings.Biomes?.Seed ?? 0,
+            settings.Terrain.Erosion.Seed];
 
     private sealed record State(HashSet<GeneratorStage> Done, HashSet<GeneratorStage> RanEmpty, TerrainType[]? Plan,
         LandShape? GeneratedLand, BiomeLayoutSettings? Biomes, LandShape? PlannedFor, int[] Seeds);

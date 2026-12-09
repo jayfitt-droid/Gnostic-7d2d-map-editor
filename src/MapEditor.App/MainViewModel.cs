@@ -153,6 +153,7 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Flatten, "Flatten", "F", Icons.Flatten, "Drag to level the ground; Ctrl+click samples the height."),
         new(EditorTool.Smooth, "Smooth", "S", Icons.Smooth, "Drag to soften bumps and steps."),
         new(EditorTool.Noise, "Roughen", "N", Icons.Roughen, "Drag to add natural-looking bumps."),
+        new(EditorTool.Erode, "Erode", "P", Icons.Erode, "Drag to move soil downhill. Water cuts gullies. Weather softens steep slopes."),
         new(EditorTool.Stamp, "Stamp", "T", Icons.Stamp, "Click to press a game stamp (mountain, lake...) into the terrain. Q and E turn it."),
     ];
 
@@ -197,7 +198,7 @@ public sealed partial class MainViewModel : ObservableObject
     public ToolItem CurrentTool => Tools.First(t => t.Tool == SelectedTool);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool),
+    [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
@@ -205,10 +206,11 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(HasStrength), nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
     private EditorTool _selectedTool = EditorTool.Select;
 
-    public bool IsBrushTool => SelectedTool is EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise;
+    public bool IsBrushTool => SelectedTool is EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise or EditorTool.Erode;
     public bool IsStampTool => SelectedTool == EditorTool.Stamp;
     public bool IsFlattenTool => SelectedTool == EditorTool.Flatten;
     public bool IsNoiseTool => SelectedTool == EditorTool.Noise;
+    public bool IsErodeTool => SelectedTool == EditorTool.Erode;
     public bool IsBiomeTool => SelectedTool == EditorTool.Biome;
     public bool IsRadiationTool => SelectedTool == EditorTool.Radiation;
     public bool IsWaterTool => SelectedTool == EditorTool.Water;
@@ -246,6 +248,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private double _brushRadius = 60;
     [ObservableProperty] private double _brushStrength = 0.5;
+    [ObservableProperty] private bool _erodeWater = true;
+    [ObservableProperty] private bool _erodeWeather = true;
     [ObservableProperty] private double _flattenHeight = 40;
     [ObservableProperty] private bool _flattenLocked;
     /// <summary>Flatten heights picked from the map are rounded to whole metres, the height prefabs and levelled roads sit at.</summary>

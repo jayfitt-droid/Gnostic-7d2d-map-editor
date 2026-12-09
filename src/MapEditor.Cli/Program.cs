@@ -394,7 +394,7 @@ static int Generate(string project, string[] args)
 
     try
     {
-        var data = LoadGenerationData(install, world.Size);
+        var data = LoadGenerationData(install, world.Size) with { StoredPrefabs = settings.PrefabFacts };
         // As the app does when it opens a project: prefabs still at ground level as read get their box Y.
         GroundLevel.Resolve(world, data.Prefabs);
         if (seaLevel is { } level) generator.SeaLevel = level;

@@ -93,7 +93,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
         var terrainProgress = byHeight && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
-            cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset);
+            cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
 

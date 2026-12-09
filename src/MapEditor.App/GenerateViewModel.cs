@@ -98,6 +98,40 @@ public sealed partial class GenerateViewModel : ObservableObject
         }
     }
 
+    public bool ErosionEnabled
+    {
+        get => _settings.Terrain.Erosion.Enabled;
+        set
+        {
+            if (value == ErosionEnabled) return;
+            _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Enabled = value };
+            Changed();
+        }
+    }
+
+    public double ErosionStrength
+    {
+        get => Math.Max(ErosionSettings.MinimumPassStrength, _settings.Terrain.Erosion.Strength);
+        set
+        {
+            float strength = (float)Math.Max(ErosionSettings.MinimumPassStrength, value);
+            if (strength == _settings.Terrain.Erosion.Strength) return;
+            _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Strength = strength };
+            Changed();
+        }
+    }
+
+    public int ErosionSeed
+    {
+        get => _settings.Terrain.Erosion.Seed;
+        set
+        {
+            if (value == ErosionSeed) return;
+            _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Seed = value };
+            Changed();
+        }
+    }
+
     public int WorldSize { get; private set; }
 
     /// <summary>256 m tiles along each edge.</summary>
@@ -154,6 +188,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             _settings.SetWorldSeed(value);
             Changed();
             OnPropertyChanged(nameof(TerrainSeed));
+            OnPropertyChanged(nameof(ErosionSeed));
             OnPropertyChanged(nameof(CoastSeed));
             ShapeChanged(edited: true);
         }
