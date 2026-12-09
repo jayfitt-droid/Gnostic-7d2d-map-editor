@@ -354,7 +354,6 @@ public static class FeatureStage
         if (names.Count == 0) throw new InvalidOperationException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps.");
         var row = RowsFor(options, mixer).First(r => r.Kind == kind);
         var rand = new Random(seed);
-        session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
 
         List<Feature> made;
         if (kind == FeatureKind.River && options.LongRivers)
@@ -371,6 +370,9 @@ public static class FeatureStage
             f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, [], LakeLevel(groundOffset));
             made = [f];
         }
+        if (made.Count == 0) return made;
+
+        session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
         foreach (var f in made) f.ByHand = true;
         Draw(world, made, stamps, session, null, default, groundOffset);
         features.AddRange(made);
