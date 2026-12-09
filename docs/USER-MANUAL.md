@@ -577,6 +577,8 @@ Click the deck or a ramp to select the bridge. The editor shows an outline aroun
 
 A ramp that comes to a town or a POI stops at its edge, level with its ground. **Car wrecks** puts a wreck on the deck about every 100 to 150 m. **Rebuild all** builds all your bridges again with the current rules, as one undo step.
 
+If there is a road plan on the Highways card, building, moving or changing a bridge clears it (see [Stage 4: Highways](#stage-4-highways)). Delete keeps the plan.
+
 The tool lists only its own bridges in the project. The Highways stage keeps its own bridges and does not touch these. The stages keep their roads and POIs off your bridges and their ramps. Stages 2 to 5 build your bridges again when they run. New terrain (stage 1 or **Build World**) removes them, because their shores changed. Draw them again on the new ground.
 
 In the game, the ground beside a bridge has a small groove where it meets the deck, and a small pit around each pillar. The game makes these gaps, for every bridge: changing the heights does not remove them. They are only a visual problem: vehicles and players cross the ends without catching.
@@ -882,7 +884,7 @@ The plan stays visible when you change tabs. A warning on the map and in the Hig
 
 **Re-roll** plans again with a new seed. It keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **Clear** discards the plan. Roads already in the world stay.
 
-If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **Erode Whole Map**, building towns and taking down towns also clear the plan. Undo restores it.
+If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **Erode Whole Map**, building towns and taking down towns also clear the plan. The Bridge tool also clears the plan when you build, move or resize a bridge, change its **Deck height** or click **Rebuild all**. Then click **Plan roads** again, so that the routes go around the bridge. Undo restores the plan.
 
 The game's rules connect each town exit to the nearest of its three nearest towns. Big cities get ring roads. Towns that have no exits get gravel roads.
 
