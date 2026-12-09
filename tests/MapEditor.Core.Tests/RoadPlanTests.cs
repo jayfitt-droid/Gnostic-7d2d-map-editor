@@ -439,6 +439,77 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
+    public void Moving_a_planned_highway_reports_the_open_country_road_end_and_still_builds_it()
+    {
+        var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
+        f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
+        var country = f.Settings.RoadPlan.Roads[1];
+        var end = country.Line[^1];
+
+        f.Edit("Change planned highway", s =>
+            Assert.True(f.Stages.ChangePlannedRoute(s, 0, new(520, 730), Cancel)));
+        var changed = f.Settings.RoadPlan!;
+        Assert.Equal(country, changed.Roads[1]);
+        Assert.False(changed.Roads[1].Removed);
+        var open = HighwayStage.OpenRoadEnds(f.World, changed);
+
+        f.Build();
+        Assert.Equal(changed.Roads.Length, f.Settings.PlacedRoads.Count);
+        Assert.Equal((byte)RoadType.Gravel, f.World.Roads![(int)end.X, (int)end.Z]);
+        Assert.Equal((1, end), Assert.Single(open));
+    }
+
+    [Fact]
+    public void Removing_and_restoring_a_planned_highway_updates_the_open_road_end()
+    {
+        var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
+        var plan = f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
+        var end = plan.Roads[1].Line[^1];
+
+        f.Edit("Remove planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        Assert.Equal((1, end), Assert.Single(HighwayStage.OpenRoadEnds(f.World, f.Settings.RoadPlan!)));
+
+        f.Edit("Restore planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        Assert.Empty(HighwayStage.OpenRoadEnds(f.World, f.Settings.RoadPlan!));
+    }
+
+    [Theory]
+    [InlineData(7, false, false)]
+    [InlineData(19, true, false)]
+    [InlineData(42, false, true)]
+    public void Fresh_road_plans_have_no_open_ends(int seed, bool split, bool bridge)
+    {
+        var f = split ? new Fixture(joinUp: false, thirdTown: true, gateways: true) : new Fixture();
+        if (bridge) f.SplitWithWater();
+        Assert.Empty(HighwayStage.OpenRoadEnds(f.World, f.Plan(seed)));
+    }
+
+    [Fact]
+    public void Painting_a_road_at_an_open_end_clears_the_warning()
+    {
+        var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
+        f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
+        f.Edit("Remove planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        var removed = f.Settings.RoadPlan!;
+        var end = removed.Roads[1].Line[^1].ToVector();
+        var beforePaint = HighwayStage.OpenRoadEnds(f.World, removed);
+
+        f.Edit("Paint road at the open end", s => RoadOp.Draw(f.World,
+            new RoadPath([end - new Vector2(15, 0), end + new Vector2(15, 0)], RoadType.Asphalt, 4), s));
+        Assert.Same(removed, f.Settings.RoadPlan);
+        Assert.Empty(HighwayStage.OpenRoadEnds(f.World, removed));
+        Assert.Equal((1, new RoadPlanPoint(end)), Assert.Single(beforePaint));
+    }
+
+    private static RoadPlan PlanWithOneSplitRoad(Fixture f)
+    {
+        var plan = f.Plan();
+        var country = plan.Roads.First(r => r.Kind == HighwayKind.Country && r.StartsAtTown && !r.EndsAtTown);
+        var highway = Assert.Single(plan.Roads, r => r.Kind == HighwayKind.Highway && r.Line.Contains(country.Line[^1]));
+        return plan with { Roads = [highway, country] };
+    }
+
+    [Fact]
     public void Reroll_keeps_a_changed_country_road_and_the_highway_it_ends_on()
     {
         var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);

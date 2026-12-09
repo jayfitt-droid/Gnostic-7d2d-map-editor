@@ -122,9 +122,11 @@ internal sealed class RoadPlanToolController
     {
         if (!Active || !ReferenceEquals(_drag?.Plan, Plan) || _vm.IsBusy && _drag is { Preparing: false }) CancelDrag();
         if (SelectedIndex is null) _selected = null;
-        _map.ShowRoadPlan(World is null ? null : Plan, World?.Size ?? 0);
+        RefreshWarnings();
         UpdateHover();
     }
+
+    public void RefreshWarnings() => _vm.Generate.UpdateOpenRoadWarning(_map.ShowRoadPlan(Plan, World));
 
     private void CancelDrag()
     {
