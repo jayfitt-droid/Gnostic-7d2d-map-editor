@@ -467,17 +467,7 @@ public sealed class ErosionTests
         Assert.Null(undo.Undo());
     }
 
-    [Fact]
-    public void Pass_on_two_kilometre_map_finishes_within_budget()
-    {
-        var world = Ridge(2048);
-        var timer = Stopwatch.StartNew();
-        Assert.True(new EditRunner(new UndoStack()).Run(world, "Erode", session =>
-            Erosion.Run(world, PrefabLibrary.Empty, new(1), session, cancel: TestContext.Current.CancellationToken)));
-        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(30), $"Erosion took {timer.Elapsed}.");
-    }
-
-    private static World Ridge(int size)
+    internal static World Ridge(int size)
     {
         var world = new World { Name = "Ridge", Size = size, Height = new Grid<ushort>(size, size) };
         var row = new ushort[size];
@@ -505,5 +495,26 @@ public sealed class ErosionTests
     private sealed class SyncProgress(Action<double> report) : IProgress<double>
     {
         public void Report(double value) => report(value);
+    }
+}
+
+[CollectionDefinition(Name, DisableParallelization = true)]
+public sealed class ErosionTimingCollection
+{
+    public const string Name = "Erosion timing";
+}
+
+/// <summary>Runs alone: other test classes running at the same time would starve the parallel pass of threads.</summary>
+[Collection(ErosionTimingCollection.Name)]
+public sealed class ErosionTimingTests
+{
+    [Fact]
+    public void Pass_on_two_kilometre_map_finishes_within_budget()
+    {
+        var world = ErosionTests.Ridge(2048);
+        var timer = Stopwatch.StartNew();
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Erode", session =>
+            Erosion.Run(world, PrefabLibrary.Empty, new(1), session, cancel: TestContext.Current.CancellationToken)));
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(30), $"Erosion took {timer.Elapsed}.");
     }
 }
