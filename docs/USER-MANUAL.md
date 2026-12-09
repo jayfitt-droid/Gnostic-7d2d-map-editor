@@ -850,7 +850,7 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
   - **Size min** and **Size max**: the scale of the stamps. A scale of 1 is a stamp of about 700 m.
   - If a feature does not fit, the editor leaves it out.
 - **Mountain lakes** (under **More settings**): lakes fill according to the height of their rim. Lakes can then hold water in the mountains.
-- **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. A river that stops on dry land ends in a lake.
+- **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. Where a river goes through higher ground, it cuts a channel, so the ground does not show through the water. A river that stops on dry land ends in a lake.
 - **River stamps** (under **More settings**): the maximum number of stamps in one long river.
 
 **Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate** or **Re-roll**. **Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
