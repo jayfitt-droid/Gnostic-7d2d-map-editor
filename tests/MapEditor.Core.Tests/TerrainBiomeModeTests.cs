@@ -22,6 +22,53 @@ public sealed class TerrainBiomeModeTests : IDisposable
     public void Dispose() => Directory.Delete(_directory, recursive: true);
 
     [Theory]
+    [InlineData(LandShapeKind.Island, LandShapeKind.Archipelago, true)]
+    [InlineData(LandShapeKind.Archipelago, LandShapeKind.Island, true)]
+    [InlineData(LandShapeKind.Archipelago, LandShapeKind.Archipelago, true)]
+    [InlineData(LandShapeKind.Island, LandShapeKind.Peninsula, false)]
+    [InlineData(LandShapeKind.Archipelago, null, true)]
+    [InlineData(LandShapeKind.Island, null, false)]
+    public void Per_island_is_available_for_several_islands_on_either_land_shape(
+        LandShapeKind setting, LandShapeKind? generated, bool expected)
+    {
+        var settings = new GeneratorSettings();
+        settings.Terrain.Shape.Kind = setting;
+        settings.GeneratedLand = generated is { } kind ? new() { Kind = kind } : null;
+
+        Assert.Equal(expected, settings.CanSelectPerIslandBiomes);
+    }
+
+    [Theory]
+    [InlineData(LandShapeKind.Island, LandShapeKind.Archipelago,
+        "Repaint biomes paints one biome per island on the current land. Generate on the whole map makes the new land shape with forest in the middle.")]
+    [InlineData(LandShapeKind.Archipelago, LandShapeKind.Island,
+        "Repaint biomes paints forest in the middle on the current land. Generate on the whole map makes several islands with one biome per island.")]
+    public void Per_island_hint_explains_what_each_button_does(
+        LandShapeKind setting, LandShapeKind generated, string expected)
+    {
+        var settings = new GeneratorSettings { BiomeMode = TerrainBiomeMode.PerIsland, GeneratedLand = new() { Kind = generated } };
+        settings.Terrain.Shape.Kind = setting;
+
+        Assert.Equal(expected, settings.PerIslandBiomeHint);
+    }
+
+    [Theory]
+    [InlineData(LandShapeKind.Archipelago, LandShapeKind.Archipelago, TerrainBiomeMode.PerIsland)]
+    [InlineData(LandShapeKind.Island, LandShapeKind.Peninsula, TerrainBiomeMode.PerIsland)]
+    [InlineData(LandShapeKind.Archipelago, null, TerrainBiomeMode.PerIsland)]
+    [InlineData(LandShapeKind.Island, LandShapeKind.Archipelago, TerrainBiomeMode.AllBiomes)]
+    [InlineData(LandShapeKind.Archipelago, LandShapeKind.Island, TerrainBiomeMode.AllBiomes)]
+    public void Per_island_hint_only_appears_when_the_selected_choice_works_on_one_shape(
+        LandShapeKind setting, LandShapeKind? generated, TerrainBiomeMode mode)
+    {
+        var settings = new GeneratorSettings { BiomeMode = mode };
+        settings.Terrain.Shape.Kind = setting;
+        settings.GeneratedLand = generated is { } kind ? new() { Kind = kind } : null;
+
+        Assert.Null(settings.PerIslandBiomeHint);
+    }
+
+    [Theory]
     [InlineData(false, null, false, TerrainBiomeMode.CurrentLayout)]
     [InlineData(false, BiomeLayoutKind.Line, false, TerrainBiomeMode.CurrentLayout)]
     [InlineData(false, BiomeLayoutKind.PerIsland, false, TerrainBiomeMode.CurrentLayout)]
@@ -229,6 +276,22 @@ public sealed class TerrainBiomeModeTests : IDisposable
 
         Generate(world, settings, undo);
         Assert.False(settings.BiomesOutOfDate);
+    }
+
+    [Fact]
+    public void Repainting_paints_one_biome_per_island_when_only_the_generated_land_has_several_islands()
+    {
+        var world = NewWorld(2048);
+        var islands = new LandShape { Kind = LandShapeKind.Archipelago, Seed = 10, LandPercent = 35, Islands = 6 };
+        var settings = Settings(BiomeLayoutKind.PerIsland, islands);
+        settings.Terrain.Shape = new() { Kind = LandShapeKind.Island };
+        var expected = NewWorldGenerator.GenerateBiomes(world.Size, new(BiomeLayoutKind.PerIsland, settings.Biomes!.Shares),
+            Data.Stamps, Seed, LandShapes.Build(world.Size, islands));
+
+        Repaint(world, settings, new UndoStack());
+
+        Assert.True(Colours(expected).Distinct().Count() > 1);
+        Assert.Equal(Colours(expected), Colours(world));
     }
 
     [Fact]

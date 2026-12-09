@@ -104,6 +104,8 @@ public partial class MainWindow
         _vm.Generate.RefreshFeatures();
         _vm.Generate.RefreshHighways();
         _vm.Generate.RefreshWilderness();
+        // Undo of a Generate puts back the land on the map, which sets the Biomes choices (#551).
+        _vm.Generate.ShapeChanged();
         // Undo can bring back a copy taken before a game-folder change converted it.
         if (_world is not null) GroundLevel.Resolve(_world, _vm.Prefabs);
         Map.InvalidateRegion(bounds);

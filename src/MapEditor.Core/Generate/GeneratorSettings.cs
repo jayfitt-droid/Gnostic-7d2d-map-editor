@@ -77,6 +77,26 @@ public sealed class GeneratorSettings
         }
     }
 
+    private bool MapHasSeveralIslands => (GeneratedLand ?? Terrain.Shape).Kind == LandShapeKind.Archipelago;
+
+    [JsonIgnore]
+    public bool CanSelectPerIslandBiomes => Terrain.Shape.Kind == LandShapeKind.Archipelago || MapHasSeveralIslands;
+
+    [JsonIgnore]
+    public string? PerIslandBiomeHint
+    {
+        get
+        {
+            bool settingHasSeveralIslands = Terrain.Shape.Kind == LandShapeKind.Archipelago;
+            bool mapHasSeveralIslands = MapHasSeveralIslands;
+            if (BiomeMode != TerrainBiomeMode.PerIsland || settingHasSeveralIslands == mapHasSeveralIslands) return null;
+
+            return mapHasSeveralIslands
+                ? "Repaint biomes paints one biome per island on the current land. Generate on the whole map makes the new land shape with forest in the middle."
+                : "Repaint biomes paints forest in the middle on the current land. Generate on the whole map makes several islands with one biome per island.";
+        }
+    }
+
     public uint OneBiomeColor { get; set; } = BiomeLayout.ForestColor;
 
     public BiomeLayoutSettings EnsureBiomeLayout(GameData.BiomeTable biomes) => Biomes ??= new()

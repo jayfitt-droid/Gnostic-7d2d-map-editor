@@ -218,14 +218,15 @@ public sealed partial class GenerateViewModel : ObservableObject
     private static readonly IReadOnlyList<TerrainBiomeChoice> LandChoices =
         IslandChoices.Where(choice => choice.Mode != TerrainBiomeMode.PerIsland).ToArray();
 
-    public IReadOnlyList<TerrainBiomeChoice> BiomeModeChoices => IsArchipelago ? IslandChoices : LandChoices;
+    public IReadOnlyList<TerrainBiomeChoice> BiomeModeChoices => _settings.CanSelectPerIslandBiomes ? IslandChoices : LandChoices;
+    public string? PerIslandBiomeHint => _settings.PerIslandBiomeHint;
 
     public TerrainBiomeMode BiomeMode
     {
         get => _settings.BiomeMode;
         set
         {
-            if (value == BiomeMode || (value == TerrainBiomeMode.PerIsland && !IsArchipelago)) return;
+            if (value == BiomeMode || (value == TerrainBiomeMode.PerIsland && !_settings.CanSelectPerIslandBiomes)) return;
             _settings.BiomeMode = value;
             if (UsesBiomeShares) _settings.EnsureBiomeLayout(_biomeTable);
             LoadBiomeShares();
@@ -295,6 +296,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     private void RefreshBiomeMode()
     {
         OnPropertyChanged(nameof(BiomeMode));
+        OnPropertyChanged(nameof(PerIslandBiomeHint));
         OnPropertyChanged(nameof(BiomesByHeight));
         OnPropertyChanged(nameof(UsesPerBiomeWeights));
         OnPropertyChanged(nameof(UsesOneBiome));
@@ -458,7 +460,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public void ShapeChanged(bool edited = false)
     {
         if (edited && _settings.FitBiomesToChangedLand()) LoadBiomeShares();
-        if (BiomeMode == TerrainBiomeMode.PerIsland && !IsArchipelago)
+        if (BiomeMode == TerrainBiomeMode.PerIsland && !_settings.CanSelectPerIslandBiomes)
         {
             _settings.BiomeMode = TerrainBiomeMode.AllBiomes;
             _settings.EnsureBiomeLayout(_biomeTable).Layout = BiomeLayoutKind.CenterForest;
