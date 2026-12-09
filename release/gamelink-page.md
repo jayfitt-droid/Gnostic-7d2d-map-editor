@@ -61,7 +61,7 @@ To uninstall the mod, delete the `GnosticGameLink` folder.
 3. Click **Export**. The game starts and makes the playtest save.
 4. In the editor, right-click the map and click **Teleport Here**.
 
-The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/docs/USER-MANUAL.md#use-gnostic-game-link) explains each step.
+The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md#use-gnostic-game-link) explains each step.
 
 ## Before a rebuild
 
@@ -89,7 +89,7 @@ Game Link makes a backup of the save before the rebuild, in `%AppData%\7DaysToDi
 
 ## For mod and tool authors
 
-Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from `%AppData%\7DaysToDie\GnosticGameLink\session-token`. The [developer guide](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/docs/GAME-LINK.md) describes each request and reply, with a short example client. The source is in the editor's [repository](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink), under the GPL-3.0 licence.
+Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from `%AppData%\7DaysToDie\GnosticGameLink\session-token`. The [developer guide](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/GAME-LINK.md) describes each request and reply, with a short example client. The source is in the editor's [repository](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink), under the GPL-3.0 licence.
 
 ---
 

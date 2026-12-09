@@ -1,6 +1,8 @@
 # Gnostic - 7D2D Map Editor: User Manual
 
-This manual is for version 2.0.0. It tells you how to make and change worlds for 7 Days to Die.
+This manual tells you how to make and change worlds for 7 Days to Die.
+
+> The manual on the `main` branch can describe changes that are not released yet. The [manual for v2.6.0](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md) agrees with the latest release.
 
 ## Contents
 
