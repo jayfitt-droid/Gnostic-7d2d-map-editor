@@ -1941,6 +1941,17 @@
                                             <TextBlock Text="Biomes" Style="{StaticResource HintText}" Margin="0,16,0,6" />
                                             <ComboBox ItemsSource="{Binding Generate.BiomeModeChoices}" SelectedValue="{Binding Generate.BiomeMode}"
                                                       DisplayMemberPath="Label" SelectedValuePath="Mode" AutomationProperties.Name="Biomes" />
+                                            <TextBlock Text="{Binding Generate.PerIslandBiomeHint}" TextWrapping="Wrap" Margin="0,6,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Generate.PerIslandBiomeHint}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                             <ComboBox ItemsSource="{Binding Generate.LandBiomes}" SelectedValue="{Binding Generate.OneBiomeColor}"
                                                       SelectedValuePath="Color" Margin="0,6,0,0" AutomationProperties.Name="Biome"
                                                       Visibility="{Binding Generate.UsesOneBiome, Converter={StaticResource BoolToVisibility}}">
