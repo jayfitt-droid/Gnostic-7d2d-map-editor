@@ -21,18 +21,86 @@ public sealed class TerrainStageTests : IDisposable
         _stamps = StampLibrary.Load(_dir);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Water_edges_flood_connected_low_ground_only_when_ground_is_kept(bool generateTerrain)
+    {
+        WriteRoundStamp(Path.Combine(_dir, "water_border_01.raw"), 256, rawHeight: 0, strength: 1);
+        var stamps = StampLibrary.Load(_dir);
+        var options = new NewWorldOptions("Water edges", 1024, BaseHeight: 35, NoiseAmplitude: 0, SeaLevel: 60,
+            Edges: [EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Water]);
+
+        foreach (bool keep in new[] { false, true })
+        {
+            var world = NewWorldGenerator.Create(options with { KeepGroundHeight = keep },
+                generateTerrain ? StampLibrary.Empty : stamps, null);
+            if (generateTerrain)
+            {
+                var settings = new GeneratorSettings
+                {
+                    SeaLevel = options.SeaLevel, KeepGroundHeight = keep,
+                    Terrain = { Edges = options.Edges!, BaseHeight = options.BaseHeight, Weights = new(0, 0, 0) },
+                };
+                var data = new GeneratorData(stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+                Assert.True(new EditRunner(new UndoStack()).Run(world, "Terrain",
+                    session => new GeneratorStages(world, settings, data).Terrain(session)));
+            }
+
+            Assert.Contains(options.SeaLevel, world.Water!.Data);
+            if (keep)
+                Assert.True(world.Water.Data.AsSpan().IndexOfAnyExcept(options.SeaLevel) < 0);
+            else
+                Assert.Equal(0, world.Water[512, 512]);
+        }
+    }
+
+    [Fact]
+    public void Area_terrain_flood_stays_inside_the_run_region_and_undo_restores_the_water()
+    {
+        var world = TwoBiomes(1024, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var water = world.Water!;
+        water[16, 16] = 60;
+        water[75, 75] = 55;
+        var original = (byte[])water.Data.Clone();
+        var area = new GridRect(0, 0, 1, 1);
+        var region = TerrainStage.RunRegion(area, world.Size);
+        var settings = new TerrainOptions { Edges = [EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Water] };
+        var undo = new UndoStack();
+        Assert.True(new EditRunner(undo).Run(world, "Terrain", session =>
+            TerrainStage.Run(world, settings, StampLibrary.Empty, Mixer, area, null, session,
+                cancel: TestContext.Current.CancellationToken, seaLevel: 60)));
+
+        Assert.Equal(60, water[region.X1 - 1, region.Z1 - 1]);
+        Assert.Equal(0, water[region.X1, region.Z1 - 1]);
+        Assert.Equal(55, water[75, 75]);
+        Assert.NotNull(undo.Undo());
+        Assert.True(water.Data.AsSpan().SequenceEqual(original));
+    }
+
+    [Fact]
+    public void A_low_sea_leaves_the_terrain_floor_at_two_metres()
+    {
+        var world = TwoBiomes(1024, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var options = new TerrainOptions { BaseHeight = 2 };
+        TerrainStage.Run(world, options, StampLibrary.Empty, Mixer, null, null, new EditSession("Terrain", world),
+            cancel: TestContext.Current.CancellationToken, seaLevel: 10, groundOffset: -20);
+
+        Assert.Equal(TerrainBrush.ToRaw(2), world.Height[0, 0]);
+    }
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static void WriteRoundStamp(string path, int size)
+    private static void WriteRoundStamp(string path, int size, ushort rawHeight = ushort.MaxValue, float strength = 0.2f)
     {
         var bytes = new byte[size * size * 6];
         for (int y = 0; y < size; y++)
             for (int x = 0; x < size; x++)
             {
                 float d = MathF.Sqrt(MathF.Pow(x - size / 2f, 2) + MathF.Pow(y - size / 2f, 2)) / (size / 2f);
-                float alpha = Math.Clamp(1 - d, 0, 1) * 0.2f;
+                float alpha = Math.Clamp(1 - d, 0, 1) * strength;
                 int o = (x + y * size) * 6;
-                BitConverter.TryWriteBytes(bytes.AsSpan(o), (ushort)65535);
+                BitConverter.TryWriteBytes(bytes.AsSpan(o), rawHeight);
                 BitConverter.TryWriteBytes(bytes.AsSpan(o + 2), (ushort)(alpha * 65535));
             }
         File.WriteAllBytes(path, bytes);
@@ -65,6 +133,33 @@ public sealed class TerrainStageTests : IDisposable
     private TerrainResult Run(World world, TerrainOptions options, GridRect? area = null,
         BiomeMaskRecord? previous = null, EditSession? session = null) =>
         TerrainStage.Run(world, options, _stamps, Mixer, area, previous, session ?? new EditSession("Terrain", world));
+
+    [Fact]
+    public void Adjusted_sea_level_offsets_terrain_stamps_and_the_minimum_height()
+    {
+        var world = TwoBiomes(1024, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var raised = world.Clone();
+        var settings = new GeneratorSettings { Terrain = { Edges = [EdgeStyle.None, EdgeStyle.None, EdgeStyle.None, EdgeStyle.None] } };
+        var edits = new EditRunner(new UndoStack());
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+
+        void Generate(World target) => Assert.True(edits.Run(target, "Terrain",
+            session => new GeneratorStages(target, settings, data).Terrain(session)));
+
+        Generate(world);
+        settings.SeaLevel = 60;
+        Generate(raised);
+        Assert.Contains(world.Height.Data, h => h > TerrainBrush.ToRaw(35));
+        Assert.True(world.Height.Data.Zip(raised.Height.Data).All(cell =>
+            Math.Abs(cell.Second - Math.Min(TerrainBrush.ToRaw(255), cell.First + TerrainBrush.ToRaw(30))) <= 1));
+
+        settings.Terrain.BaseHeight = 0;
+        settings.Terrain.Weights = new(0, 0, 0);
+        var floor = TwoBiomes(1024, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var noStamps = data with { Stamps = StampLibrary.Empty };
+        Assert.True(edits.Run(floor, "Terrain", session => new GeneratorStages(floor, settings, noStamps).Terrain(session)));
+        Assert.Equal(TerrainBrush.ToRaw(32), floor.Height[0, 0]);
+    }
 
     [Fact]
     public void A_biomes_own_terrain_class_falls_back_to_the_terrains_per_setting()

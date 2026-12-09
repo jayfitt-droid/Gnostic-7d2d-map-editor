@@ -250,6 +250,75 @@ public sealed class FeatureStageTests : IDisposable
     }
 
     [Fact]
+    public void Lakes_and_rivers_fill_to_the_configured_sea_level()
+    {
+        const byte seaLevel = 60;
+        var world = Flat(65, size: 2048);
+        var settings = new GeneratorSettings { SeaLevel = seaLevel, Features = Options(lakes: 1, rivers: 1) };
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
+            session => new GeneratorStages(world, settings, data).Features(session)));
+
+        Assert.Single(settings.PlacedFeatures, f => f.Kind == FeatureKind.Lake);
+        Assert.Single(settings.PlacedFeatures, f => f.Kind == FeatureKind.River);
+        Assert.All(settings.PlacedFeatures, f =>
+        {
+            Assert.Equal(seaLevel, f.WaterLevel);
+            Assert.NotEmpty(f.Water);
+        });
+        Assert.Contains(seaLevel, world.Water!.Data);
+        Assert.DoesNotContain(world.Water.Data, level => level is not (0 or seaLevel));
+    }
+
+    [Fact]
+    public void Keeping_ground_fills_lakes_and_rivers_to_the_level_their_ground_was_made_for()
+    {
+        // Ground at 35 m, made for the game's 30 m sea: a 60 m sea level must not put a 60 m slab of water on it.
+        var world = Flat(35, size: 2048);
+        var settings = new GeneratorSettings { SeaLevel = 60, KeepGroundHeight = true, Features = Options(lakes: 1, rivers: 1) };
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
+            session => new GeneratorStages(world, settings, data).Features(session)));
+
+        Assert.Equal(2, settings.PlacedFeatures.Count);
+        Assert.All(settings.PlacedFeatures, f => Assert.Equal(StampOp.DefaultWaterLevel, f.WaterLevel));
+        Assert.DoesNotContain(world.Water!.Data, level => level is not (0 or StampOp.DefaultWaterLevel));
+    }
+
+    [Fact]
+    public void Keeping_ground_preserves_the_depth_of_mountain_lakes_and_long_rivers()
+    {
+        var world = Flat(90, size: 2048);
+        var options = Options(lakes: 1, rivers: 1);
+        options.MountainLakes = true;
+        options.LongRivers = true;
+        var settings = new GeneratorSettings { SeaLevel = 60, KeepGroundHeight = true, Features = options };
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
+            session => new GeneratorStages(world, settings, data).Features(session)));
+
+        Assert.Contains(settings.PlacedFeatures, feature => feature.Kind == FeatureKind.Lake);
+        Assert.Contains(settings.PlacedFeatures, feature => feature.Kind == FeatureKind.River);
+        Assert.All(settings.PlacedFeatures, feature =>
+        {
+            Assert.Equal(85, feature.WaterLevel);
+            Assert.NotEmpty(feature.Water);
+        });
+    }
+
+    [Fact]
+    public void A_low_sea_leaves_the_feature_floor_at_two_metres()
+    {
+        var world = Flat(15, size: 1024);
+        var settings = new GeneratorSettings { SeaLevel = 10, Features = Options(lakes: 1) };
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
+            session => new GeneratorStages(world, settings, data).Features(session)));
+
+        Assert.Equal(TerrainBrush.ToRaw(2), world.Height.Data.Min());
+    }
+
+    [Fact]
     public void Mountain_lakes_hold_water_at_their_own_level_and_may_sit_on_mountains()
     {
         int tiles = Size / TerrainStage.TileSize;

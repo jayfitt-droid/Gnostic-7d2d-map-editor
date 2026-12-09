@@ -309,6 +309,20 @@ public static partial class HighwayStage
         private const int StreetBucket = PrefabPlacer.StreetTileSize;
         private readonly Dictionary<(int X, int Z), List<GridRect>> _streets = [];
 
+        public byte HighestWaterOnLine(bool alongZ, int line, int start, int end, byte minimum)
+        {
+            if (_world.Water is not { } water) return minimum;
+            byte highest = minimum;
+            for (int along = Math.Max(0, start); along < Math.Min(_world.Size, end); along++)
+            {
+                int x = alongZ ? line : along, z = alongZ ? along : line;
+                byte level = water[x, z];
+                if (level > highest && World.HeightToMetres(_world.Height[x, z]) <= level + 0.5f)
+                    highest = level;
+            }
+            return highest;
+        }
+
         public PathGrid(World world, PrefabLibrary library, HighwayOptions options)
         {
             _world = world;
@@ -820,7 +834,7 @@ public static partial class HighwayStage
 
     /// <summary>Plans every road: RWG's highways, rings and country roads, then the join-up (with bridges, given <paramref name="kit"/>).</summary>
     private static List<Planned> PlanNetwork(PathGrid grid, List<Town> towns, HighwayOptions options, List<string> notes,
-        IProgress<double>? progress, CancellationToken cancel, BridgeKit? kit = null)
+        IProgress<double>? progress, CancellationToken cancel, BridgeKit? kit, byte seaLevel)
     {
         var planned = new List<Planned>();
         var groups = new Groups(towns.Count);
@@ -983,7 +997,7 @@ public static partial class HighwayStage
                 if (bestJoin is not { } j)
                 {
                     // Towns on separate islands: a bridge, and a road from each town to its end.
-                    if (kit is not null && PlanBridge(grid, kit, ta, tb, options) is { } bridged)
+                    if (kit is not null && PlanBridge(grid, kit, ta, tb, options, seaLevel) is { } bridged)
                     {
                         foreach (var p in bridged) Commit(p);
                         continue;
@@ -997,7 +1011,7 @@ public static partial class HighwayStage
             }
             if (kit is not null && options.BridgeShortcuts)
             {
-                int shortcuts = AddShortcuts(grid, kit, towns, planned, options, Commit, cancel);
+                int shortcuts = AddShortcuts(grid, kit, towns, planned, options, Commit, cancel, seaLevel);
                 if (shortcuts > 0)
                     notes.Add($"Added {shortcuts} shortcut bridge{(shortcuts == 1 ? "" : "s")} where the way round took {ShortcutHops} or more bridges.");
             }
@@ -1161,7 +1175,7 @@ public static partial class HighwayStage
     /// </param>
     public static HighwayResult Run(World world, HighwayOptions options, List<HighwayRoad> roads, PrefabLibrary library, RwgMixer mixer,
         IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null, CancellationToken cancel = default,
-        IReadOnlyList<GridRect>? keepClear = null)
+        IReadOnlyList<GridRect>? keepClear = null, byte seaLevel = StampOp.DefaultWaterLevel)
     {
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int removed = TakeDown(world, roads, session);
@@ -1191,7 +1205,7 @@ public static partial class HighwayStage
             kit = BridgeKit.From(library);
             if (kit is null) notes.Add($"No bridges: the game's {BridgeTile} and {BridgeEnd} prefabs weren't found. Check the game folder.");
         }
-        var planned = PlanNetwork(grid, towns, options, notes, progress, cancel, kit);
+        var planned = PlanNetwork(grid, towns, options, notes, progress, cancel, kit, seaLevel);
 
         var added = new List<HighwayRoad>();
         // Bridges first, so the roads to them are drawn up to their decks.
@@ -1296,7 +1310,7 @@ public static partial class HighwayStage
     /// The best straight crossing between the land masses of <paramref name="ta"/> and <paramref name="tb"/>, with a
     /// road from each town to its end: short over water first, then close to the towns. Null if none is in reach.
     /// </summary>
-    private static List<Planned>? PlanBridge(PathGrid grid, BridgeKit kit, Town ta, Town tb, HighwayOptions options)
+    private static List<Planned>? PlanBridge(PathGrid grid, BridgeKit kit, Town ta, Town tb, HighwayOptions options, byte seaLevel)
     {
         var land = grid.Land();
         int la = land[grid.CellOf(ta.Centre)], lb = land[grid.CellOf(tb.Centre)];
@@ -1356,7 +1370,8 @@ public static partial class HighwayStage
             int length = shoreHi - shoreLo + 2 * BridgeOverlap;
             int pieces = Math.Max(2, (length + BridgePiece - 1) / BridgePiece);
             int start = (shoreLo + shoreHi) / 2 - pieces * BridgePiece / 2;
-            var plan = new BridgePlan(kit, alongZ, centre, start, pieces, StampOp.DefaultWaterLevel + BridgeClearance - BridgeBeams);
+            int waterLevel = grid.HighestWaterOnLine(alongZ, centre, start, start + pieces * BridgePiece, seaLevel);
+            var plan = new BridgePlan(kit, alongZ, centre, start, pieces, waterLevel + BridgeClearance - BridgeBeams);
 
             Vector2 Outward(bool low) => alongZ ? new(0, low ? -1 : 1) : new(low ? -1 : 1, 0);
             Vector2 EndPoint(bool low) => plan.At(low ? plan.Start : plan.End);
@@ -1476,7 +1491,7 @@ public static partial class HighwayStage
     /// <see cref="ShortcutHops"/> or more, nearest pairs first, recounting after each. Returns how many it added.
     /// </summary>
     private static int AddShortcuts(PathGrid grid, BridgeKit kit, List<Town> towns, List<Planned> planned, HighwayOptions options,
-        Action<Planned> commit, CancellationToken cancel)
+        Action<Planned> commit, CancellationToken cancel, byte seaLevel)
     {
         var land = grid.Land();
         var townsOn = towns.GroupBy(t => land[grid.CellOf(t.Centre)]).Where(g => g.Key >= 0).ToDictionary(g => g.Key, g => g.ToList());
@@ -1506,7 +1521,7 @@ public static partial class HighwayStage
                 .Select(p => ((int A, int B, Town Ta, Town Tb, float Distance)?)p)
                 .FirstOrDefault();
             if (pick is not { } next) return added;
-            if (PlanBridge(grid, kit, next.Ta, next.Tb, options) is { } bridged)
+            if (PlanBridge(grid, kit, next.Ta, next.Tb, options, seaLevel) is { } bridged)
             {
                 foreach (var p in bridged) commit(p);
                 added++;

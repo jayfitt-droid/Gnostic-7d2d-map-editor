@@ -375,6 +375,16 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void An_old_project_defaults_to_a_30_m_sea_with_ground_that_moves()
+    {
+        ProjectStore.Load(SamplePath("v2.5.0" + ProjectStore.Extension), out var settings);
+
+        var generator = Assert.IsType<GeneratorSettings>(settings.Generator);
+        Assert.Equal(30, generator.SeaLevel);
+        Assert.False(generator.KeepGroundHeight);
+    }
+
+    [Fact]
     public void The_deck_wrecks_option_is_saved_and_read_back_either_way()
     {
         foreach (bool on in new[] { true, false })

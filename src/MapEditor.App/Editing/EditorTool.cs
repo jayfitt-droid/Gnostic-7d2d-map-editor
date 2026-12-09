@@ -1,4 +1,5 @@
 using System.Windows.Media;
+using CommunityToolkit.Mvvm.ComponentModel;
 
 namespace MapEditor.App;
 
@@ -35,8 +36,16 @@ public enum EditorTool
 /// A tool as shown on the ribbon: its icon, keyboard shortcut and a one-line hint shown under the ribbon while it
 /// is active.
 /// </summary>
-public sealed record ToolItem(EditorTool Tool, string Label, string Shortcut, Geometry Icon, string Hint)
+public sealed partial class ToolItem(EditorTool tool, string label, string shortcut, Geometry icon, string hint) : ObservableObject
 {
+    public EditorTool Tool { get; } = tool;
+    public string Label { get; } = label;
+    public string Shortcut { get; } = shortcut;
+    public Geometry Icon { get; } = icon;
+
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ToolTip))]
+    private string _hint = hint;
+
     /// <summary>The name under the tool's icon in the Modern theme's toolbar.</summary>
     public string ShortLabel => Tool switch
     {

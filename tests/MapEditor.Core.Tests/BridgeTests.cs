@@ -71,6 +71,32 @@ public sealed class BridgeTests
     private static List<PrefabInstance> Pieces(World world) =>
         world.Prefabs.Where(p => p.Name is HighwayStage.BridgeTile or HighwayStage.BridgeEnd).ToList();
 
+    [Theory]
+    [InlineData(60, 60)]
+    [InlineData(60, 70)]
+    public void Highway_bridge_clearance_uses_the_higher_of_sea_level_and_crossing_water(byte seaLevel, byte waterLevel)
+    {
+        var world = TwoIslands();
+        for (int i = 0; i < world.Height.Data.Length; i++)
+        {
+            bool wet = world.Water!.Data[i] != 0;
+            // Banks in reach of both deck heights keep this test focused on clearance.
+            world.Height.Data[i] = TerrainBrush.ToRaw(wet ? 48 : 69);
+            if (wet) world.Water.Data[i] = waterLevel;
+        }
+        foreach (var town in world.Prefabs) town.Position = town.Position with { Y = 69 };
+
+        var settings = new GeneratorSettings { SeaLevel = seaLevel, Highways = { Bridges = true } };
+        var data = new GeneratorData(StampLibrary.Empty, RwgMixer.Empty, Library, BiomeTable.Vanilla);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Highways",
+            session => new GeneratorStages(world, settings, data).Highways(session, cancel: TestContext.Current.CancellationToken)));
+
+        var pieces = Pieces(world);
+        Assert.NotEmpty(pieces);
+        Assert.All(pieces, piece => Assert.Equal(Math.Max(seaLevel, waterLevel) + HighwayStage.BridgeClearance - HighwayStage.BridgeBeams,
+            piece.Position.Y));
+    }
+
     [Fact]
     public void Without_bridges_islands_stay_apart()
     {

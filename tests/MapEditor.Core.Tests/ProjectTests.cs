@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Validate;
@@ -54,6 +55,23 @@ public sealed class ProjectTests : IDisposable
         Assert.Equal("test", WorldXml.GetProperty(copy.MapInfo, "Description"));
         Assert.Equal([1, 2, 3], copy.ExtraFiles[WorldFiles.Level]);
         Assert.False(File.Exists(path + ".tmp"));
+    }
+
+    [Fact]
+    public void Project_round_trips_sea_level_and_keep_ground_height()
+    {
+        var generator = new GeneratorSettings { SeaLevel = 60, KeepGroundHeight = true, Terrain = { BaseHeight = 42 } };
+        string path = Path.Combine(_dir, "sea-level" + ProjectStore.Extension);
+        var settings = new ProjectStore.ProjectSettings { Generator = generator };
+
+        ProjectStore.Save(MakeWorld(), path, settings.Clone());
+        ProjectStore.Load(path, out var loaded);
+
+        var copy = Assert.IsType<GeneratorSettings>(loaded.Generator);
+        Assert.Equal(60, copy.SeaLevel);
+        Assert.True(copy.KeepGroundHeight);
+        Assert.Equal(0, copy.GroundOffset);
+        Assert.Equal(42, copy.Terrain.BaseHeight);
     }
 
     [Fact]
