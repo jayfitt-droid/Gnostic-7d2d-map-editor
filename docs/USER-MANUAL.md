@@ -285,7 +285,8 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
    - **Draw your own** lets you place land and water in Land mode.
 5. Select a **Biomes** option.
    - **One biome** paints the whole map with the biome you select.
-   - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line. For **Several islands**, you can also select **One biome per island**.
+   - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line.
+   - With **Land shape** set to **Several islands**, select **One biome per island** to give each island one biome. After you create the world, the Terrain card also offers this choice when the land on the map is **Several islands**. On the Terrain card, a hint tells you what **Generate** and **Repaint biomes** paint.
    - **By height** starts the world with forest. Terrain paints biome bands when it generates the ground.
 6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
 7. Set the **Seed** or click **Re-roll** for a new seed.
@@ -769,7 +770,7 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 - **Current layout** keeps the biome layout, including biomes that you painted by hand. If you change a land drawing and click **Build World**, the editor fits the saved layout to the new land.
 - **One biome** fills the map with the biome that you select.
 - **All biomes** uses the **Pattern**, **Share of the map** and **Biome seed** settings. The pattern sets where the biomes start. Move the sliders to change the shares. Click **Game defaults** to reset the pattern and shares. Click **Re-roll** next to **Biome seed** to paint with a new seed on the current ground.
-- **One biome per island** is available for **Several islands**. Move the **Share of the map** sliders to change how the editor assigns biomes to the islands. Click **Game defaults** to reset the shares.
+- **One biome per island** is available when **Land shape** or the land on the map is **Several islands**. Move the **Share of the map** sliders to change how the editor assigns biomes to the islands. Click **Game defaults** to reset the shares.
 - **By height** paints bands after it makes the terrain. With **Only an area**, it paints the area and the land where the new ground blends into the old ground.
 
 With **Whole map**, click **Generate** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Only an area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
@@ -777,6 +778,8 @@ With **Whole map**, click **Generate** to apply the selected biome choice and ma
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
 
 **Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate**.
+
+With **One biome per island** selected, a hint appears below **Biomes** if only one of **Land shape** and the land on the map is **Several islands**. The hint tells you which button paints one biome per island and which button puts forest in the middle.
 
 With **By height**, set each band's start height in metres above sea level. The bands use the project's sea level. The default start heights are Desert 0 m, Forest 6 m, Burnt forest 42 m, Wasteland 56 m and Snow 70 m. Wasteland is off by default. The editor keeps the biome below sea level.
 
