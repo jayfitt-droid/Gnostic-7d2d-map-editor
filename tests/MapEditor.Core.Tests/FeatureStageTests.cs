@@ -390,6 +390,28 @@ public sealed class FeatureStageTests : IDisposable
         Assert.NotEmpty(placed.Water);
     }
 
+    [Fact]
+    public void A_hand_placed_long_river_that_does_not_fit_leaves_no_undo_step()
+    {
+        var world = Flat(size: 1200);
+        var features = new List<Feature>();
+        var options = Options(lakes: 0);
+        options.LongRivers = true;
+        var town = new TownSite { Township = "town", Cells = [[2, 4]] };
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+
+        Assert.True(runner.Run(world, "Place river", session =>
+        {
+            var made = FeatureStage.PlaceByHand(world, FeatureKind.River, 375, 675, options, features, _stamps, Mixer,
+                PrefabLibrary.Empty, [town], null, 38, 4, session);
+            Assert.Empty(made);
+        }));
+
+        Assert.Empty(features);
+        Assert.False(undo.CanUndo);
+    }
+
     [Theory]
     [InlineData(20)]
     [InlineData(0)]
