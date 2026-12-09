@@ -86,6 +86,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Null(settings.GameVersion);
         Assert.Empty(settings.PrefabFacts);
         Assert.Null(settings.LandDraft);
+        if (settings.Generator is { } generator) Assert.False(generator.Terrain.Erosion.Enabled);
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);
         Assert.Equal((ushort)(10000 + 7 * 3 + 9 * 5), world.Height[7, 9]);
@@ -355,6 +356,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         string json = File.ReadAllText(SamplePath(release + "-preset.json"));
         var preset = JsonSerializer.Deserialize<GeneratorPreset>(json)!;
         Assert.Equal("Sample preset", preset.Name);
+        Assert.False(preset.Terrain.Erosion.Enabled);
 
         var problems = new List<string>();
         using (var before = JsonDocument.Parse(json))

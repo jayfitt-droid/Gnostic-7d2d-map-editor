@@ -7,7 +7,8 @@ using MapEditor.Core.Ops;
 namespace MapEditor.Core.Generate;
 
 /// <summary>The game data the Generate stages read.</summary>
-public sealed record GeneratorData(StampLibrary Stamps, RwgMixer Mixer, PrefabLibrary Prefabs, BiomeTable Biomes);
+public sealed record GeneratorData(StampLibrary Stamps, RwgMixer Mixer, PrefabLibrary Prefabs, BiomeTable Biomes,
+    IReadOnlyList<StoredPrefabInfo>? StoredPrefabs = null);
 
 /// <summary>What one stage did, in a line, and how long it took.</summary>
 public sealed record StageReport(GeneratorStage Stage, string Summary, TimeSpan Time)

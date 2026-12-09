@@ -31,6 +31,8 @@ public sealed record TerrainWeights(int Plains = 4, int Hills = 4, int Mountains
     public static TerrainWeights Rwg { get; } = new();
 }
 
+public sealed record TerrainErosionOptions(bool Enabled = false, float Strength = 0.5f, int Seed = 1);
+
 /// <summary>The terrain stage's settings.</summary>
 public sealed class TerrainOptions
 {
@@ -54,6 +56,8 @@ public sealed class TerrainOptions
     /// <summary>The land's outline. An island, archipelago or peninsula is used instead of <see cref="Edges"/>.</summary>
     public LandShape Shape { get; set; } = new();
 
+    public TerrainErosionOptions Erosion { get; set; } = new();
+
     public TerrainWeights WeightsFor(RwgBiome biome) =>
         BiomeWeights.TryGetValue(biome, out var own) ? own
         : biome == RwgBiome.Wasteland ? Weights with { Mountains = 0 }
@@ -67,6 +71,7 @@ public sealed class TerrainOptions
         BaseHeight = BaseHeight,
         Edges = [.. Edges],
         Shape = Shape.Clone(),
+        Erosion = Erosion with { },
     };
 }
 
@@ -250,7 +255,8 @@ public static class TerrainStage
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null,
         bool biomesByHeight = false, uint? oneBiome = null, TerrainBiomeMode biomeMode = TerrainBiomeMode.CurrentLayout,
-        byte seaLevel = StampOp.DefaultWaterLevel, int groundOffset = 0)
+        byte seaLevel = StampOp.DefaultWaterLevel, int groundOffset = 0, PrefabLibrary? prefabs = null,
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -348,7 +354,7 @@ public static class TerrainStage
             StampOp.Draw(target, null, stamp, local);
             if (!biomesByHeight && rule.UseBiomeMask)
                 PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
-            progress?.Report((i + 1) / (double)draws.Count);
+            progress?.Report((i + 1) / (double)draws.Count * (options.Erosion.Enabled ? 0.5 : 1));
         }
 
         // RWG keeps the ground at least 2 m up (AdjustHeights).
@@ -386,8 +392,21 @@ public static class TerrainStage
         if (groundOffset != seaLevel - StampOp.DefaultWaterLevel && world.Water is { } seaWater
             && (land is not null || options.Edges.Contains(EdgeStyle.Water)))
             LandShapes.SpreadSea(world.Height, seaWater, region, seaLevel, session, cancel);
+        if (options.Erosion.Enabled)
+        {
+            var erosion = new ErosionSettings(Math.Max((float)ErosionSettings.MinimumPassStrength, options.Erosion.Strength),
+                options.Erosion.Seed, SeaLevel: seaLevel);
+            Erosion.Run(world, prefabs ?? PrefabLibrary.Empty, erosion, session, region,
+                area is null ? 0 : Feather, progress is null ? null : new TerrainProgress(progress), cancel, storedPrefabs);
+            progress?.Report(1);
+        }
         cancel.ThrowIfCancellationRequested();
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
+    }
+
+    private sealed class TerrainProgress(IProgress<double> progress) : IProgress<double>
+    {
+        public void Report(double value) => progress.Report(0.5 + 0.5 * value);
     }
 
     /// <summary>Paints a generated biome layout onto the existing ground.</summary>

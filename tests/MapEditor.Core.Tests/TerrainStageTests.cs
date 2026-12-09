@@ -1,3 +1,5 @@
+using System.Runtime.InteropServices;
+using System.Security.Cryptography;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -19,6 +21,75 @@ public sealed class TerrainStageTests : IDisposable
         foreach (var name in new[] { "plains_01", "hills_01", "mountains_01", "desert_mountains_01", "land_border_01" })
             WriteRoundStamp(Path.Combine(_dir, name + ".raw"), 256);
         _stamps = StampLibrary.Load(_dir);
+    }
+
+    [Fact]
+    public void Terrain_erosion_is_opt_in_and_default_output_matches_the_original()
+    {
+        var settings = new TerrainOptions { Weights = new(0, 0, 1), Seed = 17 };
+        Assert.False(settings.Erosion.Enabled);
+        var world = TwoBiomes(512, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var runner = new EditRunner(new UndoStack());
+        var cancel = TestContext.Current.CancellationToken;
+        Assert.True(runner.Run(world, "Terrain", session =>
+            TerrainStage.Run(world, settings, _stamps, Mixer, null, null, session, cancel: cancel)));
+
+        string digest = Convert.ToHexString(SHA256.HashData(MemoryMarshal.AsBytes(world.Height.Data.AsSpan())));
+        // Height bytes from the same fixture before erosion was added.
+        Assert.Equal("E5C3757172FA3175205800562BB2A7C8D30E00F09DDFC28DD6FBBBAEBF431CB5", digest);
+        var before = world.Height.Clone();
+        var withErosion = settings.Clone();
+        withErosion.Erosion = new(Enabled: true, Strength: 1, Seed: 42);
+        Assert.True(runner.Run(world, "Terrain", session =>
+            TerrainStage.Run(world, withErosion, _stamps, Mixer, null, null, session, cancel: cancel)));
+        Assert.False(world.Height.Data.AsSpan().SequenceEqual(before.Data));
+    }
+
+    [Fact]
+    public void Terrain_stage_erosion_uses_the_stored_footprint_of_an_unknown_prefab()
+    {
+        var clean = TwoBiomes(512, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var withPrefab = clean.Clone();
+        var withoutFacts = clean.Clone();
+        var facts = new StoredPrefabInfo("missing_poi", new(144, 20, 192), 0, 0, [], 0, false, false, false);
+        foreach (var world in new[] { withPrefab, withoutFacts })
+            world.Prefabs.Add(new()
+            {
+                Name = facts.Name, Position = new(world.GridToWorld(64), 40, world.GridToWorld(64)), Rotation = 1,
+            });
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla, [facts]);
+        var settings = new GeneratorSettings { Terrain = { Weights = new(0, 0, 1), Seed = 17 } };
+        var runner = new EditRunner(new UndoStack());
+        Generate(clean, data);
+        settings.Terrain.Erosion = new(Enabled: true, Strength: 1);
+        Generate(withPrefab, data);
+        Generate(withoutFacts, data with { StoredPrefabs = null });
+
+        for (int z = 64; z < 208; z++)
+            Assert.True(clean.Height.Row(z)[64..256].SequenceEqual(withPrefab.Height.Row(z)[64..256]));
+        Assert.Contains(Enumerable.Range(72, 130),
+            z => !clean.Height.Row(z)[72..240].SequenceEqual(withoutFacts.Height.Row(z)[72..240]));
+
+        void Generate(World world, GeneratorData gameData) =>
+            Assert.True(runner.Run(world, "Terrain", session =>
+                new GeneratorStages(world, settings.Clone(), gameData, addOnly: true)
+                    .Terrain(session, cancel: TestContext.Current.CancellationToken)));
+    }
+
+    [Fact]
+    public void An_enabled_terrain_pass_uses_a_positive_minimum_strength()
+    {
+        var world = TwoBiomes(512, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var minimum = world.Clone();
+        var disabled = world.Clone();
+        var options = new TerrainOptions { Weights = new(0, 0, 1), Seed = 17 };
+        Run(disabled, options);
+        options.Erosion = new(Enabled: true, Strength: 0);
+        Run(world, options);
+        options.Erosion = options.Erosion with { Strength = (float)ErosionSettings.MinimumPassStrength };
+        Run(minimum, options);
+        Assert.False(disabled.Height.Data.AsSpan().SequenceEqual(world.Height.Data));
+        Assert.True(minimum.Height.Data.AsSpan().SequenceEqual(world.Height.Data));
     }
 
     [Theory]

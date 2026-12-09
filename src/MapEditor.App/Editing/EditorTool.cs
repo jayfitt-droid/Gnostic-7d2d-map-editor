@@ -30,6 +30,7 @@ public enum EditorTool
     MultiSelect,
     /// <summary>Measures distance and height on the map.</summary>
     Ruler,
+    Erode,
 }
 
 /// <summary>

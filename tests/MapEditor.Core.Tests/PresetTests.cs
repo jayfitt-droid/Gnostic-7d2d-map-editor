@@ -212,4 +212,38 @@ public sealed class PresetTests
         Assert.True(BuiltInPresets.IsBuiltIn(" rugged "));
         Assert.False(BuiltInPresets.IsBuiltIn("Mine"));
     }
+
+    [Fact]
+    public void Presets_keep_the_worlds_erosion_settings()
+    {
+        var source = Using("Big cities");
+        var erosion = new TerrainErosionOptions(Enabled: true, Strength: 0.75f, Seed: 123);
+        source.Terrain.Erosion = erosion;
+        var preset = JsonSerializer.Deserialize<GeneratorPreset>(JsonSerializer.Serialize(source.ToPreset("Eroded")))!;
+        var target = new GeneratorSettings();
+        target.Apply(preset);
+        Assert.False(target.Terrain.Erosion.Enabled);
+
+        target.Terrain.Erosion = erosion with { Seed = 456 };
+        foreach (var other in BuiltInPresets.All.Append(preset))
+        {
+            target.Apply(other);
+            Assert.Equal(erosion with { Seed = 456 }, target.Terrain.Erosion);
+        }
+    }
+
+    [Fact]
+    public void The_world_seed_derives_a_repeatable_erosion_seed()
+    {
+        var settings = new GeneratorSettings { Terrain = { Erosion = new(true, 0.75f, 123) } };
+        settings.SetWorldSeed(456);
+        int erosionSeed = settings.Terrain.Erosion.Seed;
+        Assert.NotEqual(123, erosionSeed);
+        Assert.NotEqual(settings.Terrain.Seed, erosionSeed);
+        Assert.Equal(new TerrainErosionOptions(true, 0.75f, erosionSeed), settings.Terrain.Erosion);
+        settings.SetWorldSeed(457);
+        Assert.NotEqual(erosionSeed, settings.Terrain.Erosion.Seed);
+        settings.SetWorldSeed(456);
+        Assert.Equal(erosionSeed, settings.Terrain.Erosion.Seed);
+    }
 }

@@ -134,7 +134,7 @@ public partial class MainWindow
     };
 
     private GeneratorStages StagesFor(World world, GeneratorSettings settings) =>
-        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes),
+        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes, _projectSettings.PrefabFacts),
             _projectSettings.Bridges, _vm.BridgeWrecks);
 
     private async void RepaintBiomes_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync();
@@ -192,6 +192,34 @@ public partial class MainWindow
         ShowRunStatus(result.Summary);
         // Town types follow the biome, so planned sites are planned again on the new biomes.
         if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync();
+    }
+
+    private ErosionSettings _lastErosionSettings = new();
+
+    private async void ErodeWholeMap_Click(object sender, RoutedEventArgs e)
+    {
+        if (_world is not { } world || !CanResumeWorldWork(world)) return;
+        await _gameDataLoad;
+        if (!CanResumeWorldWork(world)) return;
+        var dialog = new ErodeDialog(_lastErosionSettings) { Owner = this };
+        if (dialog.ShowDialog() != true || !CanResumeWorldWork(world)) return;
+
+        _vm.SidePanelTab = MainViewModel.GenerateTab;
+        _vm.ShowSidePanel = true;
+        _lastErosionSettings = dialog.Settings;
+        var settings = _lastErosionSettings with { SeaLevel = _vm.SeaLevel };
+        var prefabs = _vm.Prefabs;
+        var storedPrefabs = _projectSettings.PrefabFacts;
+        GridRect bounds = GridRect.Empty;
+        bool ok = await RunBusyAsync("Eroding the whole map...", canCancel: true, (progress, cancel, _) =>
+            _edits.RunInBackgroundAsync(world, "Erode whole map", session =>
+            {
+                bounds = Erosion.Run(world, prefabs, settings, session, progress: progress, cancel: cancel,
+                    storedPrefabs: storedPrefabs);
+            }, cancel: cancel));
+        if (!ok) return;
+        Map.InvalidateRegion(bounds);
+        _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map.";
     }
 
     // ---- features --------------------------------------------------------------

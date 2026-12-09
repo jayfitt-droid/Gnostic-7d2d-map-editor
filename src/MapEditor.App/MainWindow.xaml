@@ -583,6 +583,7 @@
                 </MenuItem>
                 <MenuItem Header="_World" IsEnabled="{Binding IsWorldMode}">
                     <MenuItem Header="_Generate..." Command="{x:Static local:MainWindow.GenerateCommand}" />
+                    <MenuItem Header="_Erode Whole Map..." IsEnabled="{Binding HasWorld}" Click="ErodeWholeMap_Click" />
                     <MenuItem Header="_Validate" InputGestureText="F7" Command="{x:Static local:MainWindow.ValidateCommand}" />
                     <MenuItem Header="_Export World..." InputGestureText="Ctrl+E" Command="{x:Static local:MainWindow.ExportCommand}" />
                     <MenuItem Header="_Package Maps..." Command="{x:Static local:MainWindow.PackageCommand}" />
@@ -959,6 +960,10 @@
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsNoiseTool, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="{Binding NoiseScale, StringFormat=Feature size {0:0} m}" Style="{StaticResource OptionLabel}" />
                             <Slider Minimum="4" Maximum="400" Value="{Binding NoiseScale}" Width="140" AutomationProperties.Name="Feature size" />
+                        </StackPanel>
+                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsErodeTool, Converter={StaticResource BoolToVisibility}}">
+                            <CheckBox Content="Water" MinWidth="0" IsChecked="{Binding ErodeWater}" ToolTip="Cut gullies and move sediment downhill" />
+                            <CheckBox Content="Weather" MinWidth="0" IsChecked="{Binding ErodeWeather}" Margin="12,0,0,0" ToolTip="Move soil down steep slopes" />
                         </StackPanel>
 
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
@@ -1941,6 +1946,17 @@
                                                 </DockPanel>
                                                 <CheckBox Content="Keep ground where it is" IsChecked="{Binding Generate.KeepGroundHeight}"
                                                           ToolTip="Keep ground heights when the sea level changes so more or less land floods" />
+                                                <CheckBox Content="Erosion" IsChecked="{Binding Generate.ErosionEnabled}" Margin="0,10,0,0"
+                                                          ToolTip="Run erosion after shaping the terrain" />
+                                                <StackPanel Margin="16,0,0,0" Visibility="{Binding Generate.ErosionEnabled, Converter={StaticResource BoolToVisibility}}">
+                                                    <TextBlock Text="{Binding Generate.ErosionStrength, StringFormat=Strength {0:P0}}" Style="{StaticResource GenRowLabel}" />
+                                                    <Slider Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" Value="{Binding Generate.ErosionStrength}" AutomationProperties.Name="Erosion strength" />
+                                                    <DockPanel Margin="0,6,0,0">
+                                                        <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource GenLabel}" />
+                                                        <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
+                                                                 Text="{Binding Generate.ErosionSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Erosion seed" />
+                                                    </DockPanel>
+                                                </StackPanel>
                                                 <StackPanel Margin="0,12,0,0" Visibility="{Binding Generate.UsesPerBiomeWeights, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock Text="Per biome" FontWeight="SemiBold" Margin="0,0,0,4" />
                                                     <TextBlock Text="Tick a biome to give it its own plains, hills and mountains. Unticked wasteland gets no mountains, as in the game."

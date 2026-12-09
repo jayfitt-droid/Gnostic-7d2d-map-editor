@@ -19,6 +19,8 @@ public sealed class TerrainToolController
     private EditorTool _strokeTool;
     private Point _last; // grid coords (x east, z north) of the previous dab
     private Noise? _noise;
+    private Erosion.Stroke? _erosion;
+    private int _erosionSeed;
     private bool _erase; // Shift held at stroke start: erase radiation or roads, drain water
     private readonly List<Vector2> _roadPoints = []; // grid metres, while a road is being drawn
     private readonly List<BridgeEnd?> _roadDecks = []; // for each road point, the bridge end it snapped to
@@ -45,6 +47,8 @@ public sealed class TerrainToolController
     /// <summary>Every bridge end a road can snap to (the Bridge tool's bridges and the Highways stage's), asked for as the mouse moves.</summary>
     public Func<IReadOnlyList<BridgeEnd>>? BridgeEnds { get; set; }
 
+    public Func<IReadOnlyList<StoredPrefabInfo>>? StoredPrefabs { get; set; }
+
     /// <summary>Reports a committed Raise or Smooth stroke or a completed road.</summary>
     public event EventHandler<EditorTool>? ToolEditCommitted;
 
@@ -68,7 +72,7 @@ public sealed class TerrainToolController
 
         // Only the terrain, paint and road tools act here. Every other tool, the Ruler included, has its own controller.
         var tool = _vm.SelectedTool;
-        if (tool is not (EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise
+        if (tool is not (EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise or EditorTool.Erode
             or EditorTool.Stamp or EditorTool.Biome or EditorTool.Radiation or EditorTool.Water or EditorTool.Road)) return;
         // No edits while the world is being saved or replaced; a stroke already under way may finish.
         if (_vm.IsBusy) return;
@@ -111,6 +115,11 @@ public sealed class TerrainToolController
             _vm.Status = noRadiation;
             return;
         }
+        if (tool == EditorTool.Erode && !(_vm.ErodeWater || _vm.ErodeWeather))
+        {
+            _vm.Status = "Select Water, Weather, or both to erode the ground.";
+            return;
+        }
         string label = _vm.Tools.First(t => t.Tool == tool).Label;
         _erase = erase;
         if (_erase && tool == EditorTool.Radiation) label = "Erase radiation";
@@ -142,6 +151,7 @@ public sealed class TerrainToolController
         {
             _session = null;
             _noise = null;
+            _erosion = null;
         }
     }
 
@@ -167,6 +177,14 @@ public sealed class TerrainToolController
         var tip = _vm.BrushTip;
         switch (_strokeTool)
         {
+            case EditorTool.Erode:
+                // Keep advancing across strokes as well as within a stroke. The hydraulic tile hash mixes each seed.
+                _erosionSeed = unchecked(_erosionSeed + 1);
+                var erosion = new ErosionSettings((float)_vm.BrushStrength, _erosionSeed, _vm.ErodeWater,
+                    _vm.ErodeWeather, _vm.SeaLevel);
+                _erosion ??= new Erosion.Stroke(world, _vm.Prefabs, StoredPrefabs?.Invoke());
+                _map.InvalidateRegion(_erosion.Dab((float)grid.X, (float)grid.Y, tip, erosion, _session!));
+                return;
             case EditorTool.Biome:
                 if (_vm.SelectedBiome is { } biome)
                     _map.InvalidateRegion(LayerPaint.PaintBiome(world, (float)grid.X, (float)grid.Y, tip, biome.Color, _session!));
@@ -424,6 +442,7 @@ public sealed class TerrainToolController
         if (_session is not { } session) return;
         _session = null;
         _noise = null;
+        _erosion = null;
         if (_edits.Commit(session) && _strokeTool is EditorTool.Raise or EditorTool.Smooth)
             ToolEditCommitted?.Invoke(this, _strokeTool);
     }

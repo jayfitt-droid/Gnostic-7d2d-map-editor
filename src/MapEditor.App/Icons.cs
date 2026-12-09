@@ -24,6 +24,7 @@ public static class Icons
     public static Geometry Flatten { get; } = Make("M2,18 H22 M6,4 V12 M3,9 L6,12 L9,9 M18,4 V12 M15,9 L18,12 L21,9");
     public static Geometry Smooth { get; } = Make("M2,15 C6,8 10,8 12,12 C14,16 18,16 22,9 M2,20 H22");
     public static Geometry Roughen { get; } = Make("M2,15 L5,8 L7,13 L10,5 L12,14 L15,7 L17,12 L19,6 L22,14 M2,20 H22");
+    public static Geometry Erode { get; } = Make("M2,20 L8,10 L11,13 L15,6 L22,20 M15,6 L15,12 L18,15 L18,20 M8,10 L8,15 L6,18 V20");
     public static Geometry Stamp { get; } = Make("M9,2 H15 V8 H9 Z M12,8 V12 M4,12 H20 V17 H4 Z M3,21 H21");
     public static Geometry Biome { get; } = Make("M12,2 L5,12 H8.5 L4,18 H20 L15.5,12 H19 Z M12,18 V22");
     public static Geometry Radiation { get; } = Make("M12,12 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M12,2 a10,10 0 1,0 0.01,0 Z M12,10 L9,4.5 M13.7,13 L19.7,13 M10.3,13 L5,16.5");
