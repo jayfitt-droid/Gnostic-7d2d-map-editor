@@ -190,7 +190,7 @@ The waypoint option shows for POI names of up to 64 characters. The name can use
 
 The editor compares the world in the game with the world folder you opened or last exported to. If they differ, the editor asks if you want to continue. Check the world names before you continue.
 
-If the editor cannot connect to Game Link, it shows a message. You can still use **Copy teleport command**.
+The map menu shows **Teleport Here**, **Add Waypoint** and the picture options only while the game replies to Game Link (the plug icon is not grey). They stay grey until the player is in the world and alive. **Copy teleport command** always shows.
 
 Each time you start the game, Game Link makes a new token. The editor uses this token to connect. If you get a token error, start the game again. If the problem continues, install the mod that matches the editor.
 
