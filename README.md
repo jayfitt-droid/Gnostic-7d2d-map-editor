@@ -51,7 +51,7 @@ The usual workflow:
 
 1. **New World** (Ctrl+N) or **Open** (Ctrl+O) a project, or a world's `dtm.raw` or `map_info.xml`. **File > Open World Folder** opens a folder directly.
    To keep a project or world at the top of **Recent**, right-click its entry on the start screen and choose **Pin to Recent**.
-2. For a new world, choose a **Preset** and click **Create & Generate** to run the generation stages, or click **Create blank** to run them yourself. Shape the terrain with Raise, Lower, Flatten, Smooth, Roughen, Erode and Stamp. Paint biomes, radiation and water. Draw roads and bridges. Place POIs, street tiles, whole towns and spawn points. Or let the **Generate** panel make the whole world, and change any part of it with the tools.
+2. For a new world, choose a **Preset** and click **Create & Generate** to run the generation stages, or click **Create blank** to run them yourself. Shape the terrain with Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp and Mountain range. Paint biomes, radiation and water. Draw roads and bridges. Place POIs, street tiles, whole towns and spawn points. Or let the **Generate** panel make the whole world, and change any part of it with the tools.
 3. **Save** (Ctrl+S) your work as a `.7dmap` project. A project keeps everything and saves in about a second. Each editor window also autosaves every 5 minutes. At startup, the editor offers to recover unsaved work from a window that is no longer open.
 4. **Export** (Ctrl+E) checks the world, then writes a world folder. Export to the game's `GeneratedWorlds` folder and the world shows up under New Game. **File > Export Map Image** saves a PNG of the whole map, north up, with no UI, for sharing your world. Some issues have a **Fix** button (level the road beside a POI, move a spawn out of the water), as one undo step. **Teleport list** in the Issues tab saves a teleport command for each issue Validate finds and each issue you fixed, so you can check them in the game one by one. **Package** zips one or more exported maps and their custom prefabs as a mod, ready to share.
 
@@ -89,7 +89,7 @@ A world opened from a folder saves straight back to that folder with Ctrl+S, as 
 
 | Key | Action |
 |---|---|
-| V, R, L, F, S, N, P, T | Select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp |
+| V, R, L, F, S, N, P, T, X | Select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp, Mountain range |
 | K | Ruler (distance, height change, and slope) |
 | B, D, W | Paint biome, Paint radiation, Water fill |
 | O, U, I, A, G, H | Road, Bridge, Prefabs, Trader, Town, Spawn points |

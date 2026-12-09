@@ -423,7 +423,7 @@ Click a tool on the ribbon, or press its key.
 
 ### Terrain
 
-These tools use a brush. Set the brush size and strength on the left rail. Press **[** or **]** to make the brush smaller or larger.
+Set the size and strength of a terrain brush in the tool options. Press **[** or **]** to make the brush smaller or larger.
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -434,6 +434,7 @@ These tools use a brush. Set the brush size and strength on the left rail. Press
 | **Roughen** | N | Makes the ground rougher. |
 | **Erode** | P | Moves soil downhill as you drag. |
 | **Stamp** | T | Puts one of the game's terrain stamps on the ground. Press Q or E to turn the stamp. |
+| **Mountain range** | X | Adds a mountain range, hill range or highland inside an area that you trace. |
 
 With a square brush, press Q or E to turn the brush.
 
@@ -442,6 +443,29 @@ For **Erode**, select **Water** to cut gullies and deposit soil downhill. Select
 To erode an open world, select **World > Erode Whole Map...**. Set **Strength** and **Seed**. Select **Water**, **Weather**, or both. Click **Erode**. The dialog keeps your choices until you close the editor. The editor shows the progress. Click **Cancel** during the pass to restore the old ground. Press **Ctrl+Z** after the pass to undo it.
 
 Lake, river and water stamps always fill with water. Water border stamps fill to the project's sea level. Other stamps fill to the level that their ground is made for. This is the sea level, unless **Keep ground where it is** is on. For the other stamps, tick **Fill water** to fill them. Stamps that set a ground height use the project's sea level and **Keep ground where it is** setting. After each stamp, the status bar tells you how much the ground went down or up, and how much new water it made.
+
+#### Mountain range
+
+1. Select **Mountain range** in the **Terrain** group or press **X**.
+2. Hold the left mouse button and trace the area on the map.
+3. Release the button to close the outline and show the preview.
+4. Set the options on the left rail. The preview updates as you change the options.
+5. Press **Enter** to build the range.
+
+Press **Esc** to cancel the preview. To change the outline, cancel the preview and trace the area again. Press **Ctrl+Z** to undo the whole range.
+
+| Option | What it does |
+|---|---|
+| **Type** | **Mountains** makes ridges and peaks. **Hills** makes low, rounded slopes. **Highland** makes a high, almost flat top. |
+| **Foothills** | **Gentle** makes long, low slopes. **Steep** makes short, steep slopes. **Rock steps** adds patches of cliffs and ledges. **Mixed** changes the slope style along the edge. |
+| **Height** | Sets how many metres the highest point rises above the old ground. Use a negative height to make a basin. A basin does not go below 5 m. Its bottom rounds off as it gets near 5 m. |
+| **Slope width** | Sets the typical distance that the foothills extend inwards from the outline. The width varies along the outline. |
+| **Ridge spacing** | Sets the distance between ridges in a mountain range. |
+| **Roughness** | Sets how much small detail the range has. |
+| **Craggy peaks** | Sets how sharp the mountain peaks are. |
+| **Seed** | Sets the pattern of the range. Click **Re-roll** to get a new seed. |
+
+The range adds to the existing ground and leaves the outline at its old height. The ground under roads, bridges, prefabs and water keeps its height. The range slopes down to this ground. A basin slopes up to it.
 
 ### Paint
 
@@ -1134,7 +1158,7 @@ Press **F1** in the editor to see this list.
 
 | Key | Action |
 |---|---|
-| V, M, R, L, F, S, N, P, T | Select, Multi-select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp |
+| V, M, R, L, F, S, N, P, T, X | Select, Multi-select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp, Mountain range |
 | K | Ruler |
 | B, D, W | Paint biome, Paint radiation, Water fill |
 | O, U, I, A, G, H | Road, Bridge, Prefabs, Trader, Town, Spawn points |
