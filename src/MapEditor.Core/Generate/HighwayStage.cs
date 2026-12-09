@@ -276,7 +276,7 @@ public static partial class HighwayStage
 
     // ---- the pathing grid and RWG's A* ----
 
-    internal sealed partial class PathGrid
+    internal sealed partial class PathGrid : IDisposable
     {
         /// <summary>How far round a prefab, in metres, a road keeps to its ground.</summary>
         public const int HoldReach = 20;
@@ -308,29 +308,30 @@ public static partial class HighwayStage
         private readonly int _size;
         private readonly Grid<ushort>? _ground;
         private readonly Grid<byte>? _water;
+        private FrozenGrid<ushort>? _frozenGround;
+        private FrozenGrid<byte>? _frozenWater;
         private const int StreetBucket = PrefabPlacer.StreetTileSize;
         private readonly Dictionary<(int X, int Z), List<GridRect>> _streets = [];
 
         public byte HighestWaterOnLine(bool alongZ, int line, int start, int end, byte minimum)
         {
-            if (_water is not { } water) return minimum;
+            if (_water is null && _frozenWater is null) return minimum;
             byte highest = minimum;
             for (int along = Math.Max(0, start); along < Math.Min(_size, end); along++)
             {
                 int x = alongZ ? line : along, z = alongZ ? along : line;
-                byte level = water[x, z];
-                if (level > highest && World.HeightToMetres(_ground![x, z]) <= level + 0.5f)
+                byte level = ReadWater(x, z);
+                if (level > highest && ReadGround(x, z) <= level + 0.5f)
                     highest = level;
             }
             return highest;
         }
 
-        public PathGrid(World world, PrefabLibrary library, HighwayOptions options, bool detach = false, bool sampleBridgeGround = false)
+        public PathGrid(World world, PrefabLibrary library, HighwayOptions options, bool detach = false)
         {
             _size = world.Size;
-            // Only bridge searches need metre-resolution samples after grid construction.
-            _ground = !detach ? world.Height : sampleBridgeGround && world.Water is not null ? world.Height.Clone() : null;
-            _water = !detach ? world.Water : sampleBridgeGround ? world.Water?.Clone() : null;
+            _ground = detach ? null : world.Height;
+            _water = detach ? null : world.Water;
             int w = Width = world.Size / Step;
             Height = new float[w * w];
             Flags = new byte[w * w];
@@ -431,6 +432,35 @@ public static partial class HighwayStage
             if (roads is not null) IndexExistingRoads(roads);
         }
 
+        // Capture the bare ground last, before the scratch edit rolls back and restores tool bridges.
+        internal void FreezeBridgeGround(World world)
+        {
+            if (world.Water is not { } water) return;
+            _frozenGround = new FrozenGrid<ushort>(world.Height);
+            try
+            {
+                _frozenWater = new FrozenGrid<byte>(water);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+        }
+
+        public void Dispose()
+        {
+            _frozenGround?.Dispose();
+            _frozenWater?.Dispose();
+            _frozenGround = null;
+            _frozenWater = null;
+        }
+
+        private float ReadGround(int x, int z) =>
+            World.HeightToMetres(_frozenGround?.ReadCell(x, z) ?? _ground![x, z]);
+
+        private byte ReadWater(int x, int z) => _frozenWater?.ReadCell(x, z) ?? _water?[x, z] ?? 0;
+
         public int CellOf(Vector2 p) =>
             Math.Clamp((int)(p.X / Step), 0, Width - 1) + Math.Clamp((int)(p.Y / Step), 0, Width - 1) * Width;
 
@@ -524,9 +554,9 @@ public static partial class HighwayStage
         {
             int x = (int)p.X, z = (int)p.Y;
             if (p.X < 0 || p.Y < 0 || x >= _size || z >= _size) return null;
-            if (_ground is null) return null;
-            float h = World.HeightToMetres(_ground[x, z]);
-            return (_water?[x, z] ?? 0) is var wl and > 0 && h <= wl + 0.5f ? null : h;
+            if (_ground is null && _frozenGround is null) return null;
+            float h = ReadGround(x, z);
+            return ReadWater(x, z) is var wl and > 0 && h <= wl + 0.5f ? null : h;
         }
 
         /// <summary>

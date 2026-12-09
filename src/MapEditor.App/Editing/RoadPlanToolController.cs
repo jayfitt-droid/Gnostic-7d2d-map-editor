@@ -33,7 +33,7 @@ internal sealed class RoadPlanToolController
     private readonly Func<HighwayStage.RoadEditContext, RoadPlan, EditKind, bool> _commit;
     private IReadOnlyList<HighwayStage.Town>? _towns;
     private Drag? _drag;
-    private bool _searching;
+    private Drag? _searching;
     private (RoadPlan Plan, int Road)? _selectPress;
     private PlannedRoad? _selected;
     private Point? _pointer;
@@ -128,9 +128,26 @@ internal sealed class RoadPlanToolController
 
     private void CancelDrag()
     {
-        if (_drag is null) return;
+        if (_drag is not { } drag) return;
+        try
+        {
+            ClearDrag();
+        }
+        finally
+        {
+            DisposeIfIdle(drag);
+        }
+    }
+
+    private void ClearDrag()
+    {
         _drag = null;
         _map.ShowRoadDrag(null, [], false);
+    }
+
+    private void DisposeIfIdle(Drag drag)
+    {
+        if (!ReferenceEquals(_searching, drag)) drag.Context?.Dispose();
     }
 
     private RoadPlanPoint Grid(Point point) => new((float)point.X, (float)(World!.Size - point.Y));
@@ -183,6 +200,7 @@ internal sealed class RoadPlanToolController
             var hit = Hit(plan, e.MapPoint);
             int? town = hit is { } road && !plan.Roads[road.Index].Removed
                 ? null : HighwayStage.HitTown(Towns, Grid(e.MapPoint));
+            CancelDrag();
             _drag = new Drag(plan, hit?.Index, town is int id ? Towns[id] : null);
         }
         else if (_drag is { Released: false } drag)
@@ -252,7 +270,11 @@ internal sealed class RoadPlanToolController
         {
             drag.Preparing = true;
             var context = await _prepare(drag.Plan, drag.Town is null ? drag.Road : null);
-            if (!ReferenceEquals(drag, _drag)) return;
+            if (!ReferenceEquals(drag, _drag))
+            {
+                context?.Dispose();
+                return;
+            }
             if (context is null) CancelDrag();
             else
             {
@@ -273,14 +295,14 @@ internal sealed class RoadPlanToolController
 
     private void StartSearch()
     {
-        if (_searching || _drag is not { Context: { } context } drag || drag.Requests.Current is not { } request
+        if (_searching is not null || _drag is not { Context: { } context } drag || drag.Requests.Current is not { } request
             || ReferenceEquals(request, drag.Completed)) return;
         _ = SearchAsync(drag, context, request);
     }
 
     private async Task SearchAsync(Drag drag, HighwayStage.RoadEditContext context, LatestRoadSearch.Request request)
     {
-        _searching = true;
+        _searching = drag;
         try
         {
             var result = await Task.Run(() => request switch
@@ -310,7 +332,8 @@ internal sealed class RoadPlanToolController
         }
         finally
         {
-            _searching = false;
+            _searching = null;
+            if (!ReferenceEquals(drag, _drag)) context.Dispose();
             StartSearch();
         }
     }
@@ -333,22 +356,29 @@ internal sealed class RoadPlanToolController
             { TargetRoad: not null } => EditKind.JoinTownToRoad,
             _ => EditKind.ChangeRoute,
         };
-        CancelDrag();
-        UpdateHover();
-        if (drag.Result is not { } result)
+        try
         {
-            _vm.Status = kind switch
+            ClearDrag();
+            UpdateHover();
+            if (drag.Result is not { } result)
             {
-                EditKind.JoinTowns => "No route could join these towns.",
-                EditKind.JoinTownToRoad => "No route could join the town to this road.",
-                _ => "No route could pass through that point.",
-            };
-            return;
+                _vm.Status = kind switch
+                {
+                    EditKind.JoinTowns => "No route could join these towns.",
+                    EditKind.JoinTownToRoad => "No route could join the town to this road.",
+                    _ => "No route could pass through that point.",
+                };
+                return;
+            }
+            if (!_commit(drag.Context!, result, kind) || kind != EditKind.ChangeRoute || drag.Road is not int index) return;
+            var replacementBridge = result.Roads.LastOrDefault(r => r.Bridge is not null
+                && !drag.Plan.Roads.Any(old => ReferenceEquals(old, r)));
+            _selected = replacementBridge ?? result.Roads[index];
+            UpdateHover();
         }
-        if (!_commit(drag.Context!, result, kind) || kind != EditKind.ChangeRoute || drag.Road is not int index) return;
-        var replacementBridge = result.Roads.LastOrDefault(r => r.Bridge is not null
-            && !drag.Plan.Roads.Any(old => ReferenceEquals(old, r)));
-        _selected = replacementBridge ?? result.Roads[index];
-        UpdateHover();
+        finally
+        {
+            DisposeIfIdle(drag);
+        }
     }
 }
