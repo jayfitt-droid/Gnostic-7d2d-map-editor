@@ -114,7 +114,7 @@ public sealed record PrefabGhost(Rect MapRect, int Front, bool Warning, Rect? Lo
 }
 
 /// <summary>A planned town tile: its cell in map coordinates, its district's preview colour and its street exits (bit 0 north, then clockwise).</summary>
-public sealed record TownTilePreview(Rect MapRect, Color Colour, int Exits);
+public sealed record TownTilePreview(Rect MapRect, Color Colour, string DistrictName, int Exits);
 
 /// <summary>
 /// The Town tool's selection and, once planned, the town it would build: tiles, POIs and traders, the prefabs it

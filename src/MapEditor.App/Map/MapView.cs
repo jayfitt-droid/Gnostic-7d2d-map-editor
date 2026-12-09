@@ -409,6 +409,7 @@ public sealed class MapView : FrameworkElement
     }
 
     private IReadOnlyList<TownPreview> _townPreviews = [];
+    private IReadOnlyList<(string Label, Brush Fill, Pen Outline)>? _townDistrictRows;
 
     /// <summary>The Generate panel's planned towns, drawn like the Town tool's preview.</summary>
     public IReadOnlyList<TownPreview> TownPreviews
@@ -417,6 +418,7 @@ public sealed class MapView : FrameworkElement
         set
         {
             _townPreviews = value;
+            _townDistrictRows = null;
             InvalidateVisual();
         }
     }
@@ -430,6 +432,7 @@ public sealed class MapView : FrameworkElement
         set
         {
             _townPreview = value;
+            _townDistrictRows = null;
             InvalidateVisual();
         }
     }
@@ -1116,6 +1119,13 @@ public sealed class MapView : FrameworkElement
     {
         var towns = _townPreview is { } one ? _townPreviews.Append(one).ToList() : _townPreviews;
         if (towns.Count == 0) return;
+        // Count every planned tile so the legend stays the same while panning or zooming.
+        _townDistrictRows ??= TownDistrictLegend.Rows(towns.SelectMany(town => town.Tiles)
+            .Select(tile => (tile.DistrictName, tile.Colour)))
+            .Select(row => (row.Label,
+                (Brush)Frozen(new SolidColorBrush(Color.FromArgb(TownTileTintAlpha, row.Colour.R, row.Colour.G, row.Colour.B))),
+                Frozen(new Pen(Frozen(new SolidColorBrush(row.Colour)), 1))))
+            .ToList();
         var visible = VisibleMapRect;
         towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
         // One overlay for every town, so many planned towns cost one image.
@@ -1123,7 +1133,41 @@ public sealed class MapView : FrameworkElement
         foreach (var town in towns) FillTown(town);
         _townOverlay.End(dc, RenderSize);
         foreach (var town in towns) DrawTownLines(dc, town);
+        DrawTownDistrictLegend(dc, _townDistrictRows);
     }
+
+    private void DrawTownDistrictLegend(DrawingContext dc, IReadOnlyList<(string Label, Brush Fill, Pen Outline)> rows)
+    {
+        if (rows.Count == 0) return;
+
+        const double margin = 12, padding = 12, swatchSize = 14, gap = 8, rowGap = 5;
+        double dpi = PixelsPerDip;
+        FormattedText Text(string label) => new(label, System.Globalization.CultureInfo.CurrentUICulture,
+            FlowDirection.LeftToRight, LegendTypeface, 14, Brushes.White, dpi);
+
+        var heading = Text("Districts");
+        var labels = rows.Select(row => (Text: Text(row.Label), row.Fill, row.Outline)).ToArray();
+        double width = 2 * padding + Math.Max(heading.Width, swatchSize + gap + labels.Max(row => row.Text.Width));
+        double height = 2 * padding + heading.Height + 2 + labels.Sum(row => rowGap + Math.Max(swatchSize, row.Text.Height));
+        double left = Math.Max(margin, RenderSize.Width - margin - width), top = margin;
+        dc.DrawRoundedRectangle(BridgeLabelBackground, null, new Rect(left, top, width, height), 4, 4);
+
+        double x = left + padding, y = top + padding;
+        dc.DrawText(heading, new Point(x, y));
+        y += heading.Height + 2;
+        foreach (var (text, fill, outline) in labels)
+        {
+            double rowHeight = Math.Max(swatchSize, text.Height);
+            y += rowGap;
+            var swatch = new Rect(x, y + (rowHeight - swatchSize) / 2, swatchSize, swatchSize);
+            dc.DrawRectangle(fill, outline, swatch);
+            dc.DrawText(text, new Point(x + swatchSize + gap, y + (rowHeight - text.Height) / 2));
+            y += rowHeight;
+        }
+    }
+
+    private const byte TownTileTintAlpha = 105;
+    private static readonly Typeface LegendTypeface = new("Segoe UI");
 
     private void FillTown(TownPreview town)
     {
@@ -1136,7 +1180,7 @@ public sealed class MapView : FrameworkElement
         foreach (var t in town.Tiles)
         {
             var c = t.Colour;
-            _townOverlay.Fill(Screen(t.MapRect), OverlayRaster.Premultiply(Color.FromArgb(105, c.R, c.G, c.B)));
+            _townOverlay.Fill(Screen(t.MapRect), OverlayRaster.Premultiply(Color.FromArgb(TownTileTintAlpha, c.R, c.G, c.B)));
             _townOverlay.Outline(Screen(t.MapRect), OverlayRaster.Premultiply(Color.FromArgb(255, c.R, c.G, c.B)), HaloColour);
         }
         foreach (var r in town.Pois) _townOverlay.Outline(Screen(r), TownPoiColour, HaloColour);
