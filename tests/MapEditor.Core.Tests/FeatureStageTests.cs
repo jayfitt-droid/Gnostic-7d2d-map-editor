@@ -361,11 +361,98 @@ public sealed class FeatureStageTests : IDisposable
         }
         Assert.True(river[^1].WaterLevel < river[0].WaterLevel);
         Assert.All(river, f => Assert.NotEmpty(f.Water));
+        Assert.All(river, f => Assert.DoesNotContain(f.Clipped, c => c[2] < 0));
 
         // Dropping one stamp takes the whole river.
         FeatureStage.Remove(world, features, [river[1]], _stamps, new EditSession("Drop", world));
         Assert.Empty(features);
         Assert.Equal(0, Wet(world));
+    }
+
+    private static World RiverRidge()
+    {
+        // A 60 m wide ridge across the first stamp's path, above a slope that falls to the east.
+        return Flat(ground: (x, _) =>
+        {
+            int distance = Math.Abs(x - 320);
+            float ridge = distance < 30 ? 2.5f * (1 + MathF.Cos(distance * MathF.PI / 30)) : 0;
+            float slope = (Math.Clamp(x, 315, 500) - 315) / 5f + Math.Max(0, x - 500) / 40f;
+            return 107 - slope + ridge;
+        }, size: 1200);
+    }
+
+    private void PlaceRidgeRiver(World world, List<Feature> features, EditSession session, bool longRivers = true)
+    {
+        var options = Options(lakes: 0);
+        options.LongRivers = longRivers;
+        options.RiverSegments = 6;
+        FeatureStage.PlaceByHand(world, FeatureKind.River, 300, 600, options, features, _stamps, Mixer,
+            PrefabLibrary.Empty, [], null, 35, 4, session);
+    }
+
+    [Fact]
+    public void A_long_river_cuts_a_channel_through_a_ridge()
+    {
+        var world = RiverRidge();
+        var features = new List<Feature>();
+        PlaceRidgeRiver(world, features, new EditSession("Place", world));
+
+        var river = features.Where(f => f.Kind == FeatureKind.River && f.Chain != 0).ToList();
+        Assert.True(river.Count > 1);
+        var stamp = _stamps.Get("river_01");
+        foreach (var f in river)
+        {
+            var rect = f.Reach(world.Size);
+            float scale = f.Size / stamp.Size, centre = stamp.Size / 2f;
+            float angle = -f.Rotation * MathF.PI / 180f;
+            float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+            for (int z = rect.Z0; z < rect.Z1; z++)
+                for (int x = rect.X0; x < rect.X1; x++)
+                {
+                    float dx = x - f.X, dz = z - f.Z;
+                    float sx = (dx * cos + dz * sin) / scale + centre, sy = (-dx * sin + dz * cos) / scale + centre;
+                    if (stamp.SampleWater(sx, sy) < 1e-5f) continue;
+                    Assert.True(world.Water![x, z] > 0 || world.Height[x, z] / 257f - 0.5f <= f.WaterLevel,
+                        $"Dry ground at ({x}, {z}) in the mask of a river stamp at ({f.X}, {f.Z}).");
+                }
+        }
+        Assert.Contains(river.SelectMany(f => f.Clipped), c => c[2] < 0 && Math.Abs(c[0] - 320) < 30);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Removing_or_undoing_a_long_river_channel_restores_the_ground_and_water(bool undoPlacement)
+    {
+        var world = RiverRidge();
+        var ground = (ushort[])world.Height.Data.Clone();
+        var features = new List<Feature>();
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        Assert.True(runner.Run(world, "Place", session => PlaceRidgeRiver(world, features, session)));
+        Assert.Contains(features.SelectMany(f => f.Clipped), c => c[2] < 0);
+        Assert.True(Wet(world) > 0);
+
+        if (undoPlacement)
+            Assert.NotNull(undo.Undo());
+        else
+            Assert.True(runner.Run(world, "Remove", session => FeatureStage.Remove(world, features, [features[0]], _stamps, session)));
+
+        Assert.Empty(features);
+        Assert.Equal(ground, world.Height.Data);
+        Assert.Equal(0, Wet(world));
+    }
+
+    [Fact]
+    public void A_single_river_stamp_does_not_cut_a_channel()
+    {
+        var world = RiverRidge();
+        var features = new List<Feature>();
+        PlaceRidgeRiver(world, features, new EditSession("Place", world), longRivers: false);
+
+        var river = Assert.Single(features);
+        Assert.Equal(0, river.Chain);
+        Assert.DoesNotContain(river.Clipped, c => c[2] < 0);
     }
 
     [Fact]
