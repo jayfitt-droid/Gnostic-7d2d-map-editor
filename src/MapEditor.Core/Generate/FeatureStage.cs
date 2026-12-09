@@ -334,6 +334,8 @@ public static class FeatureStage
         var back = features.Where(f => !f.Drawn).ToList();
         foreach (var f in back.Where(f => f.Chain == 0))
             f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn), LakeLevel(groundOffset));
+        foreach (var chain in back.Where(f => f.Chain != 0).GroupBy(f => f.Chain))
+            ChainLevels(world, chain, stamps);
         var toDraw = back.Concat(added).ToList();
         Draw(world, toDraw, stamps, session, progress, cancel, groundOffset);
         features.AddRange(added);
@@ -809,6 +811,28 @@ public static class FeatureStage
     {
         int ix = (int)Math.Clamp(x, 0, world.Size - 1), iz = (int)Math.Clamp(z, 0, world.Size - 1);
         return WetGround.At(world, ix, iz);
+    }
+
+    /// <summary>Sets the water levels from the ground at each river stamp's ends and at the final lake's rim.</summary>
+    private static void ChainLevels(World world, IEnumerable<Feature> chain, StampLibrary stamps)
+    {
+        // Until a stamp gives a level (one whose ends can't be found doesn't), a stamp keeps its saved level.
+        byte? level = null;
+        foreach (var f in chain)
+        {
+            var stamp = stamps.Get(f.Stamp);
+            float offset = f.BaseHeight - StampOp.DefaultWaterLevel;
+            if (f.Kind == FeatureKind.Lake)
+                level = Math.Min(level ?? byte.MaxValue, Level(RimGround(world, f, stamp) - offset));
+            else if (RiverEnds(stamp) is { } ends)
+            {
+                var a = ToWorld(stamp, f.X, f.Z, f.Size, f.Rotation, ends.A);
+                var b = ToWorld(stamp, f.X, f.Z, f.Size, f.Rotation, ends.B);
+                float ground = Math.Min(GroundAt(world, a.X, a.Z), GroundAt(world, b.X, b.Z));
+                level = Math.Min(level ?? byte.MaxValue, Level(ground - offset));
+            }
+            f.WaterLevel = level ?? f.WaterLevel;
+        }
     }
 
     /// <summary>

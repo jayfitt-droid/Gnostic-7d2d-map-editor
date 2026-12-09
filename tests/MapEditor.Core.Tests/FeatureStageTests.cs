@@ -389,4 +389,51 @@ public sealed class FeatureStageTests : IDisposable
         Assert.True(placed.Drawn);
         Assert.NotEmpty(placed.Water);
     }
+
+    [Theory]
+    [InlineData(20)]
+    [InlineData(0)]
+    public void A_hand_placed_long_river_fills_at_the_current_ground_level_after_take_down(int rise)
+    {
+        var world = Flat(ground: (x, _) => 140 - x / 40f, size: 1200);
+        var features = new List<Feature>();
+        var options = Options(lakes: 0);
+        options.LongRivers = true;
+        options.RiverSegments = 6;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Place", session =>
+            FeatureStage.PlaceByHand(world, FeatureKind.River, 300, 600, options, features, _stamps, Mixer,
+                PrefabLibrary.Empty, [], null, 38, 4, session)));
+
+        Assert.True(features.Count(f => f.Kind == FeatureKind.River) >= 3);
+        Assert.Equal(FeatureKind.Lake, features[^1].Kind);
+        Assert.All(features, f => Assert.Equal(1, f.Chain));
+        byte[] originalLevels = features.Select(f => f.WaterLevel).ToArray();
+
+        Assert.True(runner.Run(world, "Terrain", session =>
+        {
+            Assert.Equal(features.Count, FeatureStage.TakeDown(world, features, null, _stamps, session));
+            if (rise == 0) return;
+            session.Touch(world.Height, new GridRect(0, 0, world.Size, world.Size));
+            ushort lift = TerrainBrush.ToRaw(rise);
+            var height = world.Height.Data;
+            for (int i = 0; i < height.Length; i++)
+                height[i] += lift;
+        }));
+        Assert.All(features, f => Assert.False(f.Drawn));
+
+        Assert.True(runner.Run(world, "Features", session => Run(world, options, features, session: session)));
+
+        Assert.Equal(originalLevels.Length, features.Count);
+        int tolerance = rise == 0 ? 0 : 1;
+        for (int i = 0; i < features.Count; i++)
+        {
+            var f = features[i];
+            Assert.True(f.Drawn);
+            Assert.InRange(f.WaterLevel - originalLevels[i], rise - tolerance, rise + tolerance);
+            Assert.NotEmpty(f.Water);
+            if (i > 0) Assert.True(f.WaterLevel <= features[i - 1].WaterLevel);
+        }
+        Assert.True(features.Last(f => f.Kind == FeatureKind.River).WaterLevel < features[0].WaterLevel);
+    }
 }
