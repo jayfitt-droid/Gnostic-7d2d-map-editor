@@ -459,12 +459,16 @@ public static class BridgeTool
         PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
     }
 
-    /// <summary>Builds a bridge and adds it to <paramref name="bridges"/>.</summary>
-    public static PlacedBridge Add(World world, BridgeKit kit, List<PlacedBridge> bridges, BridgeLine line, int y, EditSession session, bool wrecks = true)
+    /// <summary>
+    /// Builds a bridge and adds it to <paramref name="bridges"/>. Clears the road plan if generator settings are supplied.
+    /// </summary>
+    public static PlacedBridge Add(World world, BridgeKit kit, List<PlacedBridge> bridges, BridgeLine line, int y,
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
     {
         session.TouchList(bridges, b => b.Clone(), line.Rect.Clamp(world.Size, world.Size));
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
         bridges.Add(made);
+        if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return made;
     }
 
@@ -496,8 +500,10 @@ public static class BridgeTool
     /// Moves, lengthens or shortens a bridge (or changes its height): takes it down, restoring the ground where it can, and
     /// builds it again at <paramref name="line"/> and <paramref name="y"/>. It goes to the end of the list: it is now the
     /// newest, built on the ground of the bridges before it, and taking down relies on the list being in the order built.
+    /// Clears the road plan if generator settings are supplied.
     /// </summary>
-    public static PlacedBridge Replace(World world, BridgeKit kit, List<PlacedBridge> bridges, PlacedBridge old, BridgeLine line, int y, EditSession session, bool wrecks = true)
+    public static PlacedBridge Replace(World world, BridgeKit kit, List<PlacedBridge> bridges, PlacedBridge old, BridgeLine line, int y,
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
     {
         if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
@@ -505,17 +511,21 @@ public static class BridgeTool
         bridges.Remove(old);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
         bridges.Add(made);
+        if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return made;
     }
 
     /// <summary>
     /// Takes every bridge down and builds it again where it is, with today's deck height and ramp rules: for bridges built
     /// before a rule changed, or after the ground under their ramps was edited. Returns how many were rebuilt and dropped.
+    /// Clears the road plan if generator settings are supplied.
     /// </summary>
-    public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges, EditSession session, bool wrecks = true)
+    public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges,
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
     {
         var taken = TakeDownAll(world, bridges, session);
         int dropped = RebuildAll(world, kit, bridges, taken, session, wrecks);
+        if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return (taken.Count - dropped, dropped);
     }
 

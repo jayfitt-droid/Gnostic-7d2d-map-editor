@@ -213,7 +213,7 @@ public sealed class BridgeToolController
     {
         if (Kit() is not { } kit) return;
         PlacedBridge? made = null;
-        if (RunEdit(world, name, s => made = BridgeTool.Replace(world, kit, List, bridge, line, y, s, _vm.BridgeWrecks)))
+        if (RunEdit(world, name, s => made = BridgeTool.Replace(world, kit, List, bridge, line, y, s, _vm.BridgeWrecks, _vm.Generate.Settings)))
         {
             _selected = made;
             _vm.Status = $"{name}: {BridgeTool.Describe(line, made!.DeckLevel)}.";
@@ -251,7 +251,7 @@ public sealed class BridgeToolController
         if (World is not { } world || _plan is not { } line) return false;
         if (Kit() is not { } kit) return true;
         PlacedBridge? made = null;
-        if (!RunEdit(world, "Bridge", s => made = BridgeTool.Add(world, kit, List, line, _planY, s, _vm.BridgeWrecks))) return true;
+        if (!RunEdit(world, "Bridge", s => made = BridgeTool.Add(world, kit, List, line, _planY, s, _vm.BridgeWrecks, _vm.Generate.Settings))) return true;
         _first = null;
         _plan = null;
         _selected = made;
@@ -302,7 +302,7 @@ public sealed class BridgeToolController
         }
         if (Kit() is not { } kit) return;
         (int Rebuilt, int Dropped) done = default;
-        if (RunEdit(world, "Rebuild bridges", s => done = BridgeTool.RebuildEvery(world, kit, List, s, _vm.BridgeWrecks)))
+        if (RunEdit(world, "Rebuild bridges", s => done = BridgeTool.RebuildEvery(world, kit, List, s, _vm.BridgeWrecks, _vm.Generate.Settings)))
         {
             _selected = null;
             _vm.Status = $"Rebuilt {done.Rebuilt} bridge{(done.Rebuilt == 1 ? "" : "s")} with new ramps and deck heights"
