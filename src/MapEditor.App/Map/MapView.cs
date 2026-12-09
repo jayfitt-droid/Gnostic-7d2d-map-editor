@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Collections.Immutable;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -1139,6 +1140,9 @@ public sealed class MapView : FrameworkElement
     private int _roadPlanZoomBucket;
     private readonly Dictionary<RoadPlanStyle, (Pen Outline, Pen Surface)> _roadPlanPens = [];
     private double _roadPlanPenScale;
+    private Grid<byte>? _roadPlanBuiltRoads;
+    private int _roadPlanBuiltRoadVersion;
+    private ImmutableArray<(int RoadIndex, RoadPlanPoint End)> _openRoadEnds = [];
     private HashSet<PlannedRoad> _hiddenPlanRoads = new(ReferenceEqualityComparer.Instance);
     private Point[] _roadDragBand = [];
     private bool _roadDragWarning;
@@ -1174,13 +1178,28 @@ public sealed class MapView : FrameworkElement
         InvalidateVisual();
     }
 
-    public void ShowRoadPlan(RoadPlan? plan, int size)
+    public ImmutableArray<(int RoadIndex, RoadPlanPoint End)> ShowRoadPlan(RoadPlan? plan, World? world)
     {
-        if (ReferenceEquals(plan, _roadPlan) && size == _roadPlanSize) return;
-        _roadPlan = plan;
-        _roadPlanSize = size;
-        _roadPlanPaths = null;
-        ShowRoadDrag(null, [], false);
+        if (world is null) plan = null;
+        int size = world?.Size ?? 0;
+        bool planChanged = !ReferenceEquals(plan, _roadPlan) || size != _roadPlanSize;
+        if (planChanged)
+        {
+            _roadPlan = plan;
+            _roadPlanSize = size;
+            _roadPlanPaths = null;
+            ShowRoadDrag(null, [], false);
+        }
+        var roads = plan is null ? null : world?.Roads;
+        int version = roads?.Version ?? 0;
+        if (planChanged || !ReferenceEquals(roads, _roadPlanBuiltRoads) || version != _roadPlanBuiltRoadVersion)
+        {
+            _roadPlanBuiltRoads = roads;
+            _roadPlanBuiltRoadVersion = version;
+            _openRoadEnds = plan is null ? [] : HighwayStage.OpenRoadEnds(world!, plan);
+            InvalidateVisual();
+        }
+        return _openRoadEnds;
     }
 
     private RoadPlanPath[] MakeRoadPlanPaths(IEnumerable<PlannedRoad> roads, int zoomBucket)
@@ -1243,12 +1262,9 @@ public sealed class MapView : FrameworkElement
             if (visible.IntersectsWith(bounds)) DrawPath(road, path, selected: true, hover: false);
         dc.Pop();
         foreach (var town in _roadPlan.Unconnected)
-        {
-            var point = MapToScreen(RoadPlanMapPoint(town));
-            dc.DrawEllipse(Brushes.Gold, RoadPlanWarningPen, point, 8, 8);
-            dc.DrawLine(RoadPlanWarningPen, point + new Vector(0, -4), point + new Vector(0, 1));
-            dc.DrawEllipse(Brushes.Black, null, point + new Vector(0, 4), 1, 1);
-        }
+            DrawWarning(town);
+        foreach (var (_, end) in _openRoadEnds)
+            DrawWarning(end);
         for (int i = 1; i < _roadDragBand.Length; i++)
         {
             var from = MapToScreen(_roadDragBand[i - 1]);
@@ -1265,6 +1281,14 @@ public sealed class MapView : FrameworkElement
 
         bool IsPartOf(int i, PlannedRoad road, int? other) =>
             other is int index && (i == index || road.Crossing is int crossing && _roadPlan.Roads[index].Crossing == crossing);
+
+        void DrawWarning(RoadPlanPoint location)
+        {
+            var point = MapToScreen(RoadPlanMapPoint(location));
+            dc.DrawEllipse(Brushes.Gold, RoadPlanWarningPen, point, 8, 8);
+            dc.DrawLine(RoadPlanWarningPen, point + new Vector(0, -4), point + new Vector(0, 1));
+            dc.DrawEllipse(Brushes.Black, null, point + new Vector(0, 4), 1, 1);
+        }
 
         void DrawPath(PlannedRoad road, StreamGeometry path, bool selected, bool hover)
         {

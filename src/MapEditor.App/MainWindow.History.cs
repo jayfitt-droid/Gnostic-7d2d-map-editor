@@ -146,6 +146,7 @@ public partial class MainWindow
         // Edits, undo and redo move the history; the document's IsDirty compares it with the save point.
         if (!ReferenceEquals(_vm.Generate.PlannedRoads, _vm.Generate.Settings.RoadPlan))
             _vm.Generate.RefreshHighways();
+        _roadPlanTools.RefreshWarnings();
         UpdateTitle();
         _vm.RefreshPlaced();
         _multiSelect.Refresh();

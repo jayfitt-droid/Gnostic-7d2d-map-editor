@@ -92,11 +92,28 @@ public static partial class HighwayStage
     {
         bool dropped = false;
         // A road can lose its connection when the road it ends on is dropped in a previous pass.
-        while (DropRoads(roads, road => RoadEnds(road).Any(end => !BuiltRoadAt(world, end.ToVector())
-            && !roads.Any(other => RoadMeetsEnd(road, other, end)))))
+        while (DropRoads(roads, road => OpenEnds(world, road, roads).Any()))
             dropped = true;
         return dropped;
     }
+
+    /// <summary>Ends of active planned roads that meet neither a town exit nor another road.</summary>
+    public static ImmutableArray<(int RoadIndex, RoadPlanPoint End)> OpenRoadEnds(World world, RoadPlan plan)
+    {
+        var ends = ImmutableArray.CreateBuilder<(int, RoadPlanPoint)>();
+        for (int i = 0; i < plan.Roads.Length; i++)
+        {
+            var road = plan.Roads[i];
+            if (road.Removed) continue;
+            foreach (var end in OpenEnds(world, road, plan.Roads))
+                ends.Add((i, end));
+        }
+        return ends.ToImmutable();
+    }
+
+    private static IEnumerable<RoadPlanPoint> OpenEnds(World world, PlannedRoad road, IEnumerable<PlannedRoad> roads) =>
+        RoadEnds(road).Where(end => !BuiltRoadAt(world, end.ToVector())
+            && !roads.Any(other => RoadMeetsEnd(road, other, end)));
 
     private static IEnumerable<RoadPlanPoint> RoadEnds(PlannedRoad road)
     {

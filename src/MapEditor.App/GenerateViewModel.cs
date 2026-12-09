@@ -805,12 +805,47 @@ public sealed partial class GenerateViewModel : ObservableObject
     public RoadPlan? PlannedRoads { get; private set; }
     public bool CanEditRoadPlan => CanEdit && !EditorBusy && PlannedRoads is not null;
 
-    public string? RoadPlanWarning => PlannedRoads?.Unconnected.Length switch
+    private string? _openRoadWarning;
+
+    public string? RoadPlanWarning
     {
-        1 => "One town has no road in the plan.",
-        > 1 => $"{PlannedRoads.Unconnected.Length} towns have no road in the plan.",
-        _ => null,
-    };
+        get
+        {
+            string? townWarning = PlannedRoads?.Unconnected.Length switch
+            {
+                1 => "One town has no road in the plan.",
+                > 1 => $"{PlannedRoads.Unconnected.Length} towns have no road in the plan.",
+                _ => null,
+            };
+            if (townWarning is null) return _openRoadWarning;
+            return _openRoadWarning is null ? townWarning : $"{townWarning} {_openRoadWarning}";
+        }
+    }
+
+    internal void UpdateOpenRoadWarning(IReadOnlyList<(int RoadIndex, RoadPlanPoint End)> openEnds)
+    {
+        var roads = openEnds.Select(end => end.RoadIndex).Distinct().ToArray();
+        string? warning = null;
+        if (roads.Length == 1)
+        {
+            string kind = PlannedRoads!.Roads[roads[0]].Kind switch
+            {
+                HighwayKind.Country => "country road",
+                HighwayKind.Ring => "ring road",
+                HighwayKind.JoinUp => "join-up road",
+                _ => "highway",
+            };
+            warning = $"A planned {kind} ends in the open.";
+        }
+        else if (roads.Length > 1)
+            warning = $"{roads.Length} planned roads end in the open.";
+        if (warning is not null)
+        {
+            warning += openEnds.Count == 1 ? " Its end is marked on the map." : " The open ends are marked on the map.";
+            warning += " To remove a road, select it and press Del. To connect a town, drag from the town to a planned road.";
+        }
+        SetProperty(ref _openRoadWarning, warning, nameof(RoadPlanWarning));
+    }
 
     public string RoadPlanSummary
     {
