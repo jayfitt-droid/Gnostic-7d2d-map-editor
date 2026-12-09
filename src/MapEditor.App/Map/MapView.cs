@@ -1130,8 +1130,15 @@ public sealed class MapView : FrameworkElement
 
     private RoadPlan? _roadPlan;
     private int _roadPlanSize;
-    private (PlannedRoad Road, StreamGeometry Path)[] _roadPlanPaths = [];
-    private (PlannedRoad Road, StreamGeometry Path)[] _roadDragPaths = [];
+    private readonly record struct RoadPlanPath(PlannedRoad Road, StreamGeometry Geometry, Rect Bounds);
+    private readonly record struct RoadPlanStyle(bool Country, bool Removed, bool Selected, bool Hover);
+
+    private RoadPlanPath[]? _roadPlanPaths;
+    private RoadPlanPath[]? _roadDragPaths;
+    private PlannedRoad[] _roadDragRoads = [];
+    private int _roadPlanZoomBucket;
+    private readonly Dictionary<RoadPlanStyle, (Pen Outline, Pen Surface)> _roadPlanPens = [];
+    private double _roadPlanPenScale;
     private HashSet<PlannedRoad> _hiddenPlanRoads = new(ReferenceEqualityComparer.Instance);
     private Point[] _roadDragBand = [];
     private bool _roadDragWarning;
@@ -1151,16 +1158,17 @@ public sealed class MapView : FrameworkElement
     {
         _roadDragBand = band;
         _roadDragWarning = warning;
+        _roadDragPaths = null;
         if (_roadPlan is { } plan && preview is not null)
         {
             var originalLines = plan.Roads.Select(r => r.Line).ToHashSet();
             var previewLines = preview.Roads.Select(r => r.Line).ToHashSet();
-            _roadDragPaths = [.. preview.Roads.Where(r => !originalLines.Contains(r.Line)).Select(MakeRoadPlanPath)];
+            _roadDragRoads = [.. preview.Roads.Where(r => !originalLines.Contains(r.Line))];
             _hiddenPlanRoads = new(plan.Roads.Where(r => !previewLines.Contains(r.Line)), ReferenceEqualityComparer.Instance);
         }
         else
         {
-            _roadDragPaths = [];
+            _roadDragRoads = [];
             _hiddenPlanRoads.Clear();
         }
         InvalidateVisual();
@@ -1171,19 +1179,29 @@ public sealed class MapView : FrameworkElement
         if (ReferenceEquals(plan, _roadPlan) && size == _roadPlanSize) return;
         _roadPlan = plan;
         _roadPlanSize = size;
-        _roadPlanPaths = plan is null ? [] : [.. plan.Roads.Select(MakeRoadPlanPath)];
+        _roadPlanPaths = null;
         ShowRoadDrag(null, [], false);
     }
 
-    private (PlannedRoad, StreamGeometry) MakeRoadPlanPath(PlannedRoad road)
+    private RoadPlanPath[] MakeRoadPlanPaths(IEnumerable<PlannedRoad> roads, int zoomBucket)
     {
+        double tolerance = Math.ScaleB(0.125, -zoomBucket);
+        return [.. roads.Select(road => MakeRoadPlanPath(road, tolerance))];
+    }
+
+    private RoadPlanPath MakeRoadPlanPath(PlannedRoad road, double tolerance)
+    {
+        // Use the full line for dashed roads to keep the dash positions along the route.
+        var line = road.Removed ? road.Line : RoadPlanLine.Simplify(road.Line, tolerance);
         var geometry = new StreamGeometry();
-        using (var context = geometry.Open())
+        if (!line.IsDefaultOrEmpty)
         {
-            context.BeginFigure(RoadPlanMapPoint(road.Line[0]), isFilled: false, isClosed: false);
-            context.PolyLineTo(road.Line.Skip(1).Select(RoadPlanMapPoint).ToArray(), isStroked: true, isSmoothJoin: true);
+            using var context = geometry.Open();
+            context.BeginFigure(RoadPlanMapPoint(line[0]), isFilled: false, isClosed: false);
+            context.PolyLineTo(line.Skip(1).Select(RoadPlanMapPoint).ToArray(), isStroked: true, isSmoothJoin: true);
         }
-        return (road, Frozen(geometry));
+        geometry.Freeze();
+        return new(road, geometry, geometry.Bounds);
     }
 
     private Point RoadPlanMapPoint(RoadPlanPoint p) => new(p.X, _roadPlanSize - p.Z);
@@ -1191,22 +1209,38 @@ public sealed class MapView : FrameworkElement
     private void DrawRoadPlan(DrawingContext dc)
     {
         if (_roadPlan is null) return;
+        if (_roadPlanPenScale != _scale)
+        {
+            _roadPlanPens.Clear();
+            _roadPlanPenScale = _scale;
+        }
+
+        // Rebuild at powers of two. Keep the line within a quarter device pixel throughout each bucket.
+        int zoomBucket = Math.ILogB(_scale * PixelsPerDip);
+        if (_roadPlanZoomBucket != zoomBucket)
+        {
+            _roadPlanZoomBucket = zoomBucket;
+            _roadPlanPaths = _roadDragPaths = null;
+        }
+        _roadPlanPaths ??= MakeRoadPlanPaths(_roadPlan.Roads, zoomBucket);
+        _roadDragPaths ??= MakeRoadPlanPaths(_roadDragRoads, zoomBucket);
+
         var visible = VisibleMapRect;
         visible.Inflate(7 / _scale, 7 / _scale);
         var active = new List<(PlannedRoad Road, StreamGeometry Path, bool Selected, bool Hover)>();
         dc.PushTransform(new MatrixTransform(_scale, 0, 0, _scale, -_origin.X * _scale, -_origin.Y * _scale));
         for (int i = 0; i < _roadPlanPaths.Length; i++)
         {
-            var (road, path) = _roadPlanPaths[i];
-            if (_hiddenPlanRoads.Contains(road) || !visible.IntersectsWith(path.Bounds)) continue;
+            var (road, path, bounds) = _roadPlanPaths[i];
+            if (_hiddenPlanRoads.Contains(road) || !visible.IntersectsWith(bounds)) continue;
             bool selected = IsPartOf(i, road, _selectedPlanRoad), hover = IsPartOf(i, road, _hoverPlanRoad);
             if (selected || hover) active.Add((road, path, selected, hover));
             else DrawPath(road, path, selected: false, hover: false);
         }
         foreach (var (road, path, selected, hover) in active)
             DrawPath(road, path, selected, hover);
-        foreach (var (road, path) in _roadDragPaths)
-            if (visible.IntersectsWith(path.Bounds)) DrawPath(road, path, selected: true, hover: false);
+        foreach (var (road, path, bounds) in _roadDragPaths)
+            if (visible.IntersectsWith(bounds)) DrawPath(road, path, selected: true, hover: false);
         dc.Pop();
         foreach (var town in _roadPlan.Unconnected)
         {
@@ -1234,21 +1268,31 @@ public sealed class MapView : FrameworkElement
 
         void DrawPath(PlannedRoad road, StreamGeometry path, bool selected, bool hover)
         {
-            double radius = road.Kind == HighwayKind.Country ? HighwayStage.CountryRadius : HighwayStage.HighwayRadius;
-            double width = Math.Clamp(radius * _scale, 3, 8) + (hover ? 1 : 0);
-            var brush = selected ? hover ? HoverSelectedRoadBrush : SelectedRoadBrush
-                : hover ? HoverRoadBrush : PlannedRoadBrush;
+            var style = new RoadPlanStyle(road.Kind == HighwayKind.Country, road.Removed, selected, hover);
+            var (outline, surface) = RoadPlanPens(style);
             if (road.Removed) dc.PushOpacity(0.62);
-            dc.DrawGeometry(null, Stroke(RoadPlanOutline, width + 2), path);
-            dc.DrawGeometry(null, Stroke(brush, width), path);
+            dc.DrawGeometry(null, outline, path);
+            dc.DrawGeometry(null, surface, path);
             if (road.Removed) dc.Pop();
-
-            Pen Stroke(Brush colour, double thickness) => new(colour, thickness / _scale)
-            {
-                DashStyle = road.Removed ? new DashStyle([10 / thickness, 6 / thickness], 0) : DashStyles.Solid,
-                StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
-            };
         }
+    }
+
+    private (Pen Outline, Pen Surface) RoadPlanPens(RoadPlanStyle style)
+    {
+        if (_roadPlanPens.TryGetValue(style, out var pens)) return pens;
+        double radius = style.Country ? HighwayStage.CountryRadius : HighwayStage.HighwayRadius;
+        double width = Math.Clamp(radius * _scale, 3, 8) + (style.Hover ? 1 : 0);
+        var brush = style.Selected ? style.Hover ? HoverSelectedRoadBrush : SelectedRoadBrush
+            : style.Hover ? HoverRoadBrush : PlannedRoadBrush;
+        pens = (Stroke(RoadPlanOutline, width + 2), Stroke(brush, width));
+        _roadPlanPens.Add(style, pens);
+        return pens;
+
+        Pen Stroke(Brush colour, double thickness) => Frozen(new Pen(colour, thickness / _scale)
+        {
+            DashStyle = style.Removed ? new DashStyle([10 / thickness, 6 / thickness], 0) : DashStyles.Solid,
+            StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
+        });
     }
 
     /// <summary>
