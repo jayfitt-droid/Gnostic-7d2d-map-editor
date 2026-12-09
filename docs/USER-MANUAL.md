@@ -290,7 +290,10 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
 6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
 7. Set the **Seed** or click **Re-roll** for a new seed.
 8. Open **Advanced** if you want to change more settings.
-   - Set **Ground height** to change the starting height.
+   - Set **Sea level (m)** from 10 to 150 m. The default is 30 m.
+   - Select **Keep ground where it is** to change the water level and keep the original ground heights.
+   - Set **Ground height above sea level (m)** to change the starting height relative to the sea. The default is 5 m above the sea.
+   - With **Keep ground where it is** selected, set **Ground height (m)** to change the starting height above zero.
    - Set **Edges** for **Land to the edges**.
    - Set **Land** and **Rough coast** for **One island**, **Several islands** or **Peninsula**.
    - Set **Islands** for **Several islands**.
@@ -433,7 +436,7 @@ These tools use a brush. Set the brush size and strength on the left rail. Press
 
 With a square brush, press Q or E to turn the brush.
 
-Lake, river and water stamps always fill with water. For the other stamps, tick **Fill water** to fill them. After each stamp, the status bar tells you how much the ground went down or up, and how much new water it made.
+Lake, river and water stamps always fill with water. Water border stamps fill to the project's sea level. Other stamps fill to the level that their ground is made for. This is the sea level, unless **Keep ground where it is** is on. For the other stamps, tick **Fill water** to fill them. Stamps that set a ground height use the project's sea level and **Keep ground where it is** setting. After each stamp, the status bar tells you how much the ground went down or up, and how much new water it made.
 
 ### Paint
 
@@ -441,7 +444,9 @@ Lake, river and water stamps always fill with water. For the other stamps, tick 
 |---|---|---|
 | **Paint biome** | B | Paints the biome that you select in the Palette. |
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
-| **Water fill** | W | Fills an area with water. Ctrl+click to take the water level from the map. |
+| **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
+
+Water fill starts at the project's sea level when you open a world or change its sea level. A world opened from a game folder starts at 30 m.
 
 ### Build
 
@@ -705,6 +710,8 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 - **Plains**, **Hills** and **Mountains** at the top of the Terrain card control the terrain mix. The editor compares the three numbers. The game uses 4, 4 and 2.
 - With **By height**, set one mix for the whole map.
 - With a biome layout, tick a biome under **More settings** > **Per biome** to set its mix. If you leave wasteland unticked, it gets no mountains.
+- **More settings** > **Sea level** sets the sea level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
+- **More settings** > **Keep ground where it is** keeps the original ground heights. A higher sea covers low ground connected to the sea. A lower sea can expose more ground. With the box clear, the ground moves with the sea.
 - **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
 - **Edges** (only for **Land to the edges**): select an edge type for the north, east, south and west edges. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
 - **Where**:
@@ -739,7 +746,7 @@ Click **Repaint biomes** to apply the selected choice to the whole map. The grou
 
 **Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate**.
 
-With **By height**, set each band's start height in metres above sea level. Sea level is 30 m. The default start heights are Desert 0 m, Forest 6 m, Burnt forest 42 m, Wasteland 56 m and Snow 70 m. Wasteland is off by default. The editor keeps the biome below sea level.
+With **By height**, set each band's start height in metres above sea level. The bands use the project's sea level. The default start heights are Desert 0 m, Forest 6 m, Burnt forest 42 m, Wasteland 56 m and Snow 70 m. Wasteland is off by default. The editor keeps the biome below sea level.
 
 Select **Only paint the bands that are on** to keep the current biome where a band is off. Clear it to fill gaps with a band that is on.
 
@@ -803,7 +810,7 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
   - **Count**: how many of the feature.
   - **Size min** and **Size max**: the scale of the stamps. A scale of 1 is a stamp of about 700 m.
   - If a feature does not fit, the editor leaves it out.
-- **Mountain lakes** (under **More settings**): lakes fill at their own ground level, not at the game's fixed 30 m. Lakes can then hold water on high ground and in the mountains.
+- **Mountain lakes** (under **More settings**): lakes fill according to the height of their rim. Lakes can then hold water in the mountains.
 - **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. A river that stops on dry land ends in a lake.
 - **River stamps** (under **More settings**): the maximum number of stamps in one long river.
 
