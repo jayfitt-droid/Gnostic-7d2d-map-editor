@@ -59,11 +59,12 @@ public partial class MainWindow
         g.FeatureStatus = features > 0 ? $"{features} feature stamp{(features == 1 ? "" : "s")} in the world."
             : "Not run yet. Generate presses lakes, rivers, canyons and craters into the finished ground.";
         int roads = settings.PlacedRoads.Count;
-        g.HighwayStatus = roads > 0
-            ? $"{roads} road{(roads == 1 ? "" : "s")} laid, {StagePlacementCounts.RoadKilometres(settings.PlacedRoads):0} km."
-            : RanEmpty(GeneratorStage.Highways) ? nothingPlaced
-            : "Not run yet. Generate joins the built towns with highways.";
         g.RefreshHighways();
+        if (settings.RoadPlan is null)
+            g.HighwayStatus = roads > 0
+                ? $"{roads} road{(roads == 1 ? "" : "s")} laid, {StagePlacementCounts.RoadKilometres(settings.PlacedRoads):0} km."
+                : RanEmpty(GeneratorStage.Highways) ? nothingPlaced
+                : "Not run yet. Plan roads joins the built towns with highways.";
         g.Mixer = _vm.Mixer;
         int wild = settings.PlacedWilderness.Count(p => p.Drawn);
         g.WildernessStatus = wild > 0
@@ -210,14 +211,16 @@ public partial class MainWindow
         var settings = _lastErosionSettings with { SeaLevel = _vm.SeaLevel };
         var prefabs = _vm.Prefabs;
         var storedPrefabs = _projectSettings.PrefabFacts;
+        var generator = _projectSettings.Generator;
         GridRect bounds = GridRect.Empty;
         bool ok = await RunBusyAsync("Eroding the whole map...", canCancel: true, (progress, cancel, _) =>
             _edits.RunInBackgroundAsync(world, "Erode whole map", session =>
             {
                 bounds = Erosion.Run(world, prefabs, settings, session, progress: progress, cancel: cancel,
                     storedPrefabs: storedPrefabs);
+                if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
             }, cancel: cancel));
-        if (!ok) return;
+        if (!CanResumeWorldWork(world) || !ok) return;
         Map.InvalidateRegion(bounds);
         _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map.";
     }
@@ -359,6 +362,7 @@ public partial class MainWindow
                 NoteGeneratorState(session);
                 made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, gen.Sites,
                     gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset);
+                if (made.Any(f => f.Drawn)) GeneratorStages.ClearRoadPlan(gen, session);
             }))
             return;
         if (made.Count == 0)
@@ -376,25 +380,20 @@ public partial class MainWindow
 
     // ---- highways --------------------------------------------------------------
 
-    private async void HighwaysGenerate_Click(object sender, RoutedEventArgs e) => await GenerateHighwaysAsync();
-
-    private async void HighwaysReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.HighwaySeed = Random.Shared.Next(1, 1_000_000), () => GenerateHighwaysAsync());
-    }
-
-    /// <summary>Runs the highways stage in the background as one edit: the last run's roads come out and new ones go in.</summary>
-    private async Task<bool> GenerateHighwaysAsync(GenerationBatch? batch = null)
+    /// <summary>Builds the saved plan or runs stage 4 in one edit for Generate all.</summary>
+    private async Task<bool> GenerateHighwaysAsync(GenerationBatch? batch = null, bool buildPlan = false)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
+        if (buildPlan && gen.RoadPlan is null) return false;
         var g = _vm.Generate;
-        int seed = gen.Highways.Seed;
+        int seed = buildPlan ? gen.RoadPlan!.Seed : gen.Highways.Seed;
         var stages = StagesFor(world, gen);
-        var outcome = await RunStageAsync(world, "Generate highways", "Laying the highways...", canCancel: true,
-            (session, progress, cancel) => stages.Highways(session, progress, cancel),
+        var outcome = await RunStageAsync(world, buildPlan ? "Build roads" : "Generate highways", "Laying the highways...", canCancel: true,
+            (session, progress, cancel) => buildPlan ? stages.BuildRoads(session, progress, cancel) : stages.Highways(session, progress, cancel),
             session => NoteGeneratorState(session, $"seed {seed}"), batch);
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         g.RefreshHighways();
         g.RefreshWilderness();
         if (outcome is null) return false;
@@ -422,6 +421,7 @@ public partial class MainWindow
         // Bridges are prefabs.
         _prefabTools.Refresh();
         _genTools.Refresh();
+        if (_vm.SelectedTool == EditorTool.RoadPlan) _vm.SelectedTool = EditorTool.Select;
         ShowRunStatus($"Highways done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
         return true;
     }
@@ -459,7 +459,7 @@ public partial class MainWindow
         int count = changes.Highways;
         if (count == 0) return;
         _vm.Generate.RefreshHighways();
-        SetStageStatus(GeneratorStage.Highways, $"{count} road{(count == 1 ? " was" : "s were")} taken out as an earlier stage changed; Generate lays them again.");
+        SetStageStatus(GeneratorStage.Highways, $"{count} road{(count == 1 ? " was" : "s were")} taken out as an earlier stage changed. Plan roads makes a new plan.");
     }
 
     // ---- wilderness POIs and gravel roads ----------------------------------------

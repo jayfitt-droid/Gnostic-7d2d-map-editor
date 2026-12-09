@@ -162,7 +162,7 @@ public partial class MainWindow
             or nameof(GenerateViewModel.TerrainNothingPlaced) or nameof(GenerateViewModel.TownNothingPlaced)
             or nameof(GenerateViewModel.FeatureNothingPlaced) or nameof(GenerateViewModel.HighwayNothingPlaced)
             or nameof(GenerateViewModel.WildernessNothingPlaced) or nameof(GenerateViewModel.SpawnNothingPlaced)
-            or nameof(GenerateViewModel.HasPlan) or nameof(LandToolController.HasPicture)
+            or nameof(GenerateViewModel.HasPlan) or nameof(GenerateViewModel.PlannedRoads) or nameof(LandToolController.HasPicture)
             or nameof(LandToolController.IsTracing))
             QueueTourUpdate();
     }
@@ -190,7 +190,7 @@ public partial class MainWindow
             ShowTourTip(tip);
             PositionTourTip();
         }
-        else if (previous is { Target: TourTarget.TownSites or TourTarget.Trace } &&
+        else if (previous is { Target: TourTarget.TownSites or TourTarget.Highways or TourTarget.Trace } &&
                  FindTourTarget(previous.Target) != _lastDynamicTourTarget)
         {
             RevealTourTarget(previous);
@@ -226,7 +226,7 @@ public partial class MainWindow
 
     private void RevealTourTarget(TourStep step)
     {
-        if (step.Target is TourTarget.TownSites or TourTarget.Trace)
+        if (step.Target is TourTarget.TownSites or TourTarget.Highways or TourTarget.Trace)
             _lastDynamicTourTarget = FindTourTarget(step.Target);
         if (step.Target is not (TourTarget.NewWorld or TourTarget.OpenWorld or TourTarget.ImportPicture or TourTarget.Trace)
             && TourStage(step.Target) == 0) return;
@@ -261,7 +261,7 @@ public partial class MainWindow
         TourTarget.Terrain => GenerateTerrainTarget,
         TourTarget.TownSites => TownsTourTarget(),
         TourTarget.Features => GenerateFeaturesTarget,
-        TourTarget.Highways => GenerateHighwaysTarget,
+        TourTarget.Highways => _vm.Generate.PlannedRoads is null ? GenerateHighwaysTarget : BuildRoadsTarget,
         TourTarget.Wilderness => GenerateWildernessTarget,
         TourTarget.Spawns => GenerateSpawnsTarget,
         TourTarget.Raise => ToolTarget(TerrainGroup, EditorTool.Raise),

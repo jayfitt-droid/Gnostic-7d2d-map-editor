@@ -129,6 +129,10 @@ public sealed class GeneratorSettings
 
     public HighwayOptions Highways { get; set; } = new();
 
+    /// <summary>The unbuilt plan for stage 4, if one has been made.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RoadPlan? RoadPlan { get; set; }
+
     /// <summary>The roads the highways stage drew, with the ground each replaced. Filled in place, as <see cref="PlacedFeatures"/>.</summary>
     public List<HighwayRoad> PlacedRoads { get; set; } = [];
 
@@ -296,6 +300,7 @@ public sealed class GeneratorSettings
         PlacedFeatures = [.. PlacedFeatures.Select(f => f.Clone())],
         Highways = Highways.Clone(),
         PlacedRoads = [.. PlacedRoads.Select(r => r.Clone())],
+        RoadPlan = RoadPlan,
         Wilderness = Wilderness.Clone(),
         PlacedWilderness = [.. PlacedWilderness.Select(p => p.Clone())],
         Spawns = Spawns.Clone(),

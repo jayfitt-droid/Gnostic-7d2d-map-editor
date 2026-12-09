@@ -138,18 +138,18 @@ public sealed partial class GenerateViewModel : ObservableObject
     public int Tiles => WorldSize / TerrainStage.TileSize;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanGenerateAll))]
+    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanGenerateAll), nameof(CanEditRoadPlan))]
     private bool _hasWorld;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit))]
+    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanEditRoadPlan))]
     private bool _isRunning;
 
     [ObservableProperty] private double _progress;
 
     /// <summary>The running work can be cancelled and reports progress: the panel shows Cancel and the progress bar.</summary>
     [ObservableProperty] private bool _isCancellable;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGenerateAll))] private bool _editorBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGenerateAll), nameof(CanEditRoadPlan))] private bool _editorBusy;
     [ObservableProperty] private bool _isBatchRunning;
 
     private bool HasRemainingStages => GeneratorPlan.Remaining(_settings, Mixer ?? RwgMixer.Empty).Count > 0;
@@ -802,7 +802,41 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     public bool HasHighways => _settings.PlacedRoads.Count > 0;
 
-    public void RefreshHighways() => OnPropertyChanged(nameof(HasHighways));
+    public RoadPlan? PlannedRoads { get; private set; }
+    public bool CanEditRoadPlan => CanEdit && !EditorBusy && PlannedRoads is not null;
+
+    public string? RoadPlanWarning => PlannedRoads?.Unconnected.Length switch
+    {
+        1 => "One town has no road in the plan.",
+        > 1 => $"{PlannedRoads.Unconnected.Length} towns have no road in the plan.",
+        _ => null,
+    };
+
+    public string RoadPlanSummary
+    {
+        get
+        {
+            int count = PlannedRoads?.Roads.Count(r => !r.Removed) ?? 0;
+            return $"Planned {count} road{(count == 1 ? "" : "s")}, not built yet";
+        }
+    }
+
+    public void RefreshHighways()
+    {
+        OnPropertyChanged(nameof(HasHighways));
+        OnPropertyChanged(nameof(HighwaySeed));
+        if (ReferenceEquals(PlannedRoads, _settings.RoadPlan)) return;
+        bool hadPlan = PlannedRoads is not null;
+        PlannedRoads = _settings.RoadPlan;
+        if (PlannedRoads is { } plan)
+            HighwayStatus = RoadPlanSummary + "." + (plan.Notes.IsEmpty ? "" : " " + string.Join(" ", plan.Notes));
+        else if (hadPlan)
+            HighwayStatus = HasHighways ? $"{_settings.PlacedRoads.Count} roads laid." : "No road plan. Plan roads joins built towns.";
+        OnPropertyChanged(nameof(PlannedRoads));
+        OnPropertyChanged(nameof(CanEditRoadPlan));
+        OnPropertyChanged(nameof(RoadPlanWarning));
+        OnPropertyChanged(nameof(HighwayStatusLine));
+    }
 
     // ---- wilderness POIs and gravel roads ------------------------------------
 
@@ -1080,7 +1114,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     [NotifyPropertyChangedFor(nameof(HighwayStatusLine))]
     private string? _highwayStatusShort;
 
-    public string HighwayStatusLine => HighwayStatusShort ?? FirstSentence(HighwayStatus);
+    public string HighwayStatusLine => PlannedRoads is not null ? RoadPlanSummary : HighwayStatusShort ?? FirstSentence(HighwayStatus);
 
     public bool HighwayDone => _settings.Done.Contains(GeneratorStage.Highways);
     public bool HighwayNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NotRun;

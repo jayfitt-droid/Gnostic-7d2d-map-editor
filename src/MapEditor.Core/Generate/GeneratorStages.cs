@@ -52,6 +52,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         options ??= settings.Terrain.Clone();
         GeneratorEditState.Touch(session, settings);
+        ClearRoadPlan(session);
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         int tiles = world.Size / TerrainStage.TileSize;
@@ -209,6 +210,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     public StageRun<TownPlanResult> ReplanTowns(EditSession session, CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
+        ClearRoadPlan(session);
         var options = settings.Towns.Clone();
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
@@ -233,6 +235,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         var options = settings.Towns.Clone();
         GeneratorEditState.Touch(session, settings);
+        ClearRoadPlan(session);
         cells ??= TownCells.Build(world, data.Biomes, data.Prefabs, settings.TerrainPlan, options.CrossBorders);
         List<string> notes = [];
         if (_addOnly)
@@ -283,6 +286,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
+        ClearRoadPlan(session);
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var result = FeatureStage.Run(world, settings.Features.Clone(), settings.PlacedFeatures, data.Stamps, data.Mixer,
@@ -303,8 +307,142 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var result = HighwayStage.Run(world, settings.Highways.Clone(), settings.PlacedRoads, data.Prefabs, data.Mixer,
             settings.Sites, session, progress, cancel, BridgeAreas(taken), settings.SeaLevel);
         changes = RestoreBridges(taken, session, changes with { Highways = result.Removed });
+        ClearRoadPlan(session);
         SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
         return new(result, changes, result.Added.Count, result.Notes);
+    }
+
+    public static bool RoadPlanNeedsTakeDown(GeneratorSettings settings) => settings.PlacedRoads.Count > 0
+        || settings.PlacedWilderness.Any(p => p.Drawn) || settings.PlacedSpawns.Count > 0;
+
+    /// <summary>Plans roads on the ground with the stage's previous output taken down.</summary>
+    public StageRun<RoadPlan?> PlanRoads(EditSession session, int? newSeed = null,
+        IProgress<double>? progress = null, CancellationToken cancel = default, Action<GridRect>? bridgePreviewRestored = null)
+    {
+        if (ReadRoadTowns().Count == 0 && (newSeed is null || settings.RoadPlan is null))
+            return new(null, new(), 0, ["There are no towns to join: build towns first."]);
+        GeneratorEditState.Touch(session, settings);
+        var options = settings.Highways.Clone();
+        if (newSeed is { } seed) options.Seed = seed;
+        RoadPlan plan;
+        StageChanges changes;
+        if (RoadPlanNeedsTakeDown(settings))
+        {
+            var (taken, removed) = TakeDownForRun(GeneratorStage.Highways, session);
+            plan = PlanOnBareGround(taken);
+            changes = RestoreBridges(taken, session, removed);
+        }
+        else
+        {
+            changes = _addOnly ? new() : TakeDownFrom(GeneratorStage.Highways, session);
+            plan = OnGroundWithoutToolBridges(PlanOnBareGround, bridgePreviewRestored);
+        }
+        if (bridges is { Count: > 0 }) plan = HighwayStage.UpdateRoadWarnings(world, plan, ReadRoadTowns());
+        settings.Highways.Seed = options.Seed;
+        settings.RoadPlan = plan;
+        return new(plan, changes, plan.Roads.Length, plan.Notes);
+
+        RoadPlan PlanOnBareGround(List<PlacedBridge> taken) =>
+            HighwayStage.Plan(world, options, data.Prefabs, data.Mixer, settings.Sites, progress, cancel,
+                BridgeAreas(taken), settings.SeaLevel, newSeed is null ? null : settings.RoadPlan);
+    }
+
+    /// <summary>Builds the saved routes and consumes the plan in the same edit.</summary>
+    public StageRun<HighwayResult> BuildRoads(EditSession session, IProgress<double>? progress = null,
+        CancellationToken cancel = default)
+    {
+        if (settings.RoadPlan is not { } plan) return new(new([], [], 0), new(), 0, []);
+        GeneratorEditState.Touch(session, settings);
+        var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
+        var result = HighwayStage.Build(world, plan, settings.PlacedRoads, data.Prefabs, data.Mixer, settings.Sites,
+            session, progress, cancel) with { Removed = changes.Highways };
+        changes = RestoreBridges(taken, session, changes);
+        ClearRoadPlan(session);
+        SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
+        return new(result, changes, result.Added.Count, result.Notes);
+    }
+
+    public void ClearRoadPlan(EditSession session) => ClearRoadPlan(settings, session);
+
+    public static void ClearRoadPlan(GeneratorSettings settings, EditSession session)
+    {
+        if (settings.RoadPlan is null) return;
+        GeneratorEditState.Touch(session, settings);
+        settings.RoadPlan = null;
+    }
+
+    public List<HighwayStage.Town> ReadRoadTowns() => HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, settings.Sites);
+
+    public bool TogglePlannedRoad(EditSession session, int index)
+    {
+        if (settings.RoadPlan is not { } plan || (uint)index >= plan.Roads.Length) return false;
+        var selected = plan.Roads[index];
+        return ApplyRoadPlan(session, HighwayStage.UpdateRoadWarnings(world, plan with
+        {
+            Roads = [.. plan.Roads.Select((road, i) => i == index || (selected.Crossing is not null && road.Crossing == selected.Crossing)
+                ? road with { Removed = !selected.Removed } : road)],
+        }, ReadRoadTowns()));
+    }
+
+    public bool JoinPlannedTowns(EditSession session, int from, int to, CancellationToken cancel = default,
+        Action<GridRect>? bridgePreviewRestored = null)
+    {
+        var context = PrepareRoadEdit(null, bridgePreviewRestored);
+        return context is not null && ApplyRoadEdit(session, context, context.JoinTowns(from, to, cancel));
+    }
+
+    public bool ChangePlannedRoute(EditSession session, int index, RoadPlanPoint via, CancellationToken cancel = default,
+        Action<GridRect>? bridgePreviewRestored = null)
+    {
+        var context = PrepareRoadEdit(index, bridgePreviewRestored);
+        return context is not null && ApplyRoadEdit(session, context, context.ChangeRoute(via, cancel));
+    }
+
+    /// <summary>Reads the ground under tool bridges, then rolls back the scratch changes before any searches.</summary>
+    public HighwayStage.RoadEditContext? PrepareRoadEdit(int? index, Action<GridRect>? bridgePreviewRestored = null)
+    {
+        if (settings.RoadPlan is not { } plan || index is int i && ((uint)i >= plan.Roads.Length || plan.Roads[i].Removed))
+            return null;
+        var towns = ReadRoadTowns();
+        return OnGroundWithoutToolBridges(taken => new HighwayStage.RoadEditContext(world, data.Prefabs,
+            settings.Highways.Clone(), settings.SeaLevel, plan, towns, index, BridgeAreas(taken)), bridgePreviewRestored);
+    }
+
+    public bool ApplyRoadEdit(EditSession session, HighwayStage.RoadEditContext context, RoadPlan? result) =>
+        result is not null && ReferenceEquals(settings.RoadPlan, context.Source)
+            && ApplyRoadPlan(session, context.UpdateWarnings(world, result));
+
+    private T OnGroundWithoutToolBridges<T>(Func<List<PlacedBridge>, T> work, Action<GridRect>? bridgePreviewRestored)
+    {
+        if (bridges is not { Count: > 0 } taken) return work([]);
+        var preview = new EditSession("Read ground under bridges", world);
+        // Rollback puts back copies of the prefabs. Put back the same objects, so selections and Validation rows that
+        // hold them stay valid.
+        var originals = world.Prefabs.ToList();
+        try
+        {
+            for (int i = taken.Count - 1; i >= 0; i--) BridgeTool.TakeDown(world, taken[i], preview);
+            return work(taken);
+        }
+        finally
+        {
+            preview.Rollback();
+            if (world.Prefabs.Count == originals.Count)
+            {
+                world.Prefabs.Clear();
+                world.Prefabs.AddRange(originals);
+            }
+            bridgePreviewRestored?.Invoke(preview.Bounds);
+        }
+    }
+
+    private bool ApplyRoadPlan(EditSession session, RoadPlan? plan)
+    {
+        if (plan is null) return false;
+        GeneratorEditState.Touch(session, settings);
+        // The planner's shortfalls describe the old network. Keep the current town warnings after an edit.
+        settings.RoadPlan = plan with { Notes = [] };
+        return true;
     }
 
     /// <summary>Places wilderness POIs and roads again, keeping clear of the tool bridges.</summary>
@@ -349,6 +487,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
         };
         ClearCompletion(stage);
+        if (changes.Highways > 0 && settings.RoadPlan is { } roadPlan)
+            settings.RoadPlan = HighwayStage.UpdateRoadWarnings(world, roadPlan, ReadRoadTowns());
         return changes;
     }
 
@@ -360,7 +500,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (which.Count == 0) return 0;
         int drawn = settings.PlacedFeatures.Count(f => f.Drawn);
         FeatureStage.Remove(world, settings.PlacedFeatures, which, data.Stamps, session);
-        return drawn - settings.PlacedFeatures.Count(f => f.Drawn);
+        int removed = drawn - settings.PlacedFeatures.Count(f => f.Drawn);
+        if (removed > 0) ClearRoadPlan(session);
+        return removed;
     }
 
     private int RemoveWilderness(EditSession session)

@@ -67,7 +67,8 @@ public partial class MainWindow
 
     private bool CanChangeUndoHistory => !_vm.IsBusy && _tools is { IsStroking: false }
         && _prefabTools is { IsDragging: false } && _multiSelect is { IsDragging: false } && _townTools is { IsDragging: false }
-        && _bridgeTools is { IsDragging: false } && _mountainRangeTools is { IsDragging: false };
+        && _bridgeTools is { IsDragging: false } && _mountainRangeTools is { IsDragging: false }
+        && _genTools is { IsDragging: false } && _roadPlanTools is { IsDragging: false };
 
     private void Undo_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
         e.CanExecute = _vm.IsLandMode ? _landTools is not null && CanUndoLand(redo: false) : _undo.CanUndo && CanChangeUndoHistory;
@@ -99,6 +100,7 @@ public partial class MainWindow
     /// <param name="buildsWorld">The step was Build World: undo goes back to Land mode, redo leaves it.</param>
     private void AfterUndoRedo(GridRect bounds, string editName, bool redo, bool buildsWorld = false)
     {
+        _roadPlanTools.InvalidateGround();
         _vm.RefreshHistory();
         _townCells = null;
         _vm.Generate.RefreshFeatures();
@@ -142,6 +144,8 @@ public partial class MainWindow
         QueueGameTour();
         _townCells = null;
         // Edits, undo and redo move the history; the document's IsDirty compares it with the save point.
+        if (!ReferenceEquals(_vm.Generate.PlannedRoads, _vm.Generate.Settings.RoadPlan))
+            _vm.Generate.RefreshHighways();
         UpdateTitle();
         _vm.RefreshPlaced();
         _multiSelect.Refresh();

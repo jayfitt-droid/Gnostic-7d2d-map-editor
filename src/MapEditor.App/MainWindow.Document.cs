@@ -41,11 +41,12 @@ public partial class MainWindow : IDocumentHost
     // Null-safe: the commands' CanExecute handlers ask this while InitializeComponent builds the window.
     bool IDocumentHost.GestureUnderWay => _tools is { IsStroking: true } || _prefabTools is { IsDragging: true }
         || _multiSelect is { IsDragging: true } || _townTools is { IsDragging: true } || _bridgeTools is { IsDragging: true }
-        || _landTools is { IsDragging: true } || _mountainRangeTools is { IsDragging: true };
+        || _roadPlanTools is { IsDragging: true } || _landTools is { IsDragging: true } || _mountainRangeTools is { IsDragging: true };
 
     // The map sends its tools the release it sends when another window takes the mouse, as the file dialog would.
     void IDocumentHost.FinishGesture()
     {
+        if (_roadPlanTools.IsDragging) _roadPlanTools.InvalidateGround();
         Map.ReleaseMouseCapture();
         if (_vm.IsLandMode && Mouse.Captured is Thumb thumb) thumb.CancelDrag();
     }

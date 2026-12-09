@@ -79,6 +79,12 @@ public partial class MainWindow
             !(e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _tools.IsStroking)) return;
         // In the Messages panel the keys scroll and select its lines (#393): of the keys below, only F1 and F12 still act.
         if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
+        if (_vm.SelectedTool == EditorTool.RoadPlan && e.Key == Key.Escape && _roadPlanTools.IsDragging)
+        {
+            _roadPlanTools.Escape();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.F1 && RefuseWhileBusy())
         {
             e.Handled = true;
@@ -121,6 +127,12 @@ public partial class MainWindow
         {
             if (e.Key == Key.Delete) _multiSelect.Delete();
             else _multiSelect.NudgeHeight(e.Key == Key.PageUp ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && _vm.SelectedTool == EditorTool.RoadPlan)
+        {
+            if (!e.IsRepeat) ToggleSelectedPlannedRoad();
             e.Handled = true;
             return;
         }
@@ -184,6 +196,7 @@ public partial class MainWindow
             Map.Focus();
             return;
         }
+        if (_vm.SelectedTool == EditorTool.RoadPlan && _roadPlanTools.Escape()) return;
         if (_vm.IsSelectTool)
         {
             _prefabTools.Cancel();
