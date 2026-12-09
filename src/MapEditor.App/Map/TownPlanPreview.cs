@@ -15,8 +15,9 @@ internal static class TownPlanPreview
         {
             var cells = t.Cells;
             var rect = new Rect(cells.X0, world.Size - cells.Z1, cells.X1 - cells.X0, cells.Z1 - cells.Z0);
-            var (r, g, b) = t.District!.PreviewColour;
-            return new TownTilePreview(rect, Color.FromRgb(r, g, b), t.Exits);
+            var district = t.District!;
+            var (r, g, b) = district.PreviewColour;
+            return new TownTilePreview(rect, Color.FromRgb(r, g, b), district.Name, t.Exits);
         }).ToList();
         var pois = new List<Rect>();
         var traders = new List<Rect>();
