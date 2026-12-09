@@ -882,6 +882,8 @@ Build the towns first. Click **Plan roads** to show the routes in red.
 
 The plan stays visible when you change tabs. A warning on the map and in the Highways card shows when a town has no road. The project saves the plan.
 
+If you move or remove a road, a road that ends on it can end in the open. This also occurs if you erase a built road that a planned road ends on. The editor keeps that road. It marks the open end on the map and shows a warning in the Highways card. If you click **Build**, the road has a dead end there. The mark goes away when the end meets a road again. To remove the road with the open end, select it and press **Del**. To connect its town again, drag from the town to a planned road. Undo (Ctrl+Z) puts back the road that you moved or removed.
+
 **Re-roll** plans again with a new seed. It keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **Clear** discards the plan. Roads already in the world stay.
 
 If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **Erode Whole Map**, building towns and taking down towns also clear the plan. The Bridge tool also clears the plan when you build, move or resize a bridge, change its **Deck height** or click **Rebuild all**. Then click **Plan roads** again, so that the routes go around the bridge. Undo restores the plan.
