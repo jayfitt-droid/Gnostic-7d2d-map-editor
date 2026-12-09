@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
 
@@ -64,7 +65,9 @@ public partial class MainWindow
         if (_vm.IsLandMode && HandleLandKey(e)) return;
         if (AltTurnsOffSnapping(e)) return;
         // Leave typing in text boxes alone.
-        if (e.Handled || Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox) return;
+        bool rangeSeedKey = _vm.IsMountainRangeTool && MountainRangeSeedBox.IsKeyboardFocused
+            && (e.Key == Key.Enter || e.Key == Key.Escape && _mountainRangeTools.HasRange);
+        if (e.Handled || !rangeSeedKey && Keyboard.FocusedElement is (TextBoxBase or PasswordBox)) return;
         // The map's Ctrl+C and Ctrl+V don't act in the Messages panel: Ctrl+C in its list copies the lines (#393).
         if (Keyboard.Modifiers == ModifierKeys.Control && !MessagesPanel.IsKeyboardFocusWithin && _clipboard.HandleShortcut(e.Key))
         {
@@ -98,6 +101,17 @@ public partial class MainWindow
             return;
         }
         if (_vm.IsTownTool && e.Key == Key.Enter && _townTools.Accept()) { e.Handled = true; return; }
+        if (_vm.IsMountainRangeTool && e.Key == Key.Enter)
+        {
+            if (Keyboard.FocusedElement is ButtonBase or MenuItem or ListBoxItem or ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;
+            if (rangeSeedKey && Validation.GetHasError(MountainRangeSeedBox))
+            {
+                _vm.Status = "Enter a whole number from -2147483648 to 2147483647 for Seed.";
+                e.Handled = true;
+                return;
+            }
+            if (_mountainRangeTools.Accept()) { e.Handled = true; return; }
+        }
         if (_vm.IsBridgeTool)
         {
             if (e.Key == Key.Enter && _bridgeTools.Build()) { e.Handled = true; return; }
@@ -165,6 +179,11 @@ public partial class MainWindow
     {
         _tools.EndStroke();
         if (_clipboard.Cancel()) { _vm.Status = "Paste canceled."; return; }
+        if (_vm.IsMountainRangeTool && _mountainRangeTools.Cancel(showStatus: true))
+        {
+            Map.Focus();
+            return;
+        }
         if (_vm.IsSelectTool)
         {
             _prefabTools.Cancel();

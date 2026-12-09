@@ -35,6 +35,9 @@ public sealed class MapView : FrameworkElement
     private int _invalidateQueued;
 
     private MapRenderer? _renderer;
+    private volatile MountainRange.HeightPatch? _mountainRangePreview;
+    private IReadOnlyList<Point>? _mountainRangeTrace;
+    private bool _mountainRangeTraceClosed;
     private double _scale = 1;
     private Point _origin; // map coords at the control's top-left
     private bool _needsFit;
@@ -804,6 +807,8 @@ public sealed class MapView : FrameworkElement
         DrawSearchMatches(dc, visible);
         DrawTerrainTiles(dc);
         DrawTownPreview(dc);
+        if (_mountainRangeTrace is { Count: > 1 } trace)
+            dc.DrawGeometry(null, CursorPen, TraceGeometry(trace, _mountainRangeTraceClosed));
         DrawPrefabGhost(dc);
         DrawSpawnGhost(dc);
         DrawRoadPreview(dc);
@@ -821,7 +826,7 @@ public sealed class MapView : FrameworkElement
                 if (stroke.Points.Count == 1)
                     dc.DrawEllipse(pen.Brush, null, MapToScreen(stroke.Points[0]), 1.5, 1.5);
                 else
-                    dc.DrawGeometry(null, pen, TraceGeometry(stroke, stroke.Closed));
+                    dc.DrawGeometry(null, pen, TraceGeometry(stroke.Points, stroke.Closed));
             }
         }
     }
@@ -879,7 +884,7 @@ public sealed class MapView : FrameworkElement
         }
         if (drawing.Trace is { Points.Count: > 1 } trace)
         {
-            var path = TraceGeometry(trace, closed: false);
+            var path = TraceGeometry(trace.Points, closed: false);
             dc.DrawLine(trace.CutsWater ? WaterTraceClosurePen : LandTraceClosurePen,
                 MapToScreen(trace.Points[^1]), MapToScreen(trace.Points[0]));
             dc.DrawGeometry(null, CursorShadowPen, path);
@@ -902,12 +907,12 @@ public sealed class MapView : FrameworkElement
             }
     }
 
-    private StreamGeometry TraceGeometry(LandTrace trace, bool closed)
+    private StreamGeometry TraceGeometry(IReadOnlyList<Point> points, bool closed)
     {
         var path = new StreamGeometry();
         using var context = path.Open();
-        context.BeginFigure(MapToScreen(trace.Points[0]), isFilled: false, isClosed: closed);
-        context.PolyLineTo(trace.Points.Skip(1).Select(MapToScreen).ToArray(), isStroked: true, isSmoothJoin: true);
+        context.BeginFigure(MapToScreen(points[0]), isFilled: false, isClosed: closed);
+        context.PolyLineTo(points.Skip(1).Select(MapToScreen).ToArray(), isStroked: true, isSmoothJoin: true);
         return path;
     }
 
@@ -1305,11 +1310,37 @@ public sealed class MapView : FrameworkElement
 
     private int Epoch(TileKey key) => _epochs.GetValueOrDefault((key.Level, key.X, key.Y));
 
+    internal void ShowMountainRangeTrace(IReadOnlyList<Point>? points, bool closed = false)
+    {
+        _mountainRangeTrace = points;
+        _mountainRangeTraceClosed = closed;
+        InvalidateVisual();
+    }
+
+    internal void ShowMountainRangePreview(MountainRange.HeightPatch? preview)
+    {
+        if (ReferenceEquals(preview, _mountainRangePreview)) return;
+        var previous = _mountainRangePreview;
+        _mountainRangePreview = preview;
+        if (previous is not null)
+            foreach (var area in previous.ChangedTiles) InvalidateRegionTiles(area);
+        if (preview is not null)
+            foreach (var area in preview.ChangedTiles) InvalidateRegionTiles(area);
+        InvalidateVisual();
+    }
+
     /// <summary>
     /// Marks every tile covering edited cells (grid cells, z from the south) as stale at every level,
     /// widened so hillshading at the edge picks up the new neighbours.
     /// </summary>
     public void InvalidateRegion(GridRect cells)
+    {
+        if (_renderer is null || cells.IsEmpty) return;
+        InvalidateRegionTiles(cells);
+        InvalidateVisual();
+    }
+
+    private void InvalidateRegionTiles(GridRect cells)
     {
         if (_renderer is null || cells.IsEmpty) return;
         int size = _renderer.World.Size;
@@ -1325,7 +1356,6 @@ public sealed class MapView : FrameworkElement
                 for (int tx = tx0; tx <= tx1; tx++)
                     _epochs.AddOrUpdate((level, tx, ty), 1, (_, e) => e + 1);
         }
-        InvalidateVisual();
     }
 
     private void DrawFallback(DrawingContext dc, TileKey key, Rect clip, int top, double dpi)
@@ -1729,8 +1759,8 @@ public sealed class MapView : FrameworkElement
                     var renderer = _renderer;
                     // Skip work no longer needed: old layers, off screen, or superseded by a newer edit.
                     if (renderer is null || key.Generation != _generation || !_wanted.Contains(key) || epoch != Epoch(key)) continue;
-                    renderer.RenderTile(key.Level, key.X, key.Y, (MapLayers)_layers, buffer);
-                    if (key.Generation != _generation) continue;
+                    renderer.RenderTile(key.Level, key.X, key.Y, (MapLayers)_layers, buffer, _mountainRangePreview);
+                    if (key.Generation != _generation || epoch != Epoch(key)) continue;
                     var bitmap = BitmapSource.Create(MapRenderer.TileSize, MapRenderer.TileSize, 96, 96,
                         PixelFormats.Pbgra32, null, buffer, MapRenderer.TileSize * 4);
                     bitmap.Freeze();

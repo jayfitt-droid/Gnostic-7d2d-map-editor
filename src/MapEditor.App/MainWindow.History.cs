@@ -58,6 +58,7 @@ public partial class MainWindow
     {
         if (_vm.IsLandMode || !CanChangeUndoHistory || e.Parameter is not HistoryEntry entry || _vm.History is not { } history) return;
         var action = history.ActionFor(entry);
+        if (action is HistoryAction.Undo or HistoryAction.Redo) _mountainRangeTools.Cancel();
         if (history.MoveTo(entry, action) is { } move)
             AfterUndoRedo(move.Bounds, move.LastStep.Name, redo: action == HistoryAction.Redo, move.LastStep.BuildsWorld);
     }
@@ -66,7 +67,7 @@ public partial class MainWindow
 
     private bool CanChangeUndoHistory => !_vm.IsBusy && _tools is { IsStroking: false }
         && _prefabTools is { IsDragging: false } && _multiSelect is { IsDragging: false } && _townTools is { IsDragging: false }
-        && _bridgeTools is { IsDragging: false };
+        && _bridgeTools is { IsDragging: false } && _mountainRangeTools is { IsDragging: false };
 
     private void Undo_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
         e.CanExecute = _vm.IsLandMode ? _landTools is not null && CanUndoLand(redo: false) : _undo.CanUndo && CanChangeUndoHistory;
@@ -77,12 +78,14 @@ public partial class MainWindow
     private void Undo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_vm.IsLandMode) { UndoLand(redo: false); return; }
+        _mountainRangeTools.Cancel();
         if (_vm.History?.Undo() is { } step) AfterUndoRedo(step.Bounds, step.Name, redo: false, step.BuildsWorld);
     }
 
     private void Redo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_vm.IsLandMode && !CanRedoBuildWorld) { UndoLand(redo: true); return; }
+        _mountainRangeTools.Cancel();
         if (_vm.History?.Redo() is { } step) AfterUndoRedo(step.Bounds, step.Name, redo: true, step.BuildsWorld);
     }
 
@@ -130,6 +133,7 @@ public partial class MainWindow
 
     private void OnWorldEdited()
     {
+        _mountainRangeTools.Cancel();
         _clipboard.Cancel();
         UpdateLandOutline();
         QueueWorldStats();
@@ -146,6 +150,7 @@ public partial class MainWindow
     /// <summary>An edit threw partway and was rolled back: redraw where it reached, and say so.</summary>
     private void OnEditFailed(EditFailedEventArgs e)
     {
+        _mountainRangeTools.Cancel();
         if (e.Error is OperationCanceledException)
         {
             Map.InvalidateRegion(e.Session.Bounds);

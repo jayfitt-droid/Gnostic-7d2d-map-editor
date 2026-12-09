@@ -92,7 +92,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
-        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard),
+        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard), nameof(MountainRangeOptionsVisible),
         nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(WorldToolsVisible), nameof(SideBarVisible))]
     private bool _isLandMode;
 
@@ -155,6 +155,8 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Noise, "Roughen", "N", Icons.Roughen, "Drag to add natural-looking bumps."),
         new(EditorTool.Erode, "Erode", "P", Icons.Erode, "Drag to move soil downhill. Water cuts gullies. Weather softens steep slopes."),
         new(EditorTool.Stamp, "Stamp", "T", Icons.Stamp, "Click to press a game stamp (mountain, lake...) into the terrain. Q and E turn it."),
+        new(EditorTool.MountainRange, "Mountain range", "X", Icons.MountainRange,
+            "Drag to trace the area of the range. Set the options, then press Enter to build it or Esc to cancel."),
     ];
 
     private static string WaterHint(byte seaLevel) =>
@@ -198,7 +200,8 @@ public sealed partial class MainViewModel : ObservableObject
     public ToolItem CurrentTool => Tools.First(t => t.Tool == SelectedTool);
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool),
+    [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool), nameof(IsMountainRangeTool),
+        nameof(MountainRangeOptionsVisible),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
@@ -211,6 +214,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsFlattenTool => SelectedTool == EditorTool.Flatten;
     public bool IsNoiseTool => SelectedTool == EditorTool.Noise;
     public bool IsErodeTool => SelectedTool == EditorTool.Erode;
+    public bool IsMountainRangeTool => SelectedTool == EditorTool.MountainRange;
     public bool IsBiomeTool => SelectedTool == EditorTool.Biome;
     public bool IsRadiationTool => SelectedTool == EditorTool.Radiation;
     public bool IsWaterTool => SelectedTool == EditorTool.Water;
@@ -250,6 +254,15 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private double _brushStrength = 0.5;
     [ObservableProperty] private bool _erodeWater = true;
     [ObservableProperty] private bool _erodeWeather = true;
+    private static readonly MountainRangeSettings DefaultMountainRange = new();
+    [ObservableProperty] private MountainRangeType _mountainRangeType = DefaultMountainRange.Type;
+    [ObservableProperty] private MountainRangeFoothills _mountainRangeFoothills = DefaultMountainRange.Foothills;
+    [ObservableProperty] private int _mountainRangeHeight = DefaultMountainRange.Height;
+    [ObservableProperty] private int _mountainRangeSlopeWidth = DefaultMountainRange.SlopeWidth;
+    [ObservableProperty] private int _mountainRangeRidgeSpacing = DefaultMountainRange.RidgeSpacing;
+    [ObservableProperty] private int _mountainRangeRoughness = DefaultMountainRange.Roughness;
+    [ObservableProperty] private int _mountainRangeCraggyPeaks = DefaultMountainRange.CraggyPeaks;
+    [ObservableProperty] private int _mountainRangeSeed = DefaultMountainRange.Seed;
     [ObservableProperty] private double _flattenHeight = 40;
     [ObservableProperty] private bool _flattenLocked;
     /// <summary>Flatten heights picked from the map are rounded to whole metres, the height prefabs and levelled roads sit at.</summary>
@@ -920,7 +933,7 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     /// <summary>The tool's hint in the Modern options row, for the tools with no options to fill it.</summary>
-    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool);
+    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsMountainRangeTool);
 
     /// <summary>The changing help text on the Modern theme's map card. Empty hides the card.</summary>
     public string HintCardText =>
@@ -936,7 +949,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public double RibbonRowHeight => ToolNamesShown ? 54 : IsCompactRibbon ? 36 : 72;
     public int NavigateColumns => IsCompactRibbon ? NavigateTools.Count : 2;
-    public int TerrainColumns => IsCompactRibbon ? TerrainTools.Count : 3;
+    public int TerrainColumns => IsCompactRibbon ? TerrainTools.Count : 4;
     public int PaintColumns => IsCompactRibbon ? PaintTools.Count : 2;
     public int BuildColumns => IsCompactRibbon ? BuildTools.Count : 3;
     public double CurrentSwatchSize => IsCompactRibbon ? 30 : 40;
@@ -958,17 +971,19 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ReservedInfoText), nameof(ShowToolHint), nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ShowInlineToolHint),
     ];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible))] private bool _showToolOptions = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible), nameof(MountainRangeOptionsVisible))] private bool _showToolOptions = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible), nameof(SideBarVisible))]
     private bool _showSidePanel;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible), nameof(WorldOptionsVisible),
-        nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(HintCardText), nameof(ShowPrefabCard))]
+        nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(HintCardText), nameof(ShowPrefabCard),
+        nameof(MountainRangeOptionsVisible))]
     private bool _hasWorld;
 
     public bool WorldToolsVisible => HasWorld && IsWorldMode;
     public bool WorldOptionsVisible => WorldToolsVisible && ShowToolOptions;
+    public bool MountainRangeOptionsVisible => WorldOptionsVisible && IsMountainRangeTool;
     public bool WorldMiniMapVisible => WorldToolsVisible && ShowMiniMap;
     public bool SidePanelVisible => HasWorld && (IsLandMode || ShowSidePanel);
     public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);
