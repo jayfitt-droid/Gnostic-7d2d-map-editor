@@ -2370,6 +2370,20 @@
                                             </WrapPanel>
                                             <TextBlock Text="{Binding Generate.HighwayStatusLine}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,2,0,0"
                                                        ToolTip="{Binding Generate.HighwayStatus}" />
+                                            <TextBlock Text="{Binding Generate.RoadPlanWarning}" TextWrapping="Wrap">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Generate.RoadPlanWarning}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Generate.RoadPlanWarning}" Value="">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
                                         </StackPanel>
                                     </Expander.Header>
                                     <StackPanel>
@@ -2389,10 +2403,14 @@
                                         </StackPanel>
 
                                         <WrapPanel Margin="0,12,0,0">
-                                            <Button x:Name="GenerateHighwaysTarget" Content="Generate" Style="{DynamicResource AccentButtonStyle}" MinWidth="100" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="HighwaysGenerate_Click"
-                                                    ToolTip="Take out the last run's roads and lay new ones between the built towns, as one undo step" />
+                                            <Button x:Name="GenerateHighwaysTarget" Content="Plan roads" Style="{DynamicResource AccentButtonStyle}" MinWidth="100" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="HighwaysPlan_Click"
+                                                    ToolTip="Plan roads and bridges between built towns and show them on the map" />
+                                            <Button x:Name="BuildRoadsTarget" Content="Build" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEditRoadPlan}" Click="HighwaysBuild_Click"
+                                                    ToolTip="Build the roads and bridges in the plan as one undo step" />
                                             <Button Content="Re-roll" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEdit}" Click="HighwaysReroll_Click"
-                                                    ToolTip="Generate again with a new seed, which bends the routes another way" />
+                                                    ToolTip="Plan again with a new seed and keep roads you added or changed" />
+                                            <Button Content="Clear" Margin="0,6,6,0" IsEnabled="{Binding Generate.CanEditRoadPlan}" Click="HighwaysClear_Click"
+                                                    ToolTip="Clear the road plan" />
                                             <Button Content="Remove all" Margin="0,6,6,0" IsEnabled="{Binding Generate.HasHighways}" Click="HighwaysRemove_Click"
                                                     ToolTip="Take out every road this stage laid, putting back the ground under it, as one undo step" />
                                         </WrapPanel>

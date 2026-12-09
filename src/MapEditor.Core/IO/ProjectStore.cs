@@ -39,7 +39,7 @@ public static class ProjectStore
     /// below and the whole <see cref="ProjectSettings"/> graph, including every Generate setting.
     /// <list type="bullet">
     /// <item>Safe with no format change: add a property whose default suits older files, or add an enum member at the
-    /// end.</item>
+    /// end. For example, projects saved before the Highways plan was added load with no road plan.</item>
     /// <item>Needs a migration: rename, retype or remove a saved property, or move, rename or remove an enum member
     /// (some enums are saved as numbers, some as names). Increase this number, convert the older format in
     /// <see cref="Load(string, out ProjectSettings)"/> (as format 1's ground level is), and note it above.</item>

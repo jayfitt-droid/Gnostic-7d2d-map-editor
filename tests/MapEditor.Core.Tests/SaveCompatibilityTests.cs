@@ -86,6 +86,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Null(settings.GameVersion);
         Assert.Empty(settings.PrefabFacts);
         Assert.Null(settings.LandDraft);
+        Assert.Null(settings.Generator?.RoadPlan);
         if (settings.Generator is { } generator) Assert.False(generator.Terrain.Erosion.Enabled);
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);

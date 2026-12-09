@@ -1,0 +1,447 @@
+using System.Collections.Immutable;
+using System.Numerics;
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Generate;
+
+public static partial class HighwayStage
+{
+    private static PathGrid CreatePlanGrid(World world, PrefabLibrary library, HighwayOptions options,
+        IReadOnlyList<GridRect>? keepClear = null, bool detach = false, bool sampleBridgeGround = false)
+    {
+        var grid = new PathGrid(world, library, options, detach, sampleBridgeGround);
+        foreach (var area in keepClear ?? []) grid.KeepClear(area);
+        foreach (var prefab in world.Prefabs)
+        {
+            if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
+            grid.ProtectStreet(PrefabPlacer.Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation)
+                .Clamp(world.Size, world.Size));
+        }
+        return grid;
+    }
+
+    private static int LastCrossing(IEnumerable<PlannedRoad> roads) => roads.Max(r => r.Crossing) ?? 0;
+
+    private static IEnumerable<PlannedRoad> SaveRoutes(IEnumerable<Planned> roads, IEnumerable<Town> towns,
+        int nextCrossing, bool pinned = false)
+    {
+        var exits = towns.SelectMany(t => t.Exits).Select(e => e.Point).ToHashSet();
+        int approaches = 0;
+        foreach (var road in roads)
+        {
+            PlannedRoadBridge? bridge = null;
+            if (road.Bridge is { } b)
+            {
+                nextCrossing++;
+                approaches = 3;
+                bridge = new(b.AlongZ, b.Line, b.Start, b.Pieces, b.Y);
+            }
+            yield return new(road.Kind, [.. road.Points.Select(p => new RoadPlanPoint(p))],
+                [.. (bridge is null ? road.Line : road.Points).Select(p => new RoadPlanPoint(p))],
+                bridge is null && exits.Contains(road.Line[0]), bridge is null && exits.Contains(road.Line[^1]),
+                bridge, approaches > 0 ? nextCrossing : null, Pinned: pinned);
+            if (approaches > 0) approaches--;
+        }
+    }
+
+    private static ILookup<Vector2, Exit> ExitsByPoint(IEnumerable<Town> towns) =>
+        towns.SelectMany(t => t.Exits).ToLookup(e => e.Point);
+
+    private static (Exit? Start, Exit? End) RoadExits(PlannedRoad road, ILookup<Vector2, Exit> exits) =>
+        (road.StartsAtTown ? exits[road.Line[0].ToVector()].FirstOrDefault() : null,
+            road.EndsAtTown ? exits[road.Line[^1].ToVector()].FirstOrDefault() : null);
+
+    private static List<Town> CrossingTowns(IEnumerable<PlannedRoad> crossing, ILookup<Vector2, Exit> exits) =>
+        crossing.Where(r => r.Bridge is null && !r.Removed)
+            .Select(r => RoadExits(r, exits))
+            .Select(r => (r.Start ?? r.End)?.Tile.Town).OfType<Town>().ToList();
+
+    private static List<PlannedRoad> KeepPinnedRoads(World world, RoadPlan? previous, ILookup<Vector2, Exit> exits,
+        List<string> notes)
+    {
+        var pinned = previous?.Roads.Where(r => r.Pinned && !r.Removed).ToList() ?? [];
+        var approaches = pinned.Where(r => r.Crossing.HasValue).ToLookup(r => r.Crossing);
+        bool CutOff(PlannedRoad road)
+        {
+            if (road.Bridge is not null)
+                return CrossingTowns(approaches[road.Crossing], exits).Count != 2;
+            var (start, end) = RoadExits(road, exits);
+            return (road.StartsAtTown && start is null) || (road.EndsAtTown && end is null);
+        }
+
+        if (DropRoads(pinned, CutOff))
+            notes.Add("Dropped pinned roads or crossings that no longer meet their town exits.");
+        if (DropOpenRoads(world, pinned))
+            notes.Add("Dropped pinned roads or crossings that no longer meet another road.");
+        return pinned;
+    }
+
+    private static bool DropRoads(List<PlannedRoad> roads, Func<PlannedRoad, bool> isCutOff)
+    {
+        var cut = roads.Where(isCutOff).ToHashSet();
+        if (cut.Count == 0) return false;
+        var crossings = cut.Where(r => r.Crossing.HasValue).Select(r => r.Crossing).ToHashSet();
+        roads.RemoveAll(r => cut.Contains(r) || crossings.Contains(r.Crossing));
+        return true;
+    }
+
+    private static bool DropOpenRoads(World world, List<PlannedRoad> roads)
+    {
+        bool dropped = false;
+        // A road can lose its connection when the road it ends on is dropped in a previous pass.
+        while (DropRoads(roads, road => RoadEnds(road).Any(end => !BuiltRoadAt(world, end.ToVector())
+            && !roads.Any(other => RoadMeetsEnd(road, other, end)))))
+            dropped = true;
+        return dropped;
+    }
+
+    private static IEnumerable<RoadPlanPoint> RoadEnds(PlannedRoad road)
+    {
+        if (road.Bridge is not null) yield break;
+        if (!road.StartsAtTown) yield return road.Line[0];
+        if (!road.EndsAtTown) yield return road.Line[^1];
+    }
+
+    private static bool RoadMeetsEnd(PlannedRoad road, PlannedRoad other, RoadPlanPoint end)
+    {
+        if (ReferenceEquals(road, other) || other.Removed) return false;
+        if (other.Bridge is not null && (road.Crossing is null || road.Crossing != other.Crossing)) return false;
+        var line = other.Line;
+        const float tolerance = 0.01f;
+        var point = end.ToVector();
+        for (int i = 1; i < line.Length; i++)
+        {
+            var a = line[i - 1];
+            var b = line[i];
+            if (end.X < Math.Min(a.X, b.X) - tolerance || end.X > Math.Max(a.X, b.X) + tolerance
+                || end.Z < Math.Min(a.Z, b.Z) - tolerance || end.Z > Math.Max(a.Z, b.Z) + tolerance) continue;
+            if (DistanceToSegment(point, a.ToVector(), b.ToVector()) <= tolerance) return true;
+        }
+        return false;
+    }
+
+    private static IEnumerable<PlannedRoad> RoadConnections(PlannedRoad start, IReadOnlyList<PlannedRoad> roads)
+    {
+        var visited = new HashSet<PlannedRoad>(ReferenceEqualityComparer.Instance) { start };
+        var pending = new Queue<PlannedRoad>();
+        pending.Enqueue(start);
+        while (pending.TryDequeue(out var road))
+        {
+            yield return road;
+            var ends = RoadEnds(road).ToArray();
+            if (ends.Length == 0 && road.Crossing is null) continue;
+            foreach (var other in roads)
+            {
+                if (other.Removed || visited.Contains(other)) continue;
+                if ((road.Crossing is not null && road.Crossing == other.Crossing)
+                    || ends.Any(end => RoadMeetsEnd(road, other, end)))
+                {
+                    visited.Add(other);
+                    pending.Enqueue(other);
+                }
+            }
+        }
+    }
+
+    private static ImmutableArray<PlannedRoad> PinRoadConnections(ImmutableArray<PlannedRoad> roads, PlannedRoad start)
+    {
+        var connected = RoadConnections(start, roads).ToHashSet(ReferenceEqualityComparer.Instance);
+        return [.. roads.Select(r => !r.Pinned && connected.Contains(r) ? r with { Pinned = true } : r)];
+    }
+
+    private static List<Planned> RestorePinnedRoads(PathGrid grid, ILookup<Vector2, Exit> exits,
+        IReadOnlyList<PlannedRoad> roads, BridgeKit? kit)
+    {
+        var crossings = roads.Where(r => r.Crossing.HasValue).ToLookup(r => r.Crossing);
+        var fixedRoads = new List<Planned>();
+        foreach (var road in roads)
+        {
+            var points = road.Points.Select(p => p.ToVector()).ToList();
+            if (road.Bridge is { } bridge)
+            {
+                var plan = bridge.WithKit(kit ?? throw new InvalidOperationException("The game's bridge prefabs are needed to keep this bridge."));
+                HoldBridge(grid, plan);
+                var towns = CrossingTowns(crossings[road.Crossing], exits);
+                fixedRoads.Add(new Planned(road.Kind, points, towns[0], towns[1]) { Bridge = plan });
+                continue;
+            }
+            var line = road.Line.Select(p => p.ToVector()).ToList();
+            var (start, end) = RoadExits(road, exits);
+            if (start is not null) start.Used = true;
+            if (end is not null) end.Used = true;
+            var from = start?.Tile.Town;
+            var to = end?.Tile.Town;
+            if (from is not null && !road.EndsAtTown && road.Crossing is null)
+            {
+                to = RoadConnections(road, roads).Skip(1)
+                    .Select(other => RoadExits(other, exits))
+                    .SelectMany(other => new[] { other.Start?.Tile.Town, other.End?.Tile.Town })
+                    .FirstOrDefault(town => town is not null && town != from);
+            }
+            fixedRoads.Add(new Planned(road.Kind, points, from, to)
+                { Line = line, Cells = [.. line.Select(grid.CellOf)], JoinsRoad = road.JoinedByHand && end is null && to is not null });
+        }
+        return fixedRoads;
+    }
+
+    internal static RoadPlan UpdateRoadWarnings(World world, RoadPlan plan, IEnumerable<Town> towns)
+    {
+        var ends = new HashSet<Vector2>();
+        var roads = plan.Roads.Where(r => !r.Removed).ToList();
+        DropOpenRoads(world, roads);
+        foreach (var road in roads.Where(r => r.Bridge is null))
+        {
+            if (road.StartsAtTown) ends.Add(road.Line[0].ToVector());
+            if (road.EndsAtTown) ends.Add(road.Line[^1].ToVector());
+        }
+        return plan with
+        {
+            Unconnected = [.. towns.Where(t => !t.Exits.Any(e => ends.Contains(e.Point)
+                    || BuiltRoadAt(world, e.Point + Outward(e.Dir))))
+                .Select(t => new RoadPlanPoint(t.Centre))],
+        };
+    }
+
+    private static bool BuiltRoadAt(World world, Vector2 point) => world.Roads is { } roads
+        && point.X >= 0 && point.Y >= 0 && point.X < world.Size && point.Y < world.Size
+        && IsRoad(roads[(int)point.X, (int)point.Y]);
+
+    /// <summary>The closest planned road within the given reach, including a removed road.</summary>
+    public static int? HitRoad(RoadPlan plan, RoadPlanPoint point, float reach) => NearestRoad(plan, point, reach)?.Index;
+
+    public static (int Index, RoadPlanPoint Point)? NearestRoad(RoadPlan plan, RoadPlanPoint point, float reach,
+        bool includeRemoved = true)
+    {
+        (int, RoadPlanPoint)? best = null;
+        for (int i = 0; i < plan.Roads.Length; i++)
+        {
+            var road = plan.Roads[i];
+            if (road.Removed && !includeRemoved) continue;
+            var line = road.Line;
+            for (int j = 1; j < line.Length; j++)
+            {
+                var nearest = NearestOnSegment(point.ToVector(), line[j - 1].ToVector(), line[j].ToVector());
+                float distance = Vector2.Distance(point.ToVector(), nearest);
+                if (distance >= reach) continue;
+                reach = distance;
+                best = (i, new(nearest));
+            }
+        }
+        return best;
+    }
+
+    /// <summary>The built town with a street tile under the point.</summary>
+    public static int? HitTown(IEnumerable<Town> towns, RoadPlanPoint point) =>
+        towns.FirstOrDefault(t => t.Tiles.Any(tile => point.X >= tile.Rect.X0 && point.X < tile.Rect.X1
+            && point.Z >= tile.Rect.Z0 && point.Z < tile.Rect.Z1))?.Id;
+
+    private static float DistanceToSegment(Vector2 point, Vector2 a, Vector2 b) =>
+        Vector2.Distance(point, NearestOnSegment(point, a, b));
+
+    private static Vector2 NearestOnSegment(Vector2 point, Vector2 a, Vector2 b)
+    {
+        var delta = b - a;
+        float lengthSquared = delta.LengthSquared();
+        float t = lengthSquared == 0 ? 0 : Math.Clamp(Vector2.Dot(point - a, delta) / lengthSquared, 0, 1);
+        return a + t * delta;
+    }
+
+    /// <summary>A prepared road or town-join edit. Searches do not read or change the world.</summary>
+    public sealed class RoadEditContext
+    {
+        private readonly PathGrid grid;
+        private readonly List<Town> towns;
+        private readonly ILookup<Vector2, Exit> exits;
+        private readonly BridgeKit? kit;
+        private readonly HighwayOptions options;
+        private readonly byte seaLevel;
+        private readonly int size;
+        private readonly int? roadIndex;
+        private readonly ImmutableArray<PlannedRoad> otherRoads;
+
+        internal RoadEditContext(World world, PrefabLibrary library, HighwayOptions options, byte seaLevel,
+            RoadPlan plan, List<Town> towns, int? roadIndex, IReadOnlyList<GridRect>? keepClear)
+        {
+            Source = plan;
+            this.towns = towns;
+            this.options = options;
+            this.seaLevel = seaLevel;
+            this.roadIndex = roadIndex;
+            size = world.Size;
+            kit = BridgeKit.From(library);
+            exits = ExitsByPoint(towns);
+            otherRoads = roadIndex is not int index ? plan.Roads : plan.Roads[index].Bridge is not null
+                ? plan.Roads.RemoveAll(r => r.Crossing == plan.Roads[index].Crossing)
+                : plan.Roads.RemoveAt(index);
+            grid = CreateEditGrid(world, library, options, otherRoads, exits, kit, keepClear,
+                roadIndex is int selected && plan.Roads[selected].Bridge is not null);
+        }
+
+        public RoadPlan Source { get; }
+
+        internal RoadPlan UpdateWarnings(World world, RoadPlan result) => UpdateRoadWarnings(world, result, towns);
+
+        public RoadPlan? JoinTowns(int from, int to, CancellationToken cancel = default)
+        {
+            if (roadIndex is not null || from == to || (uint)from >= towns.Count || (uint)to >= towns.Count) return null;
+            var a = towns[from];
+            var b = towns[to];
+            RoadRoute? best = null;
+            foreach (var exit in a.Exits.Where(e => !e.Used).OrderBy(e => Vector2.DistanceSquared(e.Point, b.Centre)).Take(2))
+            {
+                cancel.ThrowIfCancellationRequested();
+                var targets = b.Exits.Where(e => !e.Used).OrderBy(e => Vector2.DistanceSquared(e.Point, exit.Point)).Take(3).ToList();
+                if (targets.Count == 0) break;
+                if (Route(grid, exit, targets, false, out _) is { } route && (best is null || route.Length < best.Length))
+                    best = route;
+            }
+            var added = best is not null ? [new Planned(HighwayKind.JoinUp, best, a, b)]
+                : options.Bridges && kit is not null ? PlanBridge(grid, kit, a, b, options, seaLevel, unusedExitsOnly: true, reserve: false) : null;
+            if (added is null) return null;
+            return Source with
+            {
+                Roads = Source.Roads.AddRange(SaveRoutes(added, towns, LastCrossing(Source.Roads), pinned: true)),
+            };
+        }
+
+        public RoadPlan? JoinTownToRoad(int from, int target, RoadPlanPoint cursor, CancellationToken cancel = default)
+        {
+            if (roadIndex is not null || (uint)from >= towns.Count || (uint)target >= Source.Roads.Length) return null;
+            var road = Source.Roads[target];
+            var point = cursor.ToVector();
+            if (road.Removed || road.Bridge is not null || (grid.Flags[grid.CellOf(point)] & PathGrid.NoJoin) != 0)
+                return null;
+
+            bool country = road.Kind == HighwayKind.Country;
+            var obstacles = PathGrid.NoJoin | PathGrid.Blocked | (country ? PathGrid.CountryClearance : PathGrid.HighwayClearance);
+            var goals = new Dictionary<int, Vector2>();
+            // A shared cell can be indexed to a different road. Use points from this road's own centreline.
+            var targetPoints = road.Line.Select(p => p.ToVector()).OrderBy(p => Vector2.DistanceSquared(p, point)).ToArray();
+            if (targetPoints.Length == 0 || (grid.Flags[grid.CellOf(targetPoints[0])] & PathGrid.NoJoin) != 0) return null;
+            foreach (var candidate in targetPoints)
+            {
+                int cell = grid.CellOf(candidate);
+                if ((grid.Flags[cell] & obstacles) != 0
+                    || goals.Keys.Any(g => Vector2.Distance(grid.Centre(g), grid.Centre(cell)) < 60)) continue;
+                goals.Add(cell, candidate);
+                if (goals.Count == 6) break;
+            }
+            if (goals.Count == 0) return null;
+
+            (Vector2, Vector2, Exit?) OnRoad(int cell) => (goals[cell], goals[cell], null);
+            var goalCells = goals.Keys.ToArray();
+            RoadRoute? best = null;
+            foreach (var exit in towns[from].Exits.Where(e => !e.Used)
+                .OrderBy(e => Vector2.DistanceSquared(e.Point, point)).Take(2))
+            {
+                cancel.ThrowIfCancellationRequested();
+                var route = FindRoad(grid, exit, goalCells, country, OnRoad, country ? GravelClimb : null);
+                if (route is null && country) route = FindRoad(grid, exit, goalCells, true, OnRoad);
+                if (route is not null && (best is null || route.Length < best.Length)) best = route;
+            }
+            if (best is null) return null;
+
+            var added = new PlannedRoad(country ? HighwayKind.Country : HighwayKind.JoinUp,
+                [.. best.Points.Select(p => new RoadPlanPoint(p))], [.. best.Line.Select(p => new RoadPlanPoint(p))],
+                StartsAtTown: true, EndsAtTown: false, Pinned: true, JoinedByHand: true);
+            return Source with { Roads = PinRoadConnections(Source.Roads, road).Add(added) };
+        }
+
+        public RoadPlan? ChangeRoute(RoadPlanPoint via, CancellationToken cancel = default)
+        {
+            if (roadIndex is not int index || !(via.X >= 0 && via.X < size && via.Z >= 0 && via.Z < size)) return null;
+            var road = Source.Roads[index];
+            var point = via.ToVector();
+            if (road.Bridge is not null)
+            {
+                if (kit is null) return null;
+                var crossingTowns = CrossingTowns(Source.Roads.Where(r => r.Crossing == road.Crossing), exits);
+                return crossingTowns.Count == 2 ? ReplaceWithCrossing(crossingTowns[0], crossingTowns[1]) : null;
+            }
+
+            var start = road.Line[0].ToVector();
+            var end = road.Line[^1].ToVector();
+            var (startExit, endExit) = RoadExits(road, exits);
+            var startLead = startExit?.LeadPoint ?? start;
+            var endLead = endExit?.LeadPoint ?? end;
+            if (road.Crossing is not null
+                && otherRoads.FirstOrDefault(r => r.Crossing == road.Crossing && r.Bridge is not null)?.Bridge is { } bridge)
+            {
+                int sign = (bridge.AlongZ ? end.Y : end.X) == bridge.Start ? -1 : 1;
+                endLead = end + (bridge.AlongZ ? new Vector2(0, sign) : new Vector2(sign, 0)) * ApproachRun;
+            }
+            bool country = road.Kind == HighwayKind.Country;
+            var climb = country ? GravelClimb : null;
+            var route = Via(climb) ?? (country ? Via(null) : null);
+            if (route is null)
+                return options.Bridges && kit is not null && startExit is not null && endExit is not null
+                    ? ReplaceWithCrossing(startExit.Tile.Town, endExit.Tile.Town) : null;
+            var replacement = road with { Points = [.. route.Value.Points.Select(p => new RoadPlanPoint(p))],
+                Line = [.. route.Value.Line.Select(p => new RoadPlanPoint(p))], Pinned = true };
+            var roads = Source.Roads.SetItem(index, replacement);
+            return Source with { Roads = PinRoadConnections(roads, replacement) };
+
+            (List<Vector2> Points, List<Vector2> Line)? Via(Climb? limit)
+            {
+                int middle = grid.CellOf(point);
+                if ((grid.Flags[middle] & PathGrid.Blocked) != 0) return null;
+                foreach (bool clear in new[] { false, true })
+                {
+                    cancel.ThrowIfCancellationRequested();
+                    var first = FindPath(grid, grid.CellOf(startLead), [middle], country, clear, limit);
+                    var last = FindPath(grid, middle, [grid.CellOf(endLead)], country, clear, limit);
+                    if (first is null || last is null) continue;
+                    List<Vector2> a = [start, startLead, .. Inner(grid, first, startLead, point), point];
+                    List<Vector2> b = [point, .. Inner(grid, last, point, endLead), endLead, end];
+                    RoundOffCorners(a, country);
+                    RoundOffCorners(b, country);
+                    float rounding = RoadOp.CornerRounding(country ? RoadType.Gravel : RoadType.Asphalt);
+                    // Round the two legs separately so smoothing keeps the point the user dragged.
+                    List<Vector2> line = [.. RoadOp.Centreline(a, rounding), .. RoadOp.Centreline(b, rounding).Skip(1)];
+                    if (grid.ClearsStreets(line, country, startExit, endExit)) return ([.. a, .. b.Skip(1)], line);
+                    if (!clear) continue;
+                    List<Vector2> points = [start, startLead, .. first.Select(grid.Centre), point,
+                        .. last.Skip(1).Select(grid.Centre), endLead, end];
+                    line = RoadOp.Centreline(points, 0);
+                    if (grid.ClearsStreets(line, country, startExit, endExit)) return (points, line);
+                }
+                return null;
+            }
+
+            RoadPlan? ReplaceWithCrossing(Town a, Town b)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (PlanBridge(grid, kit!, a, b, options, seaLevel, point, unusedExitsOnly: true, reserve: false) is not { } crossing) return null;
+                return Source with
+                {
+                    Roads = otherRoads.AddRange(SaveRoutes(crossing, towns, LastCrossing(otherRoads), pinned: true)),
+                };
+            }
+        }
+    }
+
+    private static PathGrid CreateEditGrid(World world, PrefabLibrary library, HighwayOptions options,
+        IEnumerable<PlannedRoad> roads, ILookup<Vector2, Exit> exits, BridgeKit? kit, IReadOnlyList<GridRect>? keepClear, bool movesBridge)
+    {
+        var grid = CreatePlanGrid(world, library, options, keepClear, detach: true, sampleBridgeGround: kit is not null && (options.Bridges || movesBridge));
+        foreach (var road in roads.Where(r => !r.Removed))
+        {
+            if (road.Bridge is { } bridge)
+            {
+                if (kit is not null) HoldBridge(grid, bridge.WithKit(kit));
+                else grid.MarkNoJoin(BridgePlan.Footprint(bridge.AlongZ, bridge.Line, bridge.Start, bridge.Pieces));
+            }
+            else
+            {
+                var (start, end) = RoadExits(road, exits);
+                if (start is not null) start.Used = true;
+                if (end is not null) end.Used = true;
+                grid.IndexRoad([.. road.Line.Select(p => p.ToVector())]);
+            }
+        }
+        return grid;
+    }
+}

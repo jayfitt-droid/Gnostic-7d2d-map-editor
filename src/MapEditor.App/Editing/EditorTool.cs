@@ -32,6 +32,8 @@ public enum EditorTool
     Ruler,
     Erode,
     MountainRange,
+    /// <summary>Edits planned roads from the Highways stage.</summary>
+    RoadPlan,
 }
 
 /// <summary>

@@ -51,9 +51,15 @@ public sealed record BridgePlan(BridgeKit Kit, bool AlongZ, int Line, int Start,
     public Vector2 At(float along, float across = 0) => AlongZ ? new(Line + across, along) : new(along, Line + across);
 
     /// <summary>The cells the bridge covers, in grid metres.</summary>
-    public GridRect Rect => AlongZ
-        ? new GridRect(Line - BridgeOp.Width / 2, Start, Line + BridgeOp.Width / 2, End)
-        : new GridRect(Start, Line - BridgeOp.Width / 2, End, Line + BridgeOp.Width / 2);
+    public GridRect Rect => Footprint(AlongZ, Line, Start, Pieces);
+
+    internal static GridRect Footprint(bool alongZ, int line, int start, int pieces)
+    {
+        int end = start + pieces * BridgeOp.Piece;
+        return alongZ
+            ? new GridRect(line - BridgeOp.Width / 2, start, line + BridgeOp.Width / 2, end)
+            : new GridRect(start, line - BridgeOp.Width / 2, end, line + BridgeOp.Width / 2);
+    }
 
     /// <summary>Each section's spot: an end piece at each end, capped side outward, sections between.</summary>
     public IEnumerable<(PrefabInfo Info, int Gx, int Gz, int Rotation)> Sections()

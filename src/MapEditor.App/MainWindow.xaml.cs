@@ -57,6 +57,7 @@ public partial class MainWindow : Window
     private readonly TownToolController _townTools;
     private readonly MountainRangeToolController _mountainRangeTools;
     private readonly GenerateToolController _genTools;
+    private readonly RoadPlanToolController _roadPlanTools;
     private readonly BridgeToolController _bridgeTools;
     private readonly RulerToolController _ruler;
     /// <summary>Cancels the generator stage that is running, if one is.</summary>
@@ -180,12 +181,20 @@ public partial class MainWindow : Window
             {
                 EditorTool.GenerateArea => 1,
                 EditorTool.Features => 3,
+                EditorTool.RoadPlan => 4,
                 EditorTool.Spawn => 6,
                 _ => null,
             };
             if (owner is { } stage && stage != _vm.Generate.OpenStage) _vm.SelectedTool = EditorTool.Select;
         };
         _genTools.FeatureClicked += (_, p) => FeatureClicked(p.X, p.Z);
+        _roadPlanTools = new RoadPlanToolController(Map, _vm, _prefabTools.CanGrab, ReadRoadPlanTowns, PrepareRoadPlanDragAsync, CommitRoadPlanDrag);
+        _vm.Generate.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(GenerateViewModel.PlannedRoads) or nameof(GenerateViewModel.EditorBusy))
+                _roadPlanTools.Refresh();
+        };
+        _edits.Started += (_, _) => _roadPlanTools.InvalidateGround();
         _undo.Changed += (_, _) => UpdateUndoText();
 
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
@@ -514,6 +523,7 @@ public partial class MainWindow : Window
         _townTools.World = world;
         _mountainRangeTools.World = world;
         _genTools.World = world;
+        _roadPlanTools.World = world;
         _bridgeTools.World = world;
         _ruler.World = world;
         _vm.SelectedTool = EditorTool.Select;
@@ -638,6 +648,7 @@ public partial class MainWindow : Window
         _mountainRangeTools.World = null;
         _townTools.Refresh();
         _genTools.World = null;
+        _roadPlanTools.World = null;
         _bridgeTools.World = null;
         _ruler.World = null;
         _vm.Generate.HasWorld = false;
@@ -1004,6 +1015,7 @@ public partial class MainWindow : Window
                 _multiSelect.Refresh();
                 _townTools.Refresh();
                 _genTools.Refresh();
+                _roadPlanTools.Refresh();
                 UpdateToolState();
                 break;
             case nameof(MainViewModel.SidePanelTab) or nameof(MainViewModel.ShowSidePanel):
@@ -1043,14 +1055,14 @@ public partial class MainWindow : Window
         _vm.SelectionSizeText = _vm.HasSize ? _vm.SizeText : "";
         Map.ToolActive = _vm.IsLandMode || _vm.SelectedTool != EditorTool.Select;
         // With Select, a left press goes to the tool when a paste is pending or an item can be grabbed.
-        Map.GrabTest = _vm.IsSelectTool ? at => _clipboard.IsPasting || _prefabTools.CanGrab(at) : null;
+        Map.GrabTest = _vm.IsSelectTool ? at => _clipboard.IsPasting || _prefabTools.CanGrab(at) || _roadPlanTools.CanGrab(at) : null;
         Map.ShowLots = _vm.IsPrefabTool;
         Map.RoadSnapper = _vm.IsRoadTool ? _tools.SnapCursor : null;
         if (!_vm.IsPrefabTool) Map.HoverPrefab = null;
         Map.BrushCursor = _vm.SelectedTool switch
         {
             EditorTool.Select or EditorTool.MultiSelect or EditorTool.Water or EditorTool.Prefab or EditorTool.Trader or EditorTool.Spawn or EditorTool.Town or EditorTool.Bridge
-                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.Ruler or EditorTool.MountainRange => null,
+                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange => null,
             EditorTool.Road => new BrushCursor(_vm.RoadWidth),
             EditorTool.Stamp => new BrushCursor(_vm.StampSize, Square: true, _vm.StampRotation,
                 _vm.SelectedStamp is { } stamp ? StampPicture.Get(_vm.Stamps, stamp, UpdateToolState) : null),

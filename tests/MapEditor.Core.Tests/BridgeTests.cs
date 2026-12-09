@@ -490,6 +490,108 @@ public sealed class BridgeTests
         Assert.Empty(BridgeChecks.Find(world, Library).Strays);
     }
 
+    [Fact]
+    public void Plan_then_build_draws_the_same_bridge_roads_and_records_as_a_one_go_run()
+    {
+        var options = new HighwayOptions { Seed = 7, Bridges = true, BridgeShortcuts = true };
+        var expected = TwoIslands();
+        var records = new List<HighwayRoad>();
+        Run(expected, options, records);
+
+        var world = TwoIslands();
+        var settings = new GeneratorSettings { Highways = options.Clone() };
+        var stages = new GeneratorStages(world, settings, new(StampLibrary.Empty, RwgMixer.Empty, Library, BiomeTable.Vanilla));
+        var token = TestContext.Current.CancellationToken;
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        Assert.True(runner.Run(world, "Plan roads", s => stages.PlanRoads(s, cancel: token)));
+        var plan = Assert.IsType<RoadPlan>(settings.RoadPlan);
+        Assert.Contains(plan.Roads, r => r.Bridge is not null);
+        Assert.Empty(Pieces(world));
+        Assert.Null(world.Roads);
+
+        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.Null(settings.RoadPlan);
+        Assert.Equal(expected.Height.Data, world.Height.Data);
+        Assert.Equal(expected.Roads!.Data, world.Roads!.Data);
+        Assert.Equal(expected.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)),
+            world.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)));
+        Assert.Equivalent(records, settings.PlacedRoads, strict: true);
+        Assert.Equal("Build roads", undo.Undo()?.Name);
+        Assert.Same(plan, settings.RoadPlan);
+        Assert.Empty(Pieces(world));
+        Assert.Null(world.Roads);
+    }
+
+    [Fact]
+    public void Planning_keeps_the_tool_bridge_exactly_and_builds_the_same_world_as_a_one_go_run()
+    {
+        (World World, GeneratorSettings Settings, List<PlacedBridge> Bridges, GeneratorStages Stages, EditRunner Runner) Setup()
+        {
+            var world = TwoIslands();
+            var settings = new GeneratorSettings { Highways = { Seed = 7, Bridges = true } };
+            var data = new GeneratorData(StampLibrary.Empty, RwgMixer.Empty, Library, BiomeTable.Vanilla);
+            var bridges = new List<PlacedBridge>();
+            var runner = new EditRunner(new UndoStack());
+            var line = new BridgeLine(true, 1200, 700, 12);
+            Assert.True(runner.Run(world, "Place bridge", s =>
+                bridges.Add(BridgeTool.Place(world, BridgeKit.From(Library)!, line, BridgeTool.AutoY(world, line) + 7, s))));
+            return (world, settings, bridges, new GeneratorStages(world, settings, data, bridges), runner);
+        }
+
+        var expected = Setup();
+        var token = TestContext.Current.CancellationToken;
+        Assert.True(expected.Runner.Run(expected.World, "Highways", s => expected.Stages.Highways(s, cancel: token)));
+
+        var f = Setup();
+        var before = f.World.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)).ToArray();
+        var heights = f.World.Height.Data.ToArray();
+        var paint = f.World.Roads!.Data.ToArray();
+        int bridgeY = Assert.Single(f.Bridges).Y;
+        Assert.True(f.Runner.Run(f.World, "Plan roads", s => f.Stages.PlanRoads(s, cancel: token)));
+        Assert.Equal(bridgeY, Assert.Single(f.Bridges).Y);
+        Assert.Equal(before, f.World.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)));
+        Assert.Equal(heights, f.World.Height.Data);
+        Assert.Equal(paint, f.World.Roads!.Data);
+
+        Assert.True(f.Runner.Run(f.World, "Build roads", s => f.Stages.BuildRoads(s, cancel: token)));
+        Assert.Equal(expected.World.Height.Data, f.World.Height.Data);
+        Assert.Equal(expected.World.Roads!.Data, f.World.Roads!.Data);
+        Assert.Equal(expected.World.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)),
+            f.World.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)));
+        Assert.Equivalent(expected.Settings.PlacedRoads, f.Settings.PlacedRoads, strict: true);
+        Assert.Equivalent(expected.Bridges, f.Bridges, strict: true);
+    }
+
+    [Fact]
+    public void A_manual_join_can_build_and_move_a_crossing_as_one_planned_connection()
+    {
+        var world = TwoIslands();
+        var settings = new GeneratorSettings { Highways = { JoinUp = false, Bridges = true } };
+        var stages = new GeneratorStages(world, settings, new(StampLibrary.Empty, RwgMixer.Empty, Library, BiomeTable.Vanilla));
+        var token = TestContext.Current.CancellationToken;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Plan roads", s => stages.PlanRoads(s, cancel: token)));
+        Assert.Empty(settings.RoadPlan!.Roads);
+        Assert.True(runner.Run(world, "Join towns", s => Assert.True(stages.JoinPlannedTowns(s, 0, 1, token))));
+        var original = Assert.Single(settings.RoadPlan!.Roads, r => r.Bridge is not null);
+        Assert.Equal(3, settings.RoadPlan.Roads.Length);
+        Assert.Empty(settings.RoadPlan.Unconnected);
+        var point = new RoadPlanPoint((SeaFrom + SeaTo) / 2, original.Bridge!.Line + 100);
+        int index = settings.RoadPlan.Roads.IndexOf(original);
+        Assert.True(runner.Run(world, "Move crossing", s => Assert.True(stages.ChangePlannedRoute(s, index, point, token))));
+        var moved = Assert.Single(settings.RoadPlan!.Roads, r => r.Bridge is not null);
+        Assert.InRange(moved.Bridge!.Line, point.Z - HighwayStage.Step, point.Z + HighwayStage.Step);
+        Assert.All(settings.RoadPlan.Roads, r => Assert.True(r.Pinned && r.Crossing == moved.Crossing));
+        Assert.Empty(settings.RoadPlan.Unconnected);
+        Assert.True(runner.Run(world, "Remove crossing", s => Assert.True(stages.TogglePlannedRoad(s, settings.RoadPlan.Roads.IndexOf(moved)))));
+        Assert.All(settings.RoadPlan!.Roads, r => Assert.True(r.Removed));
+        Assert.Equal(2, settings.RoadPlan.Unconnected.Length);
+        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.Empty(Pieces(world));
+        Assert.Null(world.Roads);
+    }
+
     /// <summary>
     /// Pins a seeded stage-4 run with bridges and shortcuts: world, prefabs and bridge records must not drift. With the wrecks
     /// on it differs from off by the wrecks alone. The approach roads leave room around street tiles and meet them

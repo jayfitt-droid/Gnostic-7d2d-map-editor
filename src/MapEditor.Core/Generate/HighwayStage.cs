@@ -305,27 +305,32 @@ public static partial class HighwayStage
         /// </summary>
         public float[] Hold { get; }
 
-        private readonly World _world;
+        private readonly int _size;
+        private readonly Grid<ushort>? _ground;
+        private readonly Grid<byte>? _water;
         private const int StreetBucket = PrefabPlacer.StreetTileSize;
         private readonly Dictionary<(int X, int Z), List<GridRect>> _streets = [];
 
         public byte HighestWaterOnLine(bool alongZ, int line, int start, int end, byte minimum)
         {
-            if (_world.Water is not { } water) return minimum;
+            if (_water is not { } water) return minimum;
             byte highest = minimum;
-            for (int along = Math.Max(0, start); along < Math.Min(_world.Size, end); along++)
+            for (int along = Math.Max(0, start); along < Math.Min(_size, end); along++)
             {
                 int x = alongZ ? line : along, z = alongZ ? along : line;
                 byte level = water[x, z];
-                if (level > highest && World.HeightToMetres(_world.Height[x, z]) <= level + 0.5f)
+                if (level > highest && World.HeightToMetres(_ground![x, z]) <= level + 0.5f)
                     highest = level;
             }
             return highest;
         }
 
-        public PathGrid(World world, PrefabLibrary library, HighwayOptions options)
+        public PathGrid(World world, PrefabLibrary library, HighwayOptions options, bool detach = false, bool sampleBridgeGround = false)
         {
-            _world = world;
+            _size = world.Size;
+            // Only bridge searches need metre-resolution samples after grid construction.
+            _ground = !detach ? world.Height : sampleBridgeGround && world.Water is not null ? world.Height.Clone() : null;
+            _water = !detach ? world.Water : sampleBridgeGround ? world.Water?.Clone() : null;
             int w = Width = world.Size / Step;
             Height = new float[w * w];
             Flags = new byte[w * w];
@@ -454,7 +459,7 @@ public static partial class HighwayStage
         }
 
         /// <summary>Checks the drawn segments, since smoothing can move a route inside the clearance of its path cells.</summary>
-        public bool ClearsStreets(List<Vector2> line, bool country, Exit from, Exit? to)
+        public bool ClearsStreets(List<Vector2> line, bool country, Exit? from, Exit? to)
         {
             float reach = RoadReach(country);
             float radius = country ? CountryRadius : HighwayRadius;
@@ -471,7 +476,7 @@ public static partial class HighwayStage
                         foreach (var tile in tiles)
                         {
                             if (lo.X >= tile.X1 || hi.X <= tile.X0 || lo.Y >= tile.Z1 || hi.Y <= tile.Z0) continue;
-                            if (!AtExit(from, tile, a, b) && (to is null || !AtExit(to, tile, a, b))) return false;
+                            if ((from is null || !AtExit(from, tile, a, b)) && (to is null || !AtExit(to, tile, a, b))) return false;
                         }
                     }
             }
@@ -480,7 +485,7 @@ public static partial class HighwayStage
             bool AtExit(Exit exit, GridRect tile, Vector2 a, Vector2 b)
             {
                 // The index holds the tile cut to the map, so a tile across the map's edge still matches its exits (#252).
-                if (exit.Tile.Rect.Clamp(_world.Size, _world.Size) != tile) return false;
+                if (exit.Tile.Rect.Clamp(_size, _size) != tile) return false;
                 var outward = Outward(exit.Dir);
                 var across = new Vector2(-outward.Y, outward.X);
                 a -= exit.Point;
@@ -518,9 +523,10 @@ public static partial class HighwayStage
         public float? GroundAt(Vector2 p)
         {
             int x = (int)p.X, z = (int)p.Y;
-            if (p.X < 0 || p.Y < 0 || x >= _world.Size || z >= _world.Size) return null;
-            float h = World.HeightToMetres(_world.Height[x, z]);
-            return (_world.Water?[x, z] ?? 0) is var wl and > 0 && h <= wl + 0.5f ? null : h;
+            if (p.X < 0 || p.Y < 0 || x >= _size || z >= _size) return null;
+            if (_ground is null) return null;
+            float h = World.HeightToMetres(_ground[x, z]);
+            return (_water?[x, z] ?? 0) is var wl and > 0 && h <= wl + 0.5f ? null : h;
         }
 
         /// <summary>
@@ -749,14 +755,15 @@ public static partial class HighwayStage
 
         public HighwayKind Kind { get; } = kind;
         public List<Vector2> Points { get; } = points;
-        public List<Vector2> Line { get; } = [];
+        public List<Vector2> Line { get; init; } = [];
         public Town? From { get; } = from;
         public Town? To { get; } = to;
-        public List<int> Cells { get; } = [];
+        public List<int> Cells { get; init; } = [];
         public Exit? FromExit { get; }
         public Exit? ToExit { get; }
         public bool Country => Kind == HighwayKind.Country;
         public BridgePlan? Bridge { get; init; }
+        public bool JoinsRoad { get; init; }
     }
 
     private sealed record RoadRoute(List<Vector2> Points, List<Vector2> Line, List<int> Cells, float Length, Exit From, Exit? To);
@@ -834,27 +841,29 @@ public static partial class HighwayStage
 
     /// <summary>Plans every road: RWG's highways, rings and country roads, then the join-up (with bridges, given <paramref name="kit"/>).</summary>
     private static List<Planned> PlanNetwork(PathGrid grid, List<Town> towns, HighwayOptions options, List<string> notes,
-        IProgress<double>? progress, CancellationToken cancel, BridgeKit? kit, byte seaLevel)
+        IProgress<double>? progress, CancellationToken cancel, BridgeKit? kit, byte seaLevel, IReadOnlyList<Planned> fixedRoads)
     {
         var planned = new List<Planned>();
         var groups = new Groups(towns.Count);
         var highwayCells = new Dictionary<int, Town?>();
-        void Commit(Planned p)
+        void Commit(Planned p, bool fixedRoute = false)
         {
-            var pieces = JoinExistingRoads(grid, p);
+            var pieces = fixedRoute ? [p] : JoinExistingRoads(grid, p);
             planned.AddRange(pieces);
             foreach (int cell in p.Cells) grid.LegacyRoad[cell] = true;
             if (!p.Country && p.Bridge is null)
                 foreach (var piece in pieces)
                     foreach (int cell in grid.IndexRoad(piece.Line))
                         highwayCells.TryAdd(cell, p.From);
-            if (p.From is { } a && p.To is { } b)
+            if (fixedRoute && p.Country) grid.IndexRoad(p.Line);
+            if (p.From is { } a && p.To is { } b && a != b)
             {
                 groups.Join(a.Id, b.Id);
                 a.Links[b] = a.Links.GetValueOrDefault(b) + 1;
                 b.Links[a] = b.Links.GetValueOrDefault(a) + 1;
             }
         }
+        foreach (var road in fixedRoads) Commit(road, fixedRoute: true);
 
         // RWG: gateway towns, largest first.
         var gatewayTowns = towns.Where(t => t.SpawnGateway).OrderByDescending(t => t.Tiles.Count).ToList();
@@ -915,6 +924,8 @@ public static partial class HighwayStage
                 {
                     var a = town.Exits.Where(e => e.Tile == ring[i]).ToList();
                     var b2 = town.Exits.Where(e => e.Tile == ring[(i + 1) % ring.Count]).ToList();
+                    if (fixedRoads.Any(r => r.Kind == HighwayKind.Ring
+                        && a.Any(e => e.Point == r.Line[0]) && b2.Any(e => e.Point == r.Line[^1]))) continue;
                     RoadRoute? bestRing = null;
                     foreach (var from in a)
                         if (Route(grid, from, b2, false, out _) is { } r && (bestRing is null || r.Length < bestRing.Length)) bestRing = r;
@@ -926,7 +937,8 @@ public static partial class HighwayStage
 
         // RWG: towns without gateways run a country road from each exit to the nearest highway. A gateway left
         // unjoined does too (RWG removes it instead, which would mean taking down built tiles).
-        var dirt = towns.Where(t => !t.SpawnGateway).SelectMany(t => t.Exits.Where(e => !e.Used))
+        var joinedToRoad = fixedRoads.Where(r => r.JoinsRoad).Select(r => r.From).ToHashSet();
+        var dirt = towns.Where(t => !t.SpawnGateway && !joinedToRoad.Contains(t)).SelectMany(t => t.Exits.Where(e => !e.Used))
             .Concat(towns.Where(t => t.SpawnGateway).SelectMany(t => t.Gateways.Where(g => !t.Exits.Any(e => e.Tile == g && e.Used))
                 .Select(g => t.Exits.FirstOrDefault(e => e.Tile == g)).OfType<Exit>()))
             .ToList();
@@ -1011,7 +1023,7 @@ public static partial class HighwayStage
             }
             if (kit is not null && options.BridgeShortcuts)
             {
-                int shortcuts = AddShortcuts(grid, kit, towns, planned, options, Commit, cancel, seaLevel);
+                int shortcuts = AddShortcuts(grid, kit, towns, planned, options, road => Commit(road), cancel, seaLevel);
                 if (shortcuts > 0)
                     notes.Add($"Added {shortcuts} shortcut bridge{(shortcuts == 1 ? "" : "s")} where the way round took {ShortcutHops} or more bridges.");
             }
@@ -1179,57 +1191,97 @@ public static partial class HighwayStage
     {
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int removed = TakeDown(world, roads, session);
+        var plan = Plan(world, options, library, mixer, sites, progress, cancel, keepClear, seaLevel, null, out var grid);
+        return Build(world, plan, roads, library, mixer, sites, session, progress, cancel, grid) with { Removed = removed };
+    }
+
+    public static RoadPlan Plan(World world, HighwayOptions options, PrefabLibrary library, RwgMixer mixer,
+        IEnumerable<TownSite> sites, IProgress<double>? progress = null, CancellationToken cancel = default,
+        IReadOnlyList<GridRect>? keepClear = null, byte seaLevel = StampOp.DefaultWaterLevel, RoadPlan? previous = null) =>
+        Plan(world, options, library, mixer, sites, progress, cancel, keepClear, seaLevel, previous, out _);
+
+    private static RoadPlan Plan(World world, HighwayOptions options, PrefabLibrary library, RwgMixer mixer,
+        IEnumerable<TownSite> sites, IProgress<double>? progress, CancellationToken cancel,
+        IReadOnlyList<GridRect>? keepClear, byte seaLevel, RoadPlan? previous, out PathGrid? grid)
+    {
+        grid = null;
         var notes = new List<string>();
         var towns = ReadTowns(world, library, mixer, sites);
+        var exits = ExitsByPoint(towns);
+        var pinned = KeepPinnedRoads(world, previous, exits, notes);
         if (towns.Count == 0)
         {
             notes.Add("There are no towns to join: build towns first.");
-            return new HighwayResult([], notes, removed);
+            return new(options.Seed, options.DeckWrecks, [], [], [.. notes]);
         }
-        var grid = new PathGrid(world, library, options);
-        foreach (var area in keepClear ?? []) grid.KeepClear(area);
+        grid = CreatePlanGrid(world, library, options, keepClear);
+        var kit = options.Bridges ? BridgeKit.From(library) : null;
+        if (options.Bridges && kit is null)
+            notes.Add($"No bridges: the game's {BridgeTile} and {BridgeEnd} prefabs weren't found. Check the game folder.");
+        var fixedRoads = RestorePinnedRoads(grid, exits, pinned, kit ?? (pinned.Count > 0 ? BridgeKit.From(library) : null));
+        var planned = PlanNetwork(grid, towns, options, notes, progress, cancel, kit, seaLevel, fixedRoads);
+        var routes = SaveRoutes(planned.Skip(fixedRoads.Count), towns, LastCrossing(pinned));
+        var plan = new RoadPlan(options.Seed, options.DeckWrecks, [.. pinned, .. routes], [], [.. notes]);
+        return UpdateRoadWarnings(world, plan, towns);
+    }
+
+    public static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
+        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null,
+        CancellationToken cancel = default) => Build(world, plan, roads, library, mixer, sites, session, progress, cancel, null);
+
+    private static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
+        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress,
+        CancellationToken cancel, PathGrid? plannedGrid)
+    {
+        var planned = plan.Roads.Where(p => !p.Removed).ToList();
+        if (planned.Count == 0) return new([], [.. plan.Notes], 0);
+        session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
+        var towns = ReadTowns(world, library, mixer, sites);
+        var grid = plannedGrid ?? new PathGrid(world, library, new HighwayOptions { Seed = plan.Seed });
         int size = world.Size;
         var streetCells = new BitArray(world.Height.Data.Length);
         foreach (var prefab in world.Prefabs)
         {
             if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
             var rect = PrefabPlacer.Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation).Clamp(size, size);
-            grid.ProtectStreet(rect);
             for (int z = rect.Z0; z < rect.Z1; z++)
                 for (int x = rect.X0; x < rect.X1; x++)
                     streetCells[x + z * size] = true;
         }
-        BridgeKit? kit = null;
-        if (options.Bridges)
-        {
-            kit = BridgeKit.From(library);
-            if (kit is null) notes.Add($"No bridges: the game's {BridgeTile} and {BridgeEnd} prefabs weren't found. Check the game folder.");
-        }
-        var planned = PlanNetwork(grid, towns, options, notes, progress, cancel, kit, seaLevel);
-
         var added = new List<HighwayRoad>();
         // Bridges first, so the roads to them are drawn up to their decks.
-        foreach (var p in planned.Where(p => p.Bridge is not null))
-            added.Add(BridgeOp.Build(world, options.DeckWrecks ? p.Bridge! with { WreckSeed = options.Seed } : p.Bridge!, session));
+        var bridges = planned.Where(p => p.Bridge is not null).ToList();
+        if (bridges.Count > 0)
+        {
+            var kit = BridgeKit.From(library) ?? throw new InvalidOperationException("The game's bridge prefabs are needed to build this plan.");
+            foreach (var p in bridges)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var bridge = p.Bridge!.WithKit(kit);
+                if (plannedGrid is null) HoldBridge(grid, bridge);
+                added.Add(BridgeOp.Build(world, bridge with { WreckSeed = plan.DeckWrecks ? plan.Seed : null }, session));
+            }
+        }
         // Highways first, then country roads, so asphalt is down where gravel meets it.
-        var order = planned.Where(p => !p.Country && p.Bridge is null).Concat(planned.Where(p => p.Country)).ToList();
+        var order = planned.Where(p => p.Bridge is null).OrderBy(p => p.Kind == HighwayKind.Country).ToList();
         var exits = towns.SelectMany(t => t.Exits).ToLookup(e => e.Point, e => e.Tile.Rect);
         for (int i = 0; i < order.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var p = order[i];
-            var type = p.Country ? RoadType.Gravel : RoadType.Asphalt;
-            float radius = p.Country ? CountryRadius : HighwayRadius;
-            var path = new RoadPath(p.Points, type, radius);
-            var road = new HighwayRoad { Kind = p.Kind, Type = type, Radius = radius, Points = [.. p.Points.Select(v => new[] { v.X, v.Y })] };
-            var line = p.Line;
+            bool country = p.Kind == HighwayKind.Country;
+            var type = country ? RoadType.Gravel : RoadType.Asphalt;
+            float radius = country ? CountryRadius : HighwayRadius;
+            var path = new RoadPath([.. p.Points.Select(v => v.ToVector())], type, radius);
+            var road = new HighwayRoad { Kind = p.Kind, Type = type, Radius = radius, Points = [.. p.Points.Select(v => new[] { v.X, v.Z })] };
+            var line = p.Line.Select(v => v.ToVector()).ToList();
             // A gravel road keeps to a drivable grade (#336); asphalt keeps RWG's profile.
-            var profile = RwgProfile(world, line, p.Country, grid, p.Country ? GravelGrade : null, out _);
+            var profile = RwgProfile(world, line, country, grid, country ? GravelGrade : null, out _);
             var previousPaint = world.Roads;
             var start = line[0];
             var end = line[^1];
-            var startTiles = exits[start];
-            var endTiles = exits[end];
+            var startTiles = p.StartsAtTown ? exits[start] : [];
+            var endTiles = p.EndsAtTown ? exits[end] : [];
             // Keep the tile's ground and only paint the road's end cap at its street opening.
             (bool Paint, bool Grade) CellEdits(int index)
             {
@@ -1253,10 +1305,11 @@ public static partial class HighwayStage
                 RoadSteps.Ease(world, line, radius, library, session);
             });
             added.Add(road);
-            progress?.Report(0.8 + 0.2 * (i + 1) / order.Count);
+            double fraction = (double)(i + 1) / order.Count;
+            progress?.Report(plannedGrid is null ? fraction : 0.8 + 0.2 * fraction);
         }
         roads.AddRange(added);
-        return new HighwayResult(added, notes, removed);
+        return new HighwayResult(added, [.. plan.Notes], 0);
     }
 
     /// <summary>
@@ -1310,8 +1363,10 @@ public static partial class HighwayStage
     /// The best straight crossing between the land masses of <paramref name="ta"/> and <paramref name="tb"/>, with a
     /// road from each town to its end: short over water first, then close to the towns. Null if none is in reach.
     /// </summary>
-    private static List<Planned>? PlanBridge(PathGrid grid, BridgeKit kit, Town ta, Town tb, HighwayOptions options, byte seaLevel)
+    private static List<Planned>? PlanBridge(PathGrid grid, BridgeKit kit, Town ta, Town tb, HighwayOptions options, byte seaLevel,
+        Vector2? waypoint = null, bool unusedExitsOnly = false, bool reserve = true)
     {
+        if (unusedExitsOnly && (!ta.Exits.Any(e => !e.Used) || !tb.Exits.Any(e => !e.Used))) return null;
         var land = grid.Land();
         int la = land[grid.CellOf(ta.Centre)], lb = land[grid.CellOf(tb.Centre)];
         if (la < 0 || lb < 0 || la == lb) return null;
@@ -1339,7 +1394,8 @@ public static partial class HighwayStage
                         var lo = grid.Centre(Cell(lastDry, line));
                         var hi = grid.Centre(Cell(t, line));
                         float score = span * Step * 3 + Vector2.Distance(loIsA ? lo : hi, ta.Centre) + Vector2.Distance(loIsA ? hi : lo, tb.Centre);
-                        found.Add((score, alongZ, line, lastDry, t, loIsA));
+                        if (waypoint is not { } point || DistanceToSegment(point, lo, hi) <= Step)
+                            found.Add((score, alongZ, line, lastDry, t, loIsA));
                     }
                     lastDry = t;
                     lastLand = here;
@@ -1378,29 +1434,18 @@ public static partial class HighwayStage
             if (OnRoad(grid, plan)) continue;
             if (!RampRoom(grid, plan, EndPoint(true), Outward(true)) || !RampRoom(grid, plan, EndPoint(false), Outward(false))) continue;
             tries++;
-            var approachA = Approach(grid, ta, EndPoint(loIsA), EndPoint(loIsA) + Outward(loIsA) * ApproachRun);
+            var approachA = Approach(grid, ta, EndPoint(loIsA), EndPoint(loIsA) + Outward(loIsA) * ApproachRun, unusedExitsOnly, reserve);
             if (approachA is null) continue;
-            var approachB = Approach(grid, tb, EndPoint(!loIsA), EndPoint(!loIsA) + Outward(!loIsA) * ApproachRun);
+            var approachB = Approach(grid, tb, EndPoint(!loIsA), EndPoint(!loIsA) + Outward(!loIsA) * ApproachRun, unusedExitsOnly, reserve);
             if (approachB is null)
             {
-                approachA.Value.Exit.Used = false;
+                if (reserve) approachA.Value.Exit.Used = false;
                 continue;
             }
 
             // Roads meet the deck: the bridge and a little past its ends keep them at its height. Other roads keep off
             // it, and none joins the highway on its ramps.
-            var rect = plan.Rect;
-            grid.MarkNoJoin(rect);
-            var held = AlongZ(plan) ? new GridRect(rect.X0, rect.Z0 - DeckHold, rect.X1, rect.Z1 + DeckHold) : new GridRect(rect.X0 - DeckHold, rect.Z0, rect.X1 + DeckHold, rect.Z1);
-            for (int cz = Math.Max(0, held.Z0 / Step); cz <= Math.Min(w - 1, (held.Z1 - 1) / Step); cz++)
-                for (int cx = Math.Max(0, held.X0 / Step); cx <= Math.Min(w - 1, (held.X1 - 1) / Step); cx++)
-                {
-                    int c = cx + cz * w;
-                    grid.Hold[c] = plan.DeckTop;
-                    // Its cells count as a prefab, so no later bridge crosses it.
-                    if (cx * Step >= rect.X0 - Step && cx * Step < rect.X1 && cz * Step >= rect.Z0 - Step && cz * Step < rect.Z1)
-                        grid.Flags[c] |= PathGrid.Blocked | PathGrid.Prefab;
-                }
+            if (reserve) HoldBridge(grid, plan);
             return
             [
                 new Planned(HighwayKind.Bridge, [EndPoint(true), EndPoint(false)], ta, tb) { Bridge = plan },
@@ -1409,8 +1454,25 @@ public static partial class HighwayStage
             ];
         }
         return null;
+    }
 
-        static bool AlongZ(BridgePlan p) => p.AlongZ;
+    private static void HoldBridge(PathGrid grid, BridgePlan plan)
+    {
+        var rect = plan.Rect;
+        grid.MarkNoJoin(rect);
+        var held = plan.AlongZ
+            ? new GridRect(rect.X0, rect.Z0 - DeckHold, rect.X1, rect.Z1 + DeckHold)
+            : new GridRect(rect.X0 - DeckHold, rect.Z0, rect.X1 + DeckHold, rect.Z1);
+        int w = grid.Width;
+        for (int cz = Math.Max(0, held.Z0 / Step); cz <= Math.Min(w - 1, (held.Z1 - 1) / Step); cz++)
+            for (int cx = Math.Max(0, held.X0 / Step); cx <= Math.Min(w - 1, (held.X1 - 1) / Step); cx++)
+            {
+                int c = cx + cz * w;
+                grid.Hold[c] = plan.DeckTop;
+                // Its cells count as a prefab, so no later bridge crosses it.
+                if (cx * Step >= rect.X0 - Step && cx * Step < rect.X1 && cz * Step >= rect.Z0 - Step && cz * Step < rect.Z1)
+                    grid.Flags[c] |= PathGrid.Blocked | PathGrid.Prefab;
+            }
     }
 
     /// <summary>
@@ -1585,12 +1647,13 @@ public static partial class HighwayStage
     }
 
     /// <summary>A road from the town's nearest open exit to a bridge end, the last stretch straight onto it.</summary>
-    private static (RoadRoute Road, Exit Exit)? Approach(PathGrid grid, Town town, Vector2 end, Vector2 lead)
+    private static (RoadRoute Road, Exit Exit)? Approach(PathGrid grid, Town town, Vector2 end, Vector2 lead, bool unusedExitsOnly, bool reserve)
     {
-        foreach (var exit in town.Exits.OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, lead)).Take(3))
+        foreach (var exit in town.Exits.Where(e => !unusedExitsOnly || !e.Used)
+                     .OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, lead)).Take(3))
         {
             if (FindRoad(grid, exit, [grid.CellOf(lead)], false, _ => (lead, end, null)) is not { } road) continue;
-            exit.Used = true;
+            if (reserve) exit.Used = true;
             return (road, exit);
         }
         return null;

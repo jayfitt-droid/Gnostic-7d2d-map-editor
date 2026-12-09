@@ -5,6 +5,7 @@ using System.Windows.Input;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -318,7 +319,11 @@ public sealed class TownToolController
         var session = _edits.Begin(world, $"Build {plan.Township.Name}");
         var changed = GridRect.Empty;
         // On failure the plan stays, so it can be built again or cancelled.
-        if (!_edits.Step(session, s => changed = TownGenerator.Apply(world, _vm.Prefabs, plan, s))) return true;
+        if (!_edits.Step(session, s =>
+            {
+                changed = TownGenerator.Apply(world, _vm.Prefabs, plan, s);
+                if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
+            })) return true;
         _map.InvalidateRegion(changed);
         _map.InvalidateRegion(session.Bounds);
         if (_edits.Commit(session)) TownBuilt?.Invoke(this, EventArgs.Empty);
