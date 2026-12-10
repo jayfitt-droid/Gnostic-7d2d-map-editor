@@ -7,7 +7,7 @@ namespace MapEditor.Core.Generate;
 /// <summary>Candidate checks and scoring based on prefabs already placed or planned.</summary>
 internal sealed class PoiScoring(World world, PrefabLibrary library, RwgMixer mixer, Func<int, float> tierTerm, Func<int, int> maxCount)
 {
-    public sealed record Candidate(PrefabInfo Info, HashSet<string> Tags, HashSet<string> Themes, SpawnAdjust? Rule, bool RuleByName);
+    public sealed record Candidate(PrefabInfo Info, HashSet<string> Tags, HashSet<string> Themes, string[] ThemeList, SpawnAdjust? Rule, bool RuleByName, bool HasTraderTheme);
 
     private readonly Dictionary<string, int> _used = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, List<Vector2>> _byName = new(StringComparer.OrdinalIgnoreCase);
@@ -18,7 +18,7 @@ internal sealed class PoiScoring(World world, PrefabLibrary library, RwgMixer mi
         var tags = new HashSet<string>(p.Tags, StringComparer.OrdinalIgnoreCase);
         var themes = new HashSet<string>(p.ThemeTags, StringComparer.OrdinalIgnoreCase);
         var (rule, byName) = FirstRule(p, tags, themes);
-        return new Candidate(p, tags, themes, rule, byName);
+        return new Candidate(p, tags, themes, [.. themes], rule, byName, themes.Contains("trader"));
     }
 
     private (SpawnAdjust?, bool) FirstRule(PrefabInfo p, HashSet<string> tags, HashSet<string> themes)
@@ -42,17 +42,25 @@ internal sealed class PoiScoring(World world, PrefabLibrary library, RwgMixer mi
 
     public bool ThemeValid(Candidate c, Vector2 centre, int distance)
     {
+        var themeList = c.ThemeList;
+        if (themeList.Length == 0 || distance <= 0) return true;
         float limit = (float)distance * distance;
-        foreach (var theme in c.Themes)
-            if (_byTheme.TryGetValue(theme, out var list) && list.Any(p => Vector2.DistanceSquared(p, centre) < limit))
-                return false;
+        for (int t = 0; t < themeList.Length; t++)
+        {
+            if (!_byTheme.TryGetValue(themeList[t], out var list)) continue;
+            for (int i = 0; i < list.Count; i++)
+                if (Vector2.DistanceSquared(list[i], centre) < limit) return false;
+        }
         return true;
     }
 
     public bool NameValid(PrefabInfo p, Vector2 centre, int distance)
     {
+        if (distance <= 0 || !_byName.TryGetValue(p.Name, out var list)) return true;
         float limit = (float)distance * distance;
-        return !_byName.TryGetValue(p.Name, out var list) || !list.Any(c => Vector2.DistanceSquared(c, centre) < limit);
+        for (int i = 0; i < list.Count; i++)
+            if (Vector2.DistanceSquared(list[i], centre) < limit) return false;
+        return true;
     }
 
     public int UseCount(string name) => _used.GetValueOrDefault(name);
