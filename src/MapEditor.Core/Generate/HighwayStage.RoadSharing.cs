@@ -81,41 +81,97 @@ public static partial class HighwayStage
             return 1 + BesideRoadCost * crossing * (1 - MathF.Sqrt(distance - 1) / RoadProximity);
         }
 
-        private void IndexExistingRoads(Grid<byte> roads)
+        private void IndexExistingRoads(Grid<byte> roads, bool shareRoads = true)
         {
-            for (int cell = 0; cell < Flags.Length; cell++)
+            if (!roads.Data.AsSpan().ContainsAnyExcept((byte)0)) return;
+            int w = Width;
+            var rowHits = shareRoads ? new List<(int Cell, Vector2 Point)>?[w] : null;
+            Parallel.For(0, w, cz =>
             {
-                var centre = Centre(cell);
-                int x = (int)centre.X, z = (int)centre.Y;
-                LegacyRoad[cell] = IsRoad(roads[x, z]);
-                // Road on water or a bridge's ramps stays out of road sharing, but bridges keep clear of it (#194).
-                bool unshared = (Flags[cell] & (Water | NoJoin)) != 0;
-                if (!unshared && (Flags[cell] & Blocked) != 0) continue;
-                if (LegacyRoad[cell])
+                int z = cz * Step + Step / 2;
+                int z0 = cz * Step;
+                // Quick row-strip check: skip the entire 10-pixel strip if it holds no road paint at all.
+                bool stripHasRoad = false;
+                for (int dz = 0; dz < Step; dz++)
                 {
-                    if (unshared) Flags[cell] |= UnsharedRoad;
-                    else AddRoadCell(cell, new Vector2(x + 0.5f, z + 0.5f));
-                    continue;
+                    if (roads.Row(z0 + dz).ContainsAnyExcept((byte)0)) { stripHasRoad = true; break; }
                 }
-                float closest = float.MaxValue;
-                Vector2 point = default;
-                for (int dz = -Step / 2; dz < Step / 2; dz++)
+                if (!stripHasRoad) return;
+
+                List<(int Cell, Vector2 Point)>? hits = null;
+                int rowOffset = cz * w;
+                for (int cx = 0; cx < w; cx++)
                 {
-                    var row = roads.Row(z + dz).Slice(x - Step / 2, Step);
-                    for (int dx = 0; dx < Step; dx++)
+                    int cell = cx + rowOffset;
+                    int x = cx * Step + Step / 2;
+                    bool centerRoad = IsRoad(roads[x, z]);
+                    LegacyRoad[cell] = centerRoad;
+                    // Road on water or a bridge's ramps stays out of road sharing, but bridges keep clear of it (#194).
+                    bool unshared = (Flags[cell] & (Water | NoJoin)) != 0;
+                    if (!unshared && (Flags[cell] & Blocked) != 0) continue;
+                    if (centerRoad)
                     {
-                        if (!IsRoad(row[dx])) continue;
-                        var paint = new Vector2(x + dx - Step / 2 + 0.5f, z + dz + 0.5f);
-                        float distance = Vector2.DistanceSquared(centre, paint);
-                        if (distance >= closest) continue;
-                        closest = distance;
-                        point = paint;
+                        if (unshared) Flags[cell] |= UnsharedRoad;
+                        else if (shareRoads) (hits ??= []).Add((cell, new Vector2(x + 0.5f, z + 0.5f)));
+                        else Flags[cell] |= Road;
+                        continue;
                     }
+                    int x0 = cx * Step;
+                    if (!shareRoads)
+                    {
+                        bool any = false;
+                        for (int dz = 0; dz < Step && !any; dz++)
+                        {
+                            var slice = roads.Row(z0 + dz).Slice(x0, Step);
+                            if (!slice.ContainsAnyExcept((byte)0)) continue;
+                            for (int dx = 0; dx < Step; dx++)
+                                if (IsRoad(slice[dx])) { any = true; break; }
+                        }
+                        if (!any) continue;
+                        if (unshared) Flags[cell] |= UnsharedRoad;
+                        else Flags[cell] |= Road;
+                        continue;
+                    }
+                    float centreX = x, centreZ = z;
+                    float closest = float.MaxValue;
+                    Vector2 point = default;
+                    for (int dz = 0; dz < Step; dz++)
+                    {
+                        var slice = roads.Row(z0 + dz).Slice(x0, Step);
+                        if (!slice.ContainsAnyExcept((byte)0)) continue;
+                        float pz = z0 + dz + 0.5f;
+                        float dzp = pz - centreZ;
+                        float dzp2 = dzp * dzp;
+                        for (int dx = 0; dx < Step; dx++)
+                        {
+                            if (!IsRoad(slice[dx])) continue;
+                            float px = x0 + dx + 0.5f;
+                            float dxp = px - centreX;
+                            float distance = dxp * dxp + dzp2;
+                            if (distance >= closest) continue;
+                            closest = distance;
+                            point = new Vector2(px, pz);
+                        }
+                    }
+                    if (closest == float.MaxValue) continue;
+                    if (unshared) Flags[cell] |= UnsharedRoad;
+                    else (hits ??= []).Add((cell, point));
                 }
-                if (closest == float.MaxValue) continue;
-                if (unshared) Flags[cell] |= UnsharedRoad;
-                else AddRoadCell(cell, point);
+                if (hits is not null) rowHits![cz] = hits;
+            });
+
+            if (!shareRoads)
+            {
+                for (int i = 0; i < Flags.Length; i++)
+                    if ((Flags[i] & Road) != 0) { HasRoads = true; break; }
+                return;
             }
+
+            // Apply AddRoadCell in exact row-major order so proximity tie-breaking stays deterministic.
+            for (int cz = 0; cz < w; cz++)
+                if (rowHits![cz] is { } hits)
+                    for (int k = 0; k < hits.Count; k++)
+                        AddRoadCell(hits[k].Cell, hits[k].Point);
 
             // Adjacent grid cells can contain separate roads. Link them only across continuous paint.
             for (int cell = 0; cell < Flags.Length; cell++)

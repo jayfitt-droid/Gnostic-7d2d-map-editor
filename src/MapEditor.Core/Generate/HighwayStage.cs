@@ -327,7 +327,7 @@ public static partial class HighwayStage
             return highest;
         }
 
-        public PathGrid(World world, PrefabLibrary library, HighwayOptions options, bool detach = false)
+        public PathGrid(World world, PrefabLibrary library, HighwayOptions options, bool detach = false, bool shareRoads = true)
         {
             _size = world.Size;
             _ground = detach ? null : world.Height;
@@ -337,10 +337,20 @@ public static partial class HighwayStage
             Flags = new byte[w * w];
             Wiggle = new float[w * w];
             Hold = new float[w * w];
-            _roadPoints = new Vector2[w * w];
-            _roadEdges = new byte[w * w];
-            _nearRoad = new int[w * w];
-            _roadDistance = new byte[w * w];
+            if (shareRoads)
+            {
+                _roadPoints = new Vector2[w * w];
+                _roadEdges = new byte[w * w];
+                _nearRoad = new int[w * w];
+                _roadDistance = new byte[w * w];
+            }
+            else
+            {
+                _roadPoints = [];
+                _roadEdges = [];
+                _nearRoad = [];
+                _roadDistance = [];
+            }
             LegacyRoad = new bool[w * w];
             Array.Fill(Hold, float.NaN);
             var noise = new Noise(options.Seed);
@@ -407,29 +417,51 @@ public static partial class HighwayStage
 
             // Water wider than a causeway is gone round: a wet cell further than half of it from dry land blocks.
             int reach = Math.Max(0, options.CausewayMax / 2 / Step);
-            var dist = new int[w * w];
-            var queue = new Queue<int>();
-            for (int i = 0; i < w * w; i++)
+            if (reach == 0)
             {
-                if ((Flags[i] & Water) == 0) queue.Enqueue(i);
-                else dist[i] = int.MaxValue;
+                for (int i = 0; i < w * w; i++)
+                    if ((Flags[i] & Water) != 0) Flags[i] |= Blocked;
             }
-            while (queue.TryDequeue(out int i))
+            else
             {
-                int cx = i % w, cz = i / w;
-                foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
+                // Only enqueue shore water cells (distance 1 from dry land) and stop once distance exceeds reach.
+                var dist = new int[w * w];
+                var queue = new Queue<int>();
+                for (int cz = 0; cz < w; cz++)
                 {
-                    int nx = cx + dx, nz = cz + dz;
-                    if ((uint)nx >= (uint)w || (uint)nz >= (uint)w) continue;
-                    int n = nx + nz * w;
-                    if (dist[n] <= dist[i] + 1) continue;
-                    dist[n] = dist[i] + 1;
-                    queue.Enqueue(n);
+                    int row = cz * w;
+                    for (int cx = 0; cx < w; cx++)
+                    {
+                        int i = cx + row;
+                        if ((Flags[i] & Water) == 0) continue;
+                        if ((cx > 0 && (Flags[i - 1] & Water) == 0)
+                            || (cx + 1 < w && (Flags[i + 1] & Water) == 0)
+                            || (cz > 0 && (Flags[i - w] & Water) == 0)
+                            || (cz + 1 < w && (Flags[i + w] & Water) == 0))
+                        {
+                            dist[i] = 1;
+                            queue.Enqueue(i);
+                        }
+                        else
+                        {
+                            dist[i] = int.MaxValue;
+                        }
+                    }
                 }
+                while (queue.TryDequeue(out int i))
+                {
+                    int next = dist[i] + 1;
+                    if (next > reach) continue;
+                    int cx = i % w, cz = i / w;
+                    if (cx > 0 && dist[i - 1] > next) { dist[i - 1] = next; queue.Enqueue(i - 1); }
+                    if (cx + 1 < w && dist[i + 1] > next) { dist[i + 1] = next; queue.Enqueue(i + 1); }
+                    if (cz > 0 && dist[i - w] > next) { dist[i - w] = next; queue.Enqueue(i - w); }
+                    if (cz + 1 < w && dist[i + w] > next) { dist[i + w] = next; queue.Enqueue(i + w); }
+                }
+                for (int i = 0; i < w * w; i++)
+                    if ((Flags[i] & Water) != 0 && dist[i] > reach) Flags[i] |= Blocked;
             }
-            for (int i = 0; i < w * w; i++)
-                if ((Flags[i] & Water) != 0 && dist[i] > reach) Flags[i] |= Blocked;
-            if (roads is not null) IndexExistingRoads(roads);
+            if (roads is not null) IndexExistingRoads(roads, shareRoads);
         }
 
         // Capture the bare ground last, before the scratch edit rolls back and restores tool bridges.
@@ -603,12 +635,10 @@ public static partial class HighwayStage
                 while (stack.TryPop(out int i))
                 {
                     int x = i % w, z = i / w;
-                    foreach (int n in new[] { x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, z > 0 ? i - w : -1, z < w - 1 ? i + w : -1 })
-                        if (n >= 0 && land[n] < 0 && (Flags[n] & Water) == 0)
-                        {
-                            land[n] = next;
-                            stack.Push(n);
-                        }
+                    if (x > 0 && land[i - 1] < 0 && (Flags[i - 1] & Water) == 0) { land[i - 1] = next; stack.Push(i - 1); }
+                    if (x < w - 1 && land[i + 1] < 0 && (Flags[i + 1] & Water) == 0) { land[i + 1] = next; stack.Push(i + 1); }
+                    if (z > 0 && land[i - w] < 0 && (Flags[i - w] & Water) == 0) { land[i - w] = next; stack.Push(i - w); }
+                    if (z < w - 1 && land[i + w] < 0 && (Flags[i + w] & Water) == 0) { land[i + w] = next; stack.Push(i + w); }
                 }
                 next++;
             }
@@ -626,17 +656,11 @@ public static partial class HighwayStage
         public readonly int[] Parent = new int[cells];
         public readonly int[] Seen = new int[cells];
         public readonly int[] Closed = new int[cells];
+        public readonly PriorityQueue<int, float> Open = new();
         public int Stamp;
     }
 
     private static readonly ThreadLocal<Scratch?> Scratches = new();
-
-    /// <summary>RWG's octile distance (PathingUtils.DiagonalDist).</summary>
-    private static float Diagonal(int a, int b, int w)
-    {
-        float dx = MathF.Abs(a % w - b % w), dz = MathF.Abs(a / w - b / w);
-        return dx + dz - 0.585786f * MathF.Min(dx, dz);
-    }
 
     /// <summary>
     /// RWG's A* from <paramref name="start"/> to any of <paramref name="goals"/>: 8-way on the 10 m grid, no step
@@ -678,47 +702,90 @@ public static partial class HighwayStage
         bool shareRoads, Climb? climb, out bool exhausted)
     {
         exhausted = false;
-        if (goals.Count == 0) return null;
+        int goalCount = goals.Count;
+        if (goalCount == 0) return null;
         byte clearance = !clearStreets ? (byte)0 : country ? PathGrid.CountryClearance : PathGrid.HighwayClearance;
-        if ((grid.Flags[start] & clearance) != 0) return null;
+        var flags = grid.Flags;
+        if ((flags[start] & clearance) != 0) return null;
         int w = grid.Width;
         var s = Scratches.Value;
         if (s is null || s.G.Length != w * w) Scratches.Value = s = new Scratch(w * w);
         int stamp = ++s.Stamp;
-        var goalSet = goals.ToHashSet();
+
+        Span<int> goalCells = goalCount <= 16 ? stackalloc int[goalCount] : new int[goalCount];
+        Span<int> goalX = goalCount <= 16 ? stackalloc int[goalCount] : new int[goalCount];
+        Span<int> goalZ = goalCount <= 16 ? stackalloc int[goalCount] : new int[goalCount];
         int minX = start % w, maxX = minX, minZ = start / w, maxZ = minZ;
-        foreach (int g in goals)
+        for (int i = 0; i < goalCount; i++)
         {
-            minX = Math.Min(minX, g % w); maxX = Math.Max(maxX, g % w);
-            minZ = Math.Min(minZ, g / w); maxZ = Math.Max(maxZ, g / w);
+            int g = goals[i];
+            int gx = g % w, gz = g / w;
+            goalCells[i] = g;
+            goalX[i] = gx;
+            goalZ[i] = gz;
+            if (gx < minX) minX = gx;
+            if (gx > maxX) maxX = gx;
+            if (gz < minZ) minZ = gz;
+            if (gz > maxZ) maxZ = gz;
         }
+        HashSet<int>? goalSet = goalCount > 8 ? [.. goals] : null;
         minX = Math.Max(0, minX - 200); minZ = Math.Max(0, minZ - 200);
         maxX = Math.Min(w - 1, maxX + 200); maxZ = Math.Min(w - 1, maxZ + 200);
+
         float maxStep = country ? 12 : 11;
-        float H(int c)
+        float hWeight = shareRoads ? SharingHeuristic : 1.4f;
+        byte blockMask = (byte)(PathGrid.Blocked | clearance);
+        var height = grid.Height;
+        var hold = grid.Hold;
+        var wiggle = grid.Wiggle;
+        var legacyRoad = grid.LegacyRoad;
+        var gArr = s.G;
+        var seen = s.Seen;
+        var closed = s.Closed;
+        var parent = s.Parent;
+        bool hasClimb = climb is not null;
+        float climbMaxStraight = hasClimb ? climb!.MaxGrade * Step : 0;
+        float climbMaxDiag = hasClimb ? climb!.MaxGrade * 1.414214f * Step : 0;
+        float climbFreeStraight = hasClimb ? climb!.FreeGrade * Step : 0;
+        float climbFreeDiag = hasClimb ? climb!.FreeGrade * 1.414214f * Step : 0;
+        float climbRise = hasClimb ? climb!.RiseCost : 0;
+
+        float H(int cx, int cz, ReadOnlySpan<int> gxArr, ReadOnlySpan<int> gzArr)
         {
             float best = float.MaxValue;
-            foreach (int g in goals) best = MathF.Min(best, Diagonal(c, g, w));
-            return best * (shareRoads ? SharingHeuristic : 1.4f);
+            for (int i = 0; i < gxArr.Length; i++)
+            {
+                float dx = Math.Abs(cx - gxArr[i]);
+                float dz = Math.Abs(cz - gzArr[i]);
+                float d = dx + dz - 0.585786f * MathF.Min(dx, dz);
+                if (d < best) best = d;
+            }
+            return best * hWeight;
         }
-        bool Blocked(int c) => (grid.Flags[c] & (PathGrid.Blocked | clearance)) != 0;
-        // With climbing limits, the height the road keeps to: round a prefab, its held ground, as the profile has it.
-        float Ground(int c) => climb is not null && !float.IsNaN(grid.Hold[c]) ? grid.Hold[c] : grid.Height[c];
 
-        var open = new PriorityQueue<int, float>();
-        s.G[start] = 0;
-        s.Seen[start] = stamp;
-        s.Parent[start] = -1;
-        open.Enqueue(start, H(start));
+        bool IsGoal(int c, ReadOnlySpan<int> gCells)
+        {
+            if (goalSet is not null) return goalSet.Contains(c);
+            for (int i = 0; i < gCells.Length; i++)
+                if (gCells[i] == c) return true;
+            return false;
+        }
+
+        var open = s.Open;
+        open.Clear();
+        gArr[start] = 0;
+        seen[start] = stamp;
+        parent[start] = -1;
+        open.Enqueue(start, H(start % w, start / w, goalX, goalZ));
         int budget = 400_000;
         while (open.TryDequeue(out int node, out _))
         {
-            if (s.Closed[node] == stamp) continue;
-            s.Closed[node] = stamp;
-            if (goalSet.Contains(node))
+            if (closed[node] == stamp) continue;
+            closed[node] = stamp;
+            if (IsGoal(node, goalCells))
             {
                 var path = new List<int>();
-                for (int c = node; c >= 0; c = s.Parent[c]) path.Add(c);
+                for (int c = node; c >= 0; c = parent[c]) path.Add(c);
                 path.Reverse();
                 return path;
             }
@@ -728,44 +795,51 @@ public static partial class HighwayStage
                 return null;
             }
             int nx0 = node % w, nz0 = node / w;
-            float hNode = Ground(node);
+            float hNode = hasClimb && !float.IsNaN(hold[node]) ? hold[node] : height[node];
+            float gNode = gArr[node];
             for (int k = 0; k < 8; k++)
             {
                 var (dx, dz) = Neighbours8[k];
                 int nx = nx0 + dx, nz = nz0 + dz;
                 if (nx < minX || nz < minZ || nx > maxX || nz > maxZ) continue;
                 int nb = nx + nz * w;
-                if (s.Closed[nb] == stamp) continue;
-                bool goal = goalSet.Contains(nb);
-                if (goal && (grid.Flags[nb] & clearance) != 0) continue;
-                if (!goal && Blocked(nb)) continue;
-                bool diagonal = dx != 0 && dz != 0;
+                if (closed[nb] == stamp) continue;
+                bool goal = IsGoal(nb, goalCells);
+                byte f = flags[nb];
+                if (goal)
+                {
+                    if ((f & clearance) != 0) continue;
+                }
+                else if ((f & blockMask) != 0) continue;
+                bool diagonal = (k & 1) != 0;
                 // A diagonal step may not cut past a blocked cell.
-                if (diagonal && !goal && (Blocked(nx0 + dx + nz0 * w) || Blocked(nx0 + (nz0 + dz) * w))) continue;
-                float dh = MathF.Abs(Ground(nb) - hNode);
+                if (diagonal && !goal && ((flags[nx0 + dx + nz0 * w] & blockMask) != 0 || (flags[nx0 + (nz0 + dz) * w] & blockMask) != 0)) continue;
+                float hNb = hasClimb && !float.IsNaN(hold[nb]) ? hold[nb] : height[nb];
+                float dh = MathF.Abs(hNb - hNode);
                 float run = diagonal ? 1.414214f : 1f;
                 float heightCost;
-                if (climb is not null)
+                if (hasClimb)
                 {
-                    if (dh > climb.MaxGrade * run * Step) continue;
-                    heightCost = MathF.Max(0, dh - climb.FreeGrade * run * Step) * climb.RiseCost;
+                    float maxClimb = diagonal ? climbMaxDiag : climbMaxStraight;
+                    if (dh > maxClimb) continue;
+                    float freeClimb = diagonal ? climbFreeDiag : climbFreeStraight;
+                    heightCost = dh > freeClimb ? (dh - freeClimb) * climbRise : 0;
                 }
                 else
                 {
                     if (dh > maxStep) continue;
                     heightCost = (country ? dh : MathF.Max(0, dh - 0.5f) * 3) * 0.2f;
                 }
-                float move = run * grid.Wiggle[nb];
-                byte f = grid.Flags[nb];
+                float move = run * wiggle[nb];
                 if (shareRoads) move *= grid.RoadCost(node, nb, k);
-                else if (grid.LegacyRoad[nb]) move *= 0.5f;
+                else if (legacyRoad[nb]) move *= 0.5f;
                 if ((f & PathGrid.Water) != 0) move *= 4;
-                float g = s.G[node] + move + heightCost;
-                if (s.Seen[nb] == stamp && g >= s.G[nb]) continue;
-                s.Seen[nb] = stamp;
-                s.G[nb] = g;
-                s.Parent[nb] = node;
-                open.Enqueue(nb, g + H(nb));
+                float g = gNode + move + heightCost;
+                if (seen[nb] == stamp && g >= gArr[nb]) continue;
+                seen[nb] = stamp;
+                gArr[nb] = g;
+                parent[nb] = node;
+                open.Enqueue(nb, g + H(nx, nz, goalX, goalZ));
             }
         }
         return null;
@@ -1295,6 +1369,10 @@ public static partial class HighwayStage
         // Highways first, then country roads, so asphalt is down where gravel meets it.
         var order = planned.Where(p => p.Bridge is null).OrderBy(p => p.Kind == HighwayKind.Country).ToList();
         var exits = towns.SelectMany(t => t.Exits).ToLookup(e => e.Point, e => e.Tile.Rect);
+        var prefabIndex = new RoadOp.PrefabFootprintIndex(world, library);
+        var locked = RoadSteps.UnderPrefab(world, library);
+        var nearExit = RoadSteps.NearStreetExit(world, library);
+        var compressTasks = new List<Task>(order.Count);
         for (int i = 0; i < order.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -1328,16 +1406,17 @@ public static partial class HighwayStage
                     || (Vector2.DistanceSquared(centre, end) <= radius * radius && endTiles.Any(r => r.Contains(x, z)));
                 return (paint, false);
             }
-            road.Ground = GroundRecord.Capture(world, path, line, () =>
+            compressTasks.Add(GroundRecord.CaptureAsync(world, path, line, () =>
             {
-                RoadOp.Draw(world, path, line, profile, session, library, CellEdits);
+                RoadOp.Draw(world, path, line, profile, session, library, CellEdits, prefabIndex);
                 // A sharp turn on a slope, or this road over an earlier one, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, library, session);
-            });
+                RoadSteps.Ease(world, line, radius, library, session, locked, nearExit);
+            }, bytes => road.Ground = bytes));
             added.Add(road);
             double fraction = (double)(i + 1) / order.Count;
             progress?.Report(plannedGrid is null ? fraction : 0.8 + 0.2 * fraction);
         }
+        Task.WhenAll(compressTasks).GetAwaiter().GetResult();
         roads.AddRange(added);
         return new HighwayResult(added, [.. plan.Notes], 0);
     }
