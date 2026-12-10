@@ -26,8 +26,29 @@ internal static class GroundRecord
         return Capture(world, line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1)), draw);
     }
 
+    /// <summary>Captures the changed cells synchronously and encodes/compresses them on a background task.</summary>
+    internal static Task CaptureAsync(World world, RoadPath road, List<Vector2> line, Action draw, Action<byte[]> assign)
+    {
+        float reach = road.MaxReach + 2;
+        return CaptureAsync(world, line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1)), draw, assign);
+    }
+
+    /// <summary>Captures the changed cells synchronously and encodes/compresses them on a background task.</summary>
+    internal static Task CaptureAsync(World world, IEnumerable<GridRect> areas, Action draw, Action<byte[]> assign)
+    {
+        var snap = SnapshotBeforeAfter(world, areas, draw);
+        return Task.Run(() => assign(Encode(snap.Rects, snap.HeightBefore, snap.RoadBefore, snap.HeightAfter, snap.RoadAfter)));
+    }
+
     /// <summary>As the road version, for whatever <paramref name="draw"/> changes inside <paramref name="areas"/> (grid metres).</summary>
     internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw)
+    {
+        var snap = SnapshotBeforeAfter(world, areas, draw);
+        return Encode(snap.Rects, snap.HeightBefore, snap.RoadBefore, snap.HeightAfter, snap.RoadAfter);
+    }
+
+    private static (GridRect[] Rects, ushort[][] HeightBefore, byte[][] RoadBefore, ushort[][] HeightAfter, byte[][] RoadAfter)
+        SnapshotBeforeAfter(World world, IEnumerable<GridRect> areas, Action draw)
     {
         world.Roads ??= new Grid<byte>(world.Size, world.Size);
         int size = world.Size, across = (size + Block - 1) / Block;
@@ -42,58 +63,115 @@ internal static class GroundRecord
         }
 
         GridRect RectOf(int b) => new GridRect(b % across * Block, b / across * Block, b % across * Block + Block, b / across * Block + Block).Clamp(size, size);
-        var heightBefore = new Dictionary<int, ushort[]>();
-        var roadBefore = new Dictionary<int, byte[]>();
+        int blockCount = blocks.Count;
+        var rects = new GridRect[blockCount];
+        var heightBefore = new ushort[blockCount][];
+        var roadBefore = new byte[blockCount][];
+        int bi = 0;
         foreach (int b in blocks)
         {
             var r = RectOf(b);
-            var hb = new ushort[(r.X1 - r.X0) * (r.Z1 - r.Z0)];
+            rects[bi] = r;
+            int width = r.X1 - r.X0, height = r.Z1 - r.Z0;
+            var hb = new ushort[width * height];
             var rb = new byte[hb.Length];
             for (int z = r.Z0; z < r.Z1; z++)
             {
-                world.Height.Row(z)[r.X0..r.X1].CopyTo(hb.AsSpan((z - r.Z0) * (r.X1 - r.X0)));
-                world.Roads.Row(z)[r.X0..r.X1].CopyTo(rb.AsSpan((z - r.Z0) * (r.X1 - r.X0)));
+                int dst = (z - r.Z0) * width;
+                world.Height.Row(z)[r.X0..r.X1].CopyTo(hb.AsSpan(dst));
+                world.Roads.Row(z)[r.X0..r.X1].CopyTo(rb.AsSpan(dst));
             }
-            heightBefore[b] = hb;
-            roadBefore[b] = rb;
+            heightBefore[bi] = hb;
+            roadBefore[bi] = rb;
+            bi++;
         }
 
         draw();
 
-        using var ms = new MemoryStream();
+        var heightAfter = new ushort[blockCount][];
+        var roadAfter = new byte[blockCount][];
+        for (int idx = 0; idx < blockCount; idx++)
+        {
+            var r = rects[idx];
+            int width = r.X1 - r.X0, height = r.Z1 - r.Z0;
+            var ha = new ushort[width * height];
+            var ra = new byte[ha.Length];
+            for (int z = r.Z0; z < r.Z1; z++)
+            {
+                int dst = (z - r.Z0) * width;
+                world.Height.Row(z)[r.X0..r.X1].CopyTo(ha.AsSpan(dst));
+                world.Roads.Row(z)[r.X0..r.X1].CopyTo(ra.AsSpan(dst));
+            }
+            heightAfter[idx] = ha;
+            roadAfter[idx] = ra;
+        }
+        return (rects, heightBefore, roadBefore, heightAfter, roadAfter);
+    }
+
+    private static byte[] Encode(GridRect[] rects, ushort[][] heightBefore, byte[][] roadBefore, ushort[][] heightAfter, byte[][] roadAfter)
+    {
+        int blockCount = rects.Length;
+        using var ms = new MemoryStream(Math.Max(256, blockCount * 128));
         using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
         using (var w = new BinaryWriter(deflate))
         {
-            foreach (bool heights in new[] { true, false })
-                foreach (int b in blocks)
+            for (int pass = 0; pass < 2; pass++)
+            {
+                bool heights = pass == 0;
+                byte kind = heights ? (byte)4 : (byte)5;
+                for (int idx = 0; idx < blockCount; idx++)
                 {
-                    byte kind = heights ? (byte)4 : (byte)5;
-                    var r = RectOf(b);
+                    var r = rects[idx];
                     int width = r.X1 - r.X0;
-                    bool Changed(int x, int z)
-                    {
-                        int o = (z - r.Z0) * width + x - r.X0;
-                        bool road = world.Roads[x, z] != roadBefore[b][o];
-                        return heights ? road || world.Height[x, z] != heightBefore[b][o] : road;
-                    }
+                    var hb = heightBefore[idx];
+                    var rb = roadBefore[idx];
+                    var ha = heightAfter[idx];
+                    var ra = roadAfter[idx];
                     for (int z = r.Z0; z < r.Z1; z++)
                     {
-                        int x = r.X0;
-                        while (x < r.X1)
+                        int rowStart = (z - r.Z0) * width;
+                        var hNow = ha.AsSpan(rowStart, width);
+                        var rNow = ra.AsSpan(rowStart, width);
+                        var rbRow = rb.AsSpan(rowStart, width);
+                        bool roadSame = rNow.SequenceEqual(rbRow);
+                        if (!heights)
                         {
-                            if (!Changed(x, z)) { x++; continue; }
-                            int x0 = x;
-                            while (x < r.X1 && Changed(x, z)) x++;
-                            WriteHeader(w, kind, z, x0, x - x0);
-                            for (int i = x0; i < x; i++)
+                            if (roadSame) continue;
+                            int x = 0;
+                            while (x < width)
                             {
-                                int oi = (z - r.Z0) * width + i - r.X0;
-                                WriteValue(w, kind, heights ? heightBefore[b][oi] : roadBefore[b][oi]);
-                                WriteValue(w, kind, heights ? world.Height[i, z] : world.Roads[i, z]);
+                                if (rNow[x] == rbRow[x]) { x++; continue; }
+                                int x0 = x;
+                                while (x < width && rNow[x] != rbRow[x]) x++;
+                                WriteHeader(w, kind, z, r.X0 + x0, x - x0);
+                                for (int i = x0; i < x; i++)
+                                {
+                                    w.Write(rbRow[i]);
+                                    w.Write(rNow[i]);
+                                }
+                            }
+                        }
+                        else
+                        {
+                            var hbRow = hb.AsSpan(rowStart, width);
+                            if (roadSame && hNow.SequenceEqual(hbRow)) continue;
+                            int x = 0;
+                            while (x < width)
+                            {
+                                if (rNow[x] == rbRow[x] && hNow[x] == hbRow[x]) { x++; continue; }
+                                int x0 = x;
+                                while (x < width && (rNow[x] != rbRow[x] || hNow[x] != hbRow[x])) x++;
+                                WriteHeader(w, kind, z, r.X0 + x0, x - x0);
+                                for (int i = x0; i < x; i++)
+                                {
+                                    w.Write(hbRow[i]);
+                                    w.Write(hNow[i]);
+                                }
                             }
                         }
                     }
                 }
+            }
             w.Write((byte)0);
         }
         return ms.ToArray();

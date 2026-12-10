@@ -42,27 +42,39 @@ public static class RoadSteps
     {
         const int bucket = 64;
         int size = world.Size;
-        var exits = new Dictionary<(int, int), List<Vector2>>();
+        int across = (size + bucket - 1) / bucket;
+        var exits = new List<Vector2>?[across * across];
         foreach (var p in world.Prefabs)
         {
             if (library.Find(p.Name) is not { IsStreetTile: true }) continue;
             var f = PrefabPlacer.Footprint(world, p, library);
             float mx = (f.X0 + f.X1) / 2f, mz = (f.Z0 + f.Z1) / 2f;
-            foreach (var e in new Vector2[] { new(mx, f.Z0), new(mx, f.Z1), new(f.X0, mz), new(f.X1, mz) })
-            {
-                var key = ((int)MathF.Floor(e.X / bucket), (int)MathF.Floor(e.Y / bucket));
-                if (!exits.TryGetValue(key, out var list)) exits[key] = list = [];
-                list.Add(e);
-            }
+            AddExit(new(mx, f.Z0));
+            AddExit(new(mx, f.Z1));
+            AddExit(new(f.X0, mz));
+            AddExit(new(f.X1, mz));
+        }
+        void AddExit(Vector2 e)
+        {
+            int bx = Math.Clamp((int)MathF.Floor(e.X / bucket), 0, across - 1);
+            int bz = Math.Clamp((int)MathF.Floor(e.Y / bucket), 0, across - 1);
+            (exits[bx + bz * across] ??= []).Add(e);
         }
         return i =>
         {
             var at = new Vector2(i % size + 0.5f, i / size + 0.5f);
-            int bx = (int)MathF.Floor(at.X / bucket), bz = (int)MathF.Floor(at.Y / bucket);
-            for (int dz = -1; dz <= 1; dz++)
-                for (int dx = -1; dx <= 1; dx++)
-                    if (exits.TryGetValue((bx + dx, bz + dz), out var list) && list.Exists(e => Vector2.DistanceSquared(e, at) <= ExitReach * ExitReach))
-                        return true;
+            int bx = Math.Clamp((int)MathF.Floor(at.X / bucket), 0, across - 1);
+            int bz = Math.Clamp((int)MathF.Floor(at.Y / bucket), 0, across - 1);
+            int bz0 = Math.Max(0, bz - 1), bz1 = Math.Min(across - 1, bz + 1);
+            int bx0 = Math.Max(0, bx - 1), bx1 = Math.Min(across - 1, bx + 1);
+            for (int nz = bz0; nz <= bz1; nz++)
+                for (int nx = bx0; nx <= bx1; nx++)
+                {
+                    var list = exits[nx + nz * across];
+                    if (list is null) continue;
+                    for (int k = 0; k < list.Count; k++)
+                        if (Vector2.DistanceSquared(list[k], at) <= ExitReach * ExitReach) return true;
+                }
             return false;
         };
     }
@@ -76,7 +88,8 @@ public static class RoadSteps
     {
         const int bucket = 64;
         int size = world.Size;
-        var footprints = new Dictionary<(int, int), List<GridRect>>();
+        int across = (size + bucket - 1) / bucket;
+        var footprints = new List<GridRect>?[across * across];
         foreach (var p in world.Prefabs)
         {
             var footprint = PrefabPlacer.Footprint(world, p, library);
@@ -86,15 +99,16 @@ public static class RoadSteps
             if (f.IsEmpty) continue;
             for (int bz = f.Z0 / bucket; bz <= (f.Z1 - 1) / bucket; bz++)
                 for (int bx = f.X0 / bucket; bx <= (f.X1 - 1) / bucket; bx++)
-                {
-                    if (!footprints.TryGetValue((bx, bz), out var list)) footprints[(bx, bz)] = list = [];
-                    list.Add(f);
-                }
+                    (footprints[bx + bz * across] ??= []).Add(f);
         }
         return i =>
         {
             int x = i % size, z = i / size;
-            return footprints.TryGetValue((x / bucket, z / bucket), out var list) && list.Exists(f => f.Contains(x, z));
+            var list = footprints[x / bucket + z / bucket * across];
+            if (list is null) return false;
+            for (int k = 0; k < list.Count; k++)
+                if (list[k].Contains(x, z)) return true;
+            return false;
         };
     }
 
@@ -170,45 +184,62 @@ public static class RoadSteps
     /// ground and are left out of the average and the steps, as the game shows the prefab's own ground there. Returns the
     /// changed area.
     /// </summary>
-    internal static GridRect Ease(World world, IReadOnlyList<Vector2> line, float radius, PrefabLibrary library, EditSession session)
+    internal static GridRect Ease(World world, IReadOnlyList<Vector2> line, float radius, PrefabLibrary library, EditSession session,
+        Func<int, bool>? locked = null, Func<int, bool>? nearExit = null)
     {
         if (world.Roads is null || line.Count == 0) return GridRect.Empty;
         int size = world.Size, across = (size + Bucket - 1) / Bucket;
         var blocks = new HashSet<int>();
-        // The cells within radius + 1 m of the centreline: a step counts only if one of its pixels is among them, so
-        // other roads' steps further off stay as they are.
-        var onRoad = new HashSet<int>();
         float reach = radius + 1;
         for (int i = 0; i < line.Count; i++)
         {
             var a = line[i];
             var b = line[Math.Min(i + 1, line.Count - 1)];
-            var ab = b - a;
-            float inverseLengthSq = 1 / Math.Max(ab.LengthSquared(), 1e-6f);
             var r = new GridRect((int)MathF.Floor(MathF.Min(a.X, b.X) - reach), (int)MathF.Floor(MathF.Min(a.Y, b.Y) - reach),
                 (int)MathF.Ceiling(MathF.Max(a.X, b.X) + reach) + 1, (int)MathF.Ceiling(MathF.Max(a.Y, b.Y) + reach) + 1).Clamp(size, size);
             if (r.IsEmpty) continue;
-            for (int z = r.Z0; z < r.Z1; z++)
-                for (int x = r.X0; x < r.X1; x++)
-                {
-                    var c = new Vector2(x + 0.5f, z + 0.5f);
-                    float t = Math.Clamp(Vector2.Dot(c - a, ab) * inverseLengthSq, 0, 1);
-                    if (Vector2.DistanceSquared(c, a + ab * t) <= reach * reach) onRoad.Add(x + z * size);
-                }
             for (int bz = r.Z0 / Bucket; bz <= (r.Z1 - 1) / Bucket; bz++)
                 for (int bx = r.X0 / Bucket; bx <= (r.X1 - 1) / Bucket; bx++)
                     blocks.Add(bx + bz * across);
         }
-        bool OnRoad(int x, int z) => onRoad.Contains(x + z * size) || onRoad.Contains(x + 1 + z * size) || onRoad.Contains(x + (z + 1) * size);
 
-        var locked = UnderPrefab(world, library);
-        var nearExit = NearStreetExit(world, library);
+        locked ??= UnderPrefab(world, library);
+        nearExit ??= NearStreetExit(world, library);
+        HashSet<int>? onRoad = null;
+        bool OnRoad(int x, int z)
+        {
+            if (onRoad is null)
+            {
+                // The cells within radius + 1 m of the centreline: built lazily only when a step exists in the touched blocks.
+                onRoad = new HashSet<int>();
+                float reachSq = reach * reach;
+                for (int i = 0; i < line.Count; i++)
+                {
+                    var a = line[i];
+                    var b = line[Math.Min(i + 1, line.Count - 1)];
+                    var ab = b - a;
+                    float inverseLengthSq = 1 / Math.Max(ab.LengthSquared(), 1e-6f);
+                    var r = new GridRect((int)MathF.Floor(MathF.Min(a.X, b.X) - reach), (int)MathF.Floor(MathF.Min(a.Y, b.Y) - reach),
+                        (int)MathF.Ceiling(MathF.Max(a.X, b.X) + reach) + 1, (int)MathF.Ceiling(MathF.Max(a.Y, b.Y) + reach) + 1).Clamp(size, size);
+                    if (r.IsEmpty) continue;
+                    for (int rz = r.Z0; rz < r.Z1; rz++)
+                        for (int rx = r.X0; rx < r.X1; rx++)
+                        {
+                            var c = new Vector2(rx + 0.5f, rz + 0.5f);
+                            float t = Math.Clamp(Vector2.Dot(c - a, ab) * inverseLengthSq, 0, 1);
+                            if (Vector2.DistanceSquared(c, a + ab * t) <= reachSq) onRoad.Add(rx + rz * size);
+                        }
+                }
+            }
+            return onRoad.Contains(x + z * size) || onRoad.Contains(x + 1 + z * size) || onRoad.Contains(x + (z + 1) * size);
+        }
+
         var changed = GridRect.Empty;
         for (int pass = 0; pass < EasePasses; pass++)
         {
             var steps = blocks.SelectMany(b => Find(world, new GridRect(b % across * Bucket, b / across * Bucket,
                 b % across * Bucket + Bucket, b / across * Bucket + Bucket), locked, EaseStep))
-                .Where(s => OnRoad(s.X, s.Z) && (s.Step > PrefabPlacer.RoadStep || nearExit(s.X + s.Z * size))).ToList();
+                .Where(s => (s.Step > PrefabPlacer.RoadStep || nearExit(s.X + s.Z * size)) && OnRoad(s.X, s.Z)).ToList();
             if (steps.Count == 0) break;
             foreach (var spot in Spots(steps))
             {

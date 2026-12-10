@@ -295,9 +295,58 @@ public static class RoadOp
         PrefabLibrary? library = null) =>
         Draw(world, road, line, profile, session, library, null);
 
+    /// <summary>Spatial index of prefab footprints for repeated <see cref="Draw"/> calls when prefabs do not change.</summary>
+    internal sealed class PrefabFootprintIndex
+    {
+        private const int Bucket = 128;
+        private readonly int _size, _across;
+        private readonly List<(GridRect Rect, bool Bridge)>?[] _buckets;
+
+        public PrefabFootprintIndex(World world, PrefabLibrary library)
+        {
+            _size = world.Size;
+            _across = (_size + Bucket - 1) / Bucket;
+            _buckets = new List<(GridRect, bool)>?[_across * _across];
+            foreach (var prefab in world.Prefabs)
+            {
+                bool bridge = library.Find(prefab.Name) is { IsBridge: true };
+                var rect = PrefabPlacer.Footprint(world, prefab, library).Clamp(_size, _size);
+                if (rect.IsEmpty) continue;
+                int bz0 = rect.Z0 / Bucket, bz1 = (rect.Z1 - 1) / Bucket;
+                int bx0 = rect.X0 / Bucket, bx1 = (rect.X1 - 1) / Bucket;
+                for (int bz = bz0; bz <= bz1; bz++)
+                    for (int bx = bx0; bx <= bx1; bx++)
+                        (_buckets[bx + bz * _across] ??= []).Add((rect, bridge));
+            }
+        }
+
+        public void ForEachIn(GridRect area, bool grade, Action<GridRect, bool> visit)
+        {
+            var c = area.Clamp(_size, _size);
+            if (c.IsEmpty) return;
+            int bz0 = c.Z0 / Bucket, bz1 = (c.Z1 - 1) / Bucket;
+            int bx0 = c.X0 / Bucket, bx1 = (c.X1 - 1) / Bucket;
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    var list = _buckets[bx + bz * _across];
+                    if (list is null) continue;
+                    for (int i = 0; i < list.Count; i++)
+                    {
+                        var (rect, bridge) = list[i];
+                        if (!grade && !bridge) continue;
+                        if (rect.X1 <= c.X0 || rect.X0 >= c.X1 || rect.Z1 <= c.Z0 || rect.Z0 >= c.Z1) continue;
+                        // Visit each spanning prefab only in its first overlapping bucket.
+                        if (bx > Math.Max(bx0, rect.X0 / Bucket) || bz > Math.Max(bz0, rect.Z0 / Bucket)) continue;
+                        visit(rect, bridge);
+                    }
+                }
+        }
+    }
+
     /// <summary>Draws a road with optional paint and grading limits for each cell, indexed as x + z * world size.</summary>
     internal static GridRect Draw(World world, RoadPath road, List<Vector2> line, float[] profile, EditSession session,
-        PrefabLibrary? library, Func<int, (bool Paint, bool Grade)>? cellEdits)
+        PrefabLibrary? library, Func<int, (bool Paint, bool Grade)>? cellEdits, PrefabFootprintIndex? prefabIndex = null)
     {
         if (line.Count < 2 || road.Radius <= 0) return GridRect.Empty;
         world.Roads ??= new Grid<byte>(world.Size, world.Size);
@@ -323,32 +372,47 @@ public static class RoadOp
         }
 
         var footprints = new Dictionary<int, List<(GridRect Rect, bool Bridge)>>();
-        library ??= PrefabLibrary.Empty;
-        foreach (var prefab in world.Prefabs)
+        if (prefabIndex is not null)
         {
-            bool bridge = library.Find(prefab.Name) is { IsBridge: true };
-            if (!road.Grade && !bridge) continue;
-            var rect = PrefabPlacer.Footprint(world, prefab, library);
-            foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
+            prefabIndex.ForEachIn(searchBounds, road.Grade, (rect, bridge) =>
             {
-                if (!tiles.ContainsKey(tile)) continue;
-                if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
-                occupied.Add((rect, bridge));
+                foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
+                {
+                    if (!tiles.ContainsKey(tile)) continue;
+                    if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
+                    occupied.Add((rect, bridge));
+                }
+            });
+        }
+        else
+        {
+            library ??= PrefabLibrary.Empty;
+            foreach (var prefab in world.Prefabs)
+            {
+                bool bridge = library.Find(prefab.Name) is { IsBridge: true };
+                if (!road.Grade && !bridge) continue;
+                var rect = PrefabPlacer.Footprint(world, prefab, library);
+                foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
+                {
+                    if (!tiles.ContainsKey(tile)) continue;
+                    if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
+                    occupied.Add((rect, bridge));
+                }
             }
         }
 
-        Span<float> distances = stackalloc float[tileSize * tileSize];
-        Span<float> roadHeights = stackalloc float[tileSize * tileSize];
-        Span<bool> protectedCells = stackalloc bool[tileSize * tileSize];
-        Span<bool> bridgeDeck = stackalloc bool[tileSize * tileSize];
         var roads = world.Roads.Data;
         var height = world.Height.Data;
         float core = road.HasShoulder ? road.Radius - 1 : road.Radius;
         float radiusSq = road.Radius * road.Radius, coreSq = core * core;
         float minimum = road.BlendDistance, maximum = road.MaxBlendDistance;
-        var bounds = GridRect.Empty;
-        foreach (var (tile, candidates) in tiles)
+
+        GridRect ProcessTile(int tile, List<int> candidates, bool lockSession)
         {
+            Span<float> distances = stackalloc float[tileSize * tileSize];
+            Span<float> roadHeights = stackalloc float[tileSize * tileSize];
+            Span<bool> protectedCells = stackalloc bool[tileSize * tileSize];
+            Span<bool> bridgeDeck = stackalloc bool[tileSize * tileSize];
             int x0 = tile % tilesAcross * tileSize, z0 = tile / tilesAcross * tileSize;
             var rect = new GridRect(x0, z0, x0 + tileSize, z0 + tileSize).Clamp(size, size);
             int width = rect.X1 - x0;
@@ -360,29 +424,43 @@ public static class RoadOp
             // The nearest segment determines each cell's road height. A tile's largest possible
             // height difference bounds the search while preserving that choice.
             distances.Fill(reachSq);
-            foreach (int i in candidates)
+            for (int ci = 0; ci < candidates.Count; ci++)
             {
+                int i = candidates[ci];
                 var (a, ab, inverseLengthSq) = segments[i];
                 var area = Intersect(rect, SegmentBounds(a, line[i + 1], tileReach));
+                if (area.IsEmpty) continue;
                 float startHeight = profile[i], rise = profile[i + 1] - startHeight;
+                float ax = a.X, ay = a.Y, abx = ab.X, aby = ab.Y;
                 for (int z = area.Z0; z < area.Z1; z++)
+                {
+                    float pz = z + 0.5f;
+                    float py = pz - ay;
+                    int rowBase = (z - z0) * width - x0;
                     for (int x = area.X0; x < area.X1; x++)
                     {
-                        var p = new Vector2(x + 0.5f, z + 0.5f);
-                        float t = Math.Clamp(Vector2.Dot(p - a, ab) * inverseLengthSq, 0, 1);
-                        float d = Vector2.DistanceSquared(p, a + ab * t);
-                        int cell = x - x0 + (z - z0) * width;
+                        float px0 = x + 0.5f;
+                        float px = px0 - ax;
+                        float t = (px * abx + py * aby) * inverseLengthSq;
+                        if (t < 0) t = 0;
+                        else if (t > 1) t = 1;
+                        float dx = px0 - (ax + abx * t);
+                        float dy = pz - (ay + aby * t);
+                        float d = dx * dx + dy * dy;
+                        int cell = x + rowBase;
                         if (d >= distances[cell]) continue;
                         distances[cell] = d;
                         roadHeights[cell] = startHeight + rise * t;
                     }
+                }
             }
 
             protectedCells.Clear();
             bridgeDeck.Clear();
             if (footprints.TryGetValue(tile, out var occupied))
-                foreach (var (footprint, bridge) in occupied)
+                for (int oi = 0; oi < occupied.Count; oi++)
                 {
+                    var (footprint, bridge) = occupied[oi];
                     var area = Intersect(rect, footprint);
                     for (int z = area.Z0; z < area.Z1; z++)
                     {
@@ -410,7 +488,11 @@ public static class RoadOp
                         // Asphalt wins where roads meet, so gravel joining a highway does not cut through it.
                         if (existing != type && (existing != RoadType.Asphalt || type == RoadType.Asphalt))
                         {
-                            if (!touchedRoads) session.Touch(world.Roads, rect);
+                            if (!touchedRoads)
+                            {
+                                if (lockSession) { lock (session) session.Touch(world.Roads, rect); }
+                                else session.Touch(world.Roads, rect);
+                            }
                             touchedRoads = true;
                             roads[key] = (byte)type;
                         }
@@ -424,11 +506,48 @@ public static class RoadOp
                     if (bankHeight == delta) continue;
                     ushort raw = TerrainBrush.ToRaw(roadHeight + bankHeight);
                     if (raw == height[key]) continue;
-                    if (!touchedHeight) session.Touch(world.Height, rect);
+                    if (!touchedHeight)
+                    {
+                        if (lockSession) { lock (session) session.Touch(world.Height, rect); }
+                        else session.Touch(world.Height, rect);
+                    }
                     touchedHeight = true;
                     height[key] = raw;
                 }
-            if (touchedRoads || touchedHeight) bounds = bounds.Union(rect);
+            return touchedRoads || touchedHeight ? rect : GridRect.Empty;
+        }
+
+        var bounds = GridRect.Empty;
+        if (tiles.Count < 16)
+        {
+            foreach (var (tile, candidates) in tiles)
+                bounds = bounds.Union(ProcessTile(tile, candidates, lockSession: false));
+        }
+        else
+        {
+            // Group 16 m tiles by their 64 m EditSession undo tile so each undo tile is owned by one thread.
+            const int subTilesPerUndo = EditSession.TileSize / tileSize;
+            int undoAcross = (tilesAcross + subTilesPerUndo - 1) / subTilesPerUndo;
+            var groups = new Dictionary<int, List<(int Tile, List<int> Candidates)>>();
+            foreach (var (tile, candidates) in tiles)
+            {
+                int tx = tile % tilesAcross, tz = tile / tilesAcross;
+                int undoId = tx / subTilesPerUndo + tz / subTilesPerUndo * undoAcross;
+                if (!groups.TryGetValue(undoId, out var list)) groups[undoId] = list = [];
+                list.Add((tile, candidates));
+            }
+            var groupList = groups.Values.ToList();
+            var groupBounds = new GridRect[groupList.Count];
+            Parallel.For(0, groupList.Count, gi =>
+            {
+                var list = groupList[gi];
+                var local = GridRect.Empty;
+                for (int i = 0; i < list.Count; i++)
+                    local = local.Union(ProcessTile(list[i].Tile, list[i].Candidates, lockSession: true));
+                groupBounds[gi] = local;
+            });
+            for (int gi = 0; gi < groupBounds.Length; gi++)
+                bounds = bounds.Union(groupBounds[gi]);
         }
         return bounds;
 
