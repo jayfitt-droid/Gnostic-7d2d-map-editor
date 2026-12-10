@@ -1,3 +1,4 @@
+using System.Runtime.Intrinsics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -106,58 +107,348 @@ public static class StampOp
     /// </summary>
     public static GridRect Draw(Grid<ushort> height, Grid<byte>? waterGrid, StampImage stamp, StampPlacement p)
     {
-        float scale = p.SizeMetres / stamp.Size;
         var rect = Reach(p, height.Width, height.Height);
         if (rect.IsEmpty) return GridRect.Empty;
         bool water = p.ApplyWater && waterGrid is not null;
-
-        // Map rotation is clockwise on a north-up view; grid z points north, so that is a negative angle in grid space.
-        float angle = -p.RotationDegrees * MathF.PI / 180f;
-        float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
-        float centre = stamp.Size / 2f;
-
-        // Rows are independent, so a large stamp (RWG's plains reach 2 km) is drawn on every core.
-        void Row(int z)
-        {
-            var row = height.Row(z);
-            float dz = z - p.Z;
-            for (int x = rect.X0; x < rect.X1; x++)
-            {
-                float dx = x - p.X;
-                // Inverse-rotate the destination cell into stamp pixel space.
-                float sx = (dx * cos + dz * sin) / scale + centre;
-                float sy = (-dx * sin + dz * cos) / scale + centre;
-                float alpha = stamp.SampleAlpha(sx, sy) * p.Strength;
-                if (alpha >= 1e-5f)
-                {
-                    float target = stamp.SampleHeight(sx, sy) * p.HeightScale + p.HeightOffset;
-                    float h = row[x] / 257f;
-                    h = p.Additive ? h + target * alpha : h + (target - h) * Math.Min(alpha, 1f);
-                    row[x] = TerrainBrush.ToRaw(h);
-                }
-                if (water && waterGrid![x, z] == 0 && (stamp.HasWater ? stamp.SampleWater(sx, sy) : stamp.SampleAlpha(sx, sy)) >= 1e-5f)
-                    waterGrid[x, z] = p.WaterLevel;
-            }
-        }
         if ((long)(rect.X1 - rect.X0) * (rect.Z1 - rect.Z0) < 1 << 16)
-            for (int z = rect.Z0; z < rect.Z1; z++) Row(z);
+            DrawClipped(height, waterGrid, stamp, p, rect, water);
         else
-            Parallel.For(rect.Z0, rect.Z1, Row);
+        {
+            var prepared = new PreparedStamp(stamp, p);
+            Parallel.For(rect.Z0, rect.Z1, z => DrawRow(height, waterGrid, in prepared, rect.X0, rect.X1, z, water));
+        }
 
         if (water) FinalizeWater(height, waterGrid!, rect);
         return rect;
     }
 
+    internal readonly struct PreparedStamp
+    {
+        public readonly StampImage Stamp;
+        public readonly float X, Z, Scale, InvScale, Cos, Sin, CosInv, SinInv, Centre;
+        public readonly int StampSize, StampMax;
+        public readonly float[]? AlphaData, HeightData, WaterData;
+        public readonly float AlphaConst, HeightConst, Strength, HeightScale, HeightOffset;
+        public readonly bool Additive, HasWater;
+        public readonly byte WaterLevel;
+
+        public PreparedStamp(StampImage stamp, StampPlacement p)
+        {
+            Stamp = stamp;
+            X = p.X;
+            Z = p.Z;
+            Scale = p.SizeMetres / stamp.Size;
+            InvScale = 1f / Scale;
+            // Map rotation is clockwise on a north-up view; grid z points north, so that is a negative angle in grid space.
+            float angle = -p.RotationDegrees * MathF.PI / 180f;
+            Cos = MathF.Cos(angle);
+            Sin = MathF.Sin(angle);
+            CosInv = Cos * InvScale;
+            SinInv = Sin * InvScale;
+            Centre = stamp.Size / 2f;
+            StampSize = stamp.Size;
+            StampMax = StampSize - 1;
+            AlphaData = stamp.Alpha;
+            HeightData = stamp.Height;
+            WaterData = stamp.Water;
+            AlphaConst = stamp.AlphaConst;
+            HeightConst = stamp.HeightConst;
+            Strength = p.Strength;
+            HeightScale = p.HeightScale;
+            HeightOffset = p.HeightOffset;
+            Additive = p.Additive;
+            HasWater = stamp.HasWater;
+            WaterLevel = p.WaterLevel;
+        }
+    }
+
+    internal static void DrawClipped(Grid<ushort> height, Grid<byte>? waterGrid, StampImage stamp, StampPlacement p, GridRect clip, bool water = false)
+    {
+        var prepared = new PreparedStamp(stamp, p);
+        DrawClipped(height, waterGrid, in prepared, clip, water);
+    }
+
+    internal static void DrawClipped(Grid<ushort> height, Grid<byte>? waterGrid, in PreparedStamp s, GridRect clip, bool water = false)
+    {
+        for (int z = clip.Z0; z < clip.Z1; z++)
+            DrawRow(height, waterGrid, in s, clip.X0, clip.X1, z, water);
+    }
+
+    private static readonly Vector256<float> Offsets8 = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
+
+    private static void DrawRow(Grid<ushort> height, Grid<byte>? waterGrid, in PreparedStamp s, int x0Bound, int x1Bound, int z, bool water)
+    {
+        float dz = z - s.Z;
+        float cos = s.Cos, sin = s.Sin, scale = s.Scale, centre = s.Centre;
+        float dzSin = dz * sin, dzCos = dz * cos;
+        int xStart = x0Bound, xEnd = x1Bound;
+        ClipLinear(s.CosInv, dz * s.SinInv + centre, s.X, s.StampSize, ref xStart, ref xEnd);
+        ClipLinear(-s.SinInv, dz * s.CosInv + centre, s.X, s.StampSize, ref xStart, ref xEnd);
+        if (xStart >= xEnd) return;
+
+        var row = height.Row(z);
+        float px = s.X;
+        int stampSize = s.StampSize, stampMax = s.StampMax;
+        float[]? alphaData = s.AlphaData, heightData = s.HeightData;
+        float alphaConst = s.AlphaConst, heightConst = s.HeightConst;
+        float strength = s.Strength, heightScale = s.HeightScale, heightOffset = s.HeightOffset;
+        bool additive = s.Additive;
+        const float maxRaw = 255f * 257f;
+
+        if (!water)
+        {
+            int x = xStart;
+            if (Vector256.IsHardwareAccelerated && xEnd - xStart >= 8)
+            {
+                var vCos = Vector256.Create(cos);
+                var vNegSin = Vector256.Create(-sin);
+                var vDzSin = Vector256.Create(dzSin);
+                var vDzCos = Vector256.Create(dzCos);
+                var vScale = Vector256.Create(scale);
+                var vCentre = Vector256.Create(centre);
+                var vZero = Vector256<float>.Zero;
+                var vLimit = Vector256.Create((float)(stampSize - 1));
+                var vStampSize = Vector256.Create(stampSize);
+                var vStrength = Vector256.Create(strength);
+                var vEps = Vector256.Create(1e-5f);
+                var vOne = Vector256<float>.One;
+                var vHeightScale = Vector256.Create(heightScale);
+                var vHeightOffset = Vector256.Create(heightOffset);
+                var v257 = Vector256.Create(257f);
+                var vMaxRaw = Vector256.Create(maxRaw);
+                var vAlphaConst = Vector256.Create(alphaConst);
+                var vHeightConst = Vector256.Create(heightConst);
+                int xVecEnd = xEnd - 7;
+                for (; x < xVecEnd; x += 8)
+                {
+                    var vDx = Vector256.Create(x - px) + Offsets8;
+                    var vSx = (vDx * vCos + vDzSin) / vScale + vCentre;
+                    var vSy = (vDx * vNegSin + vDzCos) / vScale + vCentre;
+
+                    // Fast path when all 8 pixels are strictly inside [0, stampSize - 1), so x0+1 and y0+1 never clamp.
+                    if (!Vector256.GreaterThanOrEqualAll(vSx, vZero) || !Vector256.LessThanAll(vSx, vLimit)
+                        || !Vector256.GreaterThanOrEqualAll(vSy, vZero) || !Vector256.LessThanAll(vSy, vLimit))
+                    {
+                        for (int k = 0; k < 8; k++)
+                            DrawPixelScalar(row, x + k, px, cos, sin, dzSin, dzCos, scale, centre, stampSize, stampMax,
+                                alphaData, heightData, alphaConst, heightConst, strength, heightScale, heightOffset, additive);
+                        continue;
+                    }
+
+                    var vX0 = Vector256.ConvertToInt32(vSx);
+                    var vY0 = Vector256.ConvertToInt32(vSy);
+                    var vFx = vSx - Vector256.ConvertToSingle(vX0);
+                    var vFy = vSy - Vector256.ConvertToSingle(vY0);
+                    var vIdx = vY0 * vStampSize + vX0;
+
+                    int i0 = vIdx[0], i1 = vIdx[1], i2 = vIdx[2], i3 = vIdx[3];
+                    int i4 = vIdx[4], i5 = vIdx[5], i6 = vIdx[6], i7 = vIdx[7];
+
+                    Vector256<float> vAlphaSample;
+                    if (alphaData is null) vAlphaSample = vAlphaConst;
+                    else
+                    {
+                        var a00 = Vector256.Create(alphaData[i0], alphaData[i1], alphaData[i2], alphaData[i3],
+                            alphaData[i4], alphaData[i5], alphaData[i6], alphaData[i7]);
+                        var a10 = Vector256.Create(alphaData[i0 + 1], alphaData[i1 + 1], alphaData[i2 + 1], alphaData[i3 + 1],
+                            alphaData[i4 + 1], alphaData[i5 + 1], alphaData[i6 + 1], alphaData[i7 + 1]);
+                        var a01 = Vector256.Create(alphaData[i0 + stampSize], alphaData[i1 + stampSize], alphaData[i2 + stampSize], alphaData[i3 + stampSize],
+                            alphaData[i4 + stampSize], alphaData[i5 + stampSize], alphaData[i6 + stampSize], alphaData[i7 + stampSize]);
+                        var a11 = Vector256.Create(alphaData[i0 + stampSize + 1], alphaData[i1 + stampSize + 1], alphaData[i2 + stampSize + 1], alphaData[i3 + stampSize + 1],
+                            alphaData[i4 + stampSize + 1], alphaData[i5 + stampSize + 1], alphaData[i6 + stampSize + 1], alphaData[i7 + stampSize + 1]);
+                        var top = a00 + (a10 - a00) * vFx;
+                        var bot = a01 + (a11 - a01) * vFx;
+                        vAlphaSample = top + (bot - top) * vFy;
+                    }
+                    var vAlpha = vAlphaSample * vStrength;
+                    var vActive = Vector256.GreaterThanOrEqual(vAlpha, vEps);
+                    if (vActive == Vector256<float>.Zero) continue;
+
+                    Vector256<float> vHeightSample;
+                    if (heightData is null) vHeightSample = vHeightConst;
+                    else
+                    {
+                        var h00 = Vector256.Create(heightData[i0], heightData[i1], heightData[i2], heightData[i3],
+                            heightData[i4], heightData[i5], heightData[i6], heightData[i7]);
+                        var h10 = Vector256.Create(heightData[i0 + 1], heightData[i1 + 1], heightData[i2 + 1], heightData[i3 + 1],
+                            heightData[i4 + 1], heightData[i5 + 1], heightData[i6 + 1], heightData[i7 + 1]);
+                        var h01 = Vector256.Create(heightData[i0 + stampSize], heightData[i1 + stampSize], heightData[i2 + stampSize], heightData[i3 + stampSize],
+                            heightData[i4 + stampSize], heightData[i5 + stampSize], heightData[i6 + stampSize], heightData[i7 + stampSize]);
+                        var h11 = Vector256.Create(heightData[i0 + stampSize + 1], heightData[i1 + stampSize + 1], heightData[i2 + stampSize + 1], heightData[i3 + stampSize + 1],
+                            heightData[i4 + stampSize + 1], heightData[i5 + stampSize + 1], heightData[i6 + stampSize + 1], heightData[i7 + stampSize + 1]);
+                        var top = h00 + (h10 - h00) * vFx;
+                        var bot = h01 + (h11 - h01) * vFx;
+                        vHeightSample = top + (bot - top) * vFy;
+                    }
+
+                    var vTarget = vHeightSample * vHeightScale + vHeightOffset;
+                    var vCurRaw = Vector256.Create((float)row[x], row[x + 1], row[x + 2], row[x + 3],
+                        row[x + 4], row[x + 5], row[x + 6], row[x + 7]);
+                    var vH = vCurRaw / v257;
+                    var vNewH = additive
+                        ? vH + vTarget * vAlpha
+                        : vH + (vTarget - vH) * Vector256.Min(vAlpha, vOne);
+                    var vNewRaw = Vector256.Clamp(Vector256.Round(vNewH * v257), vZero, vMaxRaw);
+                    var vOut = Vector256.ConditionalSelect(vActive, vNewRaw, vCurRaw);
+                    var vInt = Vector256.ConvertToInt32(vOut);
+                    row[x] = (ushort)vInt[0];
+                    row[x + 1] = (ushort)vInt[1];
+                    row[x + 2] = (ushort)vInt[2];
+                    row[x + 3] = (ushort)vInt[3];
+                    row[x + 4] = (ushort)vInt[4];
+                    row[x + 5] = (ushort)vInt[5];
+                    row[x + 6] = (ushort)vInt[6];
+                    row[x + 7] = (ushort)vInt[7];
+                }
+            }
+            for (; x < xEnd; x++)
+                DrawPixelScalar(row, x, px, cos, sin, dzSin, dzCos, scale, centre, stampSize, stampMax,
+                    alphaData, heightData, alphaConst, heightConst, strength, heightScale, heightOffset, additive);
+        }
+        else
+        {
+            var waterRow = waterGrid!.Row(z);
+            float[]? waterData = s.WaterData;
+            bool hasWater = s.HasWater;
+            byte waterLevel = s.WaterLevel;
+            for (int x = xStart; x < xEnd; x++)
+            {
+                float dx = x - px;
+                float sx = (dx * cos + dzSin) / scale + centre;
+                float sy = (-dx * sin + dzCos) / scale + centre;
+                if (!(sx >= 0 && sx < stampSize && sy >= 0 && sy < stampSize)) continue;
+
+                int x0 = (int)sx, y0 = (int)sy;
+                int x1 = x0 < stampMax ? x0 + 1 : stampMax;
+                int y1 = y0 < stampMax ? y0 + 1 : stampMax;
+                float fx = sx - x0, fy = sy - y0;
+                int r0 = y0 * stampSize, r1 = y1 * stampSize;
+                int i00 = r0 + x0, i10 = r0 + x1, i01 = r1 + x0, i11 = r1 + x1;
+
+                float alphaSample;
+                if (alphaData is null) alphaSample = alphaConst;
+                else
+                {
+                    float a = alphaData[i00], b = alphaData[i10];
+                    float c = alphaData[i01], d = alphaData[i11];
+                    float top = a + (b - a) * fx, bottom = c + (d - c) * fx;
+                    alphaSample = top + (bottom - top) * fy;
+                }
+                float alpha = alphaSample * strength;
+                if (alpha >= 1e-5f)
+                {
+                    float heightSample;
+                    if (heightData is null) heightSample = heightConst;
+                    else
+                    {
+                        float a = heightData[i00], b = heightData[i10];
+                        float c = heightData[i01], d = heightData[i11];
+                        float top = a + (b - a) * fx, bottom = c + (d - c) * fx;
+                        heightSample = top + (bottom - top) * fy;
+                    }
+                    float target = heightSample * heightScale + heightOffset;
+                    float h = row[x] / 257f;
+                    h = additive ? h + target * alpha : h + (target - h) * Math.Min(alpha, 1f);
+                    row[x] = TerrainBrush.ToRaw(h);
+                }
+                if (waterRow[x] == 0)
+                {
+                    float wSample = alphaSample;
+                    if (hasWater)
+                    {
+                        float a = waterData![i00], b = waterData[i10];
+                        float c = waterData[i01], d = waterData[i11];
+                        float top = a + (b - a) * fx, bottom = c + (d - c) * fx;
+                        wSample = top + (bottom - top) * fy;
+                    }
+                    if (wSample >= 1e-5f) waterRow[x] = waterLevel;
+                }
+            }
+        }
+    }
+
+    private static void DrawPixelScalar(Span<ushort> row, int x, float px, float cos, float sin, float dzSin, float dzCos,
+        float scale, float centre, int stampSize, int stampMax, float[]? alphaData, float[]? heightData, float alphaConst,
+        float heightConst, float strength, float heightScale, float heightOffset, bool additive)
+    {
+        float dx = x - px;
+        float sx = (dx * cos + dzSin) / scale + centre;
+        float sy = (-dx * sin + dzCos) / scale + centre;
+        if (!(sx >= 0 && sx < stampSize && sy >= 0 && sy < stampSize)) return;
+
+        int x0 = (int)sx, y0 = (int)sy;
+        int x1 = x0 < stampMax ? x0 + 1 : stampMax;
+        int y1 = y0 < stampMax ? y0 + 1 : stampMax;
+        float fx = sx - x0, fy = sy - y0;
+        int r0 = y0 * stampSize, r1 = y1 * stampSize;
+        int i00 = r0 + x0, i10 = r0 + x1, i01 = r1 + x0, i11 = r1 + x1;
+
+        float alphaSample;
+        if (alphaData is null) alphaSample = alphaConst;
+        else
+        {
+            float a = alphaData[i00], b = alphaData[i10];
+            float c = alphaData[i01], d = alphaData[i11];
+            float top = a + (b - a) * fx, bottom = c + (d - c) * fx;
+            alphaSample = top + (bottom - top) * fy;
+        }
+        float alpha = alphaSample * strength;
+        if (alpha < 1e-5f) return;
+
+        float heightSample;
+        if (heightData is null) heightSample = heightConst;
+        else
+        {
+            float a = heightData[i00], b = heightData[i10];
+            float c = heightData[i01], d = heightData[i11];
+            float top = a + (b - a) * fx, bottom = c + (d - c) * fx;
+            heightSample = top + (bottom - top) * fy;
+        }
+        float target = heightSample * heightScale + heightOffset;
+        float h = row[x] / 257f;
+        h = additive ? h + target * alpha : h + (target - h) * Math.Min(alpha, 1f);
+        row[x] = TerrainBrush.ToRaw(h);
+    }
+
+    /// <summary>Clips [<paramref name="xStart"/>, <paramref name="xEnd"/>) to where 0 &lt;= (x - origin) * slope + offset &lt; limit (with a 1-cell margin).</summary>
+    internal static void ClipLinear(float slope, float offset, float origin, int limit, ref int xStart, ref int xEnd)
+    {
+        if (MathF.Abs(slope) < 1e-6f)
+        {
+            if (offset < -1 || offset > limit + 1) xEnd = xStart;
+            return;
+        }
+        float t0 = -offset / slope + origin;
+        float t1 = (limit - offset) / slope + origin;
+        if (t0 > t1) (t0, t1) = (t1, t0);
+        if (t0 > xStart + 1) xStart = t0 >= xEnd ? xEnd : (int)MathF.Floor(t0) - 1;
+        if (t1 < xEnd - 1) xEnd = t1 <= xStart ? xStart : (int)MathF.Ceiling(t1) + 1;
+    }
+
     /// <summary>Keeps water only where the terrain is at or below its surface (WorldBuilder.FinalizeWater).</summary>
     public static void FinalizeWater(Grid<ushort> height, Grid<byte> water, GridRect rect, CancellationToken cancel = default)
     {
-        for (int z = rect.Z0; z < rect.Z1; z++)
+        void Row(int z)
         {
-            cancel.ThrowIfCancellationRequested();
-            var h = height.Row(z);
             var w = water.Row(z);
+            var slice = w.Slice(rect.X0, rect.X1 - rect.X0);
+            if (!slice.ContainsAnyExcept((byte)0)) return;
+            var h = height.Row(z);
             for (int x = rect.X0; x < rect.X1; x++)
                 if (w[x] > 0 && h[x] / 257f - 0.5f > w[x]) w[x] = 0;
+        }
+
+        if ((long)(rect.X1 - rect.X0) * (rect.Z1 - rect.Z0) < 1 << 16)
+        {
+            for (int z = rect.Z0; z < rect.Z1; z++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                Row(z);
+            }
+        }
+        else
+        {
+            Parallel.For(rect.Z0, rect.Z1, new ParallelOptions { CancellationToken = cancel }, Row);
         }
     }
 }

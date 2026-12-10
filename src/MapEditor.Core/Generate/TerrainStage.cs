@@ -344,29 +344,83 @@ public static class TerrainStage
         }
 
         cancel.ThrowIfCancellationRequested();
+        // Bin stamps into cache-sized tiles so each tile is composited in exact order in one Parallel.For,
+        // keeping pixels hot in L1/L2 cache instead of thrashing RAM across thousands of full-stamp passes.
+        ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
+        const int tileBlock = 128;
+        int bxCount = (target.Width + tileBlock - 1) / tileBlock;
+        int bzCount = (target.Height + tileBlock - 1) / tileBlock;
+        int totalBlocks = bxCount * bzCount;
+        var prepared = new StampOp.PreparedStamp[draws.Count];
+        var reaches = new GridRect[draws.Count];
+        var bins = new List<int>[totalBlocks];
         for (int i = 0; i < draws.Count; i++)
         {
-            cancel.ThrowIfCancellationRequested();
-            var (stamp, at, rule, biomeIndex) = draws[i];
+            var (stamp, at, _, _) = draws[i];
             var local = area is null ? at : at with { X = at.X - region.X0, Z = at.Z - region.Z0 };
             // Only absolute stamps carry the ground offset. Additive stamps contribute a height difference.
             if (!local.Additive) local = local with { HeightOffset = local.HeightOffset + groundOffset };
-            StampOp.Draw(target, null, stamp, local);
-            if (!biomesByHeight && rule.UseBiomeMask)
-                PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
-            progress?.Report((i + 1) / (double)draws.Count * (options.Erosion.Enabled ? 0.5 : 1));
+            prepared[i] = new StampOp.PreparedStamp(stamp, local);
+            var reach = StampOp.Reach(local, target.Width, target.Height);
+            reaches[i] = reach;
+            if (reach.IsEmpty) continue;
+            int bz0 = reach.Z0 / tileBlock, bz1 = (reach.Z1 - 1) / tileBlock;
+            int bx0 = reach.X0 / tileBlock, bx1 = (reach.X1 - 1) / tileBlock;
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                    (bins[bx + bz * bxCount] ??= []).Add(i);
         }
 
-        // RWG keeps the ground at least 2 m up (AdjustHeights).
+        int doneBlocks = 0;
+        double progressScale = options.Erosion.Enabled ? 0.5 : 1.0;
+        Parallel.For(0, totalBlocks, new ParallelOptions { CancellationToken = cancel }, bi =>
+        {
+            int bx = bi % bxCount, bz = bi / bxCount;
+            var tileRect = new GridRect(bx * tileBlock, bz * tileBlock,
+                Math.Min((bx + 1) * tileBlock, target.Width), Math.Min((bz + 1) * tileBlock, target.Height));
+            if (bins[bi] is { } list)
+            {
+                for (int k = 0; k < list.Count; k++)
+                {
+                    int idx = list[k];
+                    var r = reaches[idx];
+                    var clip = new GridRect(Math.Max(tileRect.X0, r.X0), Math.Max(tileRect.Z0, r.Z0),
+                        Math.Min(tileRect.X1, r.X1), Math.Min(tileRect.Z1, r.Z1));
+                    if (!clip.IsEmpty) StampOp.DrawClipped(target, null, in prepared[idx], clip);
+                }
+            }
+            // RWG keeps the ground at least 2 m up (AdjustHeights).
+            if (area is null)
+            {
+                for (int z = tileRect.Z0; z < tileRect.Z1; z++)
+                {
+                    var row = target.Row(z).Slice(tileRect.X0, tileRect.X1 - tileRect.X0);
+                    for (int x = 0; x < row.Length; x++)
+                        if (row[x] < floor) row[x] = floor;
+                }
+            }
+            if (progress is not null)
+            {
+                int done = Interlocked.Increment(ref doneBlocks);
+                if ((done & 63) == 0 || done == totalBlocks)
+                    progress.Report((double)done / totalBlocks * progressScale);
+            }
+        });
+
+        if (!biomesByHeight)
+        {
+            for (int i = 0; i < draws.Count; i++)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var (stamp, at, rule, biomeIndex) = draws[i];
+                if (rule.UseBiomeMask)
+                    PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
+            }
+        }
+
         cancel.ThrowIfCancellationRequested();
-        ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
         if (area is null)
         {
-            Parallel.For(0, target.Height, new ParallelOptions { CancellationToken = cancel }, z =>
-            {
-                foreach (ref var h in target.Row(z)) if (h < floor) h = floor;
-            });
-            cancel.ThrowIfCancellationRequested();
             if (land is not null) LandShapes.Press(target, land, region, cancel: cancel, groundOffset: groundOffset);
             cancel.ThrowIfCancellationRequested();
             StampOp.FinalizeWater(world.Height, world.Water!, region, cancel);
@@ -420,6 +474,7 @@ public static class TerrainStage
     /// <summary>Clears all water, keeping only the wet 64 m blocks for undo (a dry 16k map would otherwise keep 256 MiB).</summary>
     private static void ClearWater(Grid<byte> water, EditSession session)
     {
+        if (!water.Data.AsSpan().ContainsAnyExcept((byte)0)) return;
         const int block = EditSession.TileSize;
         for (int z0 = 0; z0 < water.Height; z0 += block)
             for (int x0 = 0; x0 < water.Width; x0 += block)
@@ -444,19 +499,28 @@ public static class TerrainStage
         var palette = biomes.Palette;
         int cellsPerTile = Math.Max(1, grid.Width / tiles);
         var result = new (RwgBiome, byte)[tiles * tiles];
-        Span<int> counts = stackalloc int[256];
-        for (int tz = 0; tz < tiles; tz++)
+        Parallel.For(0, tiles, tz =>
+        {
+            Span<int> counts = stackalloc int[256];
+            int zStart = tz * cellsPerTile;
+            int zEnd = Math.Min(grid.Height, (tz + 1) * cellsPerTile);
             for (int tx = 0; tx < tiles; tx++)
             {
                 counts.Clear();
-                for (int z = tz * cellsPerTile; z < Math.Min(grid.Height, (tz + 1) * cellsPerTile); z++)
-                    for (int x = tx * cellsPerTile; x < Math.Min(grid.Width, (tx + 1) * cellsPerTile); x++)
-                        counts[grid.Data[x + z * grid.Width]]++;
+                int xStart = tx * cellsPerTile;
+                int xEnd = Math.Min(grid.Width, (tx + 1) * cellsPerTile);
+                for (int z = zStart; z < zEnd; z++)
+                {
+                    var row = grid.Row(z);
+                    for (int x = xStart; x < xEnd; x++)
+                        counts[row[x]]++;
+                }
                 int best = 0;
                 for (int i = 1; i < 256; i++) if (counts[i] > counts[best]) best = i;
                 uint colour = best < palette.Count ? palette[best] : BiomeLayout.ForestColor;
                 result[tx + tz * tiles] = (ToRwg(colour), (byte)best);
             }
+        });
         return result;
     }
 
@@ -630,17 +694,44 @@ public static class TerrainStage
         float scale = p.SizeMetres / stamp.Size;
         float angle = -p.RotationDegrees * MathF.PI / 180f;
         float cos = MathF.Cos(angle), sin = MathF.Sin(angle);
+        float invScale = 1f / scale;
+        float cosInv = cos * invScale, sinInv = sin * invScale;
         float centre = stamp.Size / 2f;
+        int stampSize = stamp.Size, stampMax = stampSize - 1;
+        float[]? alphaData = stamp.Alpha;
+        float alphaConst = stamp.AlphaConst;
         for (int z = cells.Z0; z < cells.Z1; z++)
         {
             float dz = (z + 0.5f) * cell - p.Z;
-            for (int x = cells.X0; x < cells.X1; x++)
+            float dzSin = dz * sin, dzCos = dz * cos;
+            int xStart = cells.X0, xEnd = cells.X1;
+            StampOp.ClipLinear(cosInv * cell, dz * sinInv + centre, p.X / cell - 0.5f, stampSize, ref xStart, ref xEnd);
+            StampOp.ClipLinear(-sinInv * cell, dz * cosInv + centre, p.X / cell - 0.5f, stampSize, ref xStart, ref xEnd);
+            if (xStart >= xEnd) continue;
+            int rowOffset = z * grid.Width;
+            for (int x = xStart; x < xEnd; x++)
             {
+                int i = x + rowOffset;
+                if (grid.Data[i] == index) continue;
                 float dx = (x + 0.5f) * cell - p.X;
-                float sx = (dx * cos + dz * sin) / scale + centre;
-                float sy = (-dx * sin + dz * cos) / scale + centre;
-                if (stamp.SampleAlpha(sx, sy) <= cutoff) continue;
-                int i = x + z * grid.Width;
+                float sx = (dx * cos + dzSin) / scale + centre;
+                float sy = (-dx * sin + dzCos) / scale + centre;
+                if (!(sx >= 0 && sx < stampSize && sy >= 0 && sy < stampSize)) continue;
+                float alpha;
+                if (alphaData is null) alpha = alphaConst;
+                else
+                {
+                    int x0 = (int)sx, y0 = (int)sy;
+                    int x1 = x0 < stampMax ? x0 + 1 : stampMax;
+                    int y1 = y0 < stampMax ? y0 + 1 : stampMax;
+                    float fx = sx - x0, fy = sy - y0;
+                    int r0 = y0 * stampSize, r1 = y1 * stampSize;
+                    float a00 = alphaData[r0 + x0], a10 = alphaData[r0 + x1];
+                    float a01 = alphaData[r1 + x0], a11 = alphaData[r1 + x1];
+                    float top = a00 + (a10 - a00) * fx, bottom = a01 + (a11 - a01) * fx;
+                    alpha = top + (bottom - top) * fy;
+                }
+                if (alpha <= cutoff) continue;
                 mask.Note(i, grid.Data[i], index);
                 grid.Data[i] = index;
             }
