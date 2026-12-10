@@ -212,14 +212,22 @@ public static class WildernessStage
         {
             PoiScoring.Candidate? best = null;
             float bestScore = float.MinValue;
-            foreach (var c in _candidates)
+            for (int i = 0; i < _candidates.Count; i++)
             {
-                if (markerTags.Length > 0 && !markerTags.Any(c.Tags.Contains) && !markerTags.Any(c.Themes.Contains)) continue;
+                var c = _candidates[i];
                 if (!PoiScoring.SizeValid(c.Info, minX, minZ, maxX, maxZ)) continue;
+                if (markerTags.Length > 0)
+                {
+                    bool matched = false;
+                    for (int t = 0; t < markerTags.Length; t++)
+                        if (c.Tags.Contains(markerTags[t]) || c.Themes.Contains(markerTags[t])) { matched = true; break; }
+                    if (!matched) continue;
+                }
+                float score = _scoring.Score(c, biome);
+                if (score <= bestScore) continue;
                 if (!_scoring.ThemeValid(c, centre, c.Info.ThemeRepeatDistance)) continue;
                 if (nameCheck && !_scoring.NameValid(c.Info, centre, c.Info.DuplicateRepeatDistance)) continue;
-                float score = _scoring.Score(c, biome);
-                if (score > bestScore) (best, bestScore) = (c, score);
+                (best, bestScore) = (c, score);
             }
             return best?.Info;
         }
@@ -322,32 +330,63 @@ public static class WildernessStage
 
     private sealed class Context
     {
+        public const int OccupiedBucket = 256;
         public required World World { get; init; }
         public required PrefabLibrary Library { get; init; }
         public required BiomeTable Biomes { get; init; }
         public required WildernessOptions Options { get; init; }
         public required Picker Picker { get; init; }
         public required EditSession Session { get; init; }
+        public required PrefabPlacer.StreetTileIndex StreetTiles { get; init; }
 
-        /// <summary>Footprints of the prefabs in the world (grid metres), street tiles flagged, with the ground a road meets them at.</summary>
-        public List<(GridRect Rect, bool Town, int Ground)> Occupied { get; } = [];
+        /// <summary>Spatial grid of non-part prefab footprints (grid metres) for fast overlap checks in <see cref="Fits"/>.</summary>
+        public int OccupiedAcross { get; init; }
+        public List<(GridRect Rect, bool Town, int Ground)>?[] OccupiedBuckets { get; init; } = [];
+        public List<(GridRect Rect, int Ground)> TownOccupied { get; } = [];
+        public int MinTownGround { get; set; } = int.MaxValue;
+        public int MaxTownGround { get; set; } = int.MinValue;
+
+        public void AddOccupied(GridRect rect, bool town, int ground)
+        {
+            int size = World.Size;
+            var c = rect.Clamp(size, size);
+            if (!c.IsEmpty)
+            {
+                int bz0 = c.Z0 / OccupiedBucket, bz1 = (c.Z1 - 1) / OccupiedBucket;
+                int bx0 = c.X0 / OccupiedBucket, bx1 = (c.X1 - 1) / OccupiedBucket;
+                for (int bz = bz0; bz <= bz1; bz++)
+                    for (int bx = bx0; bx <= bx1; bx++)
+                        (OccupiedBuckets[bx + bz * OccupiedAcross] ??= []).Add((rect, town, ground));
+            }
+            if (town)
+            {
+                TownOccupied.Add((rect, ground));
+                if (ground < MinTownGround) MinTownGround = ground;
+                if (ground > MaxTownGround) MaxTownGround = ground;
+            }
+        }
 
         /// <summary>Areas (grid metres) kept free though nothing stands there now: see <see cref="Run"/>'s keepClear.</summary>
         public IReadOnlyList<GridRect> KeepClear { get; init; } = [];
+        public List<Task> CompressTasks { get; } = [];
         public int NextOrder { get; set; }
     }
 
     private static Context MakeContext(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, WildernessOptions options,
         List<WildernessPoi> pois, EditSession session, IReadOnlyList<GridRect>? keepClear = null)
     {
+        int across = (world.Size + Context.OccupiedBucket - 1) / Context.OccupiedBucket;
         var ctx = new Context
         {
             World = world, Library = library, Biomes = biomes, Options = options, Session = session,
             Picker = new Picker(world, library, mixer, options), KeepClear = keepClear ?? [],
+            StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
+            OccupiedAcross = across,
+            OccupiedBuckets = new List<(GridRect, bool, int)>?[across * across],
         };
         foreach (var p in world.Prefabs)
             if (library.Find(p.Name) is { IsPart: false } info)
-                ctx.Occupied.Add((PrefabPlacer.Footprint(world, p, library), info.IsStreetTile, info.RoadLevelAbove(p.Position.Y)));
+                ctx.AddOccupied(PrefabPlacer.Footprint(world, p, library), info.IsStreetTile, info.RoadLevelAbove(p.Position.Y));
         ctx.NextOrder = pois.Count == 0 ? 1 : pois.Max(p => Math.Max(p.Order, p.RoadOrder)) + 1;
         return ctx;
     }
@@ -427,6 +466,7 @@ public static class WildernessStage
             var needRoad = pois.Where(p => p.Drawn && p.Road is null).ToList();
             LayRoads(ctx, needRoad, notes, progress, cancel);
         }
+        if (ctx.CompressTasks.Count > 0) Task.WhenAll(ctx.CompressTasks).GetAwaiter().GetResult();
         return new WildernessResult(added, notes, removed);
     }
 
@@ -497,15 +537,27 @@ public static class WildernessStage
         median = 0;
         var world = ctx.World;
         int gap = Math.Max(0, ctx.Options.Gap);
-        foreach (var (o, town, _) in ctx.Occupied)
-        {
-            int g = town ? gap : 0;
-            if (o.X0 - g < rect.X1 && o.X1 + g > rect.X0 && o.Z0 - g < rect.Z1 && o.Z1 + g > rect.Z0) return false;
-        }
+        int across = ctx.OccupiedAcross;
+        int bx0 = Math.Max(0, (rect.X0 - gap) / Context.OccupiedBucket);
+        int bx1 = Math.Min(across - 1, (rect.X1 + gap - 1) / Context.OccupiedBucket);
+        int bz0 = Math.Max(0, (rect.Z0 - gap) / Context.OccupiedBucket);
+        int bz1 = Math.Min(across - 1, (rect.Z1 + gap - 1) / Context.OccupiedBucket);
+        for (int bz = bz0; bz <= bz1; bz++)
+            for (int bx = bx0; bx <= bx1; bx++)
+            {
+                var list = ctx.OccupiedBuckets[bx + bz * across];
+                if (list is null) continue;
+                for (int k = 0; k < list.Count; k++)
+                {
+                    var (o, town, _) = list[k];
+                    int g = town ? gap : 0;
+                    if (o.X0 - g < rect.X1 && o.X1 + g > rect.X0 && o.Z0 - g < rect.Z1 && o.Z1 + g > rect.Z0) return false;
+                }
+            }
         // A drawn bridge and its ramps are a road, so the POI keeps the gap from them too.
         foreach (var o in ctx.KeepClear)
             if (o.X0 - gap < rect.X1 && o.X1 + gap > rect.X0 && o.Z0 - gap < rect.Z1 && o.Z1 + gap > rect.Z0) return false;
-        if (RoadCells.Near(world, rect, gap).Any()) return false;
+        if (RoadCells.AnyNear(world, rect, gap)) return false;
 
         int mx = (rect.X0 + rect.X1) / 2, mz = (rect.Z0 + rect.Z1) / 2;
         int mid = (int)MathF.Ceiling(World.HeightToMetres(world.Height[mx, mz]));
@@ -529,11 +581,27 @@ public static class WildernessStage
         }
         median = PrefabPlacer.MedianGround(world, rect);
         // A town on higher or lower ground needs room for a road to climb between them and meet both level (#33).
-        foreach (var (o, town, ground) in ctx.Occupied)
+        if (ctx.TownOccupied.Count > 0)
         {
-            if (!town) continue;
-            int g = Math.Max(gap, TownRoom(Math.Abs(ground - median)));
-            if (o.X0 - g < rect.X1 && o.X1 + g > rect.X0 && o.Z0 - g < rect.Z1 && o.Z1 + g > rect.Z0) return false;
+            int maxRise = Math.Max(Math.Abs(ctx.MaxTownGround - median), Math.Abs(ctx.MinTownGround - median));
+            int maxGap = Math.Max(gap, TownRoom(maxRise));
+            int tx0 = Math.Max(0, (rect.X0 - maxGap) / Context.OccupiedBucket);
+            int tx1 = Math.Min(across - 1, (rect.X1 + maxGap - 1) / Context.OccupiedBucket);
+            int tz0 = Math.Max(0, (rect.Z0 - maxGap) / Context.OccupiedBucket);
+            int tz1 = Math.Min(across - 1, (rect.Z1 + maxGap - 1) / Context.OccupiedBucket);
+            for (int bz = tz0; bz <= tz1; bz++)
+                for (int bx = tx0; bx <= tx1; bx++)
+                {
+                    var list = ctx.OccupiedBuckets[bx + bz * across];
+                    if (list is null) continue;
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        var (o, town, ground) = list[k];
+                        if (!town) continue;
+                        int g = Math.Max(gap, TownRoom(Math.Abs(ground - median)));
+                        if (o.X0 - g < rect.X1 && o.X1 + g > rect.X0 && o.Z0 - g < rect.Z1 && o.Z1 + g > rect.Z0) return false;
+                    }
+                }
         }
         return true;
     }
@@ -556,8 +624,9 @@ public static class WildernessStage
         var spot = new PrefabSpot(poi.X, PrefabPlacer.PrefabY(info, ground), poi.Z, poi.Rotation);
         int blend = PrefabPlacer.PoiBlend;
         var area = new GridRect(rect.X0 - blend - 1, rect.Z0 - blend - 1, rect.X1 + blend + 1, rect.Z1 + blend + 1);
-        poi.Ground = GroundRecord.Capture(world, [area],
-            () => PrefabPlacer.Flatten(world, rect, ground, blend, ctx.Session, library: ctx.Library));
+        ctx.CompressTasks.Add(GroundRecord.CaptureAsync(world, [area],
+            () => PrefabPlacer.Flatten(world, rect, ground, blend, ctx.Session, true, ctx.Library, null, ctx.StreetTiles),
+            bytes => poi.Ground = bytes));
         poi.Order = ctx.NextOrder++;
 
         var made = new List<PrefabInstance> { new() { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation } };
@@ -566,7 +635,7 @@ public static class WildernessStage
         ctx.Session.TouchList(world.Prefabs, p => p.Clone(), rect.Clamp(world.Size, world.Size));
         world.Prefabs.AddRange(made);
         poi.Prefabs = [.. made.Select(PlacedPrefab.Of)];
-        ctx.Occupied.Add((rect, false, ground));
+        ctx.AddOccupied(rect, false, ground);
         poi.Drawn = true;
     }
 
@@ -625,6 +694,7 @@ public static class WildernessStage
         Draw(ctx, poi, info);
         pois.Add(poi);
         if (options.Roads) LayRoads(ctx, [poi], notes ?? [], null, default);
+        if (ctx.CompressTasks.Count > 0) Task.WhenAll(ctx.CompressTasks).GetAwaiter().GetResult();
         return poi;
     }
 
@@ -713,9 +783,19 @@ public static class WildernessStage
     private static void LayRoads(Context ctx, List<WildernessPoi> pois, List<string> notes, IProgress<double>? progress, CancellationToken cancel)
     {
         var world = ctx.World;
-        var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 });
+        var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 }, shareRoads: false);
         foreach (var area in ctx.KeepClear) grid.KeepClear(area);
         int w = grid.Width;
+        const int roadBlock = 16;
+        int blocksAcross = (w + roadBlock - 1) / roadBlock;
+        var hasRoadBlock = new bool[blocksAcross * blocksAcross];
+        for (int cz = 0; cz < w; cz++)
+        {
+            int row = cz * w, bz = cz / roadBlock * blocksAcross;
+            for (int cx = 0; cx < w; cx++)
+                if ((grid.Flags[cx + row] & HighwayStage.PathGrid.Road) != 0)
+                    hasRoadBlock[cx / roadBlock + bz] = true;
+        }
         var exits = new List<(WildernessPoi Poi, Vector2 Exit, Vector2 Lead, float Radius)>();
         int noExit = 0;
         foreach (var p in pois)
@@ -731,6 +811,9 @@ public static class WildernessStage
             .OrderByDescending(e => e.Radius < 2.4f ? e.Radius : 3f)
             .ThenBy(e => nearest[grid.CellOf(e.Lead)])];
 
+        var prefabIndex = new RoadOp.PrefabFootprintIndex(world, ctx.Library);
+        var locked = RoadSteps.UnderPrefab(world, ctx.Library);
+        var nearExit = RoadSteps.NearStreetExit(world, ctx.Library);
         int tooFar = 0, noPath = 0;
         float maxRoad = Math.Max(50, ctx.Options.MaxRoad);
         for (int i = 0; i < exits.Count; i++)
@@ -745,7 +828,7 @@ public static class WildernessStage
                 // Recomputed as roads are laid, so later roads can end on earlier ones.
                 // The spread is 4-way, so it can run up to √2 over the straight distance.
                 if (nearest[start] * HighwayStage.Step > maxRoad * 1.42f) { tooFar++; continue; }
-                goals = RoadGoals(grid, start, (int)(maxRoad / HighwayStage.Step));
+                goals = RoadGoals(grid, start, (int)(maxRoad / HighwayStage.Step), hasRoadBlock, blocksAcross, roadBlock);
             }
             else
             {
@@ -769,15 +852,17 @@ public static class WildernessStage
             var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
             if (!drivable) { noPath++; continue; }
             var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. points.Select(v => new[] { v.X, v.Y })] };
-            road.Ground = GroundRecord.Capture(world, path, () =>
+            ctx.CompressTasks.Add(GroundRecord.CaptureAsync(world, path, line, () =>
             {
-                RoadOp.Draw(world, path, line, profile, ctx.Session, ctx.Library);
+                RoadOp.Draw(world, path, line, profile, ctx.Session, ctx.Library, null, prefabIndex);
                 // A sharp turn on a slope, or this road over a highway, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, ctx.Library, ctx.Session);
-            });
+                RoadSteps.Ease(world, line, radius, ctx.Library, ctx.Session, locked, nearExit);
+            }, bytes => road.Ground = bytes));
             poi.Road = road;
             poi.RoadOrder = ctx.NextOrder++;
             grid.MarkLaidRoad(cells);
+            foreach (int c in cells)
+                hasRoadBlock[(c % w) / roadBlock + (c / w) / roadBlock * blocksAcross] = true;
             anyRoad = true;
             UpdateDistance(grid, nearest, cells);
         }
@@ -819,21 +904,42 @@ public static class WildernessStage
     }
 
     /// <summary>The nearest road cells to <paramref name="start"/>, a few spread out, as the A*'s goals.</summary>
-    private static List<int> RoadGoals(HighwayStage.PathGrid grid, int start, int reach)
+    private static List<int> RoadGoals(HighwayStage.PathGrid grid, int start, int reach, bool[] hasRoadBlock, int blocksAcross, int roadBlock)
     {
         int w = grid.Width, sx = start % w, sz = start / w;
+        int zMin = Math.Max(0, sz - reach), zMax = Math.Min(w - 1, sz + reach);
+        int xMin = Math.Max(0, sx - reach), xMax = Math.Min(w - 1, sx + reach);
+        int reachSq = reach * reach;
+        var flags = grid.Flags;
         var found = new List<(int Cell, int D2)>();
-        for (int z = Math.Max(0, sz - reach); z <= Math.Min(w - 1, sz + reach); z++)
-            for (int x = Math.Max(0, sx - reach); x <= Math.Min(w - 1, sx + reach); x++)
+        int bz0 = zMin / roadBlock, bz1 = zMax / roadBlock;
+        int bx0 = xMin / roadBlock, bx1 = xMax / roadBlock;
+        for (int bz = bz0; bz <= bz1; bz++)
+        {
+            int blockRow = bz * blocksAcross;
+            int cz0 = Math.Max(zMin, bz * roadBlock), cz1 = Math.Min(zMax, (bz + 1) * roadBlock - 1);
+            for (int bx = bx0; bx <= bx1; bx++)
             {
-                int c = x + z * w;
-                if ((grid.Flags[c] & HighwayStage.PathGrid.Road) == 0
-                    || (grid.Flags[c] & (HighwayStage.PathGrid.Blocked | HighwayStage.PathGrid.NoJoin)) != 0) continue;
-                int d2 = (x - sx) * (x - sx) + (z - sz) * (z - sz);
-                if (d2 <= reach * reach) found.Add((c, d2));
+                if (!hasRoadBlock[bx + blockRow]) continue;
+                int cx0 = Math.Max(xMin, bx * roadBlock), cx1 = Math.Min(xMax, (bx + 1) * roadBlock - 1);
+                for (int z = cz0; z <= cz1; z++)
+                {
+                    int dz = z - sz, dz2 = dz * dz, row = z * w;
+                    for (int x = cx0; x <= cx1; x++)
+                    {
+                        int c = x + row;
+                        byte f = flags[c];
+                        if ((f & HighwayStage.PathGrid.Road) == 0
+                            || (f & (HighwayStage.PathGrid.Blocked | HighwayStage.PathGrid.NoJoin)) != 0) continue;
+                        int dx = x - sx;
+                        int d2 = dx * dx + dz2;
+                        if (d2 <= reachSq) found.Add((c, d2));
+                    }
+                }
             }
+        }
         var goals = new List<int>();
-        foreach (var (c, _) in found.OrderBy(f => f.D2))
+        foreach (var (c, _) in found.OrderBy(f => f.D2).ThenBy(f => f.Cell))
         {
             if (goals.Any(g => Math.Abs(g % w - c % w) + Math.Abs(g / w - c / w) < 4)) continue;
             goals.Add(c);
