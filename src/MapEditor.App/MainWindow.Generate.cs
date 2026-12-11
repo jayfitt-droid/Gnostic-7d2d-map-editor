@@ -422,7 +422,6 @@ public partial class MainWindow
         // Bridges are prefabs.
         _prefabTools.Refresh();
         _genTools.Refresh();
-        if (_vm.SelectedTool == EditorTool.RoadPlan) _vm.SelectedTool = EditorTool.Select;
         ShowRunStatus($"Highways done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
         return true;
     }

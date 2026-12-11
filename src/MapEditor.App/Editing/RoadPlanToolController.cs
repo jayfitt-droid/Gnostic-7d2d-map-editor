@@ -100,15 +100,14 @@ internal sealed class RoadPlanToolController
     {
         _towns = null;
         _selectPress = null;
-        CancelDrag();
+        CancelDrag(releaseCapture: true);
     }
 
     public bool Escape()
     {
         if (_drag is not null)
         {
-            CancelDrag();
-            _map.ReleaseMouseCapture();
+            CancelDrag(releaseCapture: true);
             UpdateHover();
             return true;
         }
@@ -120,7 +119,8 @@ internal sealed class RoadPlanToolController
 
     public void Refresh()
     {
-        if (!Active || !ReferenceEquals(_drag?.Plan, Plan) || _vm.IsBusy && _drag is { Preparing: false }) CancelDrag();
+        if (!Active || !ReferenceEquals(_drag?.Plan, Plan) || _vm.IsBusy && _drag is { Preparing: false })
+            CancelDrag(releaseCapture: true);
         if (SelectedIndex is null) _selected = null;
         RefreshWarnings();
         UpdateHover();
@@ -128,12 +128,13 @@ internal sealed class RoadPlanToolController
 
     public void RefreshWarnings() => _vm.Generate.UpdateOpenRoadWarning(_map.ShowRoadPlan(Plan, World));
 
-    private void CancelDrag()
+    private void CancelDrag(bool releaseCapture = false)
     {
         if (_drag is not { } drag) return;
         try
         {
             ClearDrag();
+            if (releaseCapture && !drag.Released) _map.ReleaseMouseCapture();
         }
         finally
         {
