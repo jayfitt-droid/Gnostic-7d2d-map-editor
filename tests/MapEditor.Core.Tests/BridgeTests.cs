@@ -523,6 +523,30 @@ public sealed class BridgeTests
         Assert.Null(world.Roads);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Building_the_saved_plan_uses_the_current_bridge_wreck_setting(bool wrecksWhenPlanned)
+    {
+        var world = TwoIslands();
+        var settings = new GeneratorSettings { Highways = { Seed = 7, Bridges = true, DeckWrecks = wrecksWhenPlanned } };
+        var stages = new GeneratorStages(world, settings, new(StampLibrary.Empty, RwgMixer.Empty, Library, BiomeTable.Vanilla));
+        var token = TestContext.Current.CancellationToken;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Plan roads", s => stages.PlanRoads(s, cancel: token)));
+        var plan = Assert.IsType<RoadPlan>(settings.RoadPlan);
+        Assert.Equal(wrecksWhenPlanned, plan.DeckWrecks);
+        Assert.Contains(plan.Roads, r => r.Bridge is not null);
+
+        settings.Highways.DeckWrecks = !wrecksWhenPlanned;
+        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.NotEmpty(Pieces(world));
+        if (wrecksWhenPlanned)
+            Assert.Empty(Wrecks(world));
+        else
+            Assert.NotEmpty(Wrecks(world));
+    }
+
     [Fact]
     public void Planning_keeps_the_tool_bridge_exactly_and_builds_the_same_world_as_a_one_go_run()
     {

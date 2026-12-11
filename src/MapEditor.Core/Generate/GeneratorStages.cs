@@ -360,7 +360,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (settings.RoadPlan is not { } plan) return new(new([], [], 0), new(), 0, []);
         GeneratorEditState.Touch(session, settings);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
-        var result = HighwayStage.Build(world, plan, settings.PlacedRoads, data.Prefabs, data.Mixer, settings.Sites,
+        var buildPlan = plan with { DeckWrecks = settings.Highways.DeckWrecks };
+        var result = HighwayStage.Build(world, buildPlan, settings.PlacedRoads, data.Prefabs, data.Mixer, settings.Sites,
             session, progress, cancel) with { Removed = changes.Highways };
         changes = RestoreBridges(taken, session, changes);
         ClearRoadPlan(session);
