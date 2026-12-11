@@ -568,6 +568,8 @@ Roads make their flat parts level to whole metres. Prefabs also sit at whole met
 
 ### Bridges
 
+The Bridge tool options are unavailable while the editor is busy, for example when it runs a stage, saves or exports.
+
 1. Choose the **Bridge** tool. Click where the bridge starts, then click where it ends.
 2. The bridge locks to north-south or east-west, whichever is nearer, and to whole 9 m pieces (at least 2). The preview shows the pieces, the length and the deck height. It also shows the ramp road at each end, with its length and grade (the average slope, in %). An orange ramp is steeper than 6%, or does not reach the ground. If a ramp stops at a town or a POI, the preview gives its name.
 3. Over water the beams are 5 m above the water, as the Highways stage builds them. Over land the deck is level with the higher end's ground. To use another height, change **Deck height** before you build.
@@ -602,6 +604,8 @@ On a hill, a flat building cannot meet a sloped road level. The editor shows a w
 ### Towns
 
 The **Town** tool makes a complete town: streets, districts, POIs, traders and flat ground.
+
+The Town tool options are unavailable while the editor is busy, for example when it runs a stage, saves or exports.
 
 1. Drag a rectangle on the map. The rectangle snaps to the world's 150 m street-tile grid. The towns from the Town sites stage use the same grid, so the towns align. To see the grid, click **Layers** and select **World grid**.
 2. Select the town type in the tool options.
