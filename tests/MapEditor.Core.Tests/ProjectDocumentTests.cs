@@ -1,4 +1,5 @@
 using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
@@ -492,6 +493,62 @@ public sealed class ProjectDocumentTests : IDisposable
 
         NewWorld("Fresh");
         Assert.Equal("Fresh", _document.ExportSuggestion().Name);
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void Export_suggests_the_selected_game_location_for_a_world_from_another_game(bool exported, bool nested)
+    {
+        var install = ExportTestInstall();
+        string other = In(Path.Combine("other-profile", "UndeadLegacy", "GeneratedWorlds"));
+        string location = nested ? Path.Combine(other, "Maps") : other;
+        string worldFolder = Path.Combine(location, "Valley 2");
+        if (exported) OpenProject(exportFolder: worldFolder);
+        else OpenFolder(worldFolder);
+
+        string[] otherFolders = ["bad\0path", other.ToUpperInvariant() + Path.DirectorySeparatorChar];
+        Assert.Equal((install.UserData.GeneratedWorldsDir, "Valley 2"), _document.ExportSuggestion(install, otherFolders));
+        Assert.Equal((location, "Valley 2"), _document.ExportSuggestion(null, otherFolders));
+    }
+
+    [Theory]
+    [InlineData("GeneratedWorlds")]
+    [InlineData("GeneratedWorlds/Maps")]
+    [InlineData("GeneratedWorlds-backup")]
+    public void Export_keeps_a_shared_game_location_or_a_custom_location(string relativeLocation)
+    {
+        var install = ExportTestInstall();
+        string location = Path.GetFullPath(Path.Combine(install.UserData.Root, relativeLocation));
+        OpenProject(exportFolder: Path.Combine(location, "Valley 2"));
+
+        string[] otherFolders = [install.UserData.GeneratedWorldsDir.ToUpperInvariant()];
+        Assert.Equal((location, "Valley 2"), _document.ExportSuggestion(install, otherFolders));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("bad\0path")]
+    public void Export_falls_back_to_generated_worlds_without_a_usable_parent(string? location)
+    {
+        var install = ExportTestInstall();
+        if (location is null) NewWorld("Valley 2");
+        else OpenProject(exportFolder: Path.Combine(_dir, location, "Valley 2"));
+
+        Assert.Equal((install.UserData.GeneratedWorldsDir, "Valley 2"), _document.ExportSuggestion(install));
+        Assert.Equal((GameUserData.Default.GeneratedWorldsDir, "Valley 2"), _document.ExportSuggestion());
+    }
+
+    private GameInstall ExportTestInstall()
+    {
+        string root = In("Game");
+        string config = Path.Combine(root, "Data", "Config");
+        Directory.CreateDirectory(config);
+        File.WriteAllText(Path.Combine(config, "biomes.xml"), "<biomes />");
+        File.WriteAllText(Path.Combine(config, "rwgmixer.xml"), "<rwgmixer />");
+        return GameInstall.Open(root, In("selected-profile"));
     }
 
     // ---- recovery copy and close -------------------------------------------------

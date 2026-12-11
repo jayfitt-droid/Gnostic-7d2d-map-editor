@@ -399,15 +399,38 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     }
 
     /// <summary>
-    /// Where Export suggests writing the world: next to the folder it was last written to or read from (else the game's
-    /// GeneratedWorlds), with that folder's name (else the world's).
+    /// Suggests the parent of the last world folder, unless it belongs to another game's GeneratedWorlds only.
+    /// Uses the selected game's GeneratedWorlds (or the default) when there is no usable parent folder.
     /// </summary>
-    public (string Location, string Name) ExportSuggestion(GameInstall? install = null)
+    public (string Location, string Name) ExportSuggestion(GameInstall? install = null,
+        IEnumerable<string>? otherGeneratedWorlds = null)
     {
         var world = World ?? throw new InvalidOperationException("No world is open.");
-        string location = Path.GetDirectoryName(SavePath ?? SourcePath ?? "") is { Length: > 0 } dir
-            ? dir : (install?.UserData ?? GameUserData.Default).GeneratedWorldsDir;
+        string generatedWorlds = (install?.UserData ?? GameUserData.Default).GeneratedWorldsDir;
+        string location = ExportParent(SavePath ?? SourcePath) ?? generatedWorlds;
+        if (install is not null && otherGeneratedWorlds is not null &&
+            !ContainsExportLocation(generatedWorlds, location) &&
+            otherGeneratedWorlds.Any(folder => ContainsExportLocation(folder, location)))
+            location = generatedWorlds;
+
         string name = SavePath is { } saved ? Path.GetFileName(saved) : world.Name;
         return (location, name);
+    }
+
+    private static string? ExportParent(string? worldFolder)
+    {
+        try
+        {
+            if (worldFolder is null || Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(worldFolder))
+                is not { Length: > 0 }) return null;
+            return Path.GetDirectoryName(WorldFiles.NormalizeFolder(worldFolder));
+        }
+        catch (Exception ex) when (FileErrors.IsBadInput(ex)) { return null; }
+    }
+
+    private static bool ContainsExportLocation(string folder, string location)
+    {
+        try { return WorldFiles.SameFolder(location, folder) || WorldFiles.IsInside(location, folder); }
+        catch (Exception ex) when (FileErrors.IsBadInput(ex)) { return false; }
     }
 }
