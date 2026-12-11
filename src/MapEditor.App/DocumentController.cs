@@ -613,10 +613,13 @@ internal sealed class DocumentController
             }
         }
         var install = _host.Install;
-        var (location, name) = Document.ExportSuggestion(install);
+        var otherGeneratedWorlds = install is not null && (Document.SavePath ?? Document.SourcePath) is not null
+            ? await ReadOtherGeneratedWorldsAsync(install) : [];
+        if (!_host.CanResumeWorldWork(world) || !ReferenceEquals(_host.Install, install)) return false;
+        var (location, name) = Document.ExportSuggestion(install, otherGeneratedWorlds);
         var (gameStatus, gameError) = install is { GameLinkSupported: true }
             ? await _host.ReadExportGameStatusAsync() : (null, GameLinkError.None);
-        if (_closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world)) return false;
+        if (!_host.CanResumeWorldWork(world) || !ReferenceEquals(_host.Install, install)) return false;
         (int X, int Z)? destination = null;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
             _settings.AfterExport ?? AfterExportAction.None, gameStatus,
@@ -676,6 +679,44 @@ internal sealed class DocumentController
                 _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, destination, dialog.Folder);
         }
         return ok;
+    }
+
+    private async Task<IReadOnlyList<string>> ReadOtherGeneratedWorldsAsync(GameInstall selected)
+    {
+        // Snapshot settings on the UI thread. GameInstall.Open can read a game log for each folder.
+        var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { selected.Root };
+        var candidates = new List<(string Root, string? UserDataOverride)>();
+        foreach (string? folder in _settings.RecentGameFolders.Append(_settings.GameFolder))
+        {
+            if (string.IsNullOrWhiteSpace(folder)) continue;
+            try
+            {
+                string root = WorldFiles.NormalizeFolder(folder);
+                if (seen.Add(root)) candidates.Add((root, _settings.UserDataFolderFor(root)));
+            }
+            catch (Exception ex) when (FileErrors.IsBadInput(ex)) { }
+        }
+        if (candidates.Count == 0) return [];
+
+        _vm.IsBusy = true;
+        try
+        {
+            return await Task.Run(() =>
+            {
+                var folders = new List<string>();
+                foreach (var (root, userDataOverride) in candidates)
+                {
+                    try { folders.Add(GameInstall.Open(root, userDataOverride).UserData.GeneratedWorldsDir); }
+                    catch (Exception ex) when (FileErrors.IsBadInput(ex)) { }
+                }
+                return folders;
+            });
+        }
+        finally
+        {
+            _vm.IsBusy = false;
+            CloseIfWaiting();
+        }
     }
 
     /// <summary>
