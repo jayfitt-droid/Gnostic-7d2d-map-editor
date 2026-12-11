@@ -4,7 +4,8 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Generate;
 
-/// <summary>The stage's saved routes. Replacing this immutable value makes each plan edit undoable.</summary>
+/// <summary>The stage's saved routes. Replacing this immutable value makes each plan edit undoable.
+/// Building a saved plan uses the current highway wreck setting instead of its saved value.</summary>
 public sealed record RoadPlan(int Seed, bool DeckWrecks, ImmutableArray<PlannedRoad> Roads,
     ImmutableArray<RoadPlanPoint> Unconnected, ImmutableArray<string> Notes);
 
