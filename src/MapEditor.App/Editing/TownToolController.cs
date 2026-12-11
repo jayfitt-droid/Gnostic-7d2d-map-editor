@@ -32,6 +32,7 @@ public sealed class TownToolController
     private GridRect? _drag; // the rectangle under the mouse, while dragging or after a drag too small for a cell
     private TownPlan? _plan;
     private bool _choosingDefault;
+    private bool _replanPending;
 
     [Flags]
     private enum Edges { None = 0, West = 1, East = 2, South = 4, North = 8 }
@@ -65,6 +66,18 @@ public sealed class TownToolController
         if (_choosingDefault) return;
         if (e.PropertyName == nameof(MainViewModel.SelectedTownship) && !_vm.LoadingTownships && _vm.SelectedTownship is not null)
             _vm.TownshipPicked = true;
+        if (e.PropertyName == nameof(MainViewModel.IsBusy) && !_vm.IsBusy && _replanPending)
+        {
+            // Not inside the IsBusy setter: it runs in the busy work's finally block, and a throw there would skip
+            // the other listeners that turn the controls back on.
+            _ = _map.Dispatcher.BeginInvoke(() =>
+            {
+                if (!_replanPending || _vm.IsBusy) return;
+                _replanPending = false;
+                if (_selection is not null && _vm.IsTownTool) Replan();
+            });
+            return;
+        }
         if (_selection is null) return;
         switch (e.PropertyName)
         {
@@ -75,7 +88,7 @@ public sealed class TownToolController
             case nameof(MainViewModel.TownLinkStyle):
             case nameof(MainViewModel.TownParts):
             case nameof(MainViewModel.TownTraders):
-                Replan();
+                ReplanWhenIdle();
                 break;
         }
     }
@@ -83,7 +96,17 @@ public sealed class TownToolController
     private void OnToolInput(object? sender, ToolInputEventArgs e)
     {
         if (World is not { } world || _vm.SelectedTool != EditorTool.Town) return;
-        if (_vm.IsBusy && e.Phase == ToolPhase.Down) return;
+        if (_vm.IsBusy)
+        {
+            if (e.Phase == ToolPhase.Up && _resize != Edges.None)
+            {
+                _selection = _resizeFrom;
+                Refresh();
+            }
+            else if (e.Phase == ToolPhase.Up && _dragStart is not null)
+                Clear();
+            return;
+        }
         var grid = new Point(Math.Clamp(e.MapPoint.X, 0, world.Size), Math.Clamp(world.Size - e.MapPoint.Y, 0, world.Size));
         switch (e.Phase)
         {
@@ -278,6 +301,16 @@ public sealed class TownToolController
     /// <summary>Reroll: plans again with a new seed.</summary>
     public void Reroll() => _vm.TownSeed = Random.Shared.Next(1, 1_000_000);
 
+    private void ReplanWhenIdle()
+    {
+        if (_vm.IsBusy)
+        {
+            _replanPending = true;
+            ShowPreview();
+        }
+        else Replan();
+    }
+
     private void Replan()
     {
         _plan = null;
@@ -353,7 +386,7 @@ public sealed class TownToolController
             Clear();
             if (!_map.IsPanning) _map.Cursor = null;
         }
-        else if (_selection is not null) Replan();
+        else if (_selection is not null) ReplanWhenIdle();
         else ShowPreview();
     }
 
@@ -364,6 +397,7 @@ public sealed class TownToolController
         _drag = null;
         _selection = null;
         _plan = null;
+        _replanPending = false;
         _offExits.Clear();
         _offRoads.Clear();
         ShowPreview();

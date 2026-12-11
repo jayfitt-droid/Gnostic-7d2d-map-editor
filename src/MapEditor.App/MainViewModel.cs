@@ -87,7 +87,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _gameDataFolderText = "";
     public const string GameLinkUnsupportedText = "Game Link doesn't work with game 2.x yet.";
     [ObservableProperty] private bool _needsGameFolder;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanBuildLand), nameof(CanCheckForUpdates))] private bool _isBusy;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanBuildLand), nameof(CanCheckForUpdates), nameof(CanUseToolOptions))] private bool _isBusy;
 
     /// <summary>An update check or install is running. Only one runs at a time.</summary>
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanCheckForUpdates))] private bool _isUpdateRunning;
@@ -101,6 +101,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsWorldMode => !IsLandMode;
     public bool CanBuildLand => IsLandMode && !IsBusy;
     public bool CanCheckForUpdates => IsWorldMode && !IsBusy && !IsUpdateRunning;
+    public bool CanUseToolOptions => !IsBusy;
 
     public BiomeTable Biomes
     {
