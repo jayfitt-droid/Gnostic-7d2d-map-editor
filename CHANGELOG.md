@@ -2,6 +2,57 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.7.0-rc.1 (2026-12-11)
+
+A release candidate for v2.7.0: a test version before the full release. Only copies of a test version update to it. To try it, download it from the releases page.
+
+**Gnostic Game Link is still 1.3.0.** This release does not change the mod. If you have Game Link 1.3.0, keep it. To get it, download `GnosticGameLink-1.3.0.zip` from the release page and extract it into `%AppData%\7DaysToDie\Mods`.
+
+### New
+
+- **Plan roads first.** The **Highways** stage now plans first, as **Town sites** does. Click **Plan roads** to see the planned highways, gravel roads and bridges on the map. The world does not change yet. To delete a planned road, click it and press **Del**. To join two towns, or a town and a road, drag from the town. To change the route of a road, drag its handle. A warning shows when a town has no road or a road has an open end. **Re-roll** plans again and keeps the roads that you changed. **Build**, **Generate remaining** and **Generate all** build the plan as you left it. The project keeps the plan. A change to the ground (for example a Terrain run, **Import Heightmap** or a new bridge) clears the plan, and Undo puts it back. ([#565](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/565), [#571](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/571), [#572](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/572), [#575](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/575), [#587](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/587), [#588](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/588), [#589](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/589), [#590](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/590))
+- **Game 2.x and Undead Legacy.** Select a game 2.0 to 2.6 install under **Settings > Game Folder...**, and the editor makes worlds that this game loads. The **World** tab shows the game version and its user data folder. With Undead Legacy, the editor uses its `GeneratedWorlds` and `Saves` folders and its POI names. With a game 2.x folder, the **Towns** stage and the Town tool lay out districts with the rules of game 2.x. Game Link does not work with game 2.x yet ([#544](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/544)). ([#471](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/471), [#543](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/543))
+- **Projects remember the game folder.** A project keeps the game folder and the game version that you saved it with. If you open it with a different game folder, the editor asks if you want to change to that folder. **Settings > Game Folder** lists the game folders that you used. At export, the editor lists the POIs that the selected game does not have. **Replace with similar POIs** puts in POIs with the same zoning and tier that fit the old space. ([#542](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/542))
+- **Biomes by height.** The new **By height** choice for **Biomes** paints the biomes in bands above sea level. Desert is on the coast, then come forest, burnt forest, and snow on the tops. Wasteland is an extra band that you can turn on. You can set the start height of each band. ([#501](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/501))
+- **Biome layout on the Terrain card.** The **Biomes** section of stage 1 now has all the choices of **New World**. You can also set the pattern, the share of each biome and the biome seed. **Repaint biomes** paints the layout again on the current land, with no new terrain. ([#539](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/539), [#547](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/547), [#551](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/551))
+- **Sea level.** **New World > Advanced** and the Terrain card's **More settings** have **Sea level**, from 10 m to 150 m (30 m by default). The ground, lakes, rivers, bridges and biome bands follow it. Select **Keep ground where it is** to move only the water: a higher sea then floods the low ground. The CLI `new` and `generate` commands have `--sea-level` and `--keep-ground`. ([#531](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/531))
+- **Erosion.** The new **Erode** brush (key **P**) wears the ground as water and weather do: water cuts gullies, and steep slopes slump. Stage 1 has an **Erosion** setting under **More settings** (off by default). **World > Erode Whole Map...** wears a finished world. Erosion does not change the ground under roads, bridges, POIs or water. ([#456](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/456))
+- **Mountain range tool.** The new **Mountain range** tool (key **X**) makes mountains, hills or highland in an area that you draw. Set the height, slopes, ridges and roughness, and look at the preview. Press **Enter** to build the range, or **Esc** to cancel. A negative height makes a basin. ([#527](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/527))
+- **Recent list.** Each world in the **Recent** list on the start screen shows a small picture of its map. Right-click a world and click **Pin to Recent** to keep it at the top of the list. ([#484](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/484), [#485](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/485))
+- **Save in Land mode.** **Save** and **Save As** now keep the drawing in Land mode. When you open the project again, it opens in Land mode with your drawing. ([#506](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/506))
+- **Validate: dead ends.** **Validate** lists each street tile exit that has no road and no street tile in front of it. The new **Dead ends** layer shows these exits on the map. ([#526](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/526))
+- **Validate: water over dry ground.** From about 30 m away, the game can show water over dry ground that is lower than the water near it. **Validate** now finds this ground. **Raise ground** lifts it just above the water and blends it into the ground around it. ([#525](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/525))
+- **Districts legend.** When the map shows a town plan, a legend in the top-right corner shows the colour of each district. ([#549](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/549))
+
+### Changes
+
+- **Draw your own land** on the start screen asks only for the map size, then opens Land mode. ([#510](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/510))
+- The **World** tab shows the biome shares as a pie chart. ([#500](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/500))
+- The Game Link trail is a thicker yellow line with a black edge. It has the same width at all zoom levels. ([#509](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/509))
+- Guided tour tips have the opposite colours to the editor, so you can see them better. ([#502](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/502))
+- The export option **Rebuild the area around the player** is now **Rebuild the changed chunks in the open save**. ([#513](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/513))
+- **Pinned** is gone from the **Place on the map** tool of the **Features** stage. Features and wilderness POIs that you place by hand still stay when you run the stage again. ([#503](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/503))
+- In Land mode, a message box tells you when the editor does not add land because it is too small. ([#504](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/504))
+- When no world is open, **Import Heightmap...**, **Export Heightmap...** and **Export Map Image...** in the **File** menu are not available. ([#508](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/508))
+
+### Fixes
+
+- Where a long river went through higher ground, the hills showed through the water. ([#561](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/561))
+- A long river that you placed by hand kept its old water levels after the ground changed, and could be dry. ([#554](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/554))
+- When no river fit where you clicked, an empty **Place river** step went into History. ([#562](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/562))
+- A change to the Bridge or Town tool options while a stage, a save or an export ran could change the world. ([#591](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/591))
+- A save or an export over a world deleted all the `.bak` files in its folder. Now it deletes only `main.ttw.bak`. ([#592](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/592))
+- **Teleport Here**, **Take Picture** and the **Teleport** buttons on the **Issues** tab were available before the game could use them. ([#560](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/560), [#569](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/569))
+- After a change between Light and Dark, the issue marks and the favourite stars kept the old colours. ([#493](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/493))
+- A world tour that you started in Land mode pointed at hidden controls. A tour step for a stage that placed nothing did not complete. ([#491](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/491), [#492](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/492))
+- The CLI `new` and `export` commands wrote prefabs without ground level. ([#468](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/468))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.6.0 (2026-12-06)
 
 This full release has all the changes since v2.5.0. Copies of v2.5.0 update to this version from **Help > Check for Updates**.
