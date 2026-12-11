@@ -2,6 +2,22 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.7.0-rc.2 (2026-12-11)
+
+The second release candidate for v2.7.0. It has all the changes in [v2.7.0-rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.7.0-rc.1), and this fix. Only copies of a test version update to it. To try it, download it from the releases page.
+
+**Gnostic Game Link is still 1.3.0**, the same as v2.7.0-rc.1. If you have Game Link 1.3.0, keep it.
+
+### Fixes
+
+- With more than one game folder, the **Export World** dialog suggested the `GeneratedWorlds` folder of the last game that you exported to. This also occurred after you selected another game folder. The world could go to the wrong game. Now the dialog suggests the `GeneratedWorlds` folder of the selected game. A custom location stays the same. ([#609](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/609))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.7.0-rc.1 (2026-12-11)
 
 A release candidate for v2.7.0: a test version before the full release. Only copies of a test version update to it. To try it, download it from the releases page.
