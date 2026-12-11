@@ -1,6 +1,7 @@
 using System.Runtime.CompilerServices;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -11,13 +12,29 @@ public sealed record ErosionSettings(float Strength = 0.5f, int Seed = 1, bool W
     public const double MinimumPassStrength = 0.01;
 }
 
-/// <summary>Moves soil down slopes with hydraulic droplets and talus slumping. Edits only the height layer.</summary>
+/// <summary>Moves soil down slopes with hydraulic droplets and talus slumping.</summary>
 public static class Erosion
 {
     private const float TalusSlope = 0.7f; // Rise/run, about 35 degrees.
     private const byte Fixed = 1;
     internal const byte Wet = 2;
     private const float RawPerMetre = 257;
+
+    /// <summary>Erodes the whole map as one edit. Returns null if the edit fails or is cancelled.</summary>
+    public static async Task<GridRect?> RunWholeMapAsync(EditRunner edits, World world, PrefabLibrary library,
+        ErosionSettings settings, GeneratorSettings? generator, IProgress<double>? progress = null,
+        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
+    {
+        GridRect bounds = GridRect.Empty;
+        bool ok = await edits.RunInBackgroundAsync(world, "Erode whole map", session =>
+        {
+            bounds = Run(world, library, settings, session, progress: progress, cancel: cancel, storedPrefabs: storedPrefabs);
+        }, cancel: cancel, finish: session =>
+        {
+            if (!bounds.IsEmpty && generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
+        });
+        return ok ? bounds : null;
+    }
 
     /// <summary>Wears the terrain inside the region. Partial runs can fade to the old ground at their edges.</summary>
     public static GridRect Run(World world, PrefabLibrary library, ErosionSettings settings, EditSession session,

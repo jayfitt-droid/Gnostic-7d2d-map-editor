@@ -825,6 +825,28 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
+    public void Importing_height_clears_a_planned_bridge_and_undo_restores_the_plan_and_ground()
+    {
+        var f = new Fixture();
+        f.SplitWithWater();
+        var plan = f.Plan();
+        Assert.Contains(plan.Roads, road => road.Bridge is not null);
+        var before = f.World.Height.Clone();
+        var imported = new Grid<ushort>(Size, Size);
+        Array.Fill(imported.Data, World.MetresToHeight(65));
+
+        f.Edit("Import Heightmap", s => HeightmapFile.ApplyImported(f.World, imported, f.Settings, s));
+        Assert.Equal(imported.Data, f.World.Height.Data);
+        Assert.Null(f.Settings.RoadPlan);
+        Assert.Equal("Import Heightmap", f.Undo.Undo()?.Name);
+        Assert.Equal(before.Data, f.World.Height.Data);
+        Assert.Same(plan, f.Settings.RoadPlan);
+        Assert.Equal("Import Heightmap", f.Undo.Redo()?.Name);
+        Assert.Equal(imported.Data, f.World.Height.Data);
+        Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
     public void Clearing_the_road_plan_is_undoable_and_leaves_the_ground_alone()
     {
         var f = new Fixture();
