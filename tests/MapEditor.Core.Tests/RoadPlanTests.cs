@@ -143,6 +143,40 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
+    public void Highways_build_the_edited_plan_and_undo_restores_it()
+    {
+        var f = new Fixture();
+        Assert.Single(f.Plan().Roads);
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        var edited = Assert.IsType<RoadPlan>(f.Settings.RoadPlan);
+        Assert.True(Assert.Single(edited.Roads).Removed);
+
+        f.Edit("Build roads", s => f.Stages.BuildRoadsOrGenerateHighways(s, cancel: Cancel));
+
+        Assert.Empty(f.Settings.PlacedRoads);
+        Assert.Null(f.World.Roads);
+        Assert.Null(f.Settings.RoadPlan);
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(f.Settings, GeneratorStage.Highways));
+        Assert.Equal("Build roads", f.Undo.Undo()?.Name);
+        Assert.Same(edited, f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public void Highways_without_a_plan_generate_the_seeded_network()
+    {
+        var expected = new Fixture();
+        expected.Edit("Generate highways", s => expected.Stages.Highways(s, cancel: Cancel));
+        var f = new Fixture();
+
+        f.Edit("Generate highways", s => f.Stages.BuildRoadsOrGenerateHighways(s, cancel: Cancel));
+
+        Assert.Single(f.Settings.PlacedRoads);
+        Assert.Equal(expected.World.Roads!.Data, f.World.Roads!.Data);
+        Assert.Equal(expected.World.Height.Data, f.World.Height.Data);
+        Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
     public void A_built_road_at_an_exit_suppresses_that_towns_warning()
     {
         var f = new Fixture();

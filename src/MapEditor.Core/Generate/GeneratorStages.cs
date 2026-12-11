@@ -298,6 +298,12 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return new(result, changes, result.Added.Count, result.Shortfalls);
     }
 
+    /// <summary>Builds the saved road plan if one exists. Otherwise, generates a new road network.</summary>
+    public StageRun<HighwayResult> BuildRoadsOrGenerateHighways(EditSession session, IProgress<double>? progress = null,
+        CancellationToken cancel = default) => settings.RoadPlan is not null
+        ? BuildRoads(session, progress, cancel)
+        : Highways(session, progress, cancel);
+
     /// <summary>Lays the highways again, keeping clear of the tool bridges' decks and ramps.</summary>
     public StageRun<HighwayResult> Highways(EditSession session, IProgress<double>? progress = null,
         CancellationToken cancel = default)

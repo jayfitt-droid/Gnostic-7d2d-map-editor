@@ -386,12 +386,13 @@ public partial class MainWindow
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
-        if (buildPlan && gen.RoadPlan is null) return false;
+        var plan = gen.RoadPlan;
+        if (buildPlan && plan is null) return false;
         var g = _vm.Generate;
-        int seed = buildPlan ? gen.RoadPlan!.Seed : gen.Highways.Seed;
+        int seed = plan?.Seed ?? gen.Highways.Seed;
         var stages = StagesFor(world, gen);
-        var outcome = await RunStageAsync(world, buildPlan ? "Build roads" : "Generate highways", "Laying the highways...", canCancel: true,
-            (session, progress, cancel) => buildPlan ? stages.BuildRoads(session, progress, cancel) : stages.Highways(session, progress, cancel),
+        var outcome = await RunStageAsync(world, plan is not null ? "Build roads" : "Generate highways", "Laying the highways...", canCancel: true,
+            stages.BuildRoadsOrGenerateHighways,
             session => NoteGeneratorState(session, $"seed {seed}"), batch);
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         g.RefreshHighways();
