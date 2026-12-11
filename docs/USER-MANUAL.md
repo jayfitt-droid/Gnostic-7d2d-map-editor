@@ -1085,6 +1085,8 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 3. To play the world, click **Use the game's GeneratedWorlds folder**. The editor selects the folder for the current install.
 4. Review the validation results under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
 
+The editor suggests the location of the last export or the world you opened. If that location is in another known game's `GeneratedWorlds` folder, the editor suggests the selected game's `GeneratedWorlds` folder. If the games share that location, the editor keeps it. Custom locations stay the same. The suggested world name stays the same when you change the game folder.
+
 The editor checks each POI against the current game folder before it opens **Export World**. If a POI is missing, the editor shows its name, count and possible replacement.
 
 - Click **Replace with similar POIs** to replace the POIs that have a match. A match has the same zoning and difficulty tier. It fits inside the original footprint. POIs with no match stay in the world. The editor lists them in **Messages** and checks the world again. Press **Ctrl+Z** to undo all the replacements in one step.
