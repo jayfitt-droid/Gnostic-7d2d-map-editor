@@ -19,18 +19,18 @@ namespace MapEditor.Core.Tests;
 /// </summary>
 public sealed class SaveCompatibilityTests : IDisposable
 {
-    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
+    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2"];
 
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>
-    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
+    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2"];
 
     /// <summary>Samples made with Land mode data and an empty stage mark, from v2.6.0 on.</summary>
-    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1"];
+    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2"];
 
     /// <summary>Samples made with the generated land and erosion on, from v2.7.0-rc.1 on.</summary>
-    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1"];
+    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2"];
 
-    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
+    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2"];
 
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
     private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
