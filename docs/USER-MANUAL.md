@@ -631,7 +631,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 3. Click **Generate all** at the top of the panel.
 4. If the editor asks to replace the terrain, click **OK** to continue.
 
-The terrain stage uses the whole map. The town stage plans and builds towns in two undo steps. If you already have a town plan, the editor builds it.
+The terrain stage uses the whole map. The town stage plans and builds towns in two undo steps. If you already have a town plan, the editor builds it. If you have a road plan, the editor builds that plan with your changes. If an earlier stage must run again, that stage clears the road plan, and the editor plans new roads.
 
 If some stages are complete, click **Generate remaining** to run the stages that still need to run. This includes stages that an earlier stage made out of date. A stage that ran and placed nothing counts as complete. The editor skips town sites and features if all their counts are zero. It skips wilderness POIs if the percentage next to **Game count** is zero.
 
