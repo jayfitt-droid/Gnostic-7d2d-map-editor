@@ -390,6 +390,36 @@ public sealed class WorldIoTests : IDisposable
     }
 
     [Fact]
+    public void Overwriting_keeps_user_backups_and_removes_the_game_backup()
+    {
+        var world = MakeWorld();
+        WorldWriter.Write(world, _dir);
+        string prefabBackup = Path.Combine(_dir, "prefabs.xml.bak");
+        string notesBackup = Path.Combine(_dir, "notes.bak");
+        string gameBackup = Path.Combine(_dir, "main.ttw.bak");
+        File.WriteAllText(prefabBackup, "original prefabs");
+        File.WriteAllText(notesBackup, "original notes");
+        File.WriteAllText(gameBackup, "stale");
+
+        WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true });
+
+        Assert.Equal("original prefabs", File.ReadAllText(prefabBackup));
+        Assert.Equal("original notes", File.ReadAllText(notesBackup));
+        Assert.False(File.Exists(gameBackup));
+    }
+
+    [Fact]
+    public void Reading_leaves_user_backups_out_of_extra_files()
+    {
+        WorldWriter.Write(MakeWorld(), _dir);
+        File.WriteAllText(Path.Combine(_dir, "prefabs.xml.bak"), "original prefabs");
+
+        var world = WorldReader.Read(_dir);
+
+        Assert.DoesNotContain("prefabs.xml.bak", world.ExtraFiles.Keys);
+    }
+
+    [Fact]
     public void An_oversized_extra_file_is_left_out_so_the_project_still_opens()
     {
         WorldWriter.Write(MakeWorld(), _dir);

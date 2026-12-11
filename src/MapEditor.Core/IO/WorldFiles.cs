@@ -46,7 +46,7 @@ public static class WorldFiles
 
     /// <summary>
     /// Caches the game rebuilds on first load (ChunkProviderGenerateWorldFromRaw.processFiles), plus
-    /// previews that would be stale after an edit. They are never copied to an exported world.
+    /// previews that would be stale after an edit. The writer removes these files when overwriting a world.
     /// </summary>
     public static readonly IReadOnlySet<string> Derived = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     {
@@ -54,8 +54,11 @@ public static class WorldFiles
         "splat3_half.png", "splat4_half.png", "checksums.txt", "preview.jpg", "main.ttw.bak",
     };
 
-    public static bool IsDerived(string fileName) =>
-        Derived.Contains(fileName) || fileName.EndsWith(".bak", StringComparison.OrdinalIgnoreCase);
+    public static bool IsDerived(string fileName) => Derived.Contains(fileName);
+
+    /// <summary>Whether a derived file or a user backup is left out when collecting or writing extra files.</summary>
+    public static bool IsExcludedFromExtras(string fileName) =>
+        IsDerived(fileName) || fileName.EndsWith(".bak", StringComparison.OrdinalIgnoreCase);
 
     private static readonly HashSet<string> DeviceNames = new(StringComparer.OrdinalIgnoreCase)
     {
@@ -65,7 +68,7 @@ public static class WorldFiles
 
     /// <summary>
     /// Whether <paramref name="name"/> can be written as an extra file inside a world folder: a plain file name (no
-    /// folders, drive or parent references, no Windows device name) that isn't a file the editor writes itself.
+    /// folders, drive or parent references, no Windows device name). Excludes modelled files, derived files and backups.
     /// Names come from project files, which may have been made by someone else.
     /// </summary>
     public static bool IsSafeExtraName(string? name)
@@ -75,6 +78,6 @@ public static class WorldFiles
         if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains(':')) return false;
         if (name is "." or ".." || name.EndsWith('.') || name.EndsWith(' ')) return false;
         if (DeviceNames.Contains(Path.GetFileNameWithoutExtension(name))) return false;
-        return !Modelled.Contains(name) && !IsDerived(name);
+        return !Modelled.Contains(name) && !IsExcludedFromExtras(name);
     }
 }
