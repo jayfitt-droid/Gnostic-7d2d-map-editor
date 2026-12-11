@@ -807,14 +807,10 @@ public partial class MainWindow : Window
         try
         {
             var imported = HeightmapFile.Import(dialog.FileName, world.Size);
-            var all = new GridRect(0, 0, world.Size, world.Size);
             if (!_edits.Run(world, "Import Heightmap", session =>
-                {
-                    session.Touch(world.Height, all);
-                    imported.Data.CopyTo(world.Height.Data, 0);
-                }))
+                HeightmapFile.ApplyImported(world, imported, _projectSettings.Generator, session)))
                 return;
-            Map.InvalidateRegion(all);
+            Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
             _vm.Status = "Imported " + Path.GetFileName(dialog.FileName);
         }
         catch (Exception ex) when (IsBadInput(ex))

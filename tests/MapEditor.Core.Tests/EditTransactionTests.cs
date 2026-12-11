@@ -157,6 +157,32 @@ public sealed class EditTransactionTests
     }
 
     [Fact]
+    public async Task A_background_edit_rolls_back_if_finish_fails()
+    {
+        var world = Flat();
+        var original = world.Height[0, 0];
+        var state = new Bookkeeping();
+        var (runner, undo, failures, commits) = Runner();
+
+        Assert.False(await runner.RunInBackgroundAsync(world, "Raise", s =>
+        {
+            s.Touch(world.Height, new GridRect(0, 0, 1, 1));
+            world.Height[0, 0]++;
+        }, cancel: TestContext.Current.CancellationToken, finish: s =>
+        {
+            state.Touch(s);
+            state.Status = "Done.";
+            throw new InvalidOperationException("Finish failed.");
+        }));
+
+        Assert.Equal(original, world.Height[0, 0]);
+        Assert.Equal("Not run yet.", state.Status);
+        Assert.IsType<InvalidOperationException>(Assert.Single(failures).Error);
+        Assert.Empty(commits);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
     public async Task The_map_reads_the_prefabs_from_before_while_a_background_edit_changes_them()
     {
         var world = Flat();

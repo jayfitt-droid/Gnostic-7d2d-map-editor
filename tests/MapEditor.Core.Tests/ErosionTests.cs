@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -441,6 +442,40 @@ public sealed class ErosionTests
                 if (!region.Contains(x, z)) Assert.Equal(before[x, z], world.Height[x, z]);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Whole_map_erosion_clears_the_plan_and_records_history_only_when_ground_changes(bool changesGround)
+    {
+        var world = changesGround ? Ridge(64) : Surface(64, (_, _) => 40);
+        var before = world.Height.Clone();
+        var undo = new UndoStack();
+        var history = new ProjectHistory(undo, []);
+        var runner = new EditRunner(undo);
+        runner.Committed += (_, edit) => history.RecordEdit(edit);
+        var plan = new RoadPlan(1, false, [], [], []);
+        var generator = new GeneratorSettings { RoadPlan = plan };
+
+        var result = await Erosion.RunWholeMapAsync(runner, world, PrefabLibrary.Empty, new(1, Water: false),
+            generator, cancel: TestContext.Current.CancellationToken);
+        var bounds = Assert.IsType<GridRect>(result);
+        Assert.Equal(changesGround, !bounds.IsEmpty);
+        if (changesGround)
+        {
+            Assert.False(world.Height.Data.AsSpan().SequenceEqual(before.Data));
+            Assert.Null(generator.RoadPlan);
+            Assert.Equal("Erode whole map", Assert.Single(history.Entries).Text);
+            Assert.Equal("Erode whole map", history.Undo()?.Name);
+        }
+        else
+        {
+            Assert.Empty(history.Entries);
+            Assert.False(undo.CanUndo);
+        }
+        Assert.Equal(before.Data, world.Height.Data);
+        Assert.Same(plan, generator.RoadPlan);
+    }
+
     [Fact]
     public async Task Cancel_after_write_rolls_back_every_cell()
     {
@@ -448,6 +483,8 @@ public sealed class ErosionTests
         var before = world.Height.Clone();
         var undo = new UndoStack();
         var runner = new EditRunner(undo);
+        var plan = new RoadPlan(1, false, [], [], []);
+        var generator = new GeneratorSettings { RoadPlan = plan };
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         Exception? error = null;
         bool wrote = false;
@@ -458,12 +495,12 @@ public sealed class ErosionTests
             wrote = !before.Row(32).SequenceEqual(world.Height.Row(32));
             cancel.Cancel();
         });
-        Assert.False(await runner.RunInBackgroundAsync(world, "Erode", session =>
-            Erosion.Run(world, PrefabLibrary.Empty, new(1), session, progress: progress, cancel: cancel.Token),
-            cancel: cancel.Token));
+        Assert.Null(await Erosion.RunWholeMapAsync(runner, world, PrefabLibrary.Empty, new(1), generator, progress,
+            cancel.Token));
         Assert.True(wrote);
         Assert.IsAssignableFrom<OperationCanceledException>(error);
         Assert.True(world.Height.Data.AsSpan().SequenceEqual(before.Data));
+        Assert.Same(plan, generator.RoadPlan);
         Assert.Null(undo.Undo());
     }
 

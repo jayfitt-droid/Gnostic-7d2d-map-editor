@@ -212,15 +212,9 @@ public partial class MainWindow
         var prefabs = _vm.Prefabs;
         var storedPrefabs = _projectSettings.PrefabFacts;
         var generator = _projectSettings.Generator;
-        GridRect bounds = GridRect.Empty;
-        bool ok = await RunBusyAsync("Eroding the whole map...", canCancel: true, (progress, cancel, _) =>
-            _edits.RunInBackgroundAsync(world, "Erode whole map", session =>
-            {
-                bounds = Erosion.Run(world, prefabs, settings, session, progress: progress, cancel: cancel,
-                    storedPrefabs: storedPrefabs);
-                if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
-            }, cancel: cancel));
-        if (!CanResumeWorldWork(world) || !ok) return;
+        var changed = await RunBusyAsync("Eroding the whole map...", canCancel: true, (progress, cancel, _) =>
+            Erosion.RunWholeMapAsync(_edits, world, prefabs, settings, generator, progress, cancel, storedPrefabs));
+        if (!CanResumeWorldWork(world) || changed is not { } bounds) return;
         Map.InvalidateRegion(bounds);
         _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map.";
     }
