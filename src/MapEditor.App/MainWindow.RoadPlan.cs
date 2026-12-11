@@ -63,7 +63,6 @@ public partial class MainWindow
         if (!_edits.Run(world, "Clear road plan", stages.ClearRoadPlan)) return;
         SetStageStatus(GeneratorStage.Highways, "Road plan cleared.");
         ShowRunStatus("Road plan cleared. Undo (Ctrl+Z) brings it back.");
-        if (_vm.SelectedTool == EditorTool.RoadPlan) _vm.SelectedTool = EditorTool.Select;
     }
 
     private IReadOnlyList<HighwayStage.Town> ReadRoadPlanTowns() =>

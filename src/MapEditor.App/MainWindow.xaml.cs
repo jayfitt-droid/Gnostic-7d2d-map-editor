@@ -191,7 +191,10 @@ public partial class MainWindow : Window
         _roadPlanTools = new RoadPlanToolController(Map, _vm, _prefabTools.CanGrab, ReadRoadPlanTowns, PrepareRoadPlanDragAsync, CommitRoadPlanDrag);
         _vm.Generate.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(GenerateViewModel.PlannedRoads) or nameof(GenerateViewModel.EditorBusy))
+            if (e.PropertyName == nameof(GenerateViewModel.PlannedRoads)
+                && _vm.Generate.PlannedRoads is null && _vm.SelectedTool == EditorTool.RoadPlan)
+                _vm.SelectedTool = EditorTool.Select;
+            else if (e.PropertyName is nameof(GenerateViewModel.PlannedRoads) or nameof(GenerateViewModel.EditorBusy))
                 _roadPlanTools.Refresh();
         };
         _edits.Started += (_, _) => _roadPlanTools.InvalidateGround();
