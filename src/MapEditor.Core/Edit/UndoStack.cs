@@ -80,12 +80,40 @@ public sealed class EditSession(string name, World? world = null)
         grid.BeforeChange(rect);
         _scales[grid] = metresPerCell;
         int tilesAcross = (grid.Width + TileSize - 1) / TileSize;
-        for (int tz = rect.Z0 / TileSize; tz <= (rect.Z1 - 1) / TileSize; tz++)
-            for (int tx = rect.X0 / TileSize; tx <= (rect.X1 - 1) / TileSize; tx++)
+        int tz0 = rect.Z0 / TileSize, tz1 = (rect.Z1 - 1) / TileSize;
+        int tx0 = rect.X0 / TileSize, tx1 = (rect.X1 - 1) / TileSize;
+        int count = (tz1 - tz0 + 1) * (tx1 - tx0 + 1);
+        if (count < 256)
+        {
+            for (int tz = tz0; tz <= tz1; tz++)
+                for (int tx = tx0; tx <= tx1; tx++)
+                {
+                    var key = (grid, tx + tz * tilesAcross);
+                    if (!_tiles.ContainsKey(key)) _tiles[key] = TileSnapshot<T>.Capture(grid, tx, tz);
+                }
+        }
+        else
+        {
+            var missing = new List<(int Tx, int Tz, int Id)>(count);
+            for (int tz = tz0; tz <= tz1; tz++)
+                for (int tx = tx0; tx <= tx1; tx++)
+                {
+                    int id = tx + tz * tilesAcross;
+                    if (!_tiles.ContainsKey((grid, id))) missing.Add((tx, tz, id));
+                }
+            if (missing.Count > 0)
             {
-                var key = (grid, tx + tz * tilesAcross);
-                if (!_tiles.ContainsKey(key)) _tiles[key] = TileSnapshot<T>.Capture(grid, tx, tz);
+                var captured = new TileSnapshot[missing.Count];
+                Parallel.For(0, missing.Count, i =>
+                {
+                    var (tx, tz, _) = missing[i];
+                    captured[i] = TileSnapshot<T>.Capture(grid, tx, tz);
+                });
+                _tiles.EnsureCapacity(_tiles.Count + missing.Count);
+                for (int i = 0; i < missing.Count; i++)
+                    _tiles[(grid, missing[i].Id)] = captured[i];
             }
+        }
         grid.MarkChanged();
         Bounds = Bounds.Union(rect.Scale(metresPerCell));
     }

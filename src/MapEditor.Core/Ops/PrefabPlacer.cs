@@ -78,8 +78,84 @@ public static class PrefabPlacer
     /// <paramref name="spareRoads"/> is false (levelling a road to a prefab, #40). With a prefab library, other
     /// street tiles keep their ground and the blend eases in beside them. Returns the cells changed.
     /// </summary>
+    /// <summary>Spatial index of street tiles for repeated <see cref="Flatten"/> calls.</summary>
+    internal sealed class StreetTileIndex
+    {
+        private const int Bucket = 128;
+        private readonly int _size, _across;
+        private readonly List<(PrefabInstance Prefab, GridRect Cells)>?[] _buckets;
+
+        public StreetTileIndex(World world, PrefabLibrary library)
+        {
+            _size = world.Size;
+            _across = (_size + Bucket - 1) / Bucket;
+            _buckets = new List<(PrefabInstance, GridRect)>?[_across * _across];
+            foreach (var prefab in world.Prefabs)
+            {
+                if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
+                Add(prefab, Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation).Clamp(_size, _size));
+            }
+        }
+
+        public void Add(PrefabInstance prefab, GridRect cells)
+        {
+            if (cells.IsEmpty) return;
+            int bz0 = cells.Z0 / Bucket, bz1 = (cells.Z1 - 1) / Bucket;
+            int bx0 = cells.X0 / Bucket, bx1 = (cells.X1 - 1) / Bucket;
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                    (_buckets[bx + bz * _across] ??= []).Add((prefab, cells));
+        }
+
+        public float[]? DistanceTo(GridRect area, PrefabInstance? ownTile)
+        {
+            int reach = StreetTileClearance;
+            int width = area.X1 - area.X0;
+            var search = new GridRect(area.X0 - reach, area.Z0 - reach, area.X1 + reach, area.Z1 + reach).Clamp(_size, _size);
+            if (search.IsEmpty) return null;
+            float[]? result = null;
+            int bz0 = search.Z0 / Bucket, bz1 = (search.Z1 - 1) / Bucket;
+            int bx0 = search.X0 / Bucket, bx1 = (search.X1 - 1) / Bucket;
+            for (int bz = bz0; bz <= bz1; bz++)
+                for (int bx = bx0; bx <= bx1; bx++)
+                {
+                    var list = _buckets[bx + bz * _across];
+                    if (list is null) continue;
+                    for (int k = 0; k < list.Count; k++)
+                    {
+                        var (prefab, cells) = list[k];
+                        if (ReferenceEquals(prefab, ownTile)) continue;
+                        if (bx > Math.Max(bx0, cells.X0 / Bucket) || bz > Math.Max(bz0, cells.Z0 / Bucket)) continue;
+                        var near = new GridRect(Math.Max(area.X0, cells.X0 - reach), Math.Max(area.Z0, cells.Z0 - reach),
+                            Math.Min(area.X1, cells.X1 + reach), Math.Min(area.Z1, cells.Z1 + reach));
+                        if (near.IsEmpty) continue;
+                        if (result is null)
+                        {
+                            result = new float[width * (area.Z1 - area.Z0)];
+                            Array.Fill(result, float.MaxValue);
+                        }
+                        for (int z = near.Z0; z < near.Z1; z++)
+                        {
+                            int dz = Math.Max(0, Math.Max(cells.Z0 - z, z - cells.Z1 + 1));
+                            for (int x = near.X0; x < near.X1; x++)
+                            {
+                                int dx = Math.Max(0, Math.Max(cells.X0 - x, x - cells.X1 + 1));
+                                int i = (z - area.Z0) * width + x - area.X0;
+                                result[i] = Math.Min(result[i], MathF.Sqrt(dx * dx + dz * dz));
+                            }
+                        }
+                    }
+                }
+            return result;
+        }
+    }
+
     public static GridRect Flatten(World world, GridRect cells, int height, int blend, EditSession session, bool spareRoads = true,
-        PrefabLibrary? library = null, PrefabInstance? ownTile = null)
+        PrefabLibrary? library = null, PrefabInstance? ownTile = null) =>
+        Flatten(world, cells, height, blend, session, spareRoads, library, ownTile, null);
+
+    internal static GridRect Flatten(World world, GridRect cells, int height, int blend, EditSession session, bool spareRoads,
+        PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles)
     {
         var area = new GridRect(cells.X0 - blend - 1, cells.Z0 - blend - 1, cells.X1 + blend + 1, cells.Z1 + blend + 1)
             .Clamp(world.Size, world.Size);
@@ -87,7 +163,8 @@ public static class PrefabPlacer
         session.Touch(world.Height, area);
         ushort flat = World.MetresToHeight(height);
         var roadDistance = spareRoads && blend > 0 ? RoadDistance(world, area, RoadClearance) : null;
-        var tileDistance = library is null ? null : StreetTileDistance(world, area, library, ownTile);
+        var tileDistance = streetTiles is not null ? streetTiles.DistanceTo(area, ownTile)
+            : library is null ? null : StreetTileDistance(world, area, library, ownTile);
         int width = area.X1 - area.X0;
         for (int z = area.Z0; z < area.Z1; z++)
         {

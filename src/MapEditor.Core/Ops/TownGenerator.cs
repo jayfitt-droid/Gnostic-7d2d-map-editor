@@ -1351,25 +1351,52 @@ public static class TownGenerator
             }
         }
 
+        private readonly Dictionary<string, List<PoiScoring.Candidate>> _districtCandidates = new(StringComparer.OrdinalIgnoreCase);
+
+        private List<PoiScoring.Candidate> CandidatesFor(DistrictType district)
+        {
+            if (_districtCandidates.TryGetValue(district.Name, out var cached)) return cached;
+            if (district.Tags.Count == 0) return _districtCandidates[district.Name] = _candidates;
+            var filtered = new List<PoiScoring.Candidate>();
+            for (int i = 0; i < _candidates.Count; i++)
+            {
+                var c = _candidates[i];
+                bool ok = true;
+                for (int t = 0; t < district.Tags.Count; t++)
+                    if (!c.Tags.Contains(district.Tags[t])) { ok = false; break; }
+                if (ok) filtered.Add(c);
+            }
+            return _districtCandidates[district.Name] = filtered;
+        }
+
         /// <summary>PrefabManager.GetPrefabWithDistrict: the best scoring POI for a lot.</summary>
         private PrefabInfo? Choose(DistrictType district, string[] markerTags, int minX, int minZ, int maxX, int maxZ,
             Vector2 centre, float densityLeft, float distanceScale)
         {
             string? biome = BiomeTagAt(_world, _biomes, (int)centre.X, (int)centre.Y);
+            var list = CandidatesFor(district);
             PoiScoring.Candidate? best = null;
             float bestScore = float.MinValue;
-            foreach (var c in _candidates)
+            for (int i = 0; i < list.Count; i++)
             {
+                var c = list[i];
                 var p = c.Info;
                 if (p.DensityScore > densityLeft) continue;
-                if (district.Tags.Count > 0 && !district.Tags.All(c.Tags.Contains)) continue;
-                if (markerTags.Length > 0 ? !markerTags.Any(c.Tags.Contains) : c.Tags.Contains("has")) continue;
                 if (!PoiScoring.SizeValid(p, minX, minZ, maxX, maxZ)) continue;
-                int themeDistance = c.Themes.Contains("trader") ? p.ThemeRepeatDistance / _distDiv : p.ThemeRepeatDistance;
+                if (markerTags.Length > 0)
+                {
+                    bool matched = false;
+                    for (int t = 0; t < markerTags.Length; t++)
+                        if (c.Tags.Contains(markerTags[t])) { matched = true; break; }
+                    if (!matched) continue;
+                }
+                else if (c.Tags.Contains("has")) continue;
+                float score = _scoring.Score(c, biome);
+                if (score <= bestScore) continue;
+                int themeDistance = c.HasTraderTheme ? p.ThemeRepeatDistance / _distDiv : p.ThemeRepeatDistance;
                 if (!_scoring.ThemeValid(c, centre, themeDistance)) continue;
                 if (distanceScale > 0 && !_scoring.NameValid(p, centre, (int)(p.DuplicateRepeatDistance * distanceScale))) continue;
-                float score = _scoring.Score(c, biome);
-                if (score > bestScore) (best, bestScore) = (c, score);
+                (best, bestScore) = (c, score);
             }
             return best?.Info;
         }
@@ -1422,7 +1449,9 @@ public static class TownGenerator
             }
 
         // The blend leaves existing roads and street tiles alone.
-        foreach (var t in plan.Tiles) PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, library: library);
+        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library);
+        foreach (var t in plan.Tiles)
+            PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles);
         world.Prefabs.AddRange(plan.Prefabs);
 
         foreach (var road in plan.Roads) changed = changed.Union(RoadOp.Draw(world, road, session, library: library));
