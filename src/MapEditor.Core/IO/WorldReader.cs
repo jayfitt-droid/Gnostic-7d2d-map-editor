@@ -96,7 +96,7 @@ public static class WorldReader
         foreach (var file in Directory.EnumerateFiles(folder).Order(StringComparer.OrdinalIgnoreCase))
         {
             string name = Path.GetFileName(file);
-            if (WorldFiles.Modelled.Contains(name) || WorldFiles.IsDerived(name)) continue;
+            if (WorldFiles.Modelled.Contains(name) || WorldFiles.IsExcludedFromExtras(name)) continue;
             long length = new FileInfo(file).Length;
             if (length > ProjectStore.MaxExtraFileBytes || extraBytes + length > ProjectStore.MaxExtraBytes)
             {
