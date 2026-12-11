@@ -19,15 +19,18 @@ namespace MapEditor.Core.Tests;
 /// </summary>
 public sealed class SaveCompatibilityTests : IDisposable
 {
-    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0"];
+    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
 
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>
-    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0"];
+    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
 
     /// <summary>Samples made with Land mode data and an empty stage mark, from v2.6.0 on.</summary>
-    private static readonly HashSet<string> LandSamples = ["v2.6.0"];
+    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1"];
 
-    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0"];
+    /// <summary>Samples made with the generated land and erosion on, from v2.7.0-rc.1 on.</summary>
+    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1"];
+
+    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1"];
 
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
     private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
@@ -87,7 +90,8 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Empty(settings.PrefabFacts);
         Assert.Null(settings.LandDraft);
         Assert.Null(settings.Generator?.RoadPlan);
-        if (settings.Generator is { } generator) Assert.False(generator.Terrain.Erosion.Enabled);
+        if (settings.Generator is { } generator)
+            Assert.Equal(GeneratedLandSamples.Contains(release), generator.Terrain.Erosion.Enabled);
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);
         Assert.Equal((ushort)(10000 + 7 * 3 + 9 * 5), world.Height[7, 9]);
@@ -150,6 +154,7 @@ public sealed class SaveCompatibilityTests : IDisposable
             AssertSampleDrawing(gen.Terrain.Shape);
             AssertSampleDrawing(Assert.IsType<BiomeLayoutSettings>(gen.Biomes).PlannedFor);
             Assert.Equal(GeneratorStage.Wilderness, Assert.Single(gen.RanEmpty));
+            if (GeneratedLandSamples.Contains(release)) AssertSampleDrawing(Assert.IsType<LandShape>(gen.GeneratedLand));
 
             var guide = Assert.IsType<LandGuide>(settings.LandGuide);
             Assert.Equal(("png", 2, 1), (guide.Format, guide.PixelWidth, guide.PixelHeight));
@@ -357,7 +362,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         string json = File.ReadAllText(SamplePath(release + "-preset.json"));
         var preset = JsonSerializer.Deserialize<GeneratorPreset>(json)!;
         Assert.Equal("Sample preset", preset.Name);
-        Assert.False(preset.Terrain.Erosion.Enabled);
+        Assert.Equal(GeneratedLandSamples.Contains(release), preset.Terrain.Erosion.Enabled);
 
         var problems = new List<string>();
         using (var before = JsonDocument.Parse(json))

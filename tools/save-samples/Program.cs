@@ -2,6 +2,7 @@
 // against that release's tag. FORMAT1 marks v1.2.0 and older; NO_GENERATOR marks releases before the Generate panel;
 // NO_PINS marks releases before format 6 (v2.3.0 and older). The v2.4.0-rc.1 sample was made before the tool added a pin.
 // NO_LAND marks v2.5.0 and older, before Land mode outlines, masks, guide pictures and empty stage marks.
+// NO_GENERATED_LAND marks v2.6.0 and older, before the saved generated land (format 10).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -78,6 +79,10 @@ gen.Terrain.Shape.Drawing = drawing;
 gen.Biomes ??= new();
 gen.Biomes.PlannedFor.Kind = LandShapeKind.Drawn;
 gen.Biomes.PlannedFor.Drawing = drawing.Clone();
+#if !NO_GENERATED_LAND
+// Filler makes a drawing that loading drops (a stroke with no points), so save the sample drawing here too.
+gen.GeneratedLand = gen.Terrain.Shape.Clone();
+#endif
 
 using var image = new MemoryStream();
 Png.WriteRows(image, 2, 1, PngPixelFormat.Rgba8, (_, row) => row.Fill(255));
