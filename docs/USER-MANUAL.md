@@ -890,7 +890,7 @@ If you move or remove a road, a road that ends on it can end in the open. This a
 
 **Re-roll** plans again with a new seed. It keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **Clear** discards the plan. Roads already in the world stay.
 
-If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **Erode Whole Map**, building towns and taking down towns also clear the plan. The Bridge tool also clears the plan when you build, move or resize a bridge, change its **Deck height** or click **Rebuild all**. Then click **Plan roads** again, so that the routes go around the bridge. Undo restores the plan.
+If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **File > Import Heightmap** also clears the plan. **Erode Whole Map** clears the plan only when it changes the ground. Building or taking down towns also clears the plan. The Bridge tool also clears the plan when you build, move or resize a bridge, change its **Deck height** or click **Rebuild all**. Then click **Plan roads** again, so that the routes go around the bridge. Undo restores the plan.
 
 The game's rules connect each town exit to the nearest of its three nearest towns. Big cities get ring roads. Towns that have no exits get gravel roads.
 
