@@ -1011,18 +1011,20 @@
                         </StackPanel>
 
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBridgeTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Deck height" Style="{StaticResource OptionLabel}" />
-                            <TextBox Text="{Binding BridgeDeck, UpdateSourceTrigger=LostFocus, StringFormat=0}" Width="60" IsEnabled="{Binding HasBridge}"
-                                     KeyDown="BridgeDeck_KeyDown" AutomationProperties.Name="Deck height in metres"
-                                     ToolTip="The road level of the deck, in metres. Over water it clears the sea by 5 m; over land it matches the higher end's ground. Change it before building, or to rebuild a selected bridge at a new height." />
-                            <TextBlock Text="m" Style="{StaticResource OptionLabel}" Margin="4,0,16,0" />
-                            <Button Content="Build  (Enter)" Style="{DynamicResource AccentButtonStyle}" Click="BridgeBuild_Click" />
-                            <Button Content="Cancel  (Esc)" Margin="6,0,0,0" Click="BridgeCancel_Click" />
-                            <Button Content="Delete  (Del)" Margin="6,0,0,0" Click="BridgeDelete_Click" />
-                            <CheckBox Content="Car wrecks" IsChecked="{Binding BridgeWrecks}" Margin="6,0,0,0"
-                                      ToolTip="Stand a car wreck on the deck about every 100 to 150 m of bridges you build, move, resize or rebuild. Turn off for bare decks." />
-                            <Button Content="Rebuild all" Margin="10,0,16,0" Click="BridgeRebuildAll_Click"
-                                    ToolTip="Build every bridge you drew again in place, with the current ramp and deck height rules (one undo step)" />
+                            <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanUseToolOptions}">
+                                <TextBlock Text="Deck height" Style="{StaticResource OptionLabel}" />
+                                <TextBox Text="{Binding BridgeDeck, UpdateSourceTrigger=LostFocus, StringFormat=0}" Width="60" IsEnabled="{Binding HasBridge}"
+                                         KeyDown="BridgeDeck_KeyDown" AutomationProperties.Name="Deck height in metres"
+                                         ToolTip="The road level of the deck, in metres. Over water it clears the sea by 5 m; over land it matches the higher end's ground. Change it before building, or to rebuild a selected bridge at a new height." />
+                                <TextBlock Text="m" Style="{StaticResource OptionLabel}" Margin="4,0,16,0" />
+                                <Button Content="Build  (Enter)" Style="{DynamicResource AccentButtonStyle}" Click="BridgeBuild_Click" />
+                                <Button Content="Cancel  (Esc)" Margin="6,0,0,0" Click="BridgeCancel_Click" />
+                                <Button Content="Delete  (Del)" Margin="6,0,0,0" Click="BridgeDelete_Click" />
+                                <CheckBox Content="Car wrecks" IsChecked="{Binding BridgeWrecks}" Margin="6,0,0,0"
+                                          ToolTip="Stand a car wreck on the deck about every 100 to 150 m of bridges you build, move, resize or rebuild. Turn off for bare decks." />
+                                <Button Content="Rebuild all" Margin="10,0,16,0" Click="BridgeRebuildAll_Click"
+                                        ToolTip="Build every bridge you drew again in place, with the current ramp and deck height rules (one undo step)" />
+                            </StackPanel>
                             <TextBlock Text="{Binding BridgeText}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
                         </StackPanel>
 
@@ -1046,7 +1048,8 @@
                             <Button Content="Prefab browser" Click="ShowPrefabBrowser_Click" />
                         </StackPanel>
 
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding CanUseToolOptions}"
+                                    Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Township" Style="{StaticResource OptionLabel}" />
                             <ComboBox ItemsSource="{Binding Townships}" SelectedItem="{Binding SelectedTownship}" MinWidth="160"
                                       AutomationProperties.Name="Township">
@@ -1060,7 +1063,8 @@
                             <TextBox Text="{Binding TownSeed, UpdateSourceTrigger=LostFocus}" Width="80" AutomationProperties.Name="Seed" />
                             <Button Content="Reroll" Margin="4,0,0,0" Click="TownReroll_Click" ToolTip="Plan again with a new seed" />
                         </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
+                        <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding CanUseToolOptions}"
+                                    Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
                             <CheckBox Content="Replace prefabs in the way" IsChecked="{Binding TownReplace}" />
                             <CheckBox Content="Join exits to the nearest road" IsChecked="{Binding TownRoads}" />
                             <TextBlock Text="Match" Style="{StaticResource OptionLabel}" />

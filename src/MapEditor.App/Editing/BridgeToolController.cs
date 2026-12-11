@@ -328,6 +328,11 @@ public sealed class BridgeToolController
     public void DeckEdited()
     {
         if (World is not { } world || _settingDeck) return;
+        if (_vm.IsBusy)
+        {
+            Refresh();
+            return;
+        }
         int y = Math.Clamp((int)Math.Round(_vm.BridgeDeck) - BridgeOp.Deck, 0, 255 - BridgeOp.Deck);
         if (_plan is not null)
         {
