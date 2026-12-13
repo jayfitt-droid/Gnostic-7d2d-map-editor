@@ -174,7 +174,7 @@ public static class StampOp
             DrawRow(height, waterGrid, in s, clip.X0, clip.X1, z, water);
     }
 
-    private static readonly Vector256<float> Offsets8 = Vector256.Create(0f, 1f, 2f, 3f, 4f, 5f, 6f, 7f);
+    private static readonly Vector256<int> Offsets8 = Vector256.Create(0, 1, 2, 3, 4, 5, 6, 7);
 
     private static void DrawRow(Grid<ushort> height, Grid<byte>? waterGrid, in PreparedStamp s, int x0Bound, int x1Bound, int z, bool water)
     {
@@ -200,6 +200,7 @@ public static class StampOp
             int x = xStart;
             if (Vector256.IsHardwareAccelerated && xEnd - xStart >= 8)
             {
+                var vPx = Vector256.Create(px);
                 var vCos = Vector256.Create(cos);
                 var vNegSin = Vector256.Create(-sin);
                 var vDzSin = Vector256.Create(dzSin);
@@ -221,7 +222,8 @@ public static class StampOp
                 int xVecEnd = xEnd - 7;
                 for (; x < xVecEnd; x += 8)
                 {
-                    var vDx = Vector256.Create(x - px) + Offsets8;
+                    // (x + lane) - X, rounded once like the per-cell path, so the result never depends on the CPU.
+                    var vDx = Vector256.ConvertToSingle(Vector256.Create(x) + Offsets8) - vPx;
                     var vSx = (vDx * vCos + vDzSin) / vScale + vCentre;
                     var vSy = (vDx * vNegSin + vDzCos) / vScale + vCentre;
 
@@ -410,19 +412,27 @@ public static class StampOp
         row[x] = TerrainBrush.ToRaw(h);
     }
 
-    /// <summary>Clips [<paramref name="xStart"/>, <paramref name="xEnd"/>) to where 0 &lt;= (x - origin) * slope + offset &lt; limit (with a 1-cell margin).</summary>
+    /// <summary>
+    /// Narrows [<paramref name="xStart"/>, <paramref name="xEnd"/>) towards where 0 &lt;= (x - origin) * slope + offset &lt; limit.
+    /// The line only approximates the exact per-cell transform, so the range keeps a margin of float error plus one cell
+    /// on both sides: it may keep cells outside the stamp (the per-cell check skips them) but never drops one inside.
+    /// </summary>
     internal static void ClipLinear(float slope, float offset, float origin, int limit, ref int xStart, ref int xEnd)
     {
+        // Bound on the rounding error of either transform, in stamp pixels: generous relative to the largest term.
+        float reach = MathF.Max(MathF.Abs(xStart - origin), MathF.Abs(xEnd - origin));
+        float eps = 1e-5f * (reach * MathF.Abs(slope) + MathF.Abs(offset) + limit) + 1e-4f;
         if (MathF.Abs(slope) < 1e-6f)
         {
-            if (offset < -1 || offset > limit + 1) xEnd = xStart;
+            if (offset < -eps - 1 || offset > limit + eps + 1) xEnd = xStart;
             return;
         }
-        float t0 = -offset / slope + origin;
-        float t1 = (limit - offset) / slope + origin;
+        double t0 = (-eps - offset) / (double)slope + origin;
+        double t1 = (limit + eps - offset) / (double)slope + origin;
         if (t0 > t1) (t0, t1) = (t1, t0);
-        if (t0 > xStart + 1) xStart = t0 >= xEnd ? xEnd : (int)MathF.Floor(t0) - 1;
-        if (t1 < xEnd - 1) xEnd = t1 <= xStart ? xStart : (int)MathF.Ceiling(t1) + 1;
+        double lo = Math.Floor(t0) - 1, hi = Math.Ceiling(t1) + 1;
+        if (lo > xStart) xStart = lo >= xEnd ? xEnd : (int)lo;
+        if (hi < xEnd) xEnd = hi <= xStart ? xStart : (int)hi;
     }
 
     /// <summary>Keeps water only where the terrain is at or below its surface (WorldBuilder.FinalizeWater).</summary>
