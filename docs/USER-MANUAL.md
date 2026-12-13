@@ -658,7 +658,7 @@ Select a stage at the top of the panel. With the keyboard, press **Tab** to reac
 
 An outlined circle shows **Nothing placed** when a stage ran and placed nothing. Point to a stage or move the keyboard focus to it to read its status. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
 
-The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. In stages 5 and 6, open **More settings** to see more options. Scroll through the settings to make changes. The stage buttons stay at the bottom.
+The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
 Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
@@ -739,7 +739,7 @@ Most stages have these buttons:
 
 - **Generate terrain**, **Generate features**, **Generate POIs** and **Generate spawns** start their stages. Each removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
 - Use the remove command in **More actions** to remove the stage results and put back the ground in one undo step. The Water & landforms command also removes features you placed by hand.
-- **Reset to game values** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
+- **Reset to game values** puts back the game's values for your world size. The seed does not change.
 - **Drop** removes one item.
 
 Each stage runs in the background. A progress bar shows. Click **Cancel** to stop the stage.
@@ -952,11 +952,12 @@ In each biome, the editor first uses free 150 m cells far from towns. Each cell 
 
 **Settings:**
 
-- **Game count**: select the game's **Few**, **Default** or **Many** count. Then set **×%** to multiply that count. 100% is the game's count.
-- **Tiers**: move the slider left for easier POIs or right for harder POIs. The middle is the game's mix.
-- **Gap** (under **More settings**): the minimum distance from towns and roads, in metres. A POI on ground that is higher or lower than a town stays farther away: 4 m for each metre of difference, plus 6 m. This gives a road room to go up or down between them.
-- **Gravel roads**: a gravel road goes from the road exit of each POI to the nearest road. Any road counts, also a road that you drew.
-- **Longest road** (under **More settings**): a POI farther from a road than this gets no gravel road.
+- **POI count**: in **Game count**, select **Few**, **Default** or **Many**. Use **Multiplier** to adjust that count. At 100%, the count is the same as in the game. The chart shows the requested total and the count for each biome. If some POIs do not fit, the stage puts fewer POIs on the map.
+- **POI difficulty**: move the slider left toward **Easier** or right toward **Harder**. **Game mix** is in the middle.
+- **Placement**
+  - **Gap from towns and roads**: the minimum distance from towns and roads, in metres. A POI on ground that is higher or lower than a town stays farther away: 4 m for each metre of difference, plus 6 m. This gives a road room to go up or down between them.
+  - **Gravel roads**: a gravel road goes from the road exit of each POI to the nearest road. This can include a road that you drew.
+  - **Longest gravel road**: a POI farther from a road than this gets no gravel road. This setting shows when **Gravel roads** is on.
 
 To put a POI in a specific position, use the **Prefabs (POIs)** tool on the ribbon (I).
 
@@ -971,11 +972,15 @@ The stage uses all traders in the world. These can come from stage 2, from the T
 
 **Settings:**
 
-- **Biomes**: tick the biomes for spawns. The game uses only the forest. Tick none to allow all biomes and all traders.
-- **At least**: the minimum number of spawns. Spawns that are already in the world count. The game uses 12.
-- **At most** (under **More settings**): the maximum number of spawns. Set 0 for no limit, as in the game.
-- **Trader distance** (under **More settings**): the maximum distance from a trader to a spawn along a gravel road, in metres. The game uses 900.
-- **Near the opening quest's trader** (under **More settings**): the game's first quest sends each new player to one trader. With this setting, all spawns are within 750 m of that trader. On for new projects.
+- **Allowed biomes**: tick the biomes for spawns. The game uses only the forest. Clear all five to allow any biome and any trader.
+- **Spawn count**
+  - **Minimum**: spawns that are already in the world count. The game uses 12.
+  - **Maximum**: set 0 for no limit, as in the game.
+- **Trader requirements**
+  - **Max trader distance**: the maximum distance from a trader to a spawn along a gravel road, in metres. The game uses 900.
+  - **Near the opening quest's trader**: the game's first quest sends each new player to one trader. With this setting, all spawns are within 750 m of that trader. On for new projects.
+
+**No gravel roads yet** shows above the stage buttons when there are no gravel roads for spawns. The stage adds spawns only up to the minimum. Run **Wilderness POIs** first to add gravel roads for roadside spawns.
 
 **Edit on the map**: add, move, turn and remove spawns by hand. A spawn that you add or move stays when you run the stage again.
 
