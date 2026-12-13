@@ -2,6 +2,22 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.7.1 (2026-12-13)
+
+This release brings Gnostic Game Link to game 2.x. Copies of v2.7.0 update to this version from **Help > Check for Updates**.
+
+**Gnostic Game Link is now 1.3.1, in two builds.** For game 3.x, download `GnosticGameLink-1.3.1.zip`. For game 2.6, download `GnosticGameLink-1.3.1-game2.zip`. Extract it into the `Mods` folder of the game's user data folder (by default `%AppData%\7DaysToDie\Mods`). For game 3.x, the editor also works with Game Link 1.2.0 and 1.3.0.
+
+### New
+
+- **Game Link for game 2.6.** Game Link now works with game 2.6, also with Undead Legacy. You can see your player and trail on the map, teleport, add waypoints, drop `pin` notes, use the `editor` command and take pictures. You can also start or open the playtest save from **Export World**, and rebuild the changed chunks in the open save. The backups of the playtest save and of a rebuild go into the user data folder of the selected game. An Undead Legacy install thus keeps its own backups. If the installed Game Link is for the other game version, the editor tells you which file to install. ([#544](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/544))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.7.0 (2026-12-13)
 
 This full release has all the changes since v2.6.0, with all the changes from the release candidates ([rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.7.0-rc.1), [rc.2](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.7.0-rc.2)). Copies of v2.6.0 update to this version from **Help > Check for Updates**.
