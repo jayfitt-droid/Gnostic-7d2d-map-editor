@@ -346,14 +346,18 @@ public static class WildernessStage
         public int MinTownGround { get; set; } = int.MaxValue;
         public int MaxTownGround { get; set; } = int.MinValue;
 
+        /// <summary>
+        /// The bucket column or row of grid metre <paramref name="v"/>. Positions off the map go to the edge bucket,
+        /// so a prefab beside the map (the editor allows it) still keeps its gap on the map.
+        /// </summary>
+        public int Bucket(int v) => Math.Clamp(v / OccupiedBucket, 0, OccupiedAcross - 1);
+
         public void AddOccupied(GridRect rect, bool town, int ground)
         {
-            int size = World.Size;
-            var c = rect.Clamp(size, size);
-            if (!c.IsEmpty)
+            if (!rect.IsEmpty)
             {
-                int bz0 = c.Z0 / OccupiedBucket, bz1 = (c.Z1 - 1) / OccupiedBucket;
-                int bx0 = c.X0 / OccupiedBucket, bx1 = (c.X1 - 1) / OccupiedBucket;
+                int bz0 = Bucket(rect.Z0), bz1 = Bucket(rect.Z1 - 1);
+                int bx0 = Bucket(rect.X0), bx1 = Bucket(rect.X1 - 1);
                 for (int bz = bz0; bz <= bz1; bz++)
                     for (int bx = bx0; bx <= bx1; bx++)
                         (OccupiedBuckets[bx + bz * OccupiedAcross] ??= []).Add((rect, town, ground));
@@ -538,10 +542,10 @@ public static class WildernessStage
         var world = ctx.World;
         int gap = Math.Max(0, ctx.Options.Gap);
         int across = ctx.OccupiedAcross;
-        int bx0 = Math.Max(0, (rect.X0 - gap) / Context.OccupiedBucket);
-        int bx1 = Math.Min(across - 1, (rect.X1 + gap - 1) / Context.OccupiedBucket);
-        int bz0 = Math.Max(0, (rect.Z0 - gap) / Context.OccupiedBucket);
-        int bz1 = Math.Min(across - 1, (rect.Z1 + gap - 1) / Context.OccupiedBucket);
+        int bx0 = ctx.Bucket(rect.X0 - gap);
+        int bx1 = ctx.Bucket(rect.X1 + gap - 1);
+        int bz0 = ctx.Bucket(rect.Z0 - gap);
+        int bz1 = ctx.Bucket(rect.Z1 + gap - 1);
         for (int bz = bz0; bz <= bz1; bz++)
             for (int bx = bx0; bx <= bx1; bx++)
             {
@@ -585,10 +589,10 @@ public static class WildernessStage
         {
             int maxRise = Math.Max(Math.Abs(ctx.MaxTownGround - median), Math.Abs(ctx.MinTownGround - median));
             int maxGap = Math.Max(gap, TownRoom(maxRise));
-            int tx0 = Math.Max(0, (rect.X0 - maxGap) / Context.OccupiedBucket);
-            int tx1 = Math.Min(across - 1, (rect.X1 + maxGap - 1) / Context.OccupiedBucket);
-            int tz0 = Math.Max(0, (rect.Z0 - maxGap) / Context.OccupiedBucket);
-            int tz1 = Math.Min(across - 1, (rect.Z1 + maxGap - 1) / Context.OccupiedBucket);
+            int tx0 = ctx.Bucket(rect.X0 - maxGap);
+            int tx1 = ctx.Bucket(rect.X1 + maxGap - 1);
+            int tz0 = ctx.Bucket(rect.Z0 - maxGap);
+            int tz1 = ctx.Bucket(rect.Z1 + maxGap - 1);
             for (int bz = tz0; bz <= tz1; bz++)
                 for (int bx = tx0; bx <= tx1; bx++)
                 {

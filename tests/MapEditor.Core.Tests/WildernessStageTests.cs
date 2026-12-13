@@ -491,4 +491,23 @@ public sealed class WildernessStageTests
         }
         Assert.Equal(tiles, world.Prefabs.Count(p => p.Name.StartsWith("rwg_tile_")));
     }
+
+    [Fact]
+    public void A_town_tile_just_off_the_map_still_keeps_pois_out_of_its_gap()
+    {
+        // The editor lets a street tile stand off the map (with a warning). Its gap still reaches onto the map.
+        var world = Land(1024);
+        world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_gateway_straight", Position = new Int3(world.GridToWorld(-152), 40, world.GridToWorld(400)), Rotation = 0 });
+        var tile = PrefabPlacer.Footprint(world, world.Prefabs[0], Library);
+        Assert.Equal(-2, tile.X1);
+        const int gap = 500;
+        var pois = new List<WildernessPoi>();
+        Run(world, pois, new WildernessOptions { Roads = false, Gap = gap });
+        Assert.NotEmpty(pois);
+        foreach (var poi in pois)
+        {
+            var f = PrefabPlacer.Footprint(world, Library.Find(poi.Name)!, poi.X, poi.Z, poi.Rotation);
+            Assert.False(f.X0 < tile.X1 + gap && f.Z0 < tile.Z1 + gap && f.Z1 > tile.Z0 - gap, $"{poi.Name} at ({f.X0}, {f.Z0})");
+        }
+    }
 }
