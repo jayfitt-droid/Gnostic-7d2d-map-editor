@@ -132,124 +132,27 @@ static string UsageText() => """
 
 static int New(string output, string[] args)
 {
-    int size = 4096, seed = Environment.TickCount;
-    string edges = "LLLL";
-    var shape = new LandShape();
-    string? oneBiome = null;
-    BiomeLayoutKind? layout = null;
-    bool biomesByHeight = false;
-    var weights = new List<(string Name, int Weight)>();
-    bool generate = false;
-    byte seaLevel = StampOp.DefaultWaterLevel;
-    bool keepGround = false;
-    List<GeneratorStage>? stages = null;
-    GeneratorPreset? preset = null;
-    string? project = null;
-    bool bridges = false, shortcutBridges = false;
-    int? bridgeMax = null;
-    int positional = 0;
+    int seed = Environment.TickCount;
+    NewArguments? parsed;
     try
     {
-        for (int i = 0; i < args.Length; i++)
-        {
-            string arg = args[i];
-            if (!arg.StartsWith("--"))
-            {
-                switch (positional++)
-                {
-                    case 0: size = Number(arg, "size", NewWorldGenerator.MinSize, NewWorldGenerator.MaxSize); break;
-                    case 1: edges = arg; break;
-                    default: throw new ArgumentException($"Unexpected argument '{arg}'.");
-                }
-                continue;
-            }
-            switch (arg)
-            {
-                case "--generate": generate = true; continue;
-                case "--keep-ground": keepGround = true; continue;
-                case "--bridges": bridges = true; continue;
-                case "--shortcut-bridges": shortcutBridges = true; continue;
-            }
-            if (i + 1 >= args.Length) throw new ArgumentException($"{arg} needs a value.");
-            string value = args[++i];
-            switch (arg)
-            {
-                case "--seed": seed = Number(value, arg, int.MinValue, int.MaxValue); break;
-                case "--sea-level": seaLevel = SeaLevel(value); break;
-                case "--shape": shape.Kind = Choice<LandShapeKind>(value, arg); break;
-                case "--land": shape.LandPercent = Number(value, arg, LandShape.MinLandPercent, LandShape.MaxLandPercent); break;
-                case "--roughness": shape.Roughness = Number(value, arg, 0, 100); break;
-                case "--islands": shape.Islands = Number(value, arg, LandShape.MinIslands, LandShape.MaxIslands); break;
-                case "--edge": shape.PeninsulaEdge = Choice<MapEdge>(value, arg); break;
-                case "--biome": oneBiome = value; break;
-                case "--biomes":
-                    biomesByHeight = value.Equals("by-height", StringComparison.OrdinalIgnoreCase);
-                    if (!biomesByHeight && !(Enum.TryParse<BiomeLayoutKind>(value, ignoreCase: true, out var kind) && Enum.IsDefined(kind)))
-                        throw new ArgumentException($"{arg} must be one of {string.Join(", ", Enum.GetNames<BiomeLayoutKind>().Select(n => n.ToLowerInvariant()))} or by-height; '{value}' is not.");
-                    layout = biomesByHeight ? null : Choice<BiomeLayoutKind>(value, arg);
-                    break;
-                case "--stages": stages = Stages(value); break;
-                case "--bridge-max": bridgeMax = Number(value, arg, 20, 4000); break;
-                case "--preset":
-                    if (value.Equals("list", StringComparison.OrdinalIgnoreCase))
-                    {
-                        foreach (var p in BuiltInPresets.All) Console.WriteLine($"{p.Name,-16} {p.Summary}");
-                        return 0;
-                    }
-                    preset = BuiltInPresets.All.FirstOrDefault(p => p.Name.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
-                             ?? throw new ArgumentException($"No preset named '{value}'. Presets: {string.Join(", ", BuiltInPresets.All.Select(p => p.Name))}.");
-                    break;
-                case "--project":
-                    project = value.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase) ? value
-                        : throw new ArgumentException($"--project must name a {ProjectStore.Extension} file; '{value}' doesn't.");
-                    break;
-                case "--weight":
-                    int eq = value.LastIndexOf('=');
-                    if (eq <= 0) throw new ArgumentException($"--weight must be <biome>=<share>, such as snow=0; '{value}' is not.");
-                    weights.Add((value[..eq], Number(value[(eq + 1)..], $"--weight {value[..eq]}", 0, 50)));
-                    break;
-                default: throw new ArgumentException($"Unknown option {arg}.");
-            }
-        }
-        if (size % 512 != 0) throw new ArgumentException($"size must be a multiple of 512; {size} is not.");
-        if (edges.Length != 4 || edges.ToUpperInvariant().Any(c => c is not ('L' or 'W' or 'N')))
-            throw new ArgumentException($"edges must be 4 letters, each L, W or N; '{edges}' is not.");
-        if (oneBiome is not null && (layout is not null || biomesByHeight)) throw new ArgumentException("Use --biome or --biomes, not both.");
-        if (weights.Count > 0 && layout is null) throw new ArgumentException("--weight needs a generated biome layout.");
-        if (!generate && (stages is not null || preset is not null || bridges))
-            throw new ArgumentException("--stages, --preset and --bridges need --generate.");
-        if (!bridges && (bridgeMax is not null || shortcutBridges)) throw new ArgumentException("--bridge-max and --shortcut-bridges need --bridges.");
+        parsed = ParseNewArguments(args, seed);
     }
     catch (ArgumentException ex)
     {
         return BadArguments(ex.Message);
     }
+    if (parsed is null) return 0;
 
     var install = FirstGameInstall();
-    if (generate && install is null) return MissingGenerationInstall("--generate");
+    if (parsed.Generate && install is null) return MissingGenerationInstall("--generate");
     // The game's own biomes.xml, so mod biomes can be named too.
     var biomes = install is null ? BiomeTable.Vanilla : BiomeTable.Load(install);
-    BiomeDefinition FindBiome(string name) =>
-        biomes.Biomes.FirstOrDefault(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
-        ?? throw new ArgumentException($"No biome named '{name}'. Biomes: {string.Join(", ", biomes.Biomes.Select(b => b.Name))}.");
-    uint color = BiomeLayout.ForestColor;
-    BiomePlan? plan = null;
+    uint color;
+    BiomePlan? plan;
     try
     {
-        if (oneBiome is not null) color = FindBiome(oneBiome).Color;
-        if (layout is { } kind)
-        {
-            var shares = BiomeLayout.DefaultShares(biomes);
-            foreach (var (name, weight) in weights)
-            {
-                var biome = FindBiome(name);
-                int at = shares.FindIndex(s => s.Color == biome.Color);
-                if (at < 0) throw new ArgumentException($"{biome.Name} can't be grown on land.");
-                shares[at] = shares[at] with { Weight = weight };
-            }
-            if (shares.All(s => s.Weight <= 0)) throw new ArgumentException("Give at least one biome a share of the map.");
-            plan = new BiomePlan(kind, shares);
-        }
+        (color, plan) = ChooseNewBiomes(parsed, biomes);
     }
     catch (ArgumentException ex)
     {
@@ -264,39 +167,22 @@ static int New(string output, string[] args)
         return 1;
     }
 
-    var styles = edges.ToUpperInvariant().Select(c => c switch { 'W' => EdgeStyle.Water, 'N' => EdgeStyle.None, _ => EdgeStyle.Land }).ToArray();
+    var styles = parsed.Edges.ToUpperInvariant().Select(c => c switch { 'W' => EdgeStyle.Water, 'N' => EdgeStyle.None, _ => EdgeStyle.Land }).ToArray();
     // The coast's seed comes from the world seed, as in the New World dialog.
-    shape.Seed = GeneratorSettings.LandSeed(seed);
+    parsed.Shape.Seed = GeneratorSettings.LandSeed(parsed.Seed);
     var sw = Stopwatch.StartNew();
-    // A world to generate starts flat, as from the New World dialog: the terrain stage raises it.
-    const float GenerateBaseHeight = 35;
-    var options = generate
-        ? new NewWorldOptions(Path.GetFileName(output), size, GenerateBaseHeight, NoiseAmplitude: 0, Seed: seed, Biome: color,
-            Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight)
-        : new NewWorldOptions(Path.GetFileName(output), size, Seed: seed, Biome: color, Edges: styles, BiomePlan: plan,
-            Shape: shape.IsShaped ? shape : null, BiomesByHeight: biomesByHeight);
-    options = options with { SeaLevel = seaLevel, KeepGroundHeight = keepGround };
+    var options = BuildNewWorldOptions(output, parsed, styles, color, plan);
     var world = NewWorldGenerator.Create(options, stamps, template);
-    // The Generate settings, as the app keeps them for a new world.
-    var settings = GeneratorSettings.ForNewWorld(seed, styles, options.BaseHeight, shape,
-        plan is null ? null : BiomeLayoutSettings.From(plan, seed, shape), biomesByHeight, color, seaLevel, keepGround);
+    var settings = BuildNewGeneratorSettings(parsed, options, styles, color, plan);
     PrefabLibrary? prefabs = null;
-    if (generate)
+    if (parsed.Generate)
     {
-        Console.WriteLine($"Made the {size}x{size} world in {sw.Elapsed.TotalSeconds:0.0} s. Loading prefabs...");
-        var data = LoadGenerationData(install!, size, stamps, biomes);
+        Console.WriteLine($"Made the {parsed.Size}x{parsed.Size} world in {sw.Elapsed.TotalSeconds:0.0} s. Loading prefabs...");
+        var data = LoadGenerationData(install!, parsed.Size, stamps, biomes);
         prefabs = data.Prefabs;
-        settings.Apply(preset ?? GeneratorPreset.GameDefaults, data.Mixer);
-        if (bridges)
-        {
-            // Bridges are part of the join-up pass, as the app's "Bridge islands" is.
-            settings.Highways.JoinUp = true;
-            settings.Highways.Bridges = true;
-            if (shortcutBridges) settings.Highways.BridgeShortcuts = true;
-            if (bridgeMax is { } max) settings.Highways.BridgeMax = max;
-        }
+        ApplyNewPresetAndBridges(parsed, settings, data.Mixer);
         GeneratorStage? running = null;
-        GeneratorRunner.Run(world, settings, data, stages ?? GeneratorRunner.Order,
+        GeneratorRunner.Run(world, settings, data, parsed.Stages ?? GeneratorRunner.Order,
             new SyncProgress<(GeneratorStage Stage, double Done)>(p =>
             {
                 if (p.Stage == running) return;
@@ -306,29 +192,171 @@ static int New(string output, string[] args)
             r => Console.WriteLine($"{r.Time.TotalSeconds,5:0.0} s  {r.Summary}"));
     }
     WorldWriter.Write(world, output, new WorldWriteOptions { Prefabs = prefabs });
-    if (project is not null)
-        ProjectStore.Save(world, project, new ProjectStore.ProjectSettings { ExportFolder = Path.GetFullPath(output), Generator = settings });
+    if (parsed.Project is not null)
+        ProjectStore.Save(world, parsed.Project, new ProjectStore.ProjectSettings { ExportFolder = Path.GetFullPath(output), Generator = settings });
+    PrintNewSummary(parsed, biomes, color, plan, world, templateSource, sw);
+    return 0;
+}
+
+/// <summary>Reads options in command-line order. Returns null after printing the preset list.</summary>
+static NewArguments? ParseNewArguments(string[] args, int seed)
+{
+    var parsed = new NewArguments(seed);
+    int positional = 0;
+    for (int i = 0; i < args.Length; i++)
+    {
+        string arg = args[i];
+        if (!arg.StartsWith("--"))
+        {
+            switch (positional++)
+            {
+                case 0: parsed.Size = Number(arg, "size", NewWorldGenerator.MinSize, NewWorldGenerator.MaxSize); break;
+                case 1: parsed.Edges = arg; break;
+                default: throw new ArgumentException($"Unexpected argument '{arg}'.");
+            }
+            continue;
+        }
+        switch (arg)
+        {
+            case "--generate": parsed.Generate = true; continue;
+            case "--keep-ground": parsed.KeepGround = true; continue;
+            case "--bridges": parsed.Bridges = true; continue;
+            case "--shortcut-bridges": parsed.ShortcutBridges = true; continue;
+        }
+        if (i + 1 >= args.Length) throw new ArgumentException($"{arg} needs a value.");
+        string value = args[++i];
+        switch (arg)
+        {
+            case "--seed": parsed.Seed = Number(value, arg, int.MinValue, int.MaxValue); break;
+            case "--sea-level": parsed.SeaLevel = SeaLevel(value); break;
+            case "--shape": parsed.Shape.Kind = Choice<LandShapeKind>(value, arg); break;
+            case "--land": parsed.Shape.LandPercent = Number(value, arg, LandShape.MinLandPercent, LandShape.MaxLandPercent); break;
+            case "--roughness": parsed.Shape.Roughness = Number(value, arg, 0, 100); break;
+            case "--islands": parsed.Shape.Islands = Number(value, arg, LandShape.MinIslands, LandShape.MaxIslands); break;
+            case "--edge": parsed.Shape.PeninsulaEdge = Choice<MapEdge>(value, arg); break;
+            case "--biome": parsed.OneBiome = value; break;
+            case "--biomes":
+                parsed.BiomesByHeight = value.Equals("by-height", StringComparison.OrdinalIgnoreCase);
+                if (!parsed.BiomesByHeight && !(Enum.TryParse<BiomeLayoutKind>(value, ignoreCase: true, out var kind) && Enum.IsDefined(kind)))
+                    throw new ArgumentException($"{arg} must be one of {string.Join(", ", Enum.GetNames<BiomeLayoutKind>().Select(n => n.ToLowerInvariant()))} or by-height; '{value}' is not.");
+                parsed.Layout = parsed.BiomesByHeight ? null : Choice<BiomeLayoutKind>(value, arg);
+                break;
+            case "--stages": parsed.Stages = Stages(value); break;
+            case "--bridge-max": parsed.BridgeMax = Number(value, arg, 20, 4000); break;
+            case "--preset":
+                if (value.Equals("list", StringComparison.OrdinalIgnoreCase))
+                {
+                    foreach (var p in BuiltInPresets.All) Console.WriteLine($"{p.Name,-16} {p.Summary}");
+                    return null;
+                }
+                parsed.Preset = BuiltInPresets.All.FirstOrDefault(p => p.Name.Equals(value.Trim(), StringComparison.OrdinalIgnoreCase))
+                    ?? throw new ArgumentException($"No preset named '{value}'. Presets: {string.Join(", ", BuiltInPresets.All.Select(p => p.Name))}.");
+                break;
+            case "--project":
+                parsed.Project = value.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase) ? value
+                    : throw new ArgumentException($"--project must name a {ProjectStore.Extension} file; '{value}' doesn't.");
+                break;
+            case "--weight":
+                int eq = value.LastIndexOf('=');
+                if (eq <= 0) throw new ArgumentException($"--weight must be <biome>=<share>, such as snow=0; '{value}' is not.");
+                parsed.Weights.Add((value[..eq], Number(value[(eq + 1)..], $"--weight {value[..eq]}", 0, 50)));
+                break;
+            default: throw new ArgumentException($"Unknown option {arg}.");
+        }
+    }
+    if (parsed.Size % 512 != 0) throw new ArgumentException($"size must be a multiple of 512; {parsed.Size} is not.");
+    if (parsed.Edges.Length != 4 || parsed.Edges.ToUpperInvariant().Any(c => c is not ('L' or 'W' or 'N')))
+        throw new ArgumentException($"edges must be 4 letters, each L, W or N; '{parsed.Edges}' is not.");
+    if (parsed.OneBiome is not null && (parsed.Layout is not null || parsed.BiomesByHeight)) throw new ArgumentException("Use --biome or --biomes, not both.");
+    if (parsed.Weights.Count > 0 && parsed.Layout is null) throw new ArgumentException("--weight needs a generated biome layout.");
+    if (!parsed.Generate && (parsed.Stages is not null || parsed.Preset is not null || parsed.Bridges))
+        throw new ArgumentException("--stages, --preset and --bridges need --generate.");
+    if (!parsed.Bridges && (parsed.BridgeMax is not null || parsed.ShortcutBridges)) throw new ArgumentException("--bridge-max and --shortcut-bridges need --bridges.");
+    return parsed;
+}
+
+static (uint Color, BiomePlan? Plan) ChooseNewBiomes(NewArguments parsed, BiomeTable biomes)
+{
+    BiomeDefinition FindBiome(string name) =>
+        biomes.Biomes.FirstOrDefault(b => b.Name.Equals(name, StringComparison.OrdinalIgnoreCase))
+        ?? throw new ArgumentException($"No biome named '{name}'. Biomes: {string.Join(", ", biomes.Biomes.Select(b => b.Name))}.");
+    uint color = BiomeLayout.ForestColor;
+    BiomePlan? plan = null;
+    if (parsed.OneBiome is not null) color = FindBiome(parsed.OneBiome).Color;
+    if (parsed.Layout is { } kind)
+    {
+        var shares = BiomeLayout.DefaultShares(biomes);
+        foreach (var (name, weight) in parsed.Weights)
+        {
+            var biome = FindBiome(name);
+            int at = shares.FindIndex(s => s.Color == biome.Color);
+            if (at < 0) throw new ArgumentException($"{biome.Name} can't be grown on land.");
+            shares[at] = shares[at] with { Weight = weight };
+        }
+        if (shares.All(s => s.Weight <= 0)) throw new ArgumentException("Give at least one biome a share of the map.");
+        plan = new BiomePlan(kind, shares);
+    }
+    return (color, plan);
+}
+
+static NewWorldOptions BuildNewWorldOptions(string output, NewArguments parsed, EdgeStyle[] styles, uint color, BiomePlan? plan)
+{
+    var shape = parsed.Shape;
+    // A world to generate starts flat, as from the New World dialog: the terrain stage raises it.
+    const float GenerateBaseHeight = 35;
+    var options = parsed.Generate
+        ? new NewWorldOptions(Path.GetFileName(output), parsed.Size, GenerateBaseHeight, NoiseAmplitude: 0, Seed: parsed.Seed, Biome: color,
+            Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: parsed.BiomesByHeight)
+        : new NewWorldOptions(Path.GetFileName(output), parsed.Size, Seed: parsed.Seed, Biome: color, Edges: styles, BiomePlan: plan,
+            Shape: shape.IsShaped ? shape : null, BiomesByHeight: parsed.BiomesByHeight);
+    return options with { SeaLevel = parsed.SeaLevel, KeepGroundHeight = parsed.KeepGround };
+}
+
+static GeneratorSettings BuildNewGeneratorSettings(NewArguments parsed, NewWorldOptions options, EdgeStyle[] styles, uint color, BiomePlan? plan)
+{
+    var shape = parsed.Shape;
+    // The Generate settings, as the app keeps them for a new world.
+    return GeneratorSettings.ForNewWorld(parsed.Seed, styles, options.BaseHeight, shape,
+        plan is null ? null : BiomeLayoutSettings.From(plan, parsed.Seed, shape), parsed.BiomesByHeight, color, parsed.SeaLevel, parsed.KeepGround);
+}
+
+static void ApplyNewPresetAndBridges(NewArguments parsed, GeneratorSettings settings, RwgMixer mixer)
+{
+    settings.Apply(parsed.Preset ?? GeneratorPreset.GameDefaults, mixer);
+    if (parsed.Bridges)
+    {
+        // Bridges are part of the join-up pass, as the app's "Bridge islands" is.
+        settings.Highways.JoinUp = true;
+        settings.Highways.Bridges = true;
+        if (parsed.ShortcutBridges) settings.Highways.BridgeShortcuts = true;
+        if (parsed.BridgeMax is { } max) settings.Highways.BridgeMax = max;
+    }
+}
+
+static void PrintNewSummary(NewArguments parsed, BiomeTable biomes, uint color, BiomePlan? plan,
+    World world, LevelFile.Candidate? templateSource, Stopwatch sw)
+{
+    var shape = parsed.Shape;
     string land = shape.Kind switch
     {
         LandShapeKind.Island => $"island, {shape.LandPercent}% land",
         LandShapeKind.Archipelago => $"several islands ({shape.Islands}), {shape.LandPercent}% land",
         LandShapeKind.Peninsula => $"peninsula on the {shape.PeninsulaEdge.ToString().ToLowerInvariant()} edge, {shape.LandPercent}% land",
-        _ => $"edges {edges.ToUpperInvariant()}",
+        _ => $"edges {parsed.Edges.ToUpperInvariant()}",
     };
-    string biomeText = biomesByHeight ? "by height" : plan is null
+    string biomeText = parsed.BiomesByHeight ? "by height" : plan is null
         ? biomes.FindByColor(color)?.Name ?? "one biome"
         : $"{plan.Layout.ToString().ToLowerInvariant()} layout of " + string.Join(", ", plan.Shares.Where(s => s.Weight > 0)
             .Select(s => $"{s.Name} {100.0 * s.Weight / plan.Shares.Sum(t => t.Weight):0}%"));
-    Console.WriteLine($"Created {size}x{size} world, seed {seed}, {land}, in {sw.Elapsed.TotalSeconds:0.0} s");
+    Console.WriteLine($"Created {parsed.Size}x{parsed.Size} world, seed {parsed.Seed}, {land}, in {sw.Elapsed.TotalSeconds:0.0} s");
     Console.WriteLine($"Biomes: {biomeText}");
-    if (generate)
-        Console.WriteLine($"Generated with the \"{(preset ?? GeneratorPreset.GameDefaults).Name}\" preset: "
+    if (parsed.Generate)
+        Console.WriteLine($"Generated with the \"{(parsed.Preset ?? GeneratorPreset.GameDefaults).Name}\" preset: "
                           + $"{world.Prefabs.Count:N0} prefabs, {world.Spawns.Count} spawns");
-    if (project is not null) Console.WriteLine($"Saved the project to {Path.GetFullPath(project)}");
+    if (parsed.Project is not null) Console.WriteLine($"Saved the project to {Path.GetFullPath(parsed.Project)}");
     Console.WriteLine(templateSource is null
         ? "Wrote a new main.ttw for game 2.x."
         : $"main.ttw from {templateSource.Path} ({templateSource.GameVersion})");
-    return 0;
 }
 
 static byte SeaLevel(string value) => (byte)Number(value, "--sea-level", GeneratorSettings.MinSeaLevel, GeneratorSettings.MaxSeaLevel);
@@ -733,6 +761,27 @@ static int Installs(string? game = null)
         Console.WriteLine("Generated worlds: " + GameUserData.Default.GeneratedWorldsDir);
     }
     return 0;
+}
+
+file sealed class NewArguments(int seed)
+{
+    public int Size { get; set; } = 4096;
+    public int Seed { get; set; } = seed;
+    public string Edges { get; set; } = "LLLL";
+    public LandShape Shape { get; } = new();
+    public string? OneBiome { get; set; }
+    public BiomeLayoutKind? Layout { get; set; }
+    public bool BiomesByHeight { get; set; }
+    public List<(string Name, int Weight)> Weights { get; } = [];
+    public bool Generate { get; set; }
+    public byte SeaLevel { get; set; } = StampOp.DefaultWaterLevel;
+    public bool KeepGround { get; set; }
+    public List<GeneratorStage>? Stages { get; set; }
+    public GeneratorPreset? Preset { get; set; }
+    public string? Project { get; set; }
+    public bool Bridges { get; set; }
+    public bool ShortcutBridges { get; set; }
+    public int? BridgeMax { get; set; }
 }
 
 /// <summary>
