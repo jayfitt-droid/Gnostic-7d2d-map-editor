@@ -225,9 +225,8 @@ public sealed class SettingsMergeTests
             $$"""{"{{list}}":[{"Name":"shared","Value":2},{"Name":"Other","Value":4}]}""");
 
         var presets = merged[list]!.AsArray();
-        Assert.Equal(2, presets.Count);
-        Assert.Equal(3, presets.Single(p => p!["Name"]!.GetValue<string>() == "SHARED")!["Value"]!.GetValue<int>());
-        Assert.Contains(presets, p => p!["Name"]!.GetValue<string>() == "Other");
+        Assert.Equal(new[] { "SHARED", "Other" }, presets.Select(p => p!["Name"]!.GetValue<string>()));
+        Assert.Equal(3, presets[0]!["Value"]!.GetValue<int>());
     }
 
     [Theory]

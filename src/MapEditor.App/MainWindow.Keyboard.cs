@@ -64,6 +64,8 @@ public partial class MainWindow
         if (TourTip.IsKeyboardFocusWithin && e.Key is Key.Enter or Key.Space) return;
         if (GeneratePanel.IsKeyboardFocusWithin && Keyboard.FocusedElement is ButtonBase or ListBoxItem &&
             e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Up or Key.Down) return;
+        // Esc in the preset name editor closes it, also from its Save and Cancel buttons.
+        if (e.Key == Key.Escape && (PresetNameEditor.IsKeyboardFocusWithin || TownPresetNameEditor.IsKeyboardFocusWithin)) return;
         if (_vm.IsLandMode && HandleLandKey(e)) return;
         if (AltTurnsOffSnapping(e)) return;
         // Leave typing in text boxes alone.
