@@ -15,10 +15,10 @@ public partial class MainWindow
     /// <param name="error">The error of the status reply. A mod mismatch still counts as a connection, so Teleport can explain it.</param>
     private void ShowGameLinkStatus(GameLinkStatus? status, GameLinkError error = GameLinkError.None)
     {
-        if (!_vm.GameLinkSupported) return;
         _vm.GameLinkConnected = status is not null || GameLinkWorld.IsModMismatch(error);
         _vm.GameLinkPlayerReady = status is not null ? GameLinkReadinessError(status) is null : GameLinkWorld.IsModMismatch(error);
-        _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error);
+        _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error,
+            _install?.MajorVersion ?? 3, _gameLinkInstallation.WrongBuildMessage);
         // At the main menu or in another world, the game's next load reads the current files (#245).
         if (GameLinkExportFolder is { } exportFolder && GameLinkLoadedLayouts.ShouldForget(status, exportFolder))
             _loadedLayouts.Forget(exportFolder);
@@ -137,7 +137,7 @@ public partial class MainWindow
         _ => GameLinkError.NotReady,
     };
 
-    private bool CanUseGameLink(World world) => _vm.GameLinkSupported && IsLoaded && !_vm.IsBusy && ReferenceEquals(_world, world);
+    private bool CanUseGameLink(World world) => IsLoaded && !_vm.IsBusy && ReferenceEquals(_world, world);
 
     private void ShowGameLinkError(GameLinkError error)
     {
@@ -176,14 +176,14 @@ public partial class MainWindow
         }
     }
 
-    private static string GameLinkErrorText(GameLinkError error) => error switch
+    private string GameLinkErrorText(GameLinkError error) => error switch
     {
-        GameLinkError.Unavailable => "The game is not running with Gnostic Game Link.",
-        GameLinkError.NoReply => "The game did not answer Game Link. Try again.",
+        GameLinkError.Unavailable => _gameLinkInstallation.WrongBuildMessage ?? "The game is not running with Gnostic Game Link.",
+        GameLinkError.NoReply => _gameLinkInstallation.WrongBuildMessage ?? "The game did not answer Game Link. Try again.",
         GameLinkError.InvalidReply => "Game Link sent an invalid reply.",
         GameLinkError.BadRequest => "Game Link could not use that target.",
         GameLinkError.UnsupportedProtocol =>
-            $"Install Gnostic Game Link {GameLinkClient.MinimumModVersion} to use Game Link with this editor.",
+            $"Install {GameLinkInstallation.PackageName(_install?.MajorVersion ?? 3)} to use Game Link with this editor.",
         GameLinkError.InvalidToken => "Game Link could not verify the session. Restart the game or install the mod that matches this editor.",
         GameLinkError.NotReady => "The game is not ready. Enter a world and try again.",
         GameLinkError.Dead => "The player is dead. Respawn and try again.",

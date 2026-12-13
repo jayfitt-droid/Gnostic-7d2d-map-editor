@@ -1,11 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <Version>1.3.0</Version>
+    <Version>1.3.1</Version>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
     <Authors>Gnostic</Authors>
     <Product>Gnostic Game Link</Product>
     <ManagedDirectory>$(GamePath)\7DaysToDie_Data\Managed</ManagedDirectory>
     <AutomaticallyUseReferenceAssemblyPackages>false</AutomaticallyUseReferenceAssemblyPackages>
+  </PropertyGroup>
+  <PropertyGroup Condition="'$(Game2)' == 'true'">
+    <DefineConstants>$(DefineConstants);GAME2</DefineConstants>
+    <InformationalVersion>$(Version)+game2</InformationalVersion>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkProtocol.cs" Link="GameLinkProtocol.cs" />

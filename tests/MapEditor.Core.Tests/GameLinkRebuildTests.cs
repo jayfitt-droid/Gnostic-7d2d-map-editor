@@ -324,7 +324,7 @@ public class GameLinkRebuildTests
             Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
             Assert.StartsWith("Start the game with",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
-            Assert.Contains("install Gnostic Game Link 1.2.0",
+        Assert.Contains("Install GnosticGameLink-1.3.1.zip",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
             Assert.Contains("restart the game",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));
@@ -409,7 +409,7 @@ public class GameLinkRebuildTests
     {
         var status = Ready with { Save = "test world playtest" };
 
-        var warning = GameLinkRebuild.Warning(status, new(289, 1, 0, 16384), @"C:\Link");
+        var warning = GameLinkRebuild.Warning(status, new(289, 1, 0, 16384), @"C:\User Data\");
 
         Assert.False(warning.CancelIsDefault);
         Assert.Empty(warning.Cautions);
@@ -427,7 +427,7 @@ public class GameLinkRebuildTests
             "The game saves 'test world playtest', goes to the main menu, and loads the same save again.",
             "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
             "point of interest on them. The game makes them again from the exported world files.",
-            @"Backups are in C:\Link\Backups\Test World.",
+            @"Backups are in C:\User Data\GnosticGameLink\Backups\Test World.",
         ], warning.Details);
     }
 

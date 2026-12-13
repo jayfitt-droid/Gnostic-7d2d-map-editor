@@ -71,7 +71,7 @@ public static class GameLinkRebuild
             hasPending?.Invoke(folder!) != true)
             return "There are no map changes since the last export to this folder.";
         if (status is null)
-            return GameLinkWorld.ModMismatchText(statusError) ?? "Start the game with Gnostic Game Link to rebuild an area.";
+            return GameLinkWorld.ModMismatchText(statusError, install.MajorVersion) ?? "Start the game with Gnostic Game Link to rebuild an area.";
         if (status.State == GameLinkState.Remote)
             return "Host the save to rebuild an area.";
         if (status.State != GameLinkState.Ready || status.Player is null ||
@@ -93,11 +93,8 @@ public static class GameLinkRebuild
     /// The warning before a rebuild of the save in <paramref name="status"/>. Cancel is the default if either
     /// caution applies.
     /// </summary>
-    public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary) =>
-        Warning(status, summary, GameLinkProtocol.RequestDirectory);
-
-    internal static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary,
-        string gameLinkDirectory)
+    public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary,
+        string? userDataRoot = null)
     {
         bool playtest = IsPlaytestSave(status.World, status.Save);
         var cautions = new List<string>();
@@ -111,7 +108,7 @@ public static class GameLinkRebuild
                 ? "In one area around the player."
                 : $"In one area, {summary.FarthestMetres:N0} m from the player."
             : $"In {summary.AreaCount:N0} separate areas. The farthest is {summary.FarthestMetres:N0} m from the player.";
-        string backupFolder = GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, status.World);
+        string backupFolder = GameLinkSaveBackup.WorldDirectory(userDataRoot ?? GameUserData.Default.Root, status.World);
 
         return new(
             cautions,
