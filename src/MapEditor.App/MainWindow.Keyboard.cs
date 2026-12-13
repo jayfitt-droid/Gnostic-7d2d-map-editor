@@ -62,6 +62,8 @@ public partial class MainWindow
             return;
         }
         if (TourTip.IsKeyboardFocusWithin && e.Key is Key.Enter or Key.Space) return;
+        if (GeneratePanel.IsKeyboardFocusWithin && Keyboard.FocusedElement is ButtonBase or ListBoxItem &&
+            e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Up or Key.Down) return;
         if (_vm.IsLandMode && HandleLandKey(e)) return;
         if (AltTurnsOffSnapping(e)) return;
         // Leave typing in text boxes alone.

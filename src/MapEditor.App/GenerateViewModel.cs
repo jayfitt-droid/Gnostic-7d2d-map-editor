@@ -541,17 +541,14 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     // ---- stage cards ----------------------------------------------------------
 
-    /// <summary>The stage card that is open (1 to 6); 0 when all are folded. Opening one folds the others.</summary>
-    [ObservableProperty] private int _openStage = 1;
-
-    /// <summary>The first sentence of a status, for the card's header when no short line was given.</summary>
+    /// <summary>The first sentence of a status, for the selected stage header when no short line was given.</summary>
     private static string FirstSentence(string text)
     {
         int i = text.IndexOf(". ", StringComparison.Ordinal);
         return i < 0 ? text : text[..(i + 1)];
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TerrainStatusLine))]
     private string? _terrainStatusShort;
@@ -559,7 +556,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string TerrainStatusLine => TerrainStatusShort ?? FirstSentence(TerrainStatus);
 
     public bool TerrainDone => _settings.Done.Contains(GeneratorStage.Terrain);
-    public bool TerrainNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Terrain) == StageMark.NotRun;
     public bool TerrainNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Terrain) == StageMark.NothingPlaced;
 
     partial void OnTerrainStatusChanged(string value)
@@ -569,7 +565,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(TownStatusLine))]
     private string? _townStatusShort;
@@ -577,7 +573,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string TownStatusLine => TownStatusShort ?? FirstSentence(TownStatus);
 
     public bool TownDone => _settings.Done.Contains(GeneratorStage.TownSites);
-    public bool TownNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.TownSites) == StageMark.NotRun;
     public bool TownNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.TownSites) == StageMark.NothingPlaced;
 
     partial void OnTownStatusChanged(string value)
@@ -587,7 +582,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(FeatureStatusLine))]
     private string? _featureStatusShort;
@@ -595,7 +590,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string FeatureStatusLine => FeatureStatusShort ?? FirstSentence(FeatureStatus);
 
     public bool FeatureDone => _settings.Done.Contains(GeneratorStage.Features);
-    public bool FeatureNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Features) == StageMark.NotRun;
     public bool FeatureNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Features) == StageMark.NothingPlaced;
 
     partial void OnFeatureStatusChanged(string value)
@@ -605,7 +599,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(HighwayStatusLine))]
     private string? _highwayStatusShort;
@@ -613,7 +607,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string HighwayStatusLine => PlannedRoads is not null ? RoadPlanSummary : HighwayStatusShort ?? FirstSentence(HighwayStatus);
 
     public bool HighwayDone => _settings.Done.Contains(GeneratorStage.Highways);
-    public bool HighwayNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NotRun;
     public bool HighwayNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NothingPlaced;
 
     partial void OnHighwayStatusChanged(string value)
@@ -623,7 +616,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(WildernessStatusLine))]
     private string? _wildernessStatusShort;
@@ -631,7 +624,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string WildernessStatusLine => WildernessStatusShort ?? FirstSentence(WildernessStatus);
 
     public bool WildernessDone => _settings.Done.Contains(GeneratorStage.Wilderness);
-    public bool WildernessNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Wilderness) == StageMark.NotRun;
     public bool WildernessNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Wilderness) == StageMark.NothingPlaced;
 
     partial void OnWildernessStatusChanged(string value)
@@ -641,7 +633,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>The short line on the card's header; null shows the status's first sentence. Cleared when the status changes.</summary>
+    /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(SpawnStatusLine))]
     private string? _spawnStatusShort;
@@ -649,7 +641,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public string SpawnStatusLine => SpawnStatusShort ?? FirstSentence(SpawnStatus);
 
     public bool SpawnDone => _settings.Done.Contains(GeneratorStage.Spawns);
-    public bool SpawnNotRun => GeneratorPlan.Mark(_settings, GeneratorStage.Spawns) == StageMark.NotRun;
     public bool SpawnNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Spawns) == StageMark.NothingPlaced;
 
     partial void OnSpawnStatusChanged(string value)
@@ -659,26 +650,26 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
-    /// <summary>Refreshes the completion marks on the card headers after a stage ran or was taken out.</summary>
+    /// <summary>Refreshes the completion marks on the stage selector after a stage ran or was taken out.</summary>
     public void RefreshDone()
     {
         OnPropertyChanged(nameof(TerrainDone));
-        OnPropertyChanged(nameof(TerrainNotRun));
+        OnPropertyChanged(nameof(TerrainSelector));
         OnPropertyChanged(nameof(TerrainNothingPlaced));
         OnPropertyChanged(nameof(TownDone));
-        OnPropertyChanged(nameof(TownNotRun));
+        OnPropertyChanged(nameof(TownSelector));
         OnPropertyChanged(nameof(TownNothingPlaced));
         OnPropertyChanged(nameof(FeatureDone));
-        OnPropertyChanged(nameof(FeatureNotRun));
+        OnPropertyChanged(nameof(FeatureSelector));
         OnPropertyChanged(nameof(FeatureNothingPlaced));
         OnPropertyChanged(nameof(HighwayDone));
-        OnPropertyChanged(nameof(HighwayNotRun));
+        OnPropertyChanged(nameof(HighwaySelector));
         OnPropertyChanged(nameof(HighwayNothingPlaced));
         OnPropertyChanged(nameof(WildernessDone));
-        OnPropertyChanged(nameof(WildernessNotRun));
+        OnPropertyChanged(nameof(WildernessSelector));
         OnPropertyChanged(nameof(WildernessNothingPlaced));
         OnPropertyChanged(nameof(SpawnDone));
-        OnPropertyChanged(nameof(SpawnNotRun));
+        OnPropertyChanged(nameof(SpawnSelector));
         OnPropertyChanged(nameof(SpawnNothingPlaced));
         RefreshGenerateAll();
     }

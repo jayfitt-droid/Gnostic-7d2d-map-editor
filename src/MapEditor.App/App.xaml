@@ -12,7 +12,6 @@
         <local:PreviewImageConverter x:Key="PreviewImage" />
         <local:SeverityGlyphConverter x:Key="SeverityGlyph" />
         <local:FavouriteStarConverter x:Key="FavouriteStar" />
-        <local:StageOpenConverter x:Key="StageOpen" />
 
         <DataTemplate x:Key="BiomeShareTemplate">
             <DockPanel Margin="0,1">
@@ -282,74 +281,6 @@
             </Setter>
         </Style>
 
-        <!-- A Generate stage (#48): a bordered card with a round chevron; open, it gets an accent bar down its left edge. -->
-        <Style x:Key="StageExpander" TargetType="Expander">
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="Expander">
-                        <Border x:Name="Card" CornerRadius="6" BorderThickness="1" SnapsToDevicePixels="True"
-                                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}" BorderBrush="{DynamicResource ControlStrokeColorDefaultBrush}">
-                            <Grid>
-                                <Grid.RowDefinitions>
-                                    <RowDefinition Height="Auto" />
-                                    <RowDefinition Height="Auto" />
-                                </Grid.RowDefinitions>
-                                <ToggleButton x:Name="HeaderToggle" HorizontalAlignment="Stretch" HorizontalContentAlignment="Stretch" Cursor="Hand" Focusable="True" FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}"
-                                              IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
-                                              AutomationProperties.Name="Open or close this stage">
-                                    <ToggleButton.Template>
-                                        <ControlTemplate TargetType="ToggleButton">
-                                            <Border x:Name="HeaderChrome" Background="Transparent" CornerRadius="6" Padding="12,10,10,10">
-                                                <DockPanel>
-                                                    <Border x:Name="ChevronRing" DockPanel.Dock="Right" Width="28" Height="28" CornerRadius="14" Margin="8,0,0,0"
-                                                            VerticalAlignment="Center" Background="{DynamicResource SubtleFillColorSecondaryBrush}">
-                                                        <Path x:Name="Chevron" Data="{x:Static local:Icons.ChevronDown}" Style="{StaticResource IconPath}" Width="14" Height="14"
-                                                              StrokeThickness="2" RenderTransformOrigin="0.5,0.5">
-                                                            <Path.RenderTransform>
-                                                                <RotateTransform Angle="0" />
-                                                            </Path.RenderTransform>
-                                                        </Path>
-                                                    </Border>
-                                                    <ContentPresenter VerticalAlignment="Center" />
-                                                </DockPanel>
-                                            </Border>
-                                            <ControlTemplate.Triggers>
-                                                <Trigger Property="IsMouseOver" Value="True">
-                                                    <Setter TargetName="HeaderChrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                                    <Setter TargetName="ChevronRing" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
-                                                </Trigger>
-                                                <Trigger Property="IsChecked" Value="True">
-                                                    <Setter TargetName="Chevron" Property="RenderTransform">
-                                                        <Setter.Value>
-                                                            <RotateTransform Angle="180" />
-                                                        </Setter.Value>
-                                                    </Setter>
-                                                </Trigger>
-                                            </ControlTemplate.Triggers>
-                                        </ControlTemplate>
-                                    </ToggleButton.Template>
-                                    <ContentPresenter Content="{TemplateBinding Header}" ContentTemplate="{TemplateBinding HeaderTemplate}" />
-                                </ToggleButton>
-                                <ContentPresenter x:Name="Body" Grid.Row="1" Margin="14,0,12,12" Visibility="Collapsed" />
-                                <Border x:Name="AccentBar" Grid.RowSpan="2" Width="3" HorizontalAlignment="Left" CornerRadius="6,0,0,6"
-                                        Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Collapsed" />
-                            </Grid>
-                        </Border>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsExpanded" Value="True">
-                                <Setter TargetName="Body" Property="Visibility" Value="Visible" />
-                                <Setter TargetName="AccentBar" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-
         <!-- More settings inside a stage (#48): a "▸ Per biome" link in the accent colour, so it doesn't look like a drop-down list. -->
         <Style x:Key="LinkExpander" TargetType="Expander">
             <!-- Without this the theme's black text colour reaches the content (#71). -->
@@ -404,20 +335,6 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
-        </Style>
-
-        <!-- "Done" on a Generate stage that has run (#48). -->
-        <Style x:Key="DoneBadge" TargetType="Border">
-            <Setter Property="Margin" Value="10,0,0,0" />
-            <Setter Property="Padding" Value="8,1" />
-            <Setter Property="CornerRadius" Value="10" />
-            <Setter Property="BorderThickness" Value="1" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Background" Value="{DynamicResource SystemFillColorSuccessBackgroundBrush}" />
-            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-            <Setter Property="TextElement.Foreground" Value="{DynamicResource SystemFillColorSuccessBrush}" />
-            <Setter Property="TextElement.FontSize" Value="12" />
-            <Setter Property="TextElement.FontWeight" Value="SemiBold" />
         </Style>
 
         <!-- A round palette swatch, as in Paint's colours group. -->
