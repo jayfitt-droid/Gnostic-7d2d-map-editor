@@ -2830,23 +2830,33 @@
                                 </ScrollViewer>
                                 <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Visibility="{Binding IsSelected, ElementName=FeatureStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel Style="{StaticResource GenerateScrollContent}">
+                                    <StackPanel Style="{StaticResource RegroupedSettingsContent}">
                                         <StackPanel x:Name="FeatureStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=FeatureHelpToggle, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="How many of each, and their size (the game's scale; 1 is a stamp of about 700 m). Starts at the game's numbers for this world size; what doesn't fit is left out." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="The table starts with the game's counts and scales for this world size. If a feature does not fit, the editor leaves it out." Style="{StaticResource SettingsHint}" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                            <Grid Margin="0,10,0,2">
+                                            <Grid Margin="0,4,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Features" Style="{StaticResource SettingsHeading}" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Content="Reset to game values" Style="{StaticResource SettingsLinkButton}"
+                                                        Click="FeaturesDefaults_Click" Margin="8,0,0,0"
+                                                        ToolTip="Put back the game's counts and sizes for this world size" />
+                                            </Grid>
+                                            <Grid Margin="0,0,0,2">
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="2.6*" />
                                                     <ColumnDefinition Style="{StaticResource GenNumberColumn}" />
                                                     <ColumnDefinition Style="{StaticResource GenNumberColumn}" />
                                                     <ColumnDefinition Style="{StaticResource GenNumberColumn}" />
                                                 </Grid.ColumnDefinitions>
-                                                <TextBlock Text="Feature" Style="{StaticResource HintText}" VerticalAlignment="Bottom" />
-                                                <TextBlock Grid.Column="1" Text="Count" Style="{StaticResource GenColumnHeading}" />
-                                                <TextBlock Grid.Column="2" Text="Size min" Style="{StaticResource GenColumnHeading}" />
-                                                <TextBlock Grid.Column="3" Text="Size max" Style="{StaticResource GenColumnHeading}" />
+                                                <TextBlock Text="Feature" Style="{StaticResource SettingsHint}" VerticalAlignment="Bottom" />
+                                                <TextBlock Grid.Column="1" Text="Count" Style="{StaticResource GenColumnHeading}" FontSize="13" />
+                                                <TextBlock Grid.Column="2" Text="Min scale" Style="{StaticResource GenColumnHeading}" FontSize="13" TextWrapping="Wrap" />
+                                                <TextBlock Grid.Column="3" Text="Max scale" Style="{StaticResource GenColumnHeading}" FontSize="13" TextWrapping="Wrap" />
                                             </Grid>
                                             <ItemsControl ItemsSource="{Binding Generate.FeatureRows}" Focusable="False">
                                                 <ItemsControl.ItemTemplate>
@@ -2860,21 +2870,66 @@
                                                             </Grid.ColumnDefinitions>
                                                             <StackPanel VerticalAlignment="Center">
                                                                 <TextBlock Text="{Binding Name}" />
-                                                                <TextBlock Text="{Binding GameNote}" Style="{StaticResource HintText}" />
+                                                                <TextBlock Text="{Binding GameNote}">
+                                                                    <TextBlock.Style>
+                                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsHint}">
+                                                                            <Style.Triggers>
+                                                                                <DataTrigger Binding="{Binding GameNote}" Value="">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                </DataTrigger>
+                                                                                <DataTrigger Binding="{Binding DataContext.Generate.ShowFeatureGameNotes, RelativeSource={RelativeSource AncestorType=Window}}" Value="False">
+                                                                                    <Setter Property="Visibility" Value="Collapsed" />
+                                                                                </DataTrigger>
+                                                                            </Style.Triggers>
+                                                                        </Style>
+                                                                    </TextBlock.Style>
+                                                                </TextBlock>
                                                             </StackPanel>
-                                                            <TextBox Grid.Column="1" Text="{Binding Count, UpdateSourceTrigger=LostFocus}" Style="{StaticResource GenTableBox}" ToolTip="How many" />
-                                                            <TextBox Grid.Column="2" Text="{Binding ScaleMin, UpdateSourceTrigger=LostFocus}" Style="{StaticResource GenTableBox}" ToolTip="Smallest scale" />
-                                                            <TextBox Grid.Column="3" Text="{Binding ScaleMax, UpdateSourceTrigger=LostFocus}" Style="{StaticResource GenTableBox}" ToolTip="Largest scale" />
+                                                            <TextBox Grid.Column="1" Text="{Binding Count, UpdateSourceTrigger=LostFocus}" Style="{StaticResource DenseSettingsBox}"
+                                                                     AutomationProperties.Name="{Binding Name, StringFormat={}{0} count}"
+                                                                     ToolTip="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
+                                                            <TextBox Grid.Column="2" Text="{Binding ScaleMin, UpdateSourceTrigger=LostFocus}" Style="{StaticResource DenseSettingsBox}"
+                                                                     AutomationProperties.Name="{Binding Name, StringFormat={}{0} min scale}"
+                                                                     ToolTip="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
+                                                            <TextBox Grid.Column="3" Text="{Binding ScaleMax, UpdateSourceTrigger=LostFocus}" Style="{StaticResource DenseSettingsBox}"
+                                                                     AutomationProperties.Name="{Binding Name, StringFormat={}{0} max scale}"
+                                                                     ToolTip="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}" />
                                                         </Grid>
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
-                                            <Button Content="Game numbers" HorizontalAlignment="Left" Margin="0,4,0,0" Click="FeaturesDefaults_Click"
-                                                    ToolTip="Put back the game's counts and sizes for this world size" />
                                         </StackPanel>
+                                        <TextBlock Text="{Binding Generate.SharedFeatureGameCounts}">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsHint}">
+                                                    <Setter Property="Margin" Value="0,8,0,0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding Generate.ShowFeatureGameNotes}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock Text="Scale 1 is a stamp about 700 m wide." Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
 
+                                        <Expander Style="{StaticResource SettingsGroupExpander}" Header="Lakes &amp; rivers"
+                                                  Tag="{Binding Generate.LakesAndRiversSummary}" Margin="0,16,0,0">
+                                            <StackPanel IsEnabled="{Binding Generate.CanEdit}">
+                                                <CheckBox Content="Mountain lakes" IsChecked="{Binding Generate.MountainLakes}"
+                                                          ToolTip="Lakes fill according to their rim height, so they can hold water high in the mountains" />
+                                                <CheckBox Content="Long rivers" IsChecked="{Binding Generate.LongRivers}" Margin="0,8,0,0"
+                                                          ToolTip="Each river runs downhill, stamp after stamp, until it reaches water or the edge; one that runs dry ends in a lake" />
+                                                <DockPanel Margin="26,8,0,0" IsEnabled="{Binding Generate.LongRivers}"
+                                                           Visibility="{Binding Generate.LongRivers, Converter={StaticResource BoolToVisibility}}" ToolTip="Most stamps in one river">
+                                                    <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.RiverSegments, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="River stamps" />
+                                                    <TextBlock Text="River stamps" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                            </StackPanel>
+                                        </Expander>
 
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Left" Click="FeaturesPlace_Click"
+                                        <TextBlock Text="Place by hand" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
+                                        <Button HorizontalAlignment="Left" Click="FeaturesPlace_Click"
                                                 ToolTip="Click empty ground to place a feature there; click a feature to pick it">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{x:Static local:Icons.Water}" Style="{StaticResource IconPath}" Width="14" Height="14" Margin="0,0,6,0" />
@@ -2882,7 +2937,7 @@
                                             </StackPanel>
                                         </Button>
                                         <StackPanel Visibility="{Binding IsFeaturesTool, Converter={StaticResource BoolToVisibility}}">
-                                            <DockPanel Margin="0,6,0,0" IsEnabled="{Binding Generate.CanEdit}">
+                                            <DockPanel Margin="0,8,0,0" IsEnabled="{Binding Generate.CanEdit}">
                                                 <TextBlock DockPanel.Dock="Left" Text="Place" Style="{StaticResource GenLabel}" />
                                                 <ComboBox MinWidth="0" ItemsSource="{Binding Generate.FeatureKinds}" SelectedItem="{Binding Generate.PlaceKind}"
                                                           HorizontalAlignment="Stretch" AutomationProperties.Name="Feature to place by hand" />
@@ -2896,64 +2951,54 @@
                                                 </StackPanel>
                                             </Border>
                                         </StackPanel>
-                                        <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">
-                                            <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                                <CheckBox Content="Mountain lakes" IsChecked="{Binding Generate.MountainLakes}" Margin="0,8,0,0"
-                                                          ToolTip="Lakes fill according to their rim height, so they can hold water high in the mountains" />
-                                                <CheckBox Content="Long rivers" IsChecked="{Binding Generate.LongRivers}" Margin="0,4,0,0"
-                                                          ToolTip="Each river runs downhill, stamp after stamp, until it reaches water or the edge; one that runs dry ends in a lake" />
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsEnabled="{Binding Generate.LongRivers}"
-                                                            ToolTip="Most stamps in one river">
-                                                    <TextBlock Text="River stamps" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.RiverSegments, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="River stamps" />
-                                                </StackPanel>
-                                            </StackPanel>
-                                        </Expander>
+                                        <TextBlock Text="Generate and Re-roll keep features you placed by hand. Remove all (in the ... menu) takes them out too."
+                                                   Style="{StaticResource SettingsHint}" Margin="0,8,0,8" />
                                     </StackPanel>
                                 </ScrollViewer>
                                 <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Visibility="{Binding IsSelected, ElementName=HighwayStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel Style="{StaticResource GenerateScrollContent}">
+                                    <StackPanel Style="{StaticResource RegroupedSettingsContent}">
                                         <StackPanel x:Name="HighwayStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=HighwayHelpToggle, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="Joins the towns the game's way: each gateway to the cheapest of its three nearest towns, rings round big cities, gravel roads from towns without gateways." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Joins the towns the game's way: each gateway to the cheapest of its three nearest towns, rings round big cities, gravel roads from towns without gateways." Style="{StaticResource SettingsHint}" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                            <CheckBox Content="Join every town" IsChecked="{Binding Generate.JoinUp}" Margin="0,10,0,0"
+                                            <TextBlock Text="Connections" Style="{StaticResource SettingsHeading}" Margin="0,4,0,8" />
+                                            <CheckBox Content="Join every town" IsChecked="{Binding Generate.JoinUp}"
                                                       ToolTip="After the game's rules, join any group of towns cut off from the rest to its nearest neighbours" />
-                                            <CheckBox Content="Bridge islands" IsChecked="{Binding Generate.Bridges}" Margin="26,6,0,0" IsEnabled="{Binding Generate.JoinUp}"
+                                            <CheckBox Content="Bridge islands" IsChecked="{Binding Generate.Bridges}" Margin="26,8,0,0" IsEnabled="{Binding Generate.JoinUp}"
                                                       ToolTip="Join towns on separate islands with the game's bridge sections, straight north-south or east-west, with open water under them for boats" />
                                             <StackPanel Margin="52,0,0,0" IsEnabled="{Binding Generate.JoinUp}"
                                                         Visibility="{Binding Generate.Bridges, Converter={StaticResource BoolToVisibility}}">
-                                                <CheckBox Content="Shortcut bridges" IsChecked="{Binding Generate.BridgeShortcuts}" Margin="0,6,0,0"
+                                                <CheckBox Content="Shortcut bridges" IsChecked="{Binding Generate.BridgeShortcuts}" Margin="0,8,0,0"
                                                           ToolTip="Once every island is joined, also bridge two islands straight across where the way round takes 3 or more bridges" />
-                                                <CheckBox Content="Car wrecks on bridges" IsChecked="{Binding Generate.DeckWrecks}" Margin="0,6,0,0"
-                                                          ToolTip="Stand a car wreck on each bridge deck about every 100 to 150 m, picked from the seed, so the same seed gives the same wrecks" />
+                                                <CheckBox IsChecked="{Binding Generate.DeckWrecks}" Margin="0,8,0,0"
+                                                          AutomationProperties.Name="Car wrecks on bridges"
+                                                          ToolTip="Stand a car wreck on each bridge deck about every 100 to 150 m, picked from the seed, so the same seed gives the same wrecks">
+                                                    <TextBlock Text="Car wrecks on bridges" TextWrapping="Wrap" />
+                                                </CheckBox>
+                                                <DockPanel Margin="0,8,0,0" ToolTip="Longest bridge over water (m)">
+                                                    <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.BridgeMax, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest bridge" />
+                                                    <TextBlock Text="Longest bridge" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
                                             </StackPanel>
                                         </StackPanel>
 
-                                        <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">
+                                        <Expander Style="{StaticResource SettingsGroupExpander}" Header="Route settings"
+                                                  Tag="{Binding Generate.RouteSettingsSummary}" Margin="0,16,0,8">
                                             <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                                            ToolTip="Route wiggle from the seed (%; 0 for the game's exact routes)">
-                                                    <TextBlock Text="Route wiggle" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.WigglePercent, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Route wiggle" />
-                                                    <TextBlock Text="%" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                                            ToolTip="Longest causeway over water (m); wider water is gone round">
-                                                    <TextBlock Text="Longest causeway" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.CausewayMax, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest causeway" />
-                                                    <TextBlock Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsEnabled="{Binding Generate.JoinUp}"
-                                                            Visibility="{Binding Generate.Bridges, Converter={StaticResource BoolToVisibility}}"
-                                                            ToolTip="Longest bridge over water (m)">
-                                                    <TextBlock Text="Longest bridge" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.BridgeMax, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest bridge" />
-                                                    <TextBlock Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <CheckBox Content="Allow a second road" IsChecked="{Binding Generate.SecondRoad}" Margin="0,6,0,0"
+                                                <DockPanel ToolTip="Route wiggle from the seed (%; 0 for the game's exact routes)">
+                                                    <TextBlock DockPanel.Dock="Right" Text="%" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.WigglePercent, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Route wiggle" />
+                                                    <TextBlock Text="Route wiggle" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <DockPanel Margin="0,8,0,0" ToolTip="Longest causeway over water (m); wider water is gone round">
+                                                    <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                    <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.CausewayMax, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest causeway" />
+                                                    <TextBlock Text="Longest causeway" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                                </DockPanel>
+                                                <CheckBox Content="Allow a second road" IsChecked="{Binding Generate.SecondRoad}" Margin="0,8,0,0"
                                                           ToolTip="Allow a second road between two towns. The game can join two towns with two highways that run side by side. Off: one highway per pair of towns" />
                                             </StackPanel>
                                         </Expander>
@@ -3097,7 +3142,7 @@
                                                       Stroke="{DynamicResource SystemFillColorCautionBrush}" StrokeThickness="1.3" Stretch="Uniform"
                                                       Data="M7,1 L13,12 L1,12 Z M7,4 L7,7.5 M7,9.4 L7,10" />
                                                 <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                              ToolTip="{Binding Generate.RoadPlanWarning}" AutomationProperties.Name="Road plan warning">
+                                                              ToolTip="{Binding Generate.RoadPlanWarning}" AutomationProperties.Name="{Binding Generate.RoadPlanWarning}">
                                                     <ScrollViewer.Style>
                                                         <Style TargetType="ScrollViewer">
                                                             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -3110,7 +3155,8 @@
                                                         </Style>
                                                     </ScrollViewer.Style>
                                                     <StackPanel Style="{StaticResource GenerateScrollContent}">
-                                                        <TextBlock Text="{Binding Generate.RoadPlanWarning}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Generate.RoadPlanWarningTitle}" Style="{StaticResource SettingsHeading}" FontWeight="Bold" />
+                                                        <TextBlock Text="{Binding Generate.RoadPlanWarningDetail}" Style="{StaticResource SettingsHint}" Margin="0,4,0,0" />
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </DockPanel>
@@ -3182,7 +3228,7 @@
                                             Click="MoreStageActions_Click" PreviewKeyDown="MoreStageActions_PreviewKeyDown">
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Top" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.CanEdit}" Click="FeaturesRemove_Click"
+                                                <MenuItem Header="Remove all, including placed by hand" IsEnabled="{Binding Generate.CanEdit}" Click="FeaturesRemove_Click"
                                                           ToolTip="Take every feature out of the world, including ones you placed by hand, as one undo step" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -3215,8 +3261,9 @@
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Top" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
                                                 <MenuItem Header="Clear plan" IsEnabled="{Binding Generate.CanEditRoadPlan}" Click="HighwaysClear_Click"
-                                                          ToolTip="Clear the road plan" ToolTipService.ShowOnDisabled="True" />
-                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.HasHighways}" Click="HighwaysRemove_Click"
+                                                          ToolTip="Discard the planned roads. The world does not change." ToolTipService.ShowOnDisabled="True" />
+                                                <Separator />
+                                                <MenuItem Header="Remove all roads" IsEnabled="{Binding Generate.HasHighways}" Click="HighwaysRemove_Click"
                                                           ToolTip="Take out every road this stage laid, putting back the ground under it, as one undo step" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>

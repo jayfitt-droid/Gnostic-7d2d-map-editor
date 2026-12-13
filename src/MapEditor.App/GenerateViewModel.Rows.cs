@@ -194,7 +194,8 @@ public sealed class FeatureRowViewModel(FeatureRow row, (int Few, int Default, i
     public string Name => NameOf(Row.Kind) + "s";
 
     /// <summary>The game's Few and Many, beside the count.</summary>
-    public string GameNote => game == default ? "" : $"few {game.Few}, many {game.Many}";
+    public (int Few, int Default, int Many) GameCounts { get; } = game;
+    public string GameNote => GameCounts == default ? "" : $"few {GameCounts.Few}, many {GameCounts.Many}";
 
     public int Count
     {
