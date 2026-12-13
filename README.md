@@ -16,11 +16,11 @@ Use **Generate all** to make a world in one run, or run each stage yourself. The
 
 ## Gnostic Game Link (optional)
 
-Gnostic Game Link connects the editor to 7 Days to Die 3.4 on the same PC. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later; install 1.3.0 for all the features.
+Gnostic Game Link connects the editor to 7 Days to Die 3.4 or 2.6 on the same PC. It also works with Undead Legacy on 2.6. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later. Install 1.3.1 for all features on both game versions.
 
 After export, start or continue the playtest save at the centre of the editor map view. You can also rebuild the changed chunks in the open save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild the changed chunks in the open save](docs/USER-MANUAL.md#rebuild-the-changed-chunks-in-the-open-save)
 
-1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+1. Close the game. Download `GnosticGameLink-1.3.1.zip` for game 3.4 or `GnosticGameLink-1.3.1-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it.
 3. Start the game with Easy Anti-Cheat (EAC) off. Play in single-player or host the game on this PC.
 
@@ -171,13 +171,16 @@ The files are in `out\releases`.
 
 ### Build the Game Link mod
 
-Use Windows with the .NET Framework 4.8 Developer Pack and 7 Days to Die 3.4 installed. Put the game install folder in `mod/GnosticGameLink/game-path.local.txt`, a file Git ignores. You can also pass the game install folder with `-GamePath`.
+Use Windows with the .NET Framework 4.8 Developer Pack. To build both packages, install 7 Days to Die 3.4 and vanilla 2.6 in separate folders. Run the script once for each game folder. You can keep your usual game folder in `mod/GnosticGameLink/game-path.local.txt`, a file Git ignores.
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File mod/GnosticGameLink/build.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File mod/GnosticGameLink/build.ps1 -GamePath "<game 3.4 install folder>"
+powershell -NoProfile -ExecutionPolicy Bypass -File mod/GnosticGameLink/build.ps1 -GamePath "<vanilla game 2.6 install folder>"
 ```
 
-The ZIP is in `mod/GnosticGameLink/dist`. To copy the mod to `%AppData%\7DaysToDie\Mods`, close the game and add `-Install`.
+The script writes `GnosticGameLink-<version>.zip` for game 3.x and `GnosticGameLink-<version>-game2.zip` for game 2.6 to `mod/GnosticGameLink/dist`. To copy one build to `%AppData%\7DaysToDie\Mods`, close the game and add `-Install` to its build command.
+
+If you play both versions, give game 2.6 a separate user data folder (for example, with a Mod Launcher install) and extract its build into that folder's `Mods` folder.
 
 ### Where the code is
 
