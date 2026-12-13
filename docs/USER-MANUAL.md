@@ -75,7 +75,7 @@ With a game 2.x folder, the editor arranges town districts as game 2.x does.
 
 To change the folder for this install, click **Settings > User Data Folder...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
 
-With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`. Game Link is unavailable with game 2.x.
+With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`.
 
 ## 3. The window
 
@@ -174,11 +174,17 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link is an optional mod for 7 Days to Die 3.4. It connects the editor and the game on the same PC. This editor needs Gnostic Game Link 1.2.0 or later. Install Game Link 1.3.0 to get all the features: with 1.2.0, the `editor` command and the vehicle heading do not work. With a Game Link older than 1.2.0, no Game Link feature works.
+Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.3.1 to use all features on both game versions.
 
-1. Close the game. Download `GnosticGameLink-<version>.zip` from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
-2. Extract the `GnosticGameLink` folder into `Mods` inside the user data folder shown on the **World** tab. Create the `Mods` folder if you need it. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
-3. Start the game with Easy Anti-Cheat (EAC) off. Play in single-player or host the game on this PC.
+Both game versions use `%APPDATA%\7DaysToDie` as the user data folder by default. The game loads mods from `Mods` in that folder. Each user data folder can hold one Game Link build. If you play both game versions, use a separate user data folder for game 2.6, for example with a Mod Launcher install. Put the game 2.6 build in that folder's `Mods` folder.
+
+1. Close the game.
+2. Download `GnosticGameLink-1.3.1.zip` for game 3.4 or `GnosticGameLink-1.3.1-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+3. Open the user data folder shown on the **World** tab.
+4. Create the `Mods` folder if you need it.
+5. Extract the `GnosticGameLink` folder into `Mods`. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
+6. Start the game with Easy Anti-Cheat (EAC) off.
+7. Play in single-player or host the game on this PC.
 
 ##### Teleport and add a waypoint
 
@@ -194,7 +200,7 @@ The map menu shows **Teleport Here**, **Add Waypoint** and the picture options o
 
 Each time you start the game, Game Link makes a new token. The editor uses this token to connect. If you get a token error, start the game again. If the problem continues, install the mod that matches the editor.
 
-If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is older than the editor needs, or if the mod rejects the session. Install Gnostic Game Link 1.3.0, or start the game again. Point to the icon to read the connection status.
+If you installed Game Link, a plug icon appears in the status bar. The icon is grey if the game does not reply. It is green if you host the game and the game has this world open. It stays green if the player dies. It is yellow at the main menu, while the game loads, or if the game has a different world open. It is also yellow if you join another player's game or if you have no export folder. It turns red if the game replies but the mod is too old or rejects the session. Point to the icon to read the connection status. If the installed build is for a different game version, the tooltip names the ZIP to install.
 
 After a teleport, the status bar tells you if the editor has changes since export. Export again to use the latest terrain. A saved game keeps the terrain in chunks that it already generated.
 
@@ -1138,7 +1144,7 @@ Start the game with Gnostic Game Link. Open a save that uses the world you expor
 
 The game rebuilds only the chunks that your map changes touch. A chunk is a square of 16 m by 16 m. The changes can be anywhere on the map. You do not have to go to them first. The editor compares the export with the world files that are already in the export folder. It finds changes to ground height, paint, water, biomes, radiation and POIs. For a POI that you add, move, turn or remove, it uses the old position and the new position. The game also rebuilds all of each POI on these chunks, so it does not cut a POI in half. Chunks that did not change keep their buildings, loot, bedrolls and land claims.
 
-For game 3.x, the editor keeps a list of changed chunks for each export folder that the game uses. This includes worlds in `GeneratedWorlds` and mod worlds in `Mods` inside the user data folder. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
+The editor keeps a list of changed chunks for each export folder that the game uses. This includes worlds in `GeneratedWorlds` and mod worlds in `Mods` inside the user data folder. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
 
 The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder and the list is empty. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` does not add to the list.
 
@@ -1154,15 +1160,15 @@ Move vehicles and collect dropped backpacks before you rebuild. The game can rem
 
 ##### The save backup
 
-Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. Click **Show details** to see the full backup folder. Game Link stores backups in `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link always keeps the backup it just made, even if its date and time are earlier than those of other backups. It keeps up to 2 other backups of the same save, with the latest dates and times. It deletes older backups only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
+Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. Click **Show details** to see the full backup folder. Game Link stores backups in `GnosticGameLink\Backups\<world>` inside the user data folder shown on the **World** tab. By default, this is `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. With Undead Legacy, use the same backup folder. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link always keeps the backup it just made, even if its date and time are earlier than those of other backups. It keeps up to 2 other backups of the same save, with the latest dates and times. It deletes older backups only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
 
 If Game Link cannot make the backup, it does not rebuild. For example, the disk can be full. The editor tells you that the backup failed and that nothing was rebuilt. The game stays at the main menu, and the save does not change. Continue the save from the main menu. The game log shows the cause.
 
 To restore a backup:
 
 1. Close the game, or go to the main menu.
-2. Find `Saves\<world>\<save>` inside the user data folder shown on the **World** tab. Rename the save folder, for example to `<save> old`.
-3. Copy the backup folder into `Saves\<world>`. Use the copy as the complete save folder.
+2. Open the user data folder shown on the **World** tab. In it, find `Saves\<world>\<save>`. With Undead Legacy, find `UndeadLegacy\Saves\<world>\<save>`. Rename the save folder, for example to `<save> old`.
+3. Copy the backup folder into the same `<world>` folder. Use the copy as the complete save folder.
 4. Rename the copy to the save name, `<save>`.
 5. Continue the save in the game. When the save is correct, you can delete the `<save> old` folder.
 
