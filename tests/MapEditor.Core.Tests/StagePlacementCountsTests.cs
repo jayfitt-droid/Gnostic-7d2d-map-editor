@@ -36,4 +36,25 @@ public sealed class StagePlacementCountsTests
 
         Assert.Equal((FeatureKind.River, 1), Assert.Single(StagePlacementCounts.Features(chain)));
     }
+
+    [Fact]
+    public void No_highways_gives_an_empty_list()
+    {
+        Assert.Empty(StagePlacementCounts.Highways([]));
+    }
+
+    [Fact]
+    public void Highway_counts_follow_display_order_and_omit_absent_kinds()
+    {
+        HighwayRoad[] roads =
+        [
+            new() { Kind = HighwayKind.Bridge },
+            new() { Kind = HighwayKind.Highway },
+            new() { Kind = HighwayKind.JoinUp },
+            new() { Kind = HighwayKind.Highway },
+        ];
+
+        Assert.Equal([(HighwayKind.Highway, 2), (HighwayKind.JoinUp, 1), (HighwayKind.Bridge, 1)],
+            StagePlacementCounts.Highways(roads));
+    }
 }

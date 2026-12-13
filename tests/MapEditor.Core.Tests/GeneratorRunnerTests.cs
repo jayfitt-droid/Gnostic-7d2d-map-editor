@@ -43,6 +43,22 @@ public sealed class GeneratorRunnerTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
+    [Theory]
+    [InlineData(0, "no roads (seed 5)")]
+    [InlineData(1, "1 highway, 1 ring road, 1 country road, 1 join-up road, 1 bridge, 5 km (seed 5)")]
+    [InlineData(2, "2 highways, 2 ring roads, 2 country roads, 2 join-up roads, 2 bridges, 10 km (seed 5)")]
+    public void Highway_summary_preserves_cli_wording(int roadsPerKind, string expected)
+    {
+        List<HighwayRoad> roads = [];
+        foreach (var kind in Enum.GetValues<HighwayKind>().Reverse())
+            for (int i = 0; i < roadsPerKind; i++)
+                roads.Add(new HighwayRoad { Kind = kind, Points = [[0, 0], [1000, 0]] });
+
+        Assert.Equal(expected, GeneratorRunner.Highways(new HighwayResult(roads, [], 0), seed: 5));
+        Assert.Equal(expected + ". Note one. Note two.",
+            GeneratorRunner.Highways(new HighwayResult(roads, ["Note one.", "Note two."], 0), seed: 5));
+    }
+
     [Fact]
     public void Running_highways_again_takes_down_later_stages_and_rebuilds_the_tool_bridge()
     {

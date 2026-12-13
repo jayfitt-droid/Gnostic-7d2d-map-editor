@@ -216,19 +216,22 @@ public static class GeneratorRunner
                + (result.Shortfalls.Count > 0 ? ". " + string.Join(" ", result.Shortfalls) : "");
     }
 
-    private static string Highways(HighwayResult result, int seed)
+    internal static string Highways(HighwayResult result, int seed)
     {
         var parts = new List<string>();
-        void Part(HighwayKind kind, string one, string many)
+        foreach (var (kind, count) in StagePlacementCounts.Highways(result.Added))
         {
-            int n = result.Count(kind);
-            if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}");
+            var (one, many) = kind switch
+            {
+                HighwayKind.Highway => ("highway", "highways"),
+                HighwayKind.Ring => ("ring road", "ring roads"),
+                HighwayKind.Country => ("country road", "country roads"),
+                HighwayKind.JoinUp => ("join-up road", "join-up roads"),
+                HighwayKind.Bridge => ("bridge", "bridges"),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+            };
+            parts.Add($"{count} {(count == 1 ? one : many)}");
         }
-        Part(HighwayKind.Highway, "highway", "highways");
-        Part(HighwayKind.Ring, "ring road", "ring roads");
-        Part(HighwayKind.Country, "country road", "country roads");
-        Part(HighwayKind.JoinUp, "join-up road", "join-up roads");
-        Part(HighwayKind.Bridge, "bridge", "bridges");
         return (parts.Count == 0 ? "no roads" : string.Join(", ", parts) + $", {result.Kilometres:0} km") + $" (seed {seed})"
                + (result.Notes.Count > 0 ? ". " + string.Join(" ", result.Notes) : "");
     }
