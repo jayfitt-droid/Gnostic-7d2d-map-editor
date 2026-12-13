@@ -2,17 +2,17 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.6.0
+## New in v2.7.0
 
-**A world in one click.** On the new start screen, pick a size and a preset, then click **Make world**. The editor generates a complete, playable world.
+**Plan your roads.** The Highways stage now shows the planned highways, gravel roads and bridges before it builds them. Delete a road, drag a new one from a town or move its route, then click **Build**.
 
-**Draw your land your way.** Land mode now has **Outline**, **Brush** and **Erase**. Import a map picture or a heightmap and trace the coast from it.
+**Game 2.x and Undead Legacy.** Make worlds for game 2.0 to 2.6, with the town layouts of game 2.x. With Undead Legacy, the editor uses its POIs and folders.
 
-**Generate all.** Run every stage with one click, or only the stages that still need to run. Each stage is still its own undo step.
+**Shape the land.** The new **Mountain range** tool makes mountains, hills or a basin in an area that you draw. The **Erode** brush cuts gullies and slumps steep slopes, or erodes the whole map.
 
-**Step through the map in the game.** With Gnostic Game Link, teleport to each issue, trader, spawn point, tier 5 POI or town in turn, with a key in the game.
+**Biomes by height, and your own sea level.** Paint desert on the coast, forest and burnt forest above it, and snow on the peaks. Set the sea level from 10 m to 150 m.
 
-Also a simpler New World dialog, eleven presets, a player trail, two new guided tours, and a Light or Dark theme of your choice. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also a biome layout you can change on the Terrain card, pictures and pins in the Recent list, projects that remember their game folder, two new **Validate** checks and a districts legend. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -21,15 +21,18 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 - **Quick world** on the start screen: a playable world in one click.
 - One island, a chain of islands or a peninsula, with highway bridges between the islands.
 - Or draw your own land with boxes, outlines and a brush, or trace it from a map picture or a heightmap. Then build the terrain from the drawing.
+- Plan the roads before you build them: delete, add or reroute any highway or gravel road.
 - Eleven presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
 
 **Terrain**
-- Raise, Lower, Flatten, Smooth, Roughen.
+- Raise, Lower, Flatten, Smooth, Roughen, Erode.
+- **Mountain range**: mountains, hills, highland or a basin in an area that you draw.
 - Stamps from the game's own `Data/Stamps`, blended the way the world generator does.
 
 **Paint**
 - Biomes in the game's colours, radiation and water.
-- New worlds can start with one biome or a generated layout of all biomes (forest or wasteland in the middle, rings or a line).
+- New worlds can start with one biome or a generated layout of all biomes (forest or wasteland in the middle, rings or a line), or bands by height. Change the layout later on the Terrain card.
+- Set the sea level from 10 m to 150 m.
 - New worlds can be land to the edges, one island, several islands or a peninsula.
 
 **Roads**
@@ -54,7 +57,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 - Undo and redo for every edit.
 - A History tab with every edit, save and export. Click an entry to go to it, or undo back to it.
 - Projects (`.7dmap`) save in about a second. Autosave every 5 minutes, with recovery after a crash.
-- **Validate** (F7) finds overlapping or flooded POIs, missing traders or spawns, prefabs off the map, POIs that don't meet their road, bridge problems and spawns far from the first trader.
+- **Validate** (F7) finds overlapping or flooded POIs, missing traders or spawns, prefabs off the map, POIs that don't meet their road, bridge problems, street tiles with no road, water that shows over dry ground, and spawns far from the first trader.
 - Export writes all files first and only then replaces the old ones, so a failed export never breaks a world.
 
 **Easy to learn**
@@ -63,14 +66,14 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md).
 
 ---
 
 ## Requirements
 
 - Windows 10 or 11 (64-bit)
-- 7 Days to Die, version 3.x
+- 7 Days to Die, version 3.x or 2.x (also Undead Legacy). Game Link needs version 3.x.
 
 The editor reads stamps, prefabs and biome colours from your own copy of the game. It does not include game files.
 
@@ -107,7 +110,7 @@ The editor finds the game through Steam. If it can't, use **Settings > Game Fold
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 

@@ -2,17 +2,17 @@
 
 [b]A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.[/b]
 
-[size=5][b]New in v2.6.0[/b][/size]
+[size=5][b]New in v2.7.0[/b][/size]
 
-[b]A world in one click.[/b] On the new start screen, pick a size and a preset, then click [b]Make world[/b]. The editor generates a complete, playable world.
+[b]Plan your roads.[/b] The Highways stage now shows the planned highways, gravel roads and bridges before it builds them. Delete a road, drag a new one from a town or move its route, then click [b]Build[/b].
 
-[b]Draw your land your way.[/b] Land mode now has [b]Outline[/b], [b]Brush[/b] and [b]Erase[/b]. Import a map picture or a heightmap and trace the coast from it.
+[b]Game 2.x and Undead Legacy.[/b] Make worlds for game 2.0 to 2.6, with the town layouts of game 2.x. With Undead Legacy, the editor uses its POIs and folders.
 
-[b]Generate all.[/b] Run every stage with one click, or only the stages that still need to run. Each stage is still its own undo step.
+[b]Shape the land.[/b] The new [b]Mountain range[/b] tool makes mountains, hills or a basin in an area that you draw. The [b]Erode[/b] brush cuts gullies and slumps steep slopes, or erodes the whole map.
 
-[b]Step through the map in the game.[/b] With Gnostic Game Link, teleport to each issue, trader, spawn point, tier 5 POI or town in turn, with a key in the game.
+[b]Biomes by height, and your own sea level.[/b] Paint desert on the coast, forest and burnt forest above it, and snow on the peaks. Set the sea level from 10 m to 150 m.
 
-Also a simpler New World dialog, eleven presets, a player trail, two new guided tours, and a Light or Dark theme of your choice. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md]changelog[/url] lists every change.
+Also a biome layout you can change on the Terrain card, pictures and pins in the Recent list, projects that remember their game folder, two new [b]Validate[/b] checks and a districts legend. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md]changelog[/url] lists every change.
 
 [size=5][b]Features[/b][/size]
 
@@ -22,19 +22,22 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 [*][b]Quick world[/b] on the start screen: a playable world in one click.
 [*]One island, a chain of islands or a peninsula, with highway bridges between the islands.
 [*]Or draw your own land with boxes, outlines and a brush, or trace it from a map picture or a heightmap. Then build the terrain from the drawing.
+[*]Plan the roads before you build them: delete, add or reroute any highway or gravel road.
 [*]Eleven presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
 [/list]
 
 [b]Terrain[/b]
 [list]
-[*]Raise, Lower, Flatten, Smooth, Roughen.
+[*]Raise, Lower, Flatten, Smooth, Roughen, Erode.
+[*][b]Mountain range[/b]: mountains, hills, highland or a basin in an area that you draw.
 [*]Stamps from the game's own [font=Courier New]Data/Stamps[/font], blended the way the world generator does.
 [/list]
 
 [b]Paint[/b]
 [list]
 [*]Biomes in the game's colours, radiation and water.
-[*]New worlds can start with one biome or a generated layout of all biomes (forest or wasteland in the middle, rings or a line).
+[*]New worlds can start with one biome or a generated layout of all biomes (forest or wasteland in the middle, rings or a line), or bands by height. Change the layout later on the Terrain card.
+[*]Set the sea level from 10 m to 150 m.
 [*]New worlds can be land to the edges, one island, several islands or a peninsula.
 [/list]
 
@@ -67,7 +70,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 [*]Undo and redo for every edit.
 [*]A History tab with every edit, save and export. Click an entry to go to it, or undo back to it.
 [*]Projects ([font=Courier New].7dmap[/font]) save in about a second. Autosave every 5 minutes, with recovery after a crash.
-[*][b]Validate[/b] (F7) finds overlapping or flooded POIs, missing traders or spawns, prefabs off the map, POIs that don't meet their road, bridge problems and spawns far from the first trader.
+[*][b]Validate[/b] (F7) finds overlapping or flooded POIs, missing traders or spawns, prefabs off the map, POIs that don't meet their road, bridge problems, street tiles with no road, water that shows over dry ground, and spawns far from the first trader.
 [*]Export writes all files first and only then replaces the old ones, so a failed export never breaks a world.
 [/list]
 
@@ -78,7 +81,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 [*]Export the whole map as a PNG picture.
 [*]Package your maps and their custom prefabs as a mod zip to share.
 [*]A Messages panel (Ctrl+M) with all the status messages of the session.
-[*]A full [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md]user manual[/url].
+[*]A full [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md]user manual[/url].
 [/list]
 
 [line]
@@ -87,7 +90,7 @@ Also a simpler New World dialog, eleven presets, a player trail, two new guided 
 
 [list]
 [*]Windows 10 or 11 (64-bit)
-[*]7 Days to Die, version 3.x
+[*]7 Days to Die, version 3.x or 2.x (also Undead Legacy). Game Link needs version 3.x.
 [/list]
 
 The editor reads stamps, prefabs and biome colours from your own copy of the game. It does not include game files.
@@ -131,7 +134,7 @@ The editor finds the game through Steam. If it can't, use [b]Settings > Game Fol
 [*]Start a [b]new game[/b] on the world.
 [/list]
 
-Press [b]F1[/b] in the editor for the keyboard shortcuts. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md]user manual[/url] explains every tool, with example workflows.
+Press [b]F1[/b] in the editor for the keyboard shortcuts. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md]user manual[/url] explains every tool, with example workflows.
 
 [line]
 
