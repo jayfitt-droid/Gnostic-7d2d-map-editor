@@ -3,6 +3,7 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
+using BiomeMap = MapEditor.Core.Ops.BiomeLayout;
 
 namespace MapEditor.App;
 
@@ -70,6 +71,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     {
         BiomeBandRows = [.. _settings.BiomeBands.Bands.Select((_, index) => new BiomeHeightRow(this, index))];
         LoadBiomeShares();
+        UpdateWildernessRequest();
         OnPropertyChanged(string.Empty);
         foreach (var row in BiomeRows) row.Refresh();
         foreach (var row in TownRows) row.Refresh();
@@ -365,7 +367,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         {
             _settings.Wilderness.Amount = Math.Clamp(value, 0, 2);
             Changed();
-            OnPropertyChanged(nameof(WildernessCountsText));
+            RefreshWildernessRequest();
         }
     }
 
@@ -377,7 +379,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         {
             _settings.Wilderness.CountScale = Math.Clamp(value, 0, 500) / 100f;
             Changed();
-            OnPropertyChanged(nameof(WildernessCountsText));
+            RefreshWildernessRequest();
         }
     }
 
@@ -395,7 +397,7 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     public string WildernessTierText => _settings.Wilderness.TierBias switch
     {
-        0 => "The game's mix",
+        0 => "Game mix",
         < 0 => $"Easier ({-_settings.Wilderness.TierBias * 100:0}%)",
         _ => $"Harder ({_settings.Wilderness.TierBias * 100:0}%)",
     };
@@ -437,23 +439,46 @@ public sealed partial class GenerateViewModel : ObservableObject
         {
             _mixer = value;
             RefreshGenerateAll();
+            RefreshWildernessRequest();
         }
     }
 
     private RwgMixer? _mixer;
 
-    /// <summary>How many POIs each biome gets with these settings.</summary>
-    public string WildernessCountsText
+    public sealed record WildernessChartRow(string Name, int Count, uint Color, double Fraction)
     {
-        get
-        {
-            if (Mixer is not { } mixer) return "";
-            var counts = WildernessStage.Biomes.Select(b => (b, n: WildernessStage.CountFor(mixer, _settings.Wilderness, b))).ToList();
-            return string.Join(", ", counts.Select(c => $"{BiomeLabel(c.b)} {c.n}")) + $": {counts.Sum(c => c.n)} in all.";
-        }
+        public string AutomationName => $"{Name}: {Count:N0} requested";
     }
 
-    private static string BiomeLabel(string biome) => GameNames.Current.Biome(biome);
+    public sealed record WildernessChart(string Total, IReadOnlyList<WildernessChartRow> Rows);
+
+    public WildernessChart? WildernessRequest { get; private set; }
+
+    private void RefreshWildernessRequest()
+    {
+        UpdateWildernessRequest();
+        OnPropertyChanged(nameof(WildernessRequest));
+    }
+
+    private void UpdateWildernessRequest()
+    {
+        WildernessRequest = null;
+        if (Mixer is not { } mixer || mixer == RwgMixer.Empty) return;
+        var (total, rows) = GenerateSettingsText.WildernessRequest(WildernessStage.Biomes
+            .Select(biome => (biome, WildernessStage.CountFor(mixer, _settings.Wilderness, biome))));
+        WildernessRequest = new(total, rows.Select(row =>
+            new WildernessChartRow(GameNames.Current.Biome(row.Biome), row.Count, BiomeMapColor(row.Biome), row.Fraction)).ToArray());
+    }
+
+    private static uint BiomeMapColor(string biome) => biome switch
+    {
+        "forest" => BiomeMap.ForestColor,
+        "burntforest" => BiomeMap.BurntColor,
+        "desert" => BiomeMap.DesertColor,
+        "snow" => BiomeMap.SnowColor,
+        "wasteland" => BiomeMap.WastelandColor,
+        _ => throw new ArgumentOutOfRangeException(nameof(biome), biome, "Unknown wilderness biome."),
+    };
 
     /// <summary>What the wilderness stage did last.</summary>
     [ObservableProperty] private string _wildernessStatus = "Not run yet.";
@@ -464,7 +489,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasWilderness));
         OnPropertyChanged(nameof(SpawnsWithoutRoads));
-        OnPropertyChanged(nameof(WildernessCountsText));
+        RefreshWildernessRequest();
     }
 
     // ---- spawns ----------------------------------------------------------------
@@ -543,8 +568,8 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     public bool HasSpawns => _settings.PlacedSpawns.Count > 0;
 
-    /// <summary>Stage 5 has placed nothing, so a spawns run has no gravel roads and only tops up to the minimum.</summary>
-    public bool SpawnsWithoutRoads => !HasWilderness;
+    /// <summary>There are no Stage 5 gravel roads that the spawn stage can use.</summary>
+    public bool SpawnsWithoutRoads => !_settings.PlacedWilderness.Any(SpawnStage.HasSpawnRoad);
 
     public void RefreshSpawns() => OnPropertyChanged(nameof(HasSpawns));
 

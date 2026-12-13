@@ -2065,15 +2065,72 @@
                                             <Setter Property="BorderThickness" Value="1" />
                                             <Setter Property="CornerRadius" Value="6" />
                                         </DataTrigger>
-                                        <DataTrigger Binding="{Binding Generate.RoadPlanWarning}" Value="{x:Null}">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                        <DataTrigger Binding="{Binding Generate.RoadPlanWarning}" Value="">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
                                         <DataTrigger Binding="{Binding Tag, ElementName=GeneratePanel}" Value="True">
                                             <Setter Property="Margin" Value="0,2,0,3" />
                                         </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                                <Style x:Key="GenerateWarning" TargetType="ContentControl">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <Setter Property="Focusable" Value="False" />
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="ContentControl">
+                                            <Border Style="{StaticResource RoadPlanWarningBox}">
+                                                <Grid>
+                                                    <Border CornerRadius="2" Background="{DynamicResource SystemFillColorCautionBrush}"
+                                                            Opacity="0.15" IsHitTestVisible="False" />
+                                                    <DockPanel>
+                                                        <DockPanel.Style>
+                                                            <Style TargetType="DockPanel">
+                                                                <Setter Property="Margin" Value="8,4" />
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding Tag, ElementName=GeneratePanel}" Value="True">
+                                                                        <Setter Property="Margin" Value="6,2" />
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </DockPanel.Style>
+                                                        <Path DockPanel.Dock="Left" Width="14" Height="14" Margin="0,2,8,0" VerticalAlignment="Top"
+                                                              Stroke="{DynamicResource SystemFillColorCautionBrush}" StrokeThickness="1.3" Stretch="Uniform"
+                                                              Data="M7,1 L13,12 L1,12 Z M7,4 L7,7.5 M7,9.4 L7,10" />
+                                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                                                                      ToolTip="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource Self}}">
+                                                            <AutomationProperties.Name>
+                                                                <MultiBinding StringFormat="{}{0}. {1}">
+                                                                    <Binding Path="Content" RelativeSource="{RelativeSource TemplatedParent}" />
+                                                                    <Binding Path="Tag" RelativeSource="{RelativeSource TemplatedParent}" />
+                                                                </MultiBinding>
+                                                            </AutomationProperties.Name>
+                                                            <ScrollViewer.Style>
+                                                                <Style TargetType="ScrollViewer">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                                    <Setter Property="MaxHeight" Value="100" />
+                                                                    <Style.Triggers>
+                                                                        <DataTrigger Binding="{Binding Tag, ElementName=GeneratePanel}" Value="True">
+                                                                            <Setter Property="MaxHeight" Value="24" />
+                                                                        </DataTrigger>
+                                                                    </Style.Triggers>
+                                                                </Style>
+                                                            </ScrollViewer.Style>
+                                                            <StackPanel Style="{StaticResource GenerateScrollContent}">
+                                                                <TextBlock Text="{TemplateBinding Content}" Style="{StaticResource SettingsHeading}" FontWeight="Bold" />
+                                                                <TextBlock Text="{TemplateBinding Tag}" Style="{StaticResource SettingsHint}" Margin="0,4,0,0" />
+                                                            </StackPanel>
+                                                        </ScrollViewer>
+                                                    </DockPanel>
+                                                </Grid>
+                                            </Border>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                    <Style.Triggers>
+                                        <Trigger Property="Content" Value="{x:Null}">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                        <Trigger Property="Content" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
                                     </Style.Triggers>
                                 </Style>
                                 <Style x:Key="GenerateSelectorBorder" TargetType="Border" BasedOn="{StaticResource GenerateDivider}">
@@ -3006,64 +3063,155 @@
                                 </ScrollViewer>
                                 <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Visibility="{Binding IsSelected, ElementName=WildernessStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel Style="{StaticResource GenerateScrollContent}">
+                                    <StackPanel Style="{StaticResource RegroupedSettingsContent}">
                                         <StackPanel x:Name="WildernessStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=WildernessHelpToggle, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="The game's way: in each biome, free 150 m cells far from towns go first, each getting the best scoring wilderness POI that fits on dry, flat-enough ground of one biome." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="The game's way: in each biome, free 150 m cells far from towns go first, each getting the best scoring wilderness POI that fits on dry, flat-enough ground of one biome." Style="{StaticResource SettingsHint}" />
                                         </StackPanel>
-                                        <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                            <DockPanel Margin="0,10,0,0">
-                                                <TextBlock DockPanel.Dock="Left" Text="Game count" Style="{StaticResource GenLabel}" />
-                                                <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.WildernessPercent, UpdateSourceTrigger=LostFocus}"
-                                                         AutomationProperties.Name="Wilderness count percent" ToolTip="The game's count times this, in percent" />
-                                                <TextBlock DockPanel.Dock="Right" Text="×%" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                <ComboBox MinWidth="0" ItemsSource="{Binding Generate.WildernessAmounts}" SelectedIndex="{Binding Generate.WildernessAmount}"
-                                                          HorizontalAlignment="Stretch" AutomationProperties.Name="Wilderness count" />
-                                            </DockPanel>
-                                            <TextBlock Text="{Binding Generate.WildernessCountsText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0" />
-                                            <DockPanel Margin="0,8,0,0">
-                                                <TextBlock DockPanel.Dock="Left" Text="Tiers" Style="{StaticResource GenLabel}" />
-                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.WildernessTierText}" Style="{StaticResource HintText}"
-                                                           VerticalAlignment="Center" Width="96" Margin="6,0,0,0" />
-                                                <Slider Minimum="-100" Maximum="100" SmallChange="10" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="5"
-                                                        Value="{Binding Generate.WildernessTier}" AutomationProperties.Name="Tier mix"
-                                                        ToolTip="Left for easier POIs, right for harder ones; the middle is the game's mix" />
+                                        <StackPanel IsEnabled="{Binding Generate.CanEdit}" Margin="0,0,0,8">
+                                            <Grid Margin="0,4,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="POI count" Style="{StaticResource SettingsHeading}" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Content="Reset to game values" Style="{StaticResource SettingsLinkButton}"
+                                                        Click="WildernessDefaults_Click" Margin="8,0,0,0"
+                                                        ToolTip="Put back the game's count, mix and roads (keeps the seed)" />
+                                            </Grid>
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="2*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Text="Game count" Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
+                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.WildernessAmounts}" SelectedIndex="{Binding Generate.WildernessAmount}"
+                                                              HorizontalAlignment="Stretch" AutomationProperties.Name="Wilderness count" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Multiplier" Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
+                                                    <DockPanel>
+                                                        <TextBlock DockPanel.Dock="Right" Text="%" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                        <TextBox Style="{StaticResource GenSettingBox}" Width="Auto" Margin="0" Text="{Binding Generate.WildernessPercent, UpdateSourceTrigger=LostFocus}"
+                                                                 AutomationProperties.Name="Wilderness count percent" ToolTip="The game's count times this, in percent" />
+                                                    </DockPanel>
+                                                </StackPanel>
+                                            </Grid>
+                                            <StackPanel DataContext="{Binding Generate.WildernessRequest}" Margin="0,8,0,0">
+                                                <StackPanel.Style>
+                                                    <Style TargetType="StackPanel">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding}" Value="{x:Null}">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </StackPanel.Style>
+                                                <TextBlock Text="{Binding Total}" Style="{StaticResource SettingsHeading}" Margin="0,0,0,4" />
+                                                <ItemsControl ItemsSource="{Binding Rows}" Grid.IsSharedSizeScope="True" Focusable="False">
+                                                    <ItemsControl.ItemTemplate>
+                                                        <DataTemplate>
+                                                            <Label Padding="0" Margin="0,2" HorizontalContentAlignment="Stretch" Focusable="False"
+                                                                   FontSize="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.Name="{Binding AutomationName}">
+                                                                <Grid>
+                                                                    <Grid.ColumnDefinitions>
+                                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="BiomeNames" />
+                                                                        <ColumnDefinition Width="*" />
+                                                                        <ColumnDefinition Width="Auto" SharedSizeGroup="BiomeCounts" />
+                                                                    </Grid.ColumnDefinitions>
+                                                                    <StackPanel Orientation="Horizontal" Margin="0,0,8,0">
+                                                                        <Border Width="10" Height="10" Margin="0,0,6,0" CornerRadius="2" BorderThickness="1"
+                                                                                BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                                                Background="{Binding Color, Converter={StaticResource RgbToBrush}}" />
+                                                                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" />
+                                                                    </StackPanel>
+                                                                    <ProgressBar Grid.Column="1" Height="8" VerticalAlignment="Center" Maximum="1"
+                                                                                 Value="{Binding Fraction, Mode=OneWay}" Focusable="False" IsHitTestVisible="False"
+                                                                                 Background="{DynamicResource ControlFillColorSecondaryBrush}"
+                                                                                 Foreground="{Binding Color, Converter={StaticResource RgbToBrush}}">
+                                                                        <ProgressBar.Template>
+                                                                            <ControlTemplate TargetType="ProgressBar">
+                                                                                <Border CornerRadius="2" Background="{TemplateBinding Background}">
+                                                                                    <Grid x:Name="PART_Track">
+                                                                                        <Canvas x:Name="PART_Indicator" HorizontalAlignment="Left" ClipToBounds="True">
+                                                                                            <Border Width="{Binding ActualWidth, ElementName=PART_Indicator}"
+                                                                                                    Height="{Binding ActualHeight, ElementName=PART_Indicator}"
+                                                                                                    BorderThickness="1" CornerRadius="2"
+                                                                                                    BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}"
+                                                                                                    Background="{TemplateBinding Foreground}" />
+                                                                                        </Canvas>
+                                                                                    </Grid>
+                                                                                </Border>
+                                                                            </ControlTemplate>
+                                                                        </ProgressBar.Template>
+                                                                    </ProgressBar>
+                                                                    <TextBlock Grid.Column="2" Text="{Binding Count, StringFormat=N0}" TextAlignment="Right" Margin="8,0,0,0" VerticalAlignment="Center" />
+                                                                </Grid>
+                                                            </Label>
+                                                        </DataTemplate>
+                                                    </ItemsControl.ItemTemplate>
+                                                </ItemsControl>
+                                            </StackPanel>
+
+                                            <TextBlock Text="POI difficulty" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
+                                            <Slider Minimum="-100" Maximum="100" SmallChange="10" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="5"
+                                                    Value="{Binding Generate.WildernessTier}" AutomationProperties.Name="Tier mix"
+                                                    ToolTip="Left for easier POIs, right for harder ones; the middle is the game's mix" />
+                                            <Grid Margin="0,4,0,0">
+                                                <TextBlock Text="Easier" Style="{StaticResource SettingsHint}" HorizontalAlignment="Left" />
+                                                <TextBlock Text="Game mix" Style="{StaticResource SettingsHint}" HorizontalAlignment="Center" />
+                                                <TextBlock Text="Harder" Style="{StaticResource SettingsHint}" HorizontalAlignment="Right" />
+                                            </Grid>
+                                            <TextBlock Text="{Binding Generate.WildernessTierText}" HorizontalAlignment="Center" Margin="0,4,0,0">
+                                                <TextBlock.Style>
+                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SettingsHint}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Generate.WildernessTier}" Value="0">
+                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </TextBlock.Style>
+                                            </TextBlock>
+
+                                            <TextBlock Text="Placement" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
+                                            <DockPanel ToolTip="Gap from towns and roads (m)">
+                                                <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.WildernessGap, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Gap from towns and roads" />
+                                                <TextBlock Text="Gap from towns and roads" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
                                             </DockPanel>
                                             <CheckBox Content="Gravel roads" IsChecked="{Binding Generate.WildernessRoads}" Margin="0,8,0,0"
                                                       ToolTip="A gravel road from each POI's road exit to the nearest road, as the game lays them" />
+                                            <DockPanel Margin="26,8,0,0" IsEnabled="{Binding Generate.WildernessRoads}"
+                                                       Visibility="{Binding Generate.WildernessRoads, Converter={StaticResource BoolToVisibility}}"
+                                                       ToolTip="Longest road (m); POIs farther from a road get none">
+                                                <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.WildernessMaxRoad, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest gravel road" />
+                                                <TextBlock Text="Longest gravel road" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </DockPanel>
                                         </StackPanel>
-
-
-                                        <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">
-                                            <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                                            ToolTip="Gap from towns and roads (m)">
-                                                    <TextBlock Text="Gap" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.WildernessGap, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Gap from towns and roads" />
-                                                    <TextBlock Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0" IsEnabled="{Binding Generate.WildernessRoads}"
-                                                            ToolTip="Longest road (m); POIs farther from a road get none">
-                                                    <TextBlock Text="Longest road" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.WildernessMaxRoad, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Longest gravel road" />
-                                                    <TextBlock Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <Button Content="Game settings" HorizontalAlignment="Left" Margin="0,8,0,0" Click="WildernessDefaults_Click"
-                                                        ToolTip="Put back the game's count, mix and roads (keeps the seed)" />
-                                            </StackPanel>
-                                        </Expander>
                                     </StackPanel>
                                 </ScrollViewer>
                                 <ScrollViewer Grid.Row="4" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
                                               Visibility="{Binding IsSelected, ElementName=SpawnStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <StackPanel Style="{StaticResource GenerateScrollContent}">
+                                    <StackPanel Style="{StaticResource RegroupedSettingsContent}">
                                         <StackPanel x:Name="SpawnStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=SpawnHelpToggle, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="The game's way: along stage 5's gravel roads, next to tier 0 and 1 POIs, near a trader of the same biome, 60 m apart; then the free cells nearest a trader until there are enough. Traders come from Build towns in stage 2." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,4" />
-                                            <TextBlock Text="The gravel roads from stage 5 get spawns first, often many more than the least number. Set At most, under More settings, to limit them." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="The game's way: along stage 5's gravel roads, next to tier 0 and 1 POIs, near a trader of the same biome, 60 m apart; then the free cells nearest a trader until there are enough. Traders come from Build towns in stage 2." Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
+                                            <TextBlock Text="The gravel roads from stage 5 get spawns first, often more than the minimum. Set Maximum to limit them." Style="{StaticResource SettingsHint}" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                            <TextBlock Text="Biomes (the game uses the forest)" Style="{StaticResource HintText}" Margin="0,10,0,2" />
+                                            <Grid Margin="0,4,0,8">
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <TextBlock Text="Allowed biomes" Style="{StaticResource SettingsHeading}" VerticalAlignment="Center" />
+                                                <Button Grid.Column="1" Content="Reset to game values" Style="{StaticResource SettingsLinkButton}"
+                                                        Click="SpawnsDefaults_Click" Margin="8,0,0,0"
+                                                        ToolTip="Put back the game's biome, count and trader distance (keeps the seed)" />
+                                            </Grid>
                                             <UniformGrid Columns="2">
                                                 <CheckBox Content="Forest" IsChecked="{Binding Generate.SpawnForest}" MinWidth="0" Margin="0,0,6,0" />
                                                 <CheckBox Content="Burnt forest" IsChecked="{Binding Generate.SpawnBurntForest}" MinWidth="0" Margin="0,0,6,0" />
@@ -3071,45 +3219,49 @@
                                                 <CheckBox Content="Snow" IsChecked="{Binding Generate.SpawnSnow}" MinWidth="0" Margin="0,0,6,0" />
                                                 <CheckBox Content="Wasteland" IsChecked="{Binding Generate.SpawnWasteland}" MinWidth="0" Margin="0,0,6,0" />
                                             </UniformGrid>
-                                            <TextBlock Text="None ticked: any biome, any trader." Style="{StaticResource HintText}" Margin="0,2,0,0" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,8,0,0"
-                                                        ToolTip="At least (the game's is 12; spawns already in the world count)">
-                                                <TextBlock Text="At least" Style="{StaticResource GenRowLabel}" />
-                                                <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.SpawnMin, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Fewest spawns" />
-                                            </StackPanel>
-                                            <TextBlock Text="Stage 5 has no gravel roads yet, so only the least number go in. After stage 5 runs, select Generate spawns for the road spawns."
-                                                       Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,0"
-                                                       Visibility="{Binding Generate.SpawnsWithoutRoads, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="The game uses the forest. Clear all five to allow any biome and any trader." Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
+
+                                            <TextBlock Text="Spawn count" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="*" />
+                                                </Grid.ColumnDefinitions>
+                                                <StackPanel Margin="0,0,8,0">
+                                                    <TextBlock Text="Minimum" Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
+                                                    <TextBox Style="{StaticResource GenSettingBox}" Width="Auto" Margin="0" Text="{Binding Generate.SpawnMin, UpdateSourceTrigger=LostFocus}"
+                                                             AutomationProperties.Name="Fewest spawns" ToolTip="Minimum (the game's is 12; spawns already in the world count)" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="1">
+                                                    <TextBlock Text="Maximum" Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
+                                                    <TextBox Style="{StaticResource GenSettingBox}" Width="Auto" Margin="0" Text="{Binding Generate.SpawnMax, UpdateSourceTrigger=LostFocus}"
+                                                             AutomationProperties.Name="Most spawns" ToolTip="Maximum (0 for no limit, as the game)" />
+                                                </StackPanel>
+                                            </Grid>
+                                            <TextBlock Text="Spawns already in the world count toward the minimum. A maximum of 0 means no limit." Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
+
+                                            <TextBlock Text="Trader requirements" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
+                                            <DockPanel ToolTip="Max trader distance (m): a spawn by a gravel road must be this close to a trader. The game uses 900. Only spawns along stage 5's gravel roads are checked. The top-up spawns go in the free cells nearest a trader.">
+                                                <TextBlock DockPanel.Dock="Right" Text="m" Style="{StaticResource SettingsHint}" VerticalAlignment="Center" Margin="6,0,0,0" />
+                                                <TextBox DockPanel.Dock="Right" Style="{StaticResource GenSettingBox}" Text="{Binding Generate.SpawnTraderDistance, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Trader distance" />
+                                                <TextBlock Text="Max trader distance" Foreground="{DynamicResource TextFillColorPrimaryBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                                            </DockPanel>
+                                            <CheckBox IsChecked="{Binding Generate.SpawnNearStarterTrader}" Margin="0,8,0,0"
+                                                      AutomationProperties.Name="Near the opening quest's trader"
+                                                      ToolTip="The game's first quest sends every new player to one pine-forest trader: the one with the most tier-1 POIs within 500 m, however far away. With this ticked, spawns go within the trader distance of that trader (750 m at most, where Validate starts to warn), and the top-up nearest it. Not ticked: by any trader of their biome, as the game does.">
+                                                <TextBlock Text="Near the opening quest's trader" TextWrapping="Wrap" />
+                                            </CheckBox>
                                         </StackPanel>
 
-                                        <Button Margin="0,8,0,0" HorizontalAlignment="Left" Click="SpawnsEdit_Click"
+                                        <Border Style="{StaticResource GenerateDivider}" Margin="0,16,0,8" />
+                                        <Button HorizontalAlignment="Left" Click="SpawnsEdit_Click"
                                                 ToolTip="Add, move, turn and delete spawns by hand. A spawn you add or move is yours and stays when the stage runs again.">
                                             <StackPanel Orientation="Horizontal">
                                                 <Path Data="{x:Static local:Icons.Spawn}" Style="{StaticResource IconPath}" Width="14" Height="14" Margin="0,0,6,0" />
                                                 <TextBlock Text="Edit on the map" />
                                             </StackPanel>
                                         </Button>
-                                        <Expander Style="{StaticResource LinkExpander}" Header="More settings" Margin="0,14,0,0" HorizontalAlignment="Stretch">
-                                            <StackPanel IsEnabled="{Binding Generate.CanEdit}">
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                                            ToolTip="At most (0 for no limit, as the game)">
-                                                    <TextBlock Text="At most" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.SpawnMax, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Most spawns" />
-                                                </StackPanel>
-                                                <StackPanel Orientation="Horizontal" Margin="0,6,0,0"
-                                                            ToolTip="Trader distance (m): a spawn by a gravel road must be this close to a trader. The game uses 900. Only spawns along stage 5's gravel roads are checked. The top-up spawns go in the free cells nearest a trader.">
-                                                    <TextBlock Text="Trader distance" Style="{StaticResource GenRowLabel}" />
-                                                    <TextBox Style="{StaticResource GenSettingBox}" Margin="0" Text="{Binding Generate.SpawnTraderDistance, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Trader distance" />
-                                                    <TextBlock Text="m" Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="6,0,0,0" />
-                                                </StackPanel>
-                                                <CheckBox IsChecked="{Binding Generate.SpawnNearStarterTrader}" Margin="0,8,0,0"
-                                                          ToolTip="The game's first quest sends every new player to one pine-forest trader: the one with the most tier-1 POIs within 500 m, however far away. With this ticked, spawns go within the trader distance of that trader (750 m at most, where Validate starts to warn), and the top-up nearest it. Not ticked: by any trader of their biome, as the game does.">
-                                                    <TextBlock Text="Near the opening quest's trader" TextWrapping="Wrap" />
-                                                </CheckBox>
-                                                <Button Content="Game settings" HorizontalAlignment="Left" Margin="0,8,0,0" Click="SpawnsDefaults_Click"
-                                                        ToolTip="Put back the game's biome, count and trader distance (keeps the seed)" />
-                                            </StackPanel>
-                                        </Expander>
+                                        <TextBlock Text="Spawns you add or move stay when you generate or re-roll." Style="{StaticResource SettingsHint}" Margin="0,8,0,8" />
                                     </StackPanel>
                                 </ScrollViewer>
 
@@ -3123,45 +3275,13 @@
                                 <TextBlock Grid.Row="0" Text="{Binding Generate.PlanText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,4,0,8"
                                            Visibility="{Binding IsSelected, ElementName=TownStageItem, Converter={StaticResource BoolToVisibility}}" />
                                 <Grid Grid.Row="0" Visibility="{Binding IsSelected, ElementName=HighwayStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <Border Style="{StaticResource RoadPlanWarningBox}">
-                                        <Grid>
-                                            <Border CornerRadius="2" Background="{DynamicResource SystemFillColorCautionBrush}"
-                                                    Opacity="0.15" IsHitTestVisible="False" />
-                                            <DockPanel>
-                                                <DockPanel.Style>
-                                                    <Style TargetType="DockPanel">
-                                                        <Setter Property="Margin" Value="8,4" />
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding Tag, ElementName=GeneratePanel}" Value="True">
-                                                                <Setter Property="Margin" Value="6,2" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </DockPanel.Style>
-                                                <Path DockPanel.Dock="Left" Width="14" Height="14" Margin="0,2,8,0" VerticalAlignment="Top"
-                                                      Stroke="{DynamicResource SystemFillColorCautionBrush}" StrokeThickness="1.3" Stretch="Uniform"
-                                                      Data="M7,1 L13,12 L1,12 Z M7,4 L7,7.5 M7,9.4 L7,10" />
-                                                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                                                              ToolTip="{Binding Generate.RoadPlanWarning}" AutomationProperties.Name="{Binding Generate.RoadPlanWarning}">
-                                                    <ScrollViewer.Style>
-                                                        <Style TargetType="ScrollViewer">
-                                                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                            <Setter Property="MaxHeight" Value="100" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding Tag, ElementName=GeneratePanel}" Value="True">
-                                                                    <Setter Property="MaxHeight" Value="24" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </ScrollViewer.Style>
-                                                    <StackPanel Style="{StaticResource GenerateScrollContent}">
-                                                        <TextBlock Text="{Binding Generate.RoadPlanWarningTitle}" Style="{StaticResource SettingsHeading}" FontWeight="Bold" />
-                                                        <TextBlock Text="{Binding Generate.RoadPlanWarningDetail}" Style="{StaticResource SettingsHint}" Margin="0,4,0,0" />
-                                                    </StackPanel>
-                                                </ScrollViewer>
-                                            </DockPanel>
-                                        </Grid>
-                                    </Border>
+                                    <ContentControl Style="{StaticResource GenerateWarning}" Content="{Binding Generate.RoadPlanWarningTitle}"
+                                                    Tag="{Binding Generate.RoadPlanWarningDetail}" />
+                                </Grid>
+                                <Grid Grid.Row="0" Visibility="{Binding IsSelected, ElementName=SpawnStageItem, Converter={StaticResource BoolToVisibility}}">
+                                    <ContentControl Style="{StaticResource GenerateWarning}" Content="No gravel roads yet"
+                                                    Tag="Only the minimum number of spawns go in. Run Wilderness POIs first to add spawns along its gravel roads."
+                                                    Visibility="{Binding Generate.SpawnsWithoutRoads, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>
                                 <Border Grid.Row="1" Style="{StaticResource GenerateDivider}" />
 
