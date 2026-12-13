@@ -397,16 +397,19 @@ public partial class MainWindow
         var result = run.Result;
         NoteWildernessTakenDown(run.Changes);
         var parts = new List<string>();
-        void Part(HighwayKind kind, string one, string many)
+        foreach (var (kind, count) in StagePlacementCounts.Highways(result.Added))
         {
-            int n = result.Count(kind);
-            if (n > 0) parts.Add($"{n} {(n == 1 ? one : many)}");
+            var (one, many) = kind switch
+            {
+                HighwayKind.Highway => ("highway", "highways"),
+                HighwayKind.Ring => ("ring road", "ring roads"),
+                HighwayKind.Country => ("country road", "country roads"),
+                HighwayKind.JoinUp => ("join-up", "join-ups"),
+                HighwayKind.Bridge => ("bridge", "bridges"),
+                _ => throw new ArgumentOutOfRangeException(nameof(kind)),
+            };
+            parts.Add($"{count} {(count == 1 ? one : many)}");
         }
-        Part(HighwayKind.Highway, "highway", "highways");
-        Part(HighwayKind.Ring, "ring road", "ring roads");
-        Part(HighwayKind.Country, "country road", "country roads");
-        Part(HighwayKind.JoinUp, "join-up", "join-ups");
-        Part(HighwayKind.Bridge, "bridge", "bridges");
         SetStageStatus(GeneratorStage.Highways,
             (parts.Count == 0 ? "No roads laid" : $"Laid {string.Join(", ", parts)}, {result.Kilometres:0} km,")
             + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s." + (result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : ""),

@@ -104,7 +104,6 @@ public sealed class HighwayRoad
 /// <summary>What a highways run did.</summary>
 public sealed record HighwayResult(List<HighwayRoad> Added, List<string> Notes, int Removed)
 {
-    public int Count(HighwayKind kind) => Added.Count(r => r.Kind == kind);
     public float Kilometres => StagePlacementCounts.RoadKilometres(Added);
 }
 
