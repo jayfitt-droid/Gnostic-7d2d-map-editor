@@ -261,7 +261,7 @@ public partial class MainWindow
         TourTarget.Terrain => GenerateTerrainTarget,
         TourTarget.TownSites => TownsTourTarget(),
         TourTarget.Features => GenerateFeaturesTarget,
-        TourTarget.Highways => _vm.Generate.PlannedRoads is null ? GenerateHighwaysTarget : BuildRoadsTarget,
+        TourTarget.Highways => _vm.Generate.HasRoadPlan ? BuildRoadsTarget : GenerateHighwaysTarget,
         TourTarget.Wilderness => GenerateWildernessTarget,
         TourTarget.Spawns => GenerateSpawnsTarget,
         TourTarget.Raise => ToolTarget(TerrainGroup, EditorTool.Raise),

@@ -49,9 +49,9 @@ public sealed record Tour(string Name, IReadOnlyList<TourStep> Steps);
 /// <summary>The guided tours offered by the editor.</summary>
 public static class GuidedTours
 {
-    private static readonly TourStep Terrain = new("terrain", "Stage 1. Terrain", "Click Generate to make the terrain.",
+    private static readonly TourStep Terrain = new("terrain", "Stage 1. Terrain", "Click Generate terrain to make the terrain.",
         TourTarget.Terrain, TourCondition.TerrainGenerated);
-    private static readonly TourStep Spawns = new("spawns", "Stage 6. Spawn points", "Click Generate to add spawn points.",
+    private static readonly TourStep Spawns = new("spawns", "Stage 6. Spawn points", "Click Generate spawns to add spawn points.",
         TourTarget.Spawns, TourCondition.SpawnsGenerated);
     private static readonly TourStep Validate = new("validate", "Validate", "Press F7 to check the world for problems.",
         TourTarget.Validate, TourCondition.Validated);
@@ -74,13 +74,13 @@ public static class GuidedTours
     [
         BuildWorld,
         Terrain with { ExplainDrawnTerrain = true },
-        new("town-sites", "Stage 2. Town sites", "Click Plan towns. Look at the towns on the map, then click Build.",
+        new("town-sites", "Stage 2. Town sites", "Click Plan towns if there is no plan. Look at the towns on the map, then click Build towns.",
             TourTarget.TownSites, TourCondition.TownSitesGenerated),
-        new("features", "Stage 3. Lakes, rivers, canyons, craters", "Click Generate.",
+        new("features", "Stage 3. Water & landforms", "Click Generate features.",
             TourTarget.Features, TourCondition.FeaturesGenerated),
-        new("highways", "Stage 4. Highways", "Click Plan roads to see the routes. Click Build to join the towns.",
+        new("highways", "Stage 4. Highways", "Click Plan roads if there is no plan. Look at the routes, then click Build roads to join the towns.",
             TourTarget.Highways, TourCondition.HighwaysGenerated),
-        new("wilderness", "Stage 5. Wilderness POIs and gravel roads", "Click Generate.",
+        new("wilderness", "Stage 5. Wilderness POIs", "Click Generate POIs.",
             TourTarget.Wilderness, TourCondition.WildernessGenerated),
         Spawns, Validate, Export,
     ];
@@ -108,13 +108,13 @@ public static class GuidedTours
         new("smooth", "Smooth", "Select Smooth and drag over the hill to soften it.", TourTarget.Smooth, TourCondition.Smoothed),
         new("town", "Town", "Select Town and drag a rectangle to plan your own city. Press Enter to build it.",
             TourTarget.Town, TourCondition.TownBuilt),
-        new("town-sites", "Stage 2. Town sites", "Click Plan towns, then Build. Your city stays.",
+        new("town-sites", "Stage 2. Town sites", "Click Plan towns if there is no plan. Then click Build towns. Your city stays.",
             TourTarget.TownSites, TourCondition.TownSitesGenerated),
-        new("highways", "Stage 4. Highways", "Skip stage 3 for this tour. Click Plan roads, then Build to join your city to the other towns.",
+        new("highways", "Stage 4. Highways", "Skip stage 3 for this tour. Click Plan roads if there is no plan. Then click Build roads to join your city to the other towns.",
             TourTarget.Highways, TourCondition.HighwaysGenerated),
         new("road", "Road", "Select Road. Click points on the map, then double-click to finish a road.",
             TourTarget.Road, TourCondition.RoadDrawn),
-        new("wilderness", "Stage 5. Wilderness POIs and gravel roads", "Click Generate. Gravel roads can join your road.",
+        new("wilderness", "Stage 5. Wilderness POIs", "Click Generate POIs. Gravel roads can join your road.",
             TourTarget.Wilderness, TourCondition.WildernessGenerated),
         Spawns, Validate, Export,
     ]);
@@ -142,7 +142,7 @@ public static class GuidedTours
             TourTarget.Select, TourCondition.PrefabMoved),
         new("replace-poi", "Replace a POI", "Click a POI. On its info card, click Replace..., select a new prefab in the Prefabs tab, then click Replace.",
             TourTarget.ReplacePrefab, TourCondition.PrefabReplaced),
-        Spawns with { Text = "Click Generate to make new spawn points.", Done = TourCondition.SpawnStageRan },
+        Spawns with { Text = "Click Generate spawns to make new spawn points.", Done = TourCondition.SpawnStageRan },
         Validate, Export,
     ]);
 }

@@ -104,6 +104,7 @@ public sealed partial class GenerateViewModel
     public bool HasHighways => _settings.PlacedRoads.Count > 0;
 
     public RoadPlan? PlannedRoads { get; private set; }
+    public bool HasRoadPlan => PlannedRoads is not null;
     public bool CanEditRoadPlan => CanEdit && !EditorBusy && PlannedRoads is not null;
 
     private string? _openRoadWarning;
@@ -145,7 +146,8 @@ public sealed partial class GenerateViewModel
             warning += openEnds.Count == 1 ? " Its end is marked on the map." : " The open ends are marked on the map.";
             warning += " To remove a road, select it and press Del. To connect a town, drag from the town to a planned road.";
         }
-        SetProperty(ref _openRoadWarning, warning, nameof(RoadPlanWarning));
+        if (SetProperty(ref _openRoadWarning, warning, nameof(RoadPlanWarning)))
+            OnPropertyChanged(nameof(HighwaySelector));
     }
 
     public string RoadPlanSummary
@@ -169,8 +171,10 @@ public sealed partial class GenerateViewModel
         else if (hadPlan)
             HighwayStatus = HasHighways ? $"{_settings.PlacedRoads.Count} roads laid." : "No road plan. Plan roads joins built towns.";
         OnPropertyChanged(nameof(PlannedRoads));
+        OnPropertyChanged(nameof(HasRoadPlan));
         OnPropertyChanged(nameof(CanEditRoadPlan));
         OnPropertyChanged(nameof(RoadPlanWarning));
+        OnPropertyChanged(nameof(HighwaySelector));
         OnPropertyChanged(nameof(HighwayStatusLine));
     }
 }

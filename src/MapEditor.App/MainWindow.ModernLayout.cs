@@ -64,12 +64,12 @@ public partial class MainWindow
                 item.Uid = "IssuesView";
                 item.SetBinding(System.Windows.Automation.AutomationProperties.HelpTextProperty, nameof(MainViewModel.IssuesText));
             }
-            ReserveScrollBarRoom(item.Content);
+            // The Generate forms reserve their scroll bar room in their shared XAML.
+            if (i != MainViewModel.GenerateTab) ReserveScrollBarRoom(item.Content);
             item.ToolTip = name;
             System.Windows.Automation.AutomationProperties.SetName(item, name);
         }
 
-        UseModernStages(((System.Windows.Controls.TabItem)SideTabs.Items[MainViewModel.GenerateTab]).Content);
         _vm.Issues.CollectionChanged += (_, _) => _vm.RefreshIssueCounts();
 
         // Alt+G or the arrow keys pick a view while the side bar is closed: show it.
@@ -82,65 +82,6 @@ public partial class MainWindow
             if (e.PropertyName is nameof(MainViewModel.SideBarOnRight) or nameof(MainViewModel.SidePanelVisible)) PlaceSideBar();
         };
         PlaceSideBar();
-    }
-
-    /// <summary>Gives each Generate stage a Modern row with its number, name, status and completion badge.</summary>
-    private void UseModernStages(object? node)
-    {
-        if (node is System.Windows.Controls.Expander { Header: System.Windows.Controls.StackPanel header } stage
-            && header.Children.Count == 2 && header.Children[1] is System.Windows.Controls.TextBlock status
-            && header.Children[0] is System.Windows.Controls.WrapPanel { Children.Count: 2 } row
-            && row.Children[0] is System.Windows.Controls.TextBlock title && row.Children[1] is System.Windows.Controls.Border done)
-        {
-            string[] name = title.Text.Split("  ", 2);
-            var doneBinding = System.Windows.Data.BindingOperations.GetBinding(done, VisibilityProperty);
-            string stagePath = doneBinding.Path.Path[..^"Done".Length];
-            header.Children.Remove(status);
-            row.Children.Remove(done);
-            done.Margin = new Thickness(8, 0, 0, 0);
-            done.VerticalAlignment = VerticalAlignment.Top;
-
-            var number = new System.Windows.Controls.Border
-            {
-                Style = (Style)FindResource("ModernStageNumber"),
-                Child = new System.Windows.Controls.TextBlock
-                {
-                    Text = name[0], FontSize = 12, FontWeight = FontWeights.SemiBold,
-                    HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
-                },
-            };
-            var words = new System.Windows.Controls.StackPanel();
-            words.Children.Add(new System.Windows.Controls.TextBlock
-            {
-                Text = name[^1], FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap,
-            });
-            words.Children.Add(status);
-
-            var line = new System.Windows.Controls.DockPanel();
-            System.Windows.Controls.DockPanel.SetDock(number, System.Windows.Controls.Dock.Left);
-            System.Windows.Controls.DockPanel.SetDock(done, System.Windows.Controls.Dock.Right);
-            line.Children.Add(number);
-            line.Children.Add(done);
-            foreach (var (label, suffix) in new[] { ("Not run", "NotRun"), ("Nothing placed", "NothingPlaced") })
-            {
-                var pill = new System.Windows.Controls.Border
-                {
-                    Style = (Style)FindResource("ModernNotRunPill"),
-                    Child = new System.Windows.Controls.TextBlock { Text = label },
-                };
-                pill.SetBinding(VisibilityProperty, new System.Windows.Data.Binding(stagePath + suffix) { Converter = doneBinding.Converter });
-                System.Windows.Controls.DockPanel.SetDock(pill, System.Windows.Controls.Dock.Right);
-                line.Children.Add(pill);
-            }
-            line.Children.Add(words);
-
-            stage.Header = line;
-            stage.Margin = new Thickness(0, name[0] == "1" ? 12 : 0, 0, 0);
-            stage.Style = (Style)FindResource("ModernStageExpander");
-            return;
-        }
-        if (node is DependencyObject parent)
-            foreach (object child in LogicalTreeHelper.GetChildren(parent)) UseModernStages(child);
     }
 
     /// <summary>Scroll bars are drawn over a view's content, so keeps its buttons and text clear of them.</summary>
