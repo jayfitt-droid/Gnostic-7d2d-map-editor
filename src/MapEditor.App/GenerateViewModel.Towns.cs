@@ -54,6 +54,16 @@ public sealed partial class GenerateViewModel
     /// <summary>One row per township in the settings, for the panel's table.</summary>
     public ObservableCollection<TownRowViewModel> TownRows { get; } = [];
 
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowTownCountAndSize))]
+    private bool _showTownSpacing;
+
+    public bool ShowTownCountAndSize
+    {
+        get => !ShowTownSpacing;
+        set => ShowTownSpacing = !value;
+    }
+
     /// <summary>Rebuilds the table after the rows were replaced (new world, preset, defaults).</summary>
     public void RefreshTownRows()
     {
@@ -61,11 +71,15 @@ public sealed partial class GenerateViewModel
         foreach (var row in _settings.Towns.Rows)
         {
             var vm = new TownRowViewModel(row);
-            vm.PropertyChanged += (_, _) => OnPropertyChanged(nameof(TownTotalText));
+            vm.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName is nameof(TownRowViewModel.Count) or nameof(TownRowViewModel.MinTiles)
+                    or nameof(TownRowViewModel.MaxTiles)) RefreshTownEstimate();
+            };
             vm.Edited += (_, _) => NoteEdit();
             TownRows.Add(vm);
         }
-        OnPropertyChanged(nameof(TownTotalText));
+        RefreshTownEstimate();
         RefreshGenerateAll();
     }
 
@@ -78,15 +92,12 @@ public sealed partial class GenerateViewModel
         OnPropertyChanged(nameof(TownsCrossBorders));
     }
 
-    /// <summary>What the table adds up to: how many towns, and about how many street tiles.</summary>
-    public string TownTotalText
+    [ObservableProperty] private string _townRequestCount = "";
+    [ObservableProperty] private string _townRequestArea = "";
+
+    private void RefreshTownEstimate()
     {
-        get
-        {
-            int towns = TownRows.Sum(r => r.Count);
-            int tiles = TownRows.Sum(r => r.Count * (r.MinTiles + r.MaxTiles) / 2);
-            return towns == 0 ? "No towns asked for." : $"Asks for {towns} town{(towns == 1 ? "" : "s")}, about {tiles:N0} street tiles ({tiles * 0.0225:0.#} km² of town).";
-        }
+        (TownRequestCount, TownRequestArea) = GenerateSettingsText.TownEstimate(_settings.Towns.Rows);
     }
 
     /// <summary>The towns planned and not yet built, as the map shows them.</summary>

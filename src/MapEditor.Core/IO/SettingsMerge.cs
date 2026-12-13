@@ -93,15 +93,15 @@ public static class SettingsMerge
         var merged = Index(latest);
         foreach (string name in original.Keys)
             if (!current.ContainsKey(name)) merged.Remove(name);
-        var edits = new List<JsonNode?>();
+        var additions = new List<JsonNode?>();
         foreach (var (name, item) in current)
         {
             if (original.TryGetValue(name, out var was) && (!compareValues || JsonNode.DeepEquals(was, item)))
                 continue;
-            merged.Remove(name);
-            edits.Add(item);
+            if (merged.ContainsKey(name)) merged[name] = item;
+            else additions.Add(item);
         }
-        return new JsonArray(merged.Values.Concat(edits).Select(item => item?.DeepClone()).ToArray());
+        return new JsonArray(merged.Values.Concat(additions).Select(item => item?.DeepClone()).ToArray());
     }
 
     private static JsonArray MergeRecent(JsonNode? mine, JsonNode? latest, int limit,

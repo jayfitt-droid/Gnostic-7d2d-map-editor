@@ -259,8 +259,14 @@ public sealed class AppSettings
     /// (which <see cref="Load"/> would read as defaults). A failure is logged, not thrown: it must never turn a
     /// save, export or open that worked into a reported failure (#18). Returns whether the settings were written.
     /// </summary>
-    public bool Save()
+    public bool Save() => Save(null, out _);
+
+    /// <summary>Checks the new name against changes saved by other windows under the same lock as the write.</summary>
+    public bool SaveNewPreset(string name, bool town, out PresetNameRefusal refusal) => Save((name, town), out refusal);
+
+    private bool Save((string Name, bool Town)? newPreset, out PresetNameRefusal refusal)
     {
+        refusal = PresetNameRefusal.None;
         string temp = FilePath + ".tmp";
         var notes = new List<string>();
         try
@@ -270,6 +276,12 @@ public sealed class AppSettings
             var latest = TolerantJson.ReadFile<AppSettings>(FilePath, notes, failOnInvalidJson: true);
             latest.NewWorld = BuiltInPresets.MigrateSavedPresetNames(latest.GeneratorPresets, latest.NewWorld);
             if (_offerStarterPresets) StarterTownPresets.AddNew(latest.TownPresets, latest.OfferedTownPresets);
+            if (newPreset is { } candidate)
+            {
+                refusal = candidate.Town ? PresetRules.TownNameRefusal(candidate.Name, latest.TownPresets)
+                    : PresetRules.WorldNameRefusal(candidate.Name, latest.GeneratorPresets);
+                if (refusal != PresetNameRefusal.None) return false;
+            }
             if (_migrateRecentFiles) latest.MigrateRecentFiles();
             var merged = SettingsMerge.Merge(_baseline ?? Snapshot(new AppSettings()), Snapshot(this), Snapshot(latest),
                 MaxRecentFiles, _openedRecentFiles, _removedRecentFiles, _openedGameFolders, _removedGameFolders);

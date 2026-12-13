@@ -15,6 +15,12 @@ public sealed partial class GenerateViewModel : ObservableObject
     public GenerateViewModel()
     {
         BiomeRows = [.. Enum.GetValues<RwgBiome>().Select(b => new BiomeWeightRow(this, b))];
+        foreach (var row in BiomeRows)
+            row.PropertyChanged += (_, e) =>
+            {
+                if (string.IsNullOrEmpty(e.PropertyName) || e.PropertyName == nameof(BiomeWeightRow.Own))
+                    OnPropertyChanged(nameof(BiomeOverridesSummary));
+            };
     }
 
     private GeneratorSettings _settings = new();
@@ -83,6 +89,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             }
             _settings.SeaLevel = level;
             Changed();
+            OnPropertyChanged(nameof(SeaLevelAndErosionSummary));
         }
     }
 
@@ -105,6 +112,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             if (value == ErosionEnabled) return;
             _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Enabled = value };
             Changed();
+            OnPropertyChanged(nameof(SeaLevelAndErosionSummary));
         }
     }
 
@@ -117,6 +125,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             if (strength == _settings.Terrain.Erosion.Strength) return;
             _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Strength = strength };
             Changed();
+            OnPropertyChanged(nameof(SeaLevelAndErosionSummary));
         }
     }
 

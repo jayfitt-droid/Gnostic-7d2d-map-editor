@@ -87,4 +87,47 @@ public partial class MainWindow
         MoreStageActions_Click(sender, e);
         e.Handled = true;
     }
+
+    private void SettingsGroupHeader_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter || sender is not ToggleButton header) return;
+        if (!e.IsRepeat) header.SetCurrentValue(ToggleButton.IsCheckedProperty, header.IsChecked != true);
+        e.Handled = true;
+    }
+
+    private void SettingsSegments_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key is not (Key.Left or Key.Right or Key.Up or Key.Down) ||
+            sender is not Panel panel || e.OriginalSource is not RadioButton current ||
+            Keyboard.Modifiers != ModifierKeys.None) return;
+        var next = (RadioButton)panel.Children[ReferenceEquals(panel.Children[0], current) ? 1 : 0];
+        if (next.Focus()) next.SetCurrentValue(ToggleButton.IsCheckedProperty, true);
+        e.Handled = true;
+    }
+
+    private void TownSettingsScroll_ScrollChanged(object sender, ScrollChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender)) UpdateTownTableHeader();
+    }
+
+    private void TownTable_SizeChanged(object sender, SizeChangedEventArgs e) => UpdateTownTableHeader();
+
+    private void TownRows_RequestBringIntoView(object sender, RequestBringIntoViewEventArgs e)
+    {
+        if (e.TargetObject is not FrameworkElement target || TownTableHeader.ActualHeight <= 0) return;
+        Rect bounds = e.TargetRect.IsEmpty ? new Rect(target.RenderSize) : e.TargetRect;
+        if (bounds.Top < 0) return;
+        // Reserve the heading's height above the focused row when the ScrollViewer brings it into view.
+        e.Handled = true;
+        double headerHeight = TownTableHeader.ActualHeight;
+        target.BringIntoView(new Rect(bounds.X, bounds.Y - headerHeight, bounds.Width, bounds.Height + headerHeight));
+    }
+
+    private void UpdateTownTableHeader()
+    {
+        if (TownTable is not { IsVisible: true } || !TownSettingsScroll.IsAncestorOf(TownTable)) return;
+        double top = TownTable.TranslatePoint(new Point(), TownSettingsScroll).Y;
+        double limit = Math.Max(0, TownTable.ActualHeight - TownTableHeader.ActualHeight);
+        TownTableHeaderOffset.Y = Math.Clamp(-top, 0, limit);
+    }
 }

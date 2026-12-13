@@ -41,6 +41,10 @@ public sealed partial class GenerateViewModel
     /// <summary>One row per RWG biome, each with its own weights when ticked.</summary>
     public IReadOnlyList<BiomeWeightRow> BiomeRows { get; }
 
+    public string SeaLevelAndErosionSummary => GenerateSettingsText.SeaLevelAndErosion(SeaLevel, ErosionEnabled, ErosionStrength);
+
+    public string BiomeOverridesSummary => GenerateSettingsText.BiomeOverrides(BiomeRows.Count(row => row.Own));
+
     // ---- edges ---------------------------------------------------------------
 
     public IReadOnlyList<EdgeStyle> EdgeStyles { get; } = Enum.GetValues<EdgeStyle>();
