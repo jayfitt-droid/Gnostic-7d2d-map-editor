@@ -6,7 +6,7 @@
 
 **Plan your roads.** The Highways stage now shows the planned highways, gravel roads and bridges before it builds them. Delete a road, drag a new one from a town or move its route, then click **Build**.
 
-**Game 2.x and Undead Legacy.** Make worlds for game 2.0 to 2.6, with the town layouts of game 2.x. With Undead Legacy, the editor uses its POIs and folders.
+**Game 2.x and Undead Legacy.** Make worlds for game 2.0 to 2.6, with the town layouts of game 2.x. To start, click **Settings > Game Folder > Browse...** and select the folder of your game 2.x install (the folder that contains `Data`). If Undead Legacy is installed in that game, the editor uses its POIs and folders.
 
 **Shape the land.** The new **Mountain range** tool makes mountains, hills or a basin in an area that you draw. The **Erode** brush cuts gullies and slumps steep slopes, or erodes the whole map.
 
