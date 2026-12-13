@@ -658,7 +658,7 @@ Select a stage at the top of the panel. With the keyboard, press **Tab** to reac
 
 An outlined circle shows **Nothing placed** when a stage ran and placed nothing. Point to a stage or move the keyboard focus to it to read its status. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
 
-The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open **More settings** to see the other settings. Scroll through the settings to make changes. The stage buttons stay at the bottom.
+The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open **More settings** or a named group of settings, for example **Sea level & erosion**, to see the other settings. A closed group shows a summary of its settings. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
 Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
@@ -708,9 +708,12 @@ The seed controls the random choices. The same seeds always make the same world.
 
 A preset is a saved set of Generate settings. Open **World settings** to use, save or delete a world preset.
 
-- To use a preset, select it in the **Preset** list and click **Use**. The seeds, the map edges and the tiles that you painted do not change.
-- To save your settings, type a name and click **Save**.
-- To remove a preset that you saved, select it and click **Delete**.
+- To use a preset, select it in the **World preset** list and click **Use**. The seeds, the map edges and the tiles that you painted do not change.
+- To save your settings as a new preset, open **World preset actions** (**...**) and select **Save as new preset...**. Type a new name. Click **Save** or press **Enter**. To close the name box, click **Cancel** or press **Esc**.
+- To put the current settings in a saved preset, select it and use **Replace saved preset** in the same menu.
+- To remove a saved preset, select it and use **Delete preset** in the same menu.
+
+You cannot replace or delete a built-in world preset. Use a different name for a new preset. Uppercase and lowercase letters match.
 
 If a saved preset has the same name as a built-in preset, the editor adds ` (saved)` to the saved preset's name.
 
@@ -736,7 +739,7 @@ Most stages have these buttons:
 
 - **Generate terrain**, **Generate features**, **Generate POIs** and **Generate spawns** start their stages. Each removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
 - **More actions > Remove all** removes everything that the stage made. In stage 3, it also removes the features that you placed by hand. It puts back the ground. It is one undo step.
-- **Game numbers** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
+- **Reset to game values**, **Game numbers** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
 - **Drop** removes one item.
 
 Each stage runs in the background. A progress bar shows. Click **Cancel** to stop the stage.
@@ -753,27 +756,27 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 
 **Settings:**
 
-- **Plains**, **Hills** and **Mountains** at the top of the Terrain settings control the terrain mix. The editor compares the three numbers. The game uses 4, 4 and 2.
+- In **Terrain mix**, set the relative weights for **Plains**, **Hills** and **Mountains**. The editor compares the three numbers. The game uses 4, 4 and 2.
 - With **By height**, set one mix for the whole map.
-- With a biome layout, tick a biome under **More settings** > **Per biome** to set its mix. If you leave wasteland unticked, it gets no mountains.
-- **More settings** > **Sea level** sets the sea level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
-- In **More settings**, select **Erosion** to wear the ground after the terrain takes shape. Erosion is off by default. Set **Strength** to control how much the ground changes. Set the **Seed** below **Strength** to control the erosion pattern. A new world seed also sets a new erosion seed. Changing the preset keeps your erosion settings. When you generate an area, erosion fades at its edges.
-- **More settings** > **Keep ground where it is** keeps the original ground heights. A higher sea covers low ground connected to the sea. A lower sea can expose more ground. With the box clear, the ground moves with the sea.
+- With a biome layout, select a biome in **Biome overrides** to set its mix. If you leave the wasteland box clear, it gets no mountains.
+- In **Sea level & erosion**, **Sea level** sets the water level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
+- In **Sea level & erosion**, select **Erosion** to wear the ground after the terrain takes shape. Erosion is off by default. Set **Strength** to control how much the ground changes. Set the **Seed** below **Strength** to control the erosion pattern. A new world seed also sets a new erosion seed. Changing the preset keeps your erosion settings. When you generate an area, erosion fades at its edges.
+- In **Sea level & erosion**, **Keep ground where it is** keeps the original ground heights. A higher sea covers low ground connected to the sea. A lower sea can expose more ground. With the box clear, the ground moves with the sea.
 - **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
-- **Edges** (only for **Land to the edges**): select an edge type for the north, east, south and west edges. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
-- **Where**:
+- For **Land to the edges**, select an edge type for **North**, **East**, **South** and **West**. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
+- **Generate on**:
   - **Whole map** makes all of the terrain again.
-  - **Only an area** makes only the tiles in a rectangle. Click **Select area**, then drag on the map. The new tiles blend into the land around them.
+  - **Selected area** makes the tiles in a rectangle. Click **Select area**, then drag on the map. The new tiles blend into the land around them.
 
 On an island or a peninsula, sea tiles get no plains, hills or mountains.
 
 Click **Generate terrain** to make the terrain.
 
-New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Only an area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
+New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Selected area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
 New terrain for the whole map also clears every planned town. Undo puts the plans back.
 
-New terrain for **Only an area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
+New terrain for **Selected area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
 
 #### Biomes
 
@@ -785,9 +788,9 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 - **One biome** fills the map with the biome that you select.
 - **All biomes** uses the **Pattern**, **Share of the map** and **Biome seed** settings. The pattern sets where the biomes start. Move the sliders to change the shares. Click **Game defaults** to reset the pattern and shares. Click **Re-roll** next to **Biome seed** to paint with a new seed on the current ground.
 - **One biome per island** is available when **Land shape** or the land on the map is **Several islands**. Move the **Share of the map** sliders to change how the editor assigns biomes to the islands. Click **Game defaults** to reset the shares.
-- **By height** paints bands after it makes the terrain. With **Only an area**, it paints the area and the land where the new ground blends into the old ground.
+- **By height** paints bands after it makes the terrain. With **Selected area**, it paints the area and the land where the new ground blends into the old ground.
 
-With **Whole map**, click **Generate terrain** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Only an area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
+With **Whole map**, click **Generate terrain** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Selected area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
 
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
 
@@ -807,29 +810,31 @@ Towns have a gap of at least one 150 m cell between them.
 **Town presets**
 
 - The editor adds 12 starter presets. For 6K, 8K and 10K maps, there are three presets: **Many towns** (the counts the game uses when you set Towns to Many), **Countryside** (more villages, fewer cities) and **Cities** (more and bigger cities). There are also **12K Large**, **16K Huge** and **Sparse (any size)**, which has few towns. You can replace or delete these presets.
-- In **Town sites**, enter a name under **Preset** and click **Save**. Use the same name to replace a preset. Uppercase and lowercase letters match.
-- Select a preset and click **Use**. The editor restores the town table, trader setting, biome border setting, edge margin, spacing, and biome list. The town seed and the other stages stay the same.
+- To save the current town settings, open **Town preset actions** (**...**) and select **Save as new preset...**. Type a new name and click **Save**.
+- Select a preset in the **Town preset** list and click **Use**. The editor restores the town table, trader setting, biome border setting, edge margin, spacing, and biome list. The town seed and the other stages stay the same.
 - Save a preset for each map size. The editor uses the saved values at any map size.
 - If your game has different town types, the editor skips types it does not know. For types missing from the preset, it keeps the current values or uses the game's values.
-- Select a preset and click **Delete** to remove it. The editor keeps town presets in its settings so you can use them in other worlds.
+- To replace or remove a preset, select it in the list. Use **Replace saved preset** or **Delete preset** in **Town preset actions**. The editor keeps town presets in its settings so you can use them in other worlds.
+- Click **Reset to game values** to put back the game's values for your world size.
 
 **Settings:**
 
-- **The town table** has one row for each town type, for example **Big city** or **Roadside stop**.
-  - **How many**: the number of towns of this type.
-  - Point at a town name to read its description. In a narrow panel, the size estimate is under the name. Drag the edge to widen the panel and see the estimate in the **About** column.
-  - **Smallest** and **Biggest**: the size of one town, in street tiles. One street tile is 150 m.
-  - **About**: the approximate width of a town of that size.
+- The town table has one row for each town type, for example **Big city** or **Roadside stop**. The column headings stay at the top while you scroll through the table.
+- In **Count & size**:
+  - **Count** is the number of towns of this type.
+  - **Min** and **Max** give the size of one town in street tiles. One street tile is 150 m.
+  - **Width** gives the approximate width of one town. In a narrow panel, this value is under the town name. Point at a town name to read its description.
+- In **Spacing & biomes**:
+  - **Edge margin** gives the distance of the towns from the map edge, in % of the map. The game uses 10%.
+  - **Apart** gives the minimum number of street tiles between two towns.
+  - **Biomes** gives the biomes where a town can start. Leave it empty to use the game's list.
 - **One trader per town**:
   - Off: the game's rules. Each biome gets its own trader, 2 to 4 times, in the biggest towns of that biome.
   - On: each town gets one trader.
 - **Let towns cross biome borders**:
   - Off: the game's rules. All street tiles of a town are in one biome.
   - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it.
-- **Spacing and biomes** (under **More settings**):
-  - **Edge margin**: the distance of the towns from the map edge, in % of the map. The game uses 10%.
-  - **Apart**: the minimum number of street tiles between two towns.
-  - **Biomes**: the biomes where a town can start. Leave it empty to use the game's list.
+- At the bottom of the settings, the estimate shows the number of towns you requested, their approximate tile count, and their approximate area.
 
 **Plan, then build:**
 
@@ -1002,7 +1007,7 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 1. Run stage 1 to make the terrain.
 2. Draw your city with the **Town** tool and press **Enter**.
-3. Run stage 2. Set **How many** for the city type to 0 if you want no other cities.
+3. Run stage 2. Set **Count** for the city type to 0 if you want no other cities.
 4. Run stage 4. The highways connect your city to the other towns.
 5. Run stages 5 and 6.
 
