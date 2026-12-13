@@ -141,11 +141,8 @@ public sealed class PrefabToolController
             case ToolPhase.Down:
                 SelectAndGrab(world, WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library), grid);
                 break;
-            case ToolPhase.Move when _dragging is not null && e.DragThresholdPassed:
-                DragTo(world, grid);
-                break;
-            case ToolPhase.Up when _dragging is not null:
-                EndDrag(world);
+            default:
+                ContinuePrefabDrag(world, e, grid);
                 break;
         }
     }
@@ -220,6 +217,16 @@ public sealed class PrefabToolController
             case ToolPhase.Up when _spawnGrabbed:
                 EndSpawnDrag();
                 break;
+            default:
+                ContinuePrefabDrag(world, e, grid);
+                break;
+        }
+    }
+
+    private void ContinuePrefabDrag(World world, ToolInputEventArgs e, Point grid)
+    {
+        switch (e.Phase)
+        {
             case ToolPhase.Move when _dragging is not null && e.DragThresholdPassed:
                 DragTo(world, grid);
                 break;
