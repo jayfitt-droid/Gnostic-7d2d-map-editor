@@ -26,6 +26,7 @@ public sealed partial class GenerateViewModel
         {
             _settings.Features.MountainLakes = value;
             Changed();
+            OnPropertyChanged(nameof(LakesAndRiversSummary));
         }
     }
 
@@ -36,6 +37,7 @@ public sealed partial class GenerateViewModel
         {
             _settings.Features.LongRivers = value;
             Changed();
+            OnPropertyChanged(nameof(LakesAndRiversSummary));
         }
     }
 
@@ -47,11 +49,17 @@ public sealed partial class GenerateViewModel
         {
             _settings.Features.RiverSegments = Math.Clamp(value, 1, 40);
             Changed();
+            OnPropertyChanged(nameof(LakesAndRiversSummary));
         }
     }
 
     /// <summary>One row per feature kind, for the panel's table.</summary>
     public ObservableCollection<FeatureRowViewModel> FeatureRows { get; } = [];
+
+    public string LakesAndRiversSummary => GenerateSettingsText.LakesAndRivers(MountainLakes, LongRivers, RiverSegments);
+
+    public string? SharedFeatureGameCounts { get; private set; }
+    public bool ShowFeatureGameNotes => SharedFeatureGameCounts is null;
 
     /// <summary>
     /// Rebuilds the feature table, filling any kind the settings lack from rwgmixer (once rwgmixer is read, the rows
@@ -68,6 +76,9 @@ public sealed partial class GenerateViewModel
             vm.Edited += (_, _) => NoteEdit();
             FeatureRows.Add(vm);
         }
+        SharedFeatureGameCounts = GenerateSettingsText.SharedFeatureGameCounts(FeatureRows.Select(row => row.GameCounts));
+        OnPropertyChanged(nameof(SharedFeatureGameCounts));
+        OnPropertyChanged(nameof(ShowFeatureGameNotes));
         RefreshGenerateAll();
     }
 
