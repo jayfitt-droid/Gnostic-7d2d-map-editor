@@ -2,6 +2,10 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
+## New in v2.7.1
+
+**Game Link for game 2.x.** Gnostic Game Link 1.3.1 now works with game 2.6, also with Undead Legacy: teleport, pictures, pins, the playtest save and rebuilds. Download the `-game2` file for game 2.6.
+
 ## New in v2.7.0
 
 **Plan your roads.** The Highways stage now shows the planned highways, gravel roads and bridges before it builds them. Delete a road, drag a new one from a town or move its route, then click **Build**.
@@ -50,7 +54,7 @@ Also a biome layout you can change on the Terrain card, pictures and pins in the
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.3.0 mod. Then start or open the playtest save from Export, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
+- Install the optional Gnostic Game Link 1.3.1 mod. Then start or open the playtest save from Export, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
 - **Rebuild the changed chunks in the open save** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
@@ -66,14 +70,14 @@ Also a biome layout you can change on the Terrain card, pictures and pins in the
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.1/docs/USER-MANUAL.md).
 
 ---
 
 ## Requirements
 
 - Windows 10 or 11 (64-bit)
-- 7 Days to Die, version 3.x or 2.x (also Undead Legacy). Game Link needs version 3.x.
+- 7 Days to Die, version 3.x or 2.x (also Undead Legacy). Game Link works with version 3.4 and 2.6.
 
 The editor reads stamps, prefabs and biome colours from your own copy of the game. It does not include game files.
 
@@ -110,7 +114,7 @@ The editor finds the game through Steam. If it can't, use **Settings > Game Fold
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.1/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
