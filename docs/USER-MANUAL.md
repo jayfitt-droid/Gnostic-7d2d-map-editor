@@ -658,7 +658,7 @@ Select a stage at the top of the panel. With the keyboard, press **Tab** to reac
 
 An outlined circle shows **Nothing placed** when a stage ran and placed nothing. Point to a stage or move the keyboard focus to it to read its status. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
 
-The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open **More settings** or a named group of settings, for example **Sea level & erosion**, to see the other settings. A closed group shows a summary of its settings. Scroll through the settings to make changes. The stage buttons stay at the bottom.
+The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. In stages 5 and 6, open **More settings** to see more options. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
 Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
@@ -738,8 +738,8 @@ The editor has eleven built-in presets. Each preset starts from the game's setti
 Most stages have these buttons:
 
 - **Generate terrain**, **Generate features**, **Generate POIs** and **Generate spawns** start their stages. Each removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
-- **More actions > Remove all** removes everything that the stage made. In stage 3, it also removes the features that you placed by hand. It puts back the ground. It is one undo step.
-- **Reset to game values**, **Game numbers** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
+- Use the remove command in **More actions** to remove the stage results and put back the ground in one undo step. The Water & landforms command also removes features you placed by hand.
+- **Reset to game values** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
 - **Drop** removes one item.
 
 Each stage runs in the background. A progress bar shows. Click **Cancel** to stop the stage.
@@ -860,17 +860,23 @@ The stage does not make roads between the towns. Stage 4 makes them.
 
 This stage presses lakes, rivers, canyons and craters into the ground. It uses the game's counts for your world size.
 
-**Settings:**
+The **Features** table has one row for each feature.
 
-- **The feature table** has one row for each feature.
-  - **Count**: how many of the feature.
-  - **Size min** and **Size max**: the scale of the stamps. A scale of 1 is a stamp of about 700 m.
-  - If a feature does not fit, the editor leaves it out.
-- **Mountain lakes** (under **More settings**): lakes fill according to the height of their rim. Lakes can then hold water in the mountains.
-- **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. Where a river goes through higher ground, it cuts a channel, so the ground does not show through the water. A river that stops on dry land ends in a lake.
-- **River stamps** (under **More settings**): the maximum number of stamps in one long river.
+- **Count** is the number to place. If a feature does not fit, the editor leaves it out.
+- **Min scale** and **Max scale** set the size of the stamps. Scale 1 is a stamp about 700 m wide.
+- **Reset to game values** puts back the counts and scales for your world size.
 
-**Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate features** or **Re-roll**. **More actions > Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
+When features share the same **Few** and **Many** counts, **Game counts for this world size** shows them below the table. If the counts are different, the table shows the game counts next to the feature names.
+
+Open **Lakes & rivers** to change these settings.
+
+- **Mountain lakes** lets lakes fill to the height of their rim. Lakes can then hold water in the mountains.
+- With **Long rivers** on, each river goes downhill, stamp after stamp, until it gets to water or the map edge. Where a river goes through higher ground, it cuts a channel. A river that stops on dry land ends in a lake.
+- **River stamps** sets the maximum number of stamps in one long river. This setting shows when **Long rivers** is on.
+
+Under **Place by hand**, click **Place on the map** to start the tool. Select a feature in **Place**, then click empty ground. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
+
+Features you place by hand stay when you click **Generate features** or **Re-roll**. **More actions > Remove all, including placed by hand** removes them too.
 
 If a terrain run removes a long river that you placed by hand, the next Features run puts it back. Its water level follows the new ground.
 
@@ -895,7 +901,7 @@ Build the towns first. Click **Plan roads** to show the routes in red.
 - To return from another tool, choose **Select**. Click a planned road where there is no prefab or spawn point.
 - Click **Build roads** to build the planned roads and bridges in one undo step.
 
-The plan stays visible when you change tabs. A warning on the map and in the Highways stage shows when a town has no road. The project saves the plan.
+The plan stays visible when you change tabs. The project saves the plan. A warning above the Highways buttons shows when a town has no road or a road ends in the open. The warning tells you what **Build roads** will do and gives steps to change the plan. If you build while a town has no road, the town stays without a highway.
 
 If you move or remove a road, a road that ends on it can end in the open. This also occurs if you erase a built road that a planned road ends on. The editor keeps that road. It marks the open end on the map and shows a warning in the Highways stage. If you click **Build roads**, the road has a dead end there. The mark goes away when the end meets a road again. To remove the road with the open end, select it and press **Del**. To connect its town again, drag from the town to a planned road. Undo (Ctrl+Z) puts back the road that you moved or removed.
 
@@ -915,22 +921,28 @@ Roads leave room for their shoulders and for the ground to slope back to the nea
 
 A highway can turn sharply on a slope or meet another highway at a different height. There, the stage changes the step across the road into a short ramp. It does this for steps of more than one block. Within 60 m of a street exit, it also does this for steps of more than half a block.
 
-**Settings:**
+**Connections** has these settings.
 
-- **Route wiggle** (under **More settings**): how much the seed bends the routes, in %. The default is 15%. Set 0 to turn off these bends.
-- **Longest causeway** (under **More settings**): the longest crossing over water, in metres. The default is 120 m. A highway goes around wider water.
 - **Join every town**: after the game's rules, the editor connects a group of towns that has no road to the other towns.
 - **Bridge islands** (with **Join every town**): the editor connects towns on different islands with bridges. It uses the game's bridge sections, `rwg_bridge_tile_01` and `rwg_bridge_end_01`. Each bridge goes straight north–south or east–west. A highway goes from each town to the bridge.
-- **Longest bridge** (under **More settings**): the maximum length of water that a bridge crosses, in metres.
-- **Shortcut bridges** (shows under **Bridge islands** when you tick it): the editor first connects all the islands. Then it adds a direct bridge between two islands if the route between them crosses three or more bridges.
-- **Car wrecks on bridges** (shows under **Bridge islands** when you tick it): puts a car wreck on the deck about every 100 to 150 m. On by default.
-- **Allow a second road** (under **More settings**): two highways can connect the same pair of towns. Off: one highway connects two towns.
+
+These settings show when **Bridge islands** is on.
+
+- With **Shortcut bridges** on, the editor first connects all the islands. Then it adds a direct bridge between two islands if the route between them crosses three or more bridges.
+- **Car wrecks on bridges** puts a car wreck on the deck about every 100 to 150 m. On by default.
+- **Longest bridge** sets the maximum length of water that a bridge crosses, in metres.
+
+Open **Route settings** to change these settings.
+
+- **Route wiggle** sets how much the seed bends the routes, in %. The default is 15%. Set 0 to turn off these bends.
+- **Longest causeway** sets the longest crossing over water, in metres. The default is 120 m. A highway goes around wider water.
+- With **Allow a second road** on, two highways can connect the same pair of towns. With it off, one highway connects two towns.
 
 The bottom of each bridge is 5 m above the water, so boats can go under it. The editor puts a footing under each row of pillars. The footing stays under the water.
 
 If two islands have no straight crossing within the longest bridge, the editor does not connect them. The status line tells you. No other road connects to a highway within 80 m of a bridge.
 
-**More actions > Remove all** removes the roads and bridges that this stage built and puts back the ground under them.
+**More actions > Remove all roads** removes the roads and bridges that this stage built and puts back the ground under them.
 
 ### Stage 5: Wilderness POIs (POIs and gravel roads)
 
