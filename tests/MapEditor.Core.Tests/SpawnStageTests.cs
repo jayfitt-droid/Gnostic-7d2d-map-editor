@@ -57,6 +57,20 @@ public sealed class SpawnStageTests
         world.Spawns.SelectMany((a, i) => world.Spawns.Skip(i + 1).Select(b => MathF.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z))))
             .DefaultIfEmpty(float.MaxValue).Min();
 
+    [Theory]
+    [InlineData(true, 0, false)]
+    [InlineData(true, 4, false)]
+    [InlineData(false, 5, false)]
+    [InlineData(true, 5, true)]
+    public void A_spawn_road_requires_a_drawn_poi_and_enough_points(bool drawn, int points, bool expected)
+    {
+        var road = new HighwayRoad();
+        for (int i = 0; i < points; i++) road.Points.Add([i, 0]);
+        var poi = new WildernessPoi { Drawn = drawn, Road = points == 0 ? null : road };
+
+        Assert.Equal(expected, SpawnStage.HasSpawnRoad(poi));
+    }
+
     /// <summary>Pins the seeded spawn points, by a gravel road and topped up, and the records used to remove them.</summary>
     [Fact]
     public void A_seeded_spawns_run_gives_the_same_world_and_records()

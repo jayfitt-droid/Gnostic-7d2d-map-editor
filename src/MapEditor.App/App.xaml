@@ -281,7 +281,7 @@
             </Setter>
         </Style>
 
-        <!-- More settings inside a stage (#48): a "▸ Per biome" link in the accent colour, so it doesn't look like a drop-down list. -->
+        <!-- A disclosure link in the accent colour. -->
         <Style x:Key="LinkExpander" TargetType="Expander">
             <!-- Without this the theme's black text colour reaches the content (#71). -->
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />

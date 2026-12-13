@@ -1,5 +1,7 @@
 namespace MapEditor.Core.Generate;
 
+public sealed record WildernessRequestRow(string Biome, int Count, double Fraction);
+
 /// <summary>Summaries of the requested settings shown in the Generate panel.</summary>
 public static class GenerateSettingsText
 {
@@ -28,6 +30,18 @@ public static class GenerateSettingsText
     {
         var pairs = counts.Where(count => count != default).Select(count => (count.Few, count.Many)).Distinct().Take(2).ToArray();
         return pairs.Length == 1 ? $"Game counts for this world size: few {pairs[0].Few}, many {pairs[0].Many}." : null;
+    }
+
+    public static (string Total, IReadOnlyList<WildernessRequestRow> Rows) WildernessRequest(
+        IEnumerable<(string Biome, int Count)> counts)
+    {
+        var requested = counts.Select(row => (row.Biome, Count: Math.Max(0, row.Count))).ToArray();
+        int max = requested.Select(row => row.Count).DefaultIfEmpty().Max();
+        long total = requested.Sum(row => (long)row.Count);
+        string text = total == 1 ? "1 POI requested" : $"{total:N0} POIs requested";
+        var rows = requested.Select(row => new WildernessRequestRow(
+            row.Biome, row.Count, max == 0 ? 0 : (double)row.Count / max)).ToArray();
+        return (text, rows);
     }
 
     public static (string? Title, string? Detail) RoadPlanWarning(

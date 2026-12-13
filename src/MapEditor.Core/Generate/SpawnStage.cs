@@ -75,6 +75,8 @@ public static class SpawnStage
     /// <summary>How far apart, in metres, spawns keep (PlayerSpawn.IsTooClose).</summary>
     public const float Spacing = 60;
 
+    public static bool HasSpawnRoad(WildernessPoi poi) => poi.Drawn && poi.Road is { Points.Count: >= 5 };
+
     /// <summary>
     /// Takes out the spawns the last run placed (spawns placed or moved by hand stay), then places new ones as part of
     /// <paramref name="session"/>. <paramref name="placed"/> is updated in place, and is part of the undo step.
@@ -134,7 +136,7 @@ public static class SpawnStage
         // By the gravel roads.
         int byRoad = 0;
         if (traders.Count > 0)
-            foreach (var poi in wilderness.Where(p => p.Drawn && p.Road is { Points.Count: >= 5 }).OrderBy(p => p.RoadOrder))
+            foreach (var poi in wilderness.Where(HasSpawnRoad).OrderBy(p => p.RoadOrder))
             {
                 cancel.ThrowIfCancellationRequested();
                 var points = poi.Road!.Points;

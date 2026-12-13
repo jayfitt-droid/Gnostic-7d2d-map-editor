@@ -52,6 +52,33 @@ public sealed class GenerateSettingsTextTests
     }
 
     [Theory]
+    [InlineData(0, 0, "0 POIs requested")]
+    [InlineData(1, 0, "1 POI requested")]
+    [InlineData(150, 200, "350 POIs requested")]
+    public void Wilderness_total_shows_requested_pois(int forest, int snow, string expected) =>
+        Assert.Equal(expected, GenerateSettingsText.WildernessRequest([("forest", forest), ("snow", snow)]).Total);
+
+    [Fact]
+    public void Wilderness_bars_use_one_scale_and_keep_biome_order_and_counts()
+    {
+        var (_, rows) = GenerateSettingsText.WildernessRequest(
+            [("forest", 150), ("burntforest", 0), ("desert", 200), ("snow", 50), ("wasteland", -1)]);
+
+        Assert.Equal([
+            new("forest", 150, 0.75), new("burntforest", 0, 0), new("desert", 200, 1),
+            new("snow", 50, 0.25), new("wasteland", 0, 0),
+        ], rows);
+        Assert.All(rows, row => Assert.InRange(row.Fraction, 0, 1));
+    }
+
+    [Fact]
+    public void Wilderness_bars_are_empty_when_all_counts_are_zero()
+    {
+        var (_, rows) = GenerateSettingsText.WildernessRequest([("forest", 0), ("snow", 0)]);
+        Assert.All(rows, row => Assert.Equal(0, row.Fraction));
+    }
+
+    [Theory]
     [InlineData(null, "1 road ends in the open")]
     [InlineData(HighwayKind.Country, "A planned country road ends in the open")]
     [InlineData(HighwayKind.Ring, "A planned ring road ends in the open")]
