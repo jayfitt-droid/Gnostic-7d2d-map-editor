@@ -2,7 +2,7 @@
 
 This manual tells you how to make and change worlds for 7 Days to Die.
 
-> The manual on the `main` branch can describe changes that are not released yet. The [manual for v2.7.0](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md) agrees with the latest release.
+> The manual on the `main` branch can describe changes that are not released yet. The [manual for v2.7.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.1/docs/USER-MANUAL.md) agrees with the latest release.
 
 ## Contents
 
