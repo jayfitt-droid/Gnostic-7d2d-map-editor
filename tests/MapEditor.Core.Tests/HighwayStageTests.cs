@@ -384,6 +384,51 @@ public sealed class HighwayStageTests
         return world;
     }
 
+    /// <summary>Checks seeded highways and country roads over rolling ground, a river and an earlier road, with their ground data.</summary>
+    [Fact]
+    public void A_seeded_highway_run_gives_the_same_world_and_records()
+    {
+        var world = Flat();
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                world.Height[x, z] = TerrainBrush.ToRaw(40 + 6 * MathF.Sin(x / 300f) * MathF.Cos(z / 250f));
+        // A river 40 m wide down the middle, crossed on causeways.
+        for (int z = 0; z < Size; z++)
+            for (int x = Size / 2 - 20; x < Size / 2 + 20; x++)
+            {
+                world.Height[x, z] = TerrainBrush.ToRaw(25);
+                world.Water![x, z] = 30;
+            }
+        var edits = new EditRunner(new UndoStack());
+        // An earlier gravel road in the south-west that the new roads can share.
+        Assert.True(edits.Run(world, "Draw road", session => RoadOp.Draw(world,
+            new RoadPath([new Vector2(300, 600), new Vector2(1700, 900)], RoadType.Gravel, 4), session)));
+        Roadside(world, 5, 5);
+        Roadside(world, 20, 6);
+        Roadside(world, 6, 20);
+        Roadside(world, 21, 19);
+        Tile(world, "rwg_tile_oldwest_straight", 13, 24, 0);
+        var roads = new List<HighwayRoad>();
+        HighwayResult? result = null;
+        Assert.True(edits.Run(world, "Generate highways", session =>
+            result = Run(world, new HighwayOptions { Seed = 11 }, roads, session)));
+
+        Assert.Contains(roads, r => r.Kind == HighwayKind.Country);
+        Assert.Contains(Enumerable.Range(0, Size), z => world.Roads![Size / 2, z] == (byte)RoadType.Asphalt);
+        var records = roads.Select(road =>
+        {
+            var record = road.Clone();
+            record.Ground = SeededFingerprint.UnpackGround(road.Ground);
+            return record;
+        });
+        SeededFingerprint.Check(GeneratorStage.Highways,
+            ("heights", SeededFingerprint.Raster(world.Height), "76F5989D04F43A0E3E3121E87E1A2D198A00A4A891F7D844EDBB3F9B2366B521"),
+            ("roads", SeededFingerprint.Raster(world.Roads!), "F94D3B6F6B8E87F25E1108C4A00755484ACD480F7568B6A360A47A9E2F9CA9E1"),
+            ("water", SeededFingerprint.Raster(world.Water!), "C5E869C8F938FA53ABA0AD6EFD7AEE67EFE80B1068E0A5A998C84B7D9CBC53E5"),
+            ("highway records", SeededFingerprint.Record(records), "2849D1F9C7A8DB3334941F5835E08C7BEAB7DDE37006F5C27341F1E401221B6F"),
+            ("notes", SeededFingerprint.Record(result!.Notes), "4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945"));
+    }
+
     [Fact]
     public void A_highway_crosses_a_river_on_a_causeway_but_not_wide_water()
     {
