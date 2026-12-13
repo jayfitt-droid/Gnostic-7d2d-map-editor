@@ -294,7 +294,7 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
 5. Select a **Biomes** option.
    - **One biome** paints the whole map with the biome you select.
    - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line.
-   - With **Land shape** set to **Several islands**, select **One biome per island** to give each island one biome. After you create the world, the Terrain card also offers this choice when the land on the map is **Several islands**. On the Terrain card, a hint tells you what **Generate** and **Repaint biomes** paint.
+   - With **Land shape** set to **Several islands**, select **One biome per island** to give each island one biome. After you create the world, the Terrain stage also offers this choice when the land on the map is **Several islands**. In the Terrain stage, a hint tells you what **Generate terrain** and **Repaint biomes** paint.
    - **By height** starts the world with forest. Terrain paints biome bands when it generates the ground.
 6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
 7. Set the **Seed** or click **Re-roll** for a new seed.
@@ -585,7 +585,7 @@ Click the deck or a ramp to select the bridge. The editor shows an outline aroun
 
 A ramp that comes to a town or a POI stops at its edge, level with its ground. **Car wrecks** puts a wreck on the deck about every 100 to 150 m. **Rebuild all** builds all your bridges again with the current rules, as one undo step.
 
-If there is a road plan on the Highways card, building, moving or changing a bridge clears it (see [Stage 4: Highways](#stage-4-highways)). Delete keeps the plan.
+If there is a road plan in the Highways stage, building, moving or changing a bridge clears it (see [Stage 4: Highways](#stage-4-highways)). Delete keeps the plan.
 
 The tool lists only its own bridges in the project. The Highways stage keeps its own bridges and does not touch these. The stages keep their roads and POIs off your bridges and their ramps. Stages 2 to 5 build your bridges again when they run. New terrain (stage 1 or **Build World**) removes them, because their shores changed. Draw them again on the new ground.
 
@@ -649,18 +649,18 @@ The status bar shows the current stage. Click **Cancel** to stop the run. Comple
 |---|---|
 | 1 Terrain | Plains, hills and mountains |
 | 2 Town sites | Towns and cities, with traders |
-| 3 Lakes, rivers, canyons, craters | Water and holes in the ground |
+| 3 Water & landforms | Water and holes in the ground |
 | 4 Highways | Asphalt roads between the towns |
-| 5 Wilderness POIs and gravel roads | POIs outside the towns, and gravel roads to them |
+| 5 Wilderness POIs | POIs outside the towns, and gravel roads to them |
 | 6 Spawn points | Player spawn points |
 
-Click the name of a stage to open its card. One card is open at a time. A **Done** label shows on each stage that you completed. Click **Help** in a stage to read more about its settings.
+Select a stage at the top of the panel. With the keyboard, press **Tab** to reach the selector, then use the arrow keys to select a stage. A green check shows that a stage is **Done**. An amber exclamation mark shows that a stage **Needs attention**. Select **Highways** to read its warning above the buttons at the bottom.
 
-In the Modern theme, **Nothing placed** shows on a stage that ran and placed nothing. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
+An outlined circle shows **Nothing placed** when a stage ran and placed nothing. Point to a stage or move the keyboard focus to it to read its status. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
 
-Each card shows the settings that you change most, and a row of buttons. The other settings and the stage's **Seed** are under **More settings**. The editor starts with **More settings** closed. Click it to open it.
+The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open **More settings** to see the other settings. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
-Under the name of each stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
+Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
 ### Use stages and tools together
 
@@ -688,9 +688,9 @@ Some stages use the result of an earlier stage, or of a tool. This table shows w
 |---|---|---|
 | 1 Terrain | A biome map | You want to keep the current ground, or shape it with the tools. |
 | 2 Town sites | Nothing | You want no towns, or you draw them with the Town tool. |
-| 3 Lakes, rivers, canyons, craters | Nothing | You want no water features, or you add water with the Water fill tool. |
+| 3 Water & landforms | Nothing | You want no water features, or you add water with the Water fill tool. |
 | 4 Highways | Towns in the world, from stage 2, the Town tool or an opened world | You want no highways, or you draw roads with the Road tool. |
-| 5 Wilderness POIs and gravel roads | Nothing. Its gravel roads connect to any road. | You want no wilderness POIs, or you put them with the Prefabs tool. |
+| 5 Wilderness POIs | Nothing. Its gravel roads connect to any road. | You want no wilderness POIs, or you put them with the Prefabs tool. |
 | 6 Spawn points | Traders in the world, from stage 2, the Trader tool or an opened world | You put spawn points with the Spawn points tool. |
 
 The editor gives a message if a stage cannot run. For example, the Highways stage shows "There are no towns to join: build towns first."
@@ -701,12 +701,12 @@ The editor gives a message if a stage cannot run. For example, the Highways stag
 
 The seed controls the random choices. The same seeds always make the same world.
 
-- **World seed** is at the top of the panel. Click **New** to get a new world seed. The seed of each stage comes from the world seed.
-- Each stage also has its own **Seed**, under **More settings**, and a **Re-roll** button next to **Generate**. **Re-roll** runs that stage again with a new seed. It does not change the other stages.
+- **World seed** is under **World settings** at the top of the panel. This section starts closed. Click **World settings** to open it. Click **New** to get a new world seed. The seed of each stage comes from the world seed.
+- Each stage shows its own **Seed** next to its name and has a **Re-roll** button at the bottom. **Re-roll** runs that stage again with a new seed. It does not change the other stages.
 
 ### Presets
 
-A preset is a saved set of Generate settings.
+A preset is a saved set of Generate settings. Open **World settings** to use, save or delete a world preset.
 
 - To use a preset, select it in the **Preset** list and click **Use**. The seeds, the map edges and the tiles that you painted do not change.
 - To save your settings, type a name and click **Save**.
@@ -734,8 +734,8 @@ The editor has eleven built-in presets. Each preset starts from the game's setti
 
 Most stages have these buttons:
 
-- **Generate** removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
-- **Remove all** removes everything that the stage made. In stage 3, it also removes the features that you placed by hand. It puts back the ground. It is one undo step.
+- **Generate terrain**, **Generate features**, **Generate POIs** and **Generate spawns** start their stages. Each removes the result of the last run of the stage and makes a new result. Items you place by hand with a stage tool stay. It is one undo step.
+- **More actions > Remove all** removes everything that the stage made. In stage 3, it also removes the features that you placed by hand. It puts back the ground. It is one undo step.
 - **Game numbers** or **Game settings** puts back the game's values for your world size. The seed does not change. In stages 5 and 6, **Game settings** is under **More settings**.
 - **Drop** removes one item.
 
@@ -753,7 +753,7 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 
 **Settings:**
 
-- **Plains**, **Hills** and **Mountains** at the top of the Terrain card control the terrain mix. The editor compares the three numbers. The game uses 4, 4 and 2.
+- **Plains**, **Hills** and **Mountains** at the top of the Terrain settings control the terrain mix. The editor compares the three numbers. The game uses 4, 4 and 2.
 - With **By height**, set one mix for the whole map.
 - With a biome layout, tick a biome under **More settings** > **Per biome** to set its mix. If you leave wasteland unticked, it gets no mountains.
 - **More settings** > **Sea level** sets the sea level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
@@ -767,7 +767,7 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 
 On an island or a peninsula, sea tiles get no plains, hills or mountains.
 
-Click **Generate** to make the terrain.
+Click **Generate terrain** to make the terrain.
 
 New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Only an area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
@@ -779,7 +779,7 @@ New terrain for **Only an area** removes the towns of stage 2 in the area and ne
 
 After **New World**, **Biomes** shows **Current layout**, because **New World** has already painted the biomes. If you selected **By height** in **New World**, **Biomes** shows **By height**. Use **Biomes** to change how the editor paints the map.
 
-If you change the land shape while **Current layout** is selected, **Biomes** changes to the layout from **New World**. Thus the next **Generate** fits the biomes to the new land. Select **Current layout** again to keep the biomes as they are.
+If you change the land shape while **Current layout** is selected, **Biomes** changes to the layout from **New World**. The next terrain run fits the biomes to the new land. Select **Current layout** again to keep the biomes as they are.
 
 - **Current layout** keeps the biome layout, including biomes that you painted by hand. If you change a land drawing and click **Build World**, the editor fits the saved layout to the new land.
 - **One biome** fills the map with the biome that you select.
@@ -787,11 +787,11 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 - **One biome per island** is available when **Land shape** or the land on the map is **Several islands**. Move the **Share of the map** sliders to change how the editor assigns biomes to the islands. Click **Game defaults** to reset the shares.
 - **By height** paints bands after it makes the terrain. With **Only an area**, it paints the area and the land where the new ground blends into the old ground.
 
-With **Whole map**, click **Generate** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Only an area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
+With **Whole map**, click **Generate terrain** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Only an area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
 
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
 
-**Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate**.
+**Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate terrain**.
 
 With **One biome per island** selected, a hint appears below **Biomes** if only one of **Land shape** and the land on the map is **Several islands**. The hint tells you which button paints one biome per island and which button puts forest in the middle.
 
@@ -807,7 +807,7 @@ Towns have a gap of at least one 150 m cell between them.
 **Town presets**
 
 - The editor adds 12 starter presets. For 6K, 8K and 10K maps, there are three presets: **Many towns** (the counts the game uses when you set Towns to Many), **Countryside** (more villages, fewer cities) and **Cities** (more and bigger cities). There are also **12K Large**, **16K Huge** and **Sparse (any size)**, which has few towns. You can replace or delete these presets.
-- In the **Town sites** card, enter a name under **Preset** and click **Save**. Use the same name to replace a preset. Uppercase and lowercase letters match.
+- In **Town sites**, enter a name under **Preset** and click **Save**. Use the same name to replace a preset. Uppercase and lowercase letters match.
 - Select a preset and click **Use**. The editor restores the town table, trader setting, biome border setting, edge margin, spacing, and biome list. The town seed and the other stages stay the same.
 - Save a preset for each map size. The editor uses the saved values at any map size.
 - If your game has different town types, the editor skips types it does not know. For types missing from the preset, it keeps the current values or uses the game's values.
@@ -834,24 +834,24 @@ Towns have a gap of at least one 150 m cell between them.
 **Plan, then build:**
 
 1. Click **Plan towns**. The editor selects the town sites and shows each planned town on the map. The planned towns stay on the map on every tab, until you build or clear them. The world does not change yet. This is one undo step. Undo puts back the previous town sites. Redo puts back the new town sites.
-2. Look at the plan on the map. If you do not like it, click **Re-roll** to plan again with a new seed.
-3. Click **Build**. The editor builds all the planned towns: streets, districts, POIs, traders and flat ground. This is one undo step.
+2. Look at the plan on the map. Click **Replan** to plan again, or **Re-roll** to plan again with a new seed.
+3. Click **Build towns**. The editor builds all the planned towns: streets, districts, POIs, traders and flat ground. This is one undo step.
 
 A legend in the top-right corner of the map shows the colour of each district in the planned towns.
 
-If you save a project before you build the towns, the same planned sites show when you open it again. You can then click **Build** or **Clear**.
+If you save a project before you build the towns, the same planned sites show when you open it again. You can then click **Build towns** or **More actions > Clear plan**.
 
 To put a town in a specific position, use the **Town** tool on the ribbon (G).
 
-After **Build**, you can still click **Plan towns** or **Re-roll**. If there are built towns, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
+After you build the towns, you can still click **Plan towns** or **Re-roll**. If there are built towns, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
 
-**Clear** removes all planned towns. Built towns stay.
+**More actions > Clear plan** removes all planned towns. Built towns stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
 
 The stage does not make roads between the towns. Stage 4 makes them.
 
-### Stage 3: Lakes, rivers, canyons, craters
+### Stage 3: Water & landforms (lakes, rivers, canyons, craters)
 
 This stage presses lakes, rivers, canyons and craters into the ground. It uses the game's counts for your world size.
 
@@ -865,7 +865,7 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
 - **Long rivers** (under **More settings**): each river goes downhill, stamp after stamp, until it gets to water or the map edge. Where a river goes through higher ground, it cuts a channel, so the ground does not show through the water. A river that stops on dry land ends in a lake.
 - **River stamps** (under **More settings**): the maximum number of stamps in one long river.
 
-**Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate** or **Re-roll**. **Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
+**Place on the map**: this starts the map tool. The **Place** list shows. Select a feature in **Place**, then click empty ground. Features you place by hand stay when you click **Generate features** or **Re-roll**. **More actions > Remove all** removes them too. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
 
 If a terrain run removes a long river that you placed by hand, the next Features run puts it back. Its water level follows the new ground.
 
@@ -888,13 +888,13 @@ Build the towns first. Click **Plan roads** to show the routes in red.
 - A road from a town to a planned road uses the same surface as the planned road. You cannot join a bridge deck or the part of its approach next to the deck.
 - Check the route on the map as you drag. Release the mouse button to keep the route. Press **Esc** during the drag to cancel it. If the route cannot reach the pointer, the preview turns orange.
 - To return from another tool, choose **Select**. Click a planned road where there is no prefab or spawn point.
-- Click **Build** to build the planned roads and bridges in one undo step.
+- Click **Build roads** to build the planned roads and bridges in one undo step.
 
-The plan stays visible when you change tabs. A warning on the map and in the Highways card shows when a town has no road. The project saves the plan.
+The plan stays visible when you change tabs. A warning on the map and in the Highways stage shows when a town has no road. The project saves the plan.
 
-If you move or remove a road, a road that ends on it can end in the open. This also occurs if you erase a built road that a planned road ends on. The editor keeps that road. It marks the open end on the map and shows a warning in the Highways card. If you click **Build**, the road has a dead end there. The mark goes away when the end meets a road again. To remove the road with the open end, select it and press **Del**. To connect its town again, drag from the town to a planned road. Undo (Ctrl+Z) puts back the road that you moved or removed.
+If you move or remove a road, a road that ends on it can end in the open. This also occurs if you erase a built road that a planned road ends on. The editor keeps that road. It marks the open end on the map and shows a warning in the Highways stage. If you click **Build roads**, the road has a dead end there. The mark goes away when the end meets a road again. To remove the road with the open end, select it and press **Del**. To connect its town again, drag from the town to a planned road. Undo (Ctrl+Z) puts back the road that you moved or removed.
 
-**Re-roll** plans again with a new seed. It keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **Clear** discards the plan. Roads already in the world stay.
+**Replan** plans again. **Re-roll** plans again with a new seed. **Re-roll** keeps the roads you added or changed, and the roads they end on. It drops a kept road if it no longer reaches a town exit or road at either end. It discards the dashed lines. **More actions > Clear plan** discards the plan. Roads already in the world stay.
 
 If you plan again after a build, the editor asks before it removes the roads, wilderness POIs and spawn points that Generate placed. A Terrain or Features run clears the plan. **File > Import Heightmap** also clears the plan. **Erode Whole Map** clears the plan only when it changes the ground. Building or taking down towns also clears the plan. The Bridge tool also clears the plan when you build, move or resize a bridge, change its **Deck height** or click **Rebuild all**. Then click **Plan roads** again, so that the routes go around the bridge. Undo restores the plan.
 
@@ -925,9 +925,9 @@ The bottom of each bridge is 5 m above the water, so boats can go under it. The 
 
 If two islands have no straight crossing within the longest bridge, the editor does not connect them. The status line tells you. No other road connects to a highway within 80 m of a bridge.
 
-**Remove all** removes the roads and bridges that this stage built and puts back the ground under them.
+**More actions > Remove all** removes the roads and bridges that this stage built and puts back the ground under them.
 
-### Stage 5: Wilderness POIs and gravel roads
+### Stage 5: Wilderness POIs (POIs and gravel roads)
 
 This stage puts POIs outside the towns. It also connects them to the roads with gravel roads. A gravel road goes around a steep hill when it can. Where the road is still too steep, the stage cuts into the hill and fills the dips. Then the road rises no more than 1 m in 4 m (25%). If every route from a POI to a road is too steep, the POI gets no gravel road. The status line tells you how many POIs have no road. Where a gravel road has a step across it, the stage changes the step into a short ramp, as the Highways stage does.
 
@@ -979,7 +979,7 @@ In Land mode, **Stages and tools together** and **Change a world you have** firs
 
 Tips use dark colours in the light editor and light colours in the dark editor.
 Do the action in each tip or click **Next**. Click **Back** to see an earlier step. Click **Close** to end the tour.
-For a Generate step, the tour also moves on when the stage card shows **Nothing placed**.
+For a Generate step, the tour also moves on when the selector shows **Nothing placed** for that stage.
 
 The editor can offer the islands tour after you click **Create blank** or **Start drawing land**.
 The editor skips the offer when **Create & Generate** or **Quick world** runs **Generate all**.
@@ -1020,8 +1020,8 @@ To change the land later, go to **Generate > Terrain** and click **Edit land**. 
 ### New spawns for a world that you have
 
 1. Open the world folder.
-2. Open stage 6 and set the settings.
-3. Click **Generate**.
+2. Select **6 Spawn points** and set the settings.
+3. Click **Generate spawns**.
 4. Save the world.
 
 ### Run stages from the command line
