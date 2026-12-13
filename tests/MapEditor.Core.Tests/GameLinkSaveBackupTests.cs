@@ -1,3 +1,4 @@
+using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 
 namespace MapEditor.Core.Tests;
@@ -15,8 +16,15 @@ public sealed class GameLinkSaveBackupTests : IDisposable
     [Fact]
     public void NamesTheFolderAfterTheSaveAndTheTime()
     {
-        Assert.Equal(Path.Combine(_folder, "Backups", World), WorldDirectory);
+        Assert.Equal(Path.Combine(_folder, "GnosticGameLink", "Backups", World), WorldDirectory);
         Assert.Equal("My Save 2026-11-29 142530", GameLinkSaveBackup.FolderName(Save, Time));
+    }
+
+    [Fact]
+    public void KeepsTheBackupPathForTheDefaultUserDataRoot()
+    {
+        Assert.Equal(Path.Combine(GameLinkProtocol.RequestDirectory, "Backups", World),
+            GameLinkSaveBackup.WorldDirectory(GameUserData.Default.Root, World));
     }
 
     [Fact]
@@ -93,7 +101,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
 
         Directory.CreateDirectory(save);
         File.WriteAllText(Path.Combine(save, "main.ttw"), "world");
-        Directory.CreateDirectory(Path.Combine(_folder, "Backups"));
+        Directory.CreateDirectory(Path.GetDirectoryName(WorldDirectory)!);
         File.WriteAllText(WorldDirectory, "a file where the world's backup folder goes");
         Assert.ThrowsAny<IOException>(() => GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken));
         Assert.False(Directory.Exists(WorldDirectory));

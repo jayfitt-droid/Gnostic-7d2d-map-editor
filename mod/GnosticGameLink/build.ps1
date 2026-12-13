@@ -1,10 +1,12 @@
 <#
 .SYNOPSIS
-    Builds and packages Gnostic Game Link. Add -Install to copy it to the game's Mods folder.
+    Builds and packages Gnostic Game Link for the supplied game install.
 .PARAMETER GamePath
-    The 7 Days to Die install folder. Defaults to the path in game-path.local.txt beside this script.
+    The 7 Days to Die 3.x or 2.6 install folder. Defaults to the path in game-path.local.txt beside this script.
+    The 2.6 package has a -game2 suffix.
 .PARAMETER Install
-    Installs or updates Gnostic Game Link in the user's 7 Days to Die Mods folder.
+    Installs or updates Gnostic Game Link in %APPDATA%\7DaysToDie\Mods.
+    If you play both versions, give game 2.6 a separate user data folder (for example, with a Mod Launcher install) and extract its build into that folder's Mods folder.
 #>
 param(
     [string]$GamePath,
@@ -24,12 +26,19 @@ $GamePath = (Resolve-Path -LiteralPath $GamePath).ProviderPath
 $name = 'GnosticGameLink'
 $project = Join-Path $PSScriptRoot "$name.csproj"
 $modInfo = Join-Path $PSScriptRoot 'ModInfo.xml'
-$version = ([xml](Get-Content -LiteralPath $modInfo -Raw)).xml.Version.value
-$dll = Join-Path $PSScriptRoot "bin/Release/net48/$name.dll"
+$metadata = [xml](Get-Content -LiteralPath $modInfo -Raw)
+$version = $metadata.xml.Version.value
+$game2 = -not (Test-Path -LiteralPath (Join-Path $GamePath 'Data/Config/Localization.csv') -PathType Leaf) -and
+    (Test-Path -LiteralPath (Join-Path $GamePath 'Data/Config/Localization.txt') -PathType Leaf)
+$target = if ($game2) { 'game2' } else { 'game3' }
+$suffix = if ($game2) { '-game2' } else { '' }
+$output = Join-Path $PSScriptRoot "bin/$target/Release/net48"
+$dll = Join-Path $output "$name.dll"
 
 Push-Location $PSScriptRoot
 try {
-    dotnet build $project -c Release "-p:GamePath=$GamePath" "-p:Version=$version"
+    dotnet build $project -c Release "-p:GamePath=$GamePath" "-p:Version=$version" "-p:Game2=$game2" `
+        "-p:BaseOutputPath=bin/$target/" "-p:BaseIntermediateOutputPath=obj/$target/"
     if ($LASTEXITCODE -ne 0) {
         throw 'Gnostic Game Link build failed.'
     }
@@ -38,9 +47,15 @@ finally {
     Pop-Location
 }
 
+if ($game2) {
+    $modInfo = Join-Path $output 'ModInfo.xml'
+    $metadata.xml.Description.value = 'Links Gnostic Map Editor to your local player in 7 Days to Die (for game 2.x).'
+    $metadata.Save($modInfo)
+}
+
 $dist = Join-Path $PSScriptRoot 'dist'
 New-Item -ItemType Directory -Force -Path $dist | Out-Null
-$archivePath = Join-Path $dist "$name-$version.zip"
+$archivePath = Join-Path $dist "$name-$version$suffix.zip"
 Add-Type -AssemblyName System.IO.Compression
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archiveFile = [IO.File]::Create($archivePath)

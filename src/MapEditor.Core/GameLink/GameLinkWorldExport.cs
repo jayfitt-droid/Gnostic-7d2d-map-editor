@@ -22,12 +22,6 @@ public static class GameLinkWorldExport
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
         string generatedWorlds, string savesDir, string? userMods = null)
     {
-        if (install is { GameLinkSupported: false })
-        {
-            await Task.Run(() => WorldWriter.Write(world, folder, options));
-            return null;
-        }
-
         if (changes is null && GameLinkPlaytest.IsWorldFolder(folder, generatedWorlds, install?.WorldsDir,
             install?.ModsDir, userMods))
         {

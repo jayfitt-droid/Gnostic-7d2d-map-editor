@@ -45,7 +45,11 @@ internal static class GameLinkLoadedChunks
             {
                 var layer = chunk.m_BlockLayers[i];
                 int y = i * 4;
+#if GAME2
+                if (layer != null) Run(() => layer.OnUnload(world, 0, chunk.X * 16, y, chunk.Z * 16));
+#else
                 if (layer != null) Run(() => layer.OnUnload(world, chunk.X * 16, y, chunk.Z * 16));
+#endif
             }
         }
         if (first != null)

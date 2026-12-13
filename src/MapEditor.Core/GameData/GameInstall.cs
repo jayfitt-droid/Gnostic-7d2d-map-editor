@@ -43,7 +43,6 @@ public sealed partial class GameInstall
     /// <summary>The automatically detected folders, before any override.</summary>
     public GameUserData DetectedUserData { get; }
     public GameUserData UserData { get; }
-    public bool GameLinkSupported => MajorVersion >= 3;
 
     /// <summary>The game's own Mods folder.</summary>
     public string ModsDir => Path.Combine(Root, "Mods");

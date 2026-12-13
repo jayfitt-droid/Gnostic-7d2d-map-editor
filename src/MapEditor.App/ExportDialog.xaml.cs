@@ -147,15 +147,13 @@ public partial class ExportDialog : Window
     private void UpdateActions(string? folder)
     {
         string? note = null;
-        bool gameLinkSupported = _install?.GameLinkSupported ?? true;
-        if (!gameLinkSupported)
-            note = MainViewModel.GameLinkUnsupportedText;
-        else if (folder is null || !GameLinkPlaytest.CanOpen(folder, _install))
+        string? wrongBuild = _gameStatus is null ? GameLinkInstallation.Find(_install).WrongBuildMessage : null;
+        if (folder is null || !GameLinkPlaytest.CanOpen(folder, _install))
             note = "Export to the game's GeneratedWorlds folder to open it in the game.";
         else if (!GameLinkPlaytest.CanEnterSaveName(GameLinkPlaytest.SaveName(Path.GetFileName(folder))))
             note = "Use a world name that the game can use for the playtest save. The save name can have up to 50 characters.";
-        else if (_gameStatus is null && GameLinkWorld.ModMismatchText(_gameError) is { } mismatch)
-            note = mismatch;
+        else if (_gameStatus is null)
+            note = GameLinkWorld.ModMismatchText(_gameError, _install!.MajorVersion);
         bool canPlaytest = note is null;
         string world = folder is null ? "" : Path.GetFileName(folder);
         string save = GameLinkPlaytest.SaveName(world);
@@ -169,10 +167,8 @@ public partial class ExportDialog : Window
             ? $"Makes a backup of '{save}' and deletes it. The game then makes a new '{save}' from the exported world. The player starts new."
             : $"The game makes '{save}' from the exported world.");
 
-        string? rebuildReason = gameLinkSupported
-            ? GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
-                _previousExportFolder, _exportHasChanges, _gameError, _hasPending)
-            : MainViewModel.GameLinkUnsupportedText;
+        string? rebuildReason = wrongBuild ?? GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
+            _previousExportFolder, _exportHasChanges, _gameError, _hasPending);
         RebuildRadio.IsEnabled = rebuildReason is null;
         RebuildRadio.ToolTip = rebuildReason;
         if (RebuildRadio.IsEnabled && ActionPreference == AfterExportAction.Rebuild)
@@ -189,8 +185,7 @@ public partial class ExportDialog : Window
             : null);
         UnavailableActionHint.Visibility = PlaytestRadio.IsEnabled && RebuildRadio.IsEnabled
             ? Visibility.Collapsed : Visibility.Visible;
-        UnavailableActionHint.Text = gameLinkSupported
-            ? "Point at an option that is not available to see why." : MainViewModel.GameLinkUnsupportedText;
+        UnavailableActionHint.Text = "Point at an option that is not available to see why.";
         ExportButton.IsEnabled = folder is not null;
     }
 

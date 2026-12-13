@@ -1,4 +1,6 @@
+#if !GAME2
 using PrefabVolumes;
+#endif
 using static MapEditor.Core.GameLink.GameLinkRebuildArea;
 
 namespace GnosticGameLink;
@@ -7,8 +9,9 @@ namespace GnosticGameLink;
 /// Resets the sleeper, trigger and wall volumes and the POI trigger data in rebuilt chunks. The game keeps the volumes
 /// in world-wide lists apart from the chunks, and gives an old volume to any new POI volume with the same bounds.
 /// </summary>
-internal static class GameLinkVolumes
+internal static partial class GameLinkVolumes
 {
+#if !GAME2
     /// <summary>
     /// Removes the volumes that <see cref="RemovesVolume"/> selects in <paramref name="chunks"/>, and despawns the
     /// sleeping enemies of the removed sleeper volumes. The chunk generation then makes the volumes of the new POIs
@@ -70,6 +73,7 @@ internal static class GameLinkVolumes
         }
         return removed;
     }
+#endif
 
     /// <summary>
     /// After the chunks are made again: points the active "clear" quests that hold <paramref name="removed"/> volumes
@@ -131,10 +135,12 @@ internal static class GameLinkVolumes
         }
     }
 
+#if !GAME2
     private static bool Removes(DynamicPrefabDecorator owners, PrefabVolumeAbs.EVolumeType type, Vector3i min,
         Vector3i max, ISet<(int X, int Z)> chunks) =>
         RemovesVolume(new Footprint(min.x, min.z, max.x, max.z), chunks, type == PrefabVolumeAbs.EVolumeType.Wall,
             () => owners.FindVolumeOwner(type, min, max) != null);
+#endif
 
     private static bool Touches(PrefabInstance poi, ISet<(int X, int Z)> chunks) =>
         Overlap(GameLinkChunkRebuild.FootprintOf(poi), chunks) != ChunkOverlap.None;

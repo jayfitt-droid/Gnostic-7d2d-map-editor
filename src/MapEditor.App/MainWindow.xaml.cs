@@ -314,17 +314,8 @@ public partial class MainWindow : Window
         _gameLinkPollRequest?.Cancel();
         _install = install;
         UserDataFolderItem.IsEnabled = install is not null;
-        _vm.GameLinkSupported = install?.GameLinkSupported ?? true;
-        if (!_vm.GameLinkSupported)
-        {
-            _gameLinkPollTimer.Stop();
-            _pendingShow = null;
-            ResetPlayerTracking();
-        }
-        _vm.GameLinkConnected = false;
-        _vm.GameLinkPlayerReady = false;
-        _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, null);
         RefreshGameLinkInstallation();
+        ShowGameLinkStatus(null);
         UpdatePlayerPolling();
 
         if (install is null)
@@ -1087,7 +1078,7 @@ public partial class MainWindow : Window
         bool gameLink = _vm.GameLinkConnected;
         bool canAct = _vm.GameLinkPlayerReady && !_gameLinkActionRunning;
 
-        if (_vm.GameLinkSupported && gameLink)
+        if (gameLink)
         {
             var teleportHere = new MenuItem { Header = "Teleport Here", IsEnabled = canAct };
             teleportHere.Click += async (_, _) => await RunGameLinkActionAsync(world, target.X, target.Z);
@@ -1108,7 +1099,7 @@ public partial class MainWindow : Window
         }
         menu.Items.Add(teleport);
 
-        if (_vm.GameLinkSupported && gameLink && GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
+        if (gameLink && GameLinkWorld.WaypointAt(world, target.X, target.Z, _vm.Prefabs) is { } waypoint)
         {
             var addWaypoint = new MenuItem { Header = new TextBlock { Text = $"Add Waypoint: {waypoint.Name}" }, IsEnabled = canAct };
             addWaypoint.Click += async (_, _) =>

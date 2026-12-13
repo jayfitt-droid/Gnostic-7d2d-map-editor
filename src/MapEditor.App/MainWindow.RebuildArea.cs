@@ -15,7 +15,6 @@ public partial class MainWindow
 
     private async Task<(GameLinkStatus? Status, GameLinkError Error)> ReadExportGameStatusAsync()
     {
-        if (!_vm.GameLinkSupported) return (null, GameLinkError.None);
         if (_gameLinkActionRunning) return (null, GameLinkError.NoReply);
 
         BeginPlaytestAction();
@@ -106,7 +105,7 @@ public partial class MainWindow
                 return null;
             }
 
-            var warning = GameLinkRebuild.Warning(current, area.Summary);
+            var warning = GameLinkRebuild.Warning(current, area.Summary, install.UserData.Root);
             if (!RebuildConfirmDialog.Show(this, warning))
             {
                 _vm.Status = "Export cancelled.";

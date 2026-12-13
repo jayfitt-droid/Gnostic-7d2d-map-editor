@@ -203,7 +203,8 @@ public partial class MainWindow
                 }
                 if (status.Status is null)
                 {
-                    _vm.Status = $"The game is running without Gnostic Game Link. Close the game, or open '{world}' from the game's menu.";
+                    _vm.Status = _gameLinkInstallation.WrongBuildMessage ??
+                        $"The game is running without Gnostic Game Link. Close the game, or open '{world}' from the game's menu.";
                     return;
                 }
                 if (status.Status.State != GameLinkState.Menu)
@@ -215,7 +216,7 @@ public partial class MainWindow
                 if (OpenInGameStopped(save, wait.Token)) return;
                 if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait.Token)) return;
                 _vm.Status = opening;
-                bool create = !Directory.Exists(Path.Combine(install.UserData.SavesDir, world, save));
+                bool create = !GameLinkPlaytest.SaveExists(install.UserData.SavesDir, world);
                 var open = await _gameLink.OpenAsync(world, save, create, wait.Token);
                 operationId = open.OperationId;
                 if (operationId is null)
@@ -397,7 +398,7 @@ public partial class MainWindow
         return true;
     }
 
-    private static string PlaytestFailure(string reason) => PlaytestError(reason switch
+    private string PlaytestFailure(string reason) => PlaytestError(reason switch
     {
         "players" => GameLinkError.Players,
         "busy" => GameLinkError.Busy,
@@ -408,7 +409,7 @@ public partial class MainWindow
         _ => GameLinkError.Failed,
     });
 
-    private static string PlaytestError(GameLinkError error) => error == GameLinkError.NotReady
+    private string PlaytestError(GameLinkError error) => error == GameLinkError.NotReady
         ? "The game is not ready to open the playtest save. Go to the game's main menu and try again."
         : GameLinkErrorText(error);
 

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.Text;
+using System.Xml.Linq;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
@@ -33,7 +34,6 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         var install = GameInstall.Open(Game);
         Assert.Equal(major, install.MajorVersion);
         Assert.Equal($"{major}.x", install.VersionLabel);
-        Assert.Equal(major == 3, install.GameLinkSupported);
     }
 
     [Theory]
@@ -147,12 +147,96 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         string newer = PutLevel(generated, "Newer", 23);
         File.SetLastWriteTimeUtc(old, DateTime.UtcNow.AddDays(1));
         Assert.Equal(compatible, LevelFile.FindTemplate(game2)?.Path);
-        Assert.False(GameLinkPlaytest.CanOpen(Path.GetDirectoryName(compatible), game2));
+        Assert.True(GameLinkPlaytest.CanOpen(Path.GetDirectoryName(compatible), game2));
 
         Write(Path.Combine(Config, "Localization.csv"), VanillaNames);
         var game3 = GameInstall.Open(Game, Profile);
         Assert.Equal(newer, LevelFile.FindTemplate(game3)?.Path);
         Assert.True(GameLinkPlaytest.CanOpen(Path.GetDirectoryName(newer), game3));
+    }
+
+    [Theory]
+    [InlineData("txt", "1.3.0", "GnosticGameLink-1.3.1-game2.zip")]
+    [InlineData("txt", "1.3.1", "GnosticGameLink-1.3.1-game2.zip")]
+    [InlineData("txt", "1.3.1+game2", null)]
+    [InlineData("txt", "1.3.1+game2.abc123", null)]
+    [InlineData("txt", "1.3.1+abc123.GAME2.tail", null)]
+    [InlineData("csv", "1.3.1", null)]
+    [InlineData("csv", "1.3.1+abc123", null)]
+    [InlineData("csv", "1.3.1+abc123.game20", null)]
+    [InlineData("csv", "1.3.1+game2", "GnosticGameLink-1.3.1.zip")]
+    public void Game_Link_names_the_right_zip_when_the_installed_build_differs(
+        string extension, string productVersion, string? expectedZip)
+    {
+        Write(Path.Combine(Config, $"Localization.{extension}"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        string dll = WriteGameLinkMod(install.ModsDir);
+
+        var mod = GameLinkInstallation.Find(install, path =>
+        {
+            Assert.Equal(dll, path);
+            return productVersion;
+        });
+
+        Assert.True(mod.Installed);
+        if (expectedZip is null) Assert.Null(mod.WrongBuildMessage);
+        else Assert.Contains($"Install {expectedZip} ", mod.WrongBuildMessage);
+    }
+
+    [Fact]
+    public void Game_Link_package_version_matches_ModInfo()
+    {
+        var root = new DirectoryInfo(AppContext.BaseDirectory);
+        while (root is not null && !File.Exists(Path.Combine(root.FullName, "MapEditor.slnx")))
+            root = root.Parent;
+
+        Assert.NotNull(root);
+        var modInfo = XDocument.Load(Path.Combine(root.FullName, "mod", "GnosticGameLink", "ModInfo.xml"));
+        Assert.Equal(GameLinkInstallation.PackageVersion, (string?)modInfo.Root?.Element("Version")?.Attribute("value"));
+    }
+
+    [Fact]
+    public void Game_Link_reads_the_user_mod_before_the_game_mod()
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        Assert.False(GameLinkInstallation.Find(install).Installed);
+
+        string gameDll = WriteGameLinkMod(install.ModsDir);
+        File.Copy(typeof(GameInstall).Assembly.Location, gameDll, overwrite: true);
+        Assert.Contains("GnosticGameLink-1.3.1-game2.zip", GameLinkInstallation.Find(install).WrongBuildMessage);
+
+        string userDll = WriteGameLinkMod(install.UserData.ModsDir);
+        var mod = GameLinkInstallation.Find(install, path => path == userDll ? "1.3.1+game2" : "1.3.1");
+        Assert.True(mod.Installed);
+        Assert.Null(mod.WrongBuildMessage);
+    }
+
+    private static string WriteGameLinkMod(string mods)
+    {
+        string mod = Path.Combine(mods, "GnosticGameLink");
+        Write(Path.Combine(mod, "ModInfo.xml"), "<xml />");
+        string dll = Path.Combine(mod, "GnosticGameLink.dll");
+        Write(dll, "");
+        return dll;
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Game_2_export_tracks_rebuild_chunks_for_a_save_in_the_selected_profile(bool undeadLegacy)
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        if (undeadLegacy) Write(Path.Combine(Game, "Mods", "UndeadLegacy", "ModInfo.xml"), "<xml />");
+        var install = GameInstall.Open(Game, Profile);
+        string folder = Path.Combine(install.UserData.GeneratedWorldsDir, "Island");
+        Directory.CreateDirectory(Path.Combine(GameLinkPlaytest.SaveDirectory(install.UserData.SavesDir, "Island"), "Region"));
+        Assert.True(GameLinkPlaytest.SaveExists(install.UserData.SavesDir, "Island"));
+
+        var pending = new GameLinkRebuildPending(Path.Combine(_root, "pending"));
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, EmptyWorld(), new() { Install = install }, install, pending, null));
+        Assert.False(pending.Read(folder).IsEmpty);
+        Assert.True(GameLinkPlaytest.CanOpen(folder + Path.DirectorySeparatorChar, install));
     }
 
     [Theory]

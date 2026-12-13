@@ -7,7 +7,7 @@ using UnityEngine;
 namespace GnosticGameLink;
 
 /// <summary>Bridges Game Link requests to the local player on Unity's main thread.</summary>
-public sealed class GameLinkMod : IModApi
+public sealed partial class GameLinkMod : IModApi
 {
     private readonly GameLinkListener listener = new();
     private readonly GameLinkMenuFlow menu = new();
@@ -223,7 +223,11 @@ public sealed class GameLinkMod : IModApi
     {
         DynamicPrefabDecorator? decorator = world.ChunkCache.ChunkProvider.GetDynamicPrefabDecorator();
         var prefabs = new List<PrefabInstance>();
+#if GAME2
+        if (decorator != null) prefabs.AddRange(decorator.GetDynamicPrefabs());
+#else
         decorator?.GetWorldPrefabs(prefabs);
+#endif
         foreach (PrefabInstance instance in prefabs)
         {
             if (!string.Equals(instance.prefab?.PrefabName, request.PrefabName, StringComparison.OrdinalIgnoreCase))
@@ -235,11 +239,16 @@ public sealed class GameLinkMod : IModApi
                 request.Z < origin.z || request.Z >= (long)origin.z + size.z)
                 continue;
 
-            return POIWaypoint.TrySet(player, instance.id, false)
+            return TrySetPoiWaypoint(player, instance)
                 ? GameLinkReply.WaypointSet
                 : GameLinkReply.Error("already_set", "This POI already has a temporary waypoint.");
         }
 
         return GameLinkReply.Error("poi_not_found", "No POI with that name was found at this location.");
     }
+
+#if !GAME2
+    private static bool TrySetPoiWaypoint(EntityPlayerLocal player, PrefabInstance instance) =>
+        POIWaypoint.TrySet(player, instance.id, false);
+#endif
 }

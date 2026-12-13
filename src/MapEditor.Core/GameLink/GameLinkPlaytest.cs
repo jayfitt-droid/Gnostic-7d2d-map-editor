@@ -48,14 +48,16 @@ public sealed record GameLinkPlaytestReset(string Folder, string? Backup, string
 public static class GameLinkPlaytest
 {
     public static bool CanOpen(string? folder, GameInstall? install) =>
-        install is { GameLinkSupported: true } && IsWorldFolder(folder, install.UserData.GeneratedWorldsDir,
+        install is not null && IsWorldFolder(folder, install.UserData.GeneratedWorldsDir,
             install.WorldsDir, install.ModsDir, install.UserData.ModsDir);
 
     internal static bool IsWorldFolder(string? folder, string generatedWorlds, string? gameWorlds,
         string? gameMods, string? userMods)
     {
-        if (folder is null) return false;
-        string full = Normalize(folder);
+        if (string.IsNullOrWhiteSpace(folder)) return false;
+        string full;
+        try { full = Normalize(folder); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return false; }
         if (Path.GetDirectoryName(full) is not { } parent || !GameLinkOpenRequest.IsFolderName(Path.GetFileName(full)))
             return false;
         if (IsRoot(parent, generatedWorlds) || IsRoot(parent, gameWorlds)) return true;
@@ -115,14 +117,17 @@ public static class GameLinkPlaytest
     /// </param>
     /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
     public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default,
-        GameUserData? userData = null) =>
-        StartNew((userData ?? GameUserData.Default).SavesDir, GameLinkProtocol.RequestDirectory, world, time, cancel);
+        GameUserData? userData = null)
+    {
+        userData ??= GameUserData.Default;
+        return StartNew(userData.SavesDir, userData.Root, world, time, cancel);
+    }
 
     /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken, GameUserData?)"/>
     /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
-    /// <param name="gameLinkDirectory">The Game Link folder that holds the <c>Backups</c> folder.</param>
+    /// <param name="userDataRoot">The game's user data folder, which holds <c>GnosticGameLink\Backups</c>.</param>
     /// <param name="copied">Called after each file of the save is copied to the backup.</param>
-    internal static GameLinkPlaytestReset StartNew(string savesDirectory, string gameLinkDirectory, string world, DateTime time,
+    internal static GameLinkPlaytestReset StartNew(string savesDirectory, string userDataRoot, string world, DateTime time,
         CancellationToken cancel = default, Action<string>? copied = null)
     {
         string folder = SaveDirectory(savesDirectory, world);
@@ -130,10 +135,11 @@ public static class GameLinkPlaytest
         if (!Directory.Exists(folder)) return new(folder, null, null, []);
 
         string save = SaveName(world);
-        string worldDirectory = GameLinkSaveBackup.WorldDirectory(gameLinkDirectory, world);
+        string worldDirectory;
         string backup;
         try
         {
+            worldDirectory = GameLinkSaveBackup.WorldDirectory(userDataRoot, world);
             backup = GameLinkSaveBackup.Create(folder, worldDirectory, save, time, cancel, copied);
         }
         catch (OperationCanceledException) when (cancel.IsCancellationRequested)

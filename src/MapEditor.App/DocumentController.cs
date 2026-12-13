@@ -617,7 +617,7 @@ internal sealed class DocumentController
             ? await ReadOtherGeneratedWorldsAsync(install) : [];
         if (!_host.CanResumeWorldWork(world) || !ReferenceEquals(_host.Install, install)) return false;
         var (location, name) = Document.ExportSuggestion(install, otherGeneratedWorlds);
-        var (gameStatus, gameError) = install is { GameLinkSupported: true }
+        var (gameStatus, gameError) = install is not null
             ? await _host.ReadExportGameStatusAsync() : (null, GameLinkError.None);
         if (!_host.CanResumeWorldWork(world) || !ReferenceEquals(_host.Install, install)) return false;
         (int X, int Z)? destination = null;

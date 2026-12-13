@@ -8,9 +8,14 @@ internal static class GameLinkChunkRebuild
 {
     public static GameLinkRebuildArea.Footprint[] Prefabs(IChunkProvider provider)
     {
+#if GAME2
+        var prefabs = provider.GetDynamicPrefabDecorator()?.GetDynamicPrefabs();
+        return prefabs?.Select(FootprintOf).ToArray() ?? [];
+#else
         var prefabs = new List<PrefabInstance>();
         provider.GetDynamicPrefabDecorator()?.GetAllPrefabs(prefabs);
         return prefabs.Select(FootprintOf).ToArray();
+#endif
     }
 
     /// <summary>The blocks that <paramref name="prefab"/> covers on the map.</summary>
@@ -67,8 +72,15 @@ internal static class GameLinkChunkRebuild
 
             var removedSleepers = GameLinkVolumes.Remove(world, positions);
 
-            ClearPlayerMarkers(game.GetPersistentPlayerList(), keys);
+            ClearPlayerMarkers(game, keys);
+#if GAME2
+            // Clear locks before unloading chunks. The game's chunk helper yields a nested coroutine and can
+            // add the same lock once per chunk if its tile entity already has no chunk.
+            var locks = game.lockedTileEntities.Where(entry => entry.Key.GetChunk() is not { } chunk || keys.Contains(chunk.Key)).ToList();
+            if (locks.Count != 0) game.StartCoroutine(game.ResetWindowsAndLocks(locks));
+#else
             LockManager.Instance.ForceUnlockByChunk(keys);
+#endif
 
             // Chunk generation places the decorations, so they are made again from the new world files first.
             GameLinkDecorations.Rebuild(world, positions, keys);
@@ -125,8 +137,9 @@ internal static class GameLinkChunkRebuild
             null, null, _useRealThread: true);
     }
 
-    private static void ClearPlayerMarkers(PersistentPlayerList players, HashSetLong keys)
+    private static void ClearPlayerMarkers(GameManager game, HashSetLong keys)
     {
+        var players = game.GetPersistentPlayerList();
         bool changedBedroll = false;
         foreach (var data in players.Players.Values)
         {
@@ -139,7 +152,12 @@ internal static class GameLinkChunkRebuild
             data.BedrollPos = new Vector3i(0, PersistentPlayerData.cBedrollUnsetY, 0);
             changedBedroll = true;
         }
-        if (changedBedroll) players.SavePersistentPlayerData();
+        if (!changedBedroll) return;
+#if GAME2
+        game.SavePersistentPlayerData();
+#else
+        players.SavePersistentPlayerData();
+#endif
     }
 
     private static long Key(Vector3i block) =>

@@ -35,10 +35,10 @@ public static class GameLinkWorld
         error is GameLinkError.UnsupportedProtocol or GameLinkError.InvalidToken;
 
     /// <summary>Explains a mod mismatch, or returns null for any other error.</summary>
-    public static string? ModMismatchText(GameLinkError error) => error switch
+    public static string? ModMismatchText(GameLinkError error, int gameMajorVersion = 3) => error switch
     {
         GameLinkError.UnsupportedProtocol =>
-            $"Game Link connected, but the mod is older than this editor needs: install Gnostic Game Link {GameLinkClient.MinimumModVersion}.",
+            $"Game Link connected, but the mod is older than this editor needs. Install {GameLinkInstallation.PackageName(gameMajorVersion)}.",
         GameLinkError.InvalidToken =>
             "Game Link could not verify the session: restart the game or install the mod that matches this editor.",
         _ => null,
@@ -49,12 +49,12 @@ public static class GameLinkWorld
     /// the status reply, which is used only when there is no status.
     /// </summary>
     public static GameLinkIndicator Indicator(string? exportFolder, GameLinkStatus? status,
-        GameLinkError error = GameLinkError.None)
+        GameLinkError error = GameLinkError.None, int gameMajorVersion = 3, string? wrongBuildMessage = null)
     {
         if (status is null)
-            return ModMismatchText(error) is { } mismatch
+            return ModMismatchText(error, gameMajorVersion) is { } mismatch
                 ? new(GameLinkIndicatorState.Incompatible, mismatch)
-                : new(GameLinkIndicatorState.Disconnected, "Game Link disconnected");
+                : new(GameLinkIndicatorState.Disconnected, wrongBuildMessage ?? "Game Link disconnected");
 
         const string connected = "Game Link connected: ";
         return status switch

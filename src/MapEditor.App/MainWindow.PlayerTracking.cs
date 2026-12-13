@@ -14,10 +14,11 @@ public partial class MainWindow
     private readonly GameLinkTrail _playerTrail = new();
     private CancellationTokenSource? _gameLinkPollRequest;
     private bool _gameLinkPollingStopped;
+    private GameLinkInstallation _gameLinkInstallation;
     private string? _playerTrackingStatus;
     private bool _centeringOnPlayer;
 
-    private bool GameLinkPollingEnabled => _vm.GameLinkSupported && !_gameLinkPollingStopped;
+    private bool GameLinkPollingEnabled => !_gameLinkPollingStopped;
     private bool CanPollGameLink => GameLinkPollingEnabled && !_vm.IsBusy && !_gameLinkActionRunning;
     private GameUserData UserData => _install?.UserData ?? GameUserData.Default;
 
@@ -41,8 +42,8 @@ public partial class MainWindow
 
     private void RefreshGameLinkInstallation()
     {
-        bool installed = _vm.GameLinkSupported && (HasGameLink(UserData.ModsDir) ||
-            (_install is { } install && HasGameLink(install.ModsDir)));
+        _gameLinkInstallation = GameLinkInstallation.Find(_install);
+        bool installed = _gameLinkInstallation.Installed;
         if (_vm.GameLinkInstalled == installed) return;
         _vm.GameLinkInstalled = installed;
         if (!installed)
@@ -51,12 +52,6 @@ public partial class MainWindow
             StepThroughList.SelectedValue = TourList.Issues;
         }
         UpdateIssueStepControls();
-    }
-
-    private static bool HasGameLink(string modsDir)
-    {
-        string folder = Path.Combine(modsDir, "GnosticGameLink");
-        return File.Exists(Path.Combine(folder, "ModInfo.xml")) && File.Exists(Path.Combine(folder, "GnosticGameLink.dll"));
     }
 
     private void ResetPlayerTracking()

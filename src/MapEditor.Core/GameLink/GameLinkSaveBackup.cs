@@ -14,9 +14,9 @@ internal static class GameLinkSaveBackup
     private const string StampFormat = "yyyy-MM-dd HHmmss";
     private const string PartialSuffix = ".partial";
 
-    /// <summary>The folder that holds a world's backups: Backups\{world} in the Game Link folder.</summary>
-    public static string WorldDirectory(string gameLinkDirectory, string world) =>
-        Path.Combine(Path.Combine(gameLinkDirectory, "Backups"), world);
+    /// <summary>The folder that holds a world's backups in the game's user data root.</summary>
+    public static string WorldDirectory(string userDataRoot, string world) =>
+        Path.Combine(Path.GetFullPath(userDataRoot), "GnosticGameLink", "Backups", world);
 
     /// <summary>The name of a backup folder: the save name and the local time, for example "My Save 2026-11-29 142530".</summary>
     public static string FolderName(string save, DateTime time) =>
