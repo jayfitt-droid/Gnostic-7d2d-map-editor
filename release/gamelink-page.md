@@ -9,7 +9,7 @@
 - **Backups.** Before a rebuild, Game Link always keeps the backup it just made, also after a change to the computer's clock.
 - **Pictures.** When a picture times out, the game's log lists the chunks that did not draw.
 
-**Gnostic Game Link 1.3.0 works with the editor v2.5.0 or later. Use the editor v2.6.0 for the `editor` command.** The editor v2.6.0 also works with Game Link 1.2.0, without the changes above.
+**Gnostic Game Link 1.3.0 works with the editor v2.5.0 or later. Use the editor v2.6.0 or later for the `editor` command.** The editor v2.6.0 and later also works with Game Link 1.2.0, without the changes above.
 
 ## What it does
 
@@ -41,7 +41,7 @@ The editor checks that the game has the same world open before it teleports you 
 
 - 7 Days to Die 3.4, with Easy Anti-Cheat (EAC) off
 - Single-player, or a game that you host on the same PC
-- [Gnostic - 7D2D Map Editor](https://7daystodiemods.com/mods/gnostic-7d2d-map-editor) v2.5.0 or later (v2.6.0 for all features), on the same PC
+- [Gnostic - 7D2D Map Editor](https://7daystodiemods.com/mods/gnostic-7d2d-map-editor) v2.5.0 or later (v2.6.0 or later for all features), on the same PC
 
 Game Link does not work when you join another player's game or a dedicated server.
 
@@ -61,7 +61,7 @@ To uninstall the mod, delete the `GnosticGameLink` folder.
 3. Click **Export**. The game starts and makes the playtest save.
 4. In the editor, right-click the map and click **Teleport Here**.
 
-The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/USER-MANUAL.md#use-gnostic-game-link) explains each step.
+The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/USER-MANUAL.md#use-gnostic-game-link) explains each step.
 
 ## Before a rebuild
 
@@ -89,7 +89,7 @@ Game Link makes a backup of the save before the rebuild, in `%AppData%\7DaysToDi
 
 ## For mod and tool authors
 
-Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from `%AppData%\7DaysToDie\GnosticGameLink\session-token`. The [developer guide](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.6.0/docs/GAME-LINK.md) describes each request and reply, with a short example client. The source is in the editor's [repository](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink), under the GPL-3.0 licence.
+Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from `%AppData%\7DaysToDie\GnosticGameLink\session-token`. The [developer guide](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.0/docs/GAME-LINK.md) describes each request and reply, with a short example client. The source is in the editor's [repository](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink), under the GPL-3.0 licence.
 
 ---
 
