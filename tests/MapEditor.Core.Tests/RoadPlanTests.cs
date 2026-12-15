@@ -1,3 +1,4 @@
+using System.Collections.Immutable;
 using System.Numerics;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
@@ -192,6 +193,47 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
+    public void Towns_are_connected_through_a_pinned_road_with_an_open_end()
+    {
+        var f = new Fixture();
+        var plan = f.Plan();
+        var road = Assert.Single(plan.Roads);
+        int split = road.Line.Length / 2;
+        var junction = road.Line[split];
+        var openEnd = junction with { Z = junction.Z + 40 };
+        var pinnedLine = road.Line[..(split + 1)].Add(openEnd);
+        var joiningLine = road.Line[split..];
+        var pinned = road with { Points = pinnedLine, Line = pinnedLine, EndsAtTown = false, Pinned = true };
+        var joining = road with { Points = joiningLine, Line = joiningLine, StartsAtTown = false };
+        plan = plan with { Roads = [pinned, joining] };
+
+        var updated = HighwayStage.UpdateRoadWarnings(f.World, plan, f.Stages.ReadRoadTowns());
+
+        Assert.Equal((0, openEnd), Assert.Single(HighwayStage.OpenRoadEnds(f.World, updated)));
+        Assert.Empty(updated.Unconnected);
+    }
+
+    [Fact]
+    public void A_town_with_only_a_ring_road_between_its_own_exits_is_connected()
+    {
+        var f = new Fixture();
+        var towns = f.Stages.ReadRoadTowns();
+        var town = towns.First(t => t.Exits.Count > 1);
+        var a = town.Exits[0].Point;
+        var b = town.Exits[1].Point;
+        var road = f.Plan().Roads[0];
+        ImmutableArray<RoadPlanPoint> line = [new(a), new(a + HighwayStage.Outward(town.Exits[0].Dir) * 40),
+            new(b + HighwayStage.Outward(town.Exits[1].Dir) * 40), new(b)];
+        var plan = f.Plan() with { Roads = [road with { Points = line, Line = line, StartsAtTown = true, EndsAtTown = true }] };
+
+        var updated = HighwayStage.UpdateRoadWarnings(f.World, plan, towns);
+
+        Assert.Empty(HighwayStage.OpenRoadEnds(f.World, updated));
+        Assert.DoesNotContain(new RoadPlanPoint(town.Centre), updated.Unconnected);
+        Assert.Single(updated.Unconnected);
+    }
+
+    [Fact]
     public void Joining_towns_connects_their_exits_and_dragging_routes_through_the_new_point()
     {
         var f = new Fixture(joinUp: false);
@@ -364,8 +406,10 @@ public sealed class RoadPlanTests
         f.Edit("Remove target road", s => Assert.True(f.Stages.TogglePlannedRoad(s, targetIndex)));
         Assert.Contains(warning, f.Settings.RoadPlan!.Unconnected);
         var withoutTarget = f.Plan(42);
-        Assert.DoesNotContain(join, withoutTarget.Roads);
-        Assert.Contains(withoutTarget.Notes, n => n.Contains("no longer meet another road"));
+        Assert.Contains(join, withoutTarget.Roads);
+        Assert.Contains((withoutTarget.Roads.IndexOf(join), join.Line[^1]),
+            HighwayStage.OpenRoadEnds(f.World, withoutTarget));
+        Assert.DoesNotContain(withoutTarget.Notes, n => n.Contains("no longer meet another road"));
     }
 
     [Fact]
@@ -491,6 +535,40 @@ public sealed class RoadPlanTests
         Assert.Equal(changed.Roads.Length, f.Settings.PlacedRoads.Count);
         Assert.Equal((byte)RoadType.Gravel, f.World.Roads![(int)end.X, (int)end.Z]);
         Assert.Equal((1, end), Assert.Single(open));
+    }
+
+    [Fact]
+    public void Reroll_keeps_a_pinned_country_road_with_an_open_end_and_still_builds_it()
+    {
+        var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
+        f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
+        f.Edit("Change country road", s =>
+            Assert.True(f.Stages.ChangePlannedRoute(s, 1, new(545, 350), Cancel)));
+        var country = f.Settings.RoadPlan!.Roads[1];
+        Assert.True(country.Pinned);
+        var end = country.Line[^1];
+
+        f.Edit("Change planned highway", s =>
+            Assert.True(f.Stages.ChangePlannedRoute(s, 0, new(520, 730), Cancel)));
+        var changed = f.Settings.RoadPlan!;
+        Assert.Equal((1, end), Assert.Single(HighwayStage.OpenRoadEnds(f.World, changed)));
+
+        var rerolled = f.Plan(42);
+        Assert.Contains(country, rerolled.Roads);
+        int index = rerolled.Roads.IndexOf(country);
+        Assert.True(rerolled.Roads[index].Pinned);
+        Assert.Equal((index, end), Assert.Single(HighwayStage.OpenRoadEnds(f.World, rerolled)));
+        Assert.DoesNotContain(rerolled.Notes, n => n.Contains("no longer meet another road"));
+        Assert.DoesNotContain(rerolled.Roads, r => !r.Pinned &&
+            (r.Line[0] == country.Line[0] || r.Line[^1] == country.Line[0]));
+        Assert.Equal("Plan roads", f.Undo.Undo()?.Name);
+        Assert.Same(changed, f.Settings.RoadPlan);
+        Assert.Equal("Plan roads", f.Undo.Redo()?.Name);
+        Assert.Same(rerolled, f.Settings.RoadPlan);
+
+        f.Build();
+        Assert.Equal(rerolled.Roads.Length, f.Settings.PlacedRoads.Count);
+        Assert.Equal((byte)RoadType.Gravel, f.World.Roads![(int)end.X, (int)end.Z]);
     }
 
     [Fact]

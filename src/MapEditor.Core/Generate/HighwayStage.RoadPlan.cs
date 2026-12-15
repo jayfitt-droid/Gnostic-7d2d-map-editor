@@ -59,7 +59,7 @@ public static partial class HighwayStage
             .Select(r => RoadExits(r, exits))
             .Select(r => (r.Start ?? r.End)?.Tile.Town).OfType<Town>().ToList();
 
-    private static List<PlannedRoad> KeepPinnedRoads(World world, RoadPlan? previous, ILookup<Vector2, Exit> exits,
+    private static List<PlannedRoad> KeepPinnedRoads(RoadPlan? previous, ILookup<Vector2, Exit> exits,
         List<string> notes)
     {
         var pinned = previous?.Roads.Where(r => r.Pinned && !r.Removed).ToList() ?? [];
@@ -74,8 +74,6 @@ public static partial class HighwayStage
 
         if (DropRoads(pinned, CutOff))
             notes.Add("Dropped pinned roads or crossings that no longer meet their town exits.");
-        if (DropOpenRoads(world, pinned))
-            notes.Add("Dropped pinned roads or crossings that no longer meet another road.");
         return pinned;
     }
 
@@ -86,15 +84,6 @@ public static partial class HighwayStage
         var crossings = cut.Where(r => r.Crossing.HasValue).Select(r => r.Crossing).ToHashSet();
         roads.RemoveAll(r => cut.Contains(r) || crossings.Contains(r.Crossing));
         return true;
-    }
-
-    private static bool DropOpenRoads(World world, List<PlannedRoad> roads)
-    {
-        bool dropped = false;
-        // A road can lose its connection when the road it ends on is dropped in a previous pass.
-        while (DropRoads(roads, road => OpenEnds(world, road, roads).Any()))
-            dropped = true;
-        return dropped;
     }
 
     /// <summary>Ends of active planned roads that meet neither a town exit nor another road.</summary>
@@ -140,7 +129,8 @@ public static partial class HighwayStage
         return false;
     }
 
-    private static IEnumerable<PlannedRoad> RoadConnections(PlannedRoad start, IReadOnlyList<PlannedRoad> roads)
+    private static IEnumerable<PlannedRoad> RoadConnections(PlannedRoad start, IReadOnlyList<PlannedRoad> roads,
+        bool bothWays = false)
     {
         var visited = new HashSet<PlannedRoad>(ReferenceEqualityComparer.Instance) { start };
         var pending = new Queue<PlannedRoad>();
@@ -149,12 +139,13 @@ public static partial class HighwayStage
         {
             yield return road;
             var ends = RoadEnds(road).ToArray();
-            if (ends.Length == 0 && road.Crossing is null) continue;
+            if (!bothWays && ends.Length == 0 && road.Crossing is null) continue;
             foreach (var other in roads)
             {
                 if (other.Removed || visited.Contains(other)) continue;
                 if ((road.Crossing is not null && road.Crossing == other.Crossing)
-                    || ends.Any(end => RoadMeetsEnd(road, other, end)))
+                    || ends.Any(end => RoadMeetsEnd(road, other, end))
+                    || (bothWays && RoadEnds(other).Any(end => RoadMeetsEnd(other, road, end))))
                 {
                     visited.Add(other);
                     pending.Enqueue(other);
@@ -204,20 +195,35 @@ public static partial class HighwayStage
         return fixedRoads;
     }
 
-    internal static RoadPlan UpdateRoadWarnings(World world, RoadPlan plan, IEnumerable<Town> towns)
+    internal static RoadPlan UpdateRoadWarnings(World world, RoadPlan plan, IReadOnlyList<Town> towns)
     {
-        var ends = new HashSet<Vector2>();
+        var exits = ExitsByPoint(towns);
+        var connected = new HashSet<Town>();
         var roads = plan.Roads.Where(r => !r.Removed).ToList();
-        DropOpenRoads(world, roads);
-        foreach (var road in roads.Where(r => r.Bridge is null))
+        var visited = new HashSet<PlannedRoad>(ReferenceEqualityComparer.Instance);
+        foreach (var start in roads)
         {
-            if (road.StartsAtTown) ends.Add(road.Line[0].ToVector());
-            if (road.EndsAtTown) ends.Add(road.Line[^1].ToVector());
+            if (visited.Contains(start)) continue;
+            var reachedTowns = new HashSet<Town>();
+            bool reachesBuiltRoad = false, hasOpenEnd = false;
+            // Traffic can pass both ways through a junction, even if only one road ends there.
+            foreach (var road in RoadConnections(start, roads, bothWays: true))
+            {
+                visited.Add(road);
+                reachesBuiltRoad = reachesBuiltRoad || RoadEnds(road).Any(end => BuiltRoadAt(world, end.ToVector()));
+                hasOpenEnd = hasOpenEnd || OpenEnds(world, road, roads).Any();
+                if (road.Bridge is not null) continue;
+                var (from, to) = RoadExits(road, exits);
+                if (from is not null) reachedTowns.Add(from.Tile.Town);
+                if (to is not null) reachedTowns.Add(to.Tile.Town);
+            }
+            // A group with no open end is a whole road, for example a ring road between two exits of one city.
+            if (reachesBuiltRoad || reachedTowns.Count > 1 || !hasOpenEnd) connected.UnionWith(reachedTowns);
         }
         return plan with
         {
-            Unconnected = [.. towns.Where(t => !t.Exits.Any(e => ends.Contains(e.Point)
-                    || BuiltRoadAt(world, e.Point + Outward(e.Dir))))
+            Unconnected = [.. towns.Where(t => !connected.Contains(t)
+                    && !t.Exits.Any(e => BuiltRoadAt(world, e.Point + Outward(e.Dir))))
                 .Select(t => new RoadPlanPoint(t.Centre))],
         };
     }
