@@ -74,6 +74,7 @@ For game 2.0 through 2.6, select that install in **Settings > Game Folder**. The
 With a game 2.x folder, the editor arranges town districts as game 2.x does.
 
 To change the folder for this install, click **Settings > User Data Folder...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
+If you select a different folder named `Mods`, a game folder, or a folder in a game folder, the editor asks before it uses that folder. If a saved folder has this problem, the **World** tab shows a warning below the user data folder.
 
 With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`.
 
