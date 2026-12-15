@@ -7,13 +7,6 @@ namespace MapEditor.Core.Tests;
 
 public sealed class RoadTests
 {
-    private static World Flat(int size = 512, float metres = 40)
-    {
-        var world = new World { Name = "R", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        return world;
-    }
-
     private static float H(World w, int x, int z) => World.HeightToMetres(w.Height[x, z]);
 
     private static RoadType Road(World w, int x, int z) => (RoadType)w.Roads![x, z];
@@ -21,7 +14,7 @@ public sealed class RoadTests
     [Fact]
     public void Gravel_road_has_the_requested_width()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(512);
         var road = new RoadPath([new(100, 200), new(400, 200)], RoadType.Gravel, 4.5f, Grade: false);
         RoadOp.Draw(world, road, new EditSession("Road"));
 
@@ -37,7 +30,7 @@ public sealed class RoadTests
     [Fact]
     public void Wide_asphalt_gets_a_gravel_shoulder()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(512);
         RoadOp.Draw(world, new RoadPath([new(100, 200), new(400, 200)], RoadType.Asphalt, 9), new EditSession("Road"));
         Assert.Equal(RoadType.Asphalt, Road(world, 250, 200));
         Assert.Equal(RoadType.Asphalt, Road(world, 250, 207)); // 7.5 m out, inside the 8 m core
@@ -48,7 +41,7 @@ public sealed class RoadTests
     [Fact]
     public void Grading_levels_a_bump_under_the_road_and_blends_at_the_edge()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(512);
         // A 2 m high ridge running north-south, crossed by the road.
         for (int z = 0; z < 512; z++)
             for (int x = 245; x < 255; x++) world.Height[x, z] = World.MetresToHeight(42);
@@ -75,7 +68,7 @@ public sealed class RoadTests
     [Fact]
     public void Road_over_water_stays_above_the_surface()
     {
-        var world = Flat(512, 25);
+        var world = TestWorlds.Flat(512, 25);
         world.Water = new Grid<byte>(512, 512);
         Array.Fill(world.Water.Data, (byte)30);
         RoadOp.Draw(world, new RoadPath([new(100, 200), new(400, 200)], RoadType.Asphalt, 4.5f), new EditSession("Road"));
@@ -86,7 +79,7 @@ public sealed class RoadTests
     public void Road_across_a_deep_lake_does_not_trench_its_approaches()
     {
         // Banks at 45 m, a lake 100 m across with its bed at 20 m and its surface at 38 m.
-        var world = Flat(512, 45);
+        var world = TestWorlds.Flat(512, 45);
         world.Water = new Grid<byte>(512, 512);
         for (int z = 0; z < 512; z++)
             for (int x = 200; x < 300; x++)
@@ -108,7 +101,7 @@ public sealed class RoadTests
     [Fact]
     public void Gravel_does_not_overwrite_asphalt_and_erase_clears_roads()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(512);
         RoadOp.Draw(world, new RoadPath([new(100, 200), new(400, 200)], RoadType.Asphalt, 4.5f, Grade: false), new EditSession("a"));
         RoadOp.Draw(world, new RoadPath([new(250, 50), new(250, 400)], RoadType.Gravel, 4.5f, Grade: false), new EditSession("g"));
         Assert.Equal(RoadType.Asphalt, Road(world, 250, 200));

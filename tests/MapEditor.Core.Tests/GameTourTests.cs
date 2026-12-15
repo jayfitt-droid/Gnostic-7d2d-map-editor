@@ -8,8 +8,6 @@ namespace MapEditor.Core.Tests;
 
 public sealed class GameTourTests
 {
-    private static World Blank(int size = 256) => new() { Name = "Test world", Size = size, Height = new Grid<ushort>(size, size) };
-
     private static PrefabInfo Info(string name, int tier = 0) => new(name, "", new Int3(20, 10, 20), 0, 0, tier, [], null);
 
     private static PrefabInstance Place(World world, string name, int x, int z, int rotation = 0)
@@ -22,7 +20,7 @@ public sealed class GameTourTests
     [Fact]
     public void Traders_include_flagged_and_named_traders_and_stand_in_front_of_them()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var flagged = Info("outpost") with { TraderArea = true, HasDifficultyTier = false };
         var named = Info("trader_test", 5);
         Place(world, flagged.Name, -30, 20, rotation: 1);
@@ -43,7 +41,7 @@ public sealed class GameTourTests
     [Fact]
     public void An_unknown_trader_is_listed_without_game_data()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         Place(world, "Trader_missing", -20, 30);
         Place(world, "shop_missing", 0, 0);
 
@@ -59,7 +57,7 @@ public sealed class GameTourTests
     [Fact]
     public void Tier_five_requires_a_known_tier_and_excludes_traders()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         foreach (string name in new[] { "tier_five", "tier_four", "trader_test", "flagged", "unset", "unknown" })
             Place(world, name, 0, 0);
         var library = PrefabLibrary.Of(
@@ -76,7 +74,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_rotated_non_square_poi_uses_its_swapped_width_and_depth()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var info = Info("wide_poi", 5) with { Size = new Int3(20, 10, 40) };
         Place(world, info.Name, 0, 0, rotation: 1);
 
@@ -90,7 +88,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_poi_with_a_flooded_front_uses_the_next_clear_side()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var info = Info("wide_poi", 5) with { Size = new Int3(20, 10, 40) };
         Place(world, info.Name, 0, 0, rotation: 1);
         world.Water = new Grid<byte>(world.Size, world.Size);
@@ -105,7 +103,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_poi_in_front_of_the_front_side_moves_the_player_to_the_next_side()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var poi = Info("tier_five", 5);
         var neighbour = Info("neighbour");
         Place(world, poi.Name, 0, 0);
@@ -120,7 +118,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_poi_with_no_clear_side_uses_the_picture_point()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var info = Info("tier_five", 5);
         var prefab = Place(world, info.Name, 0, 0);
         world.Water = new Grid<byte>(world.Size, world.Size);
@@ -139,7 +137,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_poi_on_a_street_tile_stands_on_the_street_in_front()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         var tile = Info("rwg_tile_test") with { Size = new Int3(150, 1, 150) };
         var poi = Info("town_poi", 5);
         Place(world, tile.Name, -75, -75);
@@ -159,7 +157,7 @@ public sealed class GameTourTests
     [InlineData(359, Facing.N)]
     public void Spawn_uses_its_cell_and_clockwise_yaw(float rotation, Facing facing)
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         world.Spawns.Add(new SpawnPoint { X = -4.25f, Z = 12.75f, RotationY = rotation });
 
         var stop = Assert.Single(GameTour.Build(world, PrefabLibrary.Empty, TourList.SpawnPoints));
@@ -172,7 +170,7 @@ public sealed class GameTourTests
     [Fact]
     public void Towns_share_the_statistics_grouping_and_try_the_next_clear_edge()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         const string tile = "rwg_tile_test";
         var library = PrefabLibrary.Of([Info(tile), Info("shop")]);
         Place(world, tile, 0, 0);
@@ -198,7 +196,7 @@ public sealed class GameTourTests
     [Fact]
     public void A_town_uses_its_east_edge_and_faces_west_when_the_other_edges_are_blocked()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         Place(world, "rwg_tile_test", 0, 0);
         Place(world, "shop", -20, 0);
         var library = PrefabLibrary.Of([Info("rwg_tile_test"), Info("shop")]);
@@ -214,7 +212,7 @@ public sealed class GameTourTests
     [Fact]
     public void Unknown_street_tiles_group_and_town_numbers_follow_the_walking_order()
     {
-        var world = Blank(1024);
+        var world = TestWorlds.Blank(1024, name: "Test world");
         Place(world, "rwg_tile_isolated", 250, -250);
         Place(world, "rwg_tile_first", -400, 250);
         Place(world, "rwg_tile_second", -249, 250);
@@ -239,7 +237,7 @@ public sealed class GameTourTests
     [Fact]
     public void Greedy_order_starts_near_north_west_and_uses_the_previous_stop()
     {
-        var world = Blank(101);
+        var world = TestWorlds.Blank(101, name: "Test world");
         foreach (var (x, z) in new[] { (0, 77), (25, 89), (10, 90), (0, 100) })
             world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(x), Z = world.GridToWorld(z) });
 
@@ -252,7 +250,7 @@ public sealed class GameTourTests
     [Fact]
     public void Equal_distances_break_ties_by_z_then_x()
     {
-        var world = Blank(101);
+        var world = TestWorlds.Blank(101, name: "Test world");
         // (14, 98) and (10, 90) are equally far from the north-west corner.
         foreach (var (x, z) in new[] { (14, 98), (10, 90), (10, 90), (13, 86), (7, 86) })
             world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(x), Z = world.GridToWorld(z) });
@@ -266,7 +264,7 @@ public sealed class GameTourTests
     [Fact]
     public void Stops_at_the_same_location_are_ordered_by_name()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         Place(world, "trader_z", 0, 0);
         Place(world, "trader_a", 0, 0);
         var library = PrefabLibrary.Of([Info("trader_z"), Info("trader_a")]);
@@ -279,7 +277,7 @@ public sealed class GameTourTests
     [Fact]
     public void Town_uses_its_centre_when_no_edge_is_clear()
     {
-        var world = Blank(20);
+        var world = TestWorlds.Blank(20, name: "Test world");
         Place(world, "rwg_tile_test", -10, -10);
         var library = PrefabLibrary.Of([Info("rwg_tile_test")]);
 
@@ -291,7 +289,7 @@ public sealed class GameTourTests
     [Fact]
     public void Off_map_spawn_is_listed_without_a_teleport_destination()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         world.Spawns.Add(new SpawnPoint { X = -200 });
 
         var stop = Assert.Single(GameTour.Build(world, PrefabLibrary.Empty, TourList.SpawnPoints));
@@ -303,7 +301,7 @@ public sealed class GameTourTests
     [Fact]
     public void Empty_world_has_no_stops_and_issues_are_built_separately()
     {
-        var world = Blank();
+        var world = TestWorlds.Blank(256, name: "Test world");
         foreach (var list in Enum.GetValues<TourList>())
             Assert.Empty(GameTour.Build(world, PrefabLibrary.Empty, list));
 

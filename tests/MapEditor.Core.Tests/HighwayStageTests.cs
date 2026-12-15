@@ -22,13 +22,6 @@ public sealed class HighwayStageTests
         yield return new PrefabInfo("rwg_tile_test_block", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null);
     }
 
-    private static World Flat(float metres = 40)
-    {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size) };
-        Array.Fill(world.Height.Data, TerrainBrush.ToRaw(metres));
-        return world;
-    }
-
     /// <summary>A street tile on the world's 150 m grid, turned so its shape has <paramref name="rotations"/> quarter turns.</summary>
     private static void Tile(World world, string name, int cx, int cz, int rotations)
     {
@@ -62,7 +55,7 @@ public sealed class HighwayStageTests
     [Fact]
     public void Towns_are_read_from_the_street_tiles_with_their_open_exits()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         // A centre crossroads with a gateway to its north; a lone east-west roadside tile further off.
         Tile(world, "rwg_tile_downtown_intersection", 10, 10, 0);
         Tile(world, "rwg_tile_gateway_straight3a", 10, 11, 0);
@@ -88,7 +81,7 @@ public sealed class HighwayStageTests
     [Fact]
     public void Gateway_towns_are_joined_and_every_town_can_be_reached()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         Roadside(world, 6, 6);
         Roadside(world, 12, 8);
         Roadside(world, 20, 6);
@@ -157,7 +150,7 @@ public sealed class HighwayStageTests
     public void A_street_tile_across_the_map_edge_gets_a_highway_at_its_inward_exit()
     {
         // An east-west roadside tile with its west half off the map, and a second town to its east (#252).
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         var info = Library.Find("rwg_tile_gateway_straight")!;
         world.Prefabs.Add(new PrefabInstance
         {
@@ -206,7 +199,7 @@ public sealed class HighwayStageTests
     {
         List<float[]> Route(int seed)
         {
-            var world = Flat();
+            var world = TestWorlds.Flat(Size, water: true);
             Roadside(world, 4, 4);
             Roadside(world, 22, 20);
             var roads = new List<HighwayRoad>();
@@ -224,7 +217,7 @@ public sealed class HighwayStageTests
     [Fact]
     public void A_rerun_and_undo_put_the_ground_and_roads_back_exactly()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         // Rolling ground, so grading changes heights.
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
@@ -256,7 +249,7 @@ public sealed class HighwayStageTests
     public void A_highway_from_a_raised_street_tile_has_no_step_across_it()
     {
         // The tiles' ground is 11 m above the land: each highway runs down from its exit and turns on the slope (#312).
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         Roadside(world, 6, 6);
         Roadside(world, 12, 8);
         Assert.Equal(51, Library.Find("rwg_tile_gateway_straight")!.RoadLevelAbove(world.Prefabs[0].Position.Y));
@@ -371,7 +364,7 @@ public sealed class HighwayStageTests
     /// <summary>Two towns either side of a north-south strip of water <paramref name="width"/> m wide, the full height of the map.</summary>
     private static World Across(int width)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         int x0 = Size / 2 - width / 2;
         for (int z = 0; z < Size; z++)
             for (int x = x0; x < x0 + width; x++)
@@ -388,7 +381,7 @@ public sealed class HighwayStageTests
     [Fact]
     public void A_seeded_highway_run_gives_the_same_world_and_records()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
                 world.Height[x, z] = TerrainBrush.ToRaw(40 + 6 * MathF.Sin(x / 300f) * MathF.Cos(z / 250f));
@@ -518,7 +511,7 @@ public sealed class HighwayStageTests
     [Fact]
     public void A_town_without_gateways_gets_a_country_road_to_the_nearest_highway()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         Roadside(world, 5, 8);
         Roadside(world, 20, 8);
         Tile(world, "rwg_tile_oldwest_straight", 13, 16, 0);

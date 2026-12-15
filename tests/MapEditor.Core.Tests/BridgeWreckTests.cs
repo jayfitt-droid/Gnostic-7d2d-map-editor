@@ -29,13 +29,6 @@ public sealed class BridgeWreckTests
 
     private static readonly BridgeKit Kit = BridgeKit.From(Library)!;
 
-    private static World Flat(int height = 34)
-    {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size), Roads = new Grid<byte>(Size, Size) };
-        for (int i = 0; i < world.Height.Data.Length; i++) world.Height.Data[i] = TerrainBrush.ToRaw(height);
-        return world;
-    }
-
     private static bool IsWreck(PrefabInstance p) => p.Name is not (BridgeOp.Tile or BridgeOp.End);
 
     private static List<PrefabInstance> Wrecks(World world) => world.Prefabs.Where(IsWreck).ToList();
@@ -60,7 +53,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void A_bridge_gets_about_one_wreck_per_hundred_to_a_hundred_and_fifty_metres()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var line = new BridgeLine(true, 700, 100, 50); // 450 m
         var bridge = Add(world, line);
         var wrecks = WrecksAlong(world, line);
@@ -77,7 +70,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void A_short_bridge_has_none_and_a_longer_one_scales()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         Add(world, new BridgeLine(true, 200, 100, 4)); // 36 m
         Assert.Empty(Wrecks(world));
         Add(world, new BridgeLine(true, 400, 100, 12)); // 108 m: one
@@ -92,7 +85,7 @@ public sealed class BridgeWreckTests
     [InlineData(false)]
     public void Wrecks_alternate_lanes_and_directions_and_stay_off_the_rails(bool alongZ)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var line = new BridgeLine(alongZ, 900, 100, 100);
         Add(world, line);
         var wrecks = WrecksAlong(world, line);
@@ -120,7 +113,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void The_mix_has_the_common_cars_and_now_and_then_the_ambulance_and_army_truck()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var names = new HashSet<string>();
         // Many bridges, each its own draw.
         for (int i = 0; i < 40; i++)
@@ -137,9 +130,9 @@ public sealed class BridgeWreckTests
     public void The_same_bridge_gets_the_same_wrecks_whatever_its_height_and_the_world()
     {
         var line = new BridgeLine(false, 500, 300, 60);
-        var a = Flat();
+        var a = TestWorlds.Flat(Size, 34, water: true, roads: true);
         Add(a, line);
-        var b = Flat(20);
+        var b = TestWorlds.Flat(Size, 20, water: true, roads: true);
         BridgeTool.Add(b, Kit, [], line, 55, new EditSession("Bridge", b));
 
 
@@ -147,7 +140,7 @@ public sealed class BridgeWreckTests
         Assert.NotEmpty(Wrecks(a));
 
         // Another place, another draw.
-        var c = Flat();
+        var c = TestWorlds.Flat(Size, 34, water: true, roads: true);
         Add(c, line with { Line = 540 });
         Assert.NotEqual(Shape(a, 0), Shape(c, 0));
     }
@@ -162,7 +155,7 @@ public sealed class BridgeWreckTests
         var plan = new BridgePlan(Kit, true, 700, 100, 50, 40);
         string Run(int? seed)
         {
-            var world = Flat();
+            var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
             return string.Join(";", BridgeOp.Build(world, plan with { WreckSeed = seed }, new EditSession("b", world)).Prefabs.Skip(50).Select(p => $"{p.Name}|{p.X},{p.Z},{p.Rotation}"));
         }
         Assert.Equal(Run(7), Run(7));
@@ -175,7 +168,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void Wrecks_are_recorded_with_the_bridge_and_taken_down_with_it()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var before = (ushort[])world.Height.Data.Clone();
         var line = new BridgeLine(true, 700, 100, 50);
         var bridges = new List<PlacedBridge>();
@@ -192,7 +185,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void Undo_and_redo_take_the_wrecks_out_and_put_them_back()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var undo = new UndoStack();
         var runner = new EditRunner(undo);
         var bridges = new List<PlacedBridge>();
@@ -209,7 +202,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void Moving_and_resizing_a_bridge_gives_it_the_wrecks_of_its_new_place_and_rebuilding_in_place_keeps_them()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var bridges = new List<PlacedBridge>();
         var line = new BridgeLine(true, 700, 100, 50);
         var first = BridgeTool.Add(world, Kit, bridges, line, 40, new EditSession("Bridge", world));
@@ -231,7 +224,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void With_the_option_off_a_bridge_has_no_wrecks()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var made = Add(world, new BridgeLine(true, 700, 100, 50), wrecks: false);
         Assert.Empty(Wrecks(world));
         Assert.Equal(50, made.Prefabs.Count);
@@ -247,7 +240,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void A_library_without_the_wreck_prefabs_builds_bare_decks()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var bare = BridgeKit.From(PrefabLibrary.Of([Library.Find(BridgeOp.Tile)!, Library.Find(BridgeOp.End)!]))!;
         Assert.Empty(bare.Wrecks);
         var made = BridgeTool.Add(world, bare, [], new BridgeLine(true, 700, 100, 50), 40, new EditSession("Bridge", world));
@@ -257,7 +250,7 @@ public sealed class BridgeWreckTests
     [Fact]
     public void A_click_on_a_wreck_finds_the_tools_bridge_and_the_stages_bridge()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, 34, water: true, roads: true);
         var bridges = new List<PlacedBridge>();
         var made = BridgeTool.Add(world, Kit, bridges, new BridgeLine(true, 700, 100, 50), 40, new EditSession("Bridge", world));
         var wreck = Wrecks(world)[0];

@@ -70,13 +70,6 @@ public sealed class TownTests
         yield return new PrefabInfo("part_light", "Parts", new Int3(1, 5, 1), 0, 0, 0, ["part"], null);
     }
 
-    private static World Flat(int size = 1500, float metres = 40)
-    {
-        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        return world;
-    }
-
     private static TownTile? At(TownPlan plan, int cx, int cz) => plan.Tiles.FirstOrDefault(t => t.Cx == cx && t.Cz == cz);
 
     /// <summary>The tile covering grid point (x, z).</summary>
@@ -88,7 +81,7 @@ public sealed class TownTests
     [Fact]
     public void Flattening_eases_into_the_blend_beside_an_existing_street_tile()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var tile = new TownTile(3, 3);
         world.Prefabs.Add(StreetTileAt(world, tile, 40));
         var edits = new EditRunner(new UndoStack());
@@ -104,7 +97,7 @@ public sealed class TownTests
     [Fact]
     public void A_town_blend_leaves_the_tiles_of_a_touching_town_at_their_own_level()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var first = new TownPlan { Township = Town, Ground = 45 };
         first.Tiles.Add(new TownTile(3, 3));
         first.Prefabs.Add(StreetTileAt(world, first.Tiles[0], first.Ground));
@@ -123,7 +116,7 @@ public sealed class TownTests
     [Fact]
     public void Placing_a_poi_beside_a_street_tile_leaves_the_tile_at_its_own_level()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var tile = new TownTile(3, 3);
         world.Prefabs.Add(StreetTileAt(world, tile, 40));
         var house = Library.Find("house_01")!;
@@ -207,7 +200,7 @@ public sealed class TownTests
     [Fact]
     public void A_planned_town_has_a_tile_on_every_cell_with_matching_streets()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 150, 1200, 1200), new TownOptions(Town, 7));
 
         Assert.NotEmpty(plan.Tiles);
@@ -245,7 +238,7 @@ public sealed class TownTests
     [Fact]
     public void POIs_go_into_lots_of_their_district()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 150, 1200, 1200), new TownOptions(Town, 3));
         foreach (var poi in plan.Prefabs.Where(p => !p.Name.StartsWith("rwg_tile_") && p.Name != "part_light"))
         {
@@ -260,7 +253,7 @@ public sealed class TownTests
     [Fact]
     public void The_same_seed_gives_the_same_town()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var sel = new GridRect(150, 150, 1200, 1200);
         string Key(TownPlan p) => string.Join(";", p.Prefabs.Select(i => $"{i.Name}@{i.Position}/{i.Rotation}"));
         var a = TownGenerator.Plan(world, Library, Mixer, Biomes, sel, new TownOptions(Town, 11));
@@ -271,7 +264,7 @@ public sealed class TownTests
     [Fact]
     public void Applying_flattens_the_town_and_undo_puts_everything_back()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         // A hill in the middle of the town.
         for (int z = 600; z < 700; z++)
             for (int x = 600; x < 700; x++)
@@ -295,7 +288,7 @@ public sealed class TownTests
     [Fact]
     public void Prefabs_in_the_way_are_replaced_or_left_alone()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var house = new PrefabInstance { Name = "house_01", Position = new Int3(world.GridToWorld(620), 41, world.GridToWorld(620)) };
         world.Prefabs.Add(house);
         var sel = new GridRect(150, 150, 1200, 1200);
@@ -314,7 +307,7 @@ public sealed class TownTests
     [InlineData(749, 475, true)]
     public void A_drawn_town_keeps_a_full_tile_gap_from_a_generated_town(int x, int z, bool replace)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var generated = TownGenerator.PlanCells(world, Library, Mixer, Biomes, [(3, 3)], new HashSet<(int, int)>(),
             new TownOptions(Town, 1));
         var edits = new EditRunner(new UndoStack());
@@ -338,7 +331,7 @@ public sealed class TownTests
     [Fact]
     public void Replacing_a_whole_drawn_town_still_works_but_partial_replacement_keeps_the_gap()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var west = StreetTileAt(world, new TownTile(3, 3), 40);
         var east = StreetTileAt(world, new TownTile(4, 3), 40);
         world.Prefabs.AddRange([west, east]);
@@ -357,7 +350,7 @@ public sealed class TownTests
     [Fact]
     public void Cells_start_at_the_selection_corner()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         // 3 x 2 cells from (100, 70), well off the world's 150 m grid.
         var sel = new GridRect(100, 70, 100 + 450 + 40, 70 + 300 + 20);
         Assert.Equal(6, TownGenerator.CellsIn(world, sel).Count);
@@ -376,7 +369,7 @@ public sealed class TownTests
     [Fact]
     public void A_street_tile_placed_by_hand_follows_the_grid_of_the_town_beside_it()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(100, 70, 550, 370), new TownOptions(Town, 1));
         TownGenerator.Apply(world, Library, plan, new EditSession("Town"));
         var tile = Library.Find("rwg_tile_residential_straight")!;
@@ -389,7 +382,7 @@ public sealed class TownTests
     [Fact]
     public void Water_cells_are_left_out()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         world.Water = new Grid<byte>(world.Size, world.Size);
         for (int z = 450; z < 600; z++)
             for (int x = 450; x < 600; x++)
@@ -402,7 +395,7 @@ public sealed class TownTests
     [Fact]
     public void Exits_join_the_nearest_road_ahead()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         world.Roads = new Grid<byte>(world.Size, world.Size);
         // An east-west highway 100 m south of the selection.
         for (int z = 48; z < 52; z++)
@@ -422,7 +415,7 @@ public sealed class TownTests
     [Fact]
     public void Link_roads_copy_the_surface_and_width_of_the_road_they_join()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         // A narrow gravel road 100 m south of a town that would otherwise get 9 m asphalt.
         RoadOp.Draw(world, new RoadPath([new(0, 50), new(world.Size, 50)], RoadType.Gravel, 3f, Grade: false), new EditSession("Road"));
         var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 150, 1200, 1200), new TownOptions(Town, 2));
@@ -445,7 +438,7 @@ public sealed class TownTests
     [InlineData(3)]
     public void A_town_gets_the_number_of_traders_asked_for(int traders)
     {
-        var plan = TownGenerator.Plan(Flat(), WithTrader(20), Mixer, Biomes, new GridRect(150, 150, 1200, 1200),
+        var plan = TownGenerator.Plan(TestWorlds.Flat(1500), WithTrader(20), Mixer, Biomes, new GridRect(150, 150, 1200, 1200),
             new TownOptions(Town, 3) { Traders = traders });
         Assert.Equal(traders, plan.TraderCount);
         Assert.Equal(traders, plan.Prefabs.Count(p => p.Name == "trader_test"));
@@ -455,11 +448,11 @@ public sealed class TownTests
     public void A_small_town_gets_its_trader_near_the_middle()
     {
         // A trader no district asks for, which RWG's picks would never place.
-        var plan = TownGenerator.Plan(Flat(), WithTrader(24, "trader"), Mixer, Biomes, new GridRect(150, 150, 450, 450),
+        var plan = TownGenerator.Plan(TestWorlds.Flat(1500), WithTrader(24, "trader"), Mixer, Biomes, new GridRect(150, 150, 450, 450),
             new TownOptions(Town, 3));
         var trader = Assert.Single(plan.Prefabs, p => p.Name == "trader_test");
         var bounds = plan.Bounds;
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         float dx = world.WorldToGrid(trader.Position.X) + 12 - (bounds.X0 + bounds.X1) / 2f;
         float dz = world.WorldToGrid(trader.Position.Z) + 12 - (bounds.Z0 + bounds.Z1) / 2f;
         Assert.True(MathF.Sqrt(dx * dx + dz * dz) < 150, $"trader {dx}, {dz} from the middle");
@@ -468,7 +461,7 @@ public sealed class TownTests
     [Fact]
     public void Traders_are_spread_apart()
     {
-        var plan = TownGenerator.Plan(Flat(), WithTrader(20), Mixer, Biomes, new GridRect(150, 150, 1200, 1200),
+        var plan = TownGenerator.Plan(TestWorlds.Flat(1500), WithTrader(20), Mixer, Biomes, new GridRect(150, 150, 1200, 1200),
             new TownOptions(Town, 3) { Traders = 3 });
         var spots = plan.Prefabs.Where(p => p.Name == "trader_test").Select(p => new Vector2(p.Position.X, p.Position.Z)).ToList();
         Assert.Equal(3, spots.Count);
@@ -480,7 +473,7 @@ public sealed class TownTests
     [Fact]
     public void A_warning_says_when_no_lot_is_big_enough_for_a_trader()
     {
-        var plan = TownGenerator.Plan(Flat(), WithTrader(60), Mixer, Biomes, new GridRect(150, 150, 450, 450),
+        var plan = TownGenerator.Plan(TestWorlds.Flat(1500), WithTrader(60), Mixer, Biomes, new GridRect(150, 150, 450, 450),
             new TownOptions(Town, 3) { Traders = 2 });
         Assert.Equal(0, plan.TraderCount);
         Assert.Contains(plan.Warnings, w => w.Contains("no lot in this town is big enough"));
@@ -518,7 +511,7 @@ public sealed class TownTests
                 }
             }
 
-            var world = Flat();
+            var world = TestWorlds.Flat(1500);
             RoadOp.Draw(world, new RoadPath([new(0, 50), new(world.Size, 50)], RoadType.Gravel, 3f, Grade: false), new EditSession("Road"));
             var selection = new GridRect(150, 150, 1200, 1200);
             var joined = TownGenerator.Plan(world, library, Mixer, Biomes, selection, new TownOptions(Town, 2));
@@ -560,7 +553,7 @@ public sealed class TownTests
     [InlineData(RoadType.Gravel, 2.5f, 1.1f)]
     public void A_painted_road_is_measured_from_its_pixels(RoadType type, float radius, float angle)
     {
-        var world = Flat(600);
+        var world = TestWorlds.Flat(600);
         var dir = new Vector2(MathF.Cos(angle), MathF.Sin(angle));
         var centre = new Vector2(300, 300);
         RoadOp.Draw(world, new RoadPath([centre - dir * 250, centre + dir * 250], type, radius, Grade: false), new EditSession("Road"));
@@ -582,7 +575,7 @@ public sealed class TownTests
     [InlineData(4)]
     public void Link_roads_keep_out_of_a_neighbouring_town(int seed)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         world.Roads = new Grid<byte>(world.Size, world.Size);
         // An east-west highway south of both towns; the first town sits between it and the second.
         for (int z = 48; z < 52; z++)
@@ -604,7 +597,7 @@ public sealed class TownTests
     [Fact]
     public void A_roadside_stop_is_one_gateway_running_toward_the_road()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1500);
         world.Roads = new Grid<byte>(world.Size, world.Size);
         for (int z = 0; z < world.Size; z++) world.Roads[1000, z] = (byte)RoadType.Gravel; // a road to the east
         var roadside = Mixer.Townships.First(t => t.Name == "roadside");

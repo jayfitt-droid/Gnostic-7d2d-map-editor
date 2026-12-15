@@ -13,10 +13,9 @@ public sealed class PaintTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World Flat(int size = 512, float metres = 40)
+    private static World WorldWithBiomes(int size = 512)
     {
-        var world = new World { Name = "P", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
+        var world = TestWorlds.Flat(size, name: "P");
         world.Biomes = LayerPaint.NewBiomeLayer(size);
         return world;
     }
@@ -24,7 +23,7 @@ public sealed class PaintTests : IDisposable
     [Fact]
     public void Biome_paint_adds_the_colour_and_undo_restores_it()
     {
-        var world = Flat();
+        var world = WorldWithBiomes();
         var stack = new UndoStack();
         var session = new EditSession("Biome");
         var rect = LayerPaint.PaintBiome(world, 256, 256, new BrushTip(40), 0xFFE477, session);
@@ -44,7 +43,7 @@ public sealed class PaintTests : IDisposable
     [Fact]
     public void Painted_biomes_and_radiation_survive_a_save()
     {
-        var world = Flat();
+        var world = WorldWithBiomes();
         LayerPaint.PaintBiome(world, 100, 100, new BrushTip(50), 0xBA00FF, new EditSession("b"));
         LayerPaint.PaintRadiation(world, 400, 400, new BrushTip(64), erase: false, new EditSession("r"));
         world.ExtraFiles[WorldFiles.Level] = [.. "ttw\0"u8, 32, .. "00000000000000000000000000000000"u8];
@@ -62,7 +61,7 @@ public sealed class PaintTests : IDisposable
     [Fact]
     public void Radiation_erase_clears_cells()
     {
-        var world = Flat();
+        var world = WorldWithBiomes();
         LayerPaint.PaintRadiation(world, 256, 256, new BrushTip(100), erase: false, new EditSession("r"));
         LayerPaint.PaintRadiation(world, 256, 256, new BrushTip(100), erase: true, new EditSession("e"));
         Assert.All(world.Radiation!.Data, v => Assert.Equal(0, v));
@@ -72,7 +71,7 @@ public sealed class PaintTests : IDisposable
     public void Water_fill_follows_the_basin_and_stops_at_the_rim()
     {
         // Two pits 10 m deep separated by a ridge; filling one must not reach the other.
-        var world = Flat(256, 40);
+        var world = WorldWithBiomes(256);
         for (int z = 0; z < 256; z++)
             for (int x = 0; x < 256; x++)
                 if (z is > 50 and < 200 && (x is > 30 and < 110 || x is > 140 and < 220))
@@ -106,7 +105,7 @@ public sealed class PaintTests : IDisposable
     [Fact]
     public void Drain_leaves_water_with_a_different_surface()
     {
-        var world = Flat(128, 40);
+        var world = WorldWithBiomes(128);
         world.Water = new Grid<byte>(128, 128);
         for (int x = 0; x < 128; x++)
         {
@@ -121,7 +120,7 @@ public sealed class PaintTests : IDisposable
     [Fact]
     public void Renderer_shows_a_biome_colour_painted_after_it_was_created()
     {
-        var world = Flat(256);
+        var world = WorldWithBiomes(256);
         var renderer = new MapRenderer(world, BiomeTable.Vanilla);
         var before = new uint[MapRenderer.TileSize * MapRenderer.TileSize];
         renderer.RenderTile(0, 0, 0, MapLayers.Biomes, before);

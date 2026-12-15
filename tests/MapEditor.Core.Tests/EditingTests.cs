@@ -13,19 +13,12 @@ public sealed class EditingTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World Flat(int size = 256, float metres = 40)
-    {
-        var world = new World { Name = "E", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        return world;
-    }
-
     private static float H(World w, int x, int z) => World.HeightToMetres(w.Height[x, z]);
 
     [Fact]
     public void Raise_lifts_the_centre_most_and_leaves_outside_alone()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(256, name: "E");
         var session = new EditSession("Raise");
         TerrainBrush.Dab(world.Height, 100, 100, new BrushSettings(BrushMode.Raise, 20, 1), session);
 
@@ -37,7 +30,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Hard_square_brush_raises_its_whole_area_evenly()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(256, name: "E");
         var settings = new BrushSettings(BrushMode.Raise, 20, 1, Shape: BrushShape.Square, Falloff: BrushFalloff.Hard);
         TerrainBrush.Dab(world.Height, 100, 100, settings, new EditSession("Raise"));
 
@@ -47,7 +40,7 @@ public sealed class EditingTests : IDisposable
         Assert.Equal(40, H(world, 121, 100), 1);
 
         // Rotated 45 degrees, the same corner falls outside while the tip along the axis reaches further out.
-        var rotated = Flat();
+        var rotated = TestWorlds.Flat(256, name: "E");
         TerrainBrush.Dab(rotated.Height, 100, 100, settings with { RotationDegrees = 45 }, new EditSession("Raise"));
         Assert.Equal(40, H(rotated, 118, 118), 1);
         Assert.Equal(44, H(rotated, 126, 100), 1);
@@ -69,7 +62,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Linear_falloff_is_half_strength_halfway_out()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(256, name: "E");
         TerrainBrush.Dab(world.Height, 100, 100, new BrushSettings(BrushMode.Raise, 20, 1, Falloff: BrushFalloff.Linear), new EditSession("r"));
         Assert.Equal(42, H(world, 110, 100), 1);
     }
@@ -77,7 +70,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Undo_and_redo_restore_exact_heights()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(256, name: "E");
         var before = (ushort[])world.Height.Data.Clone();
         var stack = new UndoStack();
         var session = new EditSession("Lower");
@@ -98,7 +91,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Flatten_moves_toward_target_and_smooth_reduces_roughness()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(256, name: "E");
         var noisy = new EditSession("n");
         TerrainBrush.Dab(world.Height, 128, 128, new BrushSettings(BrushMode.Noise, 80, 1, NoiseScale: 8), noisy);
         double Roughness() => Enumerable.Range(100, 50).Sum(x => Math.Abs(H(world, x, 128) - H(world, x + 1, 128)));
@@ -136,7 +129,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Stamp_blends_toward_its_height_and_fills_water_below_the_surface()
     {
-        var world = Flat(512, 40);
+        var world = TestWorlds.Flat(512, name: "E");
         var stamp = new StampImage { Name = "pit", Size = 64, HeightConst = 20, AlphaConst = 1, Water = Enumerable.Repeat(255f, 64 * 64).ToArray() };
 
         StampOp.Apply(world, stamp, new StampPlacement(256, 256, 128, 0, ApplyWater: true), new EditSession("stamp"));
@@ -160,7 +153,7 @@ public sealed class EditingTests : IDisposable
     public void Stamp_measure_reports_the_cut_and_the_new_water()
     {
         // A soft bowl like the game's lakes: half strength toward 0 m, on 40 m ground, so the bed ends at 20 m (#24).
-        var world = Flat(512, 40);
+        var world = TestWorlds.Flat(512, name: "E");
         var lake = new StampImage { Name = "lake_test", Size = 64, HeightConst = 0, AlphaConst = 0.5f, Water = Enumerable.Repeat(29f, 64 * 64).ToArray() };
 
         var r = StampOp.ApplyAndMeasure(world, lake, new StampPlacement(256, 256, 128, 0, ApplyWater: true), new EditSession("stamp"));
@@ -174,7 +167,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Stamp_measure_reports_no_water_on_high_ground_and_counts_old_water_once()
     {
-        var world = Flat(512, 100);
+        var world = TestWorlds.Flat(512, 100, name: "E");
         var lake = new StampImage { Name = "lake_test", Size = 64, HeightConst = 0, AlphaConst = 0.5f, Water = Enumerable.Repeat(29f, 64 * 64).ToArray() };
         var p = new StampPlacement(256, 256, 128, 0, ApplyWater: true);
 
@@ -184,7 +177,7 @@ public sealed class EditingTests : IDisposable
         Assert.Equal(0, high.WaterCells);
 
         // On low ground, a second stamp on the same spot adds no new water.
-        var low = Flat(512, 40);
+        var low = TestWorlds.Flat(512, name: "E");
         StampOp.ApplyAndMeasure(low, lake, p, new EditSession("stamp"));
         var again = StampOp.ApplyAndMeasure(low, lake, p, new EditSession("stamp"));
         Assert.Equal(0, again.WaterCells);
@@ -193,7 +186,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Stamp_measure_reports_raised_ground()
     {
-        var world = Flat(512, 40);
+        var world = TestWorlds.Flat(512, name: "E");
         var hill = new StampImage { Name = "hill", Size = 64, HeightConst = 100, AlphaConst = 1 };
 
         var r = StampOp.ApplyAndMeasure(world, hill, new StampPlacement(256, 256, 128, 0), new EditSession("stamp"));
@@ -225,7 +218,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void A_default_spawn_lands_on_dry_ground_near_the_centre()
     {
-        var world = Flat(512, 20);
+        var world = TestWorlds.Flat(512, 20, name: "E");
         world.Water = new Grid<byte>(512, 512);
         // Flood the middle so the spawn has to move out to dry land.
         for (int z = 200; z < 312; z++)
@@ -246,7 +239,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void A_default_spawn_lands_in_the_only_dry_corner()
     {
-        var world = Flat(512, 20);
+        var world = TestWorlds.Flat(512, 20, name: "E");
         world.Water = new Grid<byte>(512, 512);
         Array.Fill(world.Water.Data, (byte)30);
         for (int z = 0; z < 32; z++)
@@ -267,7 +260,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void A_default_spawn_is_not_added_when_there_is_no_dry_ground()
     {
-        var world = Flat(512, 20);
+        var world = TestWorlds.Flat(512, 20, name: "E");
         world.Water = new Grid<byte>(512, 512);
         Array.Fill(world.Water.Data, (byte)30);
 
@@ -281,7 +274,7 @@ public sealed class EditingTests : IDisposable
     [Fact]
     public void Heightmap_export_import_round_trips_as_png_and_raw()
     {
-        var world = Flat(512);
+        var world = TestWorlds.Flat(512, name: "E");
         TerrainBrush.Dab(world.Height, 30, 400, new BrushSettings(BrushMode.Raise, 25, 1), new EditSession("r"));
 
         foreach (var ext in new[] { ".png", ".raw" })

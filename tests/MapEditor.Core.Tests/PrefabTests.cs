@@ -11,13 +11,6 @@ public sealed class PrefabTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World Flat(int size = 1024, float metres = 40)
-    {
-        var world = new World { Name = "P", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        return world;
-    }
-
     private static float H(World w, int x, int z) => World.HeightToMetres(w.Height[x, z]);
 
     private static PrefabInfo Poi(string name, int sx, int sz, int yOffset = -1, int faceNorth = 0) =>
@@ -130,7 +123,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Median_ground_matches_rwg()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         for (int x = 100; x < 110; x++) world.Height[x, 100] = World.MetresToHeight(49.5f); // rounds up to 50
         // Even count: the two middle values are averaged.
         Assert.Equal(45, PrefabPlacer.MedianGround(world, new GridRect(100, 100, 110, 102)));
@@ -140,7 +133,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Placing_flattens_the_footprint_and_blends_out_over_18_m()
     {
-        var world = Flat(metres: 40);
+        var world = TestWorlds.Flat(1024);
         var info = Poi("cabin", 20, 20, yOffset: -2);
         // A hill under one corner of the footprint.
         for (int z = 500; z < 512; z++)
@@ -161,7 +154,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Flatten_blends_with_a_smoothstep()
     {
-        var world = Flat(metres: 60);
+        var world = TestWorlds.Flat(1024, 60);
         var session = new EditSession("Flatten");
         PrefabPlacer.Flatten(world, new GridRect(400, 400, 420, 420), 40, 18, session);
         Assert.Equal(40, H(world, 419, 410), 1);
@@ -173,7 +166,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Placing_and_undoing_restores_the_prefab_list_and_ground()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         world.Height[300, 300] = World.MetresToHeight(70);
         var info = Poi("cabin", 10, 10);
         var undo = new UndoStack();
@@ -195,7 +188,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Undo_restores_a_moved_prefab_to_where_it_was()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var info = Poi("cabin", 10, 10);
         var library = PrefabLibrary.Of([info]);
         var prefab = new PrefabInstance { Name = "cabin", Position = new Int3(0, 39, 0) };
@@ -214,7 +207,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Poi_snaps_into_a_street_tile_lot_like_rwg()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile(lotRotations: 0);
         var poi = Poi("house", 20, 16, yOffset: -3, faceNorth: 2);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -232,7 +225,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_poi_turned_in_a_lot_stays_in_the_lot_against_its_street_side()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile(lotRotations: 0);
         var poi = Poi("house", 20, 16, yOffset: -3, faceNorth: 2);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -271,7 +264,7 @@ public sealed class PrefabTests : IDisposable
     [InlineData(2, 3, 1)]
     public void A_small_poi_stands_at_the_street_side_of_a_lot_on_a_turned_tile(int tileRotation, int lotRotations, int turns)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile(lotRotations);
         var poi = Poi("house", 20, 16, yOffset: -3, faceNorth: 2);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -319,7 +312,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_dragged_poi_keeps_its_lot_turn_if_it_fits_and_faces_the_street_if_not()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var poi = Poi("shop", 36, 28);   // the lot is 40 x 30: fits facing the street or turned twice, not turned once
         var library = PrefabLibrary.Of([tile, poi]);
@@ -342,7 +335,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_poi_placed_without_lot_snapping_goes_where_it_is_put()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile(lotRotations: 0);
         var poi = Poi("house", 20, 16, yOffset: -3, faceNorth: 2);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -362,7 +355,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Too_big_poi_does_not_snap_into_a_lot()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var poi = Poi("factory", 60, 60);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -376,7 +369,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Street_tiles_snap_to_a_neighbours_grid_and_match_its_height()
     {
-        var world = Flat(metres: 40);
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var library = PrefabLibrary.Of([tile]);
         world.Prefabs.Add(new PrefabInstance { Name = tile.Name, Position = new Int3(150 - 512, 55 + 1 - 12, 0 - 512) });
@@ -397,7 +390,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Moving_a_street_tile_carries_and_turns_what_is_on_it()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var poi = Poi("house", 20, 10);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -417,7 +410,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Deleting_a_street_tile_removes_what_is_on_it()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var poi = Poi("house", 20, 10);
         var library = PrefabLibrary.Of([tile, poi]);
@@ -432,7 +425,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Check_warns_about_overlap_water_and_slope()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         world.Water = new Grid<byte>(world.Size, world.Size);
         var info = Poi("cabin", 20, 20);
         var library = PrefabLibrary.Of([info]);
@@ -490,7 +483,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Spawn_points_stand_a_metre_above_the_ground_and_undo()
     {
-        var world = Flat(metres: 40.4f);
+        var world = TestWorlds.Flat(1024, 40.4f);
         var undo = new UndoStack();
         var session = new EditSession("Add spawn");
         var spawn = SpawnHelper.Add(world, 600, 700, 90, session);
@@ -506,7 +499,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Near_finds_the_shown_spawn_while_a_background_edit_runs()
     {
-        var world = Flat(metres: 40.4f);
+        var world = TestWorlds.Flat(1024, 40.4f);
         var spawn = SpawnHelper.Add(world, 600, 700, 90, new EditSession("Add spawn"));
         world.HoldShownPrefabs();
         world.Spawns.Remove(spawn); // as a background stage takes it down
@@ -520,7 +513,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Replacing_keeps_the_centre_facing_and_ground()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var cabin = Poi("cabin", 20, 10, yOffset: -2, faceNorth: 0);
         var barn = Poi("barn", 30, 16, yOffset: -4, faceNorth: 1);
         var library = PrefabLibrary.Of([cabin, barn]);
@@ -542,7 +535,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Moving_a_poi_carries_its_parts_and_replacing_it_drops_them()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var station = Poi("gas_station", 40, 40);
         var car = new PrefabInfo("part_car", "Parts", new Int3(3, 2, 5), 0, 0, 0, ["part"], null);
         var library = PrefabLibrary.Of([station, car, Poi("shop", 20, 20)]);
@@ -560,7 +553,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Poi_snaps_to_the_edges_of_a_street_tile()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var house = Poi("house", 20, 30);
         var tile = Tile();
         var library = PrefabLibrary.Of([house, tile]);
@@ -581,7 +574,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_poi_snapped_beside_a_road_takes_the_road_height()
     {
-        var world = Flat(metres: 43);
+        var world = TestWorlds.Flat(1024, 43);
         var house = Poi("house", 20, 30);
         var tile = Tile();
         var library = PrefabLibrary.Of([house, tile]);
@@ -604,7 +597,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void Poi_does_not_snap_to_other_pois()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var house = Poi("house", 20, 30);
         var library = PrefabLibrary.Of([house]);
         world.Prefabs.Add(new PrefabInstance { Name = "house", Position = new Int3(0, 40, 0) });
@@ -615,7 +608,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_poi_covering_another_ones_centre_replaces_it()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var house = Poi("house", 20, 30);
         var library = PrefabLibrary.Of([house]);
         var old = new PrefabInstance { Name = "house", Position = new Int3(0, 40, 0) };
@@ -628,7 +621,7 @@ public sealed class PrefabTests : IDisposable
     [Fact]
     public void A_street_tile_replaces_a_tile_whose_centre_it_covers_and_cannot_partly_overlap_one()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Tile();
         var house = Poi("house", 20, 30);
         var library = PrefabLibrary.Of([tile, house]);

@@ -8,15 +8,13 @@ namespace MapEditor.Core.Tests;
 
 public sealed class WorldStatisticsTests
 {
-    private static World Blank(int size) => new() { Name = "Test world", Size = size, Height = new Grid<ushort>(size, size) };
-
     private static WorldStatistics Measure(World world, PrefabLibrary? library = null) =>
         WorldStatistics.Measure(world, BiomeTable.Vanilla, library ?? PrefabLibrary.Empty);
 
     [Fact]
     public void Biomes_use_dry_area_and_game_names()
     {
-        var world = Blank(4);
+        var world = TestWorlds.Blank(4, name: "Test world");
         world.Biomes = new IndexedLayer(new Grid<byte>(2, 2, [0, 1, 0, 1]), [0x004000, 0xFFE477]);
         world.Water = new Grid<byte>(4, 4);
         world.Water.Data.AsSpan(0, 8).Fill(20);
@@ -42,7 +40,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Roads_convert_painted_square_metres_to_kilometres_by_surface()
     {
-        var world = Blank(128);
+        var world = TestWorlds.Blank(128, name: "Test world");
         var roads = world.Roads = new Grid<byte>(world.Size, world.Size);
         for (int z = 0; z < 18; z++) roads.Row(z)[..100].Fill((byte)RoadType.Asphalt);
         for (int z = 18; z < 27; z++) roads.Row(z)[..100].Fill((byte)RoadType.Gravel);
@@ -57,7 +55,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Length_estimate_is_close_for_a_drawn_gravel_road()
     {
-        var world = Blank(512);
+        var world = TestWorlds.Blank(512, name: "Test world");
         RoadOp.Draw(world, new RoadPath([new(100, 200.5f), new(400, 200.5f)], RoadType.Gravel, 4.5f, Grade: false),
             new EditSession("Draw road"));
 
@@ -67,7 +65,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Counts_pois_by_tier_and_centre_biome_and_groups_street_tiles_into_towns()
     {
-        var world = Blank(1024);
+        var world = TestWorlds.Blank(1024, name: "Test world");
         world.Biomes = new IndexedLayer(new Grid<byte>(2, 2, [0, 1, 0, 1]), [0x004000, 0xFFE477]);
         var library = PrefabLibrary.Of(
         [
@@ -107,7 +105,7 @@ public sealed class WorldStatisticsTests
 
     private static int TownsOf(params (string Name, int X, int Z)[] tiles)
     {
-        var world = Blank(2048);
+        var world = TestWorlds.Blank(2048, name: "Test world");
         var library = PrefabLibrary.Of(
         [
             new("rwg_tile_residential_straight", "", new Int3(150, 20, 150), 0, 0, 0, [], null),
@@ -139,7 +137,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Empty_world_has_land_but_no_features()
     {
-        var stats = Measure(Blank(8));
+        var stats = Measure(TestWorlds.Blank(8, name: "Test world"));
         Assert.Equal(100, stats.LandPercent);
         Assert.Equal(0, stats.WaterPercent);
         Assert.Equal(0, stats.MinHeightMetres);
@@ -159,7 +157,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Fully_flooded_world_has_no_land_share()
     {
-        var world = Blank(2);
+        var world = TestWorlds.Blank(2, name: "Test world");
         world.Biomes = new IndexedLayer(new Grid<byte>(1, 1), [0x004000]);
         world.Water = new Grid<byte>(2, 2, [1, 1, 1, 1]);
 
@@ -172,7 +170,7 @@ public sealed class WorldStatisticsTests
     [Fact]
     public void Snapshot_statistics_match_the_committed_world_before_later_edits()
     {
-        var world = Blank(256);
+        var world = TestWorlds.Blank(256, name: "Test world");
         world.Water = new Grid<byte>(world.Size, world.Size);
         world.Roads = new Grid<byte>(world.Size, world.Size);
         world.Biomes = new IndexedLayer(new Grid<byte>(128, 128), [0x004000]);
