@@ -3547,7 +3547,7 @@
         <Border x:Name="MessagesPanel" DockPanel.Dock="Bottom" Height="{Binding MessagesHeight}" BorderThickness="0,1,0,0"
                 IsVisibleChanged="MessagesPanel_IsVisibleChanged"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding ShowMessages, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding MessagesPanelVisible, Converter={StaticResource BoolToVisibility}}">
             <Grid>
                 <DockPanel>
                     <DockPanel DockPanel.Dock="Top" Margin="12,4,4,0">
