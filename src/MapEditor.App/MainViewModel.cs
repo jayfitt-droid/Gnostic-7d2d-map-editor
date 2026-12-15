@@ -70,8 +70,10 @@ public sealed partial class MainViewModel : ObservableObject
         if (kind != MessageKind.Routine) SetProperty(ref _status, text, nameof(Status));
     }
 
-    /// <summary>Whether the Messages panel is open (View > Messages, Ctrl+M).</summary>
-    [ObservableProperty] private bool _showMessages;
+    /// <summary>The user's preference for showing the Messages panel (View > Messages, Ctrl+M).</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MessagesPanelVisible))] private bool _showMessages;
+
+    public bool MessagesPanelVisible => MessagesPanelVisibility.IsShown(HasWorld, ShowMessages);
 
     /// <summary>
     /// The Messages panel's preferred height (DIPs); drag its top edge to change it. A short window shows the panel
@@ -983,7 +985,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible), nameof(WorldOptionsVisible),
         nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(HintCardText), nameof(ShowPrefabCard),
-        nameof(MountainRangeOptionsVisible))]
+        nameof(MountainRangeOptionsVisible), nameof(MessagesPanelVisible))]
     private bool _hasWorld;
 
     public bool WorldToolsVisible => HasWorld && IsWorldMode;
