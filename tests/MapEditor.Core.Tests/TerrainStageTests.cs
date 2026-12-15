@@ -386,9 +386,10 @@ public sealed class TerrainStageTests : IDisposable
     }
 
     [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void A_layout_run_refreshes_the_mountain_mask_without_replacing_the_layout(bool areaOnly)
+    [InlineData(false, 0)]
+    [InlineData(true, 0)]
+    [InlineData(true, 128)]
+    public void A_layout_run_refreshes_the_mountain_mask_without_replacing_the_layout(bool areaOnly, int blendWidth)
     {
         var world = TwoBiomes(4096, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
         var grid = world.Biomes!.Indices;
@@ -405,6 +406,7 @@ public sealed class TerrainStageTests : IDisposable
         var settings = new GeneratorSettings
         {
             BiomeMode = areaOnly ? TerrainBiomeMode.AllBiomes : TerrainBiomeMode.CurrentLayout,
+            BiomeBlendWidth = blendWidth,
             Terrain = new() { Weights = new(1, 0, 0), Seed = 2 },
         };
         var stages = new GeneratorStages(world, settings, new(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla));
@@ -426,13 +428,109 @@ public sealed class TerrainStageTests : IDisposable
             Assert.Equal(InArea(i) ? original[i] : masked[i], grid.Data[i]);
 
         settings.Terrain = mountains;
+        var sharp = blendWidth > 0 ? world.Clone() : null;
+        if (sharp is not null) Run(sharp, mountains, area, flat);
         var repainted = Generate(flat);
         Assert.Contains(repainted.Cells, InArea);
+        if (sharp is not null)
+        {
+            Assert.False(sharp.Biomes!.Indices.Data.AsSpan().SequenceEqual(grid.Data));
+            for (int i = 0; i < grid.Data.Length; i++)
+                if (!InArea(i)) Assert.Equal(sharp.Biomes.Indices.Data[i], grid.Data[i]);
+        }
         var after = new Grid<byte>(grid.Width, grid.Height);
         grid.Data.CopyTo(after.Data, 0);
         repainted.Revert(after, biomeArea);
         for (int i = 0; i < after.Data.Length; i++)
             Assert.Equal(InArea(i) ? original[i] : masked[i], after.Data[i]);
+    }
+
+    [Fact]
+    public void Area_mountain_blend_keeps_existing_blended_borders_and_a_flat_rerun_restores_the_layout()
+    {
+        var world = TwoBiomes(4096, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        var grid = world.Biomes!.Indices;
+        world.Biomes.Palette.Add(BiomeLayout.DesertColor);
+        for (int z = 0; z < grid.Height; z++) grid.Row(z)[344..].Fill(2);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Blend biomes", session => BiomeBlend.Apply(grid, 16, 1, 1, session)));
+        byte[] original = [.. grid.Data];
+
+        var area = new GridRect(4, 4, 14, 12);
+        var settings = new GeneratorSettings
+        {
+            BiomeMode = TerrainBiomeMode.AllBiomes, BiomeBlendWidth = 128,
+            Terrain = new() { Weights = new(1, 0, 0), BiomeWeights = { [RwgBiome.Forest] = new(0, 0, 1) }, Seed = 2 },
+        };
+        var sharp = world.Clone();
+        var rawMask = Run(sharp, settings.Terrain, area).Mask.Cells.ToHashSet();
+        Assert.NotEmpty(rawMask);
+        var stages = new GeneratorStages(world, settings, new(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla));
+        BiomeMaskRecord mask = Generate();
+
+        // The far border crosses the selection, beyond the reach of any forest stamp.
+        Assert.All(rawMask, i => Assert.True(i % grid.Width < 328));
+        for (int z = 0; z < grid.Height; z++)
+            Assert.True(grid.Row(z)[328..].SequenceEqual(original.AsSpan(z * grid.Width + 328, grid.Width - 328)));
+        Assert.Contains(mask.Cells, i => !rawMask.Contains(i) && grid.Data[i] != original[i]);
+
+        settings.Terrain.BiomeWeights.Clear();
+        Generate(mask);
+        Assert.Equal(original, grid.Data);
+
+        BiomeMaskRecord Generate(BiomeMaskRecord? previous = null)
+        {
+            BiomeMaskRecord? next = null;
+            Assert.True(edits.Run(world, "Generate terrain", session =>
+                next = stages.Terrain(session, area: area, previousMask: previous).Result.Terrain.Mask));
+            return next!;
+        }
+    }
+
+    [Fact]
+    public void A_flat_area_rerun_removes_mountain_blend_patches_from_a_whole_map_run()
+    {
+        var sharp = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        var mixed = sharp.Clone();
+        var flat = sharp.Clone();
+        var settings = new GeneratorSettings
+        {
+            BiomeMode = TerrainBiomeMode.AllBiomes,
+            Biomes = new()
+            {
+                Layout = BiomeLayoutKind.Line, Seed = 13,
+                Shares = [new("Forest", BiomeLayout.ForestColor, 10), new("Snow", BiomeLayout.SnowColor, 10)],
+            },
+            Terrain = new() { Weights = new(0, 0, 1), Seed = 2 },
+        };
+        var rawMask = Generate(sharp).Cells.ToHashSet();
+        settings.BiomeBlendWidth = 128;
+        var mask = Generate(mixed);
+        settings.Terrain.Weights = new(1, 0, 0);
+        Generate(flat);
+
+        var area = new GridRect(1, 1, 7, 7);
+        var cells = area.Scale(TerrainStage.TileSize / 8);
+        var grid = mixed.Biomes!.Indices;
+        var sharpGrid = sharp.Biomes!.Indices;
+        var flatGrid = flat.Biomes!.Indices;
+        var patches = Enumerable.Range(0, grid.Data.Length).Where(i =>
+            cells.Contains(i % grid.Width, i / grid.Width) && !rawMask.Contains(i)
+            && grid.Data[i] != sharpGrid.Data[i] && grid.Data[i] != flatGrid.Data[i]).ToArray();
+        Assert.NotEmpty(patches);
+
+        Generate(mixed, area, mask);
+        Assert.All(patches, i => Assert.Equal(sharpGrid.Data[i], grid.Data[i]));
+
+        BiomeMaskRecord Generate(World world, GridRect? selected = null, BiomeMaskRecord? previous = null)
+        {
+            var stages = new GeneratorStages(world, settings, new(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla));
+            var edits = new EditRunner(new UndoStack());
+            BiomeMaskRecord? next = null;
+            Assert.True(edits.Run(world, "Generate terrain", session =>
+                next = stages.Terrain(session, area: selected, previousMask: previous).Result.Terrain.Mask));
+            return next!;
+        }
     }
 
     [Fact]

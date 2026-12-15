@@ -64,6 +64,10 @@ public sealed class GeneratorSettings
 
     public BiomeBandOptions BiomeBands { get; set; } = new();
 
+    /// <summary>Width of the biome mix on each side of a border, in metres.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BiomeBlendWidth { get; set; }
+
     private TerrainBiomeMode _biomeMode;
 
     public TerrainBiomeMode BiomeMode
@@ -231,6 +235,7 @@ public sealed class GeneratorSettings
         Name = name,
         Terrain = Terrain.Clone(),
         BiomeBands = new() { Bands = [.. BiomeBands.Bands], OnlyBandsThatAreOn = BiomeBands.OnlyBandsThatAreOn },
+        BiomeBlendWidth = BiomeBlendWidth,
         Towns = Towns.Clone(),
         Features = Features.Clone(),
         Highways = Highways.Clone(),
@@ -263,6 +268,7 @@ public sealed class GeneratorSettings
         Terrain.Erosion = own.Erosion;
         BiomeBands = (preset.BiomeBands ?? new()).Clone();
         BiomeBands.ByHeight = BiomeMode == TerrainBiomeMode.ByHeight;
+        BiomeBlendWidth = preset.BiomeBlendWidth;
         // A preset from before town sites, or the game's defaults, leaves the rows to come from rwgmixer.
         int townSeed = Towns.Seed;
         Towns = preset.Towns.Clone();
@@ -290,6 +296,7 @@ public sealed class GeneratorSettings
         GeneratedLand = GeneratedLand?.Clone(),
         Biomes = Biomes?.Clone(),
         BiomeBands = BiomeBands.Clone(),
+        BiomeBlendWidth = BiomeBlendWidth,
         BiomeMode = BiomeMode,
         OneBiomeColor = OneBiomeColor,
         PaintedTerrain = PaintedTerrain is null ? null : [.. PaintedTerrain],
@@ -344,6 +351,9 @@ public sealed class GeneratorPreset
 
     /// <summary>Null in a preset saved before biome height bands were added.</summary>
     public BiomeBandOptions? BiomeBands { get; set; }
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BiomeBlendWidth { get; set; }
 
     /// <summary>Town rows and the edge margin; empty rows mean rwgmixer's defaults for the world's size.</summary>
     public TownSiteOptions Towns { get; set; } = new();

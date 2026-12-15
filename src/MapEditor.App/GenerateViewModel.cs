@@ -250,7 +250,19 @@ public sealed partial class GenerateViewModel : ObservableObject
     public bool UsesOneBiome => BiomeMode == TerrainBiomeMode.OneBiome;
     public bool UsesBiomePattern => BiomeMode == TerrainBiomeMode.AllBiomes;
     public bool UsesBiomeShares => UsesBiomePattern || BiomeMode == TerrainBiomeMode.PerIsland;
+    public bool CanBlendBiomeBorders => UsesBiomeShares || BiomesByHeight;
     public bool CanRepaintBiomes => BiomeMode != TerrainBiomeMode.CurrentLayout;
+
+    public int BiomeBlendWidth
+    {
+        get => Math.Clamp(_settings.BiomeBlendWidth, 0, 256);
+        set
+        {
+            if (value == BiomeBlendWidth) return;
+            _settings.BiomeBlendWidth = value;
+            Changed();
+        }
+    }
 
     public IReadOnlyList<BiomeDefinition> LandBiomes { get; private set; } = [];
 
@@ -312,6 +324,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(UsesOneBiome));
         OnPropertyChanged(nameof(UsesBiomePattern));
         OnPropertyChanged(nameof(UsesBiomeShares));
+        OnPropertyChanged(nameof(CanBlendBiomeBorders));
         OnPropertyChanged(nameof(CanRepaintBiomes));
         OnPropertyChanged(nameof(BiomeSeed));
         OnPropertyChanged(nameof(BiomeLayout));

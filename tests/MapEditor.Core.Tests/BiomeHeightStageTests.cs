@@ -297,6 +297,87 @@ public sealed class BiomeHeightStageTests
     }
 
     [Fact]
+    public void Height_area_blend_does_not_take_patches_from_outside_the_repainted_region()
+    {
+        var world = WorldWithGround(_ => 50);
+        var settings = new GeneratorSettings
+        {
+            Terrain = { BaseHeight = 50 }, BiomeMode = TerrainBiomeMode.ByHeight, BiomeBlendWidth = 128,
+        };
+        var area = new GridRect(1, 1, 2, 2);
+
+        GenerateTerrain(world, settings, Data, new UndoStack(), area);
+
+        // The cells outside keep the old biome. They must not mix into the newly painted bands at the region's edge.
+        var painted = TerrainStage.RunRegion(area, world.Size);
+        for (int z = 4; z < world.Size; z += 8)
+            for (int x = 4; x < world.Size; x += 8)
+                Assert.Equal(painted.Contains(x, z) ? BiomeLayout.ForestColor : Existing, BiomeAt(world, x, z));
+    }
+
+    [Fact]
+    public void Height_borders_mix_throughout_the_repainted_terrain_feather()
+    {
+        var sharp = WorldWithGround(_ => 34);
+        var mixed = sharp.Clone();
+        var settings = new GeneratorSettings { Terrain = { BaseHeight = 112 }, BiomeMode = TerrainBiomeMode.ByHeight };
+        var area = new GridRect(1, 1, 2, 2);
+        GenerateTerrain(sharp, settings, Data, new UndoStack(), area);
+        settings.BiomeBlendWidth = 128;
+        GenerateTerrain(mixed, settings, Data, new UndoStack(), area);
+
+        var painted = TerrainStage.RunRegion(area, sharp.Size);
+        var selected = area.Scale(TerrainStage.TileSize);
+        int featherChanges = 0;
+        for (int z = 4; z < sharp.Size; z += 8)
+            for (int x = 4; x < sharp.Size; x += 8)
+                if (BiomeAt(sharp, x, z) != BiomeAt(mixed, x, z))
+                {
+                    Assert.True(painted.Contains(x, z));
+                    if (!selected.Contains(x, z) && BiomeAt(mixed, x, z) != Existing) featherChanges++;
+                }
+        Assert.True(featherChanges > 0);
+    }
+
+    [Fact]
+    public void A_submerged_biome_cannot_spread_onto_a_height_painted_shore()
+    {
+        var world = WorldWithGround(x => x < 512 ? 29 : 31);
+        var settings = new GeneratorSettings { BiomeBlendWidth = 128 };
+
+        Paint(world, settings);
+
+        for (int z = 4; z < world.Size; z += 8)
+            for (int x = 4; x < world.Size; x += 8)
+                Assert.Equal(x < 512 ? Existing : BiomeLayout.DesertColor, BiomeAt(world, x, z));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Height_blend_uses_the_terrain_seed_even_with_a_saved_layout(bool generateTerrain)
+    {
+        var first = WorldWithGround(x => x < 512 ? 43 : 85);
+        var second = first.Clone();
+        var settings = new GeneratorSettings
+        {
+            BiomeMode = TerrainBiomeMode.ByHeight, Terrain = { BaseHeight = 34, Seed = 23 },
+            Biomes = new() { Seed = 47 }, BiomeBlendWidth = 128,
+        };
+        Apply(first);
+        settings.Biomes.Seed++;
+        Apply(second);
+
+        Assert.Equal(first.Biomes!.Indices.Data, second.Biomes!.Indices.Data);
+
+        void Apply(World world)
+        {
+            if (generateTerrain) GenerateTerrain(world, settings, Data, new UndoStack(), new(1, 1, 3, 3));
+            else Paint(world, settings);
+        }
+    }
+
+    [Fact]
     public void Height_mode_puts_back_old_mountain_paint_only_in_the_area_it_regenerates()
     {
         var world = WorldWithGround(_ => 50);

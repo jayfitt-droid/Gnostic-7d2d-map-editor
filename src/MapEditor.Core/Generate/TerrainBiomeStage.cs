@@ -68,4 +68,16 @@ internal static class TerrainBiomeStage
         progress?.Report(1);
         return changed;
     }
+
+    internal static int CountChanged(Grid<byte> grid, byte[] before, GridRect cells)
+    {
+        int changed = 0;
+        for (int z = cells.Z0; z < cells.Z1; z++)
+            for (int x = cells.X0; x < cells.X1; x++)
+            {
+                int i = x + z * grid.Width;
+                if (before[i] != grid.Data[i]) changed++;
+            }
+        return changed;
+    }
 }

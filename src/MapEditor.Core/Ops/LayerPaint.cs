@@ -16,7 +16,9 @@ public static class LayerPaint
     /// Paints biome colour <paramref name="rgb"/> (a biomes.xml biomemapcolor) over the cells whose centres lie
     /// under <paramref name="tip"/> centred on (cx, cz). Returns the changed area in metres.
     /// </summary>
-    public static GridRect PaintBiome(World world, float cx, float cz, BrushTip tip, uint rgb, EditSession session)
+    /// <remarks>Use the same seed for every dab in a stroke. Blend is a fraction of the brush radius.</remarks>
+    public static GridRect PaintBiome(World world, float cx, float cz, BrushTip tip, uint rgb, EditSession session,
+        float blend = 0, int seed = 0)
     {
         if (CantPaintBiome(world, rgb) is not null) return GridRect.Empty;
         world.Biomes ??= NewBiomeLayer(world.Size);
@@ -28,7 +30,7 @@ public static class LayerPaint
             index = layer.Palette.Count - 1;
         }
         int scale = Math.Max(1, world.Size / layer.Indices.Width);
-        return PaintTip(layer.Indices, scale, cx, cz, tip, (byte)index, session);
+        return PaintTip(layer.Indices, scale, cx, cz, tip, (byte)index, session, Math.Clamp(blend, 0, 1), seed);
     }
 
     /// <summary>
@@ -65,12 +67,16 @@ public static class LayerPaint
     public static IndexedLayer NewBiomeLayer(int worldSize) =>
         new(new Grid<byte>(Math.Max(1, worldSize / 8), Math.Max(1, worldSize / 8)), [DefaultBiome]);
 
-    private static GridRect PaintTip(Grid<byte> grid, int scale, float cx, float cz, BrushTip tip, byte value, EditSession session)
+    private static GridRect PaintTip(Grid<byte> grid, int scale, float cx, float cz, BrushTip tip, byte value,
+        EditSession session, float blend = 0, int seed = 0)
     {
-        // Work in cells; a cell is painted when its centre falls inside the tip. Brushes smaller
-        // than a cell still paint the cell under the cursor. Falloff does not apply to these layers.
+        // Brushes smaller than a cell still paint the cell under the cursor. A brush under one cell in radius is
+        // too small to show a mixed edge, so it paints hard: blended, it would miss most cells.
+        float radius = tip.Radius / scale;
+        bool blended = blend > 0 && radius >= 1;
         float gx = cx / scale, gz = cz / scale;
-        var cellTip = tip with { Radius = Math.Max(tip.Radius / scale, 0.5f) };
+        var cellTip = tip with { Radius = Math.Max(radius, 0.5f) };
+        float innerEdge = 1 - blend;
         var rect = cellTip.Bounds(gx, gz).Clamp(grid.Width, grid.Height);
         if (rect.IsEmpty) return GridRect.Empty;
 
@@ -81,7 +87,15 @@ public static class LayerPaint
             var row = grid.Row(z);
             for (int x = rect.X0; x < rect.X1; x++)
             {
-                if (cellTip.Distance(x + 0.5f - gx, dz) > 1 || row[x] == value) continue;
+                if (row[x] == value) continue;
+                float distance = cellTip.Distance(x + 0.5f - gx, dz);
+                if (distance > 1) continue;
+                // Anchor the patches to biome cells, so revisiting a cell at the same chance cannot fill it in.
+                if (blended && distance > innerEdge)
+                {
+                    float chance = TerrainBrush.Falloff((distance - innerEdge) / blend);
+                    if (chance <= BiomeBlend.PatchValue(x, z, seed)) continue;
+                }
                 if (!touched)
                 {
                     session.Touch(grid, rect, scale);
@@ -92,7 +106,7 @@ public static class LayerPaint
         }
         // Floor, not a cast: a cursor just west or south of the map is outside it, not in cell 0 (#22).
         int cxCell = (int)MathF.Floor(gx), czCell = (int)MathF.Floor(gz);
-        if (!touched && grid.Contains(cxCell, czCell) && grid[cxCell, czCell] != value)
+        if (!blended && !touched && grid.Contains(cxCell, czCell) && grid[cxCell, czCell] != value)
         {
             session.Touch(grid, rect, scale);
             grid[cxCell, czCell] = value;

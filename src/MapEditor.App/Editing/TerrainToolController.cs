@@ -21,6 +21,7 @@ public sealed class TerrainToolController
     private Noise? _noise;
     private Erosion.Stroke? _erosion;
     private int _erosionSeed;
+    private int _biomeStrokeSeed;
     private bool _erase; // Shift held at stroke start: erase radiation or roads, drain water
     private readonly List<Vector2> _roadPoints = []; // grid metres, while a road is being drawn
     private readonly List<BridgeEnd?> _roadDecks = []; // for each road point, the bridge end it snapped to
@@ -127,6 +128,7 @@ public sealed class TerrainToolController
         if (tool == EditorTool.Road) label = "Erase road";
         _session = _edits.Begin(world, label);
         _strokeTool = tool;
+        if (tool == EditorTool.Biome) _biomeStrokeSeed = unchecked(_biomeStrokeSeed + 1);
         _noise = tool == EditorTool.Noise ? new Noise(Environment.TickCount) : null;
 
         if (tool == EditorTool.Flatten && !_vm.FlattenLocked && world.Height.Contains((int)grid.X, (int)grid.Y))
@@ -187,7 +189,8 @@ public sealed class TerrainToolController
                 return;
             case EditorTool.Biome:
                 if (_vm.SelectedBiome is { } biome)
-                    _map.InvalidateRegion(LayerPaint.PaintBiome(world, (float)grid.X, (float)grid.Y, tip, biome.Color, _session!));
+                    _map.InvalidateRegion(LayerPaint.PaintBiome(world, (float)grid.X, (float)grid.Y, tip, biome.Color,
+                        _session!, (float)(_vm.BiomeBrushBlend / 100), _biomeStrokeSeed));
                 return;
             case EditorTool.Radiation:
                 _map.InvalidateRegion(LayerPaint.PaintRadiation(world, (float)grid.X, (float)grid.Y, tip, _erase, _session!));

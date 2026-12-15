@@ -866,6 +866,13 @@
                             <TextBlock Text="{Binding BrushRotation, StringFormat=Rotation {0:0}°  (Q / E)}" Style="{StaticResource OptionLabel}" />
                             <Slider Minimum="0" Maximum="359" Value="{Binding BrushRotation}" Width="120" AutomationProperties.Name="Brush rotation" />
                         </StackPanel>
+                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Share of the brush radius that fades toward the edge. Set to 0% for a sharp edge.">
+                            <TextBlock Text="Blend" Style="{StaticResource OptionLabel}" />
+                            <Slider Minimum="0" Maximum="100" Value="{Binding BiomeBrushBlend}" Width="120" VerticalAlignment="Center"
+                                    IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Blend" />
+                            <TextBlock Text="{Binding BiomeBrushBlend, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
+                        </StackPanel>
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBrushTool, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Edge" Style="{StaticResource OptionLabel}" />
                             <ComboBox ItemsSource="{Binding BrushFalloffs}" SelectedItem="{Binding BrushFalloff}" MinWidth="100" AutomationProperties.Name="Brush edge" />
@@ -2597,6 +2604,14 @@
                                                     <TextBlock Text="Only paint the bands that are on" TextWrapping="Wrap" />
                                                 </CheckBox>
                                             </StackPanel>
+                                            <DockPanel Margin="0,8,0,0" Visibility="{Binding Generate.CanBlendBiomeBorders, Converter={StaticResource BoolToVisibility}}">
+                                                <TextBlock DockPanel.Dock="Left" Text="Blend borders" Style="{StaticResource GenLabel}" />
+                                                <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.BiomeBlendWidth, StringFormat={}{0} m}" Width="48"
+                                                           TextAlignment="Right" VerticalAlignment="Center" />
+                                                <Slider Minimum="0" Maximum="256" Value="{Binding Generate.BiomeBlendWidth}" IsSnapToTickEnabled="True"
+                                                        TickFrequency="8" SmallChange="8" LargeChange="32" VerticalAlignment="Center"
+                                                        AutomationProperties.Name="Blend borders" ToolTip="Width of the mix on each side of a biome border. Set to 0 for sharp borders." />
+                                            </DockPanel>
                                             <Button Content="Repaint biomes" Click="RepaintBiomes_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
                                                     Visibility="{Binding Generate.CanRepaintBiomes, Converter={StaticResource BoolToVisibility}}"
                                                     ToolTip="Paint the whole map on the current ground. Keeps the biome under built towns." />

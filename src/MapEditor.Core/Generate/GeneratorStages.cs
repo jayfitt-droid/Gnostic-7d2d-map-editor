@@ -92,7 +92,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
                      && !options.Shape.SameLand(saved.PlannedFor) && saved.Shares.Any(share => share.Weight > 0))
                 replan = saved;
         }
-        var terrainProgress = byHeight && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
+        int blendWidth = Math.Clamp(settings.BiomeBlendWidth, 0, 256);
+        bool blendLayout = blendWidth > 0 && mode is (TerrainBiomeMode.AllBiomes or TerrainBiomeMode.PerIsland);
+        var terrainProgress = (byHeight || blendLayout) && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
             cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs);
         cancel.ThrowIfCancellationRequested();
@@ -106,9 +108,32 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
 
         // Town planning reads the finished biome map, after the bands have been painted.
+        GridRect? selectedMetres = area?.Clamp(tiles, tiles).Scale(TerrainStage.TileSize);
+        var biomeProgress = progress is null ? null : new TerrainProgress(progress, 0.9, 0.1);
+        int biomeSeed = settings.Biomes?.Seed ?? settings.WorldSeed;
         var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
-            session, options.Seed, blendRegion, progress: progress is null ? null : new TerrainProgress(progress, 0.9, 0.1),
-            cancel: cancel, seaLevel: settings.SeaLevel) : null;
+            session, options.Seed, blendRegion, progress: biomeProgress,
+            cancel: cancel, seaLevel: settings.SeaLevel, blendWidth: blendWidth) : null;
+        if (blendLayout)
+        {
+            var grid = world.Biomes!.Indices;
+            int cell = Math.Max(1, world.Size / grid.Width);
+            var cells = BiomeHeightStage.CellsIn(grid, cell, selectedMetres);
+            // Revert already restored the old mask's colours. On a selected-area run only fresh stamp paint
+            // can introduce a new edge. Freeze its membership so a blend patch never becomes a stamp source.
+            var stampCells = result.Mask.Cells.Where(i => cells.Contains(i % grid.Width, i / grid.Width)).ToHashSet();
+            bool AtStamp(int target, int source) => stampCells.Contains(target) || stampCells.Contains(source);
+            if (area is null || stampCells.Count > 0)
+            {
+                var (protectedCells, _, _) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites, grid, cell, cells);
+                BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, biomeSeed, session, cells, protectedCells, cell,
+                    biomeProgress, cancel, (i, source, old, set) =>
+                    {
+                        if (AtStamp(i, source)) result.Mask.Note(i, old, set);
+                    }, canMix: area is null ? null : AtStamp);
+            }
+            biomeProgress?.Report(1);
+        }
         int cleared = 0, unusable = 0;
         if (!_addOnly && settings.Sites.Count > 0)
         {
@@ -135,7 +160,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return new(new(result, cleared, unusable, built) { BiomeBands = bands }, changes, result.Stamps, []);
     }
 
-    private sealed class TerrainProgress(IProgress<double> progress, double start, double span) : IProgress<double>
+    internal sealed class TerrainProgress(IProgress<double> progress, double start, double span) : IProgress<double>
     {
         public void Report(double value) => progress.Report(start + span * value);
     }
@@ -147,10 +172,12 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         IProgress<double>? progress = null, CancellationToken cancel = default)
     {
         var mode = settings.BiomeMode;
+        int blendWidth = Math.Clamp(settings.BiomeBlendWidth, 0, 256);
         if (mode == TerrainBiomeMode.CurrentLayout) return new(0, 0, 0);
         if (mode == TerrainBiomeMode.ByHeight)
             return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
-                session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel, seaLevel: settings.SeaLevel);
+                session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel, seaLevel: settings.SeaLevel,
+                blendWidth: blendWidth);
 
         cancel.ThrowIfCancellationRequested();
         GeneratorEditState.Touch(session, settings);
@@ -162,8 +189,17 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var shape = settings.GeneratedLand ?? settings.Terrain.Shape;
         var plan = layout is null ? null : TerrainBiomeStage.PlanFor(layout, mode, shape.Kind);
         var land = plan is null ? null : LandShapes.Build(world.Size, shape);
+        bool blend = layout is not null && blendWidth >= cell;
+        var before = blend ? (byte[])grid.Data.Clone() : null;
+        var paintProgress = blend && progress is not null ? new TerrainProgress(progress, 0, 0.8) : progress;
         int changed = TerrainBiomeStage.Paint(world, session, plan, settings.OneBiomeColor, layout?.Seed ?? 0,
-            data.Stamps, land, protectedCells, mask, progress, cancel);
+            data.Stamps, land, protectedCells, mask, paintProgress, cancel);
+        if (layout is not null && before is not null)
+        {
+            BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, layout.Seed, session, protectedCells: protectedCells,
+                cellSize: cell, progress: progress is null ? null : new TerrainProgress(progress, 0.8, 0.2), cancel: cancel);
+            changed = TerrainBiomeStage.CountChanged(grid, before, BiomeHeightStage.CellsIn(grid, cell, null));
+        }
         if (layout is not null) layout.PlannedFor = shape.Clone();
         return new(changed, towns, townArea);
     }

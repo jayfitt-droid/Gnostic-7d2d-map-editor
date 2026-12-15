@@ -91,7 +91,10 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Null(settings.LandDraft);
         Assert.Null(settings.Generator?.RoadPlan);
         if (settings.Generator is { } generator)
+        {
+            Assert.Equal(0, generator.BiomeBlendWidth);
             Assert.Equal(GeneratedLandSamples.Contains(release), generator.Terrain.Erosion.Enabled);
+        }
         Assert.Equal("Sample", world.Name);
         Assert.Equal(256, world.Size);
         Assert.Equal((ushort)(10000 + 7 * 3 + 9 * 5), world.Height[7, 9]);
