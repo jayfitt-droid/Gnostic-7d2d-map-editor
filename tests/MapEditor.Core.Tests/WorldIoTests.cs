@@ -15,7 +15,7 @@ public sealed class WorldIoTests : IDisposable
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Test", Size = Size, Height = new Grid<ushort>(Size, Size) };
+        var world = TestWorlds.Blank(Size, "Test");
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
                 world.Height[x, z] = World.MetresToHeight(40 + x * 0.1f + z * 0.05f);
@@ -32,7 +32,7 @@ public sealed class WorldIoTests : IDisposable
         world.Radiation[0, 15] = 255;
         world.Prefabs.Add(new PrefabInstance { Name = "abandoned_house_01", Position = new Int3(-100, 37, 20), Rotation = 2 });
         world.Spawns.Add(new SpawnPoint { X = 12.5f, Y = 40, Z = -7, RotationY = 90 });
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        TestWorlds.AddLevelFile(world);
         return world;
     }
 

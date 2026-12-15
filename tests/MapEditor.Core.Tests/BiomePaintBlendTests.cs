@@ -138,11 +138,10 @@ public sealed class BiomePaintBlendTests
 
     private static float Offset(int cell) => (cell + 0.5f) * CellSize - Centre;
 
-    private static World MakeWorld() => new()
+    private static World MakeWorld()
     {
-        Name = "Paint biome test",
-        Size = Centre * 2,
-        Height = new(Centre * 2, Centre * 2),
-        Biomes = new(new Grid<byte>(Centre * 2 / CellSize, Centre * 2 / CellSize), [LayerPaint.DefaultBiome, Snow]),
-    };
+        var world = TestWorlds.Blank(Centre * 2, "Paint biome test");
+        world.Biomes = new(new Grid<byte>(Centre * 2 / CellSize, Centre * 2 / CellSize), [LayerPaint.DefaultBiome, Snow]);
+        return world;
+    }
 }

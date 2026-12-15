@@ -1,21 +1,12 @@
 using System.IO.Compression;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
-using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Tests;
 
 public sealed class GroundRecordTests
 {
     private const int Size = 66;
-
-    private static World MakeWorld() => new()
-    {
-        Name = "Ground record",
-        Size = Size,
-        Height = new Grid<ushort>(Size, Size),
-        Roads = new Grid<byte>(Size, Size),
-    };
 
     /// <summary>The record without its compression: the deflate bytes may change with the runtime, the format may not.</summary>
     private static byte[] Inflate(byte[] ground)
@@ -28,7 +19,7 @@ public sealed class GroundRecordTests
     [Fact]
     public void Capture_pins_current_bytes_and_road_runs_and_restores_the_grids()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");
         var roads = world.Roads!;
         var runner = new EditRunner(new UndoStack());
         var area = new GridRect(62, 2, 66, 4);
@@ -73,7 +64,7 @@ public sealed class GroundRecordTests
     [Fact]
     public void HandOn_pins_rewritten_bytes()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");
         var roads = world.Roads!;
         var runner = new EditRunner(new UndoStack());
         var cell = new GridRect(3, 4, 4, 5);
@@ -108,7 +99,7 @@ public sealed class GroundRecordTests
     [Fact]
     public void Legacy_runs_pin_road_spans_and_restore_the_grids()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");
         var roads = world.Roads!;
         var runner = new EditRunner(new UndoStack());
         var area = new GridRect(2, 1, 6, 3);

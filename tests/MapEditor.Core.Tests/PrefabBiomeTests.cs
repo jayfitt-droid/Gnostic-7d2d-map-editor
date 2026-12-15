@@ -11,12 +11,9 @@ public sealed class PrefabBiomeTests
     /// <summary>West half forest, east half desert; biome cells are 8 m.</summary>
     private static World Land(params uint[] palette)
     {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size) };
-        var biomes = new Grid<byte>(Size / 8, Size / 8);
-        for (int z = 0; z < biomes.Height; z++)
-            for (int x = biomes.Width / 2; x < biomes.Width; x++)
-                biomes[x, z] = 1;
-        world.Biomes = new IndexedLayer(biomes, palette.Length > 0 ? [.. palette] : [Forest, Desert]);
+        var world = TestWorlds.Blank(Size);
+        int biomeSize = Size / 8;
+        world.Biomes = TestWorlds.SplitBiomes(biomeSize, biomeSize / 2, palette.Length > 0 ? [.. palette] : [Forest, Desert]);
         return world;
     }
 

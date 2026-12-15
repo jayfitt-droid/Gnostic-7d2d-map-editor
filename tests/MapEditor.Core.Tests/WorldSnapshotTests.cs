@@ -15,14 +15,14 @@ public sealed class WorldSnapshotTests : IDisposable
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Snap", Size = Size, Height = new Grid<ushort>(Size, Size) };
+        var world = TestWorlds.Blank(Size, "Snap");
         for (int i = 0; i < world.Height.Data.Length; i++) world.Height.Data[i] = (ushort)(i * 7);
         world.Biomes = new IndexedLayer(new Grid<byte>(Size / 8, Size / 8), [0x004000]);
         world.Roads = new Grid<byte>(Size, Size);
         world.Roads[5, 6] = (byte)RoadType.Gravel;
         world.Prefabs.Add(new PrefabInstance { Name = "house_01", Position = new Int3(-10, 37, 20) });
         world.Spawns.Add(new SpawnPoint { X = 1.5f, Y = 40, Z = -7 });
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        TestWorlds.AddLevelFile(world);
         return world;
     }
 

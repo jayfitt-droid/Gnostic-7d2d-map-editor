@@ -14,9 +14,8 @@ internal static class CraftedFiles
     /// <summary>A flat world at <paramref name="metres"/>, with a level file so that it can be written.</summary>
     public static World MakeWorld(float metres = 40)
     {
-        var world = new World { Name = "C", Size = Size, Height = new Grid<ushort>(Size, Size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(metres));
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        var world = TestWorlds.Flat(Size, metres, name: "C");
+        TestWorlds.AddLevelFile(world);
         return world;
     }
 

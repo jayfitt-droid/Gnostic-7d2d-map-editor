@@ -16,7 +16,7 @@ public sealed class ProjectTests : IDisposable
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Proj", Size = Size, Height = new Grid<ushort>(Size, Size) };
+        var world = TestWorlds.Blank(Size, "Proj");
         for (int i = 0; i < world.Height.Data.Length; i++) world.Height.Data[i] = (ushort)(i * 7);
         var biomes = new Grid<byte>(Size / 8, Size / 8);
         biomes[3, 4] = 1;
@@ -31,7 +31,7 @@ public sealed class ProjectTests : IDisposable
         prefab.ExtraAttributes.Add(new("help", "x"));
         world.Prefabs.Add(prefab);
         world.Spawns.Add(new SpawnPoint { X = 1.5f, Y = 40, Z = -7, RotationY = 90 });
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        TestWorlds.AddLevelFile(world);
         WorldXml.SetProperty(world.MapInfo, "Description", "test");
         return world;
     }

@@ -317,7 +317,7 @@ public sealed class MountainRangeTests
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Range", Size = Size, Height = new(Size, Size) };
+        var world = TestWorlds.Blank(Size, "Range");
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
                 world.Height[x, z] = (ushort)(World.MetresToHeight(50) + (x + z) % 257);
