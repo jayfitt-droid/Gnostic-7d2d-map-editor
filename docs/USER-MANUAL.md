@@ -480,9 +480,11 @@ The range adds to the existing ground and leaves the outline at its old height. 
 
 | Tool | Key | What it does |
 |---|---|---|
-| **Paint biome** | B | Paints the biome that you select in the Palette. |
+| **Paint biome** | B | Paints the biome that you select in the Palette. Use **Blend** to mix patches at the edge of the stroke. |
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
 | **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
+
+In the **Paint biome** tool options, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
 
 Water fill starts at the project's sea level when you open a world or change its sea level. A world opened from a game folder starts at 30 m.
 
@@ -793,6 +795,8 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 With **Whole map**, click **Generate terrain** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Selected area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
 
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
+
+With **All biomes**, **One biome per island**, or **By height**, set **Blend borders** to mix patches of nearby biomes. The value sets how far the mix can reach on each side of a border. Set it to **0 m** for sharp borders. **Generate terrain** and **Repaint biomes** use this setting. With **Selected area**, layout modes mix the edges of new mountain biome paint inside the selection. **By height** also mixes the bands where the new ground fades into the old ground.
 
 **Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate terrain**.
 
