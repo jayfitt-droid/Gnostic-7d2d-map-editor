@@ -987,7 +987,10 @@ The stage uses all traders in the world. These can come from stage 2, from the T
   - **Max trader distance**: the maximum distance from a trader to a spawn along a gravel road, in metres. The game uses 900.
   - **Near the opening quest's trader**: the game's first quest sends each new player to one trader. With this setting, all spawns are within 750 m of that trader. On for new projects.
 
-**No gravel roads yet** shows above the stage buttons when there are no gravel roads for spawns. The stage adds spawns only up to the minimum. Run **Wilderness POIs** first to add gravel roads for roadside spawns.
+When there are no gravel roads for spawns, the stage adds spawns only up to the minimum.
+
+- **No gravel roads yet** shows above the stage buttons when **Wilderness POIs** has not run. Run **Wilderness POIs** to add gravel roads for roadside spawns.
+- **No gravel roads** shows when **Wilderness POIs** ran but placed no gravel roads that spawns can use. Turn on **Gravel roads** in **Wilderness POIs**. Run **Wilderness POIs** again.
 
 **Edit on the map**: add, move, turn and remove spawns by hand. A spawn that you add or move stays when you run the stage again.
 
