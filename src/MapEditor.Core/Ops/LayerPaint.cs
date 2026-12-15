@@ -12,13 +12,15 @@ public static class LayerPaint
     /// <summary>Default biome when a world has no biome layer yet (pine forest).</summary>
     public const uint DefaultBiome = 0x004000;
 
+    private static readonly TerrainGradientNoise BiomeEdgeNoise = new(634);
+
     /// <summary>
     /// Paints biome colour <paramref name="rgb"/> (a biomes.xml biomemapcolor) over the cells whose centres lie
     /// under <paramref name="tip"/> centred on (cx, cz). Returns the changed area in metres.
     /// </summary>
-    /// <remarks>Use the same seed for every dab in a stroke. Blend is a fraction of the brush radius.</remarks>
+    /// <remarks>Blend and jitter are fractions of the radius. Use the same blend seed for every dab in a stroke.</remarks>
     public static GridRect PaintBiome(World world, float cx, float cz, BrushTip tip, uint rgb, EditSession session,
-        float blend = 0, int seed = 0)
+        float blend = 0, int seed = 0, float jitter = 0)
     {
         if (CantPaintBiome(world, rgb) is not null) return GridRect.Empty;
         world.Biomes ??= NewBiomeLayer(world.Size);
@@ -30,7 +32,8 @@ public static class LayerPaint
             index = layer.Palette.Count - 1;
         }
         int scale = Math.Max(1, world.Size / layer.Indices.Width);
-        return PaintTip(layer.Indices, scale, cx, cz, tip, (byte)index, session, Math.Clamp(blend, 0, 1), seed);
+        return PaintTip(layer.Indices, scale, cx, cz, tip, (byte)index, session, Math.Clamp(blend, 0, 1), seed,
+            Math.Clamp(jitter, 0, 1));
     }
 
     /// <summary>
@@ -68,16 +71,24 @@ public static class LayerPaint
         new(new Grid<byte>(Math.Max(1, worldSize / 8), Math.Max(1, worldSize / 8)), [DefaultBiome]);
 
     private static GridRect PaintTip(Grid<byte> grid, int scale, float cx, float cz, BrushTip tip, byte value,
-        EditSession session, float blend = 0, int seed = 0)
+        EditSession session, float blend = 0, int seed = 0, float jitter = 0)
     {
         // Brushes smaller than a cell still paint the cell under the cursor. A brush under one cell in radius is
-        // too small to show a mixed edge, so it paints hard: blended, it would miss most cells.
+        // too small to show a mixed or wavy edge.
         float radius = tip.Radius / scale;
         bool blended = blend > 0 && radius >= 1;
+        bool jittered = jitter > 0 && radius >= 1;
+        // Use broad bends with smaller waves, as in generated height-band biomes. Broaden them for larger tips
+        // and limit their amplitude so the edge does not fold back and leave holes around the solid core.
+        float noiseScale = Math.Max(128, 2.5f * tip.Radius);
+        float wander = jittered ? 0.58f * jitter : 0;
+        float outerEdge = 1 + wander;
         float gx = cx / scale, gz = cz / scale;
+        // Floor, not a cast: a cursor just west or south of the map is outside it, not in cell 0 (#22).
+        int cxCell = (int)MathF.Floor(gx), czCell = (int)MathF.Floor(gz);
         var cellTip = tip with { Radius = Math.Max(radius, 0.5f) };
-        float innerEdge = 1 - blend;
-        var rect = cellTip.Bounds(gx, gz).Clamp(grid.Width, grid.Height);
+        var boundsTip = cellTip with { Radius = cellTip.Radius * outerEdge };
+        var rect = boundsTip.Bounds(gx, gz).Clamp(grid.Width, grid.Height);
         if (rect.IsEmpty) return GridRect.Empty;
 
         bool touched = false;
@@ -89,12 +100,26 @@ public static class LayerPaint
             {
                 if (row[x] == value) continue;
                 float distance = cellTip.Distance(x + 0.5f - gx, dz);
-                if (distance > 1) continue;
-                // Anchor the patches to biome cells, so revisiting a cell at the same chance cannot fill it in.
-                if (blended && distance > innerEdge)
+                // Keep the cursor cell solid even at maximum jitter and blend.
+                if (!jittered || x != cxCell || z != czCell)
                 {
-                    float chance = TerrainBrush.Falloff((distance - innerEdge) / blend);
-                    if (chance <= BiomeBlend.PatchValue(x, z, seed)) continue;
+                    if (distance > outerEdge) continue;
+                    float edge = 1;
+                    if (jittered && distance > 1 - wander - (blended ? blend : 0))
+                    {
+                        float nx = (x + 0.5f) * scale / noiseScale;
+                        float nz = (z + 0.5f) * scale / noiseScale;
+                        edge += wander * Math.Clamp(BiomeEdgeNoise.Fbm(nx, nz, octaves: 2), -1, 1);
+                    }
+                    if (distance > edge) continue;
+
+                    // Anchor the patches to biome cells, so revisiting a cell at the same chance cannot fill it in.
+                    float innerEdge = edge - blend;
+                    if (blended && distance > innerEdge)
+                    {
+                        float chance = TerrainBrush.Falloff((distance - innerEdge) / blend);
+                        if (chance <= BiomeBlend.PatchValue(x, z, seed)) continue;
+                    }
                 }
                 if (!touched)
                 {
@@ -104,8 +129,6 @@ public static class LayerPaint
                 row[x] = value;
             }
         }
-        // Floor, not a cast: a cursor just west or south of the map is outside it, not in cell 0 (#22).
-        int cxCell = (int)MathF.Floor(gx), czCell = (int)MathF.Floor(gz);
         if (!blended && !touched && grid.Contains(cxCell, czCell) && grid[cxCell, czCell] != value)
         {
             session.Touch(grid, rect, scale);

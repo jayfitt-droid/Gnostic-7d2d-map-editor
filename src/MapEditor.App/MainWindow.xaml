@@ -873,6 +873,13 @@
                                     IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Blend" />
                             <TextBlock Text="{Binding BiomeBrushBlend, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
                         </StackPanel>
+                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="How far the edge of the brush moves in and out. At 100%, the edge moves up to about half the radius. Set to 0% for a smooth edge.">
+                            <TextBlock Text="Jitter" Style="{StaticResource OptionLabel}" />
+                            <Slider Minimum="0" Maximum="100" Value="{Binding BiomeBrushJitter}" Width="120" VerticalAlignment="Center"
+                                    IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Jitter" />
+                            <TextBlock Text="{Binding BiomeBrushJitter, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
+                        </StackPanel>
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBrushTool, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Edge" Style="{StaticResource OptionLabel}" />
                             <ComboBox ItemsSource="{Binding BrushFalloffs}" SelectedItem="{Binding BrushFalloff}" MinWidth="100" AutomationProperties.Name="Brush edge" />

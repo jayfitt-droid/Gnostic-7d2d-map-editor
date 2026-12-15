@@ -256,6 +256,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private double _brushRadius = 60;
     [ObservableProperty] private double _brushStrength = 0.5;
     [ObservableProperty] private double _biomeBrushBlend;
+    [ObservableProperty] private double _biomeBrushJitter;
     [ObservableProperty] private bool _erodeWater = true;
     [ObservableProperty] private bool _erodeWeather = true;
     private static readonly MountainRangeSettings DefaultMountainRange = new();
