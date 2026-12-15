@@ -43,7 +43,7 @@ public static class BiomeHeightStage
     public static BiomeHeightResult Run(World world, BiomeBandOptions options, StampLibrary stamps, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, EditSession session, int terrainSeed, GridRect? region = null,
         BiomeMaskRecord? mask = null, IProgress<double>? progress = null, CancellationToken cancel = default,
-        byte seaLevel = StampOp.DefaultWaterLevel)
+        byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0)
     {
         cancel.ThrowIfCancellationRequested();
         var layer = world.Biomes ?? throw new InvalidOperationException("This world has no editable biome map. Paint biomes first.");
@@ -59,6 +59,9 @@ public static class BiomeHeightStage
             return new(0, towns, townArea);
         }
 
+        bool blend = blendWidth >= cell;
+        var before = blend ? (byte[])grid.Data.Clone() : null;
+        double paintProgress = blend ? 0.8 : 1;
         var indices = bands.Select(band => layer.Palette.IndexOf(band.Color)).ToArray();
         var noise = new Noise(terrainSeed);
         var random = new Random(terrainSeed);
@@ -71,14 +74,19 @@ public static class BiomeHeightStage
         for (int z = cells.Z0; z < cells.Z1; z++)
         {
             cancel.ThrowIfCancellationRequested();
-            if ((z - cells.Z0) % reportEvery == 0) progress?.Report((double)(z - cells.Z0) / (cells.Z1 - cells.Z0));
-            int mz = Math.Min(world.Size - 1, z * cell + cell / 2);
+            if ((z - cells.Z0) % reportEvery == 0)
+                progress?.Report(paintProgress * (z - cells.Z0) / (cells.Z1 - cells.Z0));
             for (int x = cells.X0; x < cells.X1; x++)
             {
-                if (protectedCells is not null && protectedCells[x + z * grid.Width]) continue;
-                int mx = Math.Min(world.Size - 1, x * cell + cell / 2);
-                float height = World.HeightToMetres(world.Height[mx, mz]) - seaLevel;
-                if (height < 0) continue;
+                int at = x + z * grid.Width;
+                if (protectedCells is not null && protectedCells[at]) continue;
+                int mx = Centre(x), mz = Centre(z);
+                float height = HeightAboveSea(x, z);
+                if (height < 0)
+                {
+                    ProtectSkipped(at);
+                    continue;
+                }
 
                 // Shift all the edges together, with less wander where the lowest bands meet the sea.
                 float nx = mx / 360f + offsetX, nz = mz / 360f + offsetZ;
@@ -92,10 +100,14 @@ public static class BiomeHeightStage
                 float edgeHeight = Math.Max(0, height + wander * Math.Min(1, height / 20));
                 int band = bands.Length - 1;
                 while (band > 0 && edgeHeight < bands[band].Start) band--;
-                if (!bands[band].Enabled || (options.OnlyBandsThatAreOn && edgeHeight < bands[band].Start)) continue;
+                if (!bands[band].Enabled || (options.OnlyBandsThatAreOn && edgeHeight < bands[band].Start))
+                {
+                    ProtectSkipped(at);
+                    continue;
+                }
 
                 // This cell belongs to a band now, even if it was already the right colour.
-                mask?.Forget(x + z * grid.Width);
+                mask?.Forget(at);
                 int index = indices[band];
                 if (index == grid[x, z]) continue;
                 if (changed == 0) session.Touch(grid, cells, cell);
@@ -116,8 +128,25 @@ public static class BiomeHeightStage
             }
         }
         cancel.ThrowIfCancellationRequested();
+        if (before is not null)
+        {
+            BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, terrainSeed, session, cells, protectedCells, cell,
+                progress is null ? null : new GeneratorStages.TerrainProgress(progress, paintProgress, 1 - paintProgress), cancel,
+                // Cells outside the repainted region keep the last run's patches: they must not widen the band here.
+                sourceAllowed: (x, z) => cells.Contains(x, z) && HeightAboveSea(x, z) >= 0);
+            changed = TerrainBiomeStage.CountChanged(grid, before, cells);
+        }
         progress?.Report(1);
         return new(changed, towns, townArea);
+
+        int Centre(int coordinate) => Math.Min(world.Size - 1, coordinate * cell + cell / 2);
+
+        float HeightAboveSea(int x, int z) => World.HeightToMetres(world.Height[Centre(x), Centre(z)]) - seaLevel;
+
+        void ProtectSkipped(int at)
+        {
+            if (blend) (protectedCells ??= new BitArray(grid.Data.Length))[at] = true;
+        }
     }
 
     // A biome cell belongs to the region when its centre is inside it.

@@ -133,6 +133,38 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Fact]
+    public void Blend_width_survives_cloning_projects_and_presets()
+    {
+        var settings = Settings(BiomeLayoutKind.Line);
+        settings.BiomeBlendWidth = 128;
+        ProjectStore.Load(Save(NewWorld(), settings.Clone()), out var project);
+        Assert.Equal(128, project.Generator!.BiomeBlendWidth);
+        var preset = JsonSerializer.Deserialize<GeneratorPreset>(JsonSerializer.Serialize(settings.ToPreset("Blend")))!;
+        var loaded = new GeneratorSettings();
+        loaded.Apply(preset);
+        Assert.Equal(128, loaded.BiomeBlendWidth);
+    }
+
+    [Fact]
+    public void Generate_uses_the_original_layout_at_zero_and_mixes_its_borders_at_128()
+    {
+        var sharp = NewWorld();
+        var mixed = sharp.Clone();
+        var settings = Settings(BiomeLayoutKind.Circle2);
+        var expected = NewWorldGenerator.GenerateBiomes(sharp.Size, settings.Biomes!.ToPlan(), Data.Stamps, Seed, null);
+        var undo = new UndoStack();
+
+        Generate(sharp, settings);
+        Assert.Equal(Colours(expected), Colours(sharp));
+        settings.BiomeBlendWidth = 128;
+        Generate(mixed, settings, undo);
+        Assert.False(Colours(sharp).AsSpan().SequenceEqual(Colours(mixed)));
+        Assert.True(sharp.Height.Data.AsSpan().SequenceEqual(mixed.Height.Data));
+        Assert.NotNull(undo.Undo());
+        Assert.All(Colours(mixed), colour => Assert.Equal(HandPainted, colour));
+    }
+
+    [Fact]
     public void Generate_keeps_the_current_biome_layout()
     {
         var world = NewWorld();
@@ -345,6 +377,45 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Fact]
+    public void Repainting_with_blend_keeps_every_cell_under_the_built_town()
+    {
+        var sharp = NewWorld();
+        var mixed = sharp.Clone();
+        var settings = Settings(BiomeLayoutKind.Line);
+        settings.Sites = [new() { Built = true, Cells = [[1, 1]] }];
+        Repaint(sharp, settings, new UndoStack());
+        settings.BiomeBlendWidth = 128;
+        var result = Repaint(mixed, settings, new UndoStack());
+
+        Assert.Equal(1, result.TownsKept);
+        Assert.False(Colours(sharp).AsSpan().SequenceEqual(Colours(mixed)));
+        for (int z = 18; z < 38; z++)
+            for (int x = 18; x < 38; x++)
+                Assert.Equal(HandPainted, BiomeAt(mixed, x * 8 + 4, z * 8 + 4));
+        Assert.Equal(Colours(mixed).Count(colour => colour != HandPainted), result.CellsChanged);
+    }
+
+    [Fact]
+    public async Task Cancelling_during_blending_rolls_back_the_repaint()
+    {
+        var world = NewWorld();
+        var settings = Settings(BiomeLayoutKind.Line);
+        settings.BiomeBlendWidth = 128;
+        var before = Colours(world);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var progress = new SyncProgress(value => { if (value is > 0.85 and < 1) cancel.Cancel(); });
+        var stages = new GeneratorStages(world, settings, Data);
+
+        Assert.False(await edits.RunInBackgroundAsync(world, "Repaint biomes",
+            session => stages.RepaintBiomes(session, progress: progress, cancel: cancel.Token), cancel: cancel.Token));
+        Assert.True(cancel.IsCancellationRequested);
+        Assert.Equal(before, Colours(world));
+        Assert.Null(undo.Undo());
+    }
+
+    [Fact]
     public async Task Reroll_uses_the_new_seed_without_changing_heights_and_undo_restores_the_seed()
     {
         var world = NewWorld();
@@ -541,4 +612,9 @@ public sealed class TerrainBiomeModeTests : IDisposable
     private static uint BiomeAt(World world, int x, int z) => world.Biomes!.Palette[world.Biomes.Indices[x / 8, z / 8]];
     private static uint[] Colours(World world) => Colours(world.Biomes!);
     private static uint[] Colours(IndexedLayer layer) => layer.Indices.Data.Select(index => layer.Palette[index]).ToArray();
+
+    private sealed class SyncProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
 }
