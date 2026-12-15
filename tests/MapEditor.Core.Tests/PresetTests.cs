@@ -37,6 +37,63 @@ public sealed class PresetTests
     private static int Count(GeneratorSettings s, FeatureKind kind) => s.Features.Rows.Single(r => r.Kind == kind).Count;
 
     [Theory]
+    [InlineData(true, false, 96, 96)]
+    [InlineData(true, false, 300, 256)]
+    [InlineData(true, false, -8, 0)]
+    [InlineData(false, false, 96, 0)]
+    [InlineData(false, true, 96, 0)]
+    [InlineData(true, true, 96, 0)]
+    public void New_world_stores_the_blend_width_only_for_generated_layouts(bool generated, bool byHeight, int width, int expected)
+    {
+        var layout = generated ? new BiomeLayoutSettings() : null;
+
+        var settings = GeneratorSettings.ForNewWorld(5, [], 35, biomes: layout, biomesByHeight: byHeight, biomeBlendWidth: width);
+
+        Assert.Equal(expected, settings.BiomeBlendWidth);
+    }
+
+    [Theory]
+    [InlineData(true, false, 96, 96)]
+    [InlineData(true, false, 0, 0)]
+    [InlineData(false, false, 0, 160)]
+    [InlineData(false, true, 0, 160)]
+    public void Starting_preset_keeps_the_width_used_to_paint_a_generated_layout(bool generated, bool byHeight, int width, int expected)
+    {
+        var layout = generated ? new BiomeLayoutSettings() : null;
+        var settings = GeneratorSettings.ForNewWorld(5, [], 35, biomes: layout, biomesByHeight: byHeight, biomeBlendWidth: width);
+        var preset = Using("Big cities").ToPreset("Custom");
+        preset.BiomeBlendWidth = 160;
+
+        settings.ApplyNewWorldPreset(preset, Mixer);
+
+        Assert.Equal(expected, settings.BiomeBlendWidth);
+        Assert.Equal(preset.Towns.Rows.Count, settings.Towns.Rows.Count);
+
+        settings.Apply(preset, Mixer);
+        Assert.Equal(160, settings.BiomeBlendWidth);
+    }
+
+    [Theory]
+    [InlineData(LandShapeKind.Edges)]
+    [InlineData(LandShapeKind.Drawn)]
+    public void World_started_without_the_dialog_uses_the_presets_blend_width(LandShapeKind kind)
+    {
+        var preset = Using("Big cities").ToPreset("Custom");
+        preset.BiomeBlendWidth = 96;
+        var options = NewWorldGenerator.PresetOptions(BiomeTable.Vanilla, kind, 2048, preset, seed: 5);
+        var layout = BiomeLayoutSettings.From(options.BiomePlan!, options.Seed, options.Shape);
+        var settings = GeneratorSettings.ForNewWorld(options.Seed, options.Edges!, options.BaseHeight, options.Shape,
+            layout, biomeBlendWidth: options.BiomeBlendWidth);
+
+        settings.ApplyNewWorldPreset(preset, Mixer);
+
+        Assert.Equal(96, settings.BiomeBlendWidth);
+        var world = NewWorldGenerator.Create(options, StampLibrary.Empty, null);
+        var sharp = NewWorldGenerator.Create(options with { BiomeBlendWidth = 0 }, StampLibrary.Empty, null);
+        Assert.False(world.Biomes!.Indices.Data.AsSpan().SequenceEqual(sharp.Biomes!.Indices.Data));
+    }
+
+    [Theory]
     [InlineData("Hardcore", "Hardcore (saved)")]
     [InlineData("hardcore", "hardcore (saved)")]
     [InlineData(" Hardcore ", "Hardcore (saved)")]

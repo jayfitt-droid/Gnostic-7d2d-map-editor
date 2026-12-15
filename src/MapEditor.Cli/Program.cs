@@ -104,8 +104,10 @@ static string UsageText() => """
             --islands <2-12>           Number of islands for the Several islands shape (default 6).
             --edge <side>              north, east, south or west: the edge a peninsula joins (default south).
             --biome <name>             Paint the whole map one biome, by its biomes.xml name (default pine_forest).
-            --biomes <layout>          centerforest, centerwasteland, circle, circle2, line or by-height.
+            --biomes <layout>          centerforest, centerwasteland, circle, circle2, line, perisland or by-height.
                                        With by-height, Terrain paints bands after it shapes the ground.
+            --blend-borders <0-256>    With a generated layout: mix nearby biomes this far from borders, in metres
+                                       (default 0 for sharp borders).
             --weight <name>=<0-50>     With a generated layout: a biome's share, against the others (default: the game's;
                                        pine_forest 13, burnt_forest 18, desert 22, snow 23, wasteland 24).
                                        Repeat for each biome to change; 0 leaves a biome out.
@@ -235,6 +237,7 @@ static NewArguments? ParseNewArguments(string[] args, int seed)
             case "--islands": parsed.Shape.Islands = Number(value, arg, LandShape.MinIslands, LandShape.MaxIslands); break;
             case "--edge": parsed.Shape.PeninsulaEdge = Choice<MapEdge>(value, arg); break;
             case "--biome": parsed.OneBiome = value; break;
+            case "--blend-borders": parsed.BiomeBlendWidth = Number(value, arg, 0, 256); break;
             case "--biomes":
                 parsed.BiomesByHeight = value.Equals("by-height", StringComparison.OrdinalIgnoreCase);
                 if (!parsed.BiomesByHeight && !(Enum.TryParse<BiomeLayoutKind>(value, ignoreCase: true, out var kind) && Enum.IsDefined(kind)))
@@ -269,6 +272,7 @@ static NewArguments? ParseNewArguments(string[] args, int seed)
         throw new ArgumentException($"edges must be 4 letters, each L, W or N; '{parsed.Edges}' is not.");
     if (parsed.OneBiome is not null && (parsed.Layout is not null || parsed.BiomesByHeight)) throw new ArgumentException("Use --biome or --biomes, not both.");
     if (parsed.Weights.Count > 0 && parsed.Layout is null) throw new ArgumentException("--weight needs a generated biome layout.");
+    if (parsed.BiomeBlendWidth is not null && parsed.Layout is null) throw new ArgumentException("--blend-borders needs a generated biome layout.");
     if (!parsed.Generate && (parsed.Stages is not null || parsed.Preset is not null || parsed.Bridges))
         throw new ArgumentException("--stages, --preset and --bridges need --generate.");
     if (!parsed.Bridges && (parsed.BridgeMax is not null || parsed.ShortcutBridges)) throw new ArgumentException("--bridge-max and --shortcut-bridges need --bridges.");
@@ -309,7 +313,7 @@ static NewWorldOptions BuildNewWorldOptions(string output, NewArguments parsed, 
             Edges: styles, BiomePlan: plan, Shape: shape.IsShaped ? shape : null, BiomesByHeight: parsed.BiomesByHeight)
         : new NewWorldOptions(Path.GetFileName(output), parsed.Size, Seed: parsed.Seed, Biome: color, Edges: styles, BiomePlan: plan,
             Shape: shape.IsShaped ? shape : null, BiomesByHeight: parsed.BiomesByHeight);
-    return options with { SeaLevel = parsed.SeaLevel, KeepGroundHeight = parsed.KeepGround };
+    return options with { SeaLevel = parsed.SeaLevel, KeepGroundHeight = parsed.KeepGround, BiomeBlendWidth = parsed.BiomeBlendWidth ?? 0 };
 }
 
 static GeneratorSettings BuildNewGeneratorSettings(NewArguments parsed, NewWorldOptions options, EdgeStyle[] styles, uint color, BiomePlan? plan)
@@ -317,12 +321,13 @@ static GeneratorSettings BuildNewGeneratorSettings(NewArguments parsed, NewWorld
     var shape = parsed.Shape;
     // The Generate settings, as the app keeps them for a new world.
     return GeneratorSettings.ForNewWorld(parsed.Seed, styles, options.BaseHeight, shape,
-        plan is null ? null : BiomeLayoutSettings.From(plan, parsed.Seed, shape), parsed.BiomesByHeight, color, parsed.SeaLevel, parsed.KeepGround);
+        plan is null ? null : BiomeLayoutSettings.From(plan, parsed.Seed, shape), parsed.BiomesByHeight, color,
+        parsed.SeaLevel, parsed.KeepGround, options.BiomeBlendWidth);
 }
 
 static void ApplyNewPresetAndBridges(NewArguments parsed, GeneratorSettings settings, RwgMixer mixer)
 {
-    settings.Apply(parsed.Preset ?? GeneratorPreset.GameDefaults, mixer);
+    settings.ApplyNewWorldPreset(parsed.Preset ?? GeneratorPreset.GameDefaults, mixer);
     if (parsed.Bridges)
     {
         // Bridges are part of the join-up pass, as the app's "Bridge islands" is.
@@ -779,6 +784,7 @@ file sealed class NewArguments(int seed)
     public string? OneBiome { get; set; }
     public BiomeLayoutKind? Layout { get; set; }
     public bool BiomesByHeight { get; set; }
+    public int? BiomeBlendWidth { get; set; }
     public List<(string Name, int Weight)> Weights { get; } = [];
     public bool Generate { get; set; }
     public byte SeaLevel { get; set; } = StampOp.DefaultWaterLevel;

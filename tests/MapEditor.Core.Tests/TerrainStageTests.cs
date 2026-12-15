@@ -487,6 +487,52 @@ public sealed class TerrainStageTests : IDisposable
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Current_layout_blends_new_mountain_paint_and_a_flat_rerun_restores_the_layout(bool selectedArea)
+    {
+        var world = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        var grid = world.Biomes!.Indices;
+        world.Biomes.Palette.Add(BiomeLayout.DesertColor);
+        const int farBorder = 184;
+        for (int z = 0; z < grid.Height; z++) grid.Row(z)[farBorder..].Fill(2);
+        const int width = 96, cell = 8, seed = 1;
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Blend biomes", session => BiomeBlend.Apply(grid, width / cell, 1, seed, session)));
+        byte[] original = [.. grid.Data];
+
+        var settings = GeneratorSettings.ForNewWorld(seed, [EdgeStyle.None, EdgeStyle.None, EdgeStyle.None, EdgeStyle.None], 40,
+            biomes: new BiomeLayoutSettings { Seed = seed }, biomeBlendWidth: width);
+        settings.Terrain.Weights = new(1, 0, 0);
+        settings.Terrain.BiomeWeights[RwgBiome.Forest] = new(0, 0, 1);
+        settings.Terrain.Seed = 2;
+        var sharp = world.Clone();
+        var rawMask = Run(sharp, settings.Terrain).Mask.Cells.ToHashSet();
+        Assert.NotEmpty(rawMask);
+        var stages = new GeneratorStages(world, settings, new(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla));
+        var mask = Generate();
+
+        int untouched = farBorder - width / cell;
+        Assert.All(rawMask, i => Assert.True(i % grid.Width + width / cell < untouched));
+        for (int z = 0; z < grid.Height; z++)
+            Assert.True(grid.Row(z)[untouched..].SequenceEqual(original.AsSpan(z * grid.Width + untouched, grid.Width - untouched)));
+        Assert.Contains(mask.Cells, i => !rawMask.Contains(i) && grid.Data[i] != original[i]);
+
+        settings.Terrain.BiomeWeights.Clear();
+        Generate(mask);
+        Assert.Equal(original, grid.Data);
+
+        BiomeMaskRecord Generate(BiomeMaskRecord? previous = null)
+        {
+            BiomeMaskRecord? next = null;
+            Assert.True(edits.Run(world, "Generate terrain", session =>
+                next = stages.Terrain(session, area: selectedArea ? new GridRect(0, 0, 2048 / TerrainStage.TileSize, 2048 / TerrainStage.TileSize) : null,
+                    previousMask: previous, cancel: TestContext.Current.CancellationToken).Result.Terrain.Mask));
+            return next!;
+        }
+    }
+
     [Fact]
     public void A_flat_area_rerun_removes_mountain_blend_patches_from_a_whole_map_run()
     {

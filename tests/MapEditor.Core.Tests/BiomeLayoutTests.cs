@@ -1,4 +1,6 @@
+using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -94,6 +96,85 @@ public sealed class BiomeLayoutTests
         Assert.Equal(a.Indices.Data, b.Indices.Data);
         Assert.Equal(a.Palette, b.Palette);
         Assert.NotEqual(a.Indices.Data, c.Indices.Data);
+    }
+
+    [Theory]
+    [InlineData(BiomeLayoutKind.CenterForest, LandShapeKind.Edges, TerrainBiomeMode.AllBiomes)]
+    [InlineData(BiomeLayoutKind.PerIsland, LandShapeKind.Archipelago, TerrainBiomeMode.PerIsland)]
+    public void New_world_blends_generated_borders_the_same_way_as_repaint(
+        BiomeLayoutKind layout, LandShapeKind shapeKind, TerrainBiomeMode mode)
+    {
+        const int width = 96;
+        const int seed = 42;
+        var shape = new LandShape { Kind = shapeKind, Seed = GeneratorSettings.LandSeed(seed) };
+        var plan = new BiomePlan(layout, Vanilla);
+        var stamps = StampLibrary.Empty;
+        var options = new NewWorldOptions("Biomes", 4096, NoiseAmplitude: 0, Seed: seed, BiomePlan: plan, Shape: shape, BiomeBlendWidth: width);
+        var sharp = NewWorldGenerator.Create(options with { BiomeBlendWidth = 0 }, stamps, null);
+        var original = NewWorldGenerator.GenerateBiomes(options.Size, plan, stamps, seed, LandShapes.Build(options.Size, shape));
+        var blended = NewWorldGenerator.Create(options, stamps, null).Biomes!;
+        var sharpLayer = sharp.Biomes!;
+
+        Assert.Equal(original.Palette, sharpLayer.Palette);
+        Assert.Equal(original.Indices.Data, sharpLayer.Indices.Data);
+        Assert.Equal(sharpLayer.Indices.Data,
+            NewWorldGenerator.Create(options with { BiomeBlendWidth = 7 }, stamps, null).Biomes!.Indices.Data);
+        Assert.True(BorderEdges(blended.Indices) > BorderEdges(sharpLayer.Indices));
+
+        var settings = GeneratorSettings.ForNewWorld(seed, [], options.BaseHeight, shape, BiomeLayoutSettings.From(plan, seed, shape),
+            biomeBlendWidth: width);
+        settings.BiomeMode = mode;
+        var data = new GeneratorData(stamps, RwgMixer.Empty, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        var stages = new GeneratorStages(sharp, settings, data);
+        var edits = new EditRunner(new UndoStack());
+        edits.Failed += (_, failure) => throw failure.Error;
+        Assert.True(edits.Run(sharp, "Repaint biomes", session =>
+            stages.RepaintBiomes(session, cancel: TestContext.Current.CancellationToken)));
+        Assert.Equal(blended.Palette, sharpLayer.Palette);
+        Assert.Equal(blended.Indices.Data, sharpLayer.Indices.Data);
+    }
+
+    private static int BorderEdges(Grid<byte> grid)
+    {
+        int edges = 0;
+        for (int z = 0; z < grid.Height; z++)
+        {
+            for (int x = 0; x < grid.Width; x++)
+            {
+                byte biome = grid[x, z];
+                if (x > 0 && grid[x - 1, z] != biome) edges++;
+                if (z > 0 && grid[x, z - 1] != biome) edges++;
+            }
+        }
+        return edges;
+    }
+
+    [Fact]
+    public void Building_drawn_land_blends_its_repainted_layout()
+    {
+        var empty = new LandShape { Kind = LandShapeKind.Drawn, Drawing = new LandDrawing() };
+        var plan = new BiomePlan(BiomeLayoutKind.Line, Vanilla);
+        var options = new NewWorldOptions("Drawn biomes", 2048, NoiseAmplitude: 0, BiomePlan: plan, Shape: empty);
+        var stamps = StampLibrary.Empty;
+        var world = NewWorldGenerator.Create(options, stamps, null);
+        var settings = GeneratorSettings.ForNewWorld(options.Seed, [], options.BaseHeight, empty,
+            BiomeLayoutSettings.From(plan, options.Seed, empty), biomeBlendWidth: 96);
+        var terrain = settings.Terrain.Clone();
+        terrain.Shape.Drawing!.Strokes.Add(new(false, [new(256, 256), new(1792, 256), new(1792, 1792), new(256, 1792)]));
+        var data = new GeneratorData(stamps, RwgMixer.Empty, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        var stages = new GeneratorStages(world, settings, data);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        edits.Failed += (_, failure) => throw failure.Error;
+        var before = (byte[])world.Biomes!.Indices.Data.Clone();
+
+        Assert.True(edits.Run(world, "Build World", session =>
+            Assert.True(stages.Terrain(session, terrain, buildingWorld: true, cancel: TestContext.Current.CancellationToken).Result.Terrain.BiomesPlanned)));
+
+        var sharp = NewWorldGenerator.GenerateBiomes(options.Size, plan, stamps, options.Seed, LandShapes.Build(options.Size, terrain.Shape));
+        Assert.True(BorderEdges(world.Biomes.Indices) > BorderEdges(sharp.Indices));
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(before, world.Biomes.Indices.Data);
     }
 
     [Fact]

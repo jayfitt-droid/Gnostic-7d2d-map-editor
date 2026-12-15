@@ -21,6 +21,7 @@
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
             </Grid.RowDefinitions>
             <Grid.Resources>
                 <Style TargetType="TextBlock">
@@ -62,12 +63,21 @@
             <ComboBox Grid.Row="4" Grid.Column="1" x:Name="LayoutBox" Visibility="Collapsed" DisplayMemberPath="Label" AutomationProperties.Name="Biome layout"
                       ToolTip="Where each biome starts before it grows, as in the game's world generator" />
 
-            <TextBlock Grid.Row="5" Text="Preset" />
-            <ComboBox Grid.Row="5" Grid.Column="1" x:Name="PresetBox" DisplayMemberPath="Name"
+            <TextBlock Grid.Row="5" Text="Blend borders" Visibility="{Binding Visibility, ElementName=BlendBordersRow}" />
+            <DockPanel Grid.Row="5" Grid.Column="1" x:Name="BlendBordersRow" Visibility="Collapsed">
+                <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=BlendBordersSlider, StringFormat={}{0} m}"
+                           Width="48" TextAlignment="Right" />
+                <Slider x:Name="BlendBordersSlider" Minimum="0" Maximum="256" IsSnapToTickEnabled="True"
+                        TickFrequency="8" SmallChange="8" LargeChange="32" VerticalAlignment="Center"
+                        AutomationProperties.Name="Blend borders" ToolTip="Width of the mix on each side of a biome border. Set to 0 for sharp borders." />
+            </DockPanel>
+
+            <TextBlock Grid.Row="6" Text="Preset" />
+            <ComboBox Grid.Row="6" Grid.Column="1" x:Name="PresetBox" DisplayMemberPath="Name"
                       AutomationProperties.Name="Preset" ToolTip="{Binding SelectedItem.ToolTip, RelativeSource={RelativeSource Self}}" />
 
-            <TextBlock Grid.Row="6" Text="Seed" />
-            <Grid Grid.Row="6" Grid.Column="1">
+            <TextBlock Grid.Row="7" Text="Seed" />
+            <Grid Grid.Row="7" Grid.Column="1">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="*" />
                     <ColumnDefinition Width="Auto" />
@@ -76,7 +86,7 @@
                 <Button Grid.Column="1" Content="_Re-roll" Margin="8,4,0,4" Click="Reroll_Click" />
             </Grid>
 
-            <Expander Grid.Row="7" Grid.ColumnSpan="2" Margin="0,8,0,0" IsExpanded="False"
+            <Expander Grid.Row="8" Grid.ColumnSpan="2" Margin="0,8,0,0" IsExpanded="False"
                       AutomationProperties.Name="Advanced">
                 <Expander.Header>
                     <AccessText Text="_Advanced" />
@@ -169,9 +179,9 @@
                 </Grid>
             </Expander>
 
-            <TextBlock Grid.Row="8" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
+            <TextBlock Grid.Row="9" Grid.ColumnSpan="2" x:Name="ErrorText" Foreground="{DynamicResource SystemFillColorCriticalBrush}" TextWrapping="Wrap" />
 
-            <StackPanel Grid.Row="9" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
+            <StackPanel Grid.Row="10" Grid.ColumnSpan="2" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,12,0,0">
                 <Button x:Name="PrimaryButton" Content="Create &amp; Generate" IsDefault="True" Style="{DynamicResource AccentButtonStyle}" MinWidth="145" Margin="0,0,8,0" Click="Create_Click" />
                 <Button x:Name="BlankButton" Content="Create blank" MinWidth="100" Margin="0,0,8,0" Click="Create_Click" />
                 <Button Content="Cancel" IsCancel="True" Width="90" />

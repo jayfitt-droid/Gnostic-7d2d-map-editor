@@ -21,6 +21,7 @@ public sealed record NewWorldPreferences
     public bool BiomesByHeight { get; init; }
     public string? BiomeName { get; init; }
     public BiomeLayoutKind Layout { get; init; } = BiomeLayoutKind.CenterForest;
+    public int BiomeBlendWidth { get; init; }
     public Dictionary<string, int> BiomeShares { get; init; } = [];
     public string PresetName { get; init; } = BuiltInPresets.All[0].Name;
     public float BaseHeight { get; init; } = 35;
@@ -62,6 +63,7 @@ public sealed record NewWorldPreferences
             BiomeName = oneBiome?.Name,
             Layout = Enum.IsDefined(Layout) && (Layout != BiomeLayoutKind.PerIsland || shape == LandShapeKind.Archipelago)
                 ? Layout : defaults.Layout,
+            BiomeBlendWidth = BiomeBlendWidth is >= 0 and <= 256 ? BiomeBlendWidth : defaults.BiomeBlendWidth,
             BiomeShares = weights,
             PresetName = FindPreset(PresetName, presets).Name,
             BaseHeight = BaseHeight is >= 2 and <= 250 ? BaseHeight : defaults.BaseHeight,

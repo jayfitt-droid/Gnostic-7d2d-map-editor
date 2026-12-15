@@ -25,6 +25,7 @@ public enum EdgeStyle
 /// <param name="BiomePlan">A generated layout of several biomes (RWG's method), from the same seed.</param>
 /// <param name="Shape">The land's outline, which replaces border stamps when it has a coastline.</param>
 /// <param name="BiomesByHeight">Start with forest for height bands painted by Terrain.</param>
+/// <param name="BiomeBlendWidth">How far biome patches can mix on each side of a generated border, in metres.</param>
 public sealed record NewWorldOptions(
     string Name,
     int Size,
@@ -38,13 +39,34 @@ public sealed record NewWorldOptions(
     LandShape? Shape = null,
     bool BiomesByHeight = false,
     byte SeaLevel = StampOp.DefaultWaterLevel,
-    bool KeepGroundHeight = false);
+    bool KeepGroundHeight = false,
+    int BiomeBlendWidth = 0);
 
 /// <summary>Creates a blank world ready for editing.</summary>
 public static class NewWorldGenerator
 {
     public const int MinSize = 1024;
     public const int MaxSize = 16384;
+
+    /// <summary>The starting options for world creation from a preset without the New World dialog.</summary>
+    public static NewWorldOptions PresetOptions(BiomeTable biomes, LandShapeKind kind, int size, GeneratorPreset preset,
+        int? seed = null)
+    {
+        int worldSeed = seed ?? Random.Shared.Next(1, 100000);
+        var shares = BiomeLayout.DefaultShares(biomes);
+        var biome = shares.FirstOrDefault(b => b.Name.Contains("forest") && !b.Name.Contains("burnt")) ?? shares.FirstOrDefault();
+        return new("My World", size, BaseHeight: 35, NoiseAmplitude: 0, Seed: worldSeed,
+            Biome: biome?.Color ?? BiomeLayout.ForestColor,
+            Edges: [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land],
+            BiomePlan: new BiomePlan(BiomeLayoutKind.CenterForest, shares),
+            Shape: new LandShape
+            {
+                Kind = kind,
+                Seed = GeneratorSettings.LandSeed(worldSeed),
+                Drawing = kind == LandShapeKind.Drawn ? new LandDrawing() : null,
+            },
+            BiomeBlendWidth: preset.BiomeBlendWidth);
+    }
 
     public static World Create(NewWorldOptions o, StampLibrary stamps, byte[]? levelTemplate)
     {
@@ -69,9 +91,20 @@ public static class NewWorldGenerator
         });
 
         var land = o.Shape is { } shape ? LandShapes.Build(size, shape) : null;
-        world.Biomes = !o.BiomesByHeight && o.BiomePlan is { } plan
-            ? GenerateBiomes(size, plan, stamps, o.Seed, land)
-            : new IndexedLayer(new Grid<byte>(size / 8, size / 8), [o.BiomesByHeight ? BiomeLayout.ForestColor : o.Biome]);
+        if (!o.BiomesByHeight && o.BiomePlan is { } plan)
+        {
+            var layer = GenerateBiomes(size, plan, stamps, o.Seed, land);
+            var grid = layer.Indices;
+            int cell = Math.Max(1, size / grid.Width);
+            int width = Math.Clamp(o.BiomeBlendWidth, 0, 256);
+            if (width >= cell)
+                BiomeBlend.Apply(grid, (float)width / cell, 1, o.Seed, new EditSession("Blend biome borders"), cellSize: cell);
+            world.Biomes = layer;
+        }
+        else
+        {
+            world.Biomes = new IndexedLayer(new Grid<byte>(size / 8, size / 8), [o.BiomesByHeight ? BiomeLayout.ForestColor : o.Biome]);
+        }
         world.Roads = new Grid<byte>(size, size);
         world.Water = new Grid<byte>(size, size);
         world.Radiation = new Grid<byte>(size / 32, size / 32);

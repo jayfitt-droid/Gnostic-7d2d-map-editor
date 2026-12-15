@@ -192,7 +192,7 @@ public sealed class GeneratorSettings
     /// </summary>
     public static GeneratorSettings ForNewWorld(int worldSeed, EdgeStyle[] edges, float baseHeight, LandShape? shape = null,
         BiomeLayoutSettings? biomes = null, bool biomesByHeight = false, uint? oneBiomeColor = null,
-        byte seaLevel = StampOp.DefaultWaterLevel, bool keepGroundHeight = false)
+        byte seaLevel = StampOp.DefaultWaterLevel, bool keepGroundHeight = false, int biomeBlendWidth = 0)
     {
         var settings = new GeneratorSettings { SeaLevel = seaLevel, KeepGroundHeight = keepGroundHeight };
         settings.SetWorldSeed(worldSeed);
@@ -204,6 +204,7 @@ public sealed class GeneratorSettings
         // New World has painted the biomes already, so the Terrain card keeps them. By height paints its bands after
         // the terrain, so it stays the choice.
         settings.BiomeMode = biomesByHeight ? TerrainBiomeMode.ByHeight : TerrainBiomeMode.CurrentLayout;
+        if (biomes is not null && !biomesByHeight) settings.BiomeBlendWidth = Math.Clamp(biomeBlendWidth, 0, 256);
         // One biome per island needs Several islands: off them, the layout is the game's first.
         if (settings.Biomes is { Layout: BiomeLayoutKind.PerIsland } perIsland && settings.Terrain.Shape.Kind != LandShapeKind.Archipelago)
             perIsland.Layout = BiomeLayoutKind.CenterForest;
@@ -255,6 +256,14 @@ public sealed class GeneratorSettings
         if (Towns.Rows.Count == 0) Towns.Rows = TownSiteStage.DefaultRows(mixer);
         Features.Rows = FeatureStage.RowsFor(Features, mixer);
         preset.Adjust?.Invoke(this, mixer);
+    }
+
+    /// <summary>Applies the starting preset while keeping the blend width used to paint the new world's layout.</summary>
+    public void ApplyNewWorldPreset(GeneratorPreset preset, GameData.RwgMixer? mixer = null)
+    {
+        int width = BiomeBlendWidth;
+        Apply(preset, mixer);
+        if (Biomes is not null && BiomeMode == TerrainBiomeMode.CurrentLayout) BiomeBlendWidth = width;
     }
 
     private void ApplySettings(GeneratorPreset preset)

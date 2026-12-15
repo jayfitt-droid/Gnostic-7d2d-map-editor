@@ -1,3 +1,4 @@
+using System.Text.Json;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
@@ -45,6 +46,20 @@ public sealed class NewWorldPreferencesTests
 
         Assert.Equal(expected, result.SeaLevel);
         Assert.True(result.KeepGroundHeight);
+    }
+
+    [Theory]
+    [InlineData("{}", 0)]
+    [InlineData("{\"BiomeBlendWidth\":-1}", 0)]
+    [InlineData("{\"BiomeBlendWidth\":257}", 0)]
+    [InlineData("{\"BiomeBlendWidth\":0}", 0)]
+    [InlineData("{\"BiomeBlendWidth\":128}", 128)]
+    [InlineData("{\"BiomeBlendWidth\":256}", 256)]
+    public void Loads_a_remembered_blend_width_or_uses_sharp_borders(string json, int expected)
+    {
+        var saved = JsonSerializer.Deserialize<NewWorldPreferences>(json)!;
+
+        Assert.Equal(expected, saved.Normalize(BiomeTable.Vanilla, BuiltInPresets.All).BiomeBlendWidth);
     }
 
     [Fact]
