@@ -123,6 +123,97 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.Equal(new GameUserData(Profile, GameUserDataSource.UserOverride), GameInstall.Open(Game, Profile).UserData);
     }
 
+    [Theory]
+    [InlineData("Mods")]
+    [InlineData("mOdS")]
+    public void User_data_warning_names_the_mods_folder_and_the_folder_from_the_game_log(string name)
+    {
+        Log("output_log.txt", $"INF UserDataFolder: {Profile}");
+        var install = GameInstall.Open(Game);
+        string folder = Path.Combine(_root, name);
+
+        string? warning = install.UserDataFolderWarning(folder + Path.DirectorySeparatorChar);
+
+        Assert.NotNull(warning);
+        Assert.Contains($"\"{folder}\" is a Mods folder", warning);
+        Assert.Contains($"The game's log reports \"{Profile}\"", warning);
+    }
+
+    [Fact]
+    public void User_data_warning_checks_the_current_game_folder_and_its_children()
+    {
+        var install = GameInstall.Open(Game);
+        string child = Path.Combine(Game.ToUpperInvariant(), "Data", "Saves");
+
+        Assert.Contains($"\"{Game}\" is the game folder", install.UserDataFolderWarning(Game));
+        string? warning = install.UserDataFolderWarning(child + Path.DirectorySeparatorChar);
+        Assert.NotNull(warning);
+        Assert.Contains($"\"{child}\" is inside the game folder \"{Game}\"", warning);
+        Assert.Contains($"The default user data folder is \"{GameUserData.Default.Root}\"", warning);
+    }
+
+    [Fact]
+    public void User_data_warning_allows_the_mod_launcher_game_folder()
+    {
+        Write(Path.Combine(Game, "ModLauncher.cfg"), "{}");
+        var install = GameInstall.Open(Game);
+
+        Assert.Null(install.UserDataFolderWarning(Game));
+        Assert.Contains($"The Mod Launcher uses the game folder \"{Game}\"",
+            install.UserDataFolderWarning(install.ModsDir));
+    }
+
+    [Fact]
+    public void User_data_warning_checks_other_game_folders_and_their_children()
+    {
+        string otherGame = Path.Combine(_root, "other game");
+        string otherConfig = Path.Combine(otherGame, "Data", "Config");
+        Write(Path.Combine(otherConfig, "biomes.xml"), "<biomes />");
+        Write(Path.Combine(otherConfig, "rwgmixer.xml"), "<rwgmixer />");
+        var install = GameInstall.Open(Game);
+
+        Assert.Contains($"\"{otherGame}\" is another game's folder", install.UserDataFolderWarning(otherGame));
+        Assert.Contains($"inside the game folder \"{otherGame}\"",
+            install.UserDataFolderWarning(Path.Combine(otherGame, "player data", "nested")));
+    }
+
+    [Fact]
+    public void User_data_warning_allows_an_outside_folder_and_the_detected_folder()
+    {
+        string detected = Path.Combine(Game, "player data");
+        Log("output_log.txt", $"INF UserDataFolder: {detected}");
+        Directory.CreateDirectory(Profile);
+        var install = GameInstall.Open(Game);
+
+        Assert.Null(install.UserDataFolderWarning(Profile));
+        Assert.Null(install.UserDataFolderWarning(detected.ToUpperInvariant() + Path.DirectorySeparatorChar));
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData(" ")]
+    [InlineData("bad\0folder")]
+    public void User_data_warning_ignores_missing_or_malformed_paths(string? folder)
+    {
+        Assert.Null(GameInstall.Open(Game).UserDataFolderWarning(folder));
+    }
+
+    [Fact]
+    public void Saved_user_data_warning_explains_where_to_change_the_override()
+    {
+        string mods = Path.Combine(Game, "Mods");
+        var install = GameInstall.Open(Game, mods);
+
+        Assert.Equal($"Check this folder: \"{mods}\" is a Mods folder, not a user data folder. " +
+            "Settings > User Data Folder... can change it.", install.SavedUserDataFolderWarning);
+        Assert.Null(GameInstall.Open(Game, Profile).SavedUserDataFolderWarning);
+
+        Log("output_log.txt", $"INF UserDataFolder: {mods}");
+        Assert.Null(GameInstall.Open(Game).SavedUserDataFolderWarning);
+        Assert.Null(GameInstall.Open(Game, mods).SavedUserDataFolderWarning);
+    }
+
     [Fact]
     public void Undead_legacy_moves_worlds_and_saves_inside_user_data()
     {

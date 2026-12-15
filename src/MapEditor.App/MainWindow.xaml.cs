@@ -326,7 +326,8 @@ public partial class MainWindow : Window
         }
         var data = install.UserData;
         _vm.GameDataFolderText = $"Game {install.VersionLabel}\nUser data: {data.Root} ({data.SourceText})"
-            + (data.HasUndeadLegacy ? "\nUndead Legacy: worlds and saves in UndeadLegacy\\GeneratedWorlds and UndeadLegacy\\Saves." : "");
+            + (data.HasUndeadLegacy ? "\nUndead Legacy: worlds and saves in UndeadLegacy\\GeneratedWorlds and UndeadLegacy\\Saves." : "")
+            + (install.SavedUserDataFolderWarning is { } warning ? $"\n{warning}" : "");
     }
 
     /// <summary>Carries on without game data: the game's vanilla biome colours, no prefabs or stamps.</summary>
@@ -431,8 +432,13 @@ public partial class MainWindow : Window
             InitialDirectory = install.UserData.Root,
         };
         if (dialog.ShowDialog(this) != true || !CanChangeGameFolder()) return;
-        _settings.SetUserDataFolder(install.Root,
-            WorldFiles.SameFolder(dialog.FolderName, install.DetectedUserData.Root) ? null : dialog.FolderName);
+        string folder = dialog.FolderName;
+        bool isDetectedFolder = WorldFiles.SameFolder(folder, install.DetectedUserData.Root);
+        if (!isDetectedFolder && install.UserDataFolderWarning(folder) is { } warning &&
+            ThemedMessageBox.Show(this, warning, "User Data Folder", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+                ["Use this folder", "Cancel"], MessageBoxResult.No) != MessageBoxResult.Yes) return;
+
+        _settings.SetUserDataFolder(install.Root, isDetectedFolder ? null : folder);
         await ReloadGameDataAsync();
     }
 
