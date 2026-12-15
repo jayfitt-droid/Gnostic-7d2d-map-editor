@@ -3301,8 +3301,8 @@
                                                     Tag="{Binding Generate.RoadPlanWarningDetail}" />
                                 </Grid>
                                 <Grid Grid.Row="0" Visibility="{Binding IsSelected, ElementName=SpawnStageItem, Converter={StaticResource BoolToVisibility}}">
-                                    <ContentControl Style="{StaticResource GenerateWarning}" Content="No gravel roads yet"
-                                                    Tag="Only the minimum number of spawns go in. Run Wilderness POIs first to add spawns along its gravel roads."
+                                    <ContentControl Style="{StaticResource GenerateWarning}" Content="{Binding Generate.SpawnsWithoutRoadsTitle}"
+                                                    Tag="{Binding Generate.SpawnsWithoutRoadsDetail}"
                                                     Visibility="{Binding Generate.SpawnsWithoutRoads, Converter={StaticResource BoolToVisibility}}" />
                                 </Grid>
                                 <Border Grid.Row="1" Style="{StaticResource GenerateDivider}" />

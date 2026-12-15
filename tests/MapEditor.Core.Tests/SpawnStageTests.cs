@@ -71,6 +71,25 @@ public sealed class SpawnStageTests
         Assert.Equal(expected, SpawnStage.HasSpawnRoad(poi));
     }
 
+    [Theory]
+    [InlineData(false, "No gravel roads yet",
+        "Only the minimum number of spawns go in. Run Wilderness POIs first to add spawns along its gravel roads.")]
+    [InlineData(true, "No gravel roads",
+        "Wilderness POIs placed no gravel roads that spawns can use, so only the minimum number of spawns go in. " +
+        "Turn on Gravel roads there and run it again to add spawns along them.")]
+    public void The_no_roads_note_depends_on_whether_wilderness_ran(bool wildernessRan, string title, string detail)
+    {
+        Assert.Equal((title, detail), SpawnStage.NoRoadsNote(wildernessRan));
+    }
+
+    [Fact]
+    public void A_wilderness_run_that_placed_nothing_counts_as_run_for_the_no_roads_note()
+    {
+        Assert.Equal("No gravel roads yet", SpawnStage.NoRoadsNote(new GeneratorSettings()).Title);
+        Assert.Equal("No gravel roads", SpawnStage.NoRoadsNote(new GeneratorSettings { Done = [GeneratorStage.Wilderness] }).Title);
+        Assert.Equal("No gravel roads", SpawnStage.NoRoadsNote(new GeneratorSettings { RanEmpty = [GeneratorStage.Wilderness] }).Title);
+    }
+
     /// <summary>Pins the seeded spawn points, by a gravel road and topped up, and the records used to remove them.</summary>
     [Fact]
     public void A_seeded_spawns_run_gives_the_same_world_and_records()

@@ -502,6 +502,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     {
         OnPropertyChanged(nameof(HasWilderness));
         OnPropertyChanged(nameof(SpawnsWithoutRoads));
+        RefreshSpawnRoadNote();
         RefreshWildernessRequest();
     }
 
@@ -583,6 +584,14 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     /// <summary>There are no Stage 5 gravel roads that the spawn stage can use.</summary>
     public bool SpawnsWithoutRoads => !_settings.PlacedWilderness.Any(SpawnStage.HasSpawnRoad);
+    public string SpawnsWithoutRoadsTitle => SpawnStage.NoRoadsNote(_settings).Title;
+    public string SpawnsWithoutRoadsDetail => SpawnStage.NoRoadsNote(_settings).Detail;
+
+    private void RefreshSpawnRoadNote()
+    {
+        OnPropertyChanged(nameof(SpawnsWithoutRoadsTitle));
+        OnPropertyChanged(nameof(SpawnsWithoutRoadsDetail));
+    }
 
     public void RefreshSpawns() => OnPropertyChanged(nameof(HasSpawns));
 
@@ -713,6 +722,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(HighwaySelector));
         OnPropertyChanged(nameof(HighwayNothingPlaced));
         OnPropertyChanged(nameof(WildernessDone));
+        RefreshSpawnRoadNote();
         OnPropertyChanged(nameof(WildernessSelector));
         OnPropertyChanged(nameof(WildernessNothingPlaced));
         OnPropertyChanged(nameof(SpawnDone));
