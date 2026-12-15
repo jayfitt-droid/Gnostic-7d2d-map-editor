@@ -135,6 +135,8 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 
 Click **Layers** to choose what the map shows. Select **Dead ends** to mark each street tile exit that has no road or street tile in front of it. The markers update after each edit. You can see them before you run **Validate**.
 
+Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Grey tiles marked **Other** have no known district. The layer is off by default. The editor remembers your selection.
+
 ### Find a placed prefab
 
 The **Placed** tab lists every POI, street tile and part in your world.
