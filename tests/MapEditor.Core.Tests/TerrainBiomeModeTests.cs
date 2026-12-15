@@ -513,6 +513,24 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Fact]
+    public void Undoing_a_stage_keeps_the_seed_of_a_layout_made_after_it()
+    {
+        var world = NewWorld();
+        var settings = NewWorldSettings(null);
+        var undo = new UndoStack();
+        Generate(world, settings, undo);
+
+        settings.BiomeMode = TerrainBiomeMode.AllBiomes;
+        var seed = settings.EnsureBiomeLayout(Data.Biomes).Seed;
+        Assert.NotEqual(0, seed);
+        Assert.NotNull(undo.Undo());
+
+        Assert.Equal(seed, settings.Biomes!.Seed);
+        Assert.NotNull(undo.Redo());
+        Assert.Equal(seed, settings.Biomes!.Seed);
+    }
+
+    [Fact]
     public void Undoing_a_stage_keeps_the_biome_choice_pattern_and_shares_changed_after_it()
     {
         var world = NewWorld();

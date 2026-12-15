@@ -37,7 +37,8 @@ public static class GeneratorEditState
                 settings.Features.Seed, settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed) =
                 (seeds[0], seeds[1], seeds[2], seeds[3], seeds[4], seeds[5], seeds[6], seeds[7]);
             settings.Terrain.Erosion = settings.Terrain.Erosion with { Seed = seeds[9] };
-            if (settings.Biomes is { } biomes)
+            // A step taken with no layout holds no biome seed (0), so a layout made since keeps its own (#596).
+            if (state.Biomes is { } biomes)
             {
                 if (state.PlannedFor is not null) biomes.PlannedFor = state.PlannedFor.Clone();
                 biomes.Seed = seeds[8];
