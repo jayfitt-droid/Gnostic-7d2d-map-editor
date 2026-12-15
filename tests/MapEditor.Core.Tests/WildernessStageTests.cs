@@ -64,6 +64,18 @@ public sealed class WildernessStageTests
         WildernessStage.Run(world, options ?? new WildernessOptions(), pois, Library, Mixer, BiomeTable.Vanilla, [],
             session ?? new EditSession("Wilderness", world), keepClear: keepClear);
 
+    private static WildernessPoi SavedPoi(World world, string name, int gx, int gz, int rotation)
+    {
+        var (sx, sz) = Library.Find(name)!.Footprint(rotation);
+        int x0 = Math.Clamp((int)MathF.Round(gx - sx / 2f), 0, Math.Max(0, world.Size - sx));
+        int z0 = Math.Clamp((int)MathF.Round(gz - sz / 2f), 0, Math.Max(0, world.Size - sz));
+        return new WildernessPoi
+        {
+            Name = name, X = world.GridToWorld(x0), Z = world.GridToWorld(z0), Rotation = rotation,
+            Seed = 5, ByHand = true, Drawn = false,
+        };
+    }
+
     private static string? BiomeAt(World world, int gx, int gz) => TownGenerator.BiomeTagAt(world, BiomeTable.Vanilla, gx, gz);
 
     /// <summary>Checks seeded POIs and gravel roads, including the ground data needed to take them down.</summary>
@@ -327,13 +339,12 @@ public sealed class WildernessStageTests
         var world = Plateau(ramp: true);
         var ground = (ushort[])world.Height.Data.Clone();
         var roads = (byte[])world.Roads!.Data.Clone();
-        var pois = new List<WildernessPoi>();
-        var notes = new List<string>();
-        var poi = WildernessStage.PlaceByHand(world, Library.Find("cabin_01"), 300, 480, 0, new WildernessOptions { MaxRoad = 3000 }, pois,
-            Library, Mixer, BiomeTable.Vanilla, 5, new EditSession("Place", world), notes);
+        var poi = SavedPoi(world, "cabin_01", 300, 480, 0);
+        var pois = new List<WildernessPoi> { poi };
+        var result = Run(world, pois, new WildernessOptions { CountScale = 0, MaxRoad = 3000 });
 
-        Assert.NotNull(poi?.Road);
-        Assert.Empty(notes);
+        Assert.NotNull(poi.Road);
+        Assert.Empty(result.Notes);
         // It reaches the highway, and nowhere along it is steeper than the cap (1 in 4), with some room for sampling whole metres.
         var end = poi.Road.Points[^1];
         Assert.InRange(end[1], 190, 210);
@@ -386,14 +397,13 @@ public sealed class WildernessStageTests
                 world.Height[x, z] = TerrainBrush.ToRaw(Math.Clamp(170 - d, 40, 70));
             }
         var ground = (ushort[])world.Height.Data.Clone();
-        var pois = new List<WildernessPoi>();
-        var notes = new List<string>();
-        var poi = WildernessStage.PlaceByHand(world, Library.Find("cabin_01"), 300, 480, 0, new WildernessOptions { MaxRoad = 3000 }, pois,
-            Library, Mixer, BiomeTable.Vanilla, 5, new EditSession("Place", world), notes);
+        var poi = SavedPoi(world, "cabin_01", 300, 480, 0);
+        var pois = new List<WildernessPoi> { poi };
+        var result = Run(world, pois, new WildernessOptions { CountScale = 0, MaxRoad = 3000 });
 
-        Assert.NotNull(poi);
+        Assert.True(poi.Drawn);
         Assert.Null(poi.Road);
-        Assert.Contains(notes, n => n.Contains("1 POI has no way to a road that is not blocked or too steep"));
+        Assert.Contains("1 POI has no way to a road that is not blocked or too steep", Assert.Single(result.Notes));
         WildernessStage.TakeDown(world, pois, new EditSession("Down", world));
         Assert.Equal(ground, world.Height.Data);
     }
@@ -432,11 +442,10 @@ public sealed class WildernessStageTests
     public void POIs_placed_by_hand_stay_through_reruns_and_come_back_after_a_takedown()
     {
         var world = Land();
-        var pois = new List<WildernessPoi>();
+        var placed = SavedPoi(world, "camp_01", 1000, 1000, 1);
+        var pois = new List<WildernessPoi> { placed };
         var options = new WildernessOptions { Roads = false };
-        var placed = WildernessStage.PlaceByHand(world, Library.Find("camp_01"), 1000, 1000, 1, options, pois, Library, Mixer,
-            BiomeTable.Vanilla, 5, new EditSession("Place", world));
-        Assert.NotNull(placed);
+        Run(world, pois, new WildernessOptions { Roads = false, CountScale = 0 });
         Assert.True(placed.ByHand && placed.Drawn);
         Assert.Single(world.Prefabs);
 

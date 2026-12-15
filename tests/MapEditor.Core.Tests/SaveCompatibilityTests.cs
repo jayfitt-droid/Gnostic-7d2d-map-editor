@@ -4,6 +4,8 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using System.Text.Json.Serialization.Metadata;
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
@@ -319,8 +321,7 @@ public sealed class SaveCompatibilityTests : IDisposable
             $"Saving a {release} project again loses or changes what it held:\n" + string.Join("\n", problems));
     }
 
-    [Fact]
-    public void Legacy_generate_placements_round_trip_with_their_saved_names()
+    private string ProjectWithLegacyPlacements()
     {
         string old = Path.Combine(_dir, "legacy" + ProjectStore.Extension);
         File.Copy(SamplePath("v2.2.0" + ProjectStore.Extension), old);
@@ -342,7 +343,13 @@ public sealed class SaveCompatibilityTests : IDisposable
             JsonSerializer.Serialize(updated, manifest);
         }
 
-        var world = ProjectStore.Load(old, out var settings);
+        return old;
+    }
+
+    [Fact]
+    public void Legacy_generate_placements_round_trip_with_their_saved_names()
+    {
+        var world = ProjectStore.Load(ProjectWithLegacyPlacements(), out var settings);
         var generator = Assert.IsType<GeneratorSettings>(settings.Generator);
         Assert.Equal("town", Assert.Single(generator.Sites).Township);
         Assert.True(Assert.Single(generator.PlacedFeatures).ByHand);
@@ -355,6 +362,25 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.False(generate.GetProperty("Sites")[0].TryGetProperty("Pinned", out _));
         Assert.True(generate.GetProperty("PlacedFeatures")[0].GetProperty("Pinned").GetBoolean());
         Assert.True(generate.GetProperty("PlacedWilderness")[0].GetProperty("Pinned").GetBoolean());
+    }
+
+    [Fact]
+    public void A_pinned_wilderness_poi_from_an_old_project_stays_when_the_stage_runs()
+    {
+        var world = ProjectStore.Load(ProjectWithLegacyPlacements(), out var settings);
+        var pois = Assert.IsType<GeneratorSettings>(settings.Generator).PlacedWilderness;
+        var poi = Assert.Single(pois);
+        Assert.True(poi.ByHand);
+        Assert.False(poi.Drawn);
+        var library = PrefabLibrary.Of([new PrefabInfo("camp_01", "POIs", new Int3(20, 20, 20), -1, 0, 0, ["wilderness"], null)]);
+        var options = new WildernessOptions { Roads = false, CountScale = 0 };
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Generate wilderness", session =>
+            WildernessStage.Run(world, options, pois, library, RwgMixer.Empty, BiomeTable.Vanilla, [], session)));
+
+        Assert.Same(poi, Assert.Single(pois));
+        Assert.True(poi.Drawn);
+        Assert.Single(world.Prefabs, p => p.Name == "camp_01" && p.Position.X == poi.X && p.Position.Z == poi.Z);
     }
 
     [Theory]

@@ -93,14 +93,14 @@ public sealed class WildernessPoi
     public int Z { get; set; }
     public int Rotation { get; set; }
 
-    /// <summary>Seeds its marker prefabs and road exit, so a POI placed by hand comes back the same.</summary>
+    /// <summary>Seeds its marker prefabs and road exit so they can be drawn again the same way.</summary>
     public int Seed { get; set; }
 
-    /// <summary>Placed by hand: running the stage again keeps it.</summary>
+    /// <summary>Marks a POI placed by hand in an older project. The stage keeps it on a rerun.</summary>
     [JsonPropertyName("Pinned")]
     public bool ByHand { get; set; }
 
-    /// <summary>Whether it is in the world now (an earlier stage's run takes it out; POIs placed by hand come back on the next run).</summary>
+    /// <summary>Whether it is in the world now. Kept POIs are drawn again after a takedown.</summary>
     public bool Drawn { get; set; }
 
     /// <summary>The POI and the prefabs its markers spawned, as placed.</summary>
@@ -138,7 +138,7 @@ public sealed record WildernessResult(List<WildernessPoi> Added, List<string> No
 /// turns, on dry ground of one biome that varies by no more than 11 m. It sits on the median ground, flattened and
 /// blended over 18 m; its POI and part markers spawn more prefabs. A gravel road runs from one of its road exits to
 /// the nearest road. Extras: a count multiplier, a tier slider, a gap from towns and roads, a longest-road limit,
-/// and POIs placed by hand that re-runs keep. Runs after highways, so cells a highway crosses are skipped, as RWG does.
+/// and support for keeping hand-placed POIs from older projects. Runs after highways, so cells a highway crosses are skipped, as RWG does.
 /// </summary>
 public static class WildernessStage
 {
@@ -396,8 +396,8 @@ public static class WildernessStage
     }
 
     /// <summary>
-    /// Takes out the POIs and roads the last run placed (POIs placed by hand stay), then places new ones and lays their roads as
-    /// part of <paramref name="session"/>. <paramref name="pois"/> is updated in place, and is part of the undo step.
+    /// Takes down the previous POIs and roads, draws kept POIs again, then places new ones and lays their roads as
+    /// part of <paramref name="session"/>. <paramref name="pois"/> is updated in place as part of the undo step.
     /// </summary>
     /// <param name="keepClear">
     /// Areas (grid metres) no new POI (with its <see cref="WildernessOptions.Gap"/>) or gravel road may cross, though nothing
@@ -421,7 +421,7 @@ public static class WildernessStage
             return new WildernessResult([], notes, removed);
         }
 
-        // POIs placed by hand that an earlier stage took out come back first, on the ground as it is now.
+        // Draw kept POIs first, on the ground as it is now.
         foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
 
         var siteList = sites.ToList();
@@ -667,39 +667,12 @@ public static class WildernessStage
         }
     }
 
-    /// <summary>Draws a POI placed by hand again after an earlier stage took it out.</summary>
+    /// <summary>Draws a kept POI again after a takedown.</summary>
     private static void Redraw(Context ctx, WildernessPoi poi)
     {
         if (ctx.Library.Find(poi.Name) is not { } info) return;
         poi.Road = null;
         Draw(ctx, poi, info);
-    }
-
-    // ---- by hand ----
-
-    /// <summary>
-    /// Places a POI by hand, centred on grid point (<paramref name="gx"/>, <paramref name="gz"/>): the given
-    /// prefab, or the best scoring one there. Nothing is checked: hand placement may go anywhere. It gets a gravel road
-    /// if roads are on. Null if there is no prefab to place.
-    /// </summary>
-    public static WildernessPoi? PlaceByHand(World world, PrefabInfo? info, float gx, float gz, int rotation, WildernessOptions options,
-        List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, int seed, EditSession session, List<string>? notes = null)
-    {
-        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session);
-        info ??= ctx.Picker.Best([], 0, 0, 0, 0, new Vector2(gx, gz), TownGenerator.BiomeTagAt(world, biomes, (int)gx, (int)gz));
-        if (info is null) return null;
-        // Only once there is something to place, so a click that places nothing leaves no undo step (#22).
-        session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        rotation &= 3;
-        var (sx, sz) = info.Footprint(rotation);
-        int x0 = Math.Clamp((int)MathF.Round(gx - sx / 2f), 0, Math.Max(0, world.Size - sx));
-        int z0 = Math.Clamp((int)MathF.Round(gz - sz / 2f), 0, Math.Max(0, world.Size - sz));
-        var poi = new WildernessPoi { Name = info.Name, X = world.GridToWorld(x0), Z = world.GridToWorld(z0), Rotation = rotation, Seed = seed, ByHand = true };
-        Draw(ctx, poi, info);
-        pois.Add(poi);
-        if (options.Roads) LayRoads(ctx, [poi], notes ?? [], null, default);
-        if (ctx.CompressTasks.Count > 0) Task.WhenAll(ctx.CompressTasks).GetAwaiter().GetResult();
-        return poi;
     }
 
     /// <summary>Takes POIs (with their prefabs and roads) out of the world and the list.</summary>
@@ -716,7 +689,8 @@ public static class WildernessStage
 
     /// <summary>
     /// Takes every drawn POI and road out, newest first, putting back the ground each changed, for a re-run or an
-    /// earlier stage's run. POIs placed by hand stay in the list, ready to draw again; the rest are dropped. Returns how many came out.
+    /// earlier stage's run. Keeps hand-placed POIs from older projects in the list so they can be drawn again.
+    /// Returns how many came out.
     /// </summary>
     public static int TakeDown(World world, List<WildernessPoi> pois, EditSession session)
     {
