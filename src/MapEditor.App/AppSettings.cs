@@ -89,6 +89,9 @@ public sealed class AppSettings
     /// <summary>Whether the Dead ends layer is on.</summary>
     public bool ShowDeadEnds { get; set; }
 
+    /// <summary>Whether the Town districts layer is on (#581).</summary>
+    public bool ShowTownDistricts { get; set; }
+
     /// <summary>Whether the Messages panel was open when the editor last closed (#225).</summary>
     public bool ShowMessages { get; set; }
 
