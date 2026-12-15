@@ -306,6 +306,12 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.True(LevelFile.EndsWithGuid(exported));
         Assert.NotEqual(original[^32..], exported[^32..]);
         Assert.Equal(exported, world.ExtraFiles[WorldFiles.Level]);
+
+        // Re-export the same 3.x source with the compatible template. The folder now has a matching 2.x level.
+        world.ExtraFiles[WorldFiles.Level] = original;
+        WorldWriter.Write(world, Path.GetDirectoryName(path)!, new WorldWriteOptions { Install = install, Overwrite = true });
+        Assert.Equal(exported, File.ReadAllBytes(path));
+        Assert.Equal(exported, world.ExtraFiles[WorldFiles.Level]);
     }
 
     [Fact]

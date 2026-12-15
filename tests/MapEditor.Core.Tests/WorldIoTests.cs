@@ -461,7 +461,7 @@ public sealed class WorldIoTests : IDisposable
     public void New_level_guid_replaces_only_the_guid()
     {
         var world = MakeWorld();
-        byte[] ttw = [.. "ttw\0"u8, 1, 2, 3, 32, .. "A6BA93844F7C91B4E9667E128C5C0BAC"u8];
+        byte[] ttw = MakeLevel();
         world.ExtraFiles[WorldFiles.Level] = ttw;
 
         WorldWriter.Write(world, _dir, new WorldWriteOptions { NewLevelGuid = true });
@@ -473,6 +473,80 @@ public sealed class WorldIoTests : IDisposable
         Assert.True(LevelFile.EndsWithGuid(written));
         Assert.Equal(written, world.ExtraFiles[WorldFiles.Level]);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Export_back_to_original_folder_restores_its_guid(bool preserveExistingLevel)
+    {
+        string originalFolder = Path.Combine(_dir, "original");
+        string copyFolder = Path.Combine(_dir, "copy");
+        byte[] original = MakeLevel();
+        var world = MakeWorld();
+        world.ExtraFiles[WorldFiles.Level] = original;
+        WorldWriter.Write(world, originalFolder);
+
+        world = WorldReader.Read(originalFolder);
+        WorldWriter.Write(world, copyFolder, new WorldWriteOptions { NewLevelGuid = true });
+        byte[] copy = world.ExtraFiles[WorldFiles.Level];
+        Assert.NotEqual(original[^32..], copy[^32..]);
+        copy[^34] = 42; // A different level body must survive the GUID replacement.
+
+        WorldWriter.Write(world, originalFolder + Path.DirectorySeparatorChar, new WorldWriteOptions
+        {
+            Overwrite = true, PreserveExistingLevel = preserveExistingLevel, NewLevelGuid = !preserveExistingLevel,
+        });
+
+        byte[] written = File.ReadAllBytes(Path.Combine(originalFolder, WorldFiles.Level));
+        Assert.Equal(original[^32..], written[^32..]);
+        Assert.Equal(copy[..^32], written[..^32]);
+        Assert.Equal(written, world.ExtraFiles[WorldFiles.Level]);
+        Assert.NotEqual(copy[^32..], written[^32..]);
+    }
+
+    [Theory]
+    [InlineData(8, 127)] // Truncated game version
+    [InlineData(11, '2')] // Different game version, same format
+    [InlineData(4, 24)] // Different format, same game version
+    [InlineData(0, 'x')] // Wrong magic, but a valid GUID suffix
+    [InlineData(20, 0)] // Matching header, but no GUID suffix
+    public void New_level_guid_ignores_an_incompatible_target_level(int offset, int value)
+    {
+        var world = MakeWorld();
+        byte[] source = MakeLevel();
+        world.ExtraFiles[WorldFiles.Level] = source;
+        byte[] target = MakeLevel();
+        target[offset] = (byte)value;
+        string path = Path.Combine(_dir, WorldFiles.Level);
+        File.WriteAllBytes(path, target);
+
+        WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true, NewLevelGuid = true });
+
+        byte[] written = File.ReadAllBytes(path);
+        Assert.Equal(source[..^32], written[..^32]);
+        Assert.NotEqual(target[^32..], written[^32..]);
+        Assert.True(LevelFile.EndsWithGuid(written));
+        Assert.Equal(written, world.ExtraFiles[WorldFiles.Level]);
+    }
+
+    [Fact]
+    public void Overwriting_keeps_the_chosen_level_when_it_has_no_guid()
+    {
+        var world = MakeWorld();
+        byte[] target = MakeLevel();
+        byte[] source = target[..^33];
+        world.ExtraFiles[WorldFiles.Level] = source;
+        string path = Path.Combine(_dir, WorldFiles.Level);
+        File.WriteAllBytes(path, target);
+
+        WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true, NewLevelGuid = true });
+
+        Assert.Equal(source, File.ReadAllBytes(path));
+        Assert.Equal(source, world.ExtraFiles[WorldFiles.Level]);
+    }
+
+    private static byte[] MakeLevel() =>
+        [.. "ttw\0"u8, 23, 0, 0, 0, 10, .. "V 3.0 (b1)"u8, 7, 32, .. "A6BA93844F7C91B4E9667E128C5C0BAC"u8];
 
     /// <summary>Set MAPEDITOR_TEST_WORLD to a real world folder to run this.</summary>
     [Fact]
