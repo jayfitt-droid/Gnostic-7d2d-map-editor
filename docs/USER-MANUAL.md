@@ -252,9 +252,9 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 
 ### Start screen
 
-- Click **Make world** on the **Quick world** card to generate a complete world.
+- Click **Make world** on the **Quick world** card to generate a complete world. The world uses the **Blend borders** value of the preset on the card.
 - Click **New world...** to choose settings for a new world.
-- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project.
+- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
 - Click an entry under **Recent** to open it again. Each entry shows the name, type and a small map picture of the world. The editor makes the picture when you open or save the world. Until the picture is available, the entry shows a plain icon. The size and last modified date appear when available.
 - To keep an entry at the top of **Recent**, right-click it. Click **Pin to Recent**. Pinned entries show a pin icon. They stay on the list when you open other worlds. To release a pinned entry, right-click it. Click **Unpin from Recent**. If the editor cannot find a pinned entry and you remove it from the list, the editor also removes the pin.
 - Click **Open...** under **Get started** to select a project or a world file.
@@ -295,6 +295,7 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
    - **One biome** paints the whole map with the biome you select.
    - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line.
    - With **Land shape** set to **Several islands**, select **One biome per island** to give each island one biome. After you create the world, the Terrain stage also offers this choice when the land on the map is **Several islands**. In the Terrain stage, a hint tells you what **Generate terrain** and **Repaint biomes** paint.
+   - With a generated layout, set **Blend borders** to mix nearby biomes along their borders. Set it from 0 to 256 m. Use 0 m for sharp borders. This sets **Blend borders** in the Terrain stage to the same value.
    - **By height** starts the world with forest. Terrain paints biome bands when it generates the ground.
 6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
 7. Set the **Seed** or click **Re-roll** for a new seed.
@@ -798,7 +799,7 @@ With **Whole map**, click **Generate terrain** to apply the selected biome choic
 
 Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
 
-With **All biomes**, **One biome per island**, or **By height**, set **Blend borders** to mix patches of nearby biomes. The value sets how far the mix can reach on each side of a border. Set it to **0 m** for sharp borders. **Generate terrain** and **Repaint biomes** use this setting. With **Selected area**, layout modes mix the edges of new mountain biome paint inside the selection. **By height** also mixes the bands where the new ground fades into the old ground.
+With **All biomes**, **One biome per island**, **By height**, or **Current layout**, set **Blend borders** to mix patches of nearby biomes. The value sets how far the mix can reach on each side of a border. Set it to **0 m** for sharp borders. **Generate terrain** and **Repaint biomes** use this setting. With **Current layout**, **Generate terrain** mixes the edges of new mountain biome paint. With **Selected area**, all modes except **By height** mix the edges of new mountain biome paint inside the selection. **By height** also mixes the bands where the new ground fades into the old ground.
 
 **Repaint biomes** and **Re-roll** paint for the land on the map. A change to **Land shape** applies only when you click **Generate terrain**.
 
