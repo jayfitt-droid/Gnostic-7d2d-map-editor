@@ -53,14 +53,13 @@ public sealed class FeatureStageTests : IDisposable
         File.WriteAllBytes(Path.Combine(_dir, name + ".raw"), bytes);
     }
 
-    private static World Flat(float metres = 40, Func<int, int, float>? ground = null, int size = Size)
+    private static World WorldWithGround(Func<int, int, float> ground, int size = Size)
     {
-        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
-        if (ground is null) Array.Fill(world.Height.Data, TerrainBrush.ToRaw(metres));
-        else
-            for (int z = 0; z < size; z++)
-                for (int x = 0; x < size; x++)
-                    world.Height[x, z] = TerrainBrush.ToRaw(ground(x, z));
+        var world = TestWorlds.Blank(size);
+        world.Water = new Grid<byte>(size, size);
+        for (int z = 0; z < size; z++)
+            for (int x = 0; x < size; x++)
+                world.Height[x, z] = TerrainBrush.ToRaw(ground(x, z));
         return world;
     }
 
@@ -87,7 +86,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_seeded_features_run_gives_the_same_world_and_records()
     {
-        var world = Flat(size: 1200);
+        var world = TestWorlds.Flat(1200, water: true);
         var features = new List<Feature>();
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Generate features", session =>
             Run(world, Options(lakes: 2, craters: 2, seed: 3), features, session: session)));
@@ -123,7 +122,7 @@ public sealed class FeatureStageTests : IDisposable
             for (int tx = 0; tx < tiles / 2; tx++)
                 plan[tx + tz * tiles] = TerrainType.Mountains;
 
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         var features = new List<Feature>();
         var result = Run(world, Options(lakes: 4, canyons: 3, craters: 2), features, [town], plan);
 
@@ -150,7 +149,7 @@ public sealed class FeatureStageTests : IDisposable
         Assert.True(Wet(world) > 0);
 
         var again = new List<Feature>();
-        Run(Flat(), Options(lakes: 4, canyons: 3, craters: 2), again, [town], plan);
+        Run(TestWorlds.Flat(Size, water: true), Options(lakes: 4, canyons: 3, craters: 2), again, [town], plan);
         Assert.Equal(features.Select(f => (f.Kind, f.X, f.Z, f.Rotation)), again.Select(f => (f.Kind, f.X, f.Z, f.Rotation)));
     }
 
@@ -158,7 +157,7 @@ public sealed class FeatureStageTests : IDisposable
     public void What_doesnt_fit_is_reported()
     {
         var features = new List<Feature>();
-        var result = Run(Flat(), Options(lakes: 400), features);
+        var result = Run(TestWorlds.Flat(Size, water: true), Options(lakes: 400), features);
         Assert.InRange(features.Count, 1, 399);
         Assert.Equal([$"Placed {features.Count} of 400 lakes."], result.Shortfalls);
     }
@@ -166,7 +165,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_rerun_takes_the_last_features_out_exactly_and_keeps_features_placed_by_hand()
     {
-        var world = Flat(ground: (x, z) => 38 + (x * 7 + z * 3) % 11);
+        var world = WorldWithGround((x, z) => 38 + (x * 7 + z * 3) % 11);
         var ground = (ushort[])world.Height.Data.Clone();
         var features = new List<Feature>();
         var mixer = Mixer;
@@ -192,7 +191,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void Undo_puts_back_the_ground_the_water_and_the_list()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         var features = new List<Feature>();
         var session = new EditSession("Features", world);
         Run(world, Options(lakes: 2), features, session: session);
@@ -209,7 +208,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_crater_touching_water_fills_and_one_on_dry_ground_doesnt()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         // A pond at 30 m in the west half.
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size / 2; x++)
@@ -230,7 +229,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void No_feature_starts_out_in_a_land_shapes_sea()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         int tiles = Size / TerrainStage.TileSize;
         // The west half is sea the terrain stage left bare; the east half is land.
         var plan = new TerrainType[tiles * tiles];
@@ -253,7 +252,7 @@ public sealed class FeatureStageTests : IDisposable
     public void Lakes_and_rivers_fill_to_the_configured_sea_level()
     {
         const byte seaLevel = 60;
-        var world = Flat(65, size: 2048);
+        var world = TestWorlds.Flat(2048, 65, water: true);
         var settings = new GeneratorSettings { SeaLevel = seaLevel, Features = Options(lakes: 1, rivers: 1) };
         var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
@@ -274,7 +273,7 @@ public sealed class FeatureStageTests : IDisposable
     public void Keeping_ground_fills_lakes_and_rivers_to_the_level_their_ground_was_made_for()
     {
         // Ground at 35 m, made for the game's 30 m sea: a 60 m sea level must not put a 60 m slab of water on it.
-        var world = Flat(35, size: 2048);
+        var world = TestWorlds.Flat(2048, 35, water: true);
         var settings = new GeneratorSettings { SeaLevel = 60, KeepGroundHeight = true, Features = Options(lakes: 1, rivers: 1) };
         var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
@@ -288,7 +287,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void Keeping_ground_preserves_the_depth_of_mountain_lakes_and_long_rivers()
     {
-        var world = Flat(90, size: 2048);
+        var world = TestWorlds.Flat(2048, 90, water: true);
         var options = Options(lakes: 1, rivers: 1);
         options.MountainLakes = true;
         options.LongRivers = true;
@@ -309,7 +308,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_low_sea_leaves_the_feature_floor_at_two_metres()
     {
-        var world = Flat(15, size: 1024);
+        var world = TestWorlds.Flat(1024, 15, water: true);
         var settings = new GeneratorSettings { SeaLevel = 10, Features = Options(lakes: 1) };
         var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
         Assert.True(new EditRunner(new UndoStack()).Run(world, "Features",
@@ -324,7 +323,7 @@ public sealed class FeatureStageTests : IDisposable
         int tiles = Size / TerrainStage.TileSize;
         var allMountains = Enumerable.Repeat(TerrainType.Mountains, tiles * tiles).ToArray();
 
-        var high = Flat(100);
+        var high = TestWorlds.Flat(Size, 100, water: true);
         var rwg = new List<Feature>();
         var result = Run(high, Options(lakes: 2), rwg, plan: allMountains);
         Assert.Empty(rwg);
@@ -344,7 +343,7 @@ public sealed class FeatureStageTests : IDisposable
     public void Long_rivers_run_downhill_with_their_water_stepping_down()
     {
         // Ground falling 1 m every 40 m from west to east, from 140 m to 38 m.
-        var world = Flat(ground: (x, _) => 140 - x / 40f);
+        var world = WorldWithGround((x, _) => 140 - x / 40f);
         var options = Options(lakes: 0, rivers: 1, seed: 4);
         options.LongRivers = true;
         options.RiverSegments = 6;
@@ -372,7 +371,7 @@ public sealed class FeatureStageTests : IDisposable
     private static World RiverRidge()
     {
         // A 60 m wide ridge across the first stamp's path, above a slope that falls to the east.
-        return Flat(ground: (x, _) =>
+        return WorldWithGround((x, _) =>
         {
             int distance = Math.Abs(x - 320);
             float ridge = distance < 30 ? 2.5f * (1 + MathF.Cos(distance * MathF.PI / 30)) : 0;
@@ -458,7 +457,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_terrain_run_takes_down_features_it_reaches_and_features_placed_by_hand_come_back_on_the_next_run()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(Size, water: true);
         var features = new List<Feature>();
         FeatureStage.PlaceByHand(world, FeatureKind.Lake, 600, 600, Options(), features, _stamps, Mixer, PrefabLibrary.Empty, [], null, 35, 1,
             new EditSession("Place", world));
@@ -480,7 +479,7 @@ public sealed class FeatureStageTests : IDisposable
     [Fact]
     public void A_hand_placed_long_river_that_does_not_fit_leaves_no_undo_step()
     {
-        var world = Flat(size: 1200);
+        var world = TestWorlds.Flat(1200, water: true);
         var features = new List<Feature>();
         var options = Options(lakes: 0);
         options.LongRivers = true;
@@ -504,7 +503,7 @@ public sealed class FeatureStageTests : IDisposable
     [InlineData(0)]
     public void A_hand_placed_long_river_fills_at_the_current_ground_level_after_take_down(int rise)
     {
-        var world = Flat(ground: (x, _) => 140 - x / 40f, size: 1200);
+        var world = WorldWithGround((x, _) => 140 - x / 40f, size: 1200);
         var features = new List<Feature>();
         var options = Options(lakes: 0);
         options.LongRivers = true;

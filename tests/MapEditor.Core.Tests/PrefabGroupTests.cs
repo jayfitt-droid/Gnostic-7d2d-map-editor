@@ -17,7 +17,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Box_includes_only_whole_footprints_and_spawn_positions()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, -200, -200);
         var rider = Add(world, Poi, -190, -180);
         var trader = Add(world, Trader, -60, -130);
@@ -40,7 +40,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Move_carries_each_rider_once_levels_the_tiles_and_undoes_everything_together()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var first = Add(world, Tile, -350, -200, y: 19);
         var second = Add(world, Tile, -200, -200, y: 24);
         var rider = Add(world, Poi, -340, -180, y: 33);
@@ -89,7 +89,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Rotation_turns_all_members_about_one_centre()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var a = Add(world, Poi, 0, 0);
         var b = Add(world, Trader, 30, 11);
         var spawn = new SpawnPoint { X = 20, Z = 15.5f, Y = 50, RotationY = 90 };
@@ -118,7 +118,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Rotation_refuses_to_overlap_an_unselected_poi()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var a = Add(world, Poi, 0, 0);
         var b = Add(world, Trader, 30, 11);
         var blocker = Add(world, Poi, 34, -12); // Only its edge overlaps the turned footprint.
@@ -139,7 +139,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Rotation_carries_a_poi_on_its_selected_tile()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, 0, 0);
         var rider = Add(world, Poi, 10, 20);
         var group = new PrefabGroup(world, Library, [tile], []);
@@ -155,7 +155,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Rotation_allows_a_poi_to_turn_on_an_unselected_tile()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, 0, 0);
         var poi = Add(world, Poi, 20, 20);
         var group = new PrefabGroup(world, Library, [poi], []);
@@ -173,7 +173,7 @@ public sealed class PrefabGroupTests
     [InlineData(-1)]
     public void Opposite_turns_restore_a_prefab_group_with_a_fractional_spawn(int step)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var poi = Add(world, Poi, 0, 0);
         var spawn = new SpawnPoint { X = 20.5f, Y = 41, Z = 30.5f, RotationY = 90 };
         world.Spawns.Add(spawn);
@@ -195,7 +195,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Spawn_only_selection_turns_in_45_degree_steps()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var a = new SpawnPoint { X = -10, Y = 41 };
         var b = new SpawnPoint { X = 10, Y = 41 };
         world.Spawns.AddRange([a, b]);
@@ -214,7 +214,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Opposite_turns_restore_an_uneven_spawn_only_group()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var a = new SpawnPoint { Y = 41 };
         var b = new SpawnPoint { X = 80, Y = 41, RotationY = 90 };
         var c = new SpawnPoint { Z = 40, Y = 41, RotationY = 270 };
@@ -245,7 +245,7 @@ public sealed class PrefabGroupTests
     [InlineData(0, 1)]
     public void A_prefab_footprint_outside_the_map_blocks_the_whole_edit(int dx, int steps)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var edge = Add(world, Poi, 502, -20, y: 68);
         var other = Add(world, Trader, 490, 15, y: 52);
         var spawn = new SpawnPoint { X = 500, Y = 55, Z = 10, RotationY = 90 };
@@ -273,7 +273,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Drop_replaces_covered_prefabs_and_their_contents()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var moving = Add(world, Tile, -350, -200, y: 29);
         var rider = Add(world, Poi, -340, -180);
         var free = Add(world, Trader, -30, -200);
@@ -296,7 +296,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Part_overlap_with_a_tile_blocks_the_whole_drop()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var moving = Add(world, Tile, -350, -200);
         var free = Add(world, Poi, -30, -200);
         var blocked = Add(world, Tile, 100, -200);
@@ -318,7 +318,7 @@ public sealed class PrefabGroupTests
     [InlineData(false)]
     public void Part_overlap_with_a_bridge_blocks_the_drop(bool recorded)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var moving = Add(world, Poi, -350, -200);
         var bridge = Add(world, recorded ? Part : Bridge, 9, -200);
         var group = new PrefabGroup(world, Library, [moving], [], p => recorded && p == bridge);
@@ -337,7 +337,7 @@ public sealed class PrefabGroupTests
     [InlineData(true)]
     public void A_drop_can_replace_a_wholly_covered_bridge_prefab_without_a_bridge_record(bool recorded)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var moving = Add(world, Poi, -350, -200);
         var bridge = Add(world, Bridge, 0, -200);
         var group = new PrefabGroup(world, Library, [moving], [], p => recorded && p == bridge);
@@ -364,7 +364,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Delete_removes_the_group_and_restores_it_with_one_undo()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, -250, -150);
         var rider = Add(world, Poi, -230, -120);
         Add(world, Part, -225, -110);
@@ -395,7 +395,7 @@ public sealed class PrefabGroupTests
     public void Height_nudge_moves_prefabs_and_riders_and_reports_the_selected_prefabs(
         int blocks, bool selectRider, string expectedStatus)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, -250, -150, y: 29);
         var rider = Add(world, Poi, -230, -120);
         var otherRider = Add(world, Poi, -210, -120);
@@ -426,7 +426,7 @@ public sealed class PrefabGroupTests
     [InlineData(-1)]
     public void Height_nudge_reports_a_problem_when_only_spawn_points_are_selected(int blocks)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var spawn = new SpawnPoint { X = 20, Y = 41, Z = 20 };
         world.Spawns.Add(spawn);
         var group = new PrefabGroup(world, Library, [], [spawn]);
@@ -443,7 +443,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Clipboard_round_trip_keeps_tiles_riders_spawns_and_height_offsets()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var tile = Add(source, Tile, -150, -150, y: 31, rotation: 1);
         var poi = Add(source, Poi, -140, -120, y: 45, rotation: 3);
         poi.ExtraAttributes.Add(new("custom", "one & two"));
@@ -452,7 +452,7 @@ public sealed class PrefabGroupTests
         source.Spawns.Add(spawn);
 
         var copy = RoundTrip(source, [tile, trader], [spawn]);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         Array.Fill(target.Height.Data, World.MetresToHeight(60));
         var targetLibrary = PrefabLibrary.Of([Tile, Poi with { YOffset = -3 }, Trader]);
         var group = copy.PreparePaste(target, targetLibrary, _ => false, out int skipped);
@@ -480,7 +480,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Clipboard_round_trip_of_a_single_spawn_preserves_its_fractional_position_and_allows_a_turn()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var spawn = new SpawnPoint { X = 11.25f, Z = -4.5f, Y = 43, RotationY = 0 };
         world.Spawns.Add(spawn);
         var group = RoundTrip(world, [], [spawn]).PreparePaste(world, Library, _ => false, out int skipped);
@@ -499,10 +499,10 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Clipboard_skips_an_unknown_tile_but_pastes_its_known_poi()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var tile = Add(source, Tile, 0, 0);
         var poi = Add(source, Poi, 20, 30, y: 47);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         var group = RoundTrip(source, [tile], []).PreparePaste(target, PrefabLibrary.Of([Poi]), _ => false, out int skipped);
 
         var pasted = Paste(target, group, 0, 0);
@@ -534,7 +534,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_pasted_spawn_just_inside_the_edge_stays_inside_when_stored()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         // Just under the edge as a double, but 512 once stored as a float.
         var spawn = new SpawnPoint { X = 9.999999f, Y = 41, Z = 10 };
         world.Spawns.Add(spawn);
@@ -551,7 +551,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_moved_spawn_just_inside_the_edge_stays_inside_when_stored()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var spawn = new SpawnPoint { X = 9.999999f, Y = 41, Z = 10 };
         world.Spawns.Add(spawn);
         var group = new PrefabGroup(world, Library, [], [spawn]);
@@ -569,12 +569,12 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Paste_uses_the_rotated_preview_and_one_undo_restores_a_covered_poi_and_the_ground()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var poi = Add(source, Poi, -20, -20, rotation: 1);
         var trader = Add(source, Trader, 30, 20);
         var spawn = new SpawnPoint { X = 35.5f, Y = 41, Z = 40, RotationY = 90 };
         source.Spawns.Add(spawn);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         var group = RoundTrip(source, [poi, trader], [spawn]).PreparePaste(target, Library, _ => false, out _);
         var preview = group.Layout(150, 160, 1);
         var spot = Assert.Single(preview.Prefabs, p => p.Prefab.Name == Poi.Name).Spot;
@@ -607,10 +607,10 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_paste_partly_outside_the_map_keeps_the_whole_destination_unchanged()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var left = Add(source, Poi, -40, 0);
         var right = Add(source, Poi, 40, 0);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         var group = RoundTrip(source, [left, right], []).PreparePaste(target, Library, _ => false, out _);
         var undo = new UndoStack();
 
@@ -625,10 +625,10 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Paste_snaps_the_whole_group_to_the_nearby_street_grid()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var tile = Add(source, Tile, -150, 0);
         var poi = Add(source, Poi, -140, 20);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         Add(target, Tile, 0, 0);
         var group = RoundTrip(source, [tile], []).PreparePaste(target, Library, _ => false, out _);
         var (dx, dz) = group.DeltaTo(228, 79);
@@ -646,7 +646,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_drag_that_snaps_back_to_the_start_changes_nothing()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         Add(world, Tile, 0, 0);
         var poi = Add(world, Poi, 150, 20, y: 45);
         var other = Add(world, Trader, 300, 300);
@@ -669,7 +669,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_drag_that_snaps_to_a_new_place_still_moves()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         Add(world, Tile, 0, 0);
         var poi = Add(world, Poi, 150, 20, y: 45);
         var undo = new UndoStack();
@@ -686,7 +686,7 @@ public sealed class PrefabGroupTests
     [InlineData(true)]
     public void A_move_keeps_each_poi_height_above_the_ground(bool flatten)
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var raised = Add(world, Poi, 0, 0, y: 43);
         var lowered = Add(world, Trader, 30, 0, y: 38);
         var onGround = Add(world, Poi, 60, 0);
@@ -708,7 +708,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_turn_keeps_each_poi_height_above_the_ground()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var raised = Add(world, Poi, 0, 0, y: 43);
         var onGround = Add(world, Trader, 30, 11);
         var undo = new UndoStack();
@@ -725,7 +725,7 @@ public sealed class PrefabGroupTests
     [Fact]
     public void A_raised_poi_on_a_moved_tile_moves_with_its_tile()
     {
-        var world = Flat();
+        var world = TestWorlds.Flat(1024);
         var tile = Add(world, Tile, 0, 0, y: 29);
         var rider = Add(world, Poi, 10, 20, y: 44);
         SetGround(world, 300, 0, 150, 150, 60);
@@ -741,14 +741,14 @@ public sealed class PrefabGroupTests
     [Fact]
     public void Clipboard_excludes_protected_bridge_pieces_and_paste_cannot_replace_a_bridge()
     {
-        var source = Flat();
+        var source = TestWorlds.Flat(1024);
         var tile = Add(source, Tile, 0, 0);
         var manual = Add(source, Bridge, 10, 20);
         var stage = Add(source, Bridge, 30, 10);
         var copy = PrefabClipboard.Capture(source, Library, [tile, stage], [], p => p == manual || p == stage, out int skipped);
         Assert.Equal(2, skipped);
         Assert.Equal(1, copy.Count);
-        var target = Flat();
+        var target = TestWorlds.Flat(1024);
         var existing = Add(target, Bridge, 0, 0);
         var group = copy.PreparePaste(target, Library, p => p == existing, out _);
 
@@ -771,13 +771,6 @@ public sealed class PrefabGroupTests
         Assert.True(new EditRunner(undo ?? new UndoStack()).Run(world, "Paste selection",
             s => pasted = group.Paste(dx, dz, steps, flatten, s, snap)));
         return Assert.IsType<GroupPasteResult>(pasted);
-    }
-
-    private static World Flat()
-    {
-        var world = new World { Name = "Group", Size = 1024, Height = new Grid<ushort>(1024, 1024) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(40));
-        return world;
     }
 
     private static PrefabInstance Add(World world, PrefabInfo info, int x, int z, int y = 40, int rotation = 0)

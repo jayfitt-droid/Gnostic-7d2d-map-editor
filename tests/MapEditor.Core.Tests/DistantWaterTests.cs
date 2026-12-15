@@ -19,13 +19,9 @@ public sealed class DistantWaterTests
     private static readonly PrefabInfo Shed = new("shed", "POIs", new Int3(3, 4, 2), -1, 0, 1, [], null);
     private static readonly PrefabLibrary Library = PrefabLibrary.Of([Trader, Post, Shed]);
 
-    private static World Flat(int size = 1024)
+    private static World WorldWithTraderAndSpawn(int size = 1024)
     {
-        var world = new World
-        {
-            Name = "T", Size = size, Height = new Grid<ushort>(size, size), Roads = new Grid<byte>(size, size), Water = new Grid<byte>(size, size),
-        };
-        Array.Fill(world.Height.Data, TerrainBrush.ToRaw(Ground));
+        var world = TestWorlds.Flat(size, Ground, water: true, roads: true);
         world.Prefabs.Add(new PrefabInstance { Name = Trader.Name, Position = new Int3(world.GridToWorld(900), Ground, world.GridToWorld(900)) });
         world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(880), Y = Ground + 1, Z = world.GridToWorld(880) });
         return world;
@@ -41,7 +37,7 @@ public sealed class DistantWaterTests
 
     private static World ChannelAndHollow(int hollowX = HollowX)
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         for (int z = 500; z <= 511; z++) SetWater(world, ChannelX, z);
         // Leave two metres of the original 40 m ground between the channel and the hollow.
         for (int z = HollowZ; z <= HollowZ + 4; z++)
@@ -87,7 +83,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void A_gentle_beach_at_and_above_water_level_is_not_listed()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         for (int z = 496; z <= 511; z++)
         {
             for (int x = 496; x <= 503; x++) SetWater(world, x, z);
@@ -99,7 +95,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void A_low_strip_within_two_metres_of_the_water_is_not_listed()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         for (int z = 496; z <= 511; z++)
         {
             SetWater(world, ChannelX, z);
@@ -112,7 +108,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void The_shore_limit_uses_distance_in_metres()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         SetWater(world, 502, 502);
         SetGround(world, 504, 503, 36); // More than two metres away on the diagonal.
 
@@ -217,7 +213,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void Raising_a_hollow_joined_to_a_beach_leaves_the_beach_beyond_the_blend_unchanged()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         for (int z = 480; z < 544; z++)
         {
             for (int x = 496; x <= 502; x++) SetWater(world, x, z);
@@ -251,7 +247,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void Chunk_borders_follow_world_coordinates_on_a_non_aligned_grid()
     {
-        var world = Flat(1040); // Grid zero is world -520, halfway through a chunk.
+        var world = WorldWithTraderAndSpawn(1040); // Grid zero is world -520, halfway through a chunk.
         int At(int coord) => world.WorldToGrid(coord);
         SetWater(world, At(-10), At(-10));
         SetGround(world, At(-5), At(-5), 36);
@@ -265,7 +261,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void Diagonal_low_cells_across_chunks_share_an_issue_and_rise_to_their_own_surfaces()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         SetWater(world, 502, 502);
         SetWater(world, 518, 518, 39);
         SetWater(world, 519, 519, 41);
@@ -297,7 +293,7 @@ public sealed class DistantWaterTests
     [Fact]
     public void Validate_lists_the_deepest_areas_first_and_caps_the_warnings()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         for (int i = 0; i <= WorldValidator.MaxIssues; i++)
         {
             int x = i % 64 * DistantWater.ChunkSize, z = i / 64 * DistantWater.ChunkSize;

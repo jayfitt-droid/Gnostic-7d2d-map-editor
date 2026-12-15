@@ -12,8 +12,6 @@ public sealed class PoiScoringTests
         ThemeTags = ["camp"],
     };
 
-    private static World EmptyWorld() => new() { Name = "T", Size = 100, Height = new Grid<ushort>(100, 100) };
-
     [Fact]
     public void Size_checks_allow_either_orientation()
     {
@@ -26,7 +24,7 @@ public sealed class PoiScoringTests
     [Fact]
     public void Repeat_checks_use_the_rotated_grid_centre()
     {
-        var scoring = new PoiScoring(EmptyWorld(), PrefabLibrary.Of([Cabin]), new RwgMixer(), static tier => tier, static cap => cap);
+        var scoring = new PoiScoring(TestWorlds.Blank(100), PrefabLibrary.Of([Cabin]), new RwgMixer(), static tier => tier, static cap => cap);
         var other = Cabin with { Name = "camp_01", ThemeTags = ["CAMP"] };
         var candidate = scoring.MakeCandidate(other);
         scoring.Register(new PrefabInstance { Name = "CABIN_01", Rotation = 1 });
@@ -46,7 +44,7 @@ public sealed class PoiScoringTests
         var mixer = new RwgMixer();
         mixer.SpawnAdjusts.Add(new SpawnAdjust("CABIN", [], ["forest"], Weight: 3, Bias: 2, MinCount: 2, MaxCount: 2));
         mixer.SpawnAdjusts.Add(new SpawnAdjust("", ["wilderness"], [], Weight: 0, Bias: 0, MinCount: 0, MaxCount: 0));
-        var scoring = new PoiScoring(EmptyWorld(), PrefabLibrary.Of([Cabin]), mixer, static tier => tier * 2f, static cap => cap + 1);
+        var scoring = new PoiScoring(TestWorlds.Blank(100), PrefabLibrary.Of([Cabin]), mixer, static tier => tier * 2f, static cap => cap + 1);
         var candidate = scoring.MakeCandidate(Cabin);
         var placed = new PrefabInstance { Name = Cabin.Name };
 

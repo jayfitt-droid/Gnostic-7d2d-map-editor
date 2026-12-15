@@ -1,23 +1,14 @@
 using System.Numerics;
-using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
 public sealed class RulerPathTests
 {
-    private static World FlatWorld()
-    {
-        const int Size = 16;
-        var height = new Grid<ushort>(Size, Size);
-        Array.Fill<ushort>(height.Data, 40 * 257);
-        return new World { Name = "Ruler test", Size = Size, Height = height };
-    }
-
     [Fact]
     public void Flat_leg_uses_horizontal_distance()
     {
-        var path = RulerPath.Measure(FlatWorld(), [new(1, 1), new(4, 5)]);
+        var path = RulerPath.Measure(TestWorlds.Flat(16), [new(1, 1), new(4, 5)]);
 
         var leg = Assert.Single(path.Legs);
         Assert.Equal(5, leg.LengthMetres);
@@ -28,7 +19,7 @@ public sealed class RulerPathTests
     [Fact]
     public void Slopes_use_signed_height_change_over_horizontal_distance()
     {
-        var world = FlatWorld();
+        var world = TestWorlds.Flat(16);
         world.Height[5, 1] = 41 * 257;
         var path = RulerPath.Measure(world, [new(1.2f, 1.8f), new(5.2f, 1.8f), new(1.2f, 1.8f)]);
 
@@ -43,7 +34,7 @@ public sealed class RulerPathTests
     [Fact]
     public void Total_adds_all_legs_including_a_repeat_point()
     {
-        var path = RulerPath.Measure(FlatWorld(), [new(1, 1), new(4, 5), new(4, 5), new(4, 8)]);
+        var path = RulerPath.Measure(TestWorlds.Flat(16), [new(1, 1), new(4, 5), new(4, 5), new(4, 8)]);
 
         Assert.Equal(8, path.TotalLengthMetres);
         Assert.Equal(0, path.Legs[1].LengthMetres);
@@ -53,7 +44,7 @@ public sealed class RulerPathTests
     [Fact]
     public void Map_edge_uses_the_last_cell_without_shortening_the_leg()
     {
-        var world = FlatWorld();
+        var world = TestWorlds.Flat(16);
         world.Height[0, 15] = 35 * 257;
         world.Height[15, 15] = 43 * 257;
         var path = RulerPath.Measure(world, [new Vector2(0, 16), new Vector2(16, 16)]);

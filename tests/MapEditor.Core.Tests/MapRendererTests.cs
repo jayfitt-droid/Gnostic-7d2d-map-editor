@@ -6,15 +6,6 @@ namespace MapEditor.Core.Tests;
 
 public sealed class MapRendererTests
 {
-    private static World FlatWorld(int size)
-    {
-        var world = new World { Name = "R", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(20));
-        world.Water = new Grid<byte>(size, size);
-        world.Roads = new Grid<byte>(size, size);
-        return world;
-    }
-
     [Theory]
     [InlineData(256, 1)]
     [InlineData(512, 2)]
@@ -23,14 +14,14 @@ public sealed class MapRendererTests
     public void Top_level_fits_the_world_in_one_tile(int size, int levels)
     {
         Assert.Equal(levels, MapRenderer.LevelCount(size));
-        var renderer = new MapRenderer(FlatWorld(size), BiomeTable.Vanilla);
+        var renderer = new MapRenderer(TestWorlds.Flat(size, 20, water: true, roads: true), BiomeTable.Vanilla);
         Assert.Equal(1, renderer.TilesAcross(levels - 1));
     }
 
     [Fact]
     public void Tiles_are_north_up()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         world.Water![0, 511] = 30; // north-west corner
         var renderer = new MapRenderer(world, BiomeTable.Vanilla);
         var tile = new uint[MapRenderer.TileSize * MapRenderer.TileSize];
@@ -46,7 +37,7 @@ public sealed class MapRendererTests
     public void Water_looks_the_same_over_any_biome()
     {
         // West half snow, east half burnt forest; water over the north half only.
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         var indices = new Grid<byte>(64, 64);
         for (int z = 0; z < 64; z++)
             for (int x = 32; x < 64; x++)
@@ -70,7 +61,7 @@ public sealed class MapRendererTests
     [Fact]
     public void Water_uses_the_coast_palette_at_each_depth()
     {
-        var world = FlatWorld(256);
+        var world = TestWorlds.Flat(256, 20, water: true, roads: true);
         const byte surface = 30;
         const int north = 255;
         // The 0–12 m depth range maps to the preview's −4 to −320 m shore distances.
@@ -100,7 +91,7 @@ public sealed class MapRendererTests
     [Fact]
     public void Thin_roads_survive_at_coarse_levels()
     {
-        var world = FlatWorld(2048);
+        var world = TestWorlds.Flat(2048, 20, water: true, roads: true);
         for (int z = 0; z < 2048; z++) world.Roads![1000, z] = (byte)RoadType.Asphalt;
         var renderer = new MapRenderer(world, BiomeTable.Vanilla);
         var tile = new uint[MapRenderer.TileSize * MapRenderer.TileSize];
@@ -115,7 +106,7 @@ public sealed class MapRendererTests
     [Fact]
     public void Pixels_outside_the_world_are_transparent()
     {
-        var renderer = new MapRenderer(FlatWorld(384), BiomeTable.Vanilla);
+        var renderer = new MapRenderer(TestWorlds.Flat(384, 20, water: true, roads: true), BiomeTable.Vanilla);
         var tile = new uint[MapRenderer.TileSize * MapRenderer.TileSize];
         renderer.RenderTile(0, 1, 1, MapLayers.All, tile);
         Assert.NotEqual(0u, tile[0]);

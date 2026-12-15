@@ -77,7 +77,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.Null(install.VersionText);
         Assert.Equal("2.x", install.VersionLabel);
         Assert.Equal(Profile, install.UserData.Root);
-        Assert.Equal("V 2.6 (b14)", LevelFile.ReadHeader(Export(EmptyWorld(), install, "export"))?.GameVersion);
+        Assert.Equal("V 2.6 (b14)", LevelFile.ReadHeader(Export(TestWorlds.Blank(64, name: "Test"), install, "export"))?.GameVersion);
     }
 
     [Fact]
@@ -234,7 +234,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.True(GameLinkPlaytest.SaveExists(install.UserData.SavesDir, "Island"));
 
         var pending = new GameLinkRebuildPending(Path.Combine(_root, "pending"));
-        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, EmptyWorld(), new() { Install = install }, install, pending, null));
+        Assert.Null(await GameLinkWorldExport.WriteAsync(folder, TestWorlds.Blank(64, name: "Test"), new() { Install = install }, install, pending, null));
         Assert.False(pending.Read(folder).IsEmpty);
         Assert.True(GameLinkPlaytest.CanOpen(folder + Path.DirectorySeparatorChar, install));
     }
@@ -272,7 +272,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
             "0000000000000000000000000000000000000000" + // Five empty state sections
             "0400000020"); // Empty weather section and GUID string length
 
-        var world = EmptyWorld();
+        var world = TestWorlds.Blank(64, name: "Test");
         string path = Export(world, install, "export");
         var header = LevelFile.ReadHeader(path);
         Assert.Equal(22, header?.FormatVersion);
@@ -282,7 +282,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.True(LevelFile.EndsWithGuid(exported));
         Assert.Equal(exported, world.ExtraFiles[WorldFiles.Level]);
 
-        var second = File.ReadAllBytes(Export(EmptyWorld(), install, "second"));
+        var second = File.ReadAllBytes(Export(TestWorlds.Blank(64, name: "Test"), install, "second"));
         Assert.NotEqual(exported[^32..], second[^32..]);
     }
 
@@ -292,7 +292,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
         Log("output_log.txt", "INF Version: V 2.5.1 (b37)");
         var install = GameInstall.Open(Game, Profile);
-        var world = EmptyWorld();
+        var world = TestWorlds.Blank(64, name: "Test");
         var original = Level(23);
         world.ExtraFiles[WorldFiles.Level] = original;
 
@@ -321,7 +321,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         var install = GameInstall.Open(Game, Profile);
         string path = PutLevel(_root, "world", 23);
         byte[] original = File.ReadAllBytes(path);
-        var world = EmptyWorld();
+        var world = TestWorlds.Blank(64, name: "Test");
         world.ExtraFiles[WorldFiles.Level] = original;
 
         WorldWriter.Write(world, Path.GetDirectoryName(path)!, new WorldWriteOptions
@@ -339,13 +339,11 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
         var install = GameInstall.Open(Game, Profile);
         string template = PutLevel(install.UserData.GeneratedWorldsDir, "Generated", 22);
-        var exported = File.ReadAllBytes(Export(EmptyWorld(), install, "export"));
+        var exported = File.ReadAllBytes(Export(TestWorlds.Blank(64, name: "Test"), install, "export"));
         byte[] original = File.ReadAllBytes(template);
         Assert.Equal(original[..^32], exported[..^32]);
         Assert.NotEqual(original[^32..], exported[^32..]);
     }
-
-    private static World EmptyWorld() => new() { Name = "Test", Size = 64, Height = new Grid<ushort>(64, 64) };
 
     private string Export(World world, GameInstall install, string name)
     {

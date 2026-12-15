@@ -7,15 +7,6 @@ namespace MapEditor.Core.Tests;
 
 public sealed class MapImageTests
 {
-    private static World FlatWorld(int size)
-    {
-        var world = new World { Name = "I", Size = size, Height = new Grid<ushort>(size, size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(20));
-        world.Water = new Grid<byte>(size, size);
-        world.Roads = new Grid<byte>(size, size);
-        return world;
-    }
-
     private static MapImage Image(World world, int size, MapLayers layers = MapLayers.Water, bool pois = false, bool grid = false) =>
         new(world, BiomeTable.Vanilla, PrefabLibrary.Empty, new MapImageOptions(size, layers, pois, grid));
 
@@ -35,7 +26,7 @@ public sealed class MapImageTests
     [InlineData(1024, 300, 300)]
     public void Output_is_square_at_the_requested_size(int world, int requested, int expected)
     {
-        var image = Image(FlatWorld(world), requested);
+        var image = Image(TestWorlds.Flat(world, 20, water: true, roads: true), requested);
         Assert.Equal(expected, image.Size);
         Assert.Equal(expected * expected, Rows(image).Length);
     }
@@ -46,7 +37,7 @@ public sealed class MapImageTests
     [InlineData(300)] // not a power of two: scaled between levels
     public void North_is_at_the_top(int requested)
     {
-        var world = FlatWorld(1024);
+        var world = TestWorlds.Flat(1024, 20, water: true, roads: true);
         for (int z = 768; z < 1024; z++)          // the northern quarter is sea
             for (int x = 0; x < 1024; x++) world.Water![x, z] = 30;
         var image = Image(world, requested);
@@ -61,7 +52,7 @@ public sealed class MapImageTests
     [Fact]
     public void West_is_at_the_left()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         for (int z = 0; z < 512; z++)
             for (int x = 0; x < 100; x++) world.Water![x, z] = 30;
         var px = Rows(Image(world, 128));
@@ -72,7 +63,7 @@ public sealed class MapImageTests
     [Fact]
     public void Scaled_down_picture_is_opaque_and_matches_the_full_one_where_the_terrain_is_flat()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         var full = Rows(Image(world, 0, MapLayers.None));
         var small = Rows(Image(world, 128, MapLayers.None));
         Assert.All(full, p => Assert.Equal(0xFFu, p >> 24));
@@ -82,7 +73,7 @@ public sealed class MapImageTests
     [Fact]
     public void Water_in_the_north_west_corner_stays_there_when_scaled()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         for (int z = 448; z < 512; z++)
             for (int x = 0; x < 64; x++) world.Water![x, z] = 30; // north-west 64 m square
         var px = Rows(Image(world, 128));
@@ -95,7 +86,7 @@ public sealed class MapImageTests
     [Fact]
     public void Pois_are_outlined_only_when_asked()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         // 8 m footprint (the default for a prefab the library doesn't know) in the far north, centred east.
         world.Prefabs.Add(new PrefabInstance { Name = "some_poi", Position = new Int3(0, 0, 248) });
 
@@ -111,7 +102,7 @@ public sealed class MapImageTests
     [Fact]
     public void Pois_are_drawn_at_the_picture_scale()
     {
-        var world = FlatWorld(1024);
+        var world = TestWorlds.Flat(1024, 20, water: true, roads: true);
         // The footprint's north-west corner is at x 512, row 0; at half scale its edge is still one pixel thick.
         world.Prefabs.Add(new PrefabInstance { Name = "some_poi", Position = new Int3(0, 0, 504) });
         var px = Rows(Image(world, 512, MapLayers.None, pois: true));
@@ -123,7 +114,7 @@ public sealed class MapImageTests
     [Fact]
     public void Grid_is_off_by_default()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         world.Prefabs.Add(new PrefabInstance { Name = "some_poi", Position = new Int3(0, 0, 248) });
 
         var omitted = new MapImage(world, BiomeTable.Vanilla, PrefabLibrary.Empty, new MapImageOptions(0, MapLayers.None, true));
@@ -135,7 +126,7 @@ public sealed class MapImageTests
     [Fact]
     public void Grid_draws_light_lines_and_dark_shadows()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         var without = Rows(Image(world, 512, MapLayers.None));
         var with = Rows(Image(world, 512, MapLayers.None, grid: true));
 
@@ -155,7 +146,7 @@ public sealed class MapImageTests
     [InlineData(16, new int[] { 0, 4, 9, 14 }, new int[] { 1, 6, 11, 15 })]
     public void Grid_is_counted_from_the_south_west_corner_at_picture_scale(int size, int[] vertical, int[] horizontal)
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         var without = Rows(Image(world, size, MapLayers.None));
         var with = Rows(Image(world, size, MapLayers.None, grid: true));
         int sample = size / 5; // A row and column clear of grid lines and shadows for each size.
@@ -167,7 +158,7 @@ public sealed class MapImageTests
     [Fact]
     public void Horizontal_grid_shadow_continues_into_the_next_band()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         const int size = 362; // The line 150 m from the south edge scales to row 255.
         var without = Rows(Image(world, size, MapLayers.None));
         var with = Rows(Image(world, size, MapLayers.None, grid: true));
@@ -180,7 +171,7 @@ public sealed class MapImageTests
     [Fact]
     public void Pois_are_outlined_over_the_grid()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         // The top of this 8 m footprint lies on the horizontal grid line at row 212.
         world.Prefabs.Add(new PrefabInstance { Name = "some_poi", Position = new Int3(-106, 0, 36) });
         var grid = Rows(Image(world, 512, MapLayers.None, grid: true));
@@ -202,7 +193,7 @@ public sealed class MapImageTests
         {
             Png.WriteRgba(path, 1, 1, [1, 2, 3, 255]);
             byte[] original = File.ReadAllBytes(path);
-            var image = Image(FlatWorld(512), 256);
+            var image = Image(TestWorlds.Flat(512, 20, water: true, roads: true), 256);
 
             Assert.Throws<OperationCanceledException>(() => image.WritePng(path, cancel: new CancellationToken(true)));
 
@@ -218,7 +209,7 @@ public sealed class MapImageTests
     [Fact]
     public void Written_png_has_the_picture_size_and_is_opaque()
     {
-        var world = FlatWorld(512);
+        var world = TestWorlds.Flat(512, 20, water: true, roads: true);
         string path = Path.Combine(Path.GetTempPath(), "mapimage-" + Guid.NewGuid().ToString("N") + ".png");
         try
         {

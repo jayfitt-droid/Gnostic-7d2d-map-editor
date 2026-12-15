@@ -17,13 +17,9 @@ public sealed class IssueFixerTests
     private static readonly PrefabLibrary Library = PrefabLibrary.Of([House, Trader]);
 
     /// <summary>Flat ground at 30 m, with a spawn on dry land and a trader far from the tests' spots.</summary>
-    private static World Flat()
+    private static World WorldWithTraderAndSpawn()
     {
-        var world = new World
-        {
-            Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Roads = new Grid<byte>(Size, Size), Water = new Grid<byte>(Size, Size),
-        };
-        for (int i = 0; i < world.Height.Data.Length; i++) world.Height.Data[i] = TerrainBrush.ToRaw(Ground);
+        var world = TestWorlds.Flat(Size, Ground, water: true, roads: true);
         world.Prefabs.Add(new PrefabInstance { Name = Trader.Name, Position = new Int3(world.GridToWorld(900), Ground, world.GridToWorld(900)) });
         world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(880), Y = Ground + 1, Z = world.GridToWorld(880) });
         return world;
@@ -34,7 +30,7 @@ public sealed class IssueFixerTests
     /// <summary>A house at grid (500, 500) with a road along its east side whose ground is 3 m higher than the house's.</summary>
     private static (World World, PrefabInstance House) HouseBelowRoad()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var house = new PrefabInstance { Name = House.Name, Position = new Int3(world.GridToWorld(500), Ground, world.GridToWorld(500)) };
         world.Prefabs.Add(house);
         for (int z = 450; z < 570; z++)
@@ -65,7 +61,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void A_stale_road_fix_for_a_bridge_leaves_the_heights_alone()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var tile = new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null);
         var library = PrefabLibrary.Of([tile, Trader]);
         var bridge = new PrefabInstance { Name = tile.Name, Position = new Int3(world.GridToWorld(500), Ground + 20, world.GridToWorld(500)) };
@@ -83,7 +79,7 @@ public sealed class IssueFixerTests
     public void A_stale_road_fix_for_a_wreck_on_a_bridge_deck_leaves_the_road_alone()
     {
         // A deck tile 20 m over a road, with a car wreck on the deck (#319).
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var tile = new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null);
         var car = new PrefabInfo("player_start1", "POIs", new Int3(6, 1, 2), 0, 0, 0, ["navonly"], null);
         var library = PrefabLibrary.Of([tile, car, Trader]);
@@ -114,7 +110,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void A_spawn_under_water_moves_to_the_nearest_dry_ground()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         // A lake from x 300 to 400, 5 m deep; the spawn stands 30 m in from its west shore.
         for (int z = 0; z < Size; z++)
             for (int x = 300; x < 400; x++)
@@ -138,7 +134,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void A_spawn_outside_the_world_moves_just_inside_it()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var spawn = new SpawnPoint { X = world.GridToWorld(Size + 40), Y = Ground, Z = world.GridToWorld(200) };
         world.Spawns.Add(spawn);
 
@@ -268,7 +264,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void A_spawn_under_water_in_a_large_town_moves_at_once()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var library = PrefabLibrary.Of([Hut, Trader]);
         Town(world, 352, 352, 64);   // 4096 huts, grid 352 to 671
         Lake(world, 510, 510, 514, 514);
@@ -287,7 +283,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void Warnings_without_a_safe_fix_offer_none()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         world.Prefabs.Add(new PrefabInstance { Name = House.Name, Position = new Int3(world.GridToWorld(100), Ground, world.GridToWorld(100)) });
         world.Prefabs.Add(new PrefabInstance { Name = House.Name, Position = new Int3(world.GridToWorld(110), Ground, world.GridToWorld(110)) });
         var overlap = Assert.Single(Validate(world), i => i.Message.Contains("overlaps"));
@@ -297,7 +293,7 @@ public sealed class IssueFixerTests
     [Fact]
     public void A_fixed_spawn_stays_in_the_teleport_list_at_its_new_place_until_the_fix_is_undone()
     {
-        var world = Flat();
+        var world = WorldWithTraderAndSpawn();
         var spawn = new SpawnPoint { X = world.GridToWorld(Size + 40), Y = Ground, Z = world.GridToWorld(200) };
         world.Spawns.Add(spawn);
         var issue = Assert.Single(Validate(world), i => i.Fix is not null);
