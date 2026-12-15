@@ -677,12 +677,19 @@ static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary
             return BadArguments("No compatible main.ttw template found. Generate a world in the selected game, then export again.");
     }
     world.Name = Path.GetFileName(Path.GetFullPath(output));
+    string? folderGuid = replaceLevel ? LevelFile.ReadWorldGuid(output, template) : null;
     WorldWriter.Write(world, output, new WorldWriteOptions
     {
         Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = template,
     });
     Console.WriteLine($"Exported {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s");
-    if (replaceLevel) Console.WriteLine("Replaced main.ttw for game 2.x and gave the world a new ID.");
+    if (replaceLevel)
+    {
+        string message = "Replaced main.ttw for game 2.x";
+        if (LevelFile.GetWorldGuid(world.ExtraFiles[WorldFiles.Level]) is { } writtenGuid)
+            message += writtenGuid == folderGuid ? " and kept the world folder's ID" : " and gave the world a new ID";
+        Console.WriteLine(message + ".");
+    }
     return 0;
 }
 

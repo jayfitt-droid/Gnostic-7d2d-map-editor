@@ -309,7 +309,8 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
 
     /// <summary>
     /// Whether writing to <paramref name="folder"/> needs a new level GUID in main.ttw: true for a folder the world was
-    /// neither read from nor last written to, so the game does not take it for the same world.
+    /// neither read from nor last written to, so the game does not take it for the same world. The writer still keeps
+    /// the world GUID of a main.ttw already in the folder for the same game version (#593).
     /// </summary>
     public bool NeedsNewLevelGuid(string folder) =>
         !WorldFiles.SameFolder(folder, SourcePath) && !WorldFiles.SameFolder(folder, ExportFolder);

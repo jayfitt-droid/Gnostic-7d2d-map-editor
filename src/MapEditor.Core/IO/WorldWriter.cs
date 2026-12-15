@@ -16,11 +16,12 @@ public sealed class WorldWriteOptions
 
     /// <summary>
     /// Give main.ttw a new world GUID, and keep it in the world for later saves. Use this when saving as a
-    /// new world, so the copy and the original are not the same world to the game.
+    /// new world, so the copy and the original are not the same world to the game. A destination folder that already
+    /// has a main.ttw for the same game version and format keeps its own world GUID instead (#593).
     /// </summary>
     public bool NewLevelGuid { get; init; }
 
-    /// <summary>Keep an existing main.ttw byte for byte when saving back to a world folder.</summary>
+    /// <summary>Use the world's existing main.ttw when saving back to a world folder.</summary>
     public bool PreserveExistingLevel { get; init; }
 
     /// <summary>
@@ -50,13 +51,13 @@ public static class WorldWriter
     public static void Write(World world, string folder, WorldWriteOptions? options = null)
     {
         options ??= new WorldWriteOptions();
-        folder = Path.GetFullPath(folder);
+        folder = WorldFiles.NormalizeFolder(folder);
 
         // Check everything that can be checked before the destination is touched.
         foreach (var name in world.ExtraFiles.Keys)
             if (!WorldFiles.IsSafeExtraName(name))
                 throw new InvalidOperationException($"The world has an extra file named '{name}', which can't be written into a world folder.");
-        byte[] level = ChooseLevel(world, options);
+        byte[] level = ChooseLevel(world, folder, options);
 
         bool created = !Directory.Exists(folder);
         if (!created && !options.Overwrite && Directory.EnumerateFileSystemEntries(folder).Any(e => !IsOwnDir(e)))
@@ -83,7 +84,10 @@ public static class WorldWriter
         world.ExtraFiles[WorldFiles.Level] = level;
     }
 
-    private static byte[] ChooseLevel(World world, WorldWriteOptions options)
+    private static byte[] ChooseLevel(World world, string folder, WorldWriteOptions options) =>
+        LevelFile.WithFolderGuid(ChooseLevelBytes(world, options), folder);
+
+    private static byte[] ChooseLevelBytes(World world, WorldWriteOptions options)
     {
         byte[]? existing = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
         if (existing is not null && options.PreserveExistingLevel) return existing;

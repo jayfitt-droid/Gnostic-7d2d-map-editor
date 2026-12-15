@@ -736,7 +736,7 @@ internal sealed class DocumentController
 
     /// <summary>
     /// Writes the world as a game world folder. <c>SavedChanged</c> is true when the write also changed data the
-    /// project saves: a new level GUID in main.ttw, a main.ttw the world did not have, or an added spawn point.
+    /// project saves: a changed main.ttw or an added spawn point.
     /// In a folder the game uses, the chunks the write changes are added to the folder's pending rebuild list (#311);
     /// <paramref name="changes"/> gives them when they are already known.
     /// </summary>
@@ -785,6 +785,7 @@ internal sealed class DocumentController
                 PreserveExistingLevel = preserveLevel,
             };
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
+            string? folderGuid = replacedLevel ? LevelFile.ReadWorldGuid(folder, template) : null;
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
                 install, _host.RebuildPending, changes);
             string pendingNote = "";
@@ -793,10 +794,17 @@ internal sealed class DocumentController
                 App.LogError(pendingError);
                 pendingNote = " Could not keep the list of changed chunks, so a later rebuild can miss them.";
             }
-            // Both a new level GUID kept in the world and an added spawn point are part of what the project saves.
+            byte[]? levelAfter = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
             bool savedChanged = addedSpawn is not null
-                || (world.ExtraFiles.TryGetValue(WorldFiles.Level, out var levelAfter)
-                    && (levelBefore is null || !levelAfter.AsSpan().SequenceEqual(levelBefore)));
+                || (levelAfter is not null && (levelBefore is null || !levelAfter.AsSpan().SequenceEqual(levelBefore)));
+            string levelNote = "";
+            if (replacedLevel)
+            {
+                levelNote = " Replaced main.ttw for game 2.x";
+                if (LevelFile.GetWorldGuid(levelAfter) is { } writtenGuid)
+                    levelNote += writtenGuid == folderGuid ? " and kept the world folder's ID" : " and gave the world a new ID";
+                levelNote += ".";
+            }
             if (Document.EndWorldWrite(write)) _host.ClearPlayerMarker();
             _settings.LastWorldFolder = folder;
             _settings.Save();
@@ -805,7 +813,7 @@ internal sealed class DocumentController
             _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
                 + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
-                + (replacedLevel ? " Replaced main.ttw for game 2.x and gave the world a new ID." : "")
+                + levelNote
                 + pendingNote;
             if (queueThumbnail) QueueRecentThumbnail(folder);
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
