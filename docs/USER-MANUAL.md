@@ -146,7 +146,7 @@ The **Placed** tab lists every POI, street tile and part in your world.
 
 ### Read the messages
 
-The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message.
+The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message. The panel shows only when a world is open.
 
 - To show or hide the panel, click **View > Messages**, or click the **Messages** button in the status bar, at the right of the message. You can also press **Ctrl+M**. When you start the editor again, the panel is open or closed as before. The editor remembers the height you set.
 - Drag the top edge of the panel to make it taller or shorter.
