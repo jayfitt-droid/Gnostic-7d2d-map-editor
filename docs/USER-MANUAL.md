@@ -382,7 +382,7 @@ If you opened a world folder, Ctrl+S saves the world back to that folder.
 
 For **Save Project As**, select a folder outside the editor's recovery folder.
 
-A project keeps the world folder you opened or last exported to. When you open the project again, Game Link uses that folder. If a project has no unsaved changes, an export marks it as unsaved only if it goes to a different folder, makes a new world ID, or adds a spawn point or a `main.ttw` file. If you export unsaved edits and then undo them, the project stays unsaved until you save it.
+A project keeps the world folder you opened or last exported to. When you open the project again, Game Link uses that folder. If a project has no unsaved changes, an export marks it as unsaved only if it goes to a different folder, changes or adds `main.ttw`, or adds a spawn point. If you export unsaved edits and then undo them, the project stays unsaved until you save it.
 
 If you use **Save Project As** with a new name, the editor makes a new project. The editor suggests the new project name for its first export.
 
@@ -1131,9 +1131,9 @@ If the world has no spawn points, the editor adds one on the dry ground nearest 
 
 The world then shows under **New Game** in the game.
 
-If you export to the same folder again, the world usually keeps its ID. Uppercase and lowercase letters in the folder name match.
+If the export folder already has a readable `main.ttw` with a world ID and the same game version and file format as the export, the export keeps the folder's world ID. This also applies when you export back to the original folder after you export a copy. Uppercase and lowercase letters in the folder name match.
 
-If you export a world from game 3.x to a different folder for game 2.x, the editor checks its `main.ttw`. If the file is too new, the editor replaces it and gives the world a new ID. For game 2.x, the editor uses a compatible template from `GeneratedWorlds` when available. If there is no template, the editor writes a new `main.ttw`.
+If you export a world from game 3.x to a different folder for game 2.x, the editor checks the world's `main.ttw`. If the file is too new, the editor replaces it. It keeps the export folder's ID when the folder has a matching `main.ttw`. Otherwise, it gives the world a new ID. For game 2.x, the editor uses a compatible template from `GeneratedWorlds` when available. If there is no template, the editor writes a new `main.ttw`.
 
 Under **After export**, select **Do nothing**, **Start a new playtest save in the game**, **Open the playtest save in the game**, or **Rebuild the changed chunks in the open save**. The editor keeps your selection for the next export.
 
