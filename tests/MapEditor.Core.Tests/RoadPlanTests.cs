@@ -116,31 +116,52 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
-    public void Removed_roads_warn_and_do_not_build_but_can_be_added_back()
+    public void Removing_a_planned_road_deletes_it_and_undo_restores_it()
     {
         var f = new Fixture();
         var plan = f.Plan();
         var line = Assert.Single(plan.Roads).Line;
         var hit = HighwayStage.HitRoad(plan, line[line.Length / 2], 1);
         Assert.Equal(0, hit);
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, hit!.Value)));
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, hit!.Value)));
         var removed = f.Settings.RoadPlan!;
-        Assert.True(Assert.Single(removed.Roads).Removed);
-        Assert.Equal(hit, HighwayStage.HitRoad(removed, line[line.Length / 2], 1));
+        Assert.Empty(removed.Roads);
+        Assert.Null(HighwayStage.HitRoad(removed, line[line.Length / 2], 1));
+        Assert.Equal(2, removed.Unconnected.Length);
+        Assert.Equal("Remove planned road", f.Undo.Undo()?.Name);
+        Assert.Same(plan, f.Settings.RoadPlan);
+        Assert.Equal("Remove planned road", f.Undo.Redo()?.Name);
+        Assert.Same(removed, f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public void Removing_a_road_without_a_plan_or_with_a_bad_index_leaves_history_alone()
+    {
+        var f = new Fixture();
+        f.Edit("Remove planned road", s => Assert.False(f.Stages.RemovePlannedRoad(s, 0)));
+        Assert.False(f.Undo.CanUndo);
+
+        var plan = f.Plan();
+        f.Edit("Remove planned road", s => Assert.False(f.Stages.RemovePlannedRoad(s, -1)));
+        f.Edit("Remove planned road", s => Assert.False(f.Stages.RemovePlannedRoad(s, plan.Roads.Length)));
+        Assert.Same(plan, f.Settings.RoadPlan);
+        Assert.Equal("Plan roads", f.Undo.UndoName);
+    }
+
+    [Fact]
+    public void Legacy_removed_roads_can_be_selected_but_do_not_build()
+    {
+        var f = new Fixture();
+        var plan = f.Plan();
+        var road = Assert.Single(plan.Roads) with { Removed = true };
+        var removed = f.Settings.RoadPlan = HighwayStage.UpdateRoadWarnings(f.World, plan with { Roads = [road] }, f.Stages.ReadRoadTowns());
+        Assert.Equal(0, HighwayStage.HitRoad(removed, road.Line[road.Line.Length / 2], 1));
         Assert.Equal(2, removed.Unconnected.Length);
         f.Build();
         Assert.Empty(f.Settings.PlacedRoads);
         Assert.Null(f.World.Roads);
         Assert.Equal("Build roads", f.Undo.Undo()?.Name);
         Assert.Same(removed, f.Settings.RoadPlan);
-        Assert.Equal("Remove planned road", f.Undo.Undo()?.Name);
-        Assert.Same(plan, f.Settings.RoadPlan);
-        Assert.Equal("Remove planned road", f.Undo.Redo()?.Name);
-        f.Edit("Add planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
-        Assert.Empty(f.Settings.RoadPlan!.Unconnected);
-        f.Build();
-        Assert.Single(f.Settings.PlacedRoads);
-        Assert.NotNull(f.World.Roads);
     }
 
     [Fact]
@@ -148,9 +169,9 @@ public sealed class RoadPlanTests
     {
         var f = new Fixture();
         Assert.Single(f.Plan().Roads);
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
         var edited = Assert.IsType<RoadPlan>(f.Settings.RoadPlan);
-        Assert.True(Assert.Single(edited.Roads).Removed);
+        Assert.Empty(edited.Roads);
 
         f.Edit("Build roads", s => f.Stages.BuildRoadsOrGenerateHighways(s, cancel: Cancel));
 
@@ -187,7 +208,7 @@ public sealed class RoadPlanTests
         var outside = exit.Point + HighwayStage.Outward(exit.Dir);
         f.World.Roads = new Grid<byte>(Size, Size);
         f.World.Roads[(int)outside.X, (int)outside.Y] = (byte)RoadType.Gravel;
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
         Assert.DoesNotContain(new RoadPlanPoint(exit.Tile.Town.Centre), f.Settings.RoadPlan!.Unconnected);
         Assert.Single(f.Settings.RoadPlan!.Unconnected);
     }
@@ -403,7 +424,7 @@ public sealed class RoadPlanTests
         Assert.DoesNotContain(warning, rerolled.Unconnected);
 
         int targetIndex = rerolled.Roads.IndexOf(target with { Pinned = true });
-        f.Edit("Remove target road", s => Assert.True(f.Stages.TogglePlannedRoad(s, targetIndex)));
+        f.Edit("Remove target road", s => Assert.True(f.Stages.RemovePlannedRoad(s, targetIndex)));
         Assert.Contains(warning, f.Settings.RoadPlan!.Unconnected);
         var withoutTarget = f.Plan(42);
         Assert.Contains(join, withoutTarget.Roads);
@@ -470,28 +491,30 @@ public sealed class RoadPlanTests
             Assert.NotNull(edit.JoinTownToRoad(town.Id, approachIndex, joinable, Cancel));
         }
 
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, approachIndex)));
-        var removed = f.Settings.RoadPlan!;
+        var edited = f.Settings.RoadPlan!;
+        var removed = f.Settings.RoadPlan = edited with
+        {
+            Roads = [.. edited.Roads.Select(r => r.Crossing == approach.Crossing ? r with { Removed = true } : r)],
+        };
         Assert.Null(HighwayStage.NearestRoad(removed, approach.Line[^2], 1, includeRemoved: false));
         using var removedEdit = Assert.IsType<HighwayStage.RoadEditContext>(f.Stages.PrepareRoadEdit(null));
         Assert.Null(removedEdit.JoinTownToRoad(town.Id, approachIndex, approach.Line[^2], Cancel));
     }
 
-    [Fact]
-    public void Toggle_by_index_removes_and_restores_a_whole_crossing_in_two_edits()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Removing_a_crossing_road_deletes_the_whole_crossing_and_undo_restores_it(bool selectBridge)
     {
         var f = new Fixture();
         f.SplitWithWater();
         var plan = f.Plan();
-        var crossing = Assert.Single(plan.Roads, r => r.Bridge is not null);
-        int index = plan.Roads.IndexOf(crossing);
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, index)));
-        var removed = f.Settings.RoadPlan!;
-        Assert.All(removed.Roads, r => Assert.True(r.Removed));
-        f.Edit("Add planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, index)));
-        Assert.All(f.Settings.RoadPlan!.Roads, r => Assert.False(r.Removed));
-        Assert.Equal("Add planned road", f.Undo.Undo()?.Name);
-        Assert.Same(removed, f.Settings.RoadPlan);
+        var bridge = Assert.Single(plan.Roads, r => r.Bridge is not null);
+        var approaches = plan.Roads.Where(r => r.Bridge is null && r.Crossing == bridge.Crossing).ToArray();
+        Assert.Equal(2, approaches.Length);
+        var selected = selectBridge ? bridge : approaches[0];
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, plan.Roads.IndexOf(selected))));
+        Assert.Empty(f.Settings.RoadPlan!.Roads);
         Assert.Equal("Remove planned road", f.Undo.Undo()?.Name);
         Assert.Same(plan, f.Settings.RoadPlan);
     }
@@ -500,8 +523,9 @@ public sealed class RoadPlanTests
     public void Reroll_keeps_added_and_changed_roads_and_forgets_removed_roads()
     {
         var f = new Fixture(thirdTown: true);
-        Assert.Equal(2, f.Plan().Roads.Length);
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        var plan = f.Plan();
+        Assert.Equal(2, plan.Roads.Length);
+        f.Settings.RoadPlan = plan with { Roads = plan.Roads.SetItem(0, plan.Roads[0] with { Removed = true }) };
         f.Edit("Change planned route", s => Assert.True(f.Stages.ChangePlannedRoute(s, 1, new(485, 690), Cancel)));
         f.Edit("Join towns", s => Assert.True(f.Stages.JoinPlannedTowns(s, 0, 2, Cancel)));
         var before = f.Settings.RoadPlan!;
@@ -572,16 +596,25 @@ public sealed class RoadPlanTests
     }
 
     [Fact]
-    public void Removing_and_restoring_a_planned_highway_updates_the_open_road_end()
+    public void Removing_a_planned_highway_updates_open_end_indexes_and_town_warnings()
     {
         var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
         var plan = f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
-        var end = plan.Roads[1].Line[^1];
+        var country = plan.Roads[1];
+        var end = country.Line[^1];
+        var town = f.Stages.ReadRoadTowns().Single(t => t.Exits.Any(e => e.Point == country.Line[0].ToVector()));
+        var warning = new RoadPlanPoint(town.Centre);
+        Assert.Empty(HighwayStage.OpenRoadEnds(f.World, plan));
+        Assert.DoesNotContain(warning, plan.Unconnected);
 
-        f.Edit("Remove planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
-        Assert.Equal((1, end), Assert.Single(HighwayStage.OpenRoadEnds(f.World, f.Settings.RoadPlan!)));
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
+        var removed = f.Settings.RoadPlan!;
+        Assert.Same(country, Assert.Single(removed.Roads));
+        Assert.Equal((0, end), Assert.Single(HighwayStage.OpenRoadEnds(f.World, removed)));
+        Assert.Contains(warning, removed.Unconnected);
 
-        f.Edit("Restore planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        Assert.Equal("Remove planned road", f.Undo.Undo()?.Name);
+        Assert.Same(plan, f.Settings.RoadPlan);
         Assert.Empty(HighwayStage.OpenRoadEnds(f.World, f.Settings.RoadPlan!));
     }
 
@@ -601,16 +634,16 @@ public sealed class RoadPlanTests
     {
         var f = new Fixture(joinUp: false, thirdTown: true, gateways: true);
         f.Settings.RoadPlan = PlanWithOneSplitRoad(f);
-        f.Edit("Remove planned highway", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
+        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
         var removed = f.Settings.RoadPlan!;
-        var end = removed.Roads[1].Line[^1].ToVector();
+        var end = Assert.Single(removed.Roads).Line[^1].ToVector();
         var beforePaint = HighwayStage.OpenRoadEnds(f.World, removed);
 
         f.Edit("Paint road at the open end", s => RoadOp.Draw(f.World,
             new RoadPath([end - new Vector2(15, 0), end + new Vector2(15, 0)], RoadType.Asphalt, 4), s));
         Assert.Same(removed, f.Settings.RoadPlan);
         Assert.Empty(HighwayStage.OpenRoadEnds(f.World, removed));
-        Assert.Equal((1, new RoadPlanPoint(end)), Assert.Single(beforePaint));
+        Assert.Equal((0, new RoadPlanPoint(end)), Assert.Single(beforePaint));
     }
 
     private static RoadPlan PlanWithOneSplitRoad(Fixture f)
@@ -936,13 +969,19 @@ public sealed class RoadPlanTests
         Assert.Same(plan, f.Settings.RoadPlan);
     }
 
-    [Fact]
-    public void A_project_keeps_its_edited_plan_and_can_build_it_after_reopening()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_project_keeps_its_edited_plan_and_can_build_it_after_reopening(bool legacyRemovedRoad)
     {
         var f = new Fixture(thirdTown: true);
-        f.Plan();
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.TogglePlannedRoad(s, 0)));
-        f.Edit("Change planned route", s => Assert.True(f.Stages.ChangePlannedRoute(s, 1, new(485, 690), Cancel)));
+        var original = f.Plan();
+        if (legacyRemovedRoad)
+            f.Settings.RoadPlan = original with { Roads = original.Roads.SetItem(0, original.Roads[0] with { Removed = true }) };
+        else
+            f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
+        int remaining = legacyRemovedRoad ? 1 : 0;
+        f.Edit("Change planned route", s => Assert.True(f.Stages.ChangePlannedRoute(s, remaining, new(485, 690), Cancel)));
         var plan = f.Settings.RoadPlan!;
         var dir = Directory.CreateTempSubdirectory("mapeditor-roadplan-");
         try
@@ -954,7 +993,17 @@ public sealed class RoadPlanTests
             var loaded = Assert.IsType<RoadPlan>(settings.RoadPlan);
             Assert.Equivalent(plan, loaded, strict: true);
             var stages = new GeneratorStages(world, settings, new(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla));
-            Assert.True(new EditRunner(new UndoStack()).Run(world, "Build roads", s => stages.BuildRoads(s, cancel: Cancel)));
+            var undo = new UndoStack();
+            var runner = new EditRunner(undo);
+            if (legacyRemovedRoad)
+            {
+                Assert.True(loaded.Roads[0].Removed);
+                Assert.True(runner.Run(world, "Remove planned road", s => Assert.True(stages.RemovePlannedRoad(s, 0))));
+                Assert.Same(loaded.Roads[1], Assert.Single(settings.RoadPlan!.Roads));
+                Assert.Equal("Remove planned road", undo.Undo()?.Name);
+                Assert.Same(loaded, settings.RoadPlan);
+            }
+            Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: Cancel)));
             f.Build();
             Assert.Equal(f.World.Height.Data, world.Height.Data);
             Assert.Equal(f.World.Roads!.Data, world.Roads!.Data);

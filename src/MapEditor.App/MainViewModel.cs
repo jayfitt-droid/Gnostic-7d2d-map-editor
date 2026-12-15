@@ -190,7 +190,7 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Features, "Place features", "", Icons.Water,
             "Click empty ground to press in the feature picked in the Generate panel. Click a feature to pick it."),
         new(EditorTool.RoadPlan, "Edit road plan", "", Icons.Road,
-            "Click a road to select it. Del removes or restores it. Drag a road to change its route. Drag from a town to another town or a road to join them."),
+            "Click a road to select it. Del removes it and Ctrl+Z brings it back. Drag a road to change its route. Drag from a town to another town or a road to join them."),
     ];
 
     /// <summary>Every tool, for shortcuts.</summary>

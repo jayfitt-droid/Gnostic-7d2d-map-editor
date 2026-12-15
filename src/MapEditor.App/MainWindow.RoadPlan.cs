@@ -128,17 +128,17 @@ public partial class MainWindow
         return true;
     }
 
-    private void ToggleSelectedPlannedRoad()
+    private void RemoveSelectedPlannedRoad()
     {
         if (_roadPlanTools.IsDragging || _roadPlanTools.SelectedIndex is not int index || _world is not { } world
-            || _projectSettings.Generator is not { RoadPlan: { } plan } gen) return;
+            || _projectSettings.Generator is not { RoadPlan: not null } gen) return;
         var stages = StagesFor(world, gen);
-        bool removed = plan.Roads[index].Removed;
-        if (!_edits.Run(world, removed ? "Add planned road" : "Remove planned road", session => stages.TogglePlannedRoad(session, index)))
+        bool removed = false;
+        if (!_edits.Run(world, "Remove planned road", session => removed = stages.RemovePlannedRoad(session, index)) || !removed)
             return;
-        _roadPlanTools.SelectRoad(index);
+        // Refresh clears the selection when the selected road is no longer in the plan.
         ShowRoadPlanStatus(gen.RoadPlan!);
-        ShowRunStatus(removed ? "Road restored to the plan." : "Road removed. Press Del again to restore it.");
+        ShowRunStatus("Road removed. Undo (Ctrl+Z) brings it back.");
     }
 
     private void ShowRoadPlanStatus(RoadPlan plan)

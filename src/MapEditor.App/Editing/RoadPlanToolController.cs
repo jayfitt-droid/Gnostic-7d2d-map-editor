@@ -88,12 +88,6 @@ internal sealed class RoadPlanToolController
         }
     }
 
-    public void SelectRoad(int index)
-    {
-        if (Plan is { } plan && (uint)index < plan.Roads.Length) _selected = plan.Roads[index];
-        UpdateHover();
-    }
-
     public bool CanGrab(Point point) => !_vm.IsBusy && Plan is { } plan && Hit(plan, point) is not null;
 
     public void InvalidateGround()

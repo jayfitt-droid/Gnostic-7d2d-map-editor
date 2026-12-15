@@ -136,7 +136,7 @@ public partial class MainWindow
         }
         if (e.Key == Key.Delete && _vm.SelectedTool == EditorTool.RoadPlan)
         {
-            if (!e.IsRepeat) ToggleSelectedPlannedRoad();
+            if (!e.IsRepeat) RemoveSelectedPlannedRoad();
             e.Handled = true;
             return;
         }

@@ -608,8 +608,8 @@ public sealed class BridgeTests
         Assert.InRange(moved.Bridge!.Line, point.Z - HighwayStage.Step, point.Z + HighwayStage.Step);
         Assert.All(settings.RoadPlan.Roads, r => Assert.True(r.Pinned && r.Crossing == moved.Crossing));
         Assert.Empty(settings.RoadPlan.Unconnected);
-        Assert.True(runner.Run(world, "Remove crossing", s => Assert.True(stages.TogglePlannedRoad(s, settings.RoadPlan.Roads.IndexOf(moved)))));
-        Assert.All(settings.RoadPlan!.Roads, r => Assert.True(r.Removed));
+        Assert.True(runner.Run(world, "Remove crossing", s => Assert.True(stages.RemovePlannedRoad(s, settings.RoadPlan.Roads.IndexOf(moved)))));
+        Assert.Empty(settings.RoadPlan!.Roads);
         Assert.Equal(2, settings.RoadPlan.Unconnected.Length);
         Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
         Assert.Empty(Pieces(world));

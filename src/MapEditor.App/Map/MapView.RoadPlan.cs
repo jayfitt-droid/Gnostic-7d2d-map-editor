@@ -78,6 +78,8 @@ public sealed partial class MapView
             _roadPlan = plan;
             _roadPlanSize = size;
             _roadPlanPaths = null;
+            // Road indexes belong to the old plan: a deleted road shortens the list.
+            (_selectedPlanRoad, _hoverPlanRoad, _roadGrabHandle) = (null, null, null);
             ShowRoadDrag(null, [], false);
         }
         var roads = plan is null ? null : world?.Roads;
