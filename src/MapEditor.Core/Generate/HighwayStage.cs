@@ -1311,7 +1311,7 @@ public static partial class HighwayStage
         var notes = new List<string>();
         var towns = ReadTowns(world, library, mixer, sites);
         var exits = ExitsByPoint(towns);
-        var pinned = KeepPinnedRoads(world, previous, exits, notes);
+        var pinned = KeepPinnedRoads(previous, exits, notes);
         if (towns.Count == 0)
         {
             notes.Add("There are no towns to join: build towns first.");
