@@ -480,11 +480,13 @@ The range adds to the existing ground and leaves the outline at its old height. 
 
 | Tool | Key | What it does |
 |---|---|---|
-| **Paint biome** | B | Paints the biome that you select in the Palette. Use **Blend** to mix patches at the edge of the stroke. |
+| **Paint biome** | B | Paints the biome that you select in the Palette. Use **Blend** to mix patches at the edge of the stroke. Use **Jitter** to make the edge wavy. |
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
 | **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
 
 In the **Paint biome** tool options, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
+
+Set **Jitter** to control how far the edge moves in and out. At **100%**, the edge moves up to about half of the brush radius, so the paint can go outside the brush outline. The waves stay in the same place on the map when you paint again with the same brush size. Use **Blend** to mix patches along the wavy edge. Set **Jitter** to **0%** for a smooth edge. A brush smaller than 16 m has a smooth edge.
 
 Water fill starts at the project's sea level when you open a world or change its sea level. A world opened from a game folder starts at 30 m.
 
