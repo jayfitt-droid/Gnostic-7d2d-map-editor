@@ -1,6 +1,7 @@
 using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.IO;
 
 namespace MapEditor.Core.GameData;
 
@@ -25,6 +26,11 @@ public sealed partial class GameInstall
 
         UserData = string.IsNullOrWhiteSpace(userDataOverride) ? DetectedUserData
             : new(Path.GetFullPath(userDataOverride), GameUserDataSource.UserOverride, undeadLegacy);
+        // Worked out here, off the UI thread: the check reads the disk for each parent folder.
+        SavedUserDataFolderWarning = UserData.Source == GameUserDataSource.UserOverride &&
+            UserDataFolderWarningReason(UserData.Root) is { } reason
+            ? $"Check this folder: {reason} Settings > User Data Folder... can change it."
+            : null;
     }
 
     public string Root { get; }
@@ -43,6 +49,46 @@ public sealed partial class GameInstall
     /// <summary>The automatically detected folders, before any override.</summary>
     public GameUserData DetectedUserData { get; }
     public GameUserData UserData { get; }
+
+    /// <summary>Asks for confirmation when a selected user data folder looks wrong.</summary>
+    public string? UserDataFolderWarning(string? folder)
+    {
+        if (UserDataFolderWarningReason(folder) is not { } reason) return null;
+
+        string detected = $"\"{DetectedUserData.Root}\"";
+        string source = DetectedUserData.Source switch
+        {
+            GameUserDataSource.GameLog => $"The game's log reports {detected} as the user data folder for this install.",
+            GameUserDataSource.ModLauncher => $"The Mod Launcher uses the game folder {detected} for user data.",
+            _ => $"The default user data folder is {detected}.",
+        };
+        return $"{reason} {source} Use this folder anyway?";
+    }
+
+    /// <summary>Describes a suspicious saved override for the World tab.</summary>
+    public string? SavedUserDataFolderWarning { get; }
+
+    private string? UserDataFolderWarningReason(string? folder)
+    {
+        if (string.IsNullOrWhiteSpace(folder)) return null;
+        try { folder = WorldFiles.NormalizeFolder(folder); }
+        catch (Exception ex) when (ex is ArgumentException or NotSupportedException or IOException) { return null; }
+
+        if (WorldFiles.SameFolder(folder, DetectedUserData.Root)) return null;
+        if (string.Equals(Path.GetFileName(folder), "Mods", StringComparison.OrdinalIgnoreCase))
+            return $"\"{folder}\" is a Mods folder, not a user data folder.";
+
+        if (WorldFiles.SameFolder(folder, Root)) return $"\"{folder}\" is the game folder.";
+        if (WorldFiles.IsInside(folder, Root)) return $"\"{folder}\" is inside the game folder \"{Root}\".";
+
+        for (string? ancestor = folder; ancestor is not null; ancestor = Path.GetDirectoryName(ancestor))
+        {
+            if (!IsValid(ancestor)) continue;
+            return ancestor == folder ? $"\"{folder}\" is another game's folder."
+                : $"\"{folder}\" is inside the game folder \"{ancestor}\".";
+        }
+        return null;
+    }
 
     /// <summary>The game's own Mods folder.</summary>
     public string ModsDir => Path.Combine(Root, "Mods");
