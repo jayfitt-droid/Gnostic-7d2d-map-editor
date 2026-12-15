@@ -77,6 +77,18 @@ public static class SpawnStage
 
     public static bool HasSpawnRoad(WildernessPoi poi) => poi.Drawn && poi.Road is { Points.Count: >= 5 };
 
+    /// <summary>The note shown when no gravel roads can take spawns. Wilderness POIs counts as run when it placed nothing too (#632).</summary>
+    public static (string Title, string Detail) NoRoadsNote(GeneratorSettings settings) =>
+        NoRoadsNote(GeneratorPlan.Mark(settings, GeneratorStage.Wilderness) != StageMark.NotRun);
+
+    public static (string Title, string Detail) NoRoadsNote(bool wildernessRan) =>
+        wildernessRan
+            ? ("No gravel roads",
+                "Wilderness POIs placed no gravel roads that spawns can use, so only the minimum number of spawns go in. " +
+                "Turn on Gravel roads there and run it again to add spawns along them.")
+            : ("No gravel roads yet",
+                "Only the minimum number of spawns go in. Run Wilderness POIs first to add spawns along its gravel roads.");
+
     /// <summary>
     /// Takes out the spawns the last run placed (spawns placed or moved by hand stay), then places new ones as part of
     /// <paramref name="session"/>. <paramref name="placed"/> is updated in place, and is part of the undo step.
