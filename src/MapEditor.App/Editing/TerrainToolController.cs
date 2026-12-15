@@ -190,7 +190,8 @@ public sealed class TerrainToolController
             case EditorTool.Biome:
                 if (_vm.SelectedBiome is { } biome)
                     _map.InvalidateRegion(LayerPaint.PaintBiome(world, (float)grid.X, (float)grid.Y, tip, biome.Color,
-                        _session!, (float)(_vm.BiomeBrushBlend / 100), _biomeStrokeSeed));
+                        _session!, blend: (float)(_vm.BiomeBrushBlend / 100), seed: _biomeStrokeSeed,
+                        jitter: (float)(_vm.BiomeBrushJitter / 100)));
                 return;
             case EditorTool.Radiation:
                 _map.InvalidateRegion(LayerPaint.PaintRadiation(world, (float)grid.X, (float)grid.Y, tip, _erase, _session!));
