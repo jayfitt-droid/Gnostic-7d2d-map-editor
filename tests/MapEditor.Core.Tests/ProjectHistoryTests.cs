@@ -12,8 +12,6 @@ public sealed class ProjectHistoryTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World MakeWorld() => new() { Name = "History", Size = 4, Height = new Grid<ushort>(4, 4) };
-
     private static void Raise(World world, EditSession edit)
     {
         edit.Touch(world.Height, Area);
@@ -30,7 +28,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public async Task Records_only_committed_edits_with_their_area_and_detail()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var undo = new UndoStack();
         var history = new ProjectHistory(undo, []);
         var runner = Track(undo, history);
@@ -66,7 +64,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public void Newest_edit_has_no_action_and_older_edits_can_be_undone_to()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var undo = new UndoStack();
         var history = new ProjectHistory(undo, []);
         var runner = Track(undo, history);
@@ -79,7 +77,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public void Actions_follow_the_current_edit_back_to_the_start()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var undo = new UndoStack();
         var history = new ProjectHistory(undo, []);
         var runner = Track(undo, history);
@@ -101,7 +99,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public void Move_to_keeps_the_target_applied_and_records_each_step()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var undo = new UndoStack();
         var history = new ProjectHistory(undo, []);
         var runner = Track(undo, history);
@@ -127,7 +125,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public void Evicted_and_replaced_steps_remain_as_records_only()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var undo = new UndoStack(maxBytes: 64); // Two 4 x 4 height tiles.
         var history = new ProjectHistory(undo, []);
         var runner = Track(undo, history);
@@ -149,7 +147,7 @@ public sealed class ProjectHistoryTests : IDisposable
     [Fact]
     public async Task Project_and_autosave_keep_history_but_load_it_as_records_only()
     {
-        var world = MakeWorld();
+        var world = TestWorlds.Blank(4, "History");
         var settings = new ProjectStore.ProjectSettings();
         var undo = new UndoStack();
         var history = new ProjectHistory(undo, settings.History);
@@ -192,7 +190,7 @@ public sealed class ProjectHistoryTests : IDisposable
     public void Malformed_history_rows_leave_the_world_and_valid_rows_readable()
     {
         string path = Path.Combine(_dir, "Broken.7dmap");
-        ProjectStore.Save(MakeWorld(), path);
+        ProjectStore.Save(TestWorlds.Blank(4, "History"), path);
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         using (var writer = new StreamWriter(zip.CreateEntry("history.jsonl").Open()))
         {

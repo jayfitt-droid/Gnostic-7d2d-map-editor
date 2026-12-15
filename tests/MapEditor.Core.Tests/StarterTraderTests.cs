@@ -6,7 +6,6 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
-using MapEditor.Core.Ops;
 using MapEditor.Core.Validate;
 
 namespace MapEditor.Core.Tests;
@@ -31,19 +30,6 @@ public sealed class StarterTraderTests : IDisposable
         Poi("shed_untagged", 20, 1),
     ]);
 
-    /// <summary>Flat land, forest in the west two thirds, desert in the east third (x 2000 on).</summary>
-    private static World Land()
-    {
-        var world = new World { Name = "T", Size = Size, Height = new Grid<ushort>(Size, Size), Water = new Grid<byte>(Size, Size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(40));
-        var biomes = new Grid<byte>(Size / 4, Size / 4);
-        for (int z = 0; z < biomes.Height; z++)
-            for (int x = biomes.Width * 2 / 3; x < biomes.Width; x++)
-                biomes[x, z] = 1;
-        world.Biomes = new IndexedLayer(biomes, [BiomeLayout.ForestColor, BiomeLayout.DesertColor]);
-        return world;
-    }
-
     private static PrefabInstance Put(World world, string name, int gx, int gz)
     {
         var p = new PrefabInstance { Name = name, Position = new Int3(world.GridToWorld(gx), 40, world.GridToWorld(gz)) };
@@ -60,7 +46,7 @@ public sealed class StarterTraderTests : IDisposable
     /// </summary>
     private static (World World, PrefabInstance A, PrefabInstance B) TwoForestTraders()
     {
-        var world = Land();
+        var world = TestWorlds.FlatWithForestAndDesert(Size);
         var a = Put(world, "trader_rekt", 300, 300);
         Put(world, "house_t1", 500, 300);
         Put(world, "factory_t3", 300, 500);
@@ -94,14 +80,14 @@ public sealed class StarterTraderTests : IDisposable
     [Fact]
     public void A_tie_goes_to_the_first_trader_and_none_with_tier1_pois_finds_none()
     {
-        var world = Land();
+        var world = TestWorlds.FlatWithForestAndDesert(Size);
         var first = Put(world, "trader_rekt", 300, 300);
         Put(world, "house_t1", 500, 300);
         Put(world, "trader_rekt", 1500, 1500);
         Put(world, "house_t1", 1500, 1700);
         Assert.Same(first, StarterTrader.Find(world, Library, BiomeTable.Vanilla)!.Trader);
 
-        var bare = Land();
+        var bare = TestWorlds.FlatWithForestAndDesert(Size);
         Put(bare, "trader_rekt", 300, 300);
         Put(bare, "factory_t3", 500, 300);
         Assert.Null(StarterTrader.Find(bare, Library, BiomeTable.Vanilla));
@@ -126,13 +112,13 @@ public sealed class StarterTraderTests : IDisposable
     [Fact]
     public void Validation_warns_when_the_quest_finds_no_trader()
     {
-        var world = Land();
+        var world = TestWorlds.FlatWithForestAndDesert(Size);
         Put(world, "trader_rekt", 300, 300);
         Spawn(world, 400, 200);
         Assert.Contains(WorldValidator.Validate(world, Library), i => i.Message.StartsWith("The opening quest finds no trader"));
 
         // A world with no traders at all (an imported or bare one) isn't warned about.
-        var bare = Land();
+        var bare = TestWorlds.FlatWithForestAndDesert(Size);
         Spawn(bare, 400, 200);
         Assert.DoesNotContain(WorldValidator.Validate(bare, Library), i => i.Message.Contains("opening quest"));
     }
@@ -175,7 +161,7 @@ public sealed class StarterTraderTests : IDisposable
     [Fact]
     public void Projects_from_before_format_4_load_with_the_option_off_and_new_ones_with_it_on()
     {
-        var world = Land();
+        var world = TestWorlds.FlatWithForestAndDesert(Size);
         string path = Path.Combine(_dir, "p" + ProjectStore.Extension);
         ProjectStore.Save(world, path, new ProjectStore.ProjectSettings { Generator = new GeneratorSettings() });
         ProjectStore.Load(path, out var fresh);

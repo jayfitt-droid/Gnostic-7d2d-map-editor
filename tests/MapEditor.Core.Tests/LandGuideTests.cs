@@ -251,8 +251,8 @@ public sealed class LandGuideTests : IDisposable
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Guide", Size = Size, Height = new Grid<ushort>(Size, Size) };
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        var world = TestWorlds.Blank(Size, "Guide");
+        TestWorlds.AddLevelFile(world);
         return world;
     }
 }

@@ -1,6 +1,5 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.IO;
-using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Tests;
 
@@ -11,13 +10,11 @@ public sealed class AutosaveStoreTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
-    private static World MakeWorld(string name) => new() { Name = name, Size = 512, Height = new Grid<ushort>(512, 512) };
-
     [Fact]
     public async Task Autosave_finishing_after_a_save_cannot_leave_a_recovery_copy()
     {
         using var store = new AutosaveStore(RecoveryFolder);
-        var world = MakeWorld("Saved");
+        var world = TestWorlds.Blank(512, "Saved");
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var autosave = store.SaveAsync(async path =>
         {
@@ -43,7 +40,7 @@ public sealed class AutosaveStoreTests : IDisposable
         var finish = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
         var autosave = store.SaveAsync(async path =>
         {
-            ProjectStore.Save(MakeWorld("Closing"), path);
+            ProjectStore.Save(TestWorlds.Blank(512, "Closing"), path);
             await finish.Task;
         });
 
@@ -61,7 +58,7 @@ public sealed class AutosaveStoreTests : IDisposable
     public async Task Replacing_a_world_clears_its_recovery_and_rejects_its_pending_write()
     {
         using var store = new AutosaveStore(RecoveryFolder);
-        var oldWorld = MakeWorld("Old");
+        var oldWorld = TestWorlds.Blank(512, "Old");
         using var oldSnapshot = WorldSnapshot.Take(oldWorld);
         Assert.True(await store.SaveAsync(oldSnapshot, new()));
 
@@ -75,7 +72,7 @@ public sealed class AutosaveStoreTests : IDisposable
         store.Discard();
         Assert.False(File.Exists(store.CopyPath));
 
-        using var newSnapshot = WorldSnapshot.Take(MakeWorld("New"));
+        using var newSnapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "New"));
         Assert.True(await store.SaveAsync(newSnapshot, new()));
         finish.SetResult();
 
@@ -88,7 +85,7 @@ public sealed class AutosaveStoreTests : IDisposable
     public async Task Autosaving_unsaved_work_leaves_one_recoverable_copy()
     {
         using var store = new AutosaveStore(RecoveryFolder);
-        var world = MakeWorld("Unsaved");
+        var world = TestWorlds.Blank(512, "Unsaved");
         using (var first = WorldSnapshot.Take(world))
             Assert.True(await store.SaveAsync(first, new()));
 
@@ -113,8 +110,8 @@ public sealed class AutosaveStoreTests : IDisposable
         using var store = new AutosaveStore(RecoveryFolder);
         string legacy = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
         string other = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
-        ProjectStore.Save(MakeWorld("Legacy"), legacy);
-        ProjectStore.Save(MakeWorld("Other"), other);
+        ProjectStore.Save(TestWorlds.Blank(512, "Legacy"), legacy);
+        ProjectStore.Save(TestWorlds.Blank(512, "Other"), other);
         var now = DateTime.UtcNow;
         File.SetLastWriteTimeUtc(legacy, now.AddMinutes(-2));
         File.SetLastWriteTimeUtc(other, now.AddMinutes(-1));
@@ -136,8 +133,8 @@ public sealed class AutosaveStoreTests : IDisposable
         using var store = new AutosaveStore(RecoveryFolder);
         string saved = Path.Combine(RecoveryFolder, "autosave-notes" + ProjectStore.Extension);
         string recovery = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
-        ProjectStore.Save(MakeWorld("Saved"), saved);
-        ProjectStore.Save(MakeWorld("Recovery"), recovery);
+        ProjectStore.Save(TestWorlds.Blank(512, "Saved"), saved);
+        ProjectStore.Save(TestWorlds.Blank(512, "Recovery"), recovery);
 
         store.Discard();
 
@@ -154,8 +151,8 @@ public sealed class AutosaveStoreTests : IDisposable
         using var store = new AutosaveStore(RecoveryFolder);
         string saved = Path.Combine(RecoveryFolder, "autosave-notes" + ProjectStore.Extension);
         string recovery = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
-        ProjectStore.Save(MakeWorld("Saved"), saved);
-        ProjectStore.Save(MakeWorld("Recovery"), recovery);
+        ProjectStore.Save(TestWorlds.Blank(512, "Saved"), saved);
+        ProjectStore.Save(TestWorlds.Blank(512, "Recovery"), recovery);
         var now = DateTime.UtcNow;
         File.SetLastWriteTimeUtc(saved, now);
         File.SetLastWriteTimeUtc(recovery, now.AddMinutes(-1));
@@ -196,8 +193,8 @@ public sealed class AutosaveStoreTests : IDisposable
         using var store = new AutosaveStore(RecoveryFolder);
         string legacy = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
         string recovered = Path.Combine(RecoveryFolder, "autosave-2" + ProjectStore.Extension);
-        ProjectStore.Save(MakeWorld("Legacy"), legacy);
-        ProjectStore.Save(MakeWorld("Recovered"), recovered);
+        ProjectStore.Save(TestWorlds.Blank(512, "Legacy"), legacy);
+        ProjectStore.Save(TestWorlds.Blank(512, "Recovered"), recovered);
         File.SetLastWriteTimeUtc(legacy, DateTime.UtcNow.AddMinutes(-5));
 
         using var claim = store.ClaimRecovery();
@@ -210,7 +207,7 @@ public sealed class AutosaveStoreTests : IDisposable
         using (var next = other.ClaimRecovery())
             Assert.Equal(legacy, next?.File.FullName);
 
-        using var snapshot = WorldSnapshot.Take(MakeWorld("Edited"));
+        using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Edited"));
         Assert.True(await store.SaveAsync(snapshot, new()));
         Assert.Equal("Edited", ProjectStore.Load(owned).Name);
 
@@ -224,8 +221,8 @@ public sealed class AutosaveStoreTests : IDisposable
     {
         using var first = new AutosaveStore(RecoveryFolder);
         using var second = new AutosaveStore(RecoveryFolder);
-        using var snapshot = WorldSnapshot.Take(MakeWorld("First"));
-        using var otherSnapshot = WorldSnapshot.Take(MakeWorld("Second"));
+        using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "First"));
+        using var otherSnapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Second"));
         Assert.True(await first.SaveAsync(snapshot, new()));
         Assert.True(await second.SaveAsync(otherSnapshot, new()));
         Assert.Equal("First", ProjectStore.Load(first.CopyPath).Name);
@@ -249,12 +246,12 @@ public sealed class AutosaveStoreTests : IDisposable
         if (legacy)
         {
             path = Path.Combine(RecoveryFolder, "autosave.7dmap");
-            ProjectStore.Save(MakeWorld("Legacy"), path);
+            ProjectStore.Save(TestWorlds.Blank(512, "Legacy"), path);
         }
         else
         {
             using var abandoned = new AutosaveStore(RecoveryFolder);
-            using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+            using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Abandoned"));
             Assert.True(await abandoned.SaveAsync(snapshot, new()));
             path = abandoned.CopyPath;
         }
@@ -276,7 +273,7 @@ public sealed class AutosaveStoreTests : IDisposable
     {
         using var old = new AutosaveStore(RecoveryFolder);
         using var latest = new AutosaveStore(RecoveryFolder);
-        using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+        using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Abandoned"));
         Assert.True(await old.SaveAsync(snapshot, new()));
         Assert.True(await latest.SaveAsync(snapshot, new()));
         File.SetLastWriteTimeUtc(old.CopyPath, DateTime.UtcNow.AddMinutes(-5));
@@ -300,7 +297,7 @@ public sealed class AutosaveStoreTests : IDisposable
         string oldFolder;
         using (var abandoned = new AutosaveStore(RecoveryFolder))
         {
-            using var snapshot = WorldSnapshot.Take(MakeWorld("Abandoned"));
+            using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Abandoned"));
             Assert.True(await abandoned.SaveAsync(snapshot, new()));
             oldFolder = Path.GetDirectoryName(abandoned.CopyPath)!;
             File.WriteAllText(abandoned.CopyPath + $".{Guid.NewGuid():N}.pending", "staged");
@@ -325,7 +322,7 @@ public sealed class AutosaveStoreTests : IDisposable
         string older;
         using (var abandoned = new AutosaveStore(RecoveryFolder))
         {
-            using var snapshot = WorldSnapshot.Take(MakeWorld("Older"));
+            using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Older"));
             Assert.True(await abandoned.SaveAsync(snapshot, new()));
             older = abandoned.CopyPath;
         }
@@ -333,12 +330,12 @@ public sealed class AutosaveStoreTests : IDisposable
         if (legacy)
         {
             newer = Path.Combine(RecoveryFolder, "autosave" + ProjectStore.Extension);
-            ProjectStore.Save(MakeWorld("Newer"), newer);
+            ProjectStore.Save(TestWorlds.Blank(512, "Newer"), newer);
         }
         else
         {
             using var abandoned = new AutosaveStore(RecoveryFolder);
-            using var snapshot = WorldSnapshot.Take(MakeWorld("Newer"));
+            using var snapshot = WorldSnapshot.Take(TestWorlds.Blank(512, "Newer"));
             Assert.True(await abandoned.SaveAsync(snapshot, new()));
             newer = abandoned.CopyPath;
         }

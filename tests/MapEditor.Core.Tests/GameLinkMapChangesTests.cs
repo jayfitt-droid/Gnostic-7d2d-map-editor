@@ -26,13 +26,11 @@ public sealed class GameLinkMapChangesTests : IDisposable
 
     private static World MakeWorld()
     {
-        var world = new World { Name = "Test World", Size = Size, Height = new Grid<ushort>(Size, Size) };
-        Array.Fill(world.Height.Data, World.MetresToHeight(40));
-        world.Roads = new Grid<byte>(Size, Size);
+        var world = TestWorlds.Flat(Size, roads: true, name: "Test World");
         world.Water = new Grid<byte>(Size, Size);
         world.Radiation = new Grid<byte>(32, 32);
         world.Biomes = new IndexedLayer(new Grid<byte>(32, 32), [0x004000, 0xC0C0C0]);
-        world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
+        TestWorlds.AddLevelFile(world);
         return world;
     }
 

@@ -184,11 +184,10 @@ public sealed class BiomePaintJitterTests
 
     private static int Metres(int cell) => cell * CellSize + CellSize / 2;
 
-    private static World MakeWorld() => new()
+    private static World MakeWorld()
     {
-        Name = "Biome jitter test",
-        Size = Centre * 2,
-        Height = new(Centre * 2, Centre * 2),
-        Biomes = LayerPaint.NewBiomeLayer(Centre * 2),
-    };
+        var world = TestWorlds.Blank(Centre * 2, "Biome jitter test");
+        world.Biomes = LayerPaint.NewBiomeLayer(Centre * 2);
+        return world;
+    }
 }

@@ -36,12 +36,10 @@ public sealed class ProjectDocumentTests : IDisposable
 
     private string In(string name) => Path.Combine(_dir, name);
 
-    private static World MakeWorld(string name) => new() { Name = name, Size = 512, Height = new Grid<ushort>(512, 512) };
-
     /// <summary>New World: no file yet, and unsaved.</summary>
     private World NewWorld(string name = "Fresh")
     {
-        var world = MakeWorld(name);
+        var world = TestWorlds.Blank(512, name);
         _document.Replace(world, sourcePath: null);
         _document.SetDirty(true);
         return world;
@@ -50,7 +48,7 @@ public sealed class ProjectDocumentTests : IDisposable
     /// <summary>Open World Folder.</summary>
     private World OpenFolder(string name = "Valley")
     {
-        var world = MakeWorld(name);
+        var world = TestWorlds.Blank(512, name);
         _document.Replace(world, In(name));
         _document.SetDirty(false);
         return world;
@@ -59,7 +57,7 @@ public sealed class ProjectDocumentTests : IDisposable
     /// <summary>Open a project, last exported to <paramref name="exportFolder"/> with no changes since.</summary>
     private World OpenProject(string file = "Valley.7dmap", string? exportFolder = null)
     {
-        var world = MakeWorld(Path.GetFileNameWithoutExtension(file));
+        var world = TestWorlds.Blank(512, Path.GetFileNameWithoutExtension(file));
         _document.Replace(world, sourcePath: null);
         _document.SetDirty(false);
         var settings = new ProjectStore.ProjectSettings { ExportFolder = exportFolder, ExportHasChanges = exportFolder is null ? null : false };

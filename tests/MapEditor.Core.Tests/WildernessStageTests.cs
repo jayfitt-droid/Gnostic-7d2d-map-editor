@@ -41,15 +41,13 @@ public sealed class WildernessStageTests
     /// <summary>Gentle hills, the west half forest and the east desert.</summary>
     private static World Land(int size = Size)
     {
-        var world = new World { Name = "T", Size = size, Height = new Grid<ushort>(size, size), Water = new Grid<byte>(size, size) };
+        var world = TestWorlds.Blank(size);
+        world.Water = new Grid<byte>(size, size);
         for (int z = 0; z < size; z++)
             for (int x = 0; x < size; x++)
                 world.Height[x, z] = TerrainBrush.ToRaw(40 + 3 * MathF.Sin(x / 200f) * MathF.Cos(z / 170f));
-        var biomes = new Grid<byte>(size / 4, size / 4);
-        for (int z = 0; z < biomes.Height; z++)
-            for (int x = biomes.Width / 2; x < biomes.Width; x++)
-                biomes[x, z] = 1;
-        world.Biomes = new IndexedLayer(biomes, [Forest, Desert]);
+        int biomeSize = size / 4;
+        world.Biomes = TestWorlds.SplitBiomes(biomeSize, biomeSize / 2, [Forest, Desert]);
         return world;
     }
 
