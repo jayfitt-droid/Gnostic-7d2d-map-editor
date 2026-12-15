@@ -1127,7 +1127,7 @@ The editor suggests the location of the last export or the world you opened. If 
 
 The editor checks each POI against the current game folder before it opens **Export World**. If a POI is missing, the editor shows its name, count and possible replacement.
 
-- Click **Replace with similar POIs** to replace the POIs that have a match. A match has the same zoning and difficulty tier. It fits inside the original footprint. POIs with no match stay in the world. The editor lists them in **Messages** and checks the world again. Press **Ctrl+Z** to undo all the replacements in one step.
+- Click **Replace with similar POIs** to replace each missing POI with a match. A match has the same zoning and difficulty tier. It fits inside the original footprint. Only a trader can replace a trader. A trader cannot replace any other POI. POIs with no match stay in the world. The editor lists them in **Messages** and checks the world again. Press **Ctrl+Z** to undo all the replacements in one step.
 - Click **Export anyway** to continue with the missing POIs in the world.
 - Click **Cancel** to stop the export.
 
