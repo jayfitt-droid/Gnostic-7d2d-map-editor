@@ -48,10 +48,11 @@ public sealed class PoiCompatibilityTests
     {
         var tile = Poi("rwg_tile_country");
         var bridge = Poi("bridge_navezgane");
-        var world = WithPrefabs(tile.Name, bridge.Name);
+        var trader = Poi("outpost") with { TraderArea = true };
+        var world = WithPrefabs(tile.Name, bridge.Name, trader.Name);
         var settings = new ProjectStore.ProjectSettings
         {
-            GameFolder = @"C:\Games\7 Days to Die", GameVersion = "3.0 b15", PrefabFacts = Capture(world, tile, bridge),
+            GameFolder = @"C:\Games\7 Days to Die", GameVersion = "3.0 b15", PrefabFacts = Capture(world, tile, bridge, trader),
         };
         var copy = settings.Clone();
         settings.PrefabFacts.Clear();
@@ -65,9 +66,10 @@ public sealed class PoiCompatibilityTests
             Assert.Empty(WorldComparer.Compare(world, loadedWorld));
             Assert.Equal(settings.GameFolder, loaded.GameFolder);
             Assert.Equal(settings.GameVersion, loaded.GameVersion);
-            Assert.Equal(2, loaded.PrefabFacts.Count);
+            Assert.Equal(3, loaded.PrefabFacts.Count);
             Assert.True(loaded.PrefabFacts[0].IsStreetTile);
             Assert.True(loaded.PrefabFacts[1].IsBridge);
+            Assert.True(loaded.PrefabFacts[2].IsTrader);
             foreach (var (expected, actual) in copy.PrefabFacts.Zip(loaded.PrefabFacts))
             {
                 Assert.Equal(expected.Zoning, actual.Zoning);
@@ -126,6 +128,66 @@ public sealed class PoiCompatibilityTests
 
         Assert.Same(best, missing.Replacement);
         Assert.Equal(2, missing.Count);
+    }
+
+    [Fact]
+    public void An_ordinary_POI_skips_larger_traders_by_name_and_by_TraderArea()
+    {
+        var original = Poi("old");
+        var world = WithPrefabs(original.Name);
+        var best = Poi("new", x: 10);
+        var library = PrefabLibrary.Of([Poi("trader_new"), Poi("outpost", x: 11) with { TraderArea = true }, best]);
+
+        var missing = Assert.Single(PoiCompatibility.FindMissing(world, library, Capture(world, original)));
+
+        Assert.Same(best, missing.Replacement);
+        Assert.False(missing.IsTrader);
+    }
+
+    [Fact]
+    public void A_missing_TraderArea_POI_gets_the_closest_fitting_trader()
+    {
+        var original = Poi("old_outpost") with { TraderArea = true };
+        var world = WithPrefabs(original.Name);
+        var best = Poi("new_outpost", x: 11) with { TraderArea = true };
+        var library = PrefabLibrary.Of([Poi("ordinary"), Poi("trader_too_big", x: 13), Poi("trader_small", x: 10), best]);
+
+        var missing = Assert.Single(PoiCompatibility.FindMissing(world, library, Capture(world, original)));
+
+        Assert.Same(best, missing.Replacement);
+        Assert.True(missing.IsTrader);
+    }
+
+    [Fact]
+    public void An_old_trader_name_is_recognized_without_a_saved_flag_and_kept_when_no_trader_fits()
+    {
+        var world = WithPrefabs("TRADER_old");
+        // Older projects have no IsTrader field.
+        StoredPrefabInfo original = new("trader_old", new(12, 19, 8), -3, 1, ["rural", "commercial"], 2, true, false, false);
+        var ordinary = Poi("ordinary");
+        var trader = Poi("trader_new", x: 11);
+        var library = PrefabLibrary.Of([ordinary, trader]);
+
+        var matched = Assert.Single(PoiCompatibility.FindMissing(world, library, [original]));
+        Assert.Same(trader, matched.Replacement);
+        Assert.True(matched.IsTrader);
+
+        var withoutFit = PrefabLibrary.Of([ordinary, Poi("trader_too_big", x: 13)]);
+        var kept = Assert.Single(PoiCompatibility.FindMissing(world, withoutFit, [original]));
+        Assert.Null(kept.Replacement);
+        Assert.True(kept.IsTrader);
+    }
+
+    [Fact]
+    public void A_missing_trader_without_saved_facts_is_reported_as_a_trader()
+    {
+        var world = WithPrefabs("trader_old");
+        var library = PrefabLibrary.Of([Poi("trader_new")]);
+
+        var missing = Assert.Single(PoiCompatibility.FindMissing(world, library, []));
+
+        Assert.Null(missing.Replacement);
+        Assert.True(missing.IsTrader);
     }
 
     [Fact]

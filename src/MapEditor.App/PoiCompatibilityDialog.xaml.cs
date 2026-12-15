@@ -13,7 +13,7 @@ public partial class PoiCompatibilityDialog : Window
         InitializeComponent();
         MissingList.Text = string.Join(Environment.NewLine, missing.Select(poi => poi.Replacement is { } replacement
             ? $"{poi.Name} ({poi.Count:N0}) -> {replacement.Name}"
-            : $"{poi.Name} ({poi.Count:N0}) - no similar POI"));
+            : $"{poi.Name} ({poi.Count:N0}) - no similar {(poi.IsTrader ? "trader" : "POI")}"));
         ReplaceButton.IsEnabled = missing.Any(poi => poi.Replacement is not null);
         Loaded += (_, _) => CancelButton.Focus();
     }

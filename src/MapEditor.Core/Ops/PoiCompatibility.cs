@@ -6,12 +6,13 @@ namespace MapEditor.Core.Ops;
 
 /// <summary>Prefab facts saved with a project for use when a different game install lacks the prefab.</summary>
 public sealed record StoredPrefabInfo(string Name, Int3 Size, int YOffset, int RotationToFaceNorth,
-    IReadOnlyList<string> Zoning, int DifficultyTier, bool HasDifficultyTier, bool IsPart, bool IsStreetTile, bool IsBridge = false)
+    IReadOnlyList<string> Zoning, int DifficultyTier, bool HasDifficultyTier, bool IsPart, bool IsStreetTile,
+    bool IsBridge = false, bool IsTrader = false)
 {
     public (int X, int Z) Footprint(int rotation) => (rotation & 1) == 0 ? (Size.X, Size.Z) : (Size.Z, Size.X);
 }
 
-public sealed record MissingPoi(string Name, int Count, StoredPrefabInfo? Original, PrefabInfo? Replacement);
+public sealed record MissingPoi(string Name, int Count, StoredPrefabInfo? Original, PrefabInfo? Replacement, bool IsTrader);
 
 public static class PoiCompatibility
 {
@@ -23,7 +24,7 @@ public static class PoiCompatibility
         {
             if (library.Find(name) is { } info)
                 result.Add(new(name, info.Size, info.YOffset, info.RotationToFaceNorth, [.. info.Zoning],
-                    info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsBridge));
+                    info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsBridge, info.IsTrader));
             else if (old.TryGetValue(name, out var saved))
                 result.Add(saved);
         }
@@ -38,17 +39,18 @@ public static class PoiCompatibility
         if (missing.Count == 0) return [];
         var originals = Index(stored);
         var candidates = library.All.Where(p => !p.IsInternal && !p.IsPart && !p.IsStreetTile && !p.IsBridge)
-            .ToLookup(p => (p.HasDifficultyTier, p.DifficultyTier));
+            .ToLookup(p => (p.HasDifficultyTier, p.DifficultyTier, p.IsTrader));
         var result = new List<MissingPoi>();
         foreach (var group in missing)
         {
             var original = originals.GetValueOrDefault(group.Key);
+            bool isTrader = original?.IsTrader == true || PrefabInfo.HasTraderName(group.Key);
             PrefabInfo? replacement = null;
             if (original is { IsPart: false, IsStreetTile: false, IsBridge: false }
                 && !group.Key.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)
                 && !group.Key.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase))
-                replacement = Closest(original, candidates[(original.HasDifficultyTier, original.DifficultyTier)]);
-            result.Add(new(group.Key, group.Count(), original, replacement));
+                replacement = Closest(original, candidates[(original.HasDifficultyTier, original.DifficultyTier, isTrader)]);
+            result.Add(new(group.Key, group.Count(), original, replacement, isTrader));
         }
         return result;
     }

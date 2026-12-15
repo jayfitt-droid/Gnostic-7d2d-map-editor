@@ -74,7 +74,9 @@ public sealed record PrefabInfo(
     public bool TraderArea { get; init; }
 
     /// <summary>Trader compounds, where the game's quests start.</summary>
-    public bool IsTrader => TraderArea || Name.StartsWith("trader_", StringComparison.OrdinalIgnoreCase);
+    public bool IsTrader => TraderArea || HasTraderName(Name);
+
+    internal static bool HasTraderName(string name) => name.StartsWith("trader_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>The sidecar's QuestTags (clear, fetch, trader...). The game counts a prefab with any as a quest POI.</summary>
     public IReadOnlyList<string> QuestTags { get; init; } = [];
