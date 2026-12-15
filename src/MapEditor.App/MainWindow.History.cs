@@ -150,7 +150,7 @@ public partial class MainWindow
         UpdateTitle();
         _vm.RefreshPlaced();
         _multiSelect.Refresh();
-        Map.RefreshDeadEnds();
+        Map.RefreshWorldOverlays();
         if (Map.Renderer is { } renderer) Overview.SetRenderer(renderer, _vm.Layers);
     }
 
@@ -158,6 +158,7 @@ public partial class MainWindow
     private void OnEditFailed(EditFailedEventArgs e)
     {
         _mountainRangeTools.Cancel();
+        Map.InvalidateBuiltTownDistricts();
         if (e.Error is OperationCanceledException)
         {
             Map.InvalidateRegion(e.Session.Bounds);

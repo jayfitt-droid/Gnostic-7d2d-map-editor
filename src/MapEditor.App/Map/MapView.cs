@@ -125,7 +125,7 @@ public sealed partial class MapView : FrameworkElement
         set
         {
             _renderer = value;
-            RefreshDeadEnds();
+            RefreshWorldOverlays();
             ResetTiles();
             _needsFit = true;
             if (ActualWidth > 0) FitToView();
@@ -146,16 +146,36 @@ public sealed partial class MapView : FrameworkElement
             _prefabs = value;
             _detail = new PrefabDetailCache(value);
             _detail.Built += QueueInvalidate;
-            RefreshDeadEnds();
+            RefreshWorldOverlays();
             InvalidateVisual();
         }
     }
 
-    /// <summary>Updates the markers after a world or library change, or when an edit has committed.</summary>
-    internal void RefreshDeadEnds()
+    /// <summary>Refreshes overlays after a world or library change, commit, undo or redo.</summary>
+    internal void RefreshWorldOverlays()
     {
         _deadEnds = _renderer is { } renderer ? DeadEnds.Find(renderer.World, _prefabs) : [];
         if (ShowDeadEnds) InvalidateVisual();
+        InvalidateBuiltTownDistricts();
+    }
+
+    internal void InvalidateBuiltTownDistricts()
+    {
+        _builtDistrictTiles = null;
+        _builtDistrictRows = [];
+        if (ShowTownDistricts) InvalidateVisual();
+    }
+
+    private RwgMixer _districtMixer = RwgMixer.Empty;
+
+    internal RwgMixer DistrictMixer
+    {
+        set
+        {
+            if (ReferenceEquals(_districtMixer, value)) return;
+            _districtMixer = value;
+            InvalidateBuiltTownDistricts();
+        }
     }
 
     /// <summary>When true, left-button drags go to <see cref="ToolInput"/>; the right button still pans.</summary>
@@ -371,6 +391,16 @@ public sealed partial class MapView : FrameworkElement
         nameof(ShowDeadEnds), typeof(bool), typeof(MapView),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
 
+    public bool ShowTownDistricts
+    {
+        get => (bool)GetValue(ShowTownDistrictsProperty);
+        set => SetValue(ShowTownDistrictsProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowTownDistrictsProperty = DependencyProperty.Register(
+        nameof(ShowTownDistricts), typeof(bool), typeof(MapView),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
     private PrefabGhost? _prefabGhost;
 
     /// <summary>The prefab the Prefabs tool is about to place or drop.</summary>
@@ -413,6 +443,8 @@ public sealed partial class MapView : FrameworkElement
 
     private IReadOnlyList<TownPreview> _townPreviews = [];
     private IReadOnlyList<(string Label, Brush Fill, Pen Outline)>? _townDistrictRows;
+    private Dictionary<PrefabInstance, (Rect MapRect, uint Tint, uint Outline)>? _builtDistrictTiles;
+    private IReadOnlyList<(string Label, Brush Fill, Pen Outline)> _builtDistrictRows = [];
 
     /// <summary>The Generate panel's planned towns, drawn like the Town tool's preview.</summary>
     public IReadOnlyList<TownPreview> TownPreviews
@@ -801,12 +833,15 @@ public sealed partial class MapView : FrameworkElement
 
         if (DimMap) dc.DrawRectangle(DimBrush, null, new Rect(RenderSize));
         if (ShowWorldGrid) DrawWorldGrid(dc, visible);
+        if (ShowTownDistricts && _builtDistrictTiles is null) CacheBuiltTownDistricts(_renderer.World);
         if (ShowPrefabs) DrawPrefabs(dc, visible);
+        else if (ShowTownDistricts) DrawBuiltDistrictTiles(dc, visible);
         if (ShowSpawns) DrawSpawns(dc, visible);
         if (ShowDeadEnds) DrawDeadEnds(dc, visible);
         DrawSearchMatches(dc, visible);
         DrawTerrainTiles(dc);
         DrawTownPreview(dc);
+        DrawTownDistrictLegend(dc);
         DrawRoadPlan(dc);
         if (_mountainRangeTrace is { Count: > 1 } trace)
             dc.DrawGeometry(null, CursorPen, TraceGeometry(trace, _mountainRangeTraceClosed));
@@ -1128,10 +1163,8 @@ public sealed partial class MapView : FrameworkElement
         // Count every planned tile so the legend stays the same while panning or zooming.
         _townDistrictRows ??= TownDistrictLegend.Rows(towns.SelectMany(town => town.Tiles)
             .Select(tile => (tile.DistrictName, tile.Colour)))
-            .Select(row => (row.Label,
-                (Brush)Frozen(new SolidColorBrush(Color.FromArgb(TownTileTintAlpha, row.Colour.R, row.Colour.G, row.Colour.B))),
-                Frozen(new Pen(Frozen(new SolidColorBrush(row.Colour)), 1))))
-            .ToList();
+            .Select(row => DistrictLegendSwatch(row.Label, row.Colour))
+            .ToArray();
         var visible = VisibleMapRect;
         towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
         // One overlay for every town, so many planned towns cost one image.
@@ -1139,11 +1172,51 @@ public sealed partial class MapView : FrameworkElement
         foreach (var town in towns) FillTown(town);
         _townOverlay.End(dc, RenderSize);
         foreach (var town in towns) DrawTownLines(dc, town);
-        DrawTownDistrictLegend(dc, _townDistrictRows);
     }
 
-    private void DrawTownDistrictLegend(DrawingContext dc, IReadOnlyList<(string Label, Brush Fill, Pen Outline)> rows)
+    private void CacheBuiltTownDistricts(World world)
     {
+        var tiles = TownDistrictLegend.BuiltTiles(world, _prefabs, _districtMixer);
+        _builtDistrictTiles = new(tiles.Count);
+        foreach (var tile in tiles)
+        {
+            var r = tile.Footprint;
+            var rect = new Rect(r.X0, world.Size - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0);
+            var (red, green, blue) = tile.Colour;
+            var colour = Color.FromRgb(red, green, blue);
+            _builtDistrictTiles[tile.Prefab] = (rect, OverlayRaster.Premultiply(TownTileTint(colour)),
+                OverlayRaster.Premultiply(colour));
+        }
+        _builtDistrictRows = TownDistrictLegend.BuiltRows(tiles)
+            .Select(row => DistrictLegendSwatch(row.Label, Color.FromRgb(row.Colour.R, row.Colour.G, row.Colour.B)))
+            .ToArray();
+    }
+
+    private void DrawBuiltDistrictTiles(DrawingContext dc, Rect visible)
+    {
+        if (_builtDistrictTiles is not { Count: > 0 } tiles) return;
+        _overlay.Begin(ActualWidth, ActualHeight, PixelsPerDip);
+        foreach (var (prefab, tile) in tiles)
+        {
+            if (Hidden(prefab) || !tile.MapRect.IntersectsWith(visible)) continue;
+            var screen = new Rect(MapToScreen(tile.MapRect.TopLeft), MapToScreen(tile.MapRect.BottomRight));
+            _overlay.Fill(screen, tile.Tint);
+            _overlay.Outline(screen, tile.Outline, HaloColour);
+        }
+        _overlay.End(dc, RenderSize);
+    }
+
+    private static Color TownTileTint(Color colour) => Color.FromArgb(TownTileTintAlpha, colour.R, colour.G, colour.B);
+
+    private static (string Label, Brush Fill, Pen Outline) DistrictLegendSwatch(string label, Color colour) =>
+        (label, Frozen(new SolidColorBrush(TownTileTint(colour))), Frozen(new Pen(Frozen(new SolidColorBrush(colour)), 1)));
+
+    private void DrawTownDistrictLegend(DrawingContext dc)
+    {
+        var builtRows = ShowTownDistricts ? _builtDistrictRows : [];
+        var rows = _townDistrictRows is not { Count: > 0 } plannedRows ? builtRows
+            : builtRows.Count == 0 ? plannedRows
+            : plannedRows.Concat(builtRows).DistinctBy(row => row.Label).ToArray();
         if (rows.Count == 0) return;
 
         const double margin = 12, padding = 12, swatchSize = 14, gap = 8, rowGap = 5;
@@ -1186,8 +1259,8 @@ public sealed partial class MapView : FrameworkElement
         foreach (var t in town.Tiles)
         {
             var c = t.Colour;
-            _townOverlay.Fill(Screen(t.MapRect), OverlayRaster.Premultiply(Color.FromArgb(TownTileTintAlpha, c.R, c.G, c.B)));
-            _townOverlay.Outline(Screen(t.MapRect), OverlayRaster.Premultiply(Color.FromArgb(255, c.R, c.G, c.B)), HaloColour);
+            _townOverlay.Fill(Screen(t.MapRect), OverlayRaster.Premultiply(TownTileTint(c)));
+            _townOverlay.Outline(Screen(t.MapRect), OverlayRaster.Premultiply(c), HaloColour);
         }
         foreach (var r in town.Pois) _townOverlay.Outline(Screen(r), TownPoiColour, HaloColour);
         foreach (var r in town.Traders)
@@ -1445,7 +1518,7 @@ public sealed partial class MapView : FrameworkElement
                 foreach (var p in world.ShownPrefabs)
                 {
                     if (Hidden(p)) continue;
-                    if (p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal) != tiles) continue;
+                    if (p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase) != tiles) continue;
                     if (Prefabs.Find(p.Name) is not { } info) continue;
                     var (sx, sz) = info.Footprint(p.Rotation);
                     if (Math.Min(sx, sz) * devicePerMetre < DetailMinPixels) continue;
@@ -1461,16 +1534,20 @@ public sealed partial class MapView : FrameworkElement
         foreach (var p in world.ShownPrefabs)
         {
             if (Hidden(p)) continue;
-            if (!p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal)) continue;
-            var rect = PrefabMapRect(p, half);
+            if (!p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)) continue;
+            (Rect MapRect, uint Tint, uint Outline)? district =
+                ShowTownDistricts && _builtDistrictTiles!.TryGetValue(p, out var cached) ? cached : null;
+            var rect = district?.MapRect ?? PrefabMapRect(p, half);
             if (!rect.IntersectsWith(visible)) continue;
+            var screen = Screen(rect);
+            if (district is { } tile) _overlay.Fill(screen, tile.Tint);
             if (!detailed.Contains(p))
             {
-                _overlay.Fill(Screen(rect), StreetTileTint);
+                if (district is null) _overlay.Fill(screen, StreetTileTint);
                 // Until its picture shows, a tile's streets are sketched from its shape and turn.
-                if (rect.Width * _scale * PixelsPerDip >= StreetLineMinPixels) DrawStreetLines(p, Screen(rect));
+                if (rect.Width * _scale * PixelsPerDip >= StreetLineMinPixels) DrawStreetLines(p, screen);
             }
-            _overlay.Outline(Screen(rect), StreetTileColour, HaloColour);
+            _overlay.Outline(screen, district?.Outline ?? StreetTileColour, HaloColour);
         }
         // Lots are only worth drawing once a 25 m lot is a few pixels across.
         if (_showLots && _scale >= 0.2)
@@ -1492,7 +1569,7 @@ public sealed partial class MapView : FrameworkElement
         foreach (var p in world.ShownPrefabs)
         {
             if (Hidden(p)) continue;
-            if (p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal)) continue;
+            if (p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)) continue;
             var rect = PrefabMapRect(p, half);
             if (!rect.IntersectsWith(visible)) continue;
             if (Prefabs.Find(p.Name)?.IsPart == true)
