@@ -36,6 +36,7 @@ public partial class NewWorldDialog : Window
 
         _shares = new(choices.Select(b => new BiomeShare(b.Name, b.Color, settings.BiomeShares[b.Name])));
         SharesList.ItemsSource = _shares.Rows;
+        BlendBordersSlider.Value = settings.BiomeBlendWidth;
         BiomeModeBox.SelectedIndex = settings.BiomesByHeight ? 2 : settings.GeneratesBiomes ? 1 : 0;
 
         var edges = Edges;
@@ -63,26 +64,8 @@ public partial class NewWorldDialog : Window
 
     internal static string SizeLabel(int size) => $"{size} ({size / 1024.0:0.#}k)";
 
-    internal static NewWorldOptions DefaultOptions(BiomeTable biomes, LandShapeKind kind)
-    {
-        int seed = NewSeed();
-        return new("My World", 6144, BaseHeight: 35, NoiseAmplitude: 0, Seed: seed,
-            Biome: DefaultBiome(AvailableBiomes(biomes))?.Color ?? 0x004000,
-            Edges: [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land],
-            BiomePlan: new BiomePlan(BiomeLayoutChoice.For(kind)[0].Kind, BiomeLayout.DefaultShares(biomes)),
-            Shape: new LandShape
-            {
-                Kind = kind,
-                Seed = GeneratorSettings.LandSeed(seed),
-                Drawing = kind == LandShapeKind.Drawn ? new LandDrawing() : null,
-            });
-    }
-
     internal static IEnumerable<BiomeDefinition> AvailableBiomes(BiomeTable biomes) =>
         biomes.Biomes.Where(b => !b.Name.Contains("underwater", StringComparison.OrdinalIgnoreCase));
-
-    private static BiomeDefinition? DefaultBiome(IEnumerable<BiomeDefinition> choices) =>
-        choices.FirstOrDefault(b => b.Name.Contains("forest") && !b.Name.Contains("burnt")) ?? choices.FirstOrDefault();
 
     private LandShapeKind ShapeKind => (ShapeBox.SelectedItem as LandShapeChoice)?.Kind ?? LandShapeKind.Edges;
 
@@ -193,7 +176,7 @@ public partial class NewWorldDialog : Window
         Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
             (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? BiomeLayout.ForestColor,
             Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight,
-            SeaLevel: seaLevel, KeepGroundHeight: KeepsGroundHeight);
+            SeaLevel: seaLevel, KeepGroundHeight: KeepsGroundHeight, BiomeBlendWidth: GeneratesBiomes ? (int)BlendBordersSlider.Value : 0);
         Preferences = new NewWorldPreferences
         {
             Size = Options.Size,
@@ -206,6 +189,7 @@ public partial class NewWorldDialog : Window
             BiomesByHeight = BiomesByHeight,
             BiomeName = (BiomeBox.SelectedItem as BiomeDefinition)?.Name,
             Layout = ((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
+            BiomeBlendWidth = (int)BlendBordersSlider.Value,
             BiomeShares = _shares.Rows.ToDictionary(s => s.Name, s => s.Weight),
             PresetName = Preset.Name,
             BaseHeight = Options.BaseHeight,
@@ -224,7 +208,7 @@ public partial class NewWorldDialog : Window
     {
         if (SharesPanel is null) return;
         BiomeBox.Visibility = BiomeModeBox.SelectedIndex == 0 ? Visibility.Visible : Visibility.Collapsed;
-        LayoutBox.Visibility = SharesPanel.Visibility = GeneratesBiomes ? Visibility.Visible : Visibility.Collapsed;
+        LayoutBox.Visibility = BlendBordersRow.Visibility = SharesPanel.Visibility = GeneratesBiomes ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void BiomeDefaults_Click(object sender, RoutedEventArgs e) => SetBiomeDefaults();

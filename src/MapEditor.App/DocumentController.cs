@@ -114,7 +114,7 @@ internal sealed class DocumentController
         await OnceAtATime(async () =>
         {
             generate = await CreateNewWorldAsync(() => _host.GenerationGameDataReady("Quick world")
-                ? new NewWorldRequest(NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Edges) with { Size = size },
+                ? new NewWorldRequest(NewWorldGenerator.PresetOptions(_vm.Biomes, LandShapeKind.Edges, size, preset),
                     preset, Generate: true, OfferTour: false)
                 : null);
         });
@@ -177,9 +177,9 @@ internal sealed class DocumentController
         _settings.NewWorld = (_settings.NewWorld ?? new NewWorldPreferences()) with { Size = size };
         _settings.Save();
 
-        var options = NewWorldDialog.DefaultOptions(_vm.Biomes, LandShapeKind.Drawn) with { Size = size };
         var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
         var preset = NewWorldPreferences.FindPreset(_settings.NewWorld?.PresetName, presets);
+        var options = NewWorldGenerator.PresetOptions(_vm.Biomes, LandShapeKind.Drawn, size, preset);
         return new NewWorldRequest(options, preset, Generate: false, OfferTour: TourOffer.ForNewWorld(false));
     }
 
@@ -204,7 +204,7 @@ internal sealed class DocumentController
             Document.Settings.Generator = GeneratorSettings.ForNewWorld(options.Seed,
                 options.Edges ?? [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], options.BaseHeight, options.Shape,
                 options.BiomePlan is { } biomePlan ? BiomeLayoutSettings.From(biomePlan, options.Seed, options.Shape) : null,
-                options.BiomesByHeight, options.Biome, options.SeaLevel, options.KeepGroundHeight);
+                options.BiomesByHeight, options.Biome, options.SeaLevel, options.KeepGroundHeight, options.BiomeBlendWidth);
             _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;

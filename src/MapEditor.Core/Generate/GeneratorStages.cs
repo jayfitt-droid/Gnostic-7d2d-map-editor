@@ -93,8 +93,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
                 replan = saved;
         }
         int blendWidth = Math.Clamp(settings.BiomeBlendWidth, 0, 256);
-        bool blendLayout = blendWidth > 0 && mode is (TerrainBiomeMode.AllBiomes or TerrainBiomeMode.PerIsland);
-        var terrainProgress = (byHeight || blendLayout) && progress is not null ? new TerrainProgress(progress, 0, 0.9) : progress;
+        bool blendLayout = blendWidth > 0 && (replan is not null || mode is TerrainBiomeMode.AllBiomes or TerrainBiomeMode.PerIsland);
+        bool blendCurrentStamps = blendWidth > 0 && mode == TerrainBiomeMode.CurrentLayout && replan is null;
+        var terrainProgress = (byHeight || blendLayout || blendCurrentStamps) && progress is not null
+            ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
             cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs);
         cancel.ThrowIfCancellationRequested();
@@ -114,23 +116,24 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
             session, options.Seed, blendRegion, progress: biomeProgress,
             cancel: cancel, seaLevel: settings.SeaLevel, blendWidth: blendWidth) : null;
-        if (blendLayout)
+        if (blendLayout || blendCurrentStamps)
         {
             var grid = world.Biomes!.Indices;
             int cell = Math.Max(1, world.Size / grid.Width);
             var cells = BiomeHeightStage.CellsIn(grid, cell, selectedMetres);
-            // Revert already restored the old mask's colours. On a selected-area run only fresh stamp paint
-            // can introduce a new edge. Freeze its membership so a blend patch never becomes a stamp source.
+            // When the layout is kept, only fresh stamp paint can introduce a new edge.
+            // Freeze the stamp cells so a blend patch never becomes a stamp source.
+            bool stampsOnly = area is not null || blendCurrentStamps;
             var stampCells = result.Mask.Cells.Where(i => cells.Contains(i % grid.Width, i / grid.Width)).ToHashSet();
             bool AtStamp(int target, int source) => stampCells.Contains(target) || stampCells.Contains(source);
-            if (area is null || stampCells.Count > 0)
+            if (!stampsOnly || stampCells.Count > 0)
             {
                 var (protectedCells, _, _) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites, grid, cell, cells);
                 BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, biomeSeed, session, cells, protectedCells, cell,
                     biomeProgress, cancel, (i, source, old, set) =>
                     {
                         if (AtStamp(i, source)) result.Mask.Note(i, old, set);
-                    }, canMix: area is null ? null : AtStamp);
+                    }, canMix: stampsOnly ? AtStamp : null);
             }
             biomeProgress?.Report(1);
         }

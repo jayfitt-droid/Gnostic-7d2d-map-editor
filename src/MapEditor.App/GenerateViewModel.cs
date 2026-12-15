@@ -250,7 +250,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     public bool UsesOneBiome => BiomeMode == TerrainBiomeMode.OneBiome;
     public bool UsesBiomePattern => BiomeMode == TerrainBiomeMode.AllBiomes;
     public bool UsesBiomeShares => UsesBiomePattern || BiomeMode == TerrainBiomeMode.PerIsland;
-    public bool CanBlendBiomeBorders => UsesBiomeShares || BiomesByHeight;
+    public bool CanBlendBiomeBorders => UsesBiomeShares || BiomesByHeight || BiomeMode == TerrainBiomeMode.CurrentLayout;
     public bool CanRepaintBiomes => BiomeMode != TerrainBiomeMode.CurrentLayout;
 
     public int BiomeBlendWidth

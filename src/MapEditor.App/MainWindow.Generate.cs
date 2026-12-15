@@ -26,7 +26,7 @@ public partial class MainWindow
         if (preset is not null)
         {
             // Fresh settings already use the game's defaults. Keep their feature rows implicit.
-            if (!ReferenceEquals(preset, BuiltInPresets.All[0])) settings.Apply(preset, _vm.Mixer);
+            if (!ReferenceEquals(preset, BuiltInPresets.All[0])) settings.ApplyNewWorldPreset(preset, _vm.Mixer);
             var presets = _vm.Generate.Presets;
             var listed = presets.FirstOrDefault(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
             if (listed is null)
