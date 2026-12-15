@@ -419,15 +419,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     public List<HighwayStage.Town> ReadRoadTowns() => HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, settings.Sites);
 
-    public bool TogglePlannedRoad(EditSession session, int index)
+    public bool RemovePlannedRoad(EditSession session, int index)
     {
         if (settings.RoadPlan is not { } plan || (uint)index >= plan.Roads.Length) return false;
-        var selected = plan.Roads[index];
-        return ApplyRoadPlan(session, HighwayStage.UpdateRoadWarnings(world, plan with
-        {
-            Roads = [.. plan.Roads.Select((road, i) => i == index || (selected.Crossing is not null && road.Crossing == selected.Crossing)
-                ? road with { Removed = !selected.Removed } : road)],
-        }, ReadRoadTowns()));
+        var roads = plan.Roads[index].Crossing is int crossing
+            ? plan.Roads.RemoveAll(road => road.Crossing == crossing)
+            : plan.Roads.RemoveAt(index);
+        return ApplyRoadPlan(session, HighwayStage.UpdateRoadWarnings(world, plan with { Roads = roads }, ReadRoadTowns()));
     }
 
     public bool JoinPlannedTowns(EditSession session, int from, int to, CancellationToken cancel = default,
