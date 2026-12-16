@@ -82,6 +82,8 @@ With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\Gener
 
 The editor opens where you closed it if that screen is still connected.
 
+Go to **Help > User manual** to open this manual. The manual opens at the version of your editor.
+
 The window has five areas.
 
 | Area | What it holds |
@@ -255,6 +257,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 
 ### Start screen
 
+- Click **User manual** to open this manual in your web browser.
 - Click **Make world** on the **Quick world** card to generate a complete world. The world uses the **Blend borders** value of the preset on the card.
 - Click **New world...** to choose settings for a new world.
 - Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
@@ -666,7 +669,7 @@ Select a stage at the top of the panel. With the keyboard, press **Tab** to reac
 
 An outlined circle shows **Nothing placed** when a stage ran and placed nothing. Point to a stage or move the keyboard focus to it to read its status. **Generate remaining** skips that stage. If highways placed nothing because there are no towns, a run of an earlier stage that builds no town does not change this.
 
-The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. Scroll through the settings to make changes. The stage buttons stay at the bottom.
+The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Click **Read more in the manual** in the Help text to open the stage's section in this manual. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
 Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
