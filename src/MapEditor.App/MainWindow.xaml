@@ -1,6 +1,7 @@
 <Window x:Class="MapEditor.App.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:core="clr-namespace:MapEditor.Core;assembly=MapEditor.Core"
         xmlns:map="clr-namespace:MapEditor.App.Map"
         xmlns:local="clr-namespace:MapEditor.App"
         xmlns:gamelink="clr-namespace:MapEditor.Core.GameLink;assembly=MapEditor.Core"
@@ -11,6 +12,33 @@
         xmlns:messages="clr-namespace:MapEditor.Core.Messages;assembly=MapEditor.Core"
         Title="{x:Static local:App.ProductName}" Width="1400" Height="900" MinWidth="1000" MinHeight="480">
     <Window.Resources>
+        <Style x:Key="SettingsLinkButton" TargetType="Button">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Padding" Value="2,4" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Link" Background="Transparent" Padding="{TemplateBinding Padding}">
+                            <TextBlock x:Name="LinkText" Text="{TemplateBinding Content}" TextWrapping="Wrap" TextAlignment="Right" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="HorizontalAlignment" Value="Left">
+                                <Setter TargetName="LinkText" Property="TextAlignment" Value="Left" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Link" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <local:HistoryActionLabelConverter x:Key="HistoryActionLabel" />
         <!-- One labelled field in the tool options strip. -->
         <Style x:Key="OptionLabel" TargetType="TextBlock">
@@ -527,6 +555,7 @@
                     </MenuItem>
                 </MenuItem>
                 <MenuItem Header="_Help">
+                    <MenuItem Header="User _manual" Click="UserManual_Click" />
                     <MenuItem Header="_Guided tours">
                         <MenuItem Header="Draw your own islands" Click="DrawIslandsTour_Click" />
                         <MenuItem Header="Stages and tools together" Click="StagesAndToolsTour_Click" />
@@ -2022,30 +2051,6 @@
                                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
                                     <Setter Property="IsEnabled" Value="{Binding Tag, RelativeSource={RelativeSource AncestorType=ContextMenu}, FallbackValue=False}" />
                                 </Style>
-                                <Style x:Key="SettingsLinkButton" TargetType="Button">
-                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-                                    <Setter Property="FontSize" Value="13" />
-                                    <Setter Property="Cursor" Value="Hand" />
-                                    <Setter Property="Padding" Value="2,4" />
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="Button">
-                                                <Border x:Name="Link" Background="Transparent" Padding="{TemplateBinding Padding}">
-                                                    <TextBlock Text="{TemplateBinding Content}" TextWrapping="Wrap" TextAlignment="Right" />
-                                                </Border>
-                                                <ControlTemplate.Triggers>
-                                                    <Trigger Property="IsMouseOver" Value="True">
-                                                        <Setter TargetName="Link" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                                                    </Trigger>
-                                                    <Trigger Property="IsEnabled" Value="False">
-                                                        <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
-                                                    </Trigger>
-                                                </ControlTemplate.Triggers>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
                                 <Style x:Key="DenseSettingsBox" TargetType="TextBox" BasedOn="{StaticResource GenTableBox}">
                                     <Setter Property="MinHeight" Value="26" />
                                     <Setter Property="Height" Value="28" />
@@ -2457,6 +2462,8 @@
                                                     Visibility="{Binding IsChecked, ElementName=TerrainHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Selected area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground and keeps the biomes under built towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                             <TextBlock Text="By height uses the Plains, Hills and Mountains values. It paints the bands after making the ground. Band heights start at the project's sea level. With a layout, you can set a mix for each biome in Biome overrides." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TerrainHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <DockPanel Margin="0,8,0,8">
@@ -2715,6 +2722,8 @@
                                                     Visibility="{Binding IsChecked, ElementName=TownHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="How many towns of each type, and how big each can grow. Size is counted in street tiles (one tile is 150 m); the estimate shows roughly how wide that is. Starts at the game's numbers for this world size." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,4" />
                                             <TextBlock Text="Apart and Biomes are in Spacing &amp; biomes. Apart: the fewest street tiles to another town. Biomes: where a town may start (forest, burntforest, desert, snow, wasteland); empty for the game's list." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TownHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel>
                                             <StackPanel IsEnabled="{Binding Generate.CanEdit}">
@@ -2915,6 +2924,8 @@
                                         <StackPanel x:Name="FeatureStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=FeatureHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="The table starts with the game's counts and scales for this world size. If a feature does not fit, the editor leaves it out." Style="{StaticResource SettingsHint}" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.FeatureHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <Grid Margin="0,4,0,8">
@@ -3042,6 +3053,8 @@
                                         <StackPanel x:Name="HighwayStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=HighwayHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="Joins the towns the game's way: each gateway to the cheapest of its three nearest towns, rings round big cities, gravel roads from towns without gateways." Style="{StaticResource SettingsHint}" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.HighwayHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <TextBlock Text="Connections" Style="{StaticResource SettingsHeading}" Margin="0,4,0,8" />
@@ -3091,6 +3104,8 @@
                                         <StackPanel x:Name="WildernessStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=WildernessHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="The game's way: in each biome, free 150 m cells far from towns go first, each getting the best scoring wilderness POI that fits on dry, flat-enough ground of one biome." Style="{StaticResource SettingsHint}" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.WildernessHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}" Margin="0,0,0,8">
                                             <Grid Margin="0,4,0,8">
@@ -3224,6 +3239,8 @@
                                                     Visibility="{Binding IsChecked, ElementName=SpawnHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="The game's way: along stage 5's gravel roads, next to tier 0 and 1 POIs, near a trader of the same biome, 60 m apart; then the free cells nearest a trader until there are enough. Traders come from Build towns in stage 2." Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
                                             <TextBlock Text="The gravel roads from stage 5 get spawns first, often more than the minimum. Set Maximum to limit them." Style="{StaticResource SettingsHint}" />
+                                            <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.SpawnHeading}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <Grid Margin="0,4,0,8">
@@ -3914,7 +3931,11 @@
                             <TextBlock Text="Set the game folder to use game data for generation and export." VerticalAlignment="Center" TextWrapping="Wrap" />
                         </DockPanel>
                     </Border>
-                    <TextBlock Text="Get started" FontSize="16" FontWeight="SemiBold" Margin="0,0,0,8" />
+                    <DockPanel Margin="0,0,0,8">
+                        <Button DockPanel.Dock="Right" Content="User manual" Style="{StaticResource SettingsLinkButton}"
+                                AutomationProperties.Name="User manual" Click="UserManual_Click" />
+                        <TextBlock Text="Get started" FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </DockPanel>
                     <Grid Margin="0,0,0,24">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
