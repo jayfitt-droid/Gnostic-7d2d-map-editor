@@ -390,6 +390,47 @@ public class GameLinkRebuildTests
     }
 
     [Fact]
+    public void RebuildGivesEachStepFiveMinutes()
+    {
+        var timeout = new GameLinkMenuTimeout();
+        timeout.Enter(GameLinkMenuTimeout.Step.Backup, 0f);
+        Assert.False(timeout.Expired(299f));
+        Assert.True(timeout.Expired(300f));
+
+        timeout.Enter(GameLinkMenuTimeout.Step.OpenPage, 299f);
+        timeout.Enter(GameLinkMenuTimeout.Step.SelectTarget, 300f);
+        timeout.Enter(GameLinkMenuTimeout.Step.PressStart, 301f);
+        timeout.Enter(GameLinkMenuTimeout.Step.WaitForSave, 302f);
+        Assert.False(timeout.Expired(598f));
+        Assert.True(timeout.Expired(599f));
+
+        timeout.Enter(GameLinkMenuTimeout.Step.WaitForReturn, 598f);
+        Assert.False(timeout.Expired(897f));
+        Assert.True(timeout.Expired(898f));
+    }
+
+    [Fact]
+    public void EditorWaitCoversTheWholeRebuild() =>
+        Assert.True(GameLinkRebuild.WaitTimeout > TimeSpan.FromMinutes(15));
+
+    [Fact]
+    public void LeaveAndOpenEachKeepOneFiveMinuteLimit()
+    {
+        var timeout = new GameLinkMenuTimeout();
+        timeout.Enter(GameLinkMenuTimeout.Step.Disconnect, 20f);
+        timeout.Enter(GameLinkMenuTimeout.Step.WaitForMenu, 21f);
+        Assert.False(timeout.Expired(319f));
+        Assert.True(timeout.Expired(320f));
+
+        timeout.Enter(GameLinkMenuTimeout.Step.OpenPage, 321f);
+        timeout.Enter(GameLinkMenuTimeout.Step.SelectTarget, 322f);
+        timeout.Enter(GameLinkMenuTimeout.Step.PressStart, 323f);
+        timeout.Enter(GameLinkMenuTimeout.Step.WaitForSave, 324f);
+        Assert.False(timeout.Expired(620f));
+        Assert.True(timeout.Expired(621f));
+    }
+
+    [Fact]
     public void ReportsTheBackupAndAFailedBackup()
     {
         const string backup = @"C:\Backups\Test World\Test Save 2026-11-29 142530";

@@ -1,15 +1,14 @@
 using MapEditor.Core.GameLink;
 using Platform;
 using UnityEngine;
+using Step = MapEditor.Core.GameLink.GameLinkMenuTimeout.Step;
 
 namespace GnosticGameLink;
 
 /// <summary>Advances one menu operation at a time on Unity's main thread.</summary>
 internal sealed partial class GameLinkMenuFlow
 {
-    private enum Step { Disconnect, WaitForMenu, Backup, OpenPage, SelectTarget, PressStart, WaitForSave, WaitForReturn, Idle }
-
-    private const float Timeout = 300f;
+    private readonly GameLinkMenuTimeout timeout = new();
     private World? leavingWorld;
     private GameLinkOpenRequest? target;
     private GameLinkRebuildRequest? rebuild;
@@ -17,7 +16,6 @@ internal sealed partial class GameLinkMenuFlow
     private XUiC_SavegamesList.ListEntry? selected;
     private XUiC_SavegamesList.ListEntry? blockedEntry;
     private Step step = Step.Idle;
-    private float deadline;
     private string id = "";
     private string kind = "";
     private string state = "";
@@ -71,9 +69,14 @@ internal sealed partial class GameLinkMenuFlow
         backup = "";
         backupTask = null;
         blockedEntry = null;
-        step = firstStep;
-        deadline = Time.realtimeSinceStartup + Timeout;
+        Enter(firstStep);
         return GameLinkReply.Accepted(id);
+    }
+
+    private void Enter(Step next)
+    {
+        step = next;
+        timeout.Enter(step, Time.realtimeSinceStartup);
     }
 
     private void Finish(string progress, string failure = "")
@@ -107,7 +110,7 @@ internal sealed partial class GameLinkMenuFlow
                 if (game?.World != null) leftSave = null;
                 return;
             }
-            if (Time.realtimeSinceStartup >= deadline)
+            if (timeout.Expired(Time.realtimeSinceStartup))
             {
                 Finish("failed", "timeout");
                 return;
@@ -125,7 +128,7 @@ internal sealed partial class GameLinkMenuFlow
                             SaveLocation.Current,
                             GameLinkChunkRebuild.Prefabs(cache.ChunkProvider));
                         game.Disconnect();
-                        step = Step.WaitForMenu;
+                        Enter(Step.WaitForMenu);
                     }
                     break;
                 case Step.WaitForMenu:
@@ -184,7 +187,7 @@ internal sealed partial class GameLinkMenuFlow
         }
         chunks = GameLinkChunkRebuild.Run(game, world!, player, rebuild, leftSave.Value.Prefabs);
         if (chunks > 0)
-            step = Step.WaitForReturn;
+            Enter(Step.WaitForReturn);
         else
             Finish("failed", "reset_failed");
     }
@@ -229,7 +232,7 @@ internal sealed partial class GameLinkMenuFlow
         Log.Out($"[Gnostic Game Link] REBUILD id={id} backed up the save to {backup}");
         foreach (string problem in task.Result.Problems)
             Log.Warning($"[Gnostic Game Link] {problem}");
-        step = Step.OpenPage;
+        Enter(Step.OpenPage);
     }
 
     public static bool HasOtherPlayers(World world) =>

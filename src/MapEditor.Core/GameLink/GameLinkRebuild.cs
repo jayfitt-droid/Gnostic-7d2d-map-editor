@@ -13,6 +13,9 @@ public enum AfterExportAction { None, Playtest, Rebuild, NewPlaytest }
 /// <summary>Editor-side preparation and progress checks for rebuilding a save.</summary>
 public static class GameLinkRebuild
 {
+    /// <summary>The editor can wait through all three game-side rebuild steps and still read the result.</summary>
+    public static TimeSpan WaitTimeout => GameLinkMenuTimeout.RebuildWait;
+
     /// <summary>
     /// The chunks to rebuild and their summary (#311): <paramref name="changed"/>, the chunks that exports changed
     /// since the last rebuild, grown by whole POIs from the current export folder, the edited world and

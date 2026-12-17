@@ -353,10 +353,10 @@ public partial class MainWindow
 
     private async Task<(GameLinkWaitResult Result, bool Linked)> PollPlaytestAsync(
         Func<GameLinkStatus?, bool, GameLinkWaitResult> decide, CancellationToken cancel = default,
-        bool stopWhenGameCloses = false)
+        bool stopWhenGameCloses = false, TimeSpan? timeout = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
-        deadline.CancelAfter(PlaytestTimeout);
+        deadline.CancelAfter(timeout ?? PlaytestTimeout);
         bool linked = false;
         var missed = new GameLinkMissedReplies();
         try
