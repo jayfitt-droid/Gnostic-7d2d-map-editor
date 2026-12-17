@@ -161,7 +161,7 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 
 ### Layers
 
-Click **Layers** to choose what the map shows. Select **Dead ends** to mark each street tile exit that has no road or street tile in front of it. The markers update after each edit. You can see them before you run **Validate**.
+Click **Layers** to choose what the map shows. Select **Dead ends** to mark street tile exits with no road or street tile in front of them. This also marks exits that face the closed side of the next street tile. The markers update after each edit. You can see them before you run **Validate**.
 
 Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Grey tiles marked **Other** have no known district. The layer is off by default. The editor remembers your selection.
 
@@ -1141,7 +1141,7 @@ Press **F7**, or click **Validate**. The **Issues** tab lists the problems that 
 Validate also checks:
 
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
-- **Dead ends**: a street tile exit with no road or street tile in front of it. In the game, the street stops at the edge of the town. Double-click the warning to go to the exit.
+- **Dead ends**: a street tile exit with no road or street tile in front of it, or an exit that faces the closed side of the next street tile. In the game, the street stops at the exit. Double-click the warning to go to the exit.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
 - **Steps across roads**: a difference in height of more than one block between two adjacent metres of road. Vehicles cannot drive over the step. Use the **Smooth** tool on it. Validate skips road under a prefab, because the game shows the prefab's ground there.
   Validate skips road near a prefab if the prefab library does not have its size. If the game folder is not set, Validate does not check road steps on a map with prefabs.
