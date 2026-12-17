@@ -32,6 +32,9 @@ public sealed class SaveCompatibilityTests : IDisposable
     /// <summary>Samples made with the generated land and erosion on, from v2.7.0-rc.1 on.</summary>
     private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1"];
 
+    /// <summary>Samples with game details, a Land draft and a road plan. The sample tool adds them from v2.8.0 on.</summary>
+    private static readonly HashSet<string> ProjectDataSamples = [];
+
     public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1"];
 
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
@@ -87,11 +90,16 @@ public sealed class SaveCompatibilityTests : IDisposable
     {
         var world = ProjectStore.Load(SamplePath(release + ProjectStore.Extension), out var settings);
 
-        Assert.Null(settings.GameFolder);
-        Assert.Null(settings.GameVersion);
-        Assert.Empty(settings.PrefabFacts);
-        Assert.Null(settings.LandDraft);
-        Assert.Null(settings.Generator?.RoadPlan);
+        if (ProjectDataSamples.Contains(release))
+            AssertSampleProjectData(settings);
+        else
+        {
+            Assert.Null(settings.GameFolder);
+            Assert.Null(settings.GameVersion);
+            Assert.Empty(settings.PrefabFacts);
+            Assert.Null(settings.LandDraft);
+            Assert.Null(settings.Generator?.RoadPlan);
+        }
         if (settings.Generator is { } generator)
         {
             Assert.Equal(0, generator.BiomeBlendWidth);
@@ -172,6 +180,63 @@ public sealed class SaveCompatibilityTests : IDisposable
             if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
             else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
         }
+    }
+
+    private static void AssertSampleProjectData(ProjectStore.ProjectSettings settings)
+    {
+        Assert.Equal(@"C:\Games\7 Days To Die", settings.GameFolder);
+        Assert.Equal("V 2.6 (b6)", settings.GameVersion);
+        Assert.Collection(settings.PrefabFacts,
+            gun =>
+            {
+                Assert.Equal(("store_gun_01", new Int3(25, 14, 30), -4, 1, 2, true, false, false, false, false),
+                    (gun.Name, gun.Size, gun.YOffset, gun.RotationToFaceNorth, gun.DifficultyTier, gun.HasDifficultyTier,
+                        gun.IsPart, gun.IsStreetTile, gun.IsBridge, gun.IsTrader));
+                Assert.Equal<string>(["commercial", "downtown"], gun.Zoning);
+            },
+            house =>
+            {
+                Assert.Equal(("house_old_01", new Int3(17, 9, 21), -2, 3, 0, false, true, true, true, true),
+                    (house.Name, house.Size, house.YOffset, house.RotationToFaceNorth, house.DifficultyTier, house.HasDifficultyTier,
+                        house.IsPart, house.IsStreetTile, house.IsBridge, house.IsTrader));
+                Assert.Equal<string>(["residential"], house.Zoning);
+            });
+
+        var draft = Assert.IsType<LandDrawing>(settings.LandDraft);
+        Assert.Equal(new LandBox(40, 56, 152, 176, CutsWater: true, Seed: 13, Fill: 45, Roughness: 25, Order: 1),
+            Assert.Single(draft.Boxes));
+        var stroke = Assert.Single(draft.Strokes);
+        Assert.Equal((true, 24, 2), (stroke.CutsWater, stroke.Radius, stroke.Order));
+        Assert.Equal<LandPoint>([new(72, 96), new(104, 120)], stroke.Points);
+        int maskWidth = 256 / LandField.Cell;
+        var cells = new sbyte[maskWidth * maskWidth];
+        cells[0] = 1;
+        cells[1] = -1;
+        Assert.Equal(LandMask.FromCells(cells, maskWidth) with { Order = 3 }, Assert.Single(draft.Masks));
+
+        var plan = Assert.IsType<RoadPlan>(settings.Generator?.RoadPlan);
+        Assert.Equal(37, plan.Seed);
+        Assert.True(plan.DeckWrecks);
+        Assert.Collection(plan.Roads,
+            bridge =>
+            {
+                Assert.Equal((HighwayKind.Bridge, false, true, (int?)1, false, false, false),
+                    (bridge.Kind, bridge.StartsAtTown, bridge.EndsAtTown, bridge.Crossing, bridge.Removed, bridge.Pinned, bridge.JoinedByHand));
+                Assert.Equal(new PlannedRoadBridge(true, 96, 64, 2, 58), bridge.Bridge);
+                Assert.Equal<RoadPlanPoint>([new(96, 64), new(96, 96)], bridge.Points);
+                Assert.Equal<RoadPlanPoint>([new(96, 64), new(96, 80), new(96, 96)], bridge.Line);
+            },
+            approach =>
+            {
+                Assert.Equal((HighwayKind.Country, true, false, (int?)1, true, true, true),
+                    (approach.Kind, approach.StartsAtTown, approach.EndsAtTown, approach.Crossing, approach.Removed,
+                        approach.Pinned, approach.JoinedByHand));
+                Assert.Null(approach.Bridge);
+                Assert.Equal<RoadPlanPoint>([new(32, 64), new(96, 64)], approach.Points);
+                Assert.Equal<RoadPlanPoint>([new(32, 64), new(64, 64), new(96, 64)], approach.Line);
+            });
+        Assert.Equal(new RoadPlanPoint(144.5f, 180), Assert.Single(plan.Unconnected));
+        Assert.Equal("One town exit is unconnected.", Assert.Single(plan.Notes));
     }
 
     private static void AssertSampleDrawing(LandShape shape)
