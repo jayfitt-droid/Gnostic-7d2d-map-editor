@@ -64,9 +64,16 @@ public partial class MainWindow
     private async void ExportTeleportList_Click(object sender, RoutedEventArgs e)
     {
         if (ShowingGameTour || _world is not { } world || RefuseWhileBusy()) return;
-        var issues = await ValidateAsync(showPanel: false);
-        if (issues is null || !CanResumeWorldWork(world)) return;
-        var spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues);
+        // While Check in game's rows show, save those rows: validating would replace them (#216).
+        var (listWorld, spots, source) = _poiCheckList is { } check
+            ? (check.View, check.Spots, "Check in game")
+            : (world, (IReadOnlyList<TeleportSpot>?)null, "Validate");
+        if (spots is null)
+        {
+            var issues = await ValidateAsync(showPanel: false);
+            if (issues is null || !CanResumeWorldWork(world)) return;
+            spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues);
+        }
         if (spots.Count == 0)
         {
             _vm.Status = "No issues, so there is no teleport list to save.";
@@ -82,7 +89,7 @@ public partial class MainWindow
         if (save.ShowDialog(this) != true) return;
         try
         {
-            File.WriteAllText(save.FileName, TeleportList.Markdown(world, spots));
+            File.WriteAllText(save.FileName, TeleportList.Markdown(listWorld, spots, source));
             int count = spots.Count(s => s.Command is not null);
             _vm.Status = $"Saved {count} teleport{(count == 1 ? "" : "s")} to {Path.GetFileName(save.FileName)}";
         }
@@ -98,6 +105,7 @@ public partial class MainWindow
         if (_world is not { } world || !CanResumeWorldWork(world)) return null;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return null;
+        _validationRun++;
         var library = _vm.Prefabs;
         bool incompatibleLevel = LevelFile.NeedsCompatibleTemplate(world.ExtraFiles.GetValueOrDefault(WorldFiles.Level), _install);
         bool template = _install is { MajorVersion: 2 } ||
@@ -146,6 +154,7 @@ public partial class MainWindow
         }
         if (!CanResumeWorldWork(world)) return null;
         var selectedIssue = IssuesList.SelectedItem as ValidationIssue;
+        _poiCheckList = null;
         _vm.Issues.Clear();
         foreach (var issue in issues) _vm.Issues.Add(issue);
         RebuildIssueSteps(issueStops);

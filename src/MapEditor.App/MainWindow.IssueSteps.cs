@@ -31,6 +31,7 @@ public partial class MainWindow
 
     private void ResetIssueSteps()
     {
+        _poiCheckList = null;
         StepThroughList.SelectedValue = TourList.Issues;
         RebuildIssueSteps([]);
     }
@@ -109,6 +110,7 @@ public partial class MainWindow
         IssueHotkeysCheck.IsEnabled = _vm.GameLinkInstalled && ShownListHasStops;
         if (!IssueHotkeysCheck.IsEnabled && _issueHotkeySource is not null) StopIssueHotkeys();
         TakeIssuePicturesButton.IsEnabled = !ShowingGameTour && _vm.Issues.Count > 0 && canRunGameLinkAction;
+        UpdatePoiCheckButton();
     }
 
     private void SelectIssueRow(ValidationIssue issue)

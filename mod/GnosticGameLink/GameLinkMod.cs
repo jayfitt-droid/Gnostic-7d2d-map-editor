@@ -138,6 +138,8 @@ public sealed partial class GameLinkMod : IModApi
             return GameLinkReply.Error("not_ready", "The player is not in the world.");
         if (request.Kind == GameLinkRequestKind.Leave)
             return menu.Leave(game!, world);
+        if (request.Kind == GameLinkRequestKind.Pois)
+            return await ReadPoisAsync(world, request.OperationId!).ConfigureAwait(false);
 
         if (!world.GetWorldExtent(out Vector3i min, out Vector3i max))
             return GameLinkReply.Error("not_ready", "The world bounds are not available.");

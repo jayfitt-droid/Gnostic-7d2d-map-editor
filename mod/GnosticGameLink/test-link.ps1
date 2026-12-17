@@ -13,12 +13,15 @@
     ./test-link.ps1 Fly -FlightId 0123456789abcdef
     Use a fresh flight request file as described in docs/GAME-LINK.md.
 .EXAMPLE
+    ./test-link.ps1 Pois
+    Print the count and the POI reply file, then delete it.
+.EXAMPLE
     ./test-link.ps1 -CheckLoopback
 .EXAMPLE
     ./test-link.ps1 Status -NoToken
 #>
 param(
-    [ValidateSet('Status', 'Teleport', 'Waypoint', 'Picture', 'Fly')]
+    [ValidateSet('Status', 'Teleport', 'Waypoint', 'Picture', 'Fly', 'Pois')]
     [string]$Request = 'Status',
     [int]$X,
     [int]$Z,
@@ -91,6 +94,12 @@ if ($DelaySeconds -gt 0) {
     Start-Sleep -Seconds $DelaySeconds
 }
 for ($i = 0; $i -lt $Count; $i++) {
+    $poiPath = $null
+    if ($Request -eq 'Pois') {
+        $id = [Guid]::NewGuid().ToString('N').Substring(0, 16)
+        $command = "POIS $id"
+        $poiPath = Join-Path (Split-Path $tokenPath) "pois-$id.tsv"
+    }
     $prefix = 'GNOSTICLINK 2 '
     if (-not $NoToken) {
         $token = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes($tokenPath))
@@ -123,6 +132,9 @@ for ($i = 0; $i -lt $Count; $i++) {
                 throw 'Game Link closed the connection before replying.'
             }
             $reply
+            if ($poiPath -and ($reply | ConvertFrom-Json).ok) {
+                Get-Content -LiteralPath $poiPath -Encoding UTF8
+            }
         }
         finally {
             $reader.Dispose()
@@ -130,6 +142,9 @@ for ($i = 0; $i -lt $Count; $i++) {
     }
     finally {
         $client.Dispose()
+        if ($poiPath -and (Test-Path -LiteralPath $poiPath)) {
+            Remove-Item -LiteralPath $poiPath
+        }
     }
 
     if ($IntervalMilliseconds -gt 0 -and $i + 1 -lt $Count) {

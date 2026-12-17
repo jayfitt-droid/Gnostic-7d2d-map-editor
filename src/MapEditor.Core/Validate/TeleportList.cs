@@ -96,11 +96,11 @@ public static class TeleportList
         !(world.Water is { } water && water[x, z] > 0 && World.HeightToMetres(world.Height[x, z]) <= water[x, z] + 0.5f);
 
     /// <summary>The list as Markdown: a table with one row per spot, then the issues with no place.</summary>
-    public static string Markdown(World world, IReadOnlyList<TeleportSpot> spots)
+    public static string Markdown(World world, IReadOnlyList<TeleportSpot> spots, string source = "Validate")
     {
         var sb = new StringBuilder();
         sb.Append("# Teleport list: ").Append(world.Name).Append("\n\n");
-        sb.Append(CultureInfo.InvariantCulture, $"Made {DateTime.Now:yyyy-MM-dd HH:mm} from Validate. ");
+        sb.Append(CultureInfo.InvariantCulture, $"Made {DateTime.Now:yyyy-MM-dd HH:mm} from {source}. ");
         sb.Append(CultureInfo.InvariantCulture,
             $"In the game, press F1 to open the console, paste one command and press Enter. You land on the ground about {Standoff} m from the issue, looking at it.\n\n");
 
