@@ -26,6 +26,14 @@ public static class Icons
     public static Geometry Roughen { get; } = Make("M2,15 L5,8 L7,13 L10,5 L12,14 L15,7 L17,12 L19,6 L22,14 M2,20 H22");
     public static Geometry Erode { get; } = Make("M2,20 L8,10 L11,13 L15,6 L22,20 M15,6 L15,12 L18,15 L18,20 M8,10 L8,15 L6,18 V20");
     public static Geometry MountainRange { get; } = Make("M2,20 L8,10 L11,14 L16,5 L22,20 Z M13,10 L16,12 L18,10 M6,13 L8,15 L10,13");
+    public static Geometry Hills { get; } = Make("M2,18 C6,18 6,9 11,9 C15,9 15,16 22,18 Z");
+    public static Geometry Highland { get; } = Make("M2,18 L7,8 H16 L22,18 Z");
+    public static Geometry GentleSlope { get; } = Make("M2,16 C10,16 12,7 22,7 M2,19 H22");
+    public static Geometry SteepSlope { get; } = Make("M2,16 H7 L16,6 H22 M2,19 H22");
+    public static Geometry RockSteps { get; } = Make("M2,16 H8 V12 H13 V8 H18 V5 H22 M2,19 H22");
+    public static Geometry MixedSlopes { get; } = Make("M2,16 C7,16 7,10 12,10 H16 L20,5 H22 M2,19 H22");
+    public static Geometry Hash { get; } = Make("M9,3 L6,21 M18,3 L15,21 M4,9 H21 M3,15 H20");
+    public static Geometry Dice { get; } = Make("M6,3 H18 Q21,3 21,6 V18 Q21,21 18,21 H6 Q3,21 3,18 V6 Q3,3 6,3 Z M7,7 H7.2 M17,7 H17.2 M12,12 H12.2 M7,17 H7.2 M17,17 H17.2");
     public static Geometry Stamp { get; } = Make("M9,2 H15 V8 H9 Z M12,8 V12 M4,12 H20 V17 H4 Z M3,21 H21");
     public static Geometry Biome { get; } = Make("M12,2 L5,12 H8.5 L4,18 H20 L15.5,12 H19 Z M12,18 V22");
     public static Geometry Radiation { get; } = Make("M12,12 m-2,0 a2,2 0 1,0 4,0 a2,2 0 1,0 -4,0 M12,2 a10,10 0 1,0 0.01,0 Z M12,10 L9,4.5 M13.7,13 L19.7,13 M10.3,13 L5,16.5");
