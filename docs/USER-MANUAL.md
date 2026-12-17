@@ -399,11 +399,15 @@ Sometimes the editor cannot read an entry in a world file, for example a POI or 
 
 ### Read the world statistics
 
-Open the **World** tab in the side panel. The **Land** and **Water** bar shows the percentage of the full map. **Height range** shows the lowest and highest terrain heights in metres. The biome pie chart shows the percentage of land in each biome. The chart uses the same biome colours as the map.
+Open the **World** tab in the side panel. The **Land** and **Water** bar shows the percentage of the full map. **Height range** shows the lowest and highest terrain heights in metres.
+
+The **Biomes** ring chart shows the share of land in each biome. The chart uses the same biome colours as the map. The table shows the land share and POI count for each biome. A POI counts in the biome at its centre.
+
+**Placed features** shows the counts for POIs, street tiles, towns, traders and spawn points. Each group of street tiles that touch at their edges counts as one town. The **POIs by tier** chart shows the count for each difficulty tier. The game folder supplies the tiers. A known prefab with no tier set counts as tier 0. **Unknown** shows POIs with no prefab data.
 
 **Road length (estimate)** gives the length of asphalt and gravel in kilometres. The editor divides the painted area by 18 m for asphalt and by 9 m for gravel. Gravel paint can include road shoulders. Changes in road width change the estimate.
 
-The tab counts POIs by difficulty tier and by the biome at the centre of each POI. The game folder supplies the tiers. A known prefab with no tier set counts as tier 0. The list shows **Unknown** for POIs with no prefab data. The tab also counts street tiles, towns, traders and spawn points. Each group of street tiles that touch at their edges counts as one town.
+Select **World files** to show the prefab count, radiation details and extra files. The **Game folder** block shows the game version, folder path, loading status and user data path. Select **Change...** to choose a different game folder.
 
 The numbers update after each edit, undo, redo and Generate stage. If you make several edits quickly, the numbers update after a short pause.
 
