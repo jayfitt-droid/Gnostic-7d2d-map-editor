@@ -415,10 +415,10 @@ public sealed class HighwayStageTests
             return record;
         });
         SeededFingerprint.Check(GeneratorStage.Highways,
-            ("heights", SeededFingerprint.Raster(world.Height), "76F5989D04F43A0E3E3121E87E1A2D198A00A4A891F7D844EDBB3F9B2366B521"),
+            ("heights", SeededFingerprint.Raster(world.Height), "B34C61778610C46F8B2F52D2265860B7E3E9A12C43FA21AAF9626D9EA1779289"),
             ("roads", SeededFingerprint.Raster(world.Roads!), "F94D3B6F6B8E87F25E1108C4A00755484ACD480F7568B6A360A47A9E2F9CA9E1"),
             ("water", SeededFingerprint.Raster(world.Water!), "C5E869C8F938FA53ABA0AD6EFD7AEE67EFE80B1068E0A5A998C84B7D9CBC53E5"),
-            ("highway records", SeededFingerprint.Record(records), "2849D1F9C7A8DB3334941F5835E08C7BEAB7DDE37006F5C27341F1E401221B6F"),
+            ("highway records", SeededFingerprint.Record(records), "6F74312FC2E5B903D62890BFA59432BE65BC398E80C85965A7C4A0F089D7A2D0"),
             ("notes", SeededFingerprint.Record(result!.Notes), "4F53CDA18C2BAA0C0354BB5F9A3ECBE5ED12AB4D8E11BA873C2F11161202B945"));
     }
 

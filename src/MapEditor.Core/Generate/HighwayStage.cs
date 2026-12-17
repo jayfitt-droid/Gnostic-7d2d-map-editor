@@ -1371,6 +1371,7 @@ public static partial class HighwayStage
         var prefabIndex = new RoadOp.PrefabFootprintIndex(world, library);
         var locked = RoadSteps.UnderPrefab(world, library);
         var nearExit = RoadSteps.NearStreetExit(world, library);
+        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library);
         var compressTasks = new List<Task>(order.Count);
         for (int i = 0; i < order.Count; i++)
         {
@@ -1409,7 +1410,7 @@ public static partial class HighwayStage
             {
                 RoadOp.Draw(world, path, line, profile, session, library, CellEdits, prefabIndex);
                 // A sharp turn on a slope, or this road over an earlier one, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, library, session, locked, nearExit);
+                RoadSteps.Ease(world, line, radius, library, session, locked, nearExit, streetTiles);
             }, bytes => road.Ground = bytes));
             added.Add(road);
             double fraction = (double)(i + 1) / order.Count;

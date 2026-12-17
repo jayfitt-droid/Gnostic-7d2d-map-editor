@@ -834,7 +834,7 @@ public static class WildernessStage
             {
                 RoadOp.Draw(world, path, line, profile, ctx.Session, ctx.Library, null, prefabIndex);
                 // A sharp turn on a slope, or this road over a highway, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, ctx.Library, ctx.Session, locked, nearExit);
+                RoadSteps.Ease(world, line, radius, ctx.Library, ctx.Session, locked, nearExit, ctx.StreetTiles);
             }, bytes => road.Ground = bytes));
             poi.Road = road;
             poi.RoadOrder = ctx.NextOrder++;

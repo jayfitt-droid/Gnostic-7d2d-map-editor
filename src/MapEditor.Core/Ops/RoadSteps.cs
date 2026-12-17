@@ -181,11 +181,11 @@ public static class RoadSteps
     /// <see cref="EaseStep"/> within <see cref="ExitReach"/> of a street tile's exit, and steps over
     /// <see cref="PrefabPlacer.RoadStep"/> anywhere. Each cell near a step takes the average ground of a square round
     /// it, wide enough that the step rises no more than <see cref="EaseGrade"/> per metre. Prefab footprints keep their
-    /// ground and are left out of the average and the steps, as the game shows the prefab's own ground there. Returns the
-    /// changed area.
+    /// ground and are left out of the average and the steps, as the game shows the prefab's own ground there. Easing fades
+    /// out at street tile edges. Returns the changed area.
     /// </summary>
     internal static GridRect Ease(World world, IReadOnlyList<Vector2> line, float radius, PrefabLibrary library, EditSession session,
-        Func<int, bool>? locked = null, Func<int, bool>? nearExit = null)
+        Func<int, bool>? locked = null, Func<int, bool>? nearExit = null, PrefabPlacer.StreetTileIndex? streetTiles = null)
     {
         if (world.Roads is null || line.Count == 0) return GridRect.Empty;
         int size = world.Size, across = (size + Bucket - 1) / Bucket;
@@ -246,7 +246,8 @@ public static class RoadSteps
                 // A box average spreads a step of h over 2r + 1 m; a step left by an earlier pass gets a wider one.
                 float worst = spot.Max(s => s.Step);
                 int r = Math.Clamp((int)MathF.Ceiling((worst / EaseGrade - 1) / 2) + 2 * pass, 2, MaxEase);
-                changed = changed.Union(Blur(world, spot, r, locked, session));
+                streetTiles ??= new PrefabPlacer.StreetTileIndex(world, library);
+                changed = changed.Union(Blur(world, spot, r, locked, session, streetTiles));
             }
         }
         return changed;
@@ -258,7 +259,8 @@ public static class RoadSteps
     /// square's mean can be metres off the ground itself. Cells where <paramref name="locked"/> is true keep their height
     /// and count for nothing in the mean.
     /// </summary>
-    private static GridRect Blur(World world, List<(int X, int Z, float Step)> spot, int r, Func<int, bool> locked, EditSession session)
+    private static GridRect Blur(World world, List<(int X, int Z, float Step)> spot, int r, Func<int, bool> locked,
+        EditSession session, PrefabPlacer.StreetTileIndex streetTiles)
     {
         int size = world.Size;
         int fade = 2 * r;
@@ -267,6 +269,7 @@ public static class RoadSteps
             spot.Max(s => s.Z) + 2 + fade).Clamp(size, size);
         var source = new GridRect(band.X0 - r, band.Z0 - r, band.X1 + r, band.Z1 + r).Clamp(size, size);
         int bw = band.X1 - band.X0, bh = band.Z1 - band.Z0, sw = source.X1 - source.X0, sh = source.Z1 - source.Z0;
+        var tileDistance = streetTiles.DistanceTo(band, ownTile: null, reach: r + 1);
 
         // Each cell's distance from the nearest step, in metres along x or z, whichever is more.
         var distance = new int[bw * bh];
@@ -306,14 +309,23 @@ public static class RoadSteps
         for (int z = band.Z0; z < band.Z1; z++)
             for (int x = band.X0; x < band.X1; x++)
             {
-                int from = distance[x - band.X0 + (z - band.Z0) * bw];
+                int i = x - band.X0 + (z - band.Z0) * bw;
+                int from = distance[i];
                 if (from > fade || locked(x + z * size)) continue;
+                // Distance is measured from the nearest tile cell. The first cell outside the tile keeps its height.
+                float fromTile = tileDistance?[i] ?? float.MaxValue;
+                if (fromTile <= 1) continue;
                 int x0 = Math.Max(source.X0, x - r) - source.X0, x1 = Math.Min(source.X1, x + r + 1) - source.X0;
                 int z0 = Math.Max(source.Z0, z - r) - source.Z0, z1 = Math.Min(source.Z1, z + r + 1) - source.Z0;
                 int a = x0 + z0 * (sw + 1), b = x1 + z0 * (sw + 1), c = x0 + z1 * (sw + 1), d = x1 + z1 * (sw + 1);
                 long total = sum[d] - sum[c] - sum[b] + sum[a];
                 int cells = count[d] - count[c] - count[b] + count[a];
                 double weight = from <= r ? 1 : (double)(fade + 1 - from) / (fade + 1 - r);
+                if (fromTile < r + 1)
+                {
+                    double t = (fromTile - 1) / r;
+                    weight *= t * t * (3 - 2 * t);
+                }
                 var eased = (ushort)Math.Round(world.Height[x, z] + weight * ((double)total / cells - world.Height[x, z]));
                 if (world.Height[x, z] == eased) continue;
                 world.Height[x, z] = eased;

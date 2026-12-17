@@ -78,7 +78,7 @@ public static class PrefabPlacer
     /// <paramref name="spareRoads"/> is false (levelling a road to a prefab, #40). With a prefab library, other
     /// street tiles keep their ground and the blend eases in beside them. Returns the cells changed.
     /// </summary>
-    /// <summary>Spatial index of street tiles for repeated <see cref="Flatten"/> calls.</summary>
+    /// <summary>Spatial index of street tiles for repeated terrain edits.</summary>
     internal sealed class StreetTileIndex
     {
         private const int Bucket = 128;
@@ -107,9 +107,8 @@ public static class PrefabPlacer
                     (_buckets[bx + bz * _across] ??= []).Add((prefab, cells));
         }
 
-        public float[]? DistanceTo(GridRect area, PrefabInstance? ownTile)
+        public float[]? DistanceTo(GridRect area, PrefabInstance? ownTile, int reach = StreetTileClearance)
         {
-            int reach = StreetTileClearance;
             int width = area.X1 - area.X0;
             var search = new GridRect(area.X0 - reach, area.Z0 - reach, area.X1 + reach, area.Z1 + reach).Clamp(_size, _size);
             if (search.IsEmpty) return null;
