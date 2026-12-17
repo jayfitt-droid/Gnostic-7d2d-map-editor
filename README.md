@@ -16,11 +16,11 @@ Use **Generate all** to make a world in one run, or run each stage yourself. The
 
 ## Gnostic Game Link (optional)
 
-Gnostic Game Link connects the editor to 7 Days to Die 3.4 or 2.6 on the same PC. It also works with Undead Legacy on 2.6. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later. Install 1.3.1 for all features on both game versions.
+Gnostic Game Link connects the editor to 7 Days to Die 3.4 or 2.6 on the same PC. It also works with Undead Legacy on 2.6. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later. Install 1.4.0 for all features on both game versions, including camera flights along a path that you draw.
 
 After export, start or continue the playtest save at the centre of the editor map view. You can also rebuild the changed chunks in the open save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild the changed chunks in the open save](docs/USER-MANUAL.md#rebuild-the-changed-chunks-in-the-open-save)
 
-1. Close the game. Download `GnosticGameLink-1.3.1.zip` for game 3.4 or `GnosticGameLink-1.3.1-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+1. Close the game. Download `GnosticGameLink-1.4.0.zip` for game 3.4 or `GnosticGameLink-1.4.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it.
 3. Start the game with Easy Anti-Cheat (EAC) off. Play in single-player or host the game on this PC.
 

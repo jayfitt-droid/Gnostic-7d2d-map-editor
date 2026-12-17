@@ -1,6 +1,6 @@
 # Gnostic Game Link: developer guide
 
-Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.3.1.zip` for game 3.4 or `GnosticGameLink-1.3.1-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
+Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.4.0.zip` for game 3.4 or `GnosticGameLink-1.4.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
 
 This guide is for developers. To install and use the mod with the editor, see the [user manual](USER-MANUAL.md#use-gnostic-game-link).
 
@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS`, `PINSACK` and `SHOW` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Gnostic - 7D2D Map Editor needs Game Link 1.2.0 or later.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Game Link 1.4.0 adds FLY. Gnostic - 7D2D Map Editor needs Game Link 1.4.0 for FLY and 1.2.0 or later for the other commands.
 
 ## Session token
 
@@ -51,6 +51,7 @@ GNOSTICLINK 2 <token> PICTURE <camX> <camY> <camZ> <lookX> <lookY> <lookZ>
 GNOSTICLINK 2 <token> LEAVE
 GNOSTICLINK 2 <token> OPEN <id>
 GNOSTICLINK 2 <token> REBUILD <id>
+GNOSTICLINK 2 <token> FLY <id>
 GNOSTICLINK 2 <token> PINS
 GNOSTICLINK 2 <token> PINS <world-key>
 GNOSTICLINK 2 <token> PINS <world-key> <after-id>
@@ -109,6 +110,19 @@ Creates or continues a save from the game menu. The client writes a UTF-8 file n
 The mod consumes the file once and deletes it before taking action. It uses the game's menu to find the world, select the exact save or set up a new game, and press Start. The reply echoes the operation ID. Poll STATUS for that ID with `kind` set to `open`. Its state is `opening` until the target save is ready, then `done`. Check the returned world and save before sending TELEPORT.
 
 Either operation can report `failed`, with a `reason` such as `players`, `busy`, `world_not_found`, `save_not_found`, or `timeout`. OPEN can also report `blocked` with a reason such as `older_version`, `newer_version`, `world_not_found`, or `start_disabled`.
+
+### FLY
+
+Starts a camera flight in the loaded world. The local player must be alive and in the world. The game rejects the request while a picture or flight is in progress.
+
+Write a UTF-8 file named `flight-<id>.txt` beside `session-token`. Use 16 lowercase hexadecimal characters for the ID. The file is at most 1 MiB. Write the following lines without a byte order mark.
+
+1. Expiry as Unix seconds in UTC. Use a time within the next 120 seconds.
+2. World folder name, as reported by STATUS. The match ignores case.
+3. Camera speed in metres per second, from 2 to 60.
+4. From 2 to 8192 camera points. Write each point as `x y z` in game metres on its own line. Use periods for decimal points and single spaces between coordinates. Heights range from 0 to 255 metres.
+
+Send `FLY <id>`. The mod consumes the file once. A successful reply has `"ok":true` and means the flight started. The camera waits for the start chunks to draw before moving. The game log records the start and end reason. Press Esc in the game to stop the flight. The flight also stops when the game pauses.
 
 ### REBUILD
 
@@ -226,14 +240,14 @@ Use `error` in your code. The `message` text can change.
 | `invalid_token` | all | The session token is missing or incorrect. Read the file again, restart the game, or check that the editor and mod versions match. |
 | `bad_request` | all | The line is not a valid request, is too long, or did not arrive within 2 seconds. |
 | `unsupported_protocol` | all | The version number is not one the mod supports. The message names the version to use. |
-| `not_ready` | all | The game did not take the request in time, is shutting down, or is in the wrong state for that request. OPEN and REBUILD need the menu. |
-| `dead` | TELEPORT, WAYPOINT, PICTURE, LEAVE | The player is dead. |
-| `remote` | TELEPORT, WAYPOINT, PICTURE, LEAVE | This game joined another game or a dedicated server. |
+| `not_ready` | all | The game did not take the request in time, is shutting down, or is in the wrong state for that request. OPEN and REBUILD need the menu. FLY needs a game that is not paused: a paused game loads no chunks. |
+| `dead` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY | The player is dead. |
+| `remote` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY | This game joined another game or a dedicated server. |
 | `busy` | actions | Another operation is in progress, or the game cannot safely leave the current save yet. |
 | `players` | LEAVE | Other players are connected. |
-| `expired` | OPEN, REBUILD | The request file expired. |
+| `expired` | OPEN, REBUILD, FLY | The request file expired. |
 | `save_not_found` | REBUILD | The requested save does not match the one left by the preceding LEAVE. |
-| `off_map` | TELEPORT, WAYPOINT, PICTURE | A position is outside the world bounds for the request. |
+| `off_map` | TELEPORT, WAYPOINT, PICTURE, FLY | A position is outside the world bounds for the request. |
 | `poi_not_found` | WAYPOINT | No POI with that name contains the position. |
 | `already_set` | WAYPOINT | That POI already has a temporary waypoint. |
 | `failed` | all | The game could not process the request. |
