@@ -29,7 +29,7 @@ public sealed partial class GameInstall
         // Worked out here, off the UI thread: the check reads the disk for each parent folder.
         SavedUserDataFolderWarning = UserData.Source == GameUserDataSource.UserOverride &&
             UserDataFolderWarningReason(UserData.Root) is { } reason
-            ? $"Check this folder: {reason} Settings > User Data Folder... can change it."
+            ? $"Check this folder: {reason} Edit > Settings... > Game can change it."
             : null;
     }
 

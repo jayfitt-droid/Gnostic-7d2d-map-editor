@@ -201,12 +201,9 @@ public partial class MainWindow : Window
         _undo.Changed += (_, _) => UpdateUndoText();
 
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
-        TickChosenTheme();
-        TickColourMode(colourMode);
         if (_settings.UsesModernTheme) UseModernLayout();
         TourTip.RefreshColours(_vm.IsModernTheme);
         FluentTheme.WatchSystemChanges(this, RefreshThemeColours);
-        CheckUpdatesAtStartItem.IsChecked = _settings.CheckForUpdatesAtStart;
 
         Loaded += async (_, _) =>
         {
@@ -261,7 +258,7 @@ public partial class MainWindow : Window
         if (_settings.GameFolder is not { } folder || !GameInstall.IsValid(folder))
         {
             _vm.NeedsGameFolder = true;
-            UseNoGameData("Not set. Use Settings > Game Folder so biomes, prefabs and stamps are available.");
+            UseNoGameData("Not set. Use Edit > Game Folder so biomes, prefabs and stamps are available.");
             return false;
         }
 
@@ -307,6 +304,7 @@ public partial class MainWindow : Window
             + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
         if (rememberFolder || !_settings.RecentGameFolders.Any(path => GameInstall.IsValid(path) && WorldFiles.SameFolder(install.Root, path)))
             _settings.RememberGameFolder(install.Root);
+        _settingsDialog?.RefreshGameFolders();
         return true;
     }
 
@@ -314,7 +312,6 @@ public partial class MainWindow : Window
     {
         _gameLinkPollRequest?.Cancel();
         _install = install;
-        UserDataFolderItem.IsEnabled = install is not null;
         RefreshGameLinkInstallation();
         ShowGameLinkStatus(null);
         UpdatePlayerPolling();
@@ -346,6 +343,7 @@ public partial class MainWindow : Window
         LoadMixer();
         RebuildGameTour();
         Map.InvalidateVisual();
+        _settingsDialog?.RefreshGameFolders();
     }
 
     /// <summary>Reads rwgmixer.xml for the open world's size, which sets the township tile ranges.</summary>
@@ -366,7 +364,9 @@ public partial class MainWindow : Window
         _vm.Generate.RefreshWilderness();
     }
 
-    private async void GameFolder_Click(object sender, RoutedEventArgs e)
+    private async void GameFolder_Click(object sender, RoutedEventArgs e) => await BrowseGameFolderAsync(this);
+
+    internal async Task BrowseGameFolderAsync(Window owner)
     {
         if (!CanChangeGameFolder()) return;
 
@@ -375,11 +375,11 @@ public partial class MainWindow : Window
             Title = "Select the 7 Days to Die game folder (the one containing Data)",
             InitialDirectory = _settings.GameFolder ?? "",
         };
-        if (dialog.ShowDialog(this) != true || !CanChangeGameFolder()) return;
+        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder()) return;
 
         if (!GameInstall.IsValid(dialog.FolderName))
         {
-            ThemedMessageBox.Show(this, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
+            ThemedMessageBox.Show(owner, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
                 "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -390,13 +390,12 @@ public partial class MainWindow : Window
     {
         if (e.OriginalSource != sender || sender is not MenuItem menu) return;
         menu.Items.Clear();
-        string? current = _install?.Root;
-        foreach (string path in _settings.RecentGameFolders.Where(GameInstall.IsValid).Take(SettingsMerge.MaxRecentGameFolders))
+        foreach (var (path, isCurrent) in GetRecentGameFolders())
         {
             var item = new MenuItem
             {
                 Header = path.Replace("_", "__"), ToolTip = path, Tag = path,
-                IsCheckable = true, IsChecked = WorldFiles.SameFolder(path, current),
+                IsCheckable = true, IsChecked = isCurrent,
             };
             item.Click += RecentGameFolder_Click;
             menu.Items.Add(item);
@@ -412,18 +411,27 @@ public partial class MainWindow : Window
         if (sender is MenuItem { Tag: string path } item)
         {
             item.IsChecked = WorldFiles.SameFolder(path, _install?.Root);
-            if (!item.IsChecked && CanChangeGameFolder() && GameInstall.IsValid(path)) await ChangeGameFolderAsync(path);
+            await SelectRecentGameFolderAsync(path);
         }
+    }
+
+    internal IReadOnlyList<RecentGameFolder> GetRecentGameFolders() =>
+        RecentGameFolder.ForDisplay(_settings.RecentGameFolders, _install?.Root);
+
+    internal async Task SelectRecentGameFolderAsync(string path)
+    {
+        if (!WorldFiles.SameFolder(path, _install?.Root) && CanChangeGameFolder() && GameInstall.IsValid(path))
+            await ChangeGameFolderAsync(path);
     }
 
     private async Task ChangeGameFolderAsync(string folder, bool refreshWorld = true)
     {
         _documentController.CapturePrefabFacts();
-        _settings.GameFolder = folder;
+        _settings.GameFolder = WorldFiles.NormalizeFolder(folder);
         await ReloadGameDataAsync(refreshWorld, rememberFolder: true);
     }
 
-    private async void UserDataFolder_Click(object sender, RoutedEventArgs e)
+    internal async Task ChangeUserDataFolderAsync(Window owner)
     {
         if (!CanChangeGameFolder() || _install is not { } install) return;
         var dialog = new OpenFolderDialog
@@ -431,11 +439,11 @@ public partial class MainWindow : Window
             Title = "Select the user data folder for this game",
             InitialDirectory = install.UserData.Root,
         };
-        if (dialog.ShowDialog(this) != true || !CanChangeGameFolder()) return;
-        string folder = dialog.FolderName;
+        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder()) return;
+        string folder = WorldFiles.NormalizeFolder(dialog.FolderName);
         bool isDetectedFolder = WorldFiles.SameFolder(folder, install.DetectedUserData.Root);
         if (!isDetectedFolder && install.UserDataFolderWarning(folder) is { } warning &&
-            ThemedMessageBox.Show(this, warning, "User Data Folder", MessageBoxButton.YesNo, MessageBoxImage.Warning,
+            ThemedMessageBox.Show(owner, warning, "User Data Folder", MessageBoxButton.YesNo, MessageBoxImage.Warning,
                 ["Use this folder", "Cancel"], MessageBoxResult.No) != MessageBoxResult.Yes) return;
 
         _settings.SetUserDataFolder(install.Root, isDetectedFolder ? null : folder);
@@ -617,7 +625,7 @@ public partial class MainWindow : Window
     {
         if (_install is null)
         {
-            ThemedMessageBox.Show(this, "Set the game folder first (Settings > Game Folder), so the game's own prefabs can be told from custom ones.",
+            ThemedMessageBox.Show(this, "Set the game folder first (Edit > Game Folder), so the game's own prefabs can be told from custom ones.",
                 "Package maps", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -675,25 +683,11 @@ public partial class MainWindow : Window
         CancelOpenInGameWait("The world was closed.");
     }
 
-    /// <summary>Set by Settings > Theme: the editor starts again once this window has closed.</summary>
+    /// <summary>The editor starts again once this window has closed.</summary>
     private bool _restartWhenClosed;
 
-    /// <summary>The theme ticked under Settings > Theme. It starts when the editor restarts.</summary>
+    /// <summary>The theme selected in Settings. It starts when the editor restarts.</summary>
     private string _chosenTheme = AppSettings.FlatTheme;
-
-    /// <summary>A click toggles a menu item's tick, so the ticks are set again after every click.</summary>
-    private void TickChosenTheme()
-    {
-        ThemeFlatItem.IsChecked = _chosenTheme == AppSettings.FlatTheme;
-        ThemeModernItem.IsChecked = _chosenTheme == AppSettings.ModernTheme;
-    }
-
-    private void TickColourMode(ColourMode mode)
-    {
-        ColourModeSystemItem.IsChecked = mode == ColourMode.System;
-        ColourModeLightItem.IsChecked = mode == ColourMode.Light;
-        ColourModeDarkItem.IsChecked = mode == ColourMode.Dark;
-    }
 
     private static void ApplyColourMode(ColourMode mode)
     {
@@ -707,10 +701,8 @@ public partial class MainWindow : Window
 #pragma warning restore WPF0001
     }
 
-    private void ColourMode_Click(object sender, RoutedEventArgs e)
+    internal void SetColourMode(ColourMode mode)
     {
-        var mode = ColourModeSetting.Parse((string)((MenuItem)sender).Tag);
-        TickColourMode(mode);
         if (_settings.ColourMode == ColourModeSetting.ToText(mode)) return;
         ApplyColourMode(mode);
         RefreshThemeColours();
@@ -722,33 +714,6 @@ public partial class MainWindow : Window
     {
         if (_vm.IsModernTheme) ModernTheme.Refresh();
         TourTip.RefreshColours(_vm.IsModernTheme);
-    }
-
-    /// <summary>Saves the chosen theme and offers to restart, because a theme only starts with the editor.</summary>
-    private async void Theme_Click(object sender, RoutedEventArgs e)
-    {
-        string theme = (string)((MenuItem)sender).Tag;
-        bool changed = theme != _chosenTheme;
-        _chosenTheme = theme;
-        TickChosenTheme();
-        if (!changed) return;
-        _settings.Theme = theme;
-        _settings.Save();
-
-        // Back to the theme that is running: nothing to restart for.
-        if (theme == AppSettings.ModernTheme == _vm.IsModernTheme) return;
-        if (ThemedMessageBox.Show(this, $"The {theme} theme starts when the editor restarts. Restart now?", "Theme",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, ["Restart now", "Later"]) != MessageBoxResult.Yes)
-            return;
-        if (_documentController.Activity.MustWaitToClose)
-        {
-            _vm.Status = $"The {theme} theme starts the next time you open the editor.";
-            return;
-        }
-        if (!await _documentController.ConfirmDiscardAsync()) return;
-        _documentController.CloseConfirmed = true;
-        _restartWhenClosed = true;
-        Close();
     }
 
     protected override void OnClosed(EventArgs e)

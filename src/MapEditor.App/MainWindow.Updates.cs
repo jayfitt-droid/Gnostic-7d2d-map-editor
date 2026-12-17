@@ -67,12 +67,6 @@ public partial class MainWindow
         }
     }
 
-    private void CheckUpdatesAtStart_Click(object sender, RoutedEventArgs e)
-    {
-        _settings.CheckForUpdatesAtStart = CheckUpdatesAtStartItem.IsChecked;
-        if (!_settings.Save()) _vm.Report("Couldn't save the update setting. Details are in crash.log.", MessageKind.Warning);
-    }
-
     /// <summary>Offers an update after start-up work has finished.</summary>
     private async Task CheckUpdatesAtStartupAsync()
     {

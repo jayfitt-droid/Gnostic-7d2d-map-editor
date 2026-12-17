@@ -1,6 +1,6 @@
 namespace MapEditor.Core.Theming;
 
-/// <summary>The editor's light or dark colours (Settings > Theme). <see cref="System"/> follows Windows.</summary>
+/// <summary>The editor's light or dark colours. <see cref="System"/> follows Windows.</summary>
 public enum ColourMode
 {
     System,

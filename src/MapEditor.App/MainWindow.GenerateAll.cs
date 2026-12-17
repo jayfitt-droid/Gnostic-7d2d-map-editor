@@ -123,7 +123,7 @@ public partial class MainWindow
     private bool GenerationGameDataReady(string title)
     {
         if (_install is not null && _vm.Mixer != RwgMixer.Empty && _vm.Prefabs.Count != 0) return true;
-        ThemedMessageBox.Show(this, "Set the game folder under Settings > Game Folder so the editor can load the game's generation data.",
+        ThemedMessageBox.Show(this, "Set the game folder under Edit > Game Folder so the editor can load the game's generation data.",
             title, MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }

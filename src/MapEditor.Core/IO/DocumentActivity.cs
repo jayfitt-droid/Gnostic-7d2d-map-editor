@@ -49,7 +49,7 @@ public readonly record struct DocumentActivity
     /// </summary>
     public bool PlaytestSaveStep { get; init; }
 
-    /// <summary>Settings > Autosave is on.</summary>
+    /// <summary>Autosave is on.</summary>
     public bool AutosaveOn { get; init; }
 
     /// <summary>A new, unsaved world in Land mode with no drawing or guide picture.</summary>

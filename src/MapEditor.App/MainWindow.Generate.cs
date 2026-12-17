@@ -225,7 +225,7 @@ public partial class MainWindow
     {
         if (FeatureStage.Order.All(k => _vm.Stamps.WithPrefix(FeatureStage.StampPrefix(k)).Count == 0))
         {
-            ThemedMessageBox.Show(this, "Features are made from the game's own lake, river, canyon and crater stamps, and none were found. Set the game folder under Settings > Game Folder.",
+            ThemedMessageBox.Show(this, "Features are made from the game's own lake, river, canyon and crater stamps, and none were found. Set the game folder under Edit > Game Folder.",
                 "Features", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
@@ -465,7 +465,7 @@ public partial class MainWindow
     {
         if (!_vm.Prefabs.All.Any(p => p.HasTag("wilderness")))
         {
-            ThemedMessageBox.Show(this, "Wilderness POIs come from the game's own prefabs, and none tagged wilderness were found. Set the game folder under Settings > Game Folder.",
+            ThemedMessageBox.Show(this, "Wilderness POIs come from the game's own prefabs, and none tagged wilderness were found. Set the game folder under Edit > Game Folder.",
                 "Wilderness POIs", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
@@ -860,7 +860,7 @@ public partial class MainWindow
         var stamps = _vm.Stamps;
         if (stamps.WithPrefix("plains").Count + stamps.WithPrefix("hills").Count + stamps.WithPrefix("mountains").Count > 0)
             return true;
-        ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Settings > Game Folder.",
+        ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Edit > Game Folder.",
             "Generate terrain", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }

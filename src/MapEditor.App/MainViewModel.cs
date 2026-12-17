@@ -508,7 +508,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         PrefabResults = _prefabs.All.Where(Matches).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         PrefabResultsText = _prefabs.Count == 0
-            ? "No prefabs loaded. Set the game folder under Settings."
+            ? "No prefabs loaded. Set the game folder under Edit > Game Folder."
             : PrefabCategory == "Favourites" && Favourites.Count == 0
                 ? "No favourites yet. Click the star beside a prefab to add it."
                 : $"{PrefabResults.Count:N0} of {_prefabs.Count:N0} prefabs";

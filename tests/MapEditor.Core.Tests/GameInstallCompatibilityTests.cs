@@ -25,6 +25,26 @@ public sealed class GameInstallCompatibilityTests : IDisposable
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
+    [Fact]
+    public void Recent_game_folders_include_the_current_install_when_the_recent_list_is_full()
+    {
+        string[] recent = Enumerable.Range(0, SettingsMerge.MaxRecentGameFolders)
+            .Select(i => Path.Combine(_root, $"recent-{i}")).ToArray();
+        foreach (string folder in recent)
+        {
+            Write(Path.Combine(folder, "Data", "Config", "biomes.xml"), "<biomes />");
+            Write(Path.Combine(folder, "Data", "Config", "rwgmixer.xml"), "<rwgmixer />");
+        }
+
+        string alias = recent[0] + Path.DirectorySeparatorChar;
+        var displayed = RecentGameFolder.ForDisplay(["", "\0", Profile, alias, .. recent], Game);
+
+        Assert.Equal(SettingsMerge.MaxRecentGameFolders, displayed.Count);
+        Assert.Equal(new RecentGameFolder(Game, true), displayed[0]);
+        Assert.Equal(recent[..^1], displayed.Skip(1).Select(entry => entry.Path));
+        Assert.Single(displayed, entry => entry.IsCurrent);
+    }
+
     [Theory]
     [InlineData("txt", 2)]
     [InlineData("csv", 3)]
@@ -206,7 +226,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         var install = GameInstall.Open(Game, mods);
 
         Assert.Equal($"Check this folder: \"{mods}\" is a Mods folder, not a user data folder. " +
-            "Settings > User Data Folder... can change it.", install.SavedUserDataFolderWarning);
+            "Edit > Settings... > Game can change it.", install.SavedUserDataFolderWarning);
         Assert.Null(GameInstall.Open(Game, Profile).SavedUserDataFolderWarning);
 
         Log("output_log.txt", $"INF UserDataFolder: {mods}");
