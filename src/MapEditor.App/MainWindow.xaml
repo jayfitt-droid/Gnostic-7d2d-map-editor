@@ -1990,56 +1990,22 @@
                     </TabItem>
                     <TabItem Header="P_laced">
                         <TabItem.Resources>
-                            <CollectionViewSource x:Key="ModernPlacedGroups" Source="{Binding PlacedResults}">
+                            <CollectionViewSource x:Key="PlacedGroups" Source="{Binding PlacedResults}">
                                 <CollectionViewSource.GroupDescriptions>
                                     <PropertyGroupDescription PropertyName="Name" StringComparison="OrdinalIgnoreCase" />
                                 </CollectionViewSource.GroupDescriptions>
                             </CollectionViewSource>
-                            <DataTemplate x:Key="FlatPlacedRow">
+                            <DataTemplate x:Key="PlacedRow">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
                                         <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="96" />
-                                        <ColumnDefinition Width="28" />
-                                    </Grid.ColumnDefinitions>
-                                    <StackPanel VerticalAlignment="Center">
-                                        <TextBlock Text="{Binding FriendlyName}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
-                                    </StackPanel>
-                                    <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="6,0,0,0">
-                                        <TextBlock Text="{Binding Location}" HorizontalAlignment="Right" FontSize="11" />
-                                        <DockPanel HorizontalAlignment="Right" LastChildFill="True" MaxWidth="90">
-                                            <Ellipse Width="7" Height="7" Margin="0,0,4,0" Stroke="{DynamicResource ControlStrokeColorDefaultBrush}"
-                                                     Fill="{Binding BiomeColor, Converter={StaticResource RgbToBrush}}">
-                                                <Ellipse.Style>
-                                                    <Style TargetType="Ellipse">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding BiomeInfo}" Value="{x:Null}">
-                                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Ellipse.Style>
-                                            </Ellipse>
-                                            <TextBlock Text="{Binding BiomeName}"
-                                                       Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" />
-                                        </DockPanel>
-                                    </StackPanel>
-                                    <TextBlock Grid.Column="2" Text="{Binding Tier, TargetNullValue=-}" TextAlignment="Right"
-                                               FontWeight="SemiBold" VerticalAlignment="Center" />
-                                </Grid>
-                            </DataTemplate>
-                            <DataTemplate x:Key="ModernPlacedRow">
-                                <Grid>
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="72" />
-                                        <ColumnDefinition Width="72" />
+                                        <ColumnDefinition x:Name="LocationColumn" Width="Auto" />
+                                        <ColumnDefinition x:Name="NorthSouthColumn" Width="0" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
                                     <DockPanel VerticalAlignment="Center">
-                                        <Ellipse DockPanel.Dock="Left" Width="8" Height="8" Margin="0,0,8,0"
-                                                 Fill="{Binding BiomeColor, Converter={StaticResource RgbToBrush}}">
+                                        <Ellipse x:Name="BiomeDot" DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,4,0"
+                                                 Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" Fill="{Binding BiomeColor, Converter={StaticResource RgbToBrush}}">
                                             <Ellipse.Style>
                                                 <Style TargetType="Ellipse">
                                                     <Style.Triggers>
@@ -2052,14 +2018,35 @@
                                         </Ellipse>
                                         <TextBlock Text="{Binding BiomeName, TargetNullValue='Unknown biome'}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
-                                    <TextBlock Grid.Column="1" Text="{Binding EastWest}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                    <TextBlock Grid.Column="2" Text="{Binding NorthSouth}" HorizontalAlignment="Right" VerticalAlignment="Center" />
-                                    <Button Grid.Column="3" Width="28" Height="26" Padding="0" Margin="4,0,0,0"
+                                    <TextBlock x:Name="Location" Grid.Column="1" Text="{Binding Location}" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" FontSize="11" Margin="6,0,0,0" />
+                                    <TextBlock x:Name="EastWest" Grid.Column="1" Text="{Binding EastWest}" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <TextBlock x:Name="NorthSouth" Grid.Column="2" Text="{Binding NorthSouth}" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" Visibility="Collapsed" />
+                                    <Button x:Name="Locate" Grid.Column="3" Width="24" Height="22" Padding="0" Margin="4,0,0,0"
                                             Background="Transparent" BorderThickness="0" Click="Placed_Locate"
                                             ToolTip="Zoom to this copy and select it" AutomationProperties.Name="Zoom to this copy and select it">
-                                        <Path Style="{StaticResource IconPath}" Data="{x:Static local:Icons.Locate}" Width="15" Height="15" />
+                                        <Path x:Name="LocateIcon" Style="{StaticResource IconPath}" Data="{x:Static local:Icons.Locate}" Width="13" Height="13" />
                                     </Button>
                                 </Grid>
+                                <DataTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+                                        <Setter TargetName="LocationColumn" Property="Width" Value="72" />
+                                        <Setter TargetName="NorthSouthColumn" Property="Width" Value="72" />
+                                        <Setter TargetName="Location" Property="Visibility" Value="Collapsed" />
+                                        <Setter TargetName="EastWest" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="NorthSouth" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="BiomeDot" Property="Width" Value="8" />
+                                        <Setter TargetName="BiomeDot" Property="Height" Value="8" />
+                                        <Setter TargetName="BiomeDot" Property="Margin" Value="0,0,8,0" />
+                                        <Setter TargetName="BiomeDot" Property="Stroke" Value="{x:Null}" />
+                                        <Setter TargetName="Locate" Property="Width" Value="28" />
+                                        <Setter TargetName="Locate" Property="Height" Value="26" />
+                                        <Setter TargetName="LocateIcon" Property="Width" Value="15" />
+                                        <Setter TargetName="LocateIcon" Property="Height" Value="15" />
+                                    </DataTrigger>
+                                </DataTemplate.Triggers>
                             </DataTemplate>
                         </TabItem.Resources>
                         <DockPanel Margin="0,8,0,0">
@@ -2097,16 +2084,6 @@
                                 </StackPanel>
                             </Border>
                             <WrapPanel DockPanel.Dock="Bottom" Margin="4,2,4,4" HorizontalAlignment="Center">
-                                <WrapPanel.Style>
-                                    <Style TargetType="WrapPanel">
-                                        <Setter Property="Visibility" Value="Collapsed" />
-                                        <Style.Triggers>
-                                            <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                                <Setter Property="Visibility" Value="Visible" />
-                                            </DataTrigger>
-                                        </Style.Triggers>
-                                    </Style>
-                                </WrapPanel.Style>
                                 <TextBlock Style="{StaticResource HintText}" VerticalAlignment="Center" Margin="0,0,6,0"
                                            Text="Click to zoom &#x00B7;" />
                                 <StackPanel Orientation="Horizontal">
@@ -2119,85 +2096,64 @@
                                 </StackPanel>
                             </WrapPanel>
                             <Border Style="{StaticResource SidebarFrame}">
-                                <DockPanel>
-                                    <DockPanel DockPanel.Dock="Top" Margin="8,4,22,6">
-                                        <DockPanel.Style>
-                                            <Style TargetType="DockPanel">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </DockPanel.Style>
-                                        <TextBlock DockPanel.Dock="Right" Width="28" Text="Tier" TextAlignment="Right" Style="{StaticResource SidebarSecondary}" />
-                                        <TextBlock DockPanel.Dock="Right" Width="96" Text="Location" TextAlignment="Right" Style="{StaticResource SidebarSecondary}" />
-                                        <TextBlock Text="Name" FontWeight="SemiBold" />
-                                    </DockPanel>
-                                    <ListBox x:Name="PlacedList" SelectedItem="{Binding SelectedPlaced}"
-                                             MouseDoubleClick="Placed_DoubleClick" KeyDown="Placed_KeyDown" AutomationProperties.Name="Placed prefabs"
-                                             PreviewMouseLeftButtonUp="Placed_Click"
-                                             ToolTip="Click to zoom to it on the map. Double-click or press Enter to also select it"
-                                             ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
-                                        <ListBox.Style>
-                                            <Style TargetType="ListBox" BasedOn="{StaticResource SidebarList}">
-                                                <Setter Property="ItemsSource" Value="{Binding PlacedResults}" />
-                                                <Setter Property="ItemTemplate" Value="{StaticResource FlatPlacedRow}" />
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                                        <Setter Property="ItemsSource" Value="{Binding Source={StaticResource ModernPlacedGroups}}" />
-                                                        <Setter Property="ItemTemplate" Value="{StaticResource ModernPlacedRow}" />
-                                                        <Setter Property="ScrollViewer.CanContentScroll" Value="True" />
-                                                        <Setter Property="VirtualizingPanel.IsVirtualizingWhenGrouping" Value="True" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ListBox.Style>
-                                        <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
-                                                <Style.Triggers>
-                                                    <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
-                                                        <Setter Property="BorderThickness" Value="0" />
-                                                        <Setter Property="Padding" Value="8,2" />
-                                                    </DataTrigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </ListBox.ItemContainerStyle>
-                                        <ListBox.GroupStyle>
-                                            <GroupStyle>
-                                                <GroupStyle.ContainerStyle>
-                                                    <Style TargetType="GroupItem">
-                                                        <Setter Property="Template">
-                                                            <Setter.Value>
-                                                                <ControlTemplate TargetType="GroupItem">
-                                                                    <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-                                                                        <DockPanel Margin="0,0,0,4">
-                                                                            <ContentPresenter x:Name="PART_Header" DockPanel.Dock="Top" />
-                                                                            <ItemsPresenter />
-                                                                        </DockPanel>
-                                                                    </Border>
-                                                                </ControlTemplate>
-                                                            </Setter.Value>
-                                                        </Setter>
-                                                    </Style>
-                                                </GroupStyle.ContainerStyle>
-                                                <GroupStyle.HeaderTemplate>
-                                                    <DataTemplate>
-                                                        <DockPanel Margin="8,9,8,5" DataContext="{Binding Items[0]}">
-                                                            <TextBlock DockPanel.Dock="Right" Text="{Binding TierHeading}" Style="{StaticResource SidebarSecondary}"
-                                                                       Margin="8,0,0,0" MaxWidth="105" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" />
-                                                            <StackPanel>
-                                                                <TextBlock Text="{Binding FriendlyName}" FontSize="14" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                                <TextBlock Text="{Binding Name}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
-                                                            </StackPanel>
-                                                        </DockPanel>
-                                                    </DataTemplate>
-                                                </GroupStyle.HeaderTemplate>
-                                            </GroupStyle>
-                                        </ListBox.GroupStyle>
-                                    </ListBox>
-                                </DockPanel>
+                                <ListBox x:Name="PlacedList" Style="{StaticResource SidebarList}" SelectedItem="{Binding SelectedPlaced}"
+                                         ItemsSource="{Binding Source={StaticResource PlacedGroups}}" ItemTemplate="{StaticResource PlacedRow}"
+                                         MouseDoubleClick="Placed_DoubleClick" KeyDown="Placed_KeyDown" AutomationProperties.Name="Placed prefabs"
+                                         PreviewMouseLeftButtonUp="Placed_Click"
+                                         ToolTip="Click to zoom to it on the map. Double-click or press Enter to also select it"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
+                                         VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                         VirtualizingPanel.VirtualizationMode="Recycling">
+                                    <ListBox.ItemContainerStyle>
+                                        <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
+                                            <Setter Property="BorderThickness" Value="0" />
+                                            <Setter Property="Padding" Value="8,1" />
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+                                                    <Setter Property="Padding" Value="8,2" />
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </ListBox.ItemContainerStyle>
+                                    <ListBox.GroupStyle>
+                                        <GroupStyle>
+                                            <GroupStyle.ContainerStyle>
+                                                <Style TargetType="GroupItem">
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="GroupItem">
+                                                                <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                                                    <DockPanel Margin="0,0,0,4">
+                                                                        <ContentPresenter x:Name="PART_Header" DockPanel.Dock="Top" />
+                                                                        <ItemsPresenter />
+                                                                    </DockPanel>
+                                                                </Border>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </GroupStyle.ContainerStyle>
+                                            <GroupStyle.HeaderTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel x:Name="Heading" Margin="8,6,8,3" DataContext="{Binding Items[0]}">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding TierHeading}" Style="{StaticResource SidebarSecondary}"
+                                                                   Margin="8,0,0,0" MaxWidth="105" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" />
+                                                        <StackPanel>
+                                                            <TextBlock x:Name="FriendlyName" Text="{Binding FriendlyName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Name}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                    <DataTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
+                                                            <Setter TargetName="Heading" Property="Margin" Value="8,9,8,5" />
+                                                            <Setter TargetName="FriendlyName" Property="FontSize" Value="14" />
+                                                        </DataTrigger>
+                                                    </DataTemplate.Triggers>
+                                                </DataTemplate>
+                                            </GroupStyle.HeaderTemplate>
+                                        </GroupStyle>
+                                    </ListBox.GroupStyle>
+                                </ListBox>
                             </Border>
                         </DockPanel>
                     </TabItem>

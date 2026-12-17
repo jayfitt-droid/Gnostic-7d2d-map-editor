@@ -175,11 +175,8 @@ public partial class MainWindow
 
     private void Placed_DoubleClick(object sender, MouseButtonEventArgs e)
     {
-        if (_vm.IsModernTheme)
-        {
-            if (e.ChangedButton != MouseButton.Left || PlacedRowFromMouse(e) is not { } row) return;
-            _vm.SelectedPlaced = row;
-        }
+        if (e.ChangedButton != MouseButton.Left || PlacedRowFromMouse(e) is not { } row) return;
+        _vm.SelectedPlaced = row;
         JumpToPlaced();
     }
 
