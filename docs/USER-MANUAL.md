@@ -64,10 +64,20 @@ To look for a new version, click **Help > Check for Updates...**. This menu item
 Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list on the left.
 
 - **Game** sets the game folder and its user data folder. Select a recent game folder from the list or click **Browse...**.
+- **Prefabs** controls which prefab sources the editor uses.
 - **Appearance** sets the theme and the colours.
 - **Saving** controls autosave and the update check at startup. Clear **Autosave every 5 minutes** to turn off autosave.
 
 The editor saves each change when you make it. Click **Close** or press **Esc** to close the dialog.
+
+#### Prefabs
+
+Select **Prefabs** in **Edit > Settings...**. Both boxes are selected by default.
+
+- Clear **Use prefabs from Mods** to skip prefabs that only come from Mods.
+- Clear **Use prefabs from LocalPrefabs** to skip prefabs that only come from LocalPrefabs.
+
+When you clear a box, the generator does not place those prefabs in towns or the wilderness. The prefab list and the trader list do not show them, so you cannot place them. Prefabs that also come with the game are always available. Prefabs on the map stay in place when you change these settings. The editor saves these settings for each game folder.
 
 ### Set the game folder
 
@@ -76,6 +86,8 @@ The editor finds the game through Steam. Open **Edit > Game Folder** to see the 
 To add a game folder, click **Edit > Game Folder > Browse...**. Select the folder that contains the `Data` folder.
 
 You can also click **Change...** on the **World** tab. Wait for the current operation to finish before you change the folder. You can edit or save the world again after the editor loads the game data.
+
+The first time a game folder has extra prefabs in Mods or LocalPrefabs, the editor asks if it can use them. Click **Use them** to include them. Click **Don't use them** to skip them. The editor remembers your choice for that game folder. To change it, open **Edit > Settings... > Prefabs**.
 
 #### Game 2.x and Undead Legacy
 
