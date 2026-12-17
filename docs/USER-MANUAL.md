@@ -1214,11 +1214,15 @@ The rebuild resets all the chunks on the list. When the rebuild is complete, the
 
 If the editor cannot read the list, it rebuilds all the chunks of the map. If the export folder has no earlier export but the game has saves of that world, the editor also counts all the chunks of the map as changed.
 
+If an export fails and the world files stay as they were, the editor removes the chunks that this export added to the list. If the editor cannot restore the world files, it keeps the chunks on the list.
+
 Read the warning before you click **Rebuild**. Under its title, the warning shows the number of chunks and areas. It also shows the distance from the player to the farthest area. You lose player buildings, loot, bedrolls and land claims in the chunks that the game rebuilds. If you exported with **Do nothing** while the game had the world open, the game still has the older POIs. The warning counts those POIs too, so it can show a few more chunks than the game rebuilds. Click **Cancel** to stop the export and keep the save as it is.
 
 If the rebuild includes more than half of the chunks of the map, the warning starts with "This rebuilds most of the map". If the save is not the playtest save (`<world> Playtest`), a caution at the top tells you this. The bases and loot of that save in the rebuilt chunks are lost. In these two cases, **Cancel** is the default button, so Enter does not start the rebuild. In other cases, **Rebuild** is the default button.
 
 The game saves, goes to the main menu, and opens the same save after the export. The player goes back to the same map position, at the new ground height. The game makes the rebuilt chunks near the player at once. It makes the other rebuilt chunks when the player goes to them. Press **Shift-Esc** in the editor to stop waiting. The game can still finish the rebuild.
+
+Each step of the rebuild has a time limit of 5 minutes: the backup of the save, the load of the save, and the chunk reset. The editor waits up to 16 minutes for all the steps.
 
 Move vehicles and collect dropped backpacks before you rebuild. The game can remove them in the rebuilt chunks. The game makes the trees and rocks in the rebuilt chunks again from the exported world files, the way it does for a new save. Thus they stand on the new ground. Trees that you cut down in the rebuilt chunks come back. Trees and rocks in other chunks stay as they are. The warning tells you this too. On a large map, the game can stop for some seconds while it makes the trees and rocks again. If the game cannot make them again, the rebuilt chunks keep the old trees and rocks at their old positions and heights. The game log gives the cause, after `[Gnostic Game Link]`. The rebuilt chunks get the sleeping enemies and triggers of the new POIs. A POI in the rebuilt chunks starts fresh, also when it did not move: its sleeping enemies come back, and its triggers work again.
 
