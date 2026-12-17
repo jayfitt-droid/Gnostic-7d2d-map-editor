@@ -16,7 +16,8 @@
     The editor to start. The default is the Release build in this checkout.
 
 .PARAMETER WaitSeconds
-    How long to wait for the main window.
+    How long to wait for the main window. The wait ends as soon as the window comes up. On a local PC it comes up in
+    about 1 s, but a slow CI runner can take 10 s or more (#676).
 
 .PARAMETER SettleSeconds
     How long to wait after the main window comes up, for the work done when it loads.
@@ -27,7 +28,7 @@
 #>
 param(
     [string]$ExePath = (Join-Path $PSScriptRoot '..\src\MapEditor.App\bin\Release\net10.0-windows\Gnostic.exe'),
-    [int]$WaitSeconds = 10,
+    [int]$WaitSeconds = 30,
     [int]$SettleSeconds = 5
 )
 
@@ -96,7 +97,8 @@ try {
     Write-Host "Starting $exe"
     $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WorkingDirectory (Split-Path $exe) -PassThru
 
-    $deadline = (Get-Date).AddSeconds($WaitSeconds)
+    $started = Get-Date
+    $deadline = $started.AddSeconds($WaitSeconds)
     while ($true) {
         $process.Refresh()
         if ($process.HasExited -or $process.MainWindowHandle -ne [IntPtr]::Zero -or (Get-Date) -ge $deadline) { break }
@@ -110,7 +112,8 @@ try {
         $failure = "the editor's main window did not come up in $WaitSeconds s."
     }
     else {
-        Write-Host "Main window is up. Waiting $SettleSeconds s for the work done when it loads."
+        $upSeconds = ((Get-Date) - $started).TotalSeconds.ToString('0.0', [Globalization.CultureInfo]::InvariantCulture)
+        Write-Host "Main window is up after $upSeconds s. Waiting $SettleSeconds s for the work done when it loads."
         Start-Sleep -Seconds $SettleSeconds
         $process.Refresh()
         if ($process.HasExited) {
