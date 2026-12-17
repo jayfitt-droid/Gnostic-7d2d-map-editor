@@ -45,8 +45,8 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _vm = new();
     private readonly AppSettings _settings = AppSettings.Load();
-    private (bool Autosave, RibbonMode RibbonMode, bool ShowMiniMap, bool ShowDeadEnds, bool ShowTownDistricts, double SidePanelWidth,
-        bool ShowSidePanel, bool SideBarOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
+    private (bool Autosave, RibbonMode RibbonMode, bool ShowMiniMap, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers,
+        double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
     /// <summary>Every edit goes through this: it commits as one undo step or rolls back if it fails.</summary>
     private readonly EditRunner _edits;
@@ -213,6 +213,7 @@ public partial class MainWindow : Window
             _vm.ShowMiniMap = _settings.ShowMiniMap;
             _vm.ShowDeadEnds = _settings.ShowDeadEnds;
             _vm.ShowTownDistricts = _settings.ShowTownDistricts;
+            _vm.ShowPoiTiers = _settings.ShowPoiTiers;
             _vm.ShowSidePanel = _settings.ShowSidePanel;
             _vm.SideBarOnRight = _settings.SideBarOnRight;
             if (_settings.SidePanelWidth > 0)
@@ -221,8 +222,8 @@ public partial class MainWindow : Window
             if (_settings.MessagesHeight > 0)
                 _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
-            _initialViewSettings = (_vm.Autosave, _vm.RibbonMode, _vm.ShowMiniMap, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.PreferredSidePanelWidth,
-                _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ShowMessages, _vm.MessagesHeight);
+            _initialViewSettings = (_vm.Autosave, _vm.RibbonMode, _vm.ShowMiniMap, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.ShowPoiTiers,
+                _vm.PreferredSidePanelWidth, _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ShowMessages, _vm.MessagesHeight);
             _initialPlacement = ReadWindowPlacement();
             if (_settings.WindowWidth == 0) _initialPlacement.Width = 0;
             if (_settings.WindowHeight == 0) _initialPlacement.Height = 0;
@@ -752,6 +753,7 @@ public partial class MainWindow : Window
         if (_vm.ShowMiniMap != _initialViewSettings.ShowMiniMap) _settings.ShowMiniMap = _vm.ShowMiniMap;
         if (_vm.ShowDeadEnds != _initialViewSettings.ShowDeadEnds) _settings.ShowDeadEnds = _vm.ShowDeadEnds;
         if (_vm.ShowTownDistricts != _initialViewSettings.ShowTownDistricts) _settings.ShowTownDistricts = _vm.ShowTownDistricts;
+        if (_vm.ShowPoiTiers != _initialViewSettings.ShowPoiTiers) _settings.ShowPoiTiers = _vm.ShowPoiTiers;
         if (_vm.PreferredSidePanelWidth != _initialViewSettings.SidePanelWidth)
             _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
         if (_vm.ShowSidePanel != _initialViewSettings.ShowSidePanel) _settings.ShowSidePanel = _vm.ShowSidePanel;

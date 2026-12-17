@@ -776,6 +776,8 @@
                                                   ToolTip="Marks street tile exits with no road or street tile in front of them" />
                                         <CheckBox Content="T_own districts" IsChecked="{Binding ShowTownDistricts}" Margin="0,3"
                                                   ToolTip="Tints each built town's street tiles by district" />
+                                        <CheckBox Content="PO_I tiers" IsChecked="{Binding ShowPoiTiers}" Margin="0,3"
+                                                  ToolTip="Colours each POI by its difficulty tier" />
                                         <Separator Margin="0,6" />
                                         <CheckBox Content="_Dim the map (prefabs stand out)" IsChecked="{Binding DimMap}" Margin="0,3" />
                                     </StackPanel>
@@ -3641,6 +3643,7 @@
                          ShowWorldGrid="{Binding ShowWorldGrid}"
                          ShowDeadEnds="{Binding ShowDeadEnds}"
                          ShowTownDistricts="{Binding ShowTownDistricts}"
+                         ShowPoiTiers="{Binding ShowPoiTiers}"
                          ShowLandGrid="{Binding IsChecked, ElementName=LandGridLayer}"
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />
