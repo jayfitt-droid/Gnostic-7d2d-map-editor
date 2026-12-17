@@ -173,11 +173,19 @@ public partial class MainWindow
         return issues;
     }
 
-    private void Placed_DoubleClick(object sender, MouseButtonEventArgs e) => JumpToPlaced();
+    private void Placed_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (_vm.IsModernTheme)
+        {
+            if (e.ChangedButton != MouseButton.Left || PlacedRowFromMouse(e) is not { } row) return;
+            _vm.SelectedPlaced = row;
+        }
+        JumpToPlaced();
+    }
 
     private void Placed_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter) return;
+        if (e.Key != Key.Enter || e.OriginalSource is Button) return;
         JumpToPlaced();
         e.Handled = true;
     }
@@ -185,9 +193,28 @@ public partial class MainWindow
     /// <summary>A click on a row zooms the map to that prefab; it changes neither the tool nor the map selection.</summary>
     private void Placed_Click(object sender, MouseButtonEventArgs e)
     {
-        // Only a click on a row: not on the scroll bar or the empty space under the last row.
-        if (ItemsControl.ContainerFromElement(PlacedList, (DependencyObject)e.OriginalSource) is not ListBoxItem { DataContext: PlacedPrefabRow row }) return;
-        if (_world is { } world) ZoomToPlaced(world, row);
+        if (PlacedRowFromMouse(e) is { } row && _world is { } world) ZoomToPlaced(world, row);
+    }
+
+    private PlacedPrefabRow? PlacedRowFromMouse(MouseButtonEventArgs e)
+    {
+        if (e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(PlacedList, source) is not ListBoxItem { DataContext: PlacedPrefabRow row } item) return null;
+
+        // The locate button handles its own input, including hits on its template or icon.
+        for (DependencyObject? element = source; element is not null && element != item;
+             element = element is System.Windows.Media.Visual ? System.Windows.Media.VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
+        {
+            if (element is Button) return null;
+        }
+        return row;
+    }
+
+    private void Placed_Locate(object sender, RoutedEventArgs e)
+    {
+        if (sender is not Button { DataContext: PlacedPrefabRow row }) return;
+        _vm.SelectedPlaced = row;
+        JumpToPlaced();
     }
 
     /// <summary>Centres the map on the prefab picked in the Placed list and selects it, with the Select tool if need be.</summary>
