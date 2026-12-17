@@ -136,7 +136,7 @@ public partial class MainWindow
             var biomes = _vm.Biomes;
             (issues, issueStops) = await Task.Run(() =>
             {
-                var validated = WorldValidator.Validate(view, library, template, biomes).Select(i => i.Fix is not { } fix ? i : i with
+                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, template, biomes)).Select(i => i.Fix is not { } fix ? i : i with
                 {
                     Fix = fix with
                     {
@@ -186,7 +186,7 @@ public partial class MainWindow
     private void Placed_Click(object sender, MouseButtonEventArgs e)
     {
         // Only a click on a row: not on the scroll bar or the empty space under the last row.
-        if (ItemsControl.ContainerFromElement(PlacedList, (DependencyObject)e.OriginalSource) is not ListBoxItem { DataContext: PlacedPrefab row }) return;
+        if (ItemsControl.ContainerFromElement(PlacedList, (DependencyObject)e.OriginalSource) is not ListBoxItem { DataContext: PlacedPrefabRow row }) return;
         if (_world is { } world) ZoomToPlaced(world, row);
     }
 
@@ -208,7 +208,7 @@ public partial class MainWindow
     /// Zooms in until the prefab is a good size on screen (never out) and centres the map on it. The view shows about
     /// eight times the prefab's size, at least 500 m, so the area around it shows too.
     /// </summary>
-    private void ZoomToPlaced(World world, PlacedPrefab row)
+    private void ZoomToPlaced(World world, PlacedPrefabRow row)
     {
         var (sx, sz) = row.Info?.Footprint(row.Instance.Rotation) ?? (1, 1);
         double target = Math.Min(Map.ActualWidth, Map.ActualHeight) / Math.Clamp(Math.Max(sx, sz) * 8, 500, 2500);

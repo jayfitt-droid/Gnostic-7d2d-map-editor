@@ -50,13 +50,16 @@ public static class WorldQuery
     /// null if the world has no biome map or the colour there is not a known biome. A prefab missing from the game
     /// folder (<paramref name="info"/> null) counts as 1 m square.
     /// </summary>
-    public static string? BiomeOf(World world, BiomeTable biomes, PrefabInstance prefab, PrefabInfo? info)
+    public static string? BiomeOf(World world, BiomeTable biomes, PrefabInstance prefab, PrefabInfo? info) =>
+        BiomeAtPrefab(world, biomes, prefab, info) is { } def ? Ops.TownGenerator.BiomeTag(def.Name) : null;
+
+    /// <summary>The known biome at the footprint centre, including its map colour.</summary>
+    public static BiomeDefinition? BiomeAtPrefab(World world, BiomeTable biomes, PrefabInstance prefab, PrefabInfo? info)
     {
         var (sx, sz) = info?.Footprint(prefab.Rotation) ?? (1, 1);
         int x = Math.Clamp(world.WorldToGrid(prefab.Position.X) + sx / 2, 0, world.Size - 1);
         int z = Math.Clamp(world.WorldToGrid(prefab.Position.Z) + sz / 2, 0, world.Size - 1);
-        return ShownBiomeColourAt(world, x, z) is uint rgb && biomes.FindByColor(rgb) is { } def
-            ? Ops.TownGenerator.BiomeTag(def.Name) : null;
+        return ShownBiomeColourAt(world, x, z) is uint rgb ? biomes.FindByColor(rgb) : null;
     }
 
     private static uint? ShownBiomeColourAt(World world, int x, int z)

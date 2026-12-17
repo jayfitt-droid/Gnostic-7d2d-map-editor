@@ -49,7 +49,7 @@ public static class GameLinkPoiCheck
         void Add(string kind, string message, int x, int z) =>
             issues.Add(new ValidationIssue(IssueSeverity.Warning, message,
                 (int)Math.Clamp((long)x + worldSize / 2, 0, worldSize - 1),
-                (int)Math.Clamp((long)z + worldSize / 2, 0, worldSize - 1), kind));
+                (int)Math.Clamp((long)z + worldSize / 2, 0, worldSize - 1), kind, Check: kind));
 
         for (int i = 0; i < exported.Count; i++)
         {

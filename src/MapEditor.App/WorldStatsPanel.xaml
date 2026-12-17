@@ -223,7 +223,7 @@
                                         </Canvas>
                                     </Viewbox>
                                     <StackPanel VerticalAlignment="Center" Margin="12,14,12,10">
-                                        <TextBlock Text="{Binding Name}" Style="{StaticResource StatsValue}" FontSize="25" />
+                                        <TextBlock Text="{Binding Name}" Style="{StaticResource StatsValue}" FontSize="25" Margin="0,0,74,0" />
                                         <StackPanel Orientation="Horizontal" Margin="0,4,0,0">
                                             <Path Data="{x:Static local:Icons.Resize}" Style="{StaticResource StatsIcon}"
                                                   Stroke="{DynamicResource TextFillColorSecondaryBrush}" Margin="0,0,6,0" />
@@ -368,18 +368,23 @@
                                         </DataTemplate>
                                     </ItemsControl.ItemTemplate>
                                 </ItemsControl>
-                                <StackPanel Margin="0,12,0,0">
-                                    <StackPanel.Style>
-                                        <Style TargetType="StackPanel">
-                                            <Style.Triggers>
-                                                <DataTrigger Binding="{Binding PoisByTier.Count}" Value="0">
-                                                    <Setter Property="Visibility" Value="Collapsed" />
-                                                </DataTrigger>
-                                            </Style.Triggers>
-                                        </Style>
-                                    </StackPanel.Style>
-                                    <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                                    <TextBlock Text="POIs by tier" Style="{StaticResource StatsValue}" Margin="0,8,0,3" />
+                            </StackPanel>
+                        </Border>
+
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding PoisByTier.Count}" Value="0">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <Border Style="{StaticResource FlatDivider}" />
+                            <Border Style="{StaticResource StatsCard}">
+                                <StackPanel>
+                                    <TextBlock Text="POIs by tier" Style="{StaticResource StatsSection}" Margin="0,0,0,3" />
                                     <ItemsControl ItemsSource="{Binding PoisByTier}">
                                         <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
                                         <ItemsControl.ItemTemplate>
@@ -405,8 +410,8 @@
                                         </ItemsControl.ItemTemplate>
                                     </ItemsControl>
                                 </StackPanel>
-                            </StackPanel>
-                        </Border>
+                            </Border>
+                        </StackPanel>
 
                         <Border Style="{StaticResource FlatDivider}" />
                         <Border Style="{StaticResource StatsCard}">

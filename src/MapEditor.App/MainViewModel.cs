@@ -103,7 +103,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
         nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard), nameof(MountainRangeOptionsVisible),
-        nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(WorldToolsVisible), nameof(SideBarVisible))]
+        nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(WorldToolsVisible), nameof(SideBarVisible))]
     private bool _isLandMode;
 
     public bool IsWorldMode => !IsLandMode;
@@ -555,9 +555,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _placedSearch = "";
     [ObservableProperty] private string _placedCategory = "POIs";
-    [ObservableProperty] private IReadOnlyList<PlacedPrefab> _placedResults = [];
+    [ObservableProperty] private IReadOnlyList<PlacedPrefabRow> _placedResults = [];
     [ObservableProperty] private string _placedResultsText = "";
-    [ObservableProperty] private PlacedPrefab? _selectedPlaced;
+    [ObservableProperty] private PlacedPrefabRow? _selectedPlaced;
 
     /// <summary>The open world, for the Placed list; set by the window.</summary>
     public World? PlacedWorld
@@ -605,7 +605,7 @@ public sealed partial class MainViewModel : ObservableObject
             return;
         }
         string[] words = PlacedSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var rows = new List<PlacedPrefab>();
+        var rows = new List<PlacedPrefabRow>();
         foreach (var p in world.ShownPrefabs)
         {
             var info = _prefabs.Find(p.Name);
@@ -617,7 +617,7 @@ public sealed partial class MainViewModel : ObservableObject
                 "Parts" => info is { IsPart: true },
                 _ => true,
             };
-            if (category && MatchesWords(p.Name, info, words)) rows.Add(new PlacedPrefab(p, info, WorldQuery.BiomeOf(world, Biomes, p, info)));
+            if (category && MatchesWords(p.Name, info, words)) rows.Add(new PlacedPrefabRow(p, info, WorldQuery.BiomeAtPrefab(world, Biomes, p, info)));
         }
         rows.Sort((a, b) =>
         {
@@ -1025,7 +1025,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);
 
     /// <summary>Whether this run uses the Modern theme.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(SideBarVisible))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(SideBarVisible))]
     private bool _isModernTheme;
 
     /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>
@@ -1051,17 +1051,20 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     /// <summary>The preferred width (DIPs). Drag the inner edge to change it.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
     private double _preferredSidePanelWidth = SidePanelWidth.Default;
 
     /// <summary>The width inside the window frame.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
     private double _sidePanelLayoutWidth;
 
     internal double SidePanelAvailableWidth =>
         SidePanelLayoutWidth - (IsLandMode ? 0 : IsModernTheme ? ActivityBarWidth : FlatToolRailWidth);
 
     public double ShownSidePanelWidth => SidePanelWidth.Shown(PreferredSidePanelWidth, SidePanelAvailableWidth);
+
+    /// <summary>Use two rows when the three prefab filters would crowd each other.</summary>
+    public bool CompactPrefabFilters => ShownSidePanelWidth < 380;
 
     /// <summary>Show the size under the town name when a separate estimate column would crowd the table.</summary>
     public bool CompactTownTable => ShownSidePanelWidth < 440;
@@ -1139,29 +1142,6 @@ public enum RibbonMode
     Auto,
     Full,
     Compact,
-}
-
-/// <summary>A row of the Placed list: a prefab in the world, with its biome, tier and position.</summary>
-public sealed record PlacedPrefab(PrefabInstance Instance, PrefabInfo? Info, string? Biome = null)
-{
-    public string Name => Instance.Name;
-
-    /// <summary>The game's name for the prefab; the file name is <see cref="Name"/>.</summary>
-    public string FriendlyName => GameNames.Current.Poi(Name);
-
-    /// <summary>The game's name with the biome at the prefab's centre, e.g. "Trader Rekt (forest)".</summary>
-    public string Label => Biome is null ? FriendlyName : $"{FriendlyName} ({Biome})";
-
-    public string Detail
-    {
-        get
-        {
-            var at = Instance.Position;
-            string where = $"{(at.X >= 0 ? $"{at.X} E" : $"{-at.X} W")}, {(at.Z >= 0 ? $"{at.Z} N" : $"{-at.Z} S")}";
-            string tier = Info is null ? "not in the game folder" : Info.HasDifficultyTier ? $"tier {Info.DifficultyTier}" : "no tier";
-            return $"{where}  ·  {tier}";
-        }
-    }
 }
 
 public sealed record Swatch(string Label, uint Color, BiomeDefinition? Biome, RoadType? Road);

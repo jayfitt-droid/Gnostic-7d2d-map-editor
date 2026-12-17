@@ -19,9 +19,31 @@ public enum IssueSeverity
 /// <summary>One finding. <see cref="X"/>/<see cref="Z"/> are grid cells to jump to, when the issue has a place.</summary>
 /// <param name="Kind">Which check raised it, when a report counts them (see <see cref="BridgeIssue"/>); null for the rest.</param>
 /// <param name="Fix">The fix the Issues tab offers for it (<see cref="IssueFixer"/>), when there is a safe one (#40).</param>
-public sealed record ValidationIssue(IssueSeverity Severity, string Message, int? X = null, int? Z = null, string? Kind = null, IssueFix? Fix = null)
+public sealed record ValidationIssue(IssueSeverity Severity, string Message, int? X = null, int? Z = null, string? Kind = null, IssueFix? Fix = null,
+    [property: System.Text.Json.Serialization.JsonIgnore] string? Check = null)
 {
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string CheckHeading => Check ?? Kind switch
+    {
+        BridgeIssue.DeckEnd => "Bridge deck ends",
+        BridgeIssue.RoadReach => "Road reach at bridges",
+        BridgeIssue.Approach => "Bridge approaches",
+        BridgeIssue.DeckGround => "Ground at bridge decks",
+        BridgeIssue.Footing => "Bridge footings",
+        BridgeIssue.Clearance => "Bridge clearance",
+        BridgeIssue.Stray => "Loose bridge pieces",
+        BridgeIssue.Crossing => "Bridge crossings",
+        _ => "General",
+    };
+
     public bool HasLocation => X is not null && Z is not null;
+
+    /// <summary>
+    /// The issues with each check's rows together, the checks in the order they first come and the rows of a check
+    /// in their own order. The Issues tab shows them so: the teleport list, pictures and step-through use the same order (#686).
+    /// </summary>
+    public static List<ValidationIssue> InCheckOrder(IEnumerable<ValidationIssue> issues) =>
+        issues.GroupBy(i => i.CheckHeading).SelectMany(g => g).ToList();
 }
 
 /// <summary>Checks a world for problems before it is exported: spawns, traders, prefab overlaps, water and bounds.</summary>
@@ -42,7 +64,7 @@ public static class WorldValidator
         var candidates = StarterTrader.Candidates(world, library, biomes);
         if (candidates.Count == 0)
         {
-            issues.Add(new(IssueSeverity.Warning, "The opening quest finds no trader: it only looks in pine forest, and no trader stands there."));
+            issues.Add(new(IssueSeverity.Warning, "The opening quest finds no trader: it only looks in pine forest, and no trader stands there.", Check: "Opening quest trader"));
             return;
         }
         string At(System.Numerics.Vector2 grid) => $"({world.GridToWorld((int)grid.X)}, {world.GridToWorld((int)grid.Y)})";
@@ -51,7 +73,7 @@ public static class WorldValidator
             var first = candidates[0];
             issues.Add(new(IssueSeverity.Warning,
                 $"The opening quest finds no trader: none of the {candidates.Count} pine-forest traders has a tier-{StarterTrader.Tier} POI within {StarterTrader.Reach:0} m.",
-                (int)first.Centre.X, (int)first.Centre.Y));
+                (int)first.Centre.X, (int)first.Centre.Y, Check: "Opening quest trader"));
             return;
         }
 
@@ -70,7 +92,7 @@ public static class WorldValidator
         if (nearest != picked)
             text += $" {nearest.Trader.Name} at {At(nearest.Centre)} is {System.Numerics.Vector2.Distance(nearest.Centre, far.At) / 1000:0.0} km from that spawn " +
                     $"but has {nearest.Tier1}. Move the spawn, or add tier-{StarterTrader.Tier} POIs near the nearer trader.";
-        issues.Add(new(IssueSeverity.Warning, text, (int)far.At.X, (int)far.At.Y));
+        issues.Add(new(IssueSeverity.Warning, text, (int)far.At.X, (int)far.At.Y, Check: "Opening quest trader"));
     }
 
     /// <summary>Stop listing per-prefab issues after this many, so a broken import stays readable.</summary>
@@ -86,27 +108,27 @@ public static class WorldValidator
         CheckStarterTrader(world, library, biomes ?? BiomeTable.Vanilla, issues);
 
         if (!world.ExtraFiles.ContainsKey(WorldFiles.Level) && !hasLevelTemplate)
-            issues.Add(new(IssueSeverity.Error, "No main.ttw, and none was found to copy. Generate any world in the game once."));
+            issues.Add(new(IssueSeverity.Error, "No main.ttw, and none was found to copy. Generate any world in the game once.", Check: "Level file"));
         if (world.Size % 512 != 0)
-            issues.Add(new(IssueSeverity.Warning, $"The world is {world.Size} m; the game expects a multiple of 512."));
+            issues.Add(new(IssueSeverity.Warning, $"The world is {world.Size} m; the game expects a multiple of 512.", Check: "World size"));
         if (world.Biomes is null && !world.PassthroughImages.ContainsKey(WorldFiles.Biomes))
-            issues.Add(new(IssueSeverity.Warning, "The world has no biomes, so the game will use one biome everywhere."));
+            issues.Add(new(IssueSeverity.Warning, "The world has no biomes, so the game will use one biome everywhere.", Check: "Biome map"));
 
         if (world.Spawns.Count == 0)
             issues.Add(SpawnHelper.FindDryGround(world) is null
-                ? new(IssueSeverity.Error, NoDrySpawnMessage)
-                : new(IssueSeverity.Warning, "There are no spawn points. Export will add one on the dry ground nearest the world centre."));
+                ? new(IssueSeverity.Error, NoDrySpawnMessage, Check: "Spawn points")
+                : new(IssueSeverity.Warning, "There are no spawn points. Export will add one on the dry ground nearest the world centre.", Check: "Spawn points"));
         foreach (var s in world.Spawns)
         {
             int gx = world.WorldToGrid((int)MathF.Floor(s.X)), gz = world.WorldToGrid((int)MathF.Floor(s.Z));
             if (!world.Height.Contains(gx, gz))
             {
-                issues.Add(new(IssueSeverity.Error, $"Spawn point at {s.X:0}, {s.Z:0} is outside the world.", Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s)));
+                issues.Add(new(IssueSeverity.Error, $"Spawn point at {s.X:0}, {s.Z:0} is outside the world.", Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s), Check: "Spawn points"));
                 continue;
             }
             float ground = World.HeightToMetres(world.Height[gx, gz]);
             if (world.Water?[gx, gz] is > 0 and var w && ground <= w + 0.5f)
-                issues.Add(new(IssueSeverity.Warning, $"Spawn point at {s.X:0}, {s.Z:0} is under water.", gx, gz, Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s)));
+                issues.Add(new(IssueSeverity.Warning, $"Spawn point at {s.X:0}, {s.Z:0} is under water.", gx, gz, Fix: new IssueFix(FixKind.MoveSpawn, Spawn: s), Check: "Spawn points"));
         }
 
         bool missingPrefabSizes = library.Count == 0 && world.Prefabs.Count > 0;
@@ -122,7 +144,7 @@ public static class WorldValidator
             if (missingPrefabSizes && world.Roads is not null) skipped.Add("road steps");
             if (missingPrefabSizes && world.Water is not null) skipped.Add("dry ground under distant water");
             string what = skipped.Count == 1 ? skipped[0] : string.Join(", ", skipped[..^1]) + " and " + skipped[^1];
-            issues.Add(new(IssueSeverity.Info, $"The game folder is not set, so {what} were not checked."));
+            issues.Add(new(IssueSeverity.Info, $"The game folder is not set, so {what} were not checked.", Check: "Checks skipped"));
             return issues;
         }
 
@@ -151,7 +173,7 @@ public static class WorldValidator
             int mx = (cells.X0 + cells.X1) / 2, mz = (cells.Z0 + cells.Z1) / 2;
             if (cells.X0 < 0 || cells.Z0 < 0 || cells.X1 > world.Size || cells.Z1 > world.Size)
             {
-                Add(new(IssueSeverity.Error, $"{p.Name} is outside the world.", Math.Clamp(mx, 0, world.Size - 1), Math.Clamp(mz, 0, world.Size - 1)));
+                Add(new(IssueSeverity.Error, $"{p.Name} is outside the world.", Math.Clamp(mx, 0, world.Size - 1), Math.Clamp(mz, 0, world.Size - 1), Check: "Prefab bounds"));
                 continue;
             }
             if (info.IsPart) continue;
@@ -159,14 +181,14 @@ public static class WorldValidator
             bool onDeck = BridgeChecks.OnDeck(info, cells, bridgeCells);
             if (!info.IsBridge && !onDeck && PrefabPlacer.RoadMismatch(world, cells, info.RoadLevelAbove(p.Position.Y)) is var step and > PrefabPlacer.RoadStep)
                 Add(new(IssueSeverity.Warning, $"{p.Name} doesn't meet the road beside it level: the road is up to {step:0.0} m off its ground. Flatten the road and the ground on both sides, then place it again.", mx, mz,
-                    Fix: new IssueFix(FixKind.LevelRoad, p)));
+                    Fix: new IssueFix(FixKind.LevelRoad, p), Check: "Road height mismatch"));
             if (info.IsStreetTile) continue;
             pois.Add((p, cells));
             infos[p] = info;
 
             // Bridges stand over water by design, and so does anything the game only places on one (a deck wreck).
             if (!info.IsBridge && !onDeck && world.Water is { } water && WetShare(world, water, cells) is var wet and >= WetPercent)
-                Add(new(IssueSeverity.Warning, $"{p.Name} is {wet}% under water.", mx, mz));
+                Add(new(IssueSeverity.Warning, $"{p.Name} is {wet}% under water.", mx, mz, Check: "Flooded prefabs"));
         }
 
         foreach (var (a, b) in Overlaps(pois))
@@ -177,7 +199,7 @@ public static class WorldValidator
             if (ib.IsBridge && BridgeChecks.OnDeck(ia, a.Cells, bridgeCells)) continue;
             Add(new(IssueSeverity.Warning, $"{a.Prefab.Name} overlaps {b.Prefab.Name}.",
                 (Math.Max(a.Cells.X0, b.Cells.X0) + Math.Min(a.Cells.X1, b.Cells.X1)) / 2,
-                (Math.Max(a.Cells.Z0, b.Cells.Z0) + Math.Min(a.Cells.Z1, b.Cells.Z1)) / 2));
+                (Math.Max(a.Cells.Z0, b.Cells.Z0) + Math.Min(a.Cells.Z1, b.Cells.Z1)) / 2, Check: "Overlapping prefabs"));
         }
 
         // After the overlaps, so a town full of dead ends doesn't push them past the cap.
@@ -187,16 +209,16 @@ public static class WorldValidator
             string reason = end.Blocker is { } blocker
                 ? $"It meets the closed side of {blocker.Name}, so it is a dead end."
                 : "No road or street tile meets it there, so it is a dead end.";
-            Add(new(IssueSeverity.Warning, $"{end.Tile.Name}: the street ends at its {edge} edge. {reason}", end.X, end.Z));
+            Add(new(IssueSeverity.Warning, $"{end.Tile.Name}: the street ends at its {edge} edge. {reason}", end.X, end.Z, Check: "Street dead ends"));
         }
 
         if (listed > MaxIssues)
-            issues.Add(new(IssueSeverity.Info, $"… and {listed - MaxIssues:N0} more prefab issues."));
+            issues.Add(new(IssueSeverity.Info, $"… and {listed - MaxIssues:N0} more prefab issues.", Check: "Prefab issue limit"));
         foreach (var (name, count) in unknown.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
-            issues.Add(new(IssueSeverity.Warning, $"{name} ({count}×) is not in the game folder; the game will skip it."));
+            issues.Add(new(IssueSeverity.Warning, $"{name} ({count}×) is not in the game folder; the game will skip it.", Check: "Missing prefabs"));
         issues.AddRange(BridgeChecks.Analyze(world, library).Issues);
         if (!trader)
-            issues.Add(new(IssueSeverity.Warning, "There is no trader, so the game's trader quests will have nowhere to go."));
+            issues.Add(new(IssueSeverity.Warning, "There is no trader, so the game's trader quests will have nowhere to go.", Check: "Traders"));
         return issues;
     }
 
@@ -215,10 +237,10 @@ public static class WorldValidator
         {
             var (x, z, step) = spot.MaxBy(s => s.Step);
             issues.Add(new(IssueSeverity.Warning,
-                $"There is a step of {step:0.0} m across the road. Vehicles can't drive over it. Use the Smooth tool on it.", x, z));
+                $"There is a step of {step:0.0} m across the road. Vehicles can't drive over it. Use the Smooth tool on it.", x, z, Check: "Road steps"));
         }
         if (spots.Count > MaxIssues)
-            issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more road steps."));
+            issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more road steps.", Check: "Road steps"));
     }
 
     /// <summary>Warns where a chunk's flat water surface hides dry ground from a distance (#525).</summary>
@@ -228,9 +250,9 @@ public static class WorldValidator
         foreach (var (x, z, depth) in spots.OrderByDescending(s => s.Depth).Take(MaxIssues))
             issues.Add(new(IssueSeverity.Warning,
                 $"Dry ground is up to {depth:0.0} m below the water's surface seen from a distance. From about 30 m away, the game shows water over it.",
-                x, z, Fix: new IssueFix(FixKind.RaiseGround, At: (x, z))));
+                x, z, Fix: new IssueFix(FixKind.RaiseGround, At: (x, z)), Check: "Dry ground under distant water"));
         if (spots.Count > MaxIssues)
-            issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more distant water issues."));
+            issues.Add(new(IssueSeverity.Info, $"… and {spots.Count - MaxIssues:N0} more distant water issues.", Check: "Dry ground under distant water"));
     }
 
     /// <summary>The share of <paramref name="cells"/> under water, in percent.</summary>
