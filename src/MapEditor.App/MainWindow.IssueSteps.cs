@@ -1,9 +1,11 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
+using System.Windows.Media;
 using System.Windows.Threading;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
@@ -13,6 +15,45 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
+    public static readonly DependencyProperty IssueRowClosedProperty =
+        DependencyProperty.Register(nameof(IssueRowClosed), typeof(bool), typeof(MainWindow), new PropertyMetadata(false));
+
+    public bool IssueRowClosed
+    {
+        get => (bool)GetValue(IssueRowClosedProperty);
+        private set => SetValue(IssueRowClosedProperty, value);
+    }
+
+    private void Issues_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, sender)) IssueRowClosed = false;
+    }
+
+    /// <summary>
+    /// The issue whose row is under the mouse, or null over a button or outside the rows. With <paramref name="summaryOnly"/>,
+    /// only the row's one-line summary counts: a click on the open text or its buttons (even a disabled one) leaves the row open.
+    /// </summary>
+    private ValidationIssue? IssueAtMouse(MouseButtonEventArgs e, bool summaryOnly = false)
+    {
+        if (e.OriginalSource is not DependencyObject source ||
+            ItemsControl.ContainerFromElement(IssuesList, source) is not ListBoxItem { DataContext: ValidationIssue issue } item)
+            return null;
+
+        for (DependencyObject? element = source; element is not null && !ReferenceEquals(element, item);
+             element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
+        {
+            if (element is ButtonBase) return null;
+            if (element is FrameworkElement { Name: "IssueSummary" }) summaryOnly = false;
+        }
+        return summaryOnly ? null : issue;
+    }
+
+    private void Issue_PreviewMouseLeftButtonDown(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ClickCount == 1 && IssueAtMouse(e, summaryOnly: true) is { } issue && ReferenceEquals(issue, IssuesList.SelectedItem))
+            IssueRowClosed = !IssueRowClosed;
+    }
+
     private const int HotkeyMessage = 0x0312;
     private const int PreviousIssueHotkey = 1, NextIssueHotkey = 2;
     private const uint IssueHotkeyModifiers = 0x4000 | 0x0002 | 0x0001; // MOD_NOREPEAT | MOD_CONTROL | MOD_ALT
@@ -123,9 +164,15 @@ public partial class MainWindow
 
     private void SelectIssueRow(ValidationIssue issue)
     {
-        if (_vm.Issues.FirstOrDefault(row => row == issue) is not { } current) return;
-        IssuesList.SelectedItem = current;
-        IssuesList.ScrollIntoView(current);
+        var items = IssuesList.Items;
+        int index = 0;
+        while (index < items.Count && !ReferenceEquals(items[index], issue)) index++;
+        // Validation rebuilds the list, so restore the same finding if its old row has gone.
+        if (index == items.Count) index = items.IndexOf(issue);
+        if (index < 0) return;
+        IssuesList.SelectedIndex = index;
+        IssueRowClosed = false;
+        IssuesList.ScrollIntoView(items[index]);
     }
 
     private async void TeleportIssue_Click(object sender, RoutedEventArgs e)
@@ -205,8 +252,10 @@ public partial class MainWindow
         bool selectionChanged = false;
         void OnSelectionChanged(object sender, SelectionChangedEventArgs e)
         {
+            if (e.AddedItems.Count == 0 || ReferenceEquals(e.AddedItems[0], selected)) return;
             // Validate can replace the selected row with an equal result.
-            if (e.AddedItems.Count > 0 && !Equals(e.AddedItems[0], selected)) selectionChanged = true;
+            if (!Equals(e.AddedItems[0], selected) || _vm.Issues.Any(row => ReferenceEquals(row, selected)))
+                selectionChanged = true;
         }
         IssuesList.SelectionChanged += OnSelectionChanged;
         try
