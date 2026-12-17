@@ -23,13 +23,9 @@ public static class WorldQuery
     {
         if (!world.Height.Contains(x, z)) return null;
 
-        string? biome = null;
-        if (world.Biomes is { } b)
-        {
-            int s = Math.Max(1, world.Size / b.Indices.Width);
-            uint rgb = b.Palette[b.Indices[x / s, z / s]];
-            biome = biomes.FindByColor(rgb)?.Name ?? $"#{rgb:X6}";
-        }
+        string? biome = ShownBiomeColourAt(world, x, z) is uint rgb
+            ? biomes.FindByColor(rgb)?.Name ?? $"#{rgb:X6}"
+            : null;
 
         bool radiation = false;
         if (world.Radiation is { } r)
@@ -57,9 +53,19 @@ public static class WorldQuery
     public static string? BiomeOf(World world, BiomeTable biomes, PrefabInstance prefab, PrefabInfo? info)
     {
         var (sx, sz) = info?.Footprint(prefab.Rotation) ?? (1, 1);
-        int x = world.WorldToGrid(prefab.Position.X) + sx / 2;
-        int z = world.WorldToGrid(prefab.Position.Z) + sz / 2;
-        return Ops.TownGenerator.BiomeTagAt(world, biomes, x, z);
+        int x = Math.Clamp(world.WorldToGrid(prefab.Position.X) + sx / 2, 0, world.Size - 1);
+        int z = Math.Clamp(world.WorldToGrid(prefab.Position.Z) + sz / 2, 0, world.Size - 1);
+        return ShownBiomeColourAt(world, x, z) is uint rgb && biomes.FindByColor(rgb) is { } def
+            ? Ops.TownGenerator.BiomeTag(def.Name) : null;
+    }
+
+    private static uint? ShownBiomeColourAt(World world, int x, int z)
+    {
+        if (world.Biomes is not { } layer) return null;
+        var palette = world.ShownBiomePalette(layer).Span;
+        int scale = Math.Max(1, world.Size / layer.Indices.Width);
+        int index = layer.Indices[x / scale, z / scale];
+        return index < palette.Length ? palette[index] : null;
     }
 
     /// <summary>The prefab whose footprint covers world point (wx, wz), preferring the smallest.</summary>

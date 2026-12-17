@@ -276,8 +276,12 @@ internal sealed class LayerSnapshot(World world) : TileSnapshot
         world.Biomes = _biomes;
         if (_biomes is not null)
         {
-            _biomes.Palette.Clear();
-            _biomes.Palette.AddRange(_palette!);
+            var restored = _palette!;
+            world.ChangeBiomePalette(_biomes, list =>
+            {
+                list.Clear();
+                list.AddRange(restored);
+            });
         }
         _biomes = biomes;
         _palette = palette;

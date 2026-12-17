@@ -30,8 +30,8 @@ public sealed class MapRenderer
     private readonly BiomeTable _biomeTable;
     private readonly WorldSnapshot? _snapshot;
     // Palette and display colours swapped in together, so a worker never pairs a new palette with old colours.
-    private sealed record BiomeColours(uint[] Palette, uint[] Display);
-    private volatile BiomeColours _biomeDisplay = new([], []);
+    private sealed record BiomeColours(ReadOnlyMemory<uint> Palette, uint[] Display);
+    private volatile BiomeColours _biomeDisplay = new(ReadOnlyMemory<uint>.Empty, []);
 
     // Muted display colours by biome name; biomes.png's own colours are id codes, not meant for viewing.
     private static readonly Dictionary<string, uint> DisplayColours = new(StringComparer.OrdinalIgnoreCase)
@@ -65,10 +65,14 @@ public sealed class MapRenderer
     private uint[] BiomeDisplay(IndexedLayer biomes)
     {
         var cached = _biomeDisplay;
-        if (System.Runtime.InteropServices.CollectionsMarshal.AsSpan(biomes.Palette).SequenceEqual(cached.Palette)) return cached.Display;
-        var palette = biomes.Palette.ToArray();
-        var display = palette.Select(rgb =>
-            _biomeTable.FindByColor(rgb) is { } def ? BiomeDisplayColor(def) : rgb).ToArray();
+        var palette = _world.ShownBiomePalette(biomes);
+        if (palette.Equals(cached.Palette)) return cached.Display;
+        var display = new uint[palette.Length];
+        for (int i = 0; i < display.Length; i++)
+        {
+            uint rgb = palette.Span[i];
+            display[i] = _biomeTable.FindByColor(rgb) is { } def ? BiomeDisplayColor(def) : rgb;
+        }
         _biomeDisplay = new BiomeColours(palette, display);
         return display;
     }

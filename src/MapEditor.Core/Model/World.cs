@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.InteropServices;
 using System.Xml.Linq;
 
 namespace MapEditor.Core.Model;
@@ -113,6 +114,10 @@ public sealed class World
     public List<PrefabInstance> Prefabs { get; } = [];
 
     private volatile PrefabInstance[]? _shownPrefabs;
+    private readonly Lock _biomePaletteLock = new();
+    private sealed record HeldBiomePalette(IndexedLayer? Layer, uint[] Colours);
+    private HeldBiomePalette? _heldBiomePalette;
+    private uint[] _liveBiomeColours = [];
 
     /// <summary>
     /// The prefabs to draw and pick from. While a background edit runs it may change <see cref="Prefabs"/> on another
@@ -120,17 +125,49 @@ public sealed class World
     /// </summary>
     public IReadOnlyList<PrefabInstance> ShownPrefabs => _shownPrefabs ?? (IReadOnlyList<PrefabInstance>)Prefabs;
 
-    /// <summary>Shows a copy of the prefabs as they are now, until <see cref="ShowLivePrefabs"/>.</summary>
+    /// <summary>Holds the prefabs, spawns and biome palette as they are now, until <see cref="ShowLivePrefabs"/>.</summary>
     public void HoldShownPrefabs()
     {
         _shownPrefabs = [.. Prefabs];
         _shownSpawns = [.. Spawns];
+        lock (_biomePaletteLock)
+        {
+            var layer = Biomes;
+            _heldBiomePalette = new(layer, layer?.Palette.ToArray() ?? []);
+        }
     }
 
     public void ShowLivePrefabs()
     {
         _shownPrefabs = null;
         _shownSpawns = null;
+        lock (_biomePaletteLock)
+            _heldBiomePalette = null;
+    }
+
+    /// <summary>
+    /// Changes <paramref name="layer"/>'s palette while no map tile is copying it. Use it for palette changes on the UI
+    /// thread; a background stage changes the palette only during a hold, when readers use the held copy.
+    /// </summary>
+    internal void ChangeBiomePalette(IndexedLayer layer, Action<List<uint>> change)
+    {
+        lock (_biomePaletteLock)
+            change(layer.Palette);
+    }
+
+    /// <summary>Colours for display readers. During a hold, a replacement layer has no display colours yet.</summary>
+    internal ReadOnlyMemory<uint> ShownBiomePalette(IndexedLayer layer)
+    {
+        // Wait for any tile worker copying the live list before starting a background edit.
+        lock (_biomePaletteLock)
+        {
+            if (_heldBiomePalette is { } held)
+                return ReferenceEquals(held.Layer, layer) ? held.Colours : ReadOnlyMemory<uint>.Empty;
+
+            var palette = CollectionsMarshal.AsSpan(layer.Palette);
+            if (!palette.SequenceEqual(_liveBiomeColours)) _liveBiomeColours = palette.ToArray();
+            return _liveBiomeColours;
+        }
     }
 
     public List<SpawnPoint> Spawns { get; } = [];

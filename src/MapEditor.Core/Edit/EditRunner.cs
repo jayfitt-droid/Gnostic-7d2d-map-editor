@@ -73,7 +73,7 @@ public sealed class EditRunner(UndoStack undo)
     {
         var session = Begin(world, name);
         prepare?.Invoke(session);
-        // The edit may add or remove prefabs off this thread; the map keeps drawing the ones from before meanwhile.
+        // Keep the prefabs, spawns and biome palette available to display readers during background changes.
         world.HoldShownPrefabs();
         try
         {
