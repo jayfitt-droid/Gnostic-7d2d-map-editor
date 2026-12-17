@@ -102,19 +102,162 @@ public sealed class GameLinkMapChangesTests : IDisposable
     }
 
     [Fact]
-    public async Task AFailedWorldWriteKeepsTheAlreadyRecordedChunks()
+    public async Task AWriteRejectedBeforeCommitKeepsOnlyEarlierChunks()
     {
         var world = MakeWorld();
         Export(world);
         string height = Path.Combine(Folder, WorldFiles.Height);
         byte[] before = File.ReadAllBytes(height);
         world.Height.Row(40)[40] += 257;
+        Pending.Add(Folder, [(1, 1)]);
 
         // The writer refuses to replace the files without Overwrite.
         await Assert.ThrowsAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world, new(),
             null, Pending, [(-2, -2)], GeneratedWorlds, Saves));
 
         Assert.Equal(before, File.ReadAllBytes(height));
+        Assert.Equal((1, 1), Assert.Single(Pending.Read(Folder).Chunks));
+    }
+
+    [Fact]
+    public async Task AFailedWorldWriteLeavesADamagedPendingListInPlace()
+    {
+        var world = MakeWorld();
+        Export(world);
+        Pending.Add(Folder, [(1, 1)]);
+        string list = Assert.Single(Directory.GetFiles(Path.Combine(_root, "Pending")));
+        File.WriteAllText(list, "Damaged list");
+
+        await Assert.ThrowsAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world, new(),
+            null, Pending, [(-2, -2)], GeneratedWorlds, Saves));
+
+        Assert.Equal("Damaged list", File.ReadAllText(list));
+        Assert.True(Pending.Read(Folder).WholeMap);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AFailedCommitKeepsNewChunksOnlyWhenTheWorldCannotBeRestored(bool failRestore)
+    {
+        var world = MakeWorld();
+        Export(world);
+        string height = Path.Combine(Folder, WorldFiles.Height);
+        byte[] before = File.ReadAllBytes(height);
+        world.Height.Row(40)[40] += 257;
+        Pending.Add(Folder, [(1, 1), (2, 2)]);
+
+        // Fail the move into the world as if the destination were locked.
+        bool placing = true;
+        WorldWriter.FailMovesTo.Value = to =>
+        {
+            if (to != height || (!placing && !failRestore)) return false;
+            placing = false;
+            return true;
+        };
+        try
+        {
+            var error = await Assert.ThrowsAnyAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world,
+                new() { Overwrite = true }, null, Pending, [(2, 2), (-2, -2)], GeneratedWorlds, Saves));
+            if (failRestore)
+            {
+                Assert.Contains("could not be put back", error.Message);
+                Assert.IsType<IOException>(error.InnerException);
+                Assert.Equal(before, File.ReadAllBytes(Path.Combine(Folder, WorldWriter.BackupDir, WorldFiles.Height)));
+                Assert.True(Pending.Read(Folder).Chunks.ToHashSet().SetEquals([(1, 1), (2, 2), (-2, -2)]));
+            }
+            else
+            {
+                Assert.Equal($"Test: can't move to '{height}'.", error.Message);
+                Assert.Equal(before, File.ReadAllBytes(height));
+                Assert.False(Directory.Exists(Path.Combine(Folder, WorldWriter.BackupDir)));
+                Assert.True(Pending.Read(Folder).Chunks.ToHashSet().SetEquals([(1, 1), (2, 2)]));
+            }
+        }
+        finally
+        {
+            WorldWriter.FailMovesTo.Value = null;
+        }
+    }
+
+    [Fact]
+    public async Task AFailedCommitKeepsNewChunksWhenANewFileCannotBeRemoved()
+    {
+        var world = MakeWorld();
+        world.Roads = null;
+        Export(world);
+        world.Roads = new Grid<byte>(Size, Size);
+        string placedRoads = Path.Combine(Folder, WorldFiles.Roads);
+        string stagedRoads = Path.Combine(Folder, WorldWriter.StagingDir, WorldFiles.Roads);
+        string placedLevel = Path.Combine(Folder, WorldFiles.Level);
+        bool placing = true;
+        WorldWriter.FailMovesTo.Value = to =>
+        {
+            if (to == stagedRoads) return true;
+            if (to != placedLevel || !placing) return false;
+            placing = false;
+            return true;
+        };
+        try
+        {
+            var error = await Assert.ThrowsAnyAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world,
+                new() { Overwrite = true }, null, Pending, [(-2, -2)], GeneratedWorlds, Saves));
+            Assert.True(File.Exists(placedRoads));
+            Assert.Equal((-2, -2), Assert.Single(Pending.Read(Folder).Chunks));
+            Assert.Contains("new files could not be removed", error.Message);
+        }
+        finally
+        {
+            WorldWriter.FailMovesTo.Value = null;
+        }
+    }
+
+    [Fact]
+    public async Task AFailedPendingCleanupLogsTheErrorAndRethrowsTheOriginal()
+    {
+        var world = MakeWorld();
+        Export(world);
+        string pendingFolder = Path.Combine(_root, "Pending");
+        var original = new IOException("Export failed.");
+        Exception? logged = null;
+        FileStream? locked = null;
+        WorldWriter.FailMovesTo.Value = _ =>
+        {
+            locked = new FileStream(Assert.Single(Directory.GetFiles(pendingFolder)), FileMode.Open,
+                FileAccess.Read, FileShare.None);
+            throw original;
+        };
+        try
+        {
+            var error = await Assert.ThrowsAsync<IOException>(() => GameLinkWorldExport.WriteAsync(Folder, world,
+                new() { Overwrite = true }, null, Pending, [(-2, -2)], GeneratedWorlds, Saves,
+                logError: ex => logged = ex));
+            Assert.Same(original, error);
+            Assert.IsAssignableFrom<IOException>(logged);
+        }
+        finally
+        {
+            locked?.Dispose();
+            WorldWriter.FailMovesTo.Value = null;
+        }
+        Assert.Equal((-2, -2), Assert.Single(Pending.Read(Folder).Chunks));
+    }
+
+    [Fact]
+    public async Task ACancelledWriteKeepsThePendingChunks()
+    {
+        var world = MakeWorld();
+        Export(world);
+        WorldWriter.FailMovesTo.Value = _ => throw new OperationCanceledException();
+        try
+        {
+            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => GameLinkWorldExport.WriteAsync(Folder, world,
+                new() { Overwrite = true }, null, Pending, [(-2, -2)], GeneratedWorlds, Saves));
+        }
+        finally
+        {
+            WorldWriter.FailMovesTo.Value = null;
+        }
         Assert.Equal((-2, -2), Assert.Single(Pending.Read(Folder).Chunks));
     }
 

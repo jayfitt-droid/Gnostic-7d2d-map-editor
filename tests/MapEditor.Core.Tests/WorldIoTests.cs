@@ -354,7 +354,8 @@ public sealed class WorldIoTests : IDisposable
         WorldWriter.FailMovesTo.Value = to => to == target;
         try
         {
-            var ex = Assert.Throws<IOException>(() => WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true }));
+            var ex = Assert.Throws<WorldWriteIncompleteException>(() =>
+                WorldWriter.Write(world, _dir, new WorldWriteOptions { Overwrite = true }));
             Assert.Contains(backup, ex.Message);
         }
         finally
