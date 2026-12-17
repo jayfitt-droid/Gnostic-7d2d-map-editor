@@ -415,14 +415,14 @@ public static class WildernessStage
         TakeDown(world, pois, session);
         var notes = new List<string>();
         var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, keepClear);
+        // Draw kept POIs even if no candidates remain for new placement.
+        foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
+
         if (ctx.Picker.Count == 0)
         {
             notes.Add("The game folder has no wilderness prefabs.");
             return new WildernessResult([], notes, removed);
         }
-
-        // Draw kept POIs first, on the ground as it is now.
-        foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
 
         var siteList = sites.ToList();
         var towns = HighwayStage.ReadTowns(world, library, mixer, siteList).Select(t => t.Centre).ToList();

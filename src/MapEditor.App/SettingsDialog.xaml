@@ -13,9 +13,9 @@
             <RowDefinition Height="Auto" MinHeight="220" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <!-- For #655, add a Prefabs list entry and a page bound to that entry's IsSelected. -->
         <ListBox AutomationProperties.Name="Settings sections" Margin="0,0,20,0" SelectedIndex="0">
             <ListBoxItem x:Name="GameSection" Content="Game" />
+            <ListBoxItem x:Name="PrefabsSection" Content="Prefabs" />
             <ListBoxItem x:Name="AppearanceSection" Content="Appearance" />
             <ListBoxItem x:Name="SavingSection" Content="Saving" />
         </ListBox>
@@ -51,16 +51,27 @@
         </StackPanel>
 
         <StackPanel Grid.Column="1"
+                    Visibility="{Binding IsSelected, ElementName=PrefabsSection, Converter={StaticResource BoolToVisibility}}">
+            <CheckBox x:Name="UseModPrefabs" Content="Use prefabs from _Mods" Click="PrefabSources_Click" />
+            <CheckBox x:Name="UseLocalPrefabs" Content="Use prefabs from _LocalPrefabs" Margin="0,8,0,0"
+                      Click="PrefabSources_Click" />
+            <TextBlock Text="When a box is clear, the generator doesn't place those prefabs and the prefab list doesn't show them. Prefabs already on the map stay."
+                       Foreground="{DynamicResource TextFillColorSecondaryBrush}" TextWrapping="Wrap" Margin="0,12,0,0" />
+            <TextBlock x:Name="PrefabCounts" Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                       TextWrapping="Wrap" Margin="0,8,0,0" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
                     Visibility="{Binding IsSelected, ElementName=AppearanceSection, Converter={StaticResource BoolToVisibility}}">
             <TextBlock Text="Theme" FontWeight="SemiBold" />
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                 <RadioButton x:Name="ThemeFlat" Content="_Flat" GroupName="Theme" Tag="Flat" Click="Theme_Click" />
-                <RadioButton x:Name="ThemeModern" Content="_Modern" GroupName="Theme" Tag="Modern" Click="Theme_Click" Margin="16,0,0,0" />
+                <RadioButton x:Name="ThemeModern" Content="Mod_ern" GroupName="Theme" Tag="Modern" Click="Theme_Click" Margin="16,0,0,0" />
             </StackPanel>
             <TextBlock Text="Colours" FontWeight="SemiBold" Margin="0,18,0,0" />
             <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
                 <RadioButton x:Name="ColourSystem" Content="_System" GroupName="Colours" Tag="System" Click="ColourMode_Click" />
-                <RadioButton x:Name="ColourLight" Content="_Light" GroupName="Colours" Tag="Light" Click="ColourMode_Click" Margin="16,0,0,0" />
+                <RadioButton x:Name="ColourLight" Content="L_ight" GroupName="Colours" Tag="Light" Click="ColourMode_Click" Margin="16,0,0,0" />
                 <RadioButton x:Name="ColourDark" Content="_Dark" GroupName="Colours" Tag="Dark" Click="ColourMode_Click" Margin="16,0,0,0" />
             </StackPanel>
         </StackPanel>

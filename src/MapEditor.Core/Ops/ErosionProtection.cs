@@ -21,7 +21,7 @@ internal sealed class ErosionFootprints
         _library = library;
         _stored = stored is { Count: > 0 } ? PoiCompatibility.Index(stored) : null;
         _reach = BridgeOp.Width;
-        foreach (var info in library.All)
+        foreach (var info in library.AllKnown)
             _reach = Math.Max(_reach, Math.Max(info.Size.X, info.Size.Z));
         if (_stored is not null)
             foreach (var info in _stored.Values)

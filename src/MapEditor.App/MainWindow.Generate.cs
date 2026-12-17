@@ -135,7 +135,7 @@ public partial class MainWindow
     };
 
     private GeneratorStages StagesFor(World world, GeneratorSettings settings) =>
-        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.Prefabs, _vm.Biomes, _projectSettings.PrefabFacts),
+        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.GeneratorPrefabs, _vm.Biomes, _projectSettings.PrefabFacts),
             _projectSettings.Bridges, _vm.BridgeWrecks);
 
     private async void RepaintBiomes_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync();
@@ -463,9 +463,9 @@ public partial class MainWindow
 
     private bool WildernessReady()
     {
-        if (!_vm.Prefabs.All.Any(p => p.HasTag("wilderness")))
+        if (!_vm.GeneratorPrefabs.All.Any(p => p.HasTag("wilderness")))
         {
-            ThemedMessageBox.Show(this, "Wilderness POIs come from the game's own prefabs, and none tagged wilderness were found. Set the game folder under Edit > Game Folder.",
+            ThemedMessageBox.Show(this, "No enabled prefabs have the wilderness tag. Check Edit > Settings... > Prefabs or set the game folder under Edit > Game Folder.",
                 "Wilderness POIs", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }

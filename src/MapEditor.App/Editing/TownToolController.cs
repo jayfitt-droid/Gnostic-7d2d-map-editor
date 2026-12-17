@@ -88,6 +88,7 @@ public sealed class TownToolController
             case nameof(MainViewModel.TownLinkStyle):
             case nameof(MainViewModel.TownParts):
             case nameof(MainViewModel.TownTraders):
+            case nameof(MainViewModel.GeneratorPrefabs):
                 ReplanWhenIdle();
                 break;
         }
@@ -332,7 +333,7 @@ public sealed class TownToolController
             AddParts = _vm.TownParts,
             Traders = _vm.TownTraders,
         };
-        _plan = TownGenerator.Plan(world, _vm.Prefabs, _vm.Mixer, _vm.Biomes, selection, options);
+        _plan = TownGenerator.Plan(world, _vm.GeneratorPrefabs, _vm.Mixer, _vm.Biomes, selection, options);
         _offRoads.Clear();
         foreach (var road in _plan.Roads.Where(r => _offExits.Contains(ExitOf(r))).ToList())
         {
@@ -354,7 +355,7 @@ public sealed class TownToolController
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
             {
-                changed = TownGenerator.Apply(world, _vm.Prefabs, plan, s);
+                changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s);
                 if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
             })) return true;
         _map.InvalidateRegion(changed);
@@ -443,7 +444,7 @@ public sealed class TownToolController
             .Select(p => MapRect(PrefabPlacer.Footprint(world, p, _vm.Prefabs))).ToList();
         var roads = plan.Roads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
         var off = _offRoads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
-        _map.TownPreview = TownPlanPreview.Create(world, _map, _vm.Prefabs, plan, plan.Tiles, MapRect(selection))
+        _map.TownPreview = TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, plan, plan.Tiles, MapRect(selection))
             with { Removed = removed, Roads = roads, OffRoads = off, Handles = true };
         _vm.TownText = Describe(plan, _offRoads.Count);
     }

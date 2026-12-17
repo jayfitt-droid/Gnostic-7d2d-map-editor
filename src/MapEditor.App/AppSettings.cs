@@ -35,6 +35,8 @@ public sealed class AppSettings
     public List<string> RecentGameFolders { get; set; } = [];
     public Dictionary<string, string> UserDataFolders { get; set; } = new(StringComparer.OrdinalIgnoreCase);
 
+    public Dictionary<string, PrefabSources> PrefabSourcesByGameFolder { get; set; } = new(StringComparer.OrdinalIgnoreCase);
+
     public void RememberGameFolder(string folder)
     {
         folder = WorldFiles.NormalizeFolder(folder);

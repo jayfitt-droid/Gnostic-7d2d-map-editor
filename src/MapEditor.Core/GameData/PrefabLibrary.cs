@@ -134,6 +134,15 @@ public sealed record PrefabInfo(
     public int FrontDirection(int rotation) => (rotation - RotationToFaceNorth) & 3;
 }
 
+[Flags]
+public enum PrefabSources
+{
+    Game = 1,
+    Mods = 2,
+    Local = 4,
+    All = Game | Mods | Local,
+}
+
 /// <summary>
 /// All prefabs available to a game install: vanilla Data/Prefabs, prefabs from installed mods, and LocalPrefabs
 /// in the install's user data folder.
@@ -142,7 +151,16 @@ public sealed class PrefabLibrary
 {
     private readonly Dictionary<string, PrefabInfo> _byName;
 
-    private PrefabLibrary(Dictionary<string, PrefabInfo> byName) => _byName = byName;
+    private readonly Dictionary<string, PrefabSources>? _sources;
+    private readonly Dictionary<string, PrefabInfo>? _candidates;
+
+    private PrefabLibrary(Dictionary<string, PrefabInfo> byName, Dictionary<string, PrefabSources>? sources = null,
+        Dictionary<string, PrefabInfo>? candidates = null)
+    {
+        _byName = byName;
+        _sources = sources;
+        _candidates = candidates;
+    }
 
     public static PrefabLibrary Empty { get; } = new(new(StringComparer.OrdinalIgnoreCase));
 
@@ -150,27 +168,63 @@ public sealed class PrefabLibrary
     public static PrefabLibrary Of(IEnumerable<PrefabInfo> prefabs) =>
         new(prefabs.ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase));
 
-    public int Count => _byName.Count;
+    public int Count => (_candidates ?? _byName).Count;
 
-    public IEnumerable<PrefabInfo> All => _byName.Values;
+    public IEnumerable<PrefabInfo> All => (_candidates ?? _byName).Values;
+
+    internal IEnumerable<PrefabInfo> AllKnown => _byName.Values;
+
+    public PrefabSources SourcesFor(string name) =>
+        _sources is not null ? _sources.GetValueOrDefault(name) : _byName.ContainsKey(name) ? PrefabSources.Game : 0;
+
+    /// <summary>Counts names from each optional source that are absent from the base game.</summary>
+    public (int Mods, int Local) OptionalSourceCounts()
+    {
+        int mods = 0, local = 0;
+        if (_sources is not null)
+            foreach (var sources in _sources.Values)
+            {
+                if (sources.HasFlag(PrefabSources.Game)) continue;
+                if (sources.HasFlag(PrefabSources.Mods)) mods++;
+                if (sources.HasFlag(PrefabSources.Local)) local++;
+            }
+        return (mods, local);
+    }
+
+    /// <summary>Filters candidates while keeping lookups for prefabs already on the map.</summary>
+    public PrefabLibrary ForGenerator(PrefabSources allowed)
+    {
+        if (_candidates is null && allowed == PrefabSources.All) return this;
+        var candidates = _byName.Values.Where(p => (SourcesFor(p.Name) & allowed) != 0)
+            .ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
+        return new PrefabLibrary(_byName, _sources, candidates) { Skipped = Skipped };
+    }
+
+    internal PrefabInfo? FindCandidate(string name) => (_candidates ?? _byName).GetValueOrDefault(name);
 
     public PrefabInfo? Find(string name) => _byName.GetValueOrDefault(name);
 
-    public static PrefabLibrary Load(GameInstall install) => Load(SearchRoots(install));
+    public static PrefabLibrary Load(GameInstall install) => Load(SourceRoots(install, null, null));
 
     /// <summary>
     /// The folders that hold an install's prefabs, in load order: a later folder wins on a duplicate name, as in the
     /// game. <paramref name="userModsDir"/> and <paramref name="localPrefabsDir"/> default to the install's user data.
     /// </summary>
     public static IReadOnlyList<string> SearchRoots(GameInstall install, string? userModsDir = null, string? localPrefabsDir = null)
+        => SourceRoots(install, userModsDir, localPrefabsDir).Select(root => root.Path).ToArray();
+
+    private static IEnumerable<(string Path, PrefabSources Source)> SourceRoots(GameInstall install,
+        string? userModsDir, string? localPrefabsDir)
     {
-        var roots = new List<string> { install.PrefabsDir };
-        roots.AddRange(install.ModFolders(userModsDir)
-            .Select(m => Path.Combine(m, "Prefabs")).Where(Directory.Exists));
+        yield return (install.PrefabsDir, PrefabSources.Game);
+        foreach (string mod in install.ModFolders(userModsDir))
+        {
+            string prefabs = Path.Combine(mod, "Prefabs");
+            if (Directory.Exists(prefabs)) yield return (prefabs, PrefabSources.Mods);
+        }
         // The user's own prefabs go last so they win, as in the game.
         string local = localPrefabsDir ?? install.UserData.LocalPrefabsDir;
-        if (Directory.Exists(local)) roots.Add(local);
-        return roots;
+        if (Directory.Exists(local)) yield return (local, PrefabSources.Local);
     }
 
     /// <summary>
@@ -184,13 +238,17 @@ public sealed class PrefabLibrary
     /// folders that can't be read are skipped and counted in <see cref="Skipped"/>, so one bad file or locked folder
     /// can't stop the rest of the library loading (#17).
     /// </summary>
-    public static PrefabLibrary Load(IEnumerable<string> roots)
+    public static PrefabLibrary Load(IEnumerable<string> roots) =>
+        Load(roots.Select(path => (path, PrefabSources.Game)));
+
+    private static PrefabLibrary Load(IEnumerable<(string Path, PrefabSources Source)> roots)
     {
         var result = new Dictionary<string, PrefabInfo>(StringComparer.OrdinalIgnoreCase);
+        var sources = new Dictionary<string, PrefabSources>(StringComparer.OrdinalIgnoreCase);
         int skipped = 0;
         // Folders that can't be entered are left out rather than ending the scan.
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        foreach (var root in roots)
+        foreach (var (root, source) in roots)
         {
             var found = new ConcurrentBag<PrefabInfo>();
             IEnumerable<string> files;
@@ -225,9 +283,13 @@ public sealed class PrefabLibrary
                 // The folder went away or became unreadable part-way through: keep what was read.
                 skipped++;
             }
-            foreach (var info in found) result[info.Name] = info;
+            foreach (var info in found)
+            {
+                result[info.Name] = info;
+                sources[info.Name] = sources.GetValueOrDefault(info.Name) | source;
+            }
         }
-        return new PrefabLibrary(result) { Skipped = skipped };
+        return new PrefabLibrary(result, sources) { Skipped = skipped };
     }
 
     public static PrefabInfo? TryRead(string file)

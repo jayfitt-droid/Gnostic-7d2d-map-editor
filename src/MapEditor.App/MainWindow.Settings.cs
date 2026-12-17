@@ -1,5 +1,7 @@
 using System.Windows;
 using System.Windows.Input;
+using MapEditor.Core.GameData;
+using MapEditor.Core.IO;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Theming;
 
@@ -12,6 +14,66 @@ public partial class MainWindow
     private SettingsDialog? _settingsDialog;
 
     internal string? SettingsUserDataFolder => _install?.UserData.Root;
+
+    private string? _prefabGameFolder;
+    private readonly HashSet<string> _prefabPromptsOpen = new(StringComparer.OrdinalIgnoreCase);
+
+    internal bool HasLoadedPrefabGameFolder => _prefabGameFolder is not null;
+
+    internal PrefabSources EnabledPrefabSources =>
+        PrefabSourceSettings.ForFolder(_settings.PrefabSourcesByGameFolder, _prefabGameFolder) ?? PrefabSources.All;
+
+    internal (int Mods, int Local) PrefabSourceCounts => _vm.Prefabs.OptionalSourceCounts();
+
+    private void UpdateGeneratorPrefabs() => _vm.GeneratorPrefabs = _vm.Prefabs.ForGenerator(EnabledPrefabSources);
+
+    private void OfferPrefabSources(string folder, PrefabLibrary prefabs)
+    {
+        if (!Environment.UserInteractive || !IsVisible || Application.Current is not App app
+            || Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase)) return;
+        var counts = prefabs.OptionalSourceCounts();
+        if (!PrefabSourceSettings.ShouldAsk(_settings.PrefabSourcesByGameFolder, folder, counts)
+            || !_prefabPromptsOpen.Add(folder)) return;
+
+        try
+        {
+            var sources = new List<string>();
+            if (counts.Mods > 0) sources.Add($"{counts.Mods:N0} from Mods");
+            if (counts.Local > 0) sources.Add($"{counts.Local:N0} from LocalPrefabs");
+            Window owner = app.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive)
+                ?? (_settingsDialog is { IsVisible: true } dialog ? dialog : this);
+            var answer = ThemedMessageBox.Show(owner,
+                $"This game folder has extra prefabs: {string.Join(" and ", sources)}. Should the editor use them? "
+                + "If you don't use them, the generator doesn't place them and the prefab list doesn't show them. To change this later, open Edit > Settings... > Prefabs.",
+                "Prefab sources", MessageBoxButton.YesNo, MessageBoxImage.Question, ["Use them", "Don't use them"],
+                defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Yes);
+            var enabled = PrefabSources.All;
+            if (answer == MessageBoxResult.No)
+            {
+                if (counts.Mods > 0) enabled &= ~PrefabSources.Mods;
+                if (counts.Local > 0) enabled &= ~PrefabSources.Local;
+            }
+            SavePrefabSources(folder, enabled);
+        }
+        finally
+        {
+            _prefabPromptsOpen.Remove(folder);
+        }
+    }
+
+    private void SavePrefabSources(string folder, PrefabSources enabled)
+    {
+        PrefabSourceSettings.SetForFolder(_settings.PrefabSourcesByGameFolder, folder, enabled);
+        if (!_settings.Save()) _vm.Report("Couldn't save the prefab source settings. Details are in crash.log.", MessageKind.Warning);
+        UpdateGeneratorPrefabs();
+    }
+
+    internal async Task SetPrefabSourcesAsync(PrefabSources enabled)
+    {
+        if (_prefabGameFolder is not { } folder) return;
+        SavePrefabSources(folder, enabled);
+        await ReplanTownsAsync();
+    }
 
     private bool CanOpenSettings => _vm.IsWorldMode && _settingsDialog is null;
 

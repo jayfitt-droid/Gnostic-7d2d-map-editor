@@ -13,6 +13,7 @@ public partial class SettingsDialog : Window
     private bool _refreshingGameFolders;
     private bool _changingGameFolders;
     private bool _closingGameFolders;
+    private bool _changingPrefabSources;
 
     internal SettingsDialog(MainWindow main, string theme, ColourMode colours, bool autosave, bool checkForUpdates)
     {
@@ -44,6 +45,7 @@ public partial class SettingsDialog : Window
             GameFolders.IsEnabled = !_changingGameFolders && folders.Count > 0;
             BrowseGameFolder.IsEnabled = !_changingGameFolders;
             ChangeUserDataFolder.IsEnabled = !_changingGameFolders && userData is not null;
+            RefreshPrefabSources();
         }
         finally
         {
@@ -92,6 +94,7 @@ public partial class SettingsDialog : Window
     {
         _changingGameFolders = true;
         GameFolders.IsEnabled = BrowseGameFolder.IsEnabled = ChangeUserDataFolder.IsEnabled = false;
+        UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled = false;
         try
         {
             await change();
@@ -100,6 +103,37 @@ public partial class SettingsDialog : Window
         {
             _changingGameFolders = false;
             if (IsVisible) RefreshGameFolders();
+        }
+    }
+
+    private void RefreshPrefabSources()
+    {
+        var enabled = _main.EnabledPrefabSources;
+        UseModPrefabs.IsChecked = enabled.HasFlag(PrefabSources.Mods);
+        UseLocalPrefabs.IsChecked = enabled.HasFlag(PrefabSources.Local);
+        UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled =
+            _main.HasLoadedPrefabGameFolder && !_changingGameFolders && !_changingPrefabSources;
+        var (mods, local) = _main.PrefabSourceCounts;
+        PrefabCounts.Text = _main.HasLoadedPrefabGameFolder
+            ? $"Prefabs that are absent from the base game: {mods:N0} from Mods, {local:N0} from LocalPrefabs."
+            : "";
+    }
+
+    private async void PrefabSources_Click(object sender, RoutedEventArgs e)
+    {
+        var enabled = PrefabSources.Game;
+        if (UseModPrefabs.IsChecked == true) enabled |= PrefabSources.Mods;
+        if (UseLocalPrefabs.IsChecked == true) enabled |= PrefabSources.Local;
+        _changingPrefabSources = true;
+        UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled = false;
+        try
+        {
+            await _main.SetPrefabSourcesAsync(enabled);
+        }
+        finally
+        {
+            _changingPrefabSources = false;
+            if (IsVisible) RefreshPrefabSources();
         }
     }
 

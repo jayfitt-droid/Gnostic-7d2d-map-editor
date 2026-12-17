@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Text.Json.Nodes;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Ops;
@@ -17,6 +18,48 @@ public sealed class SettingsMergeTests
             new HashSet<string>(removed ?? [], StringComparer.OrdinalIgnoreCase));
 
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
+
+    [Fact]
+    public void Prefab_source_prompt_uses_the_choice_for_the_normalized_game_folder()
+    {
+        var choices = new Dictionary<string, PrefabSources>();
+        string game = Path.GetFullPath("Game1");
+        Assert.True(PrefabSourceSettings.ShouldAsk(choices, game, (1, 0)));
+        Assert.True(PrefabSourceSettings.ShouldAsk(choices, game, (0, 1)));
+        Assert.False(PrefabSourceSettings.ShouldAsk(choices, game, (0, 0)));
+        Assert.False(PrefabSourceSettings.ShouldAsk(choices, null, (1, 0)));
+        Assert.False(PrefabSourceSettings.ShouldAsk(choices, "\0", (1, 0)));
+        Assert.Null(PrefabSourceSettings.ForFolder(choices, game));
+
+        PrefabSourceSettings.SetForFolder(choices, game + Path.DirectorySeparatorChar, PrefabSources.Game | PrefabSources.Local);
+        Assert.Equal(game, Assert.Single(choices).Key);
+        Assert.Equal(PrefabSources.Game | PrefabSources.Local, PrefabSourceSettings.ForFolder(choices, game.ToUpperInvariant()));
+        Assert.False(PrefabSourceSettings.ShouldAsk(choices, game.ToUpperInvariant() + Path.DirectorySeparatorChar, (1, 1)));
+        Assert.True(PrefabSourceSettings.ShouldAsk(choices, "Game2", (1, 1)));
+        PrefabSourceSettings.SetForFolder(choices, game.ToUpperInvariant(), PrefabSources.All);
+        Assert.Single(choices);
+        Assert.Equal(PrefabSources.All, PrefabSourceSettings.ForFolder(choices, game));
+        Assert.False(PrefabSourceSettings.ShouldAsk(choices, game, (1, 1)));
+    }
+
+    [Fact]
+    public void Prefab_source_settings_merge_each_game_folders_choice()
+    {
+        const string key = "PrefabSourcesByGameFolder";
+        var merged = Merge("""{"PrefabSourcesByGameFolder":{}}""",
+            """{"PrefabSourcesByGameFolder":{"Game1/":1}}""",
+            """{"PrefabSourcesByGameFolder":{"Game2":3}}""");
+        var choices = merged[key]!.Deserialize<Dictionary<string, PrefabSources>>()!;
+        Assert.Equal(PrefabSources.Game, PrefabSourceSettings.ForFolder(choices, "Game1"));
+        Assert.Equal(PrefabSources.Game | PrefabSources.Mods, PrefabSourceSettings.ForFolder(choices, "Game2"));
+
+        var changed = SettingsMerge.Merge(merged, Parse("""{"PrefabSourcesByGameFolder":{"GAME1":7,"Game2":3}}"""),
+            Parse("""{"PrefabSourcesByGameFolder":{"game1":1,"game2/":5}}"""), maxRecentFiles: 10);
+        choices = changed[key]!.Deserialize<Dictionary<string, PrefabSources>>()!;
+        Assert.Equal(2, choices.Count);
+        Assert.Equal(PrefabSources.All, PrefabSourceSettings.ForFolder(choices, "Game1"));
+        Assert.Equal(PrefabSources.Game | PrefabSources.Local, PrefabSourceSettings.ForFolder(choices, "Game2"));
+    }
 
     [Fact]
     public void Selecting_a_game_folder_moves_it_to_the_top_without_losing_other_windows_folders()

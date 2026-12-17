@@ -102,7 +102,7 @@ public sealed class GenerateToolController
         }
         bool show = _vm.ShowSidePanel && _vm.SidePanelTab == MainViewModel.GenerateTab
                     || _vm.SelectedTool is EditorTool.GenerateArea or EditorTool.Features;
-        var previews = G.Planned.Select(t => TownPlanPreview.Create(world, _map, _vm.Prefabs, t.Plan,
+        var previews = G.Planned.Select(t => TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, t.Plan,
             t.Plan.Tiles.Where(tile => tile.District is not null), Rect.Empty)).ToList();
         if (show)
         {

@@ -19,7 +19,7 @@ public partial class ThemedMessageBox : Window
     private readonly MessageBoxResult _cancelResult;
 
     private ThemedMessageBox(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, IReadOnlyList<string>? labels,
-        MessageBoxResult defaultResult)
+        MessageBoxResult defaultResult, MessageBoxResult dismissResult)
     {
         InitializeComponent();
         Title = caption;
@@ -49,7 +49,8 @@ public partial class ThemedMessageBox : Window
             MessageBoxButton.YesNoCancel => [MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel],
             _ => [MessageBoxResult.OK],
         };
-        _cancelResult = choices.Contains(MessageBoxResult.Cancel) ? MessageBoxResult.Cancel
+        _cancelResult = choices.Contains(dismissResult) ? dismissResult
+            : choices.Contains(MessageBoxResult.Cancel) ? MessageBoxResult.Cancel
             : choices.Contains(MessageBoxResult.No) ? MessageBoxResult.No
             : MessageBoxResult.OK;
         _result = _cancelResult;
@@ -111,11 +112,12 @@ public partial class ThemedMessageBox : Window
     /// <param name="labels">Words for the buttons in order (for example Save, Don't save, Cancel); the answers stay the same.</param>
     /// <param name="defaultResult">The button that Enter picks and that has the focus, for example Cancel before a risky
     /// change; the first button if this is None or not one of the buttons.</param>
+    /// <param name="dismissResult">The answer for Esc or the close button, if supplied and present in the choices.</param>
     public static MessageBoxResult Show(Window? owner, string text, string caption,
         MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, IReadOnlyList<string>? labels = null,
-        MessageBoxResult defaultResult = MessageBoxResult.None)
+        MessageBoxResult defaultResult = MessageBoxResult.None, MessageBoxResult dismissResult = MessageBoxResult.None)
     {
-        var box = new ThemedMessageBox(text, caption, buttons, image, labels, defaultResult);
+        var box = new ThemedMessageBox(text, caption, buttons, image, labels, defaultResult, dismissResult);
         if (owner is { IsLoaded: true })
             box.Owner = owner;
         else

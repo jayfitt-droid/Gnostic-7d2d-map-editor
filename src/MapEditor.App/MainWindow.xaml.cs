@@ -291,6 +291,7 @@ public partial class MainWindow : Window
         GameNames.Current = names; // before the lists below, which show these names
         _vm.Biomes = biomes;
         _vm.Prefabs = prefabs;
+        _prefabGameFolder = install.Root;
         _vm.Stamps = stamps;
         _vm.StampNames.Clear();
         foreach (var name in stamps.Names) _vm.StampNames.Add(name);
@@ -305,6 +306,8 @@ public partial class MainWindow : Window
             + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
         if (rememberFolder || !_settings.RecentGameFolders.Any(path => GameInstall.IsValid(path) && WorldFiles.SameFolder(install.Root, path)))
             _settings.RememberGameFolder(install.Root);
+        UpdateGeneratorPrefabs();
+        OfferPrefabSources(install.Root, prefabs);
         _settingsDialog?.RefreshGameFolders();
         return true;
     }
@@ -337,6 +340,8 @@ public partial class MainWindow : Window
         GameNames.Current = GameNames.Empty;
         _vm.Biomes = BiomeTable.Vanilla;
         _vm.Prefabs = PrefabLibrary.Empty;
+        _prefabGameFolder = null;
+        UpdateGeneratorPrefabs();
         _vm.Stamps = StampLibrary.Empty;
         _vm.StampNames.Clear();
         _vm.SelectedStamp = null;
@@ -491,6 +496,7 @@ public partial class MainWindow : Window
             _vm.IsBusy = wasBusy;
             if (!wasBusy) _documentController.CloseIfWaiting();
         }
+        if (refreshWorld && !_documentController.ClosePending && IsLoaded) await ReplanTownsAsync();
     }
 
     // ---- new / open --------------------------------------------------------
