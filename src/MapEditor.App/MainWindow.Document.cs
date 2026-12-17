@@ -126,8 +126,7 @@ public partial class MainWindow : IDocumentHost
         StepThroughList.SelectedValue = TourList.Issues;
         _vm.SidePanelTab = MainViewModel.IssuesTab;
         _vm.ShowSidePanel = true;
-        IssuesList.SelectedItem = issue;
-        IssuesList.ScrollIntoView(issue);
+        SelectIssueRow(issue);
         // After the panel has opened, so the zoom fits the map's new size.
         _ = Dispatcher.BeginInvoke(JumpToIssue, System.Windows.Threading.DispatcherPriority.Loaded);
     }

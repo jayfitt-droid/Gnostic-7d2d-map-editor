@@ -243,12 +243,22 @@ public partial class MainWindow
         Map.CenterOn(new Point(world.WorldToGrid(row.Instance.Position.X) + sx / 2.0, world.Size - world.WorldToGrid(row.Instance.Position.Z) - sz / 2.0));
     }
 
-    private void Issue_DoubleClick(object sender, MouseButtonEventArgs e) => JumpToIssue();
+    private void Issue_DoubleClick(object sender, MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Left || IssueAtMouse(e) is not { } issue || !ReferenceEquals(issue, IssuesList.SelectedItem)) return;
+        IssueRowClosed = false;
+        JumpToIssue();
+    }
 
     private void Issue_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || e.OriginalSource is Button) return;
-        JumpToIssue();
+        if (e.OriginalSource is Button || IssuesList.SelectedItem is not ValidationIssue) return;
+        if (e.Key == Key.Enter) JumpToIssue();
+        else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            if (!e.IsRepeat) IssueRowClosed = !IssueRowClosed;
+        }
+        else return;
         e.Handled = true;
     }
 
