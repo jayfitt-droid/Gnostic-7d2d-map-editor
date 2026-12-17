@@ -94,7 +94,7 @@ $failure = $null
 $process = $null
 try {
     Write-Host "Starting $exe"
-    $process = Start-Process -FilePath $exe -WorkingDirectory (Split-Path $exe) -PassThru
+    $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -WorkingDirectory (Split-Path $exe) -PassThru
 
     $deadline = (Get-Date).AddSeconds($WaitSeconds)
     while ($true) {

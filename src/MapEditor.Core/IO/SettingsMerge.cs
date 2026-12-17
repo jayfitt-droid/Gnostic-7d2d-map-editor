@@ -44,21 +44,23 @@ public static class SettingsMerge
                     item => item?.GetValue<string>(), compareValues: false),
                 "RecentFiles" => MergeRecent(value, latest[name], maxRecentFiles, openedRecentFiles, removedRecentFiles),
                 "RecentGameFolders" => MergeRecent(value, latest[name], MaxRecentGameFolders, openedGameFolders, removedGameFolders, GameFolderKey),
-                "UserDataFolders" => MergeFolderOverrides(original, value, latest[name]),
+                "UserDataFolders" => MergeFolderOverrides(original, value, latest[name], Path.TrimEndingDirectorySeparator),
+                "PrefabSourcesByGameFolder" => MergeFolderOverrides(original, value, latest[name], PrefabSourceSettings.FolderKey),
                 _ => value?.DeepClone(),
             };
         }
         return merged;
     }
 
-    private static JsonObject MergeFolderOverrides(JsonNode? baseline, JsonNode? mine, JsonNode? latest)
+    private static JsonObject MergeFolderOverrides(JsonNode? baseline, JsonNode? mine, JsonNode? latest,
+        Func<string, string?> folderKey)
     {
-        static Dictionary<string, JsonNode?> Index(JsonNode? node)
+        Dictionary<string, JsonNode?> Index(JsonNode? node)
         {
             var entries = new Dictionary<string, JsonNode?>(NameComparer);
             if (node is JsonObject folders)
                 foreach (var (key, value) in folders)
-                    entries.TryAdd(Path.TrimEndingDirectorySeparator(key), value);
+                    if (folderKey(key) is { } path) entries.TryAdd(path, value);
             return entries;
         }
 

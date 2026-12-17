@@ -1341,7 +1341,7 @@ public static class TownGenerator
                 float dx = m.Start.X - sx / 2, dz = m.Start.Z - sz / 2;
                 int dir = MathF.Abs(dx) > MathF.Abs(dz) ? (dx > 0 ? 1 : 3) : (dz > 0 ? 0 : 2);
                 if ((tile.Exits & (1 << dir)) == 0 || _plan.Tiles.All(t => (t.Cx, t.Cz) != (tile.Cx + Dir4[dir].X, tile.Cz + Dir4[dir].Z))) continue;
-                if (_library.Find(m.Part) is not { } part) continue;
+                if (_library.FindCandidate(m.Part) is not { } part) continue;
                 int turns = m.Rotations switch { 1 => 3, 3 => 1, var r => r };
                 int rotation = (spot.Rotation + part.RotationToFaceNorth + turns) & 3;
                 var instance = new PrefabInstance { Name = part.Name, Position = new Int3(spot.X + m.Start.X, spot.Y + m.Start.Y, spot.Z + m.Start.Z), Rotation = rotation };

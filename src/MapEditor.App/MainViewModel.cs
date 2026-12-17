@@ -131,15 +131,34 @@ public sealed partial class MainViewModel : ObservableObject
         set
         {
             _prefabs = value;
-            RefreshPrefabResults();
+            // Until MainWindow applies this folder's prefab sources, nothing from the old folder may show.
+            _generatorPrefabs = value;
+            OnPropertyChanged(nameof(GeneratorPrefabs));
+            RefreshPlaceable();
             RefreshPlaced();
-            Traders = value.All.Where(p => p.IsTrader && !p.IsPart && !p.IsStreetTile)
-                .OrderBy(p => GameNames.Current.Poi(p.Name), StringComparer.OrdinalIgnoreCase).ToList();
-            if (SelectedTrader is null || !Traders.Contains(SelectedTrader)) PickRandomTrader();
         }
     }
 
+    /// <summary>The prefab list and the trader picker show only the prefabs from sources that are turned on (#655).</summary>
+    private void RefreshPlaceable()
+    {
+        RefreshPrefabResults();
+        Traders = _generatorPrefabs.All.Where(p => p.IsTrader && !p.IsPart && !p.IsStreetTile)
+            .OrderBy(p => GameNames.Current.Poi(p.Name), StringComparer.OrdinalIgnoreCase).ToList();
+        if (SelectedTrader is null || !Traders.Contains(SelectedTrader)) PickRandomTrader();
+    }
+
     private PrefabLibrary _prefabs = PrefabLibrary.Empty;
+    private PrefabLibrary _generatorPrefabs = PrefabLibrary.Empty;
+    public PrefabLibrary GeneratorPrefabs
+    {
+        get => _generatorPrefabs;
+        set
+        {
+            if (SetProperty(ref _generatorPrefabs, value)) RefreshPlaceable();
+        }
+    }
+
     public StampLibrary Stamps { get; set; } = StampLibrary.Empty;
 
     // ---- tools -------------------------------------------------------------
@@ -507,12 +526,12 @@ public sealed partial class MainViewModel : ObservableObject
             if (sizeIndex == 5 && big <= 100) return false;
             return MatchesWords(p.Name, p, words);
         }
-        PrefabResults = _prefabs.All.Where(Matches).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        PrefabResults = _generatorPrefabs.All.Where(Matches).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
         PrefabResultsText = _prefabs.Count == 0
             ? "No prefabs loaded. Set the game folder under Edit > Game Folder."
             : PrefabCategory == "Favourites" && Favourites.Count == 0
                 ? "No favourites yet. Click the star beside a prefab to add it."
-                : $"{PrefabResults.Count:N0} of {_prefabs.Count:N0} prefabs";
+                : $"{PrefabResults.Count:N0} of {_generatorPrefabs.Count:N0} prefabs";
         if (SelectedPrefabInfo is not null && !PrefabResults.Contains(SelectedPrefabInfo)) SelectedPrefabInfo = null;
     }
 

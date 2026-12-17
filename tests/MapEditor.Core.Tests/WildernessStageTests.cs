@@ -76,6 +76,92 @@ public sealed class WildernessStageTests
 
     private static string? BiomeAt(World world, int gx, int gz) => TownGenerator.BiomeTagAt(world, BiomeTable.Vanilla, gx, gz);
 
+    private sealed class SourceInstall : IDisposable
+    {
+        private readonly string _root = Directory.CreateTempSubdirectory("mapeditor-prefab-sources-").FullName;
+
+        public SourceInstall()
+        {
+            string game = Path.Combine(_root, "game");
+            string profile = Path.Combine(_root, "profile");
+            string data = Path.Combine(game, "Data", "Prefabs");
+            string mod = Path.Combine(game, "Mods", "ExampleMod");
+            Write(Path.Combine(game, "Data", "Config", "biomes.xml"), "<biomes />");
+            Write(Path.Combine(game, "Data", "Config", "rwgmixer.xml"), "<rwgmixer />");
+            Write(Path.Combine(mod, "ModInfo.xml"), "<xml />");
+            WritePrefab(data, "game_poi", 30);
+            WritePrefab(data, "override_poi", 20);
+            WritePrefab(Path.Combine(mod, "Prefabs"), "override_poi", 30);
+            WritePrefab(Path.Combine(mod, "Prefabs"), "mod_poi", 30);
+            WritePrefab(Path.Combine(profile, "LocalPrefabs"), "local_poi", 30);
+            Library = PrefabLibrary.Load(GameInstall.Open(game, profile));
+        }
+
+        public PrefabLibrary Library { get; }
+
+        private static void WritePrefab(string folder, string name, int size)
+        {
+            Write(Path.Combine(folder, name + ".xml"), $"""
+                <prefab>
+                    <property name="PrefabSize" value="{size},20,{size}" />
+                    <property name="Tags" value="wilderness" />
+                    <property name="DuplicateRepeatDistance" value="0" />
+                </prefab>
+                """);
+            Write(Path.Combine(folder, name + ".tts"), "");
+        }
+
+        private static void Write(string path, string text)
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, text);
+        }
+
+        public void Dispose() => Directory.Delete(_root, recursive: true);
+    }
+
+    [Fact]
+    public void Generator_filter_keeps_game_overrides_and_lookup_for_excluded_names()
+    {
+        using var install = new SourceInstall();
+        var library = install.Library;
+        var filtered = library.ForGenerator(PrefabSources.Game);
+
+        Assert.Equal(PrefabSources.Game, library.SourcesFor("game_poi"));
+        Assert.Equal(PrefabSources.Game | PrefabSources.Mods, library.SourcesFor("OVERRIDE_POI"));
+        Assert.Equal(PrefabSources.Mods, library.SourcesFor("mod_poi"));
+        Assert.Equal(PrefabSources.Local, library.SourcesFor("local_poi"));
+        Assert.Equal((1, 1), library.OptionalSourceCounts());
+        Assert.Equal(30, library.Find("override_poi")!.Size.X);
+        Assert.Equal(["game_poi", "override_poi"], filtered.All.Select(p => p.Name).Order().ToArray());
+        foreach (var prefab in library.All)
+            Assert.Same(prefab, filtered.Find(prefab.Name));
+        Assert.Same(library, library.ForGenerator(PrefabSources.All));
+    }
+
+    [Fact]
+    public void Wilderness_places_only_enabled_candidates_and_keeps_existing_prefabs()
+    {
+        using var install = new SourceInstall();
+        var world = Land(1500);
+        var library = install.Library.ForGenerator(PrefabSources.Game);
+        var edits = new EditRunner(new UndoStack());
+        var existing = new PrefabInstance { Name = "mod_poi", Position = new Int3(0, 40, 0) };
+        Assert.True(edits.Run(world, "Place existing prefab", session =>
+        {
+            session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
+            world.Prefabs.Add(existing);
+        }));
+        Assert.True(edits.Run(world, "Generate wilderness", session =>
+            WildernessStage.Run(world, new WildernessOptions { Seed = 7, Amount = 0 }, [], library, Mixer,
+                BiomeTable.Vanilla, [], session)));
+
+        Assert.Contains(existing, world.Prefabs);
+        var generated = world.Prefabs.Where(p => p != existing).ToList();
+        Assert.NotEmpty(generated);
+        Assert.All(generated, p => Assert.Contains(p.Name, new[] { "game_poi", "override_poi" }));
+    }
+
     /// <summary>Checks seeded POIs and gravel roads, including the ground data needed to take them down.</summary>
     [Fact]
     public void A_seeded_wilderness_run_gives_the_same_world_and_records()

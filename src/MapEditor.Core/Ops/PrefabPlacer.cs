@@ -763,7 +763,7 @@ public static class PrefabPlacer
                 if (rand.NextSingle() > cumulative) continue;
                 if (m.Tags.Length > 0 && (district is null
                     || !m.Tags.Split(',', StringSplitOptions.TrimEntries).Contains(district, StringComparer.OrdinalIgnoreCase))) continue;
-                if (library.Find(m.Part!) is not { } part) continue;
+                if (library.FindCandidate(m.Part!) is not { } part) continue;
                 // The game turns part markers the other way round from POI lots.
                 int markerTurns = m.Rotations switch { 1 => 3, 3 => 1, var r => r };
                 int rotation = (spot.Rotation + part.RotationToFaceNorth + markerTurns) & 3;
