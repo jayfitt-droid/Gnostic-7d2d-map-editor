@@ -56,28 +56,29 @@ Windows SmartScreen can show "Windows protected your PC". The editor is not sign
 The installed editor looks for a new version at start. If a new version is available, the editor opens a dialog.
 Click **Install** to download the new version and restart the editor. The editor asks whether to save your changes before the download.
 If the download fails, the editor stays open and keeps your work.
-Click **Later** to close the dialog. To turn off this check, open **Edit > Settings...**. Select **General**. Clear **Check for updates at start**.
+Click **Later** to close the dialog. To turn off this check, open **Edit > Settings...**. Select **General**. Turn off **Check for updates at start**.
 To look for a new version, click **Help > Check for Updates...**. This menu item is unavailable while the editor is busy.
 
 ### Editor settings
 
 Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list on the left.
+Type in **Find a setting** to search all sections. Click a result to go to that setting.
 
-- **General** controls autosave and the update check at startup. Clear **Autosave every 5 minutes** to turn off autosave.
+- **General** controls autosave and the update check at startup. Turn off **Autosave every 5 minutes** to stop autosave.
 - **Game** sets the game folder and its user data folder. Select a recent game folder from the list or click **Browse...**.
 - **Prefabs** controls which prefab sources the editor uses.
 - **Appearance** sets the theme and the colours.
 
-The editor saves each change when you make it. Click **Close** or press **Esc** to close the dialog.
+The editor saves each change when you make it. Click **Close** to close the dialog. Press **Esc** in the search box to clear the search. Press **Esc** again to close the dialog.
 
 #### Prefabs
 
-Select **Prefabs** in **Edit > Settings...**. Both boxes are selected by default.
+Select **Prefabs** in **Edit > Settings...**. Both switches are on by default.
 
-- Clear **Use prefabs from Mods** to skip prefabs that only come from Mods.
-- Clear **Use prefabs from LocalPrefabs** to skip prefabs that only come from LocalPrefabs.
+- Turn off **Use prefabs from Mods** to skip prefabs that only come from Mods.
+- Turn off **Use prefabs from LocalPrefabs** to skip prefabs that only come from LocalPrefabs.
 
-When you clear a box, the generator does not place those prefabs in towns or the wilderness. The prefab list and the trader list do not show them, so you cannot place them. Prefabs that also come with the game are always available. Prefabs on the map stay in place when you change these settings. The editor saves these settings for each game folder.
+When you turn off a switch, the generator does not place those prefabs in towns or the wilderness. The prefab list and the trader list do not show them, so you cannot place them. Prefabs that also come with the game are always available. Prefabs on the map stay in place when you change these settings. The editor saves these settings for each game folder.
 
 ### Set the game folder
 
@@ -137,8 +138,8 @@ To change the theme:
 
 1. Open **Edit > Settings...**.
 2. Select **Appearance**.
-3. Select **Flat** or **Modern**.
-4. Click **Restart now**. If the world has changes, the editor asks you to save them.
+3. Under **Theme**, select the **Flat** or **Modern** preview.
+4. Click **Restart now** to apply the theme. If the world has changes, the editor asks you to save them.
 
 To change the colours, open **Edit > Settings...**. Select **Appearance**. Under **Colours**, select **System**, **Light**, or **Dark**. The colours change immediately. **System** is the default and uses the light or dark setting of Windows.
 
