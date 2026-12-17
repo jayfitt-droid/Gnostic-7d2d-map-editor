@@ -114,7 +114,7 @@ The window has five areas.
 | **Ribbon** (top) | The tools in groups: Navigate, Terrain, Paint and Build. It also holds the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), **Validate** and **Export**. |
 | **Tool options** (below the ribbon) | The settings for the tool that you use, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
 | **Left rail** | The **size** and **strength** sliders for the brush. |
-| **Side panel** (right) | Five tabs: **Prefabs**, **Placed**, **Issues**, **World** and **Generate**. Drag the left edge of the panel to make it wider or narrower. |
+| **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the left edge of the panel to make it wider or narrower. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
 The side panel leaves space for the map. If you make the window narrower, the panel can also get narrower. When you make the window wider again, the panel gets its width back. The editor remembers the width you set when you close it.
@@ -169,7 +169,7 @@ Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 i
 
 ### Find a placed prefab
 
-The **Placed** tab lists every POI, street tile and part in your world.
+The **Placed** tab lists every POI, street tile and part in your world. Each row shows the friendly name, file name and map coordinates. It also shows the biome and difficulty tier when that information is available.
 
 1. Click the **Placed** tab in the side panel.
 2. Type a name in the search box. When the **Placed** tab is open, **Ctrl+F** puts the cursor in its search box. You can also filter by type. The map shows a ring around each prefab that matches.
@@ -1139,7 +1139,7 @@ The command reports the generated items it removes and how many tool bridges it 
 
 ### Validate
 
-Press **F7**, or click **Validate**. The **Issues** tab lists the problems that the editor finds. For example, it lists a POI that does not meet its road level. Double-click an issue to go to it on the map.
+Press **F7**, or click **Validate**. The **Issues** tab groups the problems that the editor finds by the check that found them. For example, it lists a POI that does not meet its road level. Double-click an issue to go to it on the map.
 
 Validate also checks:
 
