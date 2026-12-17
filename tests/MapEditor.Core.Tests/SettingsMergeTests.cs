@@ -264,16 +264,67 @@ public sealed class SettingsMergeTests
         Assert.Equal("B", Assert.Single(merged["PinnedFiles"]!.AsArray())!.GetValue<string>());
     }
 
-    [Fact]
-    public void Recent_files_promote_local_entries_in_order_and_keep_the_latest_others_up_to_the_limit()
+    public static TheoryData<string, string, string, string[], string[], string[]> RecentFileMerges => new()
     {
-        var merged = Merge(
+        // Local opens are promoted in order, with the latest other entries kept up to the limit.
+        {
             """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
             """{"RecentFiles":["Mine","2","1","3","4","5","6","7","8","9"]}""",
             """{"RecentFiles":["Theirs","mine","1","3","4","5","6","7","8","9"]}""",
-            opened: ["2", "Mine"]);
+            ["2", "Mine"], [], ["Mine", "2", "Theirs", "1", "3", "4", "5", "6", "7", "8"]
+        },
+        // Removing one entry from a full list keeps the others.
+        {
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["1","2","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Theirs","1","2","3","4","5","6","7","8","9"]}""",
+            [], ["3"], ["Theirs", "1", "2", "4", "5", "6", "7", "8", "9"]
+        },
+        // Adding to a full list does not remove the entry that fell off: with a full latest list, the limit drops it.
+        {
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            ["Mine"], [], ["Mine", "1", "2", "3", "4", "5", "6", "7", "8", "9"]
+        },
+        // The entry that fell off this window's list stays when the latest list still has room for it.
+        {
+            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
+            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
+            """{"RecentFiles":["10"]}""",
+            ["Mine"], [], ["Mine", "10"]
+        },
+        // Clearing while another window adds keeps its entry.
+        {
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":[]}""",
+            """{"RecentFiles":["Theirs","One","Two"]}""",
+            [], ["One", "Two"], ["Theirs"]
+        },
+        // Reopening One after a failed clear moves it to the top even after another window cleared and added New.
+        {
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":["One"]}""",
+            """{"RecentFiles":["New"]}""",
+            ["One"], ["Two"], ["One", "New"]
+        },
+        // Reopening the top entry moves it above another window's newer entry.
+        {
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":["One","Two"]}""",
+            """{"RecentFiles":["Theirs","One","Two"]}""",
+            ["One"], [], ["One", "Theirs", "Two"]
+        },
+    };
 
-        Assert.Equal(new[] { "Mine", "2", "Theirs", "1", "3", "4", "5", "6", "7", "8" }, Recent(merged));
+    [Theory]
+    [MemberData(nameof(RecentFileMerges))]
+    public void Recent_files_merge_local_opens_and_removals_with_the_latest_list(
+        string baseline, string mine, string latest, string[] opened, string[] removed, string[] expected)
+    {
+        var merged = Merge(baseline, mine, latest, opened, removed);
+
+        Assert.Equal(expected, Recent(merged));
     }
 
     [Fact]
@@ -286,73 +337,6 @@ public sealed class SettingsMergeTests
             removed: ["One", "Two"]);
 
         Assert.Equal("New", Assert.Single(Recent(merged)));
-    }
-
-    [Fact]
-    public void Removing_one_entry_from_a_full_list_keeps_the_others()
-    {
-        var merged = Merge(
-            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
-            """{"RecentFiles":["1","2","4","5","6","7","8","9","10"]}""",
-            """{"RecentFiles":["Theirs","1","2","3","4","5","6","7","8","9"]}""",
-            removed: ["3"]);
-
-        Assert.Equal(new[] { "Theirs", "1", "2", "4", "5", "6", "7", "8", "9" }, Recent(merged));
-    }
-
-    [Fact]
-    public void Adding_to_a_full_list_does_not_remove_the_entry_that_fell_off()
-    {
-        var merged = Merge(
-            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
-            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
-            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
-            opened: ["Mine"]);
-
-        Assert.Equal(new[] { "Mine", "1", "2", "3", "4", "5", "6", "7", "8", "9" }, Recent(merged));
-
-        // The entry that fell off this window's list stays when the latest list still has room for it.
-        merged = Merge(
-            """{"RecentFiles":["1","2","3","4","5","6","7","8","9","10"]}""",
-            """{"RecentFiles":["Mine","1","2","3","4","5","6","7","8","9"]}""",
-            """{"RecentFiles":["10"]}""",
-            opened: ["Mine"]);
-
-        Assert.Equal(new[] { "Mine", "10" }, Recent(merged));
-    }
-
-    [Fact]
-    public void Clearing_while_another_window_adds_keeps_its_entry()
-    {
-        var merged = Merge(
-            """{"RecentFiles":["One","Two"]}""",
-            """{"RecentFiles":[]}""",
-            """{"RecentFiles":["Theirs","One","Two"]}""",
-            removed: ["One", "Two"]);
-
-        Assert.Equal(new[] { "Theirs" }, Recent(merged));
-    }
-
-    [Fact]
-    public void A_path_opened_again_after_a_failed_clear_goes_to_the_top()
-    {
-        // The window cleared its list (that save failed), then opened One again; another window cleared and added New.
-        var merged = Merge(
-            """{"RecentFiles":["One","Two"]}""",
-            """{"RecentFiles":["One"]}""",
-            """{"RecentFiles":["New"]}""",
-            opened: ["One"], removed: ["Two"]);
-
-        Assert.Equal(new[] { "One", "New" }, Recent(merged));
-    }
-
-    [Fact]
-    public void Opening_the_top_entry_again_puts_it_above_another_windows_newer_entry()
-    {
-        const string list = """{"RecentFiles":["One","Two"]}""";
-        var merged = Merge(list, list, """{"RecentFiles":["Theirs","One","Two"]}""", opened: ["One"]);
-
-        Assert.Equal(new[] { "One", "Theirs", "Two" }, Recent(merged));
     }
 
     [Fact]

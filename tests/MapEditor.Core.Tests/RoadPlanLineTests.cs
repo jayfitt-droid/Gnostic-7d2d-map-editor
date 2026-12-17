@@ -13,10 +13,21 @@ public class RoadPlanLineTests
         Assert.Equal<RoadPlanPoint>([line[0], line[^1]], RoadPlanLine.Simplify(line, 0.5));
     }
 
-    [Fact]
-    public void KeepsCornersBeyondTheTolerance()
+    public static TheoryData<float[], float[]> LinesWithSignificantVertices => new()
     {
-        ImmutableArray<RoadPlanPoint> line = [new(0, 0), new(2, 2), new(4, 0), new(6, 0)];
+        // Keeps corners beyond the tolerance.
+        { [0, 2, 4, 6], [0, 2, 0, 0] },
+        // Keeps an overshoot past an endpoint.
+        { [0, 4, 2], [0, 0, 0] },
+        // Keeps a visible loop with coincident endpoints.
+        { [0, 4, 0], [0, 0, 0] },
+    };
+
+    [Theory]
+    [MemberData(nameof(LinesWithSignificantVertices))]
+    public void KeepsAllSignificantVertices(float[] xCoordinates, float[] zCoordinates)
+    {
+        ImmutableArray<RoadPlanPoint> line = [.. xCoordinates.Zip(zCoordinates, (x, z) => new RoadPlanPoint(x, z))];
 
         Assert.Equal<RoadPlanPoint>(line, RoadPlanLine.Simplify(line, 0.5));
     }
@@ -52,22 +63,6 @@ public class RoadPlanLineTests
             start = end;
         }
         Assert.Equal(line.Length - 1, start);
-    }
-
-    [Fact]
-    public void KeepsAnOvershootPastAnEndpoint()
-    {
-        ImmutableArray<RoadPlanPoint> line = [new(0, 0), new(4, 0), new(2, 0)];
-
-        Assert.Equal<RoadPlanPoint>(line, RoadPlanLine.Simplify(line, 0.5));
-    }
-
-    [Fact]
-    public void KeepsAVisibleLoopWithCoincidentEndpoints()
-    {
-        ImmutableArray<RoadPlanPoint> line = [new(0, 0), new(4, 0), new(0, 0)];
-
-        Assert.Equal<RoadPlanPoint>(line, RoadPlanLine.Simplify(line, 0.5));
     }
 
     private static double DistanceToSegment(RoadPlanPoint point, RoadPlanPoint a, RoadPlanPoint b)

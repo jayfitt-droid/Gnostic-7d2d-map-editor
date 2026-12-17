@@ -234,31 +234,31 @@ public sealed class GameTourTests
             });
     }
 
-    [Fact]
-    public void Greedy_order_starts_near_north_west_and_uses_the_previous_stop()
+    public static TheoryData<int[], int[], string[]> SpawnTourOrders => new()
+    {
+        // Greedy order starts near north-west and uses the previous stop.
+        {
+            [0, 25, 10, 0], [77, 89, 90, 100],
+            ["Spawn point 4", "Spawn point 3", "Spawn point 2", "Spawn point 1"]
+        },
+        // Equal distances break ties by Z then X. (14, 98) and (10, 90) are equally far from the north-west corner.
+        {
+            [14, 10, 10, 13, 7], [98, 90, 90, 86, 86],
+            ["Spawn point 2", "Spawn point 3", "Spawn point 5", "Spawn point 4", "Spawn point 1"]
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(SpawnTourOrders))]
+    public void Spawn_tour_orders_stops_by_nearest_next_point(int[] xCoordinates, int[] zCoordinates, string[] expected)
     {
         var world = TestWorlds.Blank(101, name: "Test world");
-        foreach (var (x, z) in new[] { (0, 77), (25, 89), (10, 90), (0, 100) })
+        foreach (var (x, z) in xCoordinates.Zip(zCoordinates))
             world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(x), Z = world.GridToWorld(z) });
 
         var stops = GameTour.Build(world, PrefabLibrary.Empty, TourList.SpawnPoints);
 
-        Assert.Equal(new[] { "Spawn point 4", "Spawn point 3", "Spawn point 2", "Spawn point 1" },
-            stops.Select(s => s.Name));
-    }
-
-    [Fact]
-    public void Equal_distances_break_ties_by_z_then_x()
-    {
-        var world = TestWorlds.Blank(101, name: "Test world");
-        // (14, 98) and (10, 90) are equally far from the north-west corner.
-        foreach (var (x, z) in new[] { (14, 98), (10, 90), (10, 90), (13, 86), (7, 86) })
-            world.Spawns.Add(new SpawnPoint { X = world.GridToWorld(x), Z = world.GridToWorld(z) });
-
-        var stops = GameTour.Build(world, PrefabLibrary.Empty, TourList.SpawnPoints);
-
-        Assert.Equal(new[] { "Spawn point 2", "Spawn point 3", "Spawn point 5", "Spawn point 4", "Spawn point 1" },
-            stops.Select(s => s.Name));
+        Assert.Equal(expected, stops.Select(s => s.Name));
     }
 
     [Fact]
