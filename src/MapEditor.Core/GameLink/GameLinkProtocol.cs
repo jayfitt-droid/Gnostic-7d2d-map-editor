@@ -5,7 +5,7 @@ using System.Text;
 
 namespace MapEditor.Core.GameLink;
 
-internal enum GameLinkRequestKind { Status, Teleport, Waypoint, Picture, Leave, Open, Pins, PinsAck, Rebuild, Show, Fly }
+internal enum GameLinkRequestKind { Status, Teleport, Waypoint, Picture, Leave, Open, Pins, PinsAck, Rebuild, Show, Fly, Pois }
 internal enum GameLinkParseResult { Ok, BadRequest, UnsupportedProtocol, InvalidToken }
 
 /// <summary>A validated request. A teleport's facing is selected from fixed protocol values.</summary>
@@ -164,13 +164,14 @@ internal static class GameLinkProtocol
             return GameLinkParseResult.Ok;
         }
 
-        if (parts.Length == 5 && parts[3] is ("OPEN" or "REBUILD" or "FLY") && IsOperationId(parts[4]))
+        if (parts.Length == 5 && parts[3] is ("OPEN" or "REBUILD" or "FLY" or "POIS") && IsOperationId(parts[4]))
         {
             var kind = parts[3] switch
             {
                 "OPEN" => GameLinkRequestKind.Open,
                 "REBUILD" => GameLinkRequestKind.Rebuild,
-                _ => GameLinkRequestKind.Fly,
+                "FLY" => GameLinkRequestKind.Fly,
+                _ => GameLinkRequestKind.Pois,
             };
             request = new(kind, operationId: parts[4]);
             return GameLinkParseResult.Ok;

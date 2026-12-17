@@ -1551,7 +1551,7 @@
                             </Style>
                         </TabItem.Resources>
                         <DockPanel Margin="0,8,0,0">
-                            <DockPanel DockPanel.Dock="Top">
+                            <DockPanel DockPanel.Dock="Top" LastChildFill="False">
                                 <Button DockPanel.Dock="Right" Content="Validate" Command="{x:Static local:MainWindow.ValidateCommand}" Margin="8,0,0,0" />
                                 <Button DockPanel.Dock="Right" Content="Teleport list..." Click="ExportTeleportList_Click" Margin="8,0,0,0"
                                         ToolTip="Save a teleport command for each issue, to check them one by one in the game's console (F1)"
@@ -1573,9 +1573,14 @@
                                         </Style>
                                     </Button.Style>
                                 </Button>
-                                <TextBlock Text="{Binding IssuesText}" Style="{StaticResource HintText}" VerticalAlignment="Center"
-                                           Visibility="{Binding Visibility, ElementName=IssuesList}" />
+                                <Button x:Name="CheckInGameButton" DockPanel.Dock="Right" Content="Check in game"
+                                        Click="CheckInGame_Click" Margin="8,0,0,0" IsEnabled="False"
+                                        ToolTipService.ShowOnDisabled="True"
+                                        Visibility="{Binding GameLinkInstalled, Converter={StaticResource BoolToVisibility}}" />
                             </DockPanel>
+                            <TextBlock DockPanel.Dock="Top" Text="{Binding IssuesText}" Style="{StaticResource HintText}"
+                                       Margin="0,4,0,0" TextWrapping="Wrap"
+                                       Visibility="{Binding Visibility, ElementName=IssuesList}" />
                             <StackPanel DockPanel.Dock="Top" Margin="0,8,0,0"
                                         Visibility="{Binding GameLinkInstalled, Converter={StaticResource BoolToVisibility}}">
                                 <Grid>

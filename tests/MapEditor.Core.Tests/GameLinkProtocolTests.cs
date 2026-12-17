@@ -10,6 +10,20 @@ public class GameLinkProtocolTests
     private const string WorldKey = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
     [Fact]
+    public void PoisRequiresAnExactOperationId()
+    {
+        const string id = "0123456789abcdef";
+        string line = Prefix + $"POIS {id}\n";
+        Assert.True(line.Length <= GameLinkProtocol.MaxRequestBytes);
+        Assert.Equal(GameLinkParseResult.Ok, Read(line, out var request));
+        Assert.Equal(GameLinkRequestKind.Pois, request.Kind);
+        Assert.Equal(id, request.OperationId);
+        Assert.Equal(GameLinkParseResult.BadRequest, Read(Prefix + "POIS ../0123456789abc\n", out _));
+        Assert.Equal(GameLinkParseResult.BadRequest, Read(Prefix + "POIS 0123456789ABCDEF\n", out _));
+        Assert.Equal(GameLinkParseResult.BadRequest, Read(Prefix + $"POIS {id} extra\n", out _));
+    }
+
+    [Fact]
     public void FlightRequiresAnExactOperationId()
     {
         const string id = "0123456789abcdef";

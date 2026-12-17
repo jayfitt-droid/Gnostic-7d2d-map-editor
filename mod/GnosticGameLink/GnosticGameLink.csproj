@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <Version>1.4.0</Version>
+    <Version>1.5.0</Version>
     <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
     <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
     <Authors>Gnostic</Authors>
@@ -20,6 +20,7 @@
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkRebuildArea.cs" Link="GameLinkRebuildArea.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkRebuildRequest.cs" Link="GameLinkRebuildRequest.cs" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkFlightRequest.cs" Link="GameLinkFlightRequest.cs" />
+    <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkPoiFile.cs" Link="GameLinkPoiFile.cs" />
     <Reference Include="System.Numerics" />
     <Reference Include="UnityEngine.InputLegacyModule" HintPath="$(ManagedDirectory)\UnityEngine.InputLegacyModule.dll" Private="false" />
     <Compile Include="..\..\src\MapEditor.Core\GameLink\GameLinkSaveBackup.cs" Link="GameLinkSaveBackup.cs" />

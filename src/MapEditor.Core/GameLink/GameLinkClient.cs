@@ -48,6 +48,7 @@ public sealed record GameLinkReply(GameLinkError Error, string? Message = null, 
     public bool Ok => Error == GameLinkError.None;
     public IReadOnlyList<GameLinkPin>? Pins { get; init; }
     public GameLinkPin? Show { get; init; }
+    internal int PoiCount { get; init; }
 }
 
 /// <summary>Sends one typed request per connection to Gnostic Game Link on IPv4 loopback.</summary>
@@ -59,6 +60,7 @@ public sealed class GameLinkClient
     /// </summary>
     public static readonly Version MinimumModVersion = new(1, 2, 0);
     private static readonly Version FlightModVersion = new(1, 4, 0);
+    private static readonly Version PoiCheckModVersion = new(1, 5, 0);
 
     private const int MaxReplyBytes = GameLinkPinFile.MaxReplyBytes;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
@@ -140,6 +142,32 @@ public sealed class GameLinkClient
 
     public static bool SupportsFlight(string modVersion) =>
         Version.TryParse(modVersion, out var version) && version >= FlightModVersion;
+
+    public static bool SupportsPoiCheck(string modVersion) =>
+        Version.TryParse(modVersion, out var version) && version >= PoiCheckModVersion;
+
+    public async Task<(GameLinkError Error, IReadOnlyList<GameLinkPoi> Pois)> GetPoisAsync()
+    {
+        string id = GameLinkProtocol.CreateOperationId();
+        string path = GameLinkPoiFile.PathFor(Path.GetDirectoryName(_sessionTokenPath)!, id);
+        try
+        {
+            GameLinkReply reply = await SendAsync("POIS " + id, GameLinkRequestKind.Pois, default).ConfigureAwait(false);
+            if (!reply.Ok)
+                return (reply.Error == GameLinkError.BadRequest ? GameLinkError.UnsupportedProtocol : reply.Error, []);
+
+            var pois = await Task.Run(() => GameLinkPoiFile.Read(path, reply.PoiCount)).ConfigureAwait(false);
+            return (GameLinkError.None, pois);
+        }
+        catch (Exception ex) when (IO.FileErrors.IsBadInput(ex))
+        {
+            return (GameLinkError.InvalidReply, []);
+        }
+        finally
+        {
+            GameLinkPoiFile.Delete(path);
+        }
+    }
 
     /// <summary>Returns a batch of queued pins, optionally starting after a pin already received for this world.</summary>
     public Task<GameLinkReply> GetPinsAsync(string? worldKey = null, Guid after = default, CancellationToken cancel = default)
@@ -276,6 +304,11 @@ public sealed class GameLinkClient
                 return ParsePins(root, message);
             if (kind == GameLinkRequestKind.Show)
                 return ParseShow(root, message);
+            if (kind == GameLinkRequestKind.Pois)
+                return root.TryGetProperty("count", out var count) && count.ValueKind == JsonValueKind.Number &&
+                    count.TryGetInt32(out int poiCount) && poiCount >= 0
+                    ? new(GameLinkError.None, message) { PoiCount = poiCount }
+                    : new(GameLinkError.InvalidReply);
             if (kind == GameLinkRequestKind.Picture)
                 return StringProperty(root, "file") is { } file && PictureName.IsMatch(file)
                     ? new(GameLinkError.None, message, FileName: file)

@@ -21,6 +21,7 @@ public partial class MainWindow
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error,
             _install?.MajorVersion ?? 3, _gameLinkInstallation.WrongBuildMessage);
         UpdateCameraPathPlay();
+        UpdatePoiCheckButton();
         // At the main menu or in another world, the game's next load reads the current files (#245).
         if (GameLinkExportFolder is { } exportFolder && GameLinkLoadedLayouts.ShouldForget(status, exportFolder))
             _loadedLayouts.Forget(exportFolder);

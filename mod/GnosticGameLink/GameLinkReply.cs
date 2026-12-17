@@ -19,6 +19,8 @@ internal static class GameLinkReply
 
     public static string PictureSaved(string file) => ToJson(new { ok = true, file });
 
+    public static string PoisSaved(int count) => ToJson(new { ok = true, count });
+
     public static string Accepted(string id) => ToJson(new { ok = true, id });
 
     public static string Show(GameLinkPin? request) =>
