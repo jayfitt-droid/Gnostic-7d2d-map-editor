@@ -1,8 +1,10 @@
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Settings;
 using MapEditor.Core.Theming;
 
 namespace MapEditor.App;
@@ -15,10 +17,20 @@ public partial class SettingsDialog : Window
     private bool _closingGameFolders;
     private bool _changingPrefabSources;
 
-    internal SettingsDialog(MainWindow main, string theme, ColourMode colours, bool autosave, bool checkForUpdates)
+    private ListBoxItem _lastSection;
+    private IReadOnlyList<SettingMatch> _matches = [];
+
+    public bool IsModernTheme { get; }
+
+    internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours,
+        bool autosave, bool checkForUpdates)
     {
         _main = main;
+        IsModernTheme = isModernTheme;
         InitializeComponent();
+        _lastSection = GeneralSection;
+        SearchBox.TextChanged += SearchBox_TextChanged;
+        Sections.SelectionChanged += Sections_SelectionChanged;
         Owner = main;
         ThemeFlat.IsChecked = theme == AppSettings.FlatTheme;
         ThemeModern.IsChecked = theme == AppSettings.ModernTheme;
@@ -28,6 +40,104 @@ public partial class SettingsDialog : Window
         Autosave.IsChecked = autosave;
         CheckForUpdates.IsChecked = checkForUpdates;
         RefreshGameFolders();
+    }
+
+    private void Sections_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (Sections.SelectedItem is not ListBoxItem section) return;
+        _lastSection = section;
+        SearchBox.Clear();
+        SettingsScroll.ScrollToTop();
+    }
+
+    private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
+    {
+        string query = SearchBox.Text;
+        bool searching = !string.IsNullOrWhiteSpace(query);
+        ClearSearch.Visibility = query.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchPlaceholder.Visibility = query.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        SearchPanel.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        Sections.SelectedItem = searching ? null : _lastSection;
+
+        _matches = SettingsSearch.Find(query);
+        SearchResults.AlternationCount = _matches.Count;
+        SearchResults.ItemsSource = _matches;
+        ResultCount.Text = _matches.Count == 1 ? "1 result" : $"{_matches.Count} results";
+        NoResults.Text = _matches.Count == 0 && searching ? $"No settings match \"{query.Trim()}\"." : "";
+        NoResults.Visibility = NoResults.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        SettingsScroll.ScrollToTop();
+    }
+
+    private void ClearSearch_Click(object sender, RoutedEventArgs e)
+    {
+        SearchBox.Clear();
+        SearchBox.Focus();
+    }
+
+    private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !GameFolders.IsDropDownOpen)
+        {
+            SearchBox.Focus();
+            SearchBox.SelectAll();
+            e.Handled = true;
+        }
+        else if (SearchBox.IsKeyboardFocusWithin && e.Key == Key.Enter)
+        {
+            e.Handled = true;
+            if (_matches.Count > 0) OpenSearchResult(_matches[0]);
+        }
+        else if (SearchBox.IsKeyboardFocusWithin && e.Key == Key.Escape && SearchBox.Text.Length > 0)
+        {
+            e.Handled = true;
+            SearchBox.Clear();
+        }
+    }
+
+    private void SearchResult_Click(object sender, RoutedEventArgs e) =>
+        OpenSearchResult((SettingMatch)((Button)sender).DataContext);
+
+    private void SearchResult_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Enter) return;
+        e.Handled = true;
+        OpenSearchResult((SettingMatch)((Button)sender).DataContext);
+    }
+
+    private void OpenSearchResult(SettingMatch match)
+    {
+        _lastSection = match.Section switch
+        {
+            SettingsSection.General => GeneralSection,
+            SettingsSection.Game => GameSection,
+            SettingsSection.Prefabs => PrefabsSection,
+            SettingsSection.Appearance => AppearanceSection,
+            _ => throw new ArgumentOutOfRangeException(nameof(match))
+        };
+        string query = SearchBox.Text;
+        SearchBox.Clear();
+
+        Control target = match.Id switch
+        {
+            SettingId.Autosave => Autosave,
+            SettingId.CheckForUpdates => CheckForUpdates,
+            SettingId.GameFolder => GameFolders.IsEnabled ? GameFolders : BrowseGameFolder,
+            SettingId.UserDataFolder => ChangeUserDataFolder,
+            SettingId.ModPrefabs => UseModPrefabs,
+            SettingId.LocalPrefabs => UseLocalPrefabs,
+            SettingId.Theme when query.Contains("modern", StringComparison.OrdinalIgnoreCase) => ThemeModern,
+            SettingId.Theme when query.Contains("flat", StringComparison.OrdinalIgnoreCase) => ThemeFlat,
+            SettingId.Theme => ThemeModern.IsChecked == true ? ThemeModern : ThemeFlat,
+            SettingId.Colours when query.Contains("dark", StringComparison.OrdinalIgnoreCase) => ColourDark,
+            SettingId.Colours when query.Contains("light", StringComparison.OrdinalIgnoreCase) => ColourLight,
+            SettingId.Colours when query.Contains("system", StringComparison.OrdinalIgnoreCase) => ColourSystem,
+            SettingId.Colours => ColourDark.IsChecked == true ? ColourDark :
+                ColourLight.IsChecked == true ? ColourLight : ColourSystem,
+            _ => throw new ArgumentOutOfRangeException(nameof(match))
+        };
+        UpdateLayout();
+        target.BringIntoView();
+        if (!target.Focus()) _lastSection.Focus();
     }
 
     internal void RefreshGameFolders()
@@ -42,9 +152,10 @@ public partial class SettingsDialog : Window
             NoGameFolderText.Visibility = current is null ? Visibility.Visible : Visibility.Collapsed;
             string? userData = _main.SettingsUserDataFolder;
             UserDataFolderText.Text = userData ?? "No game folder selected";
-            GameFolders.IsEnabled = !_changingGameFolders && folders.Count > 0;
-            BrowseGameFolder.IsEnabled = !_changingGameFolders;
-            ChangeUserDataFolder.IsEnabled = !_changingGameFolders && userData is not null;
+            bool canChangeFolders = !_changingGameFolders && !_changingPrefabSources;
+            GameFolders.IsEnabled = canChangeFolders && folders.Count > 0;
+            BrowseGameFolder.IsEnabled = canChangeFolders;
+            ChangeUserDataFolder.IsEnabled = canChangeFolders && userData is not null;
             RefreshPrefabSources();
         }
         finally
@@ -70,7 +181,7 @@ public partial class SettingsDialog : Window
         Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
         {
             _closingGameFolders = false;
-            if (!IsVisible || _refreshingGameFolders || _changingGameFolders ||
+            if (!IsVisible || _refreshingGameFolders || _changingGameFolders || _changingPrefabSources ||
                 GameFolders.SelectedItem is not RecentGameFolder { IsCurrent: false } folder) return;
             await ChangeFoldersAsync(() => _main.SelectRecentGameFolderAsync(folder.Path));
         });
@@ -92,6 +203,7 @@ public partial class SettingsDialog : Window
 
     private async Task ChangeFoldersAsync(Func<Task> change)
     {
+        if (_changingGameFolders || _changingPrefabSources) return;
         _changingGameFolders = true;
         GameFolders.IsEnabled = BrowseGameFolder.IsEnabled = ChangeUserDataFolder.IsEnabled = false;
         UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled = false;
@@ -114,18 +226,23 @@ public partial class SettingsDialog : Window
         UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled =
             _main.HasLoadedPrefabGameFolder && !_changingGameFolders && !_changingPrefabSources;
         var (mods, local) = _main.PrefabSourceCounts;
-        PrefabCounts.Text = _main.HasLoadedPrefabGameFolder
-            ? $"Prefabs that are absent from the base game: {mods:N0} from Mods, {local:N0} from LocalPrefabs."
-            : "";
+        AutomationProperties.SetHelpText(UseModPrefabs, PrefabCountText(mods));
+        AutomationProperties.SetHelpText(UseLocalPrefabs, PrefabCountText(local));
     }
+
+    private string PrefabCountText(int count) => !_main.HasLoadedPrefabGameFolder
+        ? "No game folder loaded"
+        : count == 1 ? "1 additional prefab" : $"{count:N0} additional prefabs";
 
     private async void PrefabSources_Click(object sender, RoutedEventArgs e)
     {
+        if (_changingGameFolders || _changingPrefabSources) return;
         var enabled = PrefabSources.Game;
         if (UseModPrefabs.IsChecked == true) enabled |= PrefabSources.Mods;
         if (UseLocalPrefabs.IsChecked == true) enabled |= PrefabSources.Local;
         _changingPrefabSources = true;
         UseModPrefabs.IsEnabled = UseLocalPrefabs.IsEnabled = false;
+        GameFolders.IsEnabled = BrowseGameFolder.IsEnabled = ChangeUserDataFolder.IsEnabled = false;
         try
         {
             await _main.SetPrefabSourcesAsync(enabled);
@@ -133,7 +250,7 @@ public partial class SettingsDialog : Window
         finally
         {
             _changingPrefabSources = false;
-            if (IsVisible) RefreshPrefabSources();
+            if (IsVisible) RefreshGameFolders();
         }
     }
 

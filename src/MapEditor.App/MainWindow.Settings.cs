@@ -83,7 +83,7 @@ public partial class MainWindow
     {
         // A modal window disables its owner, so only the active editor may open Settings.
         if (!CanOpenSettings || !IsActive) return;
-        var dialog = new SettingsDialog(this, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
+        var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
             _vm.Autosave, _settings.CheckForUpdatesAtStart);
         _settingsDialog = dialog;
         bool restart;
