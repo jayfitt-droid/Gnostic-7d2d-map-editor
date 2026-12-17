@@ -22,6 +22,31 @@ public sealed class PrefabBiomeTests
     private static PrefabInstance At(int wx, int wz, int rotation = 0) =>
         new() { Name = "poi", Position = new Int3(wx, 0, wz), Rotation = rotation };
 
+    [Theory]
+    [InlineData(-3458, -1177, "3458 W", "1177 S")]
+    [InlineData(17, 25, "17 E", "25 N")]
+    [InlineData(0, 0, "0 E", "0 N")]
+    [InlineData(int.MinValue, int.MinValue, "2147483648 W", "2147483648 S")]
+    public void Placed_row_splits_location_into_game_coordinates(int x, int z, string eastWest, string northSouth)
+    {
+        var row = new PlacedPrefabRow(At(x, z), null, null);
+
+        Assert.Equal(eastWest, row.EastWest);
+        Assert.Equal(northSouth, row.NorthSouth);
+        Assert.Equal($"{row.EastWest}, {row.NorthSouth}", row.Location);
+    }
+
+    [Fact]
+    public void Placed_group_heading_distinguishes_tier_zero_from_both_fallbacks()
+    {
+        var info = Info(20, 20) with { DifficultyTier = 0 };
+        var row = new PlacedPrefabRow(At(0, 0), info, null);
+
+        Assert.Equal("Tier 0", row.TierHeading);
+        Assert.Equal("No tier", (row with { Info = info with { HasDifficultyTier = false } }).TierHeading);
+        Assert.Equal("Not in the game folder", (row with { Info = null }).TierHeading);
+    }
+
     [Fact]
     public void Placed_row_has_distinct_location_biome_and_tier_with_fallbacks()
     {

@@ -13,8 +13,11 @@ public sealed record PlacedPrefabRow(PrefabInstance Instance, PrefabInfo? Info, 
     public string? Biome => BiomeInfo is { } def ? TownGenerator.BiomeTag(def.Name) : null;
     public string Label => Biome is { } tag ? $"{FriendlyName} ({tag})" : FriendlyName;
     public string Location => WorldQuery.FormatGameCoordinates(Instance.Position.X, Instance.Position.Z);
+    public string EastWest => WorldQuery.FormatEastWest(Instance.Position.X);
+    public string NorthSouth => WorldQuery.FormatNorthSouth(Instance.Position.Z);
     public int? Tier => Info is { HasDifficultyTier: true } info ? info.DifficultyTier : null;
+    public string TierHeading => Info is null ? "Not in the game folder" : Tier is int tier ? $"Tier {tier}" : "No tier";
     public string Detail => $"{Location}  \u00b7  {TierDetail}";
 
-    private string TierDetail => Info is null ? "not in the game folder" : Tier is int tier ? $"tier {tier}" : "no tier";
+    private string TierDetail => TierHeading.ToLowerInvariant();
 }
