@@ -56,24 +56,34 @@ Windows SmartScreen can show "Windows protected your PC". The editor is not sign
 The installed editor looks for a new version at start. If a new version is available, the editor opens a dialog.
 Click **Install** to download the new version and restart the editor. The editor asks whether to save your changes before the download.
 If the download fails, the editor stays open and keeps your work.
-Click **Later** to close the dialog. To turn off this check, clear **Settings > Check for updates at start**.
+Click **Later** to close the dialog. To turn off this check, open **Edit > Settings...**. Select **Saving**. Clear **Check for updates at start**.
 To look for a new version, click **Help > Check for Updates...**. This menu item is unavailable while the editor is busy.
+
+### Editor settings
+
+Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list on the left.
+
+- **Game** sets the game folder and its user data folder. Select a recent game folder from the list or click **Browse...**.
+- **Appearance** sets the theme and the colours.
+- **Saving** controls autosave and the update check at startup. Clear **Autosave every 5 minutes** to turn off autosave.
+
+The editor saves each change when you make it. Click **Close** or press **Esc** to close the dialog.
 
 ### Set the game folder
 
-The editor finds the game through Steam. Open **Settings > Game Folder** to see the game folders you used. The most recent folder is at the top. A tick shows the current folder. Click a folder to switch to it.
+The editor finds the game through Steam. Open **Edit > Game Folder** to see the game folders you used. The most recent folder is at the top. A tick shows the current folder. Click a folder to switch to it.
 
-To add a game folder, click **Settings > Game Folder > Browse...**. Select the folder that contains the `Data` folder.
+To add a game folder, click **Edit > Game Folder > Browse...**. Select the folder that contains the `Data` folder.
 
 You can also click **Change...** on the **World** tab. Wait for the current operation to finish before you change the folder. You can edit or save the world again after the editor loads the game data.
 
 #### Game 2.x and Undead Legacy
 
-For game 2.0 through 2.6, select that install in **Settings > Game Folder**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
+For game 2.0 through 2.6, select that install in **Edit > Game Folder**. The **World** tab shows the game version and its user data folder. The default user data folder is `%APPDATA%\7DaysToDie`. A Mod Launcher install usually uses the game folder.
 
 With a game 2.x folder, the editor arranges town districts as game 2.x does.
 
-To change the folder for this install, click **Settings > User Data Folder...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
+To change the folder for this install, open **Edit > Settings...**. Select **Game**. Under **User data folder**, click **Change...**. Select the folder that the game uses for its data. To restore automatic detection, select the folder that the editor detected for this install.
 If you select a different folder named `Mods`, a game folder, or a folder in a game folder, the editor asks before it uses that folder. If a saved folder has this problem, the **World** tab shows a warning below the user data folder.
 
 With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\GeneratedWorlds` inside the user data folder. It looks for saves in `UndeadLegacy\Saves`.
@@ -113,10 +123,12 @@ The editor has two themes.
 
 To change the theme:
 
-1. Click **Settings > Theme**, then click **Flat** or **Modern**.
-2. Click **Restart now**. If the world has changes, the editor asks you to save them.
+1. Open **Edit > Settings...**.
+2. Select **Appearance**.
+3. Select **Flat** or **Modern**.
+4. Click **Restart now**. If the world has changes, the editor asks you to save them.
 
-To change the colours in either theme, click **Settings > Theme**, then click **System**, **Light**, or **Dark**. The colours change immediately. **System** is the default and uses the light or dark setting of Windows.
+To change the colours, open **Edit > Settings...**. Select **Appearance**. Under **Colours**, select **System**, **Light**, or **Dark**. The colours change immediately. **System** is the default and uses the light or dark setting of Windows.
 
 The tools and the panels do the same work in the two themes. The Modern theme has these differences:
 
@@ -643,7 +655,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 
 ### Make the world in one run
 
-1. Set the game folder under **Settings > Game Folder**.
+1. Set the game folder under **Edit > Game Folder**.
 2. Set the options for the stages you want to run.
 3. Click **Generate all** at the top of the panel.
 4. If the editor asks to replace the terrain, click **OK** to continue.
@@ -1154,7 +1166,7 @@ The playtest save is a save named `<world> Playtest`. **Export World** has two o
 - **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
 - **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the changed chunks in the open save](#rebuild-the-changed-chunks-in-the-open-save). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
 
-Set the game folder in **Settings > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
+Set the game folder in **Edit > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
 
 The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the options for the save name, change the world name.
 
@@ -1220,7 +1232,7 @@ If the export fails or you cancel it, the editor keeps the existing PNG file.
 
 Use **Package** to share your maps with other players. The editor puts one or more exported maps into a mod zip. The zip also holds the custom prefabs that the maps use. A player unzips it into the game's `Mods` folder.
 
-1. Set the game folder first (**Settings > Game Folder**). The editor uses it to find the game's own prefabs.
+1. Set the game folder first (**Edit > Game Folder**). The editor uses it to find the game's own prefabs.
 2. Click **Package**, or click **World > Package Maps**. You do not have to open a world.
 3. Select the maps from the list. The list shows the maps in the game's `GeneratedWorlds` folder.
 4. Type a **Display name**. The editor makes the **Name** (the mod folder name) from it. You can change the name.
@@ -1256,6 +1268,7 @@ Press **F1** in the editor to see this list.
 | Del, PgUp, PgDn | Remove the selected prefab, or move it one block higher or lower |
 | Wheel, + and -, Home | Zoom, see the whole map |
 | Ctrl+M | Show or hide the **Messages** panel |
+| Ctrl+, | Open **Edit > Settings...** |
 | Right drag | Move the map with any tool |
 | Right-click | Open the map menu (**Copy teleport command**) |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
