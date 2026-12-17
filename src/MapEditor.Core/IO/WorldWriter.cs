@@ -34,7 +34,7 @@ public sealed class WorldWriteOptions
 /// <summary>
 /// Writes a <see cref="World"/> as a game world folder the game can load and process. Everything is written to a
 /// staging folder first; only when that has all succeeded are the files swapped into the destination, with the old
-/// ones kept aside and put back if the swap fails. So a failed write never leaves a mix of old and new files.
+/// ones kept aside and put back if the swap fails. If rollback fails, the backup is kept for recovery.
 /// </summary>
 public static class WorldWriter
 {
@@ -194,7 +194,7 @@ public static class WorldWriter
         // Write checked that any old backup was safe to clear and cleared it.
         string backup = Path.Combine(folder, BackupDir);
         Directory.CreateDirectory(backup);
-        var setAside = new List<string>();
+        var setAside = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var placed = new List<string>();
         try
         {
@@ -214,13 +214,19 @@ public static class WorldWriter
         }
         catch (Exception ex)
         {
-            foreach (var name in placed) TryMove(Path.Combine(folder, name), Path.Combine(stage, name));
+            bool removedNewFiles = true;
+            foreach (var name in placed)
+                if (!setAside.Contains(name))
+                    removedNewFiles &= TryMove(Path.Combine(folder, name), Path.Combine(stage, name));
             bool restored = true;
             foreach (var name in setAside) restored &= TryMove(Path.Combine(backup, name), Path.Combine(folder, name));
             if (!restored)
-                throw new IOException(
+                throw new WorldWriteIncompleteException(
                     $"The export failed ({ex.Message}), and some of the world's original files could not be put back. "
                     + $"They are in '{backup}'. Move them back into the world folder before you export again.", ex);
+            if (!removedNewFiles)
+                throw new WorldWriteIncompleteException(
+                    $"The export failed ({ex.Message}), and some new files could not be removed from '{folder}'.", ex);
             TryDeleteDir(backup);
             throw;
         }
@@ -262,12 +268,12 @@ public static class WorldWriter
         File.Move(from, to, overwrite);
     }
 
-    /// <summary>Moves a file if it's there; false if the move failed (the rest is still put back).</summary>
+    /// <summary>Moves a file back, replacing the staged version if necessary. Returns false if the move fails.</summary>
     private static bool TryMove(string from, string to)
     {
         try
         {
-            if (File.Exists(from)) Move(from, to, overwrite: true);
+            Move(from, to, overwrite: true);
             return true;
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)

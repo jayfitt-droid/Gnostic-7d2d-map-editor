@@ -24,7 +24,7 @@ public sealed class GameLinkRebuildPendingTests : IDisposable
         Store.Remove(Export, [(1, 1)]);
 
         Store.Add(Export, [(-3, 2), (-2, 2), (5, -7)]);
-        Store.Add(Export, [(-2, 2), (40, 40)]);
+        Assert.Equal((40, 40), Assert.Single(Store.Add(Export, [(-2, 2), (40, 40), (40, 40)])));
         var pending = Store.Read(Export);
         Assert.False(pending.WholeMap);
         Assert.True(pending.Chunks.ToHashSet().SetEquals([(-3, 2), (-2, 2), (5, -7), (40, 40)]));
@@ -69,7 +69,7 @@ public sealed class GameLinkRebuildPendingTests : IDisposable
         Assert.Equal(16, pending.In(new Footprint(-32, -32, 32, 32)).Count());
 
         // Later exports can't make the list whole again. The rebuild of the whole map drops it.
-        Store.Add(Export, [(0, 0)]);
+        Assert.Empty(Store.Add(Export, [(0, 0)]));
         Assert.True(Store.Read(Export).WholeMap);
         Store.Remove(Export, [(0, 0)]);
         Assert.True(Store.Read(Export).IsEmpty);

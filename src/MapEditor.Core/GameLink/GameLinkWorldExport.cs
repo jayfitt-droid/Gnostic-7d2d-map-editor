@@ -11,16 +11,17 @@ public static class GameLinkWorldExport
     /// the export still runs and returns the error from the list.
     /// </summary>
     public static Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
-        GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes)
+        GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
+        Action<Exception>? logError = null)
     {
         var data = install?.UserData ?? GameUserData.Default;
         return WriteAsync(folder, world, options, install, pending, changes,
-            data.GeneratedWorldsDir, data.SavesDir, data.ModsDir);
+            data.GeneratedWorldsDir, data.SavesDir, data.ModsDir, logError);
     }
 
     internal static async Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
-        string generatedWorlds, string savesDir, string? userMods = null)
+        string generatedWorlds, string savesDir, string? userMods = null, Action<Exception>? logError = null)
     {
         if (changes is null && GameLinkPlaytest.IsWorldFolder(folder, generatedWorlds, install?.WorldsDir,
             install?.ModsDir, userMods))
@@ -31,16 +32,35 @@ public static class GameLinkWorldExport
         }
 
         Exception? pendingError = null;
+        IReadOnlyCollection<(int X, int Z)> added = [];
         try
         {
-            if (changes is not null) pending.Add(folder, changes);
+            if (changes is not null) added = pending.Add(folder, changes);
         }
         catch (Exception ex) when (FileErrors.IsWriteError(ex))
         {
             pendingError = ex;
         }
 
-        await Task.Run(() => WorldWriter.Write(world, folder, options));
+        try
+        {
+            await Task.Run(() => WorldWriter.Write(world, folder, options));
+        }
+        catch (Exception ex) when (added.Count != 0 && ex is not (WorldWriteIncompleteException or OperationCanceledException))
+        {
+            // The writer left the world's files as they were. Earlier exports still need their rebuilds (#594).
+            try { pending.UndoAdd(folder, added); }
+            catch (Exception cleanupError)
+            {
+                try
+                {
+                    if (logError is null) System.Diagnostics.Trace.TraceError(cleanupError.ToString());
+                    else logError(cleanupError);
+                }
+                catch (Exception) { /* Keep the original export error even if logging fails. */ }
+            }
+            throw;
+        }
         return pendingError;
     }
 }

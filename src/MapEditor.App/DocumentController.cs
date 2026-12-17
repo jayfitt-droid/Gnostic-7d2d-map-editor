@@ -787,7 +787,7 @@ internal sealed class DocumentController
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
             string? folderGuid = replacedLevel ? LevelFile.ReadWorldGuid(folder, template) : null;
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
-                install, _host.RebuildPending, changes);
+                install, _host.RebuildPending, changes, App.LogError);
             string pendingNote = "";
             if (pendingError is not null)
             {
