@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         Title="Settings" Width="620" SizeToContent="Height" ResizeMode="NoResize"
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
-        FocusManager.FocusedElement="{Binding ElementName=GameSection}">
+        FocusManager.FocusedElement="{Binding ElementName=GeneralSection}">
     <Grid Margin="20">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="124" />
@@ -14,11 +14,18 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
         <ListBox AutomationProperties.Name="Settings sections" Margin="0,0,20,0" SelectedIndex="0">
+            <ListBoxItem x:Name="GeneralSection" Content="General" />
             <ListBoxItem x:Name="GameSection" Content="Game" />
             <ListBoxItem x:Name="PrefabsSection" Content="Prefabs" />
             <ListBoxItem x:Name="AppearanceSection" Content="Appearance" />
-            <ListBoxItem x:Name="SavingSection" Content="Saving" />
         </ListBox>
+
+        <StackPanel Grid.Column="1"
+                    Visibility="{Binding IsSelected, ElementName=GeneralSection, Converter={StaticResource BoolToVisibility}}">
+            <CheckBox x:Name="Autosave" Content="_Autosave every 5 minutes" Click="Autosave_Click" />
+            <CheckBox x:Name="CheckForUpdates" Content="Check for _updates at start" Margin="0,8,0,0"
+                      Click="CheckForUpdates_Click" />
+        </StackPanel>
 
         <StackPanel Grid.Column="1"
                     Visibility="{Binding IsSelected, ElementName=GameSection, Converter={StaticResource BoolToVisibility}}">
@@ -74,13 +81,6 @@
                 <RadioButton x:Name="ColourLight" Content="L_ight" GroupName="Colours" Tag="Light" Click="ColourMode_Click" Margin="16,0,0,0" />
                 <RadioButton x:Name="ColourDark" Content="_Dark" GroupName="Colours" Tag="Dark" Click="ColourMode_Click" Margin="16,0,0,0" />
             </StackPanel>
-        </StackPanel>
-
-        <StackPanel Grid.Column="1"
-                    Visibility="{Binding IsSelected, ElementName=SavingSection, Converter={StaticResource BoolToVisibility}}">
-            <CheckBox x:Name="Autosave" Content="_Autosave every 5 minutes" Click="Autosave_Click" />
-            <CheckBox x:Name="CheckForUpdates" Content="Check for _updates at start" Margin="0,8,0,0"
-                      Click="CheckForUpdates_Click" />
         </StackPanel>
 
         <Button Grid.Row="1" Grid.Column="1" Content="_Close" MinWidth="90" Margin="0,16,0,0"
