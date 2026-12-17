@@ -382,6 +382,13 @@ public partial class MainWindow
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var plan = gen.RoadPlan;
         if (buildPlan && plan is null) return false;
+        if (batch is null && buildPlan)
+        {
+            var choice = AskAboutUnbuiltTowns(world, gen, buildPlan: true);
+            if (choice == MessageBoxResult.Cancel || !CanResumeWorldWork(world)) return false;
+            if (choice == MessageBoxResult.Yes)
+                return await BuildTownsAsync() && await RunRoadPlanningAsync(world, gen, reroll: false, afterTownBuild: true);
+        }
         var g = _vm.Generate;
         int seed = plan?.Seed ?? gen.Highways.Seed;
         var stages = StagesFor(world, gen);

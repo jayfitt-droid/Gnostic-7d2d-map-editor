@@ -248,6 +248,7 @@ public partial class MainWindow
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         if (batch is not null && !CanResumeWorldWork(world, ownsBusyState: true)) return false;
         if (!gen.Sites.Any(s => !s.Built)) return false;
+        if (batch is null && !TownsReady()) return false;
         var g = _vm.Generate;
         var library = _vm.Prefabs;
         var stages = StagesFor(world, gen);
@@ -280,6 +281,7 @@ public partial class MainWindow
         NoteHighwaysTakenDown(run.Changes);
         ShowRunStatus($"Built {towns.Count} towns in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));
         _vm.SelectedTool = EditorTool.Select;
-        return true;
+        // Generate all treats an empty town stage as complete.
+        return batch is not null || towns.Count > 0;
     }
 }
