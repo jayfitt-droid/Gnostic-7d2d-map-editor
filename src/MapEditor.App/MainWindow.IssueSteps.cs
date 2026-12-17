@@ -1,6 +1,7 @@
 using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Threading;
@@ -28,6 +29,13 @@ public partial class MainWindow
     private TourList SelectedTourList => StepThroughList.SelectedValue is TourList list ? list : TourList.Issues;
     private bool ShowingGameTour => SelectedTourList != TourList.Issues;
     private bool ShownListHasStops => ShowingGameTour ? _gameTourStops.Any(s => s.CanTeleport) : _issueStepper.HasStops;
+
+    private void GroupIssuesByCheck()
+    {
+        // The rows come in check order (ValidationIssue.InCheckOrder): no sort, so the list, the teleport list and the pictures agree.
+        var check = new PropertyGroupDescription(nameof(ValidationIssue.CheckHeading));
+        CollectionViewSource.GetDefaultView(_vm.Issues).GroupDescriptions.Add(check);
+    }
 
     private void ResetIssueSteps()
     {
@@ -136,7 +144,9 @@ public partial class MainWindow
                 ? TeleportToTourStopAsync(stop) : Task.CompletedTask;
         }
 
-        return _issueStepper.AdjacentIssue(_vm.Issues, IssuesList.SelectedIndex, next) is { } issue
+        // The grouped view orders the rows by check. Headers are not items in this collection.
+        var displayedIssues = IssuesList.Items.Cast<ValidationIssue>().ToArray();
+        return _issueStepper.AdjacentIssue(displayedIssues, IssuesList.SelectedIndex, next) is { } issue
             ? TeleportToIssueAsync(issue) : Task.CompletedTask;
     }
 

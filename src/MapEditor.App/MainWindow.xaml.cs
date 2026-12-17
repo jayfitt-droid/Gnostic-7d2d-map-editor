@@ -94,6 +94,7 @@ public partial class MainWindow : Window
         _document = _documentController.Document;
         InitializeComponent();
         DataContext = _vm;
+        GroupIssuesByCheck();
         InitializeStartScreen();
         StepThroughList.SelectedValue = TourList.Issues;
         Overview.Target = Map;

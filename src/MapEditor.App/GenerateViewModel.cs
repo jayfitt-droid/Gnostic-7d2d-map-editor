@@ -706,9 +706,13 @@ public sealed partial class GenerateViewModel : ObservableObject
         RefreshDone();
     }
 
+    public string StageProgress =>
+        $"{GeneratorRunner.Order.Count(stage => GeneratorPlan.IsComplete(_settings, stage))} of {GeneratorRunner.Order.Count} stages complete";
+
     /// <summary>Refreshes the completion marks on the stage selector after a stage ran or was taken out.</summary>
     public void RefreshDone()
     {
+        OnPropertyChanged(nameof(StageProgress));
         OnPropertyChanged(nameof(TerrainDone));
         OnPropertyChanged(nameof(TerrainSelector));
         OnPropertyChanged(nameof(TerrainNothingPlaced));

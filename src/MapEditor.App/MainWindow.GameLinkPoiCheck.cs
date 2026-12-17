@@ -85,7 +85,7 @@ public partial class MainWindow
                     var exported = WorldXml.ReadPrefabs(Path.Combine(folder, WorldFiles.Prefabs), warnings);
                     if (warnings.Count > 0) throw new InvalidDataException(warnings[0]);
                     view.Prefabs.AddRange(exported);
-                    var differences = GameLinkPoiCheck.Compare(exported, pois, view.Size);
+                    var differences = ValidationIssue.InCheckOrder(GameLinkPoiCheck.Compare(exported, pois, view.Size));
                     return (differences, TeleportList.Build(view, differences, library));
                 });
                 if (!CanCheck()) return;

@@ -27,6 +27,10 @@ public static class Icons
     public static Geometry Erode { get; } = Make("M2,20 L8,10 L11,13 L15,6 L22,20 M15,6 L15,12 L18,15 L18,20 M8,10 L8,15 L6,18 V20");
     public static Geometry MountainRange { get; } = Make("M2,20 L8,10 L11,14 L16,5 L22,20 Z M13,10 L16,12 L18,10 M6,13 L8,15 L10,13");
     public static Geometry Hills { get; } = Make("M2,18 C6,18 6,9 11,9 C15,9 15,16 22,18 Z");
+    // The Generate view's terrain mix: wide pictures of each kind of ground (#686).
+    public static Geometry TerrainPlains { get; } = Make("M1,15 C7,9 13,13 19,10 C25,7 30,11 35,8 V15 Z");
+    public static Geometry TerrainHills { get; } = Make("M1,15 C4,7 13,6 19,15 M13,9 C17,3 26,3 30,10 C32,13 34,14 35,15 M1,15 H35");
+    public static Geometry TerrainMountains { get; } = Make("M1,15 L10,5 L15,10 L22,1 L35,15 Z M19,4.5 L21,6.5 L22.5,5 L24,6.5 L25.2,5.2");
     public static Geometry Highland { get; } = Make("M2,18 L7,8 H16 L22,18 Z");
     public static Geometry GentleSlope { get; } = Make("M2,16 C10,16 12,7 22,7 M2,19 H22");
     public static Geometry SteepSlope { get; } = Make("M2,16 H7 L16,6 H22 M2,19 H22");

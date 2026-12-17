@@ -23,6 +23,29 @@ public sealed class PrefabBiomeTests
         new() { Name = "poi", Position = new Int3(wx, 0, wz), Rotation = rotation };
 
     [Fact]
+    public void Placed_row_has_distinct_location_biome_and_tier_with_fallbacks()
+    {
+        var world = Land();
+        var prefab = At(-40, -27, rotation: 1);
+        var info = Info(20, 100);
+        var row = new PlacedPrefabRow(prefab, info, WorldQuery.BiomeAtPrefab(world, BiomeTable.Vanilla, prefab, info));
+
+        Assert.Equal("40 W, 27 S", row.Location);
+        Assert.Equal("Desert", row.BiomeName);
+        Assert.Equal(MapEditor.Core.Rendering.MapRenderer.BiomeDisplayColor(BiomeTable.Vanilla.FindByColor(Desert)!), row.BiomeColor);
+        Assert.Equal(1, row.Tier);
+        Assert.Equal("40 W, 27 S  \u00b7  tier 1", row.Detail);
+        Assert.Null((row with { Info = info with { HasDifficultyTier = false } }).Tier);
+
+        var unknownWorld = Land(Unknown, Unknown);
+        var missing = new PlacedPrefabRow(prefab, null, WorldQuery.BiomeAtPrefab(unknownWorld, BiomeTable.Vanilla, prefab, null));
+        Assert.Null(missing.BiomeName);
+        Assert.Null(missing.BiomeColor);
+        Assert.Null(missing.Tier);
+        Assert.EndsWith("not in the game folder", missing.Detail);
+    }
+
+    [Fact]
     public void Uses_the_rwg_tag_names()
     {
         var world = Land();
