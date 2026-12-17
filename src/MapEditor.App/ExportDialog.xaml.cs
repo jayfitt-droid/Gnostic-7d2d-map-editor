@@ -129,13 +129,19 @@ public partial class ExportDialog : Window
         UpdateActions(folder);
         InfoText.ToolTip = folder;
         if (folder is null)
+        {
             InfoText.Text = "Enter a name that can be used as a folder name, and a location.";
-        else if (File.Exists(Path.Combine(folder, WorldFiles.Height)))
-            InfoText.Text = $"A world named '{Path.GetFileName(folder)}' already exists in this location. Exporting replaces it.";
-        else if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any())
-            InfoText.Text = $"'{Path.GetFileName(folder)}' already has files in it. The world files will be added alongside them.";
-        else
-            InfoText.Text = $"Exports to {folder}";
+            return;
+        }
+
+        string name = Path.GetFileName(folder);
+        InfoText.Text = ExportFolder.Check(folder) switch
+        {
+            ExportFolderState.HasWorld => $"A world named '{name}' already exists in this location. Exporting replaces it.",
+            ExportFolderState.HasOtherFiles => $"'{name}' already has files in it. The world files will be added alongside them.",
+            ExportFolderState.CannotRead => $"Cannot read the folder '{name}'. Choose another location or name.",
+            _ => $"Exports to {folder}",
+        };
     }
 
     private void Action_Click(object sender, RoutedEventArgs e)
