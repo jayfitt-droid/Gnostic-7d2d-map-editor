@@ -56,17 +56,17 @@ Windows SmartScreen can show "Windows protected your PC". The editor is not sign
 The installed editor looks for a new version at start. If a new version is available, the editor opens a dialog.
 Click **Install** to download the new version and restart the editor. The editor asks whether to save your changes before the download.
 If the download fails, the editor stays open and keeps your work.
-Click **Later** to close the dialog. To turn off this check, open **Edit > Settings...**. Select **Saving**. Clear **Check for updates at start**.
+Click **Later** to close the dialog. To turn off this check, open **Edit > Settings...**. Select **General**. Clear **Check for updates at start**.
 To look for a new version, click **Help > Check for Updates...**. This menu item is unavailable while the editor is busy.
 
 ### Editor settings
 
 Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list on the left.
 
+- **General** controls autosave and the update check at startup. Clear **Autosave every 5 minutes** to turn off autosave.
 - **Game** sets the game folder and its user data folder. Select a recent game folder from the list or click **Browse...**.
 - **Prefabs** controls which prefab sources the editor uses.
 - **Appearance** sets the theme and the colours.
-- **Saving** controls autosave and the update check at startup. Clear **Autosave every 5 minutes** to turn off autosave.
 
 The editor saves each change when you make it. Click **Close** or press **Esc** to close the dialog.
 
