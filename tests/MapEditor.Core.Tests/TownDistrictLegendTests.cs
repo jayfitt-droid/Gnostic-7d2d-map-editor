@@ -8,21 +8,28 @@ namespace MapEditor.Core.Tests;
 
 public sealed class TownDistrictLegendTests
 {
-    [Fact]
-    public void Rows_group_tiles_by_district_name_and_keep_the_colour()
+    public static TheoryData<string[], string[], string[], string[]> DistrictRows => new()
     {
-        var rows = TownDistrictLegend.Rows<string>([("commercial", "red"), ("downtown", "red"), ("commercial", "red")]);
+        // Rows group tiles by district name and keep the colour.
+        {
+            ["commercial", "downtown", "commercial"], ["red", "red", "red"],
+            ["Commercial", "Downtown"], ["red", "red"]
+        },
+        // Rows sort by tile count then name.
+        {
+            ["downtown", "rural", "commercial", "rural"], ["red", "green", "blue", "green"],
+            ["Rural", "Commercial", "Downtown"], ["green", "blue", "red"]
+        },
+    };
 
-        Assert.Equal([("Commercial", "red"), ("Downtown", "red")], rows);
-    }
-
-    [Fact]
-    public void Rows_sort_by_tile_count_then_name()
+    [Theory]
+    [MemberData(nameof(DistrictRows))]
+    public void Rows_group_and_order_districts_with_their_colours(
+        string[] districts, string[] colours, string[] expectedLabels, string[] expectedColours)
     {
-        var rows = TownDistrictLegend.Rows<string>(
-            [("downtown", "red"), ("rural", "green"), ("commercial", "blue"), ("rural", "green")]);
+        var rows = TownDistrictLegend.Rows<string>(districts.Zip(colours));
 
-        Assert.Equal([("Rural", "green"), ("Commercial", "blue"), ("Downtown", "red")], rows);
+        Assert.Equal(expectedLabels.Zip(expectedColours), rows);
     }
 
     [Fact]

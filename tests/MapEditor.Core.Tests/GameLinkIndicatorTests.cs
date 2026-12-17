@@ -7,20 +7,13 @@ public sealed class GameLinkIndicatorTests
     private static readonly string ExportFolder = Path.Combine("GeneratedWorlds", "My Island");
     private static readonly GameLinkStatus Ready = new("My Island", true, GameLinkState.Ready, "1.2.0", null);
 
-    [Fact]
-    public void Shows_disconnected_when_the_game_does_not_reply()
-    {
-        var indicator = GameLinkWorld.Indicator(ExportFolder, null);
-
-        Assert.Equal(GameLinkIndicatorState.Disconnected, indicator.State);
-        Assert.Equal("Game Link disconnected", indicator.Text);
-    }
-
     [Theory]
+    // No status reply or reported error means disconnected.
+    [InlineData(GameLinkError.None)]
     [InlineData(GameLinkError.Unavailable)]
     [InlineData(GameLinkError.NoReply)]
     [InlineData(GameLinkError.InvalidReply)]
-    public void Stays_disconnected_for_errors_that_are_not_a_mod_mismatch(GameLinkError error)
+    public void Stays_disconnected_without_a_status_or_mod_mismatch(GameLinkError error)
     {
         var indicator = GameLinkWorld.Indicator(ExportFolder, null, error);
 

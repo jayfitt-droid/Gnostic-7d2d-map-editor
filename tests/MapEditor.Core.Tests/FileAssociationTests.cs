@@ -8,22 +8,18 @@ public sealed class FileAssociationTests
     private const string IconPath = @"C:\Program Files\Gnostic\current\7dmap.ico";
     private const string OpenCommand = "\"C:\\Program Files\\Gnostic\\current\\Gnostic.exe\" \"%1\"";
 
-    [Fact]
-    public void Project_extension_maps_to_the_Gnostic_program_identifier()
+    [Theory]
+    // The project extension maps to the Gnostic program identifier.
+    [InlineData(".7dmap", "Gnostic.7dmap")]
+    [InlineData("Gnostic.7dmap", "Gnostic map project")]
+    // The open command quotes the exe path and project argument.
+    [InlineData(@"Gnostic.7dmap\shell\open\command", OpenCommand)]
+    [InlineData(@"Gnostic.7dmap\DefaultIcon", "\"C:\\Program Files\\Gnostic\\current\\7dmap.ico\",0")]
+    public void Project_file_association_has_the_expected_registry_value(string key, string expected)
     {
         var entries = FileAssociation.Entries(ExePath, IconPath).ToDictionary(entry => entry.Key, entry => entry.Value);
 
-        Assert.Equal("Gnostic.7dmap", entries[".7dmap"]);
-        Assert.Equal("Gnostic map project", entries["Gnostic.7dmap"]);
-    }
-
-    [Fact]
-    public void Open_command_quotes_the_exe_path_and_project_argument()
-    {
-        var entries = FileAssociation.Entries(ExePath, IconPath).ToDictionary(entry => entry.Key, entry => entry.Value);
-
-        Assert.Equal(OpenCommand, entries[@"Gnostic.7dmap\shell\open\command"]);
-        Assert.Equal("\"C:\\Program Files\\Gnostic\\current\\7dmap.ico\",0", entries[@"Gnostic.7dmap\DefaultIcon"]);
+        Assert.Equal(expected, entries[key]);
     }
 
     [Theory]

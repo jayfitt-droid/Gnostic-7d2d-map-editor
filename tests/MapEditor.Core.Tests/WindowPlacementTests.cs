@@ -9,22 +9,39 @@ public sealed class WindowPlacementTests
     private static readonly WindowPlacement.Monitor Secondary = new(new Bounds(-1600, 40, 1600, 860), 1);
     private static readonly WindowPlacement.Monitor HighDpi = new(new Bounds(1920, 0, 2560, 1400), 1.5);
 
-    [Fact]
-    public void RestoresWindowOnPrimaryMonitor()
+    [Theory]
+    // Restores a window on the primary monitor.
+    [InlineData(false, 120, 70, 1200, 700, 120, 70, 1200, 700)]
+    // Restores a window at a negative desktop position.
+    [InlineData(false, -1480, 90, 1200, 700, -1480, 90, 1200, 700)]
+    // Shifts a partly off-screen window into the work area.
+    [InlineData(false, -1700, 30, 1200, 700, -1600, 40, 1200, 700)]
+    // Shrinks an oversized window to the secondary work area.
+    [InlineData(false, -1480, 60, 2100, 1200, -1600, 40, 1600, 860)]
+    // Scales size at the target DPI without scaling the desktop origin.
+    [InlineData(true, 2100, 100, 1200, 700, 2100, 100, 1800, 1050)]
+    // Fits the scaled window to the high-DPI monitor.
+    [InlineData(true, 3500, 500, 1200, 700, 2680, 350, 1800, 1050)]
+    // Uses the monitor with more of the title bar across a mixed-DPI boundary.
+    [InlineData(true, 1750, 100, 1200, 700, 1920, 100, 1800, 1050)]
+    public void RestoresWindowWithinTheTargetMonitorWorkArea(bool useHighDpiMonitor,
+        double left, double top, double width, double height,
+        double expectedLeft, double expectedTop, double expectedWidth, double expectedHeight)
     {
-        Assert.Equal(new Bounds(120, 70, 1200, 700), Restore(120, 70, 1200, 700, [Primary, Secondary]));
+        Assert.Equal(new Bounds(expectedLeft, expectedTop, expectedWidth, expectedHeight),
+            Restore(left, top, width, height, [Primary, useHighDpiMonitor ? HighDpi : Secondary]));
     }
 
-    [Fact]
-    public void RestoresWindowAtNegativeDesktopPosition()
+    [Theory]
+    // The saved monitor is gone.
+    [InlineData(-1480, 90)]
+    // Too little of the title bar is visible at the right edge.
+    [InlineData(1870, 60)]
+    // Too little of the title bar is visible at the top edge.
+    [InlineData(100, -24)]
+    public void UsesDefaultWhenTheSavedTitleBarIsNotSufficientlyVisible(double left, double top)
     {
-        Assert.Equal(new Bounds(-1480, 90, 1200, 700), Restore(-1480, 90, 1200, 700, [Primary, Secondary]));
-    }
-
-    [Fact]
-    public void UsesDefaultWhenMonitorIsGone()
-    {
-        Assert.Null(Restore(-1480, 90, 1200, 700, [Primary]));
+        Assert.Null(Restore(left, top, 1200, 700, [Primary]));
     }
 
     [Theory]
@@ -34,42 +51,5 @@ public sealed class WindowPlacementTests
     public void UsesDefaultWhenNoPositionWasSaved(double? left, double? top)
     {
         Assert.Null(Restore(left, top, 1200, 700, [Primary, Secondary]));
-    }
-
-    [Fact]
-    public void ShiftsPartlyOffScreenWindowIntoWorkArea()
-    {
-        Assert.Equal(new Bounds(-1600, 40, 1200, 700), Restore(-1700, 30, 1200, 700, [Primary, Secondary]));
-    }
-
-    [Fact]
-    public void UsesDefaultWhenTooLittleOfTitleBarIsVisible()
-    {
-        Assert.Null(Restore(1870, 60, 1200, 700, [Primary]));
-        Assert.Null(Restore(100, -24, 1200, 700, [Primary]));
-    }
-
-    [Fact]
-    public void ShrinksOversizedWindowToWorkArea()
-    {
-        Assert.Equal(Secondary.WorkArea, Restore(-1480, 60, 2100, 1200, [Primary, Secondary]));
-    }
-
-    [Fact]
-    public void ScalesSizeAtTargetDpiWithoutScalingDesktopOrigin()
-    {
-        Assert.Equal(new Bounds(2100, 100, 1800, 1050), Restore(2100, 100, 1200, 700, [Primary, HighDpi]));
-    }
-
-    [Fact]
-    public void FitsScaledWindowToHighDpiMonitor()
-    {
-        Assert.Equal(new Bounds(2680, 350, 1800, 1050), Restore(3500, 500, 1200, 700, [Primary, HighDpi]));
-    }
-
-    [Fact]
-    public void UsesMonitorWithMoreOfTitleBarAcrossMixedDpiBoundary()
-    {
-        Assert.Equal(new Bounds(1920, 100, 1800, 1050), Restore(1750, 100, 1200, 700, [Primary, HighDpi]));
     }
 }

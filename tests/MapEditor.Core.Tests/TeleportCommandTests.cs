@@ -11,12 +11,10 @@ public sealed class TeleportCommandTests
     [InlineData(1593, 1305, Facing.S, "teleport 1593 1305 s")]
     [InlineData(10, -20, Facing.NE, "teleport 10 -20 ne")]
     [InlineData(10, -20, Facing.SW, "teleport 10 -20 sw")]
-    public void A_command_has_the_game_coordinates_and_the_facing(int x, int z, Facing facing, string expected) =>
+    // Without a facing the command has only the coordinates.
+    [InlineData(-5, 7, null, "teleport -5 7")]
+    public void A_command_has_the_game_coordinates_and_optional_facing(int x, int z, Facing? facing, string expected) =>
         Assert.Equal(expected, TeleportCommand.Format(x, z, facing));
-
-    [Fact]
-    public void Without_a_facing_the_command_has_only_the_coordinates() =>
-        Assert.Equal("teleport -5 7", TeleportCommand.Format(-5, 7, null));
 
     [Fact]
     public void A_grid_cell_is_given_in_the_same_game_coordinates_as_the_status_bar()

@@ -55,26 +55,19 @@ public sealed class MessageLogTests
         Assert.Equal(_now, line.Time);
     }
 
-    [Fact]
-    public void ProgressFromAnotherSourceAddsALine()
+    [Theory]
+    // Progress from another source adds its own line.
+    [InlineData("Drawing the map image... 10%", MessageKind.Progress, "map image")]
+    // Routine lines do not end a progress line.
+    [InlineData("Autosaved at 14:05.", MessageKind.Routine, null)]
+    public void ProgressCanUpdateItsLineAfterAnUnrelatedLine(string text, MessageKind kind, string? source)
     {
         var log = NewLog();
         log.Add("Picture 1 of 3...", MessageKind.Progress, "pictures");
-        log.Add("Drawing the map image... 10%", MessageKind.Progress, "map image");
+        log.Add(text, kind, source);
         log.Add("Picture 2 of 3...", MessageKind.Progress, "pictures");
 
-        Assert.Equal(["Picture 2 of 3...", "Drawing the map image... 10%"], log.Lines.Select(l => l.Text));
-    }
-
-    [Fact]
-    public void RoutineLinesDoNotEndAProgressLine()
-    {
-        var log = NewLog();
-        log.Add("Picture 1 of 3...", MessageKind.Progress, "pictures");
-        log.Add("Autosaved at 14:05.", MessageKind.Routine);
-        log.Add("Picture 2 of 3...", MessageKind.Progress, "pictures");
-
-        Assert.Equal(["Picture 2 of 3...", "Autosaved at 14:05."], log.Lines.Select(l => l.Text));
+        Assert.Equal(["Picture 2 of 3...", text], log.Lines.Select(l => l.Text));
     }
 
     [Fact]

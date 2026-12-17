@@ -10,10 +10,24 @@ public sealed class PieSlicesTests
         Assert.Equal(new PieSlice(0, 360), Assert.Single(PieSlices.FromShares([100])));
     }
 
-    [Fact]
-    public void Two_shares_follow_input_order_clockwise()
+    public static TheoryData<double[], double[], double[]> SliceAngles => new()
     {
-        Assert.Equal<PieSlice>([new(0, 270), new(270, 90)], PieSlices.FromShares([75, 25]));
+        // Two shares follow input order clockwise.
+        { [75, 25], [0, 270], [270, 90] },
+        // Nonpositive shares keep their positions without taking space.
+        { [25, 0, -10, 75, 0], [0, 90, 90, 90, 360], [90, 0, 0, 270, 0] },
+        // Non-finite shares take no space.
+        { [50, double.NaN, double.PositiveInfinity], [0, 360, 360], [360, 0, 0] },
+    };
+
+    [Theory]
+    [MemberData(nameof(SliceAngles))]
+    public void Shares_give_slices_in_input_order_with_only_positive_finite_shares_taking_space(
+        double[] shares, double[] startAngles, double[] sweepAngles)
+    {
+        var expected = startAngles.Zip(sweepAngles, (start, sweep) => new PieSlice(start, sweep));
+
+        Assert.Equal<PieSlice>(expected, PieSlices.FromShares(shares));
     }
 
     [Theory]
@@ -26,20 +40,6 @@ public sealed class PieSlicesTests
         Assert.Equal(360 * (60 / total), slices[0].SweepAngle, precision: 10);
         Assert.Equal(slices[0].SweepAngle, slices[1].StartAngle);
         Assert.Equal(360, slices[1].StartAngle + slices[1].SweepAngle);
-    }
-
-    [Fact]
-    public void Nonpositive_shares_keep_their_position_without_taking_space()
-    {
-        Assert.Equal<PieSlice>([new(0, 90), new(90, 0), new(90, 0), new(90, 270), new(360, 0)],
-            PieSlices.FromShares([25, 0, -10, 75, 0]));
-    }
-
-    [Fact]
-    public void Non_finite_shares_take_no_space()
-    {
-        Assert.Equal<PieSlice>([new(0, 360), new(360, 0), new(360, 0)],
-            PieSlices.FromShares([50, double.NaN, double.PositiveInfinity]));
     }
 
     [Fact]

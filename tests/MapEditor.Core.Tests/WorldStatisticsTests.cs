@@ -116,22 +116,16 @@ public sealed class WorldStatisticsTests
         return Measure(world, library).Towns;
     }
 
-    [Fact]
-    public void Offset_tiles_that_share_part_of_an_edge_are_one_town()
+    [Theory]
+    // Offset tiles sharing part of an edge count as one town.
+    [InlineData("rwg_tile_residential_straight", 150, 50, 1)]
+    // Tiles of mixed sizes sharing part of an edge count as one town.
+    [InlineData("rwg_tile_downtown_big", 300, 200, 1)]
+    // Tiles touching only at a corner count as separate towns.
+    [InlineData("rwg_tile_residential_straight", 150, 150, 2)]
+    public void Towns_join_tiles_that_share_part_of_an_edge(string firstTile, int otherX, int otherZ, int expected)
     {
-        Assert.Equal(1, TownsOf(("rwg_tile_residential_straight", 0, 0), ("rwg_tile_residential_straight", 150, 50)));
-    }
-
-    [Fact]
-    public void Tiles_of_mixed_sizes_that_share_part_of_an_edge_are_one_town()
-    {
-        Assert.Equal(1, TownsOf(("rwg_tile_downtown_big", 0, 0), ("rwg_tile_residential_straight", 300, 200)));
-    }
-
-    [Fact]
-    public void Tiles_that_touch_only_at_a_corner_are_separate_towns()
-    {
-        Assert.Equal(2, TownsOf(("rwg_tile_residential_straight", 0, 0), ("rwg_tile_residential_straight", 150, 150)));
+        Assert.Equal(expected, TownsOf((firstTile, 0, 0), ("rwg_tile_residential_straight", otherX, otherZ)));
     }
 
     [Fact]
