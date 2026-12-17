@@ -4,8 +4,11 @@ using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Validate;
 
-/// <summary>An unconnected street exit at a grid cell. Directions are north (+Z), east, south and west.</summary>
-public sealed record DeadEnd(PrefabInstance Tile, int Dir, int X, int Z);
+/// <summary>
+/// An unconnected street exit at a grid cell. Directions are north (+Z), east, south and west.
+/// Blocker is the street tile whose closed side the exit faces, or null when nothing is in front of it.
+/// </summary>
+public sealed record DeadEnd(PrefabInstance Tile, int Dir, int X, int Z, PrefabInstance? Blocker = null);
 
 public static class DeadEnds
 {
@@ -21,16 +24,24 @@ public static class DeadEnds
         foreach (var (prefab, tile) in tiles.Values)
             for (int dir = 0; dir < 4; dir++)
             {
-                if ((tile.Exits & (1 << dir)) == 0 || HighwayStage.AdjacentStreetTile(tile.Rect, dir, hasTile) is not null)
-                    continue;
+                if ((tile.Exits & (1 << dir)) == 0) continue;
+
+                PrefabInstance? blocker = null;
+                if (HighwayStage.AdjacentStreetTile(tile.Rect, dir, hasTile) is { } neighbour)
+                {
+                    var (neighbourPrefab, neighbourTile) = tiles[neighbour];
+                    int facing = (dir + 2) & 3;
+                    if ((neighbourTile.Exits & (1 << facing)) != 0) continue;
+                    blocker = neighbourPrefab;
+                }
 
                 var exit = tile.ExitPoint(dir);
                 int x = (int)exit.X, z = (int)exit.Y;
                 var outward = HighwayStage.Outward(dir);
                 int dx = (int)outward.X, dz = (int)outward.Y;
                 if (!world.Height.Contains(x, z) || !world.Height.Contains(x + dx, z + dz)) continue;
-                if (world.Roads is { } roads && HasRoad(roads, x, z, dx, dz)) continue;
-                results.Add(new(prefab, dir, x, z));
+                if (blocker is null && world.Roads is { } roads && HasRoad(roads, x, z, dx, dz)) continue;
+                results.Add(new(prefab, dir, x, z, blocker));
             }
         return results;
     }

@@ -39,6 +39,37 @@ public sealed class DeadEndTests
     }
 
     [Fact]
+    public void Only_an_exit_facing_a_closed_side_is_blocked()
+    {
+        var world = TestWorlds.Flat(Size);
+        var straight = PlaceTile(world, Straight, 150, 150, 0);
+        var east = PlaceTile(world, Straight, 300, 150, 0);
+        var cap = PlaceTile(world, Cap, 151, 301, 2);
+
+        Assert.Equal(new[]
+        {
+            new DeadEnd(straight, 0, 225, 299, cap),
+            new DeadEnd(straight, 2, 225, 150),
+            new DeadEnd(east, 0, 375, 299),
+            new DeadEnd(east, 2, 375, 150),
+            new DeadEnd(cap, 0, 226, 450),
+        }, DeadEnds.Find(world, Library));
+    }
+
+    [Fact]
+    public void Road_paint_in_front_of_a_blocked_exit_does_not_cover_it()
+    {
+        var world = TestWorlds.Flat(Size);
+        var straight = PlaceTile(world, Straight, 150, 150, 0);
+        var cap = PlaceTile(world, Cap, 150, 300, 2);
+        var roads = world.Roads = new Grid<byte>(Size, Size);
+        for (int z = 300; z <= 305; z++)
+            roads[225, z] = (byte)RoadType.Asphalt;
+
+        Assert.Contains(new DeadEnd(straight, 0, 225, 299, cap), DeadEnds.Find(world, Library));
+    }
+
+    [Fact]
     public void A_road_strip_in_front_of_the_exit_covers_it()
     {
         var world = TestWorlds.Flat(Size);
@@ -159,6 +190,20 @@ public sealed class DeadEndTests
         var issue = Assert.Single(WorldValidator.Validate(world, Library), issue => issue.Message.Contains("dead end"));
         Assert.Equal((IssueSeverity.Warning, 225, 150), (issue.Severity, issue.X, issue.Z));
         Assert.Contains("south edge", issue.Message);
+        Assert.Null(issue.Fix);
+    }
+
+    [Fact]
+    public void Validate_names_the_tile_blocking_the_exit()
+    {
+        var world = TestWorlds.Flat(Size);
+        PlaceTile(world, Straight, 150, 150, 0);
+        PlaceTile(world, Cap, 150, 300, 2);
+
+        var issue = Assert.Single(WorldValidator.Validate(world, Library), issue => issue.Message.Contains("closed side of"));
+        Assert.Equal((IssueSeverity.Warning, 225, 299), (issue.Severity, issue.X, issue.Z));
+        Assert.Equal($"{Straight}: the street ends at its north edge. It meets the closed side of {Cap}, so it is a dead end.",
+            issue.Message);
         Assert.Null(issue.Fix);
     }
 

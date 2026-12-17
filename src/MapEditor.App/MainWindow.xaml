@@ -773,7 +773,7 @@
                                         <CheckBox Content="World _grid (150 m, where towns snap)" IsChecked="{Binding ShowWorldGrid}" Margin="0,3"
                                                   ToolTip="The world's 150 m street-tile grid. Town sites and the Town tool put towns on it. Shows once you zoom in far enough." />
                                         <CheckBox Content="Dead _ends" IsChecked="{Binding ShowDeadEnds}" Margin="0,3"
-                                                  ToolTip="Marks street tile exits with no road or street tile in front of them" />
+                                                  ToolTip="Marks street tile exits with no road or street tile in front of them, or that face the closed side of the next tile" />
                                         <CheckBox Content="T_own districts" IsChecked="{Binding ShowTownDistricts}" Margin="0,3"
                                                   ToolTip="Tints each built town's street tiles by district" />
                                         <CheckBox Content="PO_I tiers" IsChecked="{Binding ShowPoiTiers}" Margin="0,3"
