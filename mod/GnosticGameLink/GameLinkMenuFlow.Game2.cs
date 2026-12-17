@@ -1,6 +1,7 @@
 #if GAME2
 using MapEditor.Core.GameLink;
 using Platform;
+using Step = MapEditor.Core.GameLink.GameLinkMenuTimeout.Step;
 
 namespace GnosticGameLink;
 
@@ -64,7 +65,7 @@ internal sealed partial class GameLinkMenuFlow
         }
 
         continuing = found;
-        step = Step.SelectTarget;
+        Enter(Step.SelectTarget);
         if (continuing)
             buttons.btnContinueGame_OnPressed(buttons.btnContinueGame, -1);
         else
@@ -111,7 +112,7 @@ internal sealed partial class GameLinkMenuFlow
             else
                 page.txtGameName.Text = request.Save;
         }
-        step = Step.PressStart;
+        Enter(Step.PressStart);
     }
 
     private void PressStart(GameLinkOpenRequest request)
@@ -144,7 +145,7 @@ internal sealed partial class GameLinkMenuFlow
             Finish("failed", "not_ready");
             return;
         }
-        step = Step.WaitForSave;
+        Enter(Step.WaitForSave);
         page.BtnStart_OnPressed(page.btnStart, -1);
     }
 

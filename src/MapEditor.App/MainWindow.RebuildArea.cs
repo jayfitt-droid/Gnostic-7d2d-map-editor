@@ -160,7 +160,8 @@ public partial class MainWindow
             }
 
             var (result, _) = await PollPlaytestAsync(
-                (status, expired) => GameLinkRebuild.Wait(status, target.World, target.Save, id, expired), wait.Token);
+                (status, expired) => GameLinkRebuild.Wait(status, target.World, target.Save, id, expired),
+                wait.Token, timeout: GameLinkRebuild.WaitTimeout);
             wait.Token.ThrowIfCancellationRequested();
             // The game loaded the folder's current files, so it holds no older layout (#245), and it rebuilt the
             // chunks this rebuild sent (#311). An export during the wait can add newer chunks, so only those are
