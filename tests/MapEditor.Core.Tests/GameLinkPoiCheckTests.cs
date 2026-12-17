@@ -41,12 +41,18 @@ public sealed class GameLinkPoiCheckTests : IDisposable
             {
                 Assert.Equal("Other height", issue.Kind);
                 Assert.Equal("lower is 3 m lower in the game.", issue.Message);
+                Assert.Equal(("lower", "-3 m", "Height"), (issue.Subject, issue.Value, issue.ValueName));
                 Assert.Equal((55, 56), (issue.X, issue.Z));
             },
-            issue => Assert.Equal("Moved", issue.Kind),
             issue =>
             {
                 Assert.Equal("Moved", issue.Kind);
+                Assert.Equal(("rotation", "0 m", "Moved"), (issue.Subject, issue.Value, issue.ValueName));
+            },
+            issue =>
+            {
+                Assert.Equal("Moved", issue.Kind);
+                Assert.Equal(("moved", "1 m", "Moved"), (issue.Subject, issue.Value, issue.ValueName));
                 Assert.Equal((52, 54), (issue.X, issue.Z));
             },
             issue =>

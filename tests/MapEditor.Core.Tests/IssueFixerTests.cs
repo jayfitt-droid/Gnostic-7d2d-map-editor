@@ -49,6 +49,7 @@ public sealed class IssueFixerTests
         var issue = Assert.Single(Validate(world), i => i.Message.Contains("doesn't meet the road"));
         Assert.Equal(new IssueFix(FixKind.LevelRoad, house), issue.Fix);
         Assert.Equal("Road height mismatch", issue.CheckHeading);
+        Assert.Equal((house.Name, "3.0 m", "Max. gap"), (issue.Subject, issue.Value, issue.ValueName));
         Assert.Null(issue.Kind);
 
         Assert.NotNull(IssueFixer.Apply(world, Library, issue.Fix!, new EditSession("Fix", world)));

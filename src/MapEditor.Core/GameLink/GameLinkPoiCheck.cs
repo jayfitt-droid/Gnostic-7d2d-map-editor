@@ -46,10 +46,11 @@ public static class GameLinkPoiCheck
         }
 
         var issues = new List<ValidationIssue>();
-        void Add(string kind, string message, int x, int z) =>
+        void Add(string kind, string message, int x, int z, string subject, string? value = null, string? valueName = null) =>
             issues.Add(new ValidationIssue(IssueSeverity.Warning, message,
                 (int)Math.Clamp((long)x + worldSize / 2, 0, worldSize - 1),
-                (int)Math.Clamp((long)z + worldSize / 2, 0, worldSize - 1), kind, Check: kind));
+                (int)Math.Clamp((long)z + worldSize / 2, 0, worldSize - 1), kind,
+                Check: kind, Subject: subject, Value: value, ValueName: valueName));
 
         for (int i = 0; i < exported.Count; i++)
         {
@@ -57,7 +58,7 @@ public static class GameLinkPoiCheck
             var (x, _, z) = expected.Position;
             if (!matches.TryGetValue(i, out int found))
             {
-                Add("Missing in game", $"{expected.Name} is missing in the game.", x, z);
+                Add("Missing in game", $"{expected.Name} is missing in the game.", x, z, expected.Name);
                 continue;
             }
 
@@ -65,20 +66,22 @@ public static class GameLinkPoiCheck
             long dy = actual.Y - ExpectedY(expected, actual);
             if (actual.X != x || actual.Z != z || actual.Rotation != expected.Rotation)
             {
+                double dx = (double)actual.X - x, dz = (double)actual.Z - z;
                 Add("Moved", $"{expected.Name} moved in the game. Expected ({x}, {z}), rotation {expected.Rotation}. " +
-                    $"Found ({actual.X}, {actual.Z}), rotation {actual.Rotation}.", actual.X, actual.Z);
+                    $"Found ({actual.X}, {actual.Z}), rotation {actual.Rotation}.", actual.X, actual.Z,
+                    expected.Name, FormattableString.Invariant($"{Math.Sqrt(dx * dx + dz * dz):0} m"), "Moved");
             }
             else if (dy != 0)
             {
                 Add("Other height", $"{expected.Name} is {Math.Abs(dy)} m {(dy < 0 ? "lower" : "higher")} in the game.",
-                    actual.X, actual.Z);
+                    actual.X, actual.Z, expected.Name, FormattableString.Invariant($"{dy:+0;-0} m"), "Height");
             }
         }
 
         for (int i = 0; i < game.Count; i++)
         {
             var actual = game[i];
-            if (!used[i]) Add("Not in prefabs.xml", $"{actual.Name} is in the game but missing from prefabs.xml.", actual.X, actual.Z);
+            if (!used[i]) Add("Not in prefabs.xml", $"{actual.Name} is in the game but missing from prefabs.xml.", actual.X, actual.Z, actual.Name);
         }
         return issues;
     }
