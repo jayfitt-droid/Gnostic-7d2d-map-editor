@@ -86,8 +86,14 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _cursorText = "";
     [ObservableProperty] private WorldStatsViewModel? _worldStats;
     [ObservableProperty] private string _worldStatsStatus = "";
-    [ObservableProperty] private string _gameFolderText = "";
-    [ObservableProperty] private string _gameDataFolderText = "";
+    [ObservableProperty] private string _gameFolderPath = "";
+    [ObservableProperty] private string _gameFolderStatus = "";
+    [ObservableProperty] private bool _gameFolderLoadSucceeded;
+    [ObservableProperty] private string _gameVersionLabel = "";
+    [ObservableProperty] private string _gameUserDataPath = "";
+    [ObservableProperty] private string _gameUserDataSource = "";
+    [ObservableProperty] private string _gameFolderLoadNote = "";
+    [ObservableProperty] private IReadOnlyList<string> _gameUserDataNotes = [];
     [ObservableProperty] private bool _needsGameFolder;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(CanBuildLand), nameof(CanCheckForUpdates), nameof(CanUseToolOptions))] private bool _isBusy;
 

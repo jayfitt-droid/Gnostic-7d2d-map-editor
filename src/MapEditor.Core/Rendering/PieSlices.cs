@@ -25,5 +25,18 @@ public static class PieSlices
         return slices;
     }
 
+    /// <summary>Leaves a gap of up to two degrees, with at least half of each slice kept visible.</summary>
+    public static IReadOnlyList<PieSlice> DonutFromShares(IReadOnlyList<double> shares)
+    {
+        var slices = FromShares(shares);
+        return slices.Select(slice =>
+        {
+            if (slice.SweepAngle == 360) return slice;
+
+            double gap = Math.Min(2, slice.SweepAngle / 2);
+            return new PieSlice(slice.StartAngle + gap / 2, slice.SweepAngle - gap);
+        }).ToArray();
+    }
+
     private static double Usable(double share) => double.IsFinite(share) && share > 0 ? share : 0;
 }

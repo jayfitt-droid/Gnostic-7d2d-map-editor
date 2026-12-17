@@ -264,7 +264,11 @@ public partial class MainWindow : Window
         }
 
         _vm.NeedsGameFolder = false;
-        _vm.GameFolderText = folder + "\n(loading prefabs...)";
+        _vm.GameFolderPath = "";
+        _vm.GameFolderStatus = "(loading prefabs...)";
+        _vm.GameFolderLoadSucceeded = false;
+        _vm.GameFolderLoadNote = "";
+        ShowGameInstallDetails(null);
         var sw = Stopwatch.StartNew();
         GameInstall? install = null;
         BiomeTable biomes;
@@ -273,6 +277,7 @@ public partial class MainWindow : Window
         GameNames names;
         try
         {
+            _vm.GameFolderPath = WorldFiles.NormalizeFolder(folder);
             string? userDataOverride = _settings.UserDataFolderFor(folder);
             var selected = await Task.Run(() => GameInstall.Open(folder, userDataOverride));
             install = selected;
@@ -283,7 +288,7 @@ public partial class MainWindow : Window
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             App.LogError(ex);
-            UseNoGameData($"{folder}\nCouldn't be read, so biomes, prefabs and stamps are unavailable: {ex.Message}", install);
+            UseNoGameData($"Couldn't be read, so biomes, prefabs and stamps are unavailable: {ex.Message}", install, _vm.GameFolderPath);
             _vm.Report("Couldn't read the game folder: " + ex.Message, MessageKind.Error);
             return false;
         }
@@ -302,8 +307,11 @@ public partial class MainWindow : Window
         LoadMixer();
         RebuildGameTour();
         Map.InvalidateVisual();
-        _vm.GameFolderText = $"{folder}\n{prefabs.Count:N0} prefabs, {stamps.Names.Count} stamps, {biomes.Biomes.Count} biomes ({sw.Elapsed.TotalSeconds:0.0} s)"
-            + (prefabs.Skipped == 0 ? "" : $"\n{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.");
+        _vm.GameFolderPath = install.Root;
+        _vm.GameFolderStatus = WorldStatsDisplay.GameFolderStatus(prefabs.Count, stamps.Names.Count, biomes.Biomes.Count, sw.Elapsed);
+        _vm.GameFolderLoadSucceeded = true;
+        _vm.GameFolderLoadNote = prefabs.Skipped == 0 ? "" :
+            $"{prefabs.Skipped:N0} prefab file{(prefabs.Skipped == 1 ? "" : "s")} or folder{(prefabs.Skipped == 1 ? "" : "s")} couldn't be read and were left out.";
         if (rememberFolder || !_settings.RecentGameFolders.Any(path => GameInstall.IsValid(path) && WorldFiles.SameFolder(install.Root, path)))
             _settings.RememberGameFolder(install.Root);
         UpdateGeneratorPrefabs();
@@ -320,23 +328,31 @@ public partial class MainWindow : Window
         ShowGameLinkStatus(null);
         UpdatePlayerPolling();
 
-        if (install is null)
-        {
-            _vm.GameDataFolderText = "";
-            return;
-        }
-        var data = install.UserData;
-        _vm.GameDataFolderText = $"Game {install.VersionLabel}\nUser data: {data.Root} ({data.SourceText})"
-            + (data.HasUndeadLegacy ? "\nUndead Legacy: worlds and saves in UndeadLegacy\\GeneratedWorlds and UndeadLegacy\\Saves." : "")
-            + (install.SavedUserDataFolderWarning is { } warning ? $"\n{warning}" : "");
+        ShowGameInstallDetails(install);
+    }
+
+    private void ShowGameInstallDetails(GameInstall? install)
+    {
+        _vm.GameVersionLabel = install is null ? "" : $"Game {install.VersionLabel}";
+        _vm.GameUserDataPath = install?.UserData.Root ?? "";
+        _vm.GameUserDataSource = install is null ? "" : $"({install.UserData.SourceText})";
+
+        var notes = new List<string>();
+        if (install?.UserData.HasUndeadLegacy == true)
+            notes.Add(@"Undead Legacy: worlds and saves in UndeadLegacy\GeneratedWorlds and UndeadLegacy\Saves.");
+        if (install?.SavedUserDataFolderWarning is { } warning) notes.Add(warning);
+        _vm.GameUserDataNotes = notes;
     }
 
     /// <summary>Carries on without game data: the game's vanilla biome colours, no prefabs or stamps.</summary>
-    private void UseNoGameData(string folderText, GameInstall? install = null)
+    private void UseNoGameData(string status, GameInstall? install = null, string folder = "")
     {
         _clipboard.Cancel();
         if (!ReferenceEquals(_install, install) || install is null) UseGameInstall(install);
-        _vm.GameFolderText = folderText;
+        _vm.GameFolderPath = install?.Root ?? folder;
+        _vm.GameFolderStatus = status;
+        _vm.GameFolderLoadSucceeded = false;
+        _vm.GameFolderLoadNote = "";
         GameNames.Current = GameNames.Empty;
         _vm.Biomes = BiomeTable.Vanilla;
         _vm.Prefabs = PrefabLibrary.Empty;

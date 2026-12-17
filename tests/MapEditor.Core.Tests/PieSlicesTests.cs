@@ -48,4 +48,22 @@ public sealed class PieSlicesTests
         Assert.Empty(PieSlices.FromShares([0, -10, 0]));
         Assert.Empty(PieSlices.FromShares([]));
     }
+
+    [Fact]
+    public void Donut_has_gaps_between_segments()
+    {
+        Assert.Equal<PieSlice>([new(1, 268), new(271, 88)], PieSlices.DonutFromShares([75, 25]));
+    }
+
+    [Fact]
+    public void Donut_keeps_a_tiny_share_visible_and_a_single_share_whole()
+    {
+        var slices = PieSlices.DonutFromShares([99.9, 0.1]);
+        Assert.True(slices[1].SweepAngle > 0);
+        Assert.Equal(0.18, slices[1].SweepAngle, precision: 9);
+
+        var single = PieSlices.DonutFromShares([0, 100]);
+        Assert.Equal(new PieSlice(0, 0), single[0]);
+        Assert.Equal(new PieSlice(0, 360), single[1]);
+    }
 }
