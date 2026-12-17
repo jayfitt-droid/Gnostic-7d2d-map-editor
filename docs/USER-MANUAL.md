@@ -512,7 +512,7 @@ Lake, river and water stamps always fill with water. Water border stamps fill to
 1. Select **Mountain range** in the **Terrain** group or press **X**.
 2. Hold the left mouse button and trace the area on the map.
 3. Release the button to close the outline and show the preview.
-4. Set the options on the left rail. The preview updates as you change the options.
+4. Set **Type** and **Foothills** in the options panel on the left. Set the **Shape**, **Surface**, and **Seed** options below them. The preview updates as you change the options.
 5. Press **Enter** to build the range.
 
 Press **Esc** to cancel the preview. To change the outline, cancel the preview and trace the area again. Press **Ctrl+Z** to undo the whole range.
@@ -521,7 +521,7 @@ Press **Esc** to cancel the preview. To change the outline, cancel the preview a
 |---|---|
 | **Type** | **Mountains** makes ridges and peaks. **Hills** makes low, rounded slopes. **Highland** makes a high, almost flat top. |
 | **Foothills** | **Gentle** makes long, low slopes. **Steep** makes short, steep slopes. **Rock steps** adds patches of cliffs and ledges. **Mixed** changes the slope style along the edge. |
-| **Height** | Sets how many metres the highest point rises above the old ground. Use a negative height to make a basin. A basin does not go below 5 m. Its bottom rounds off as it gets near 5 m. |
+| **Height** | Sets how many metres the highest point rises above the old ground. The mark on the slider shows 0 m. Set a height below the mark to make a basin. A basin does not go below 5 m. Its bottom rounds off as it gets near 5 m. |
 | **Slope width** | Sets the typical distance that the foothills extend inwards from the outline. The width varies along the outline. |
 | **Ridge spacing** | Sets the distance between ridges in a mountain range. |
 | **Roughness** | Sets how much small detail the range has. |
