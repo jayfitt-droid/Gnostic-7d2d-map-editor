@@ -627,6 +627,7 @@ The road snaps as you draw:
 To remove a road, hold **Shift** and drag over it.
 
 When you grade a road, the ground beside it slopes gently. The slope is wider where the ground is steep.
+Near a street tile, the slope ends at the edge of the tile and meets the ground there.
 
 Roads make their flat parts level to whole metres. Prefabs also sit at whole metres, so a POI next to a road meets it with no step.
 
@@ -989,6 +990,8 @@ Where a new road meets, crosses or runs on an existing road, the existing road k
 Roads leave room for their shoulders and for the ground to slope back to the nearby terrain. They meet street tiles at the street exits.
 
 A highway can turn sharply on a slope or meet another highway at a different height. There, the stage changes the step across the road into a short ramp. It does this for steps of more than one block. Within 60 m of a street exit, it also does this for steps of more than half a block.
+
+The ground next to a street tile keeps its height at the tile edge when the stage makes a ramp nearby.
 
 **Connections** has these settings.
 
