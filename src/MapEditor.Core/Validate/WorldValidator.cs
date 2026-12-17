@@ -184,9 +184,10 @@ public static class WorldValidator
         foreach (var end in DeadEnds.Find(world, library))
         {
             string edge = end.Dir switch { 0 => "north", 1 => "east", 2 => "south", _ => "west" };
-            Add(new(IssueSeverity.Warning,
-                $"{end.Tile.Name}: the street ends at its {edge} edge. No road or street tile meets it there, so it is a dead end.",
-                end.X, end.Z));
+            string reason = end.Blocker is { } blocker
+                ? $"It meets the closed side of {blocker.Name}, so it is a dead end."
+                : "No road or street tile meets it there, so it is a dead end.";
+            Add(new(IssueSeverity.Warning, $"{end.Tile.Name}: the street ends at its {edge} edge. {reason}", end.X, end.Z));
         }
 
         if (listed > MaxIssues)
