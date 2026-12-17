@@ -206,12 +206,12 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.4.0 to use all features on both game versions. Camera flights need Game Link 1.4.0.
+Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.5.0 to use all features on both game versions. Camera flights need Game Link 1.4.0 or later.
 
 Both game versions use `%APPDATA%\7DaysToDie` as the user data folder by default. The game loads mods from `Mods` in that folder. Each user data folder can hold one Game Link build. If you play both game versions, use a separate user data folder for game 2.6, for example with a Mod Launcher install. Put the game 2.6 build in that folder's `Mods` folder.
 
 1. Close the game.
-2. Download `GnosticGameLink-1.4.0.zip` for game 3.4 or `GnosticGameLink-1.4.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+2. Download `GnosticGameLink-1.5.0.zip` for game 3.4 or `GnosticGameLink-1.5.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 3. Open the user data folder shown on the **World** tab.
 4. Create the `Mods` folder if you need it.
 5. Extract the `GnosticGameLink` folder into `Mods`. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
@@ -1155,6 +1155,16 @@ Some issues have a **Fix** button. Click it to fix the issue. Then Validate runs
 - **Dry ground under distant water**: **Raise ground** lifts the dry ground to just above the distant water surface. It slopes the raised ground down to the land around it. Roads, prefab footprints and wet ground keep their height.
 
 Other issues need you to decide what to do, so they have no **Fix** button.
+
+### Check POIs in the game
+
+Open the exported world in the game. In the editor, open the **Issues** tab. Click **Check in game** when the Game Link plug is green. This check needs Game Link 1.5.0 or later.
+
+The editor compares the game's POIs with `prefabs.xml` in the export folder. The list shows missing POIs, extra POIs, and differences in position, rotation, or height. If the POIs match, the status bar shows a message. The check makes no changes to the project or the save.
+
+Double-click a row or press **Enter** to go to it on the map. Use **Step through** or click **Teleport** to visit a place in the game. Click **Validate** to show the validation issues again.
+
+To save these rows as a teleport list, click **Teleport list...** before you click **Validate**.
 
 ### Check the world in the game
 

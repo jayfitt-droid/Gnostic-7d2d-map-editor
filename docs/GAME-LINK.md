@@ -1,6 +1,6 @@
 # Gnostic Game Link: developer guide
 
-Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.4.0.zip` for game 3.4 or `GnosticGameLink-1.4.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
+Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.5.0.zip` for game 3.4 or `GnosticGameLink-1.5.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, list the POIs in a loaded world, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
 
 This guide is for developers. To install and use the mod with the editor, see the [user manual](USER-MANUAL.md#use-gnostic-game-link).
 
@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS`, `PINSACK` and `SHOW` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Game Link 1.4.0 adds FLY. Gnostic - 7D2D Map Editor needs Game Link 1.4.0 for FLY and 1.2.0 or later for the other commands.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Game Link 1.4.0 adds FLY. Game Link 1.5.0 adds POIS. Gnostic - 7D2D Map Editor needs Game Link 1.5.0 for POIS, 1.4.0 or later for FLY, and 1.2.0 or later for the other commands.
 
 ## Session token
 
@@ -52,6 +52,7 @@ GNOSTICLINK 2 <token> LEAVE
 GNOSTICLINK 2 <token> OPEN <id>
 GNOSTICLINK 2 <token> REBUILD <id>
 GNOSTICLINK 2 <token> FLY <id>
+GNOSTICLINK 2 <token> POIS <id>
 GNOSTICLINK 2 <token> PINS
 GNOSTICLINK 2 <token> PINS <world-key>
 GNOSTICLINK 2 <token> PINS <world-key> <after-id>
@@ -110,6 +111,18 @@ Creates or continues a save from the game menu. The client writes a UTF-8 file n
 The mod consumes the file once and deletes it before taking action. It uses the game's menu to find the world, select the exact save or set up a new game, and press Start. The reply echoes the operation ID. Poll STATUS for that ID with `kind` set to `open`. Its state is `opening` until the target save is ready, then `done`. Check the returned world and save before sending TELEPORT.
 
 Either operation can report `failed`, with a `reason` such as `players`, `busy`, `world_not_found`, `save_not_found`, or `timeout`. OPEN can also report `blocked` with a reason such as `older_version`, `newer_version`, `world_not_found`, or `start_disabled`.
+
+### POIS
+
+Send `POIS <id>` while the local host has a world open and the player is ready. Use a fresh ID of exactly 16 lowercase hexadecimal characters. The mod writes `pois-<id>.tsv` in the Game Link request directory beside `session-token`. It finishes writing the file before it replies with `{"ok":true,"count":123}`. The count excludes the header. Read and delete the file after the reply.
+
+The file uses UTF-8 without a byte order mark. The first line is `GNOSTIC-POIS<TAB>1`. Each subsequent line is one tab-separated row with these fields in order:
+
+```text
+name    x    y    z    rotation    sizeX    sizeY    sizeZ    yOffset
+```
+
+Positions are the bounding-box origin in world blocks. Sizes are the dimensions after rotation. Rotation is a quarter turn from 0 to 3. The game adds `yOffset` to the XML Y only when `y_is_groundlevel` is true. A mod older than 1.5.0 replies with `bad_request`.
 
 ### FLY
 
@@ -241,8 +254,8 @@ Use `error` in your code. The `message` text can change.
 | `bad_request` | all | The line is not a valid request, is too long, or did not arrive within 2 seconds. |
 | `unsupported_protocol` | all | The version number is not one the mod supports. The message names the version to use. |
 | `not_ready` | all | The game did not take the request in time, is shutting down, or is in the wrong state for that request. OPEN and REBUILD need the menu. FLY needs a game that is not paused: a paused game loads no chunks. |
-| `dead` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY | The player is dead. |
-| `remote` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY | This game joined another game or a dedicated server. |
+| `dead` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY, POIS | The player is dead. |
+| `remote` | TELEPORT, WAYPOINT, PICTURE, LEAVE, FLY, POIS | This game joined another game or a dedicated server. |
 | `busy` | actions | Another operation is in progress, or the game cannot safely leave the current save yet. |
 | `players` | LEAVE | Other players are connected. |
 | `expired` | OPEN, REBUILD, FLY | The request file expired. |
