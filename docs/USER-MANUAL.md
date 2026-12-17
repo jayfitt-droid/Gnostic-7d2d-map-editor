@@ -927,7 +927,16 @@ No feature starts in the sea of an island or a peninsula.
 
 This stage connects the towns with asphalt highways. It uses the towns that are in the world when it runs. These can come from stage 2, from the Town tool, or from an opened world.
 
-Build the towns first. Click **Plan roads** to show the routes in red.
+Click **Plan roads** to show the routes in red.
+
+If a planned town is not built, the editor asks what to do when you plan, re-roll, or build roads.
+
+- Click **Build towns, then plan roads** to build the towns and plan the roads. If you started with **Re-roll**, the editor uses a new seed. Building the towns clears any road plan. It also takes down the highways, wilderness POIs and spawn points that Generate placed. Check the new plan before you click **Build roads**.
+- Click **Plan roads anyway** to plan routes for the built towns only.
+- Click **Build roads anyway** to build the current road plan.
+- Click **Cancel** to stop the action.
+
+If there are no built towns, the editor shows only **Build towns, then plan roads** and **Cancel**.
 
 - Click a road to select it. The selected road is blue.
 - Press **Del** to remove the selected road. A bridge and its approaches are removed together.
