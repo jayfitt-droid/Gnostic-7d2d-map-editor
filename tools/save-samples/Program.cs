@@ -3,6 +3,8 @@
 // NO_PINS marks releases before format 6 (v2.3.0 and older). The v2.4.0-rc.1 sample was made before the tool added a pin.
 // NO_LAND marks v2.5.0 and older, before Land mode outlines, masks, guide pictures and empty stage marks.
 // NO_GENERATED_LAND marks v2.6.0 and older, before the saved generated land (format 10).
+// NO_PROJECT_DATA marks v2.7.1 and older: they have no saved game details, Land draft or road plan, or their sample was
+// made before the tool added them (and before StoredPrefabInfo.IsTrader).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -95,6 +97,35 @@ guide.Visible = false;
 settings.LandGuide = guide;
 
 gen.RanEmpty = [GeneratorStage.Wilderness];
+#if !NO_PROJECT_DATA
+settings.GameFolder = @"C:\Games\7 Days To Die";
+settings.GameVersion = "V 2.6 (b6)";
+settings.PrefabFacts =
+[
+    new("store_gun_01", new Int3(25, 14, 30), -4, 1, ["commercial", "downtown"], 2,
+        HasDifficultyTier: true, IsPart: false, IsStreetTile: false, IsBridge: false),
+    new("house_old_01", new Int3(17, 9, 21), -2, 3, ["residential"], 0,
+        HasDifficultyTier: false, IsPart: true, IsStreetTile: true, IsBridge: true, IsTrader: true),
+];
+settings.LandDraft = new LandDrawing
+{
+    Boxes = [new(40, 56, 152, 176, CutsWater: true, Seed: 13, Fill: 45, Roughness: 25, Order: 1)],
+    Strokes = [new(true, [new(72, 96), new(104, 120)]) { Radius = 24, Order = 2 }],
+    Masks = [LandMask.FromCells(cells, maskWidth) with { Order = 3 }],
+};
+// Filler skips the road plan because it has a conditional JsonIgnore attribute.
+gen.RoadPlan = new RoadPlan(37, DeckWrecks: true,
+    Roads:
+    [
+        new(HighwayKind.Bridge, [new(96, 64), new(96, 96)], [new(96, 64), new(96, 80), new(96, 96)],
+            StartsAtTown: false, EndsAtTown: true, Bridge: new(AlongZ: true, Line: 96, Start: 64, Pieces: 2, Y: 58),
+            Crossing: 1),
+        new(HighwayKind.Country, [new(32, 64), new(96, 64)], [new(32, 64), new(64, 64), new(96, 64)],
+            StartsAtTown: true, EndsAtTown: false, Crossing: 1, Removed: true, Pinned: true, JoinedByHand: true),
+    ],
+    Unconnected: [new(144.5f, 180)],
+    Notes: ["One town exit is unconnected."]);
+#endif
 #endif
 settings.Generator = gen;
 #endif
