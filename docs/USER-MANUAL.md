@@ -1140,7 +1140,9 @@ The command reports the generated items it removes and how many tool bridges it 
 
 ### Validate
 
-Press **F7**, or click **Validate**. The **Issues** tab groups the problems that the editor finds by the check that found them. For example, it lists a POI that does not meet its road level. Double-click an issue to go to it on the map.
+Press **F7**, or click **Validate**. The **Issues** tab groups issues by check. Each row shows the item with the problem and its value when there is one. For example, a road height mismatch shows the POI name and the largest gap.
+
+Click an issue to see the full text and the **Fix** and **Teleport** buttons when available. Click the same row again to close it. Double-click an issue or press **Enter** to go to it on the map.
 
 Validate also checks:
 
@@ -1166,13 +1168,13 @@ Open the exported world in the game. In the editor, open the **Issues** tab. Cli
 
 The editor compares the game's POIs with `prefabs.xml` in the export folder. The list shows missing POIs, extra POIs, and differences in position, rotation, or height. If the POIs match, the status bar shows a message. The check makes no changes to the project or the save.
 
-Double-click a row or press **Enter** to go to it on the map. Use **Step through** or click **Teleport** to visit a place in the game. Click **Validate** to show the validation issues again.
+Click a row to show the full text and **Teleport** when available. Double-click a row or press **Enter** to go to it on the map. Use **Step through** or click **Teleport** to visit a place in the game. Click **Validate** to show the validation issues again.
 
 To save these rows as a teleport list, click **Teleport list...** before you click **Validate**.
 
 ### Check the world in the game
 
-With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
+With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. In the **Issues** list, click a row to show its buttons. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
 
 You can use **Teleport** and **Take pictures...** only while the game replies to Game Link and the player is in the world and alive.
 
