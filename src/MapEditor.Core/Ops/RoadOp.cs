@@ -300,27 +300,28 @@ public static class RoadOp
     {
         private const int Bucket = 128;
         private readonly int _size, _across;
-        private readonly List<(GridRect Rect, bool Bridge)>?[] _buckets;
+        private readonly List<(GridRect Rect, bool Bridge, bool StreetTile)>?[] _buckets;
 
         public PrefabFootprintIndex(World world, PrefabLibrary library)
         {
             _size = world.Size;
             _across = (_size + Bucket - 1) / Bucket;
-            _buckets = new List<(GridRect, bool)>?[_across * _across];
+            _buckets = new List<(GridRect, bool, bool)>?[_across * _across];
             foreach (var prefab in world.Prefabs)
             {
-                bool bridge = library.Find(prefab.Name) is { IsBridge: true };
+                var info = library.Find(prefab.Name);
                 var rect = PrefabPlacer.Footprint(world, prefab, library).Clamp(_size, _size);
                 if (rect.IsEmpty) continue;
+                var footprint = (rect, info?.IsBridge == true, info?.IsStreetTile == true);
                 int bz0 = rect.Z0 / Bucket, bz1 = (rect.Z1 - 1) / Bucket;
                 int bx0 = rect.X0 / Bucket, bx1 = (rect.X1 - 1) / Bucket;
                 for (int bz = bz0; bz <= bz1; bz++)
                     for (int bx = bx0; bx <= bx1; bx++)
-                        (_buckets[bx + bz * _across] ??= []).Add((rect, bridge));
+                        (_buckets[bx + bz * _across] ??= []).Add(footprint);
             }
         }
 
-        public void ForEachIn(GridRect area, bool grade, Action<GridRect, bool> visit)
+        public void ForEachIn(GridRect area, bool grade, Action<GridRect, bool, bool> visit)
         {
             var c = area.Clamp(_size, _size);
             if (c.IsEmpty) return;
@@ -333,12 +334,12 @@ public static class RoadOp
                     if (list is null) continue;
                     for (int i = 0; i < list.Count; i++)
                     {
-                        var (rect, bridge) = list[i];
+                        var (rect, bridge, streetTile) = list[i];
                         if (!grade && !bridge) continue;
                         if (rect.X1 <= c.X0 || rect.X0 >= c.X1 || rect.Z1 <= c.Z0 || rect.Z0 >= c.Z1) continue;
                         // Visit each spanning prefab only in its first overlapping bucket.
                         if (bx > Math.Max(bx0, rect.X0 / Bucket) || bz > Math.Max(bz0, rect.Z0 / Bucket)) continue;
-                        visit(rect, bridge);
+                        visit(rect, bridge, streetTile);
                     }
                 }
         }
@@ -372,32 +373,44 @@ public static class RoadOp
         }
 
         var footprints = new Dictionary<int, List<(GridRect Rect, bool Bridge)>>();
+        Dictionary<int, List<GridRect>>? streetTiles = null;
+        float minimum = road.BlendDistance, maximum = road.MaxBlendDistance;
+        // The grading bounds describe cell centres. Include the footprint of a tile whose
+        // edge can touch the bank even when its first cell centre lies outside those bounds.
+        var footprintSearch = road.Grade ? Expand(searchBounds, 1) : searchBounds;
         if (prefabIndex is not null)
         {
-            prefabIndex.ForEachIn(searchBounds, road.Grade, (rect, bridge) =>
-            {
-                foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
-                {
-                    if (!tiles.ContainsKey(tile)) continue;
-                    if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
-                    occupied.Add((rect, bridge));
-                }
-            });
+            prefabIndex.ForEachIn(footprintSearch, road.Grade, AddFootprint);
         }
         else
         {
             library ??= PrefabLibrary.Empty;
             foreach (var prefab in world.Prefabs)
             {
-                bool bridge = library.Find(prefab.Name) is { IsBridge: true };
+                var info = library.Find(prefab.Name);
+                bool bridge = info?.IsBridge == true;
                 if (!road.Grade && !bridge) continue;
                 var rect = PrefabPlacer.Footprint(world, prefab, library);
-                foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
-                {
-                    if (!tiles.ContainsKey(tile)) continue;
-                    if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
-                    occupied.Add((rect, bridge));
-                }
+                AddFootprint(rect.Clamp(size, size), bridge, info?.IsStreetTile == true);
+            }
+        }
+
+        void AddFootprint(GridRect rect, bool bridge, bool streetTile)
+        {
+            foreach (int tile in TilesIn(Intersect(searchBounds, rect)))
+            {
+                if (!tiles.ContainsKey(tile)) continue;
+                if (!footprints.TryGetValue(tile, out var occupied)) footprints[tile] = occupied = [];
+                occupied.Add((rect, bridge));
+            }
+
+            if (!road.Grade || !streetTile || Intersect(footprintSearch, rect).IsEmpty) return;
+            foreach (int tile in TilesIn(Intersect(searchBounds, Expand(rect, (int)maximum))))
+            {
+                if (!tiles.ContainsKey(tile)) continue;
+                streetTiles ??= new();
+                if (!streetTiles.TryGetValue(tile, out var nearby)) streetTiles[tile] = nearby = [];
+                nearby.Add(rect);
             }
         }
 
@@ -405,7 +418,6 @@ public static class RoadOp
         var height = world.Height.Data;
         float core = road.HasShoulder ? road.Radius - 1 : road.Radius;
         float radiusSq = road.Radius * road.Radius, coreSq = core * core;
-        float minimum = road.BlendDistance, maximum = road.MaxBlendDistance;
 
         GridRect ProcessTile(int tile, List<int> candidates, bool lockSession)
         {
@@ -471,6 +483,8 @@ public static class RoadOp
                 }
 
             bool touchedRoads = false, touchedHeight = false;
+            List<GridRect>? nearbyStreetTiles = null;
+            streetTiles?.TryGetValue(tile, out nearbyStreetTiles);
             for (int z = z0; z < rect.Z1; z++)
                 for (int x = x0; x < rect.X1; x++)
                 {
@@ -502,7 +516,15 @@ public static class RoadOp
                         || (road.Type != RoadType.Asphalt && existing == RoadType.Asphalt)) continue;
                     float roadHeight = roadHeights[cell];
                     float delta = World.HeightToMetres(height[key]) - roadHeight;
-                    float bankHeight = onRoad ? 0 : BankHeight(MathF.Sqrt(distanceSq) - road.Radius, delta, minimum, maximum);
+                    float bankHeight = 0;
+                    if (!onRoad)
+                    {
+                        float distance = MathF.Sqrt(distanceSq) - road.Radius;
+                        // Use the footprint boundary, so the bank reaches the original ground at the tile edge.
+                        float bankLimit = nearbyStreetTiles is null ? maximum
+                            : distance + StreetTileEdgeDistance(x + 0.5f, z + 0.5f, nearbyStreetTiles);
+                        bankHeight = BankHeight(distance, delta, minimum, maximum, bankLimit);
+                    }
                     if (bankHeight == delta) continue;
                     ushort raw = TerrainBrush.ToRaw(roadHeight + bankHeight);
                     if (raw == height[key]) continue;
@@ -569,6 +591,9 @@ public static class RoadOp
     private static GridRect Intersect(GridRect a, GridRect b) =>
         new(Math.Max(a.X0, b.X0), Math.Max(a.Z0, b.Z0), Math.Min(a.X1, b.X1), Math.Min(a.Z1, b.Z1));
 
+    private static GridRect Expand(GridRect rect, int by) =>
+        new(rect.X0 - by, rect.Z0 - by, rect.X1 + by, rect.Z1 + by);
+
     private static float MaxHeightDifference(Grid<ushort> ground, GridRect rect, float[] profile, List<int> candidates)
     {
         ushort low = ushort.MaxValue, high = 0;
@@ -590,6 +615,18 @@ public static class RoadOp
     private static float BankWidth(float rise, float minimum, float maximum) =>
         Math.Clamp(2 * rise + minimum / 2, minimum, maximum);
 
+    private static float StreetTileEdgeDistance(float x, float z, List<GridRect> footprints)
+    {
+        float nearestSq = float.PositiveInfinity;
+        foreach (var rect in footprints)
+        {
+            float dx = MathF.Max(0, MathF.Max(rect.X0 - x, x - rect.X1));
+            float dz = MathF.Max(0, MathF.Max(rect.Z0 - z, z - rect.Z1));
+            nearestSq = MathF.Min(nearestSq, dx * dx + dz * dz);
+        }
+        return MathF.Sqrt(nearestSq);
+    }
+
     /// <summary>
     /// Height above the road at one bank cell. The width uses the difference between that cell's
     /// original ground and the nearest centreline height. The grade rises linearly near the shoulder,
@@ -597,9 +634,14 @@ public static class RoadOp
     /// half the minimum width out of the effective run, so the width grows to twice the rise plus
     /// that half-width until it reaches the cap.
     /// </summary>
-    private static float BankHeight(float distance, float delta, float minimum, float maximum)
+    private static float BankHeight(float distance, float delta, float minimum, float maximum, float bankLimit)
     {
         float width = BankWidth(MathF.Abs(delta), minimum, maximum);
+        if (bankLimit < width)
+        {
+            width = bankLimit;
+            minimum = MathF.Min(minimum, width);
+        }
         if (distance >= width) return delta;
 
         float start = 0.9f * minimum, end = 0.1f * minimum;
