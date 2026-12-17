@@ -380,7 +380,10 @@ public sealed class BridgeCheckTests
         for (int z = 290; z < 310; z++)
             for (int x = row - 2; x < row + 3; x++)
                 world.Height[x, z] = TerrainBrush.ToRaw(built.Y - 1);
-        Assert.Equal(IssueSeverity.Warning, Single(world, BridgeIssue.Footing).Severity);
+        var warning = Single(world, BridgeIssue.Footing);
+        Assert.Equal(IssueSeverity.Warning, warning.Severity);
+        var bridge = Assert.Single(BridgeChecks.Analyze(world, Library).Bridges);
+        Assert.Equal((bridge.Label, "1.0 m", "Max. gap"), (warning.Subject, warning.Value, warning.ValueName));
     }
 
     [Fact]

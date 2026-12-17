@@ -145,7 +145,7 @@ public static class BridgeChecks
         var stray = strays.Select(p => new ValidationIssue(IssueSeverity.Warning,
             $"{p.Name} at ({p.Position.X}, {p.Position.Z}) is not part of a bridge: it is alone, or not level with the pieces beside it.",
             Math.Clamp(world.WorldToGrid(p.Position.X), 0, world.Size - 1), Math.Clamp(world.WorldToGrid(p.Position.Z), 0, world.Size - 1),
-            BridgeIssue.Stray)).ToList();
+            BridgeIssue.Stray, Subject: FormattableString.Invariant($"{p.Name} at ({p.Position.X}, {p.Position.Z})"))).ToList();
         var reports = found.Select(b => Check(world, b)).ToList();
 
         // Two bridges whose decks overlap: one crossing the other, or two laid along the same line.
@@ -157,7 +157,7 @@ public static class BridgeChecks
                 int x = (Math.Max(a.X0, b.X0) + Math.Min(a.X1, b.X1)) / 2, z = (Math.Max(a.Z0, b.Z0) + Math.Min(a.Z1, b.Z1)) / 2;
                 string how = found[i].AlongZ == found[j].AlongZ ? "runs into" : "crosses";
                 var issue = new ValidationIssue(IssueSeverity.Error, $"{reports[i].Label}: {how} the bridge at {Centre(world, found[j])}.",
-                    Math.Clamp(x, 0, world.Size - 1), Math.Clamp(z, 0, world.Size - 1), BridgeIssue.Crossing);
+                    Math.Clamp(x, 0, world.Size - 1), Math.Clamp(z, 0, world.Size - 1), BridgeIssue.Crossing, Subject: reports[i].Label);
                 reports[i] = reports[i] with { Issues = [.. reports[i].Issues, issue] };
             }
         return new BridgeAnalysis(reports, stray);
@@ -184,8 +184,10 @@ public static class BridgeChecks
     {
         string label = Label(world, b);
         var issues = new List<ValidationIssue>();
-        void Add(IssueSeverity severity, string kind, string text, int x, int z) =>
-            issues.Add(new(severity, $"{label}: {text}", Math.Clamp(x, 0, world.Size - 1), Math.Clamp(z, 0, world.Size - 1), kind));
+        void Add(IssueSeverity severity, string kind, string text, int x, int z,
+            string? value, string? valueName, string? part = null) =>
+            issues.Add(new(severity, $"{label}: {text}", Math.Clamp(x, 0, world.Size - 1), Math.Clamp(z, 0, world.Size - 1), kind,
+                Subject: part is null ? label : $"{label}, {part}", Value: value, ValueName: valueName));
 
         float? startStep = null, endStep = null, startGrade = null, endGrade = null;
         foreach (bool atStart in new[] { true, false })
@@ -204,7 +206,8 @@ public static class BridgeChecks
             var at = Cell(b.Where, past, 0);
             if (MathF.Abs(step) > Tolerance)
                 Add(MathF.Abs(step) >= Severe ? IssueSeverity.Error : IssueSeverity.Warning, BridgeIssue.DeckEnd,
-                    $"{side} end deck {M(b.DeckLevel)} m, ground {M(ground)} m (step {M(MathF.Abs(step))} m)", at.X, at.Z);
+                    $"{side} end deck {M(b.DeckLevel)} m, ground {M(ground)} m (step {M(MathF.Abs(step))} m)", at.X, at.Z,
+                    $"{M(MathF.Abs(step))} m", "Step", $"{side} end");
 
             // Road reach: a road or ramp cell in the splat just past the end.
             if (world.Roads is not null)
@@ -217,16 +220,19 @@ public static class BridgeChecks
                         road = IsRoad(world, cx, cz);
                     }
                 if (!road)
-                    Add(IssueSeverity.Warning, BridgeIssue.RoadReach, $"{side} end has no road or ramp reaching it.", at.X, at.Z);
+                    Add(IssueSeverity.Warning, BridgeIssue.RoadReach, $"{side} end has no road or ramp reaching it.", at.X, at.Z,
+                        null, null, $"{side} end");
             }
 
             // Approach: follow the road out along the axis for up to 150 m.
             var (grade, gradeAt, jump, jumpAt) = Approach(world, b, atStart);
             if (atStart) startGrade = grade; else endGrade = grade;
             if (grade is { } g && g > MaxGrade)
-                Add(IssueSeverity.Warning, BridgeIssue.Approach, $"{side} approach climbs {g * 100:0.#}% over {GradeRun} m (more than {MaxGrade * 100:0}%).", gradeAt.X, gradeAt.Z);
+                Add(IssueSeverity.Warning, BridgeIssue.Approach, $"{side} approach climbs {g * 100:0.#}% over {GradeRun} m (more than {MaxGrade * 100:0}%).", gradeAt.X, gradeAt.Z,
+                    FormattableString.Invariant($"{g * 100:0.#}%"), "Climb", $"{side} approach");
             if (jump is { } j && j > Tolerance)
-                Add(IssueSeverity.Warning, BridgeIssue.Approach, $"{side} approach jumps {M(j)} m in one metre.", jumpAt.X, jumpAt.Z);
+                Add(IssueSeverity.Warning, BridgeIssue.Approach, $"{side} approach jumps {M(j)} m in one metre.", jumpAt.X, jumpAt.Z,
+                    $"{M(j)} m", "Climb", $"{side} approach");
         }
 
         AlongDeck(world, b, Add);
@@ -235,7 +241,8 @@ public static class BridgeChecks
         return new BridgeReport(b, label, startStep, endStep, startGrade, endGrade, clearance, issues);
     }
 
-    private delegate void AddIssue(IssueSeverity severity, string kind, string text, int x, int z);
+    private delegate void AddIssue(IssueSeverity severity, string kind, string text, int x, int z,
+        string? value, string? valueName, string? part = null);
 
     /// <summary>The grid cell <paramref name="along"/> metres along the bridge's axis and <paramref name="across"/> from its centre line.</summary>
     private static (int X, int Z) Cell(BridgeLine line, int along, int across) =>
@@ -309,10 +316,12 @@ public static class BridgeChecks
                     (worstBeams, beamsAt) = (g - b.Underside, Cell(b.Where, b.Where.Start + i, across));
         }
         if (worstDeck > Tolerance)
-            add(IssueSeverity.Error, BridgeIssue.DeckGround, $"ground rises {M(worstDeck)} m above the deck (deck {M(b.DeckLevel)} m).", deckAt.X, deckAt.Z);
+            add(IssueSeverity.Error, BridgeIssue.DeckGround, $"ground rises {M(worstDeck)} m above the deck (deck {M(b.DeckLevel)} m).", deckAt.X, deckAt.Z,
+                $"{M(worstDeck)} m", "Rise");
         else if (worstBeams > -Tolerance)
             add(IssueSeverity.Warning, BridgeIssue.DeckGround,
-                $"ground reaches the beams: {M(worstBeams + b.Underside)} m against the underside at {M(b.Underside)} m.", beamsAt.X, beamsAt.Z);
+                $"ground reaches the beams: {M(worstBeams + b.Underside)} m against the underside at {M(b.Underside)} m.", beamsAt.X, beamsAt.Z,
+                $"{M(MathF.Max(0, worstBeams))} m", "Rise");
     }
 
     /// <summary>Under each row of pillars the ground should meet the piece bottom: BridgeOp raises a footing to it.</summary>
@@ -341,7 +350,8 @@ public static class BridgeChecks
         // Ground above the piece bottom is a pillar standing in a bank: fine until it reaches the beams (see AlongDeck).
         if (floating > 0)
             add(worst >= Severe ? IssueSeverity.Error : IssueSeverity.Warning, BridgeIssue.Footing,
-                $"{floating} of {b.Where.Pieces} rows of pillars float: the ground is up to {M(worst)} m under the piece bottom ({M(b.Y)} m).", worstAt.X, worstAt.Z);
+                $"{floating} of {b.Where.Pieces} rows of pillars float: the ground is up to {M(worst)} m under the piece bottom ({M(b.Y)} m).", worstAt.X, worstAt.Z,
+                $"{M(worst)} m", "Max. gap");
     }
 
     /// <summary>The least room under the beams over water (all sections) and over a road crossing the middle sections.</summary>
@@ -364,9 +374,11 @@ public static class BridgeChecks
                 }
         }
         if (water < BridgeOp.Clearance - 0.01f)
-            add(IssueSeverity.Warning, BridgeIssue.Clearance, $"beams are {M(water)} m above the water (want {BridgeOp.Clearance} m).", waterAt.X, waterAt.Z);
+            add(IssueSeverity.Warning, BridgeIssue.Clearance, $"beams are {M(water)} m above the water (want {BridgeOp.Clearance} m).", waterAt.X, waterAt.Z,
+                $"{M(water)} m", "Clearance");
         if (road < RoadClearance - 0.01f)
-            add(IssueSeverity.Warning, BridgeIssue.Clearance, $"beams are {M(road)} m above a road passing under (want {M(RoadClearance)} m).", roadAt.X, roadAt.Z);
+            add(IssueSeverity.Warning, BridgeIssue.Clearance, $"beams are {M(road)} m above a road passing under (want {M(RoadClearance)} m).", roadAt.X, roadAt.Z,
+                $"{M(road)} m", "Clearance");
         float least = MathF.Min(water, road);
         return least == float.MaxValue ? null : least;
     }

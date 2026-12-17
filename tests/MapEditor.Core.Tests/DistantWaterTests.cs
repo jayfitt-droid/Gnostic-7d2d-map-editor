@@ -57,6 +57,7 @@ public sealed class DistantWaterTests
         var issue = Assert.Single(WorldValidator.Validate(world, PrefabLibrary.Empty), DistantWaterIssue);
         Assert.Equal(IssueSeverity.Warning, issue.Severity);
         Assert.Equal((HollowX, HollowZ), (issue.X, issue.Z));
+        Assert.Equal(("(-7, -7)", "2.8 m", "Depth"), (issue.Subject, issue.Value, issue.ValueName));
         Assert.Equal(new IssueFix(FixKind.RaiseGround, At: (HollowX, HollowZ)), issue.Fix);
         Assert.Equal("Raise ground", issue.Fix!.Label);
     }
