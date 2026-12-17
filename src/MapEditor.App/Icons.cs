@@ -66,6 +66,17 @@ public static class Icons
     public static Geometry Generate { get; } = Make("M3,21 L15,9 M13,7 L17,11 M8,3 V7 M6,5 H10 M18,13 V17 M16,15 H20 M19,3 V6 M17.5,4.5 H20.5");
     public static Geometry Strength { get; } = Make("M12,3 C12,3 6,10 6,14 A6,6 0 0,0 18,14 C18,10 12,3 12,3 Z M12,20 V12");
 
+    public static Geometry Resize { get; } = Make("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15 M4,20 L20,4");
+    public static Geometry Waves { get; } = Make("M2,6 Q4.5,3 7,6 T12,6 T17,6 T22,6 M2,12 Q4.5,9 7,12 T12,12 T17,12 T22,12 M2,18 Q4.5,15 7,18 T12,18 T17,18 T22,18");
+    public static Geometry PoiPin { get; } = Make("M12,22 C9,19 4,14 4,10 A8,8 0 0 1 20,10 C20,14 15,19 12,22 Z M15,10 A3,3 0 1 1 9,10 A3,3 0 1 1 15,10");
+    public static Geometry StreetTiles { get; } = Make("M3,3 H10 V10 H3 Z M14,3 H21 V10 H14 Z M3,14 H10 V21 H3 Z M14,14 H21 V21 H14 Z");
+    public static Geometry Flag { get; } = Make("M4,22 V4 C10,0 14,8 20,4 V15 C14,19 10,11 4,15");
+    public static Geometry GravelRoad { get; } = Make("M8,2 L3,22 M16,2 L21,22 M12,5 V5.3 M14,10 V10.3 M10,12 V12.3 M12,17 V17.3 M15,19 V19.3");
+    public static Geometry Files { get; } = Make("M7,3 H14 L19,8 V18 H7 Z M14,3 V8 H19 M3,7 V22 H16");
+    public static Geometry Folder { get; } = Make("M2,7 Q2,5 4,5 H9 L12,8 H20 Q22,8 22,10 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,11 H22");
+    public static Geometry CheckCircle { get; } = Make("M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,12 L11,15 L16,9");
+    public static Geometry ChevronRight { get; } = Make("M9,5 L16,12 L9,19");
+
     private static Geometry Make(string data)
     {
         var g = Geometry.Parse(data);

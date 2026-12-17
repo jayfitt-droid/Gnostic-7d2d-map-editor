@@ -1711,15 +1711,19 @@
                             </Grid>
                         </DockPanel>
                     </TabItem>
-                    <TabItem Header="Wo_rld">
-                        <ScrollViewer VerticalScrollBarVisibility="Auto" Margin="0,8,0,0">
-                            <StackPanel>
-                                <local:WorldStatsPanel Margin="0,0,6,0" />
-                                <TextBlock Text="Game folder" FontWeight="SemiBold" Margin="0,16,0,4" />
-                                <TextBlock Text="{Binding GameFolderText}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
-                                <Button Content="Change..." HorizontalAlignment="Left" Margin="0,8,0,0" Click="GameFolder_Click" />
-                                <TextBlock Text="{Binding GameDataFolderText}" Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                            </StackPanel>
+                    <TabItem Header="Wo_rld" AutomationProperties.AutomationId="WorldView">
+                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                            <ScrollViewer.Style>
+                                <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                            <Setter Property="Margin" Value="0,8,0,0" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </ScrollViewer.Style>
+                            <local:WorldStatsPanel ChangeGameFolder="GameFolder_Click" />
                         </ScrollViewer>
                     </TabItem>
                     <TabItem Header="_Generate">
