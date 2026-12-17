@@ -206,12 +206,12 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.3.1 to use all features on both game versions.
+Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.4.0 to use all features on both game versions. Camera flights need Game Link 1.4.0.
 
 Both game versions use `%APPDATA%\7DaysToDie` as the user data folder by default. The game loads mods from `Mods` in that folder. Each user data folder can hold one Game Link build. If you play both game versions, use a separate user data folder for game 2.6, for example with a Mod Launcher install. Put the game 2.6 build in that folder's `Mods` folder.
 
 1. Close the game.
-2. Download `GnosticGameLink-1.3.1.zip` for game 3.4 or `GnosticGameLink-1.3.1-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+2. Download `GnosticGameLink-1.4.0.zip` for game 3.4 or `GnosticGameLink-1.4.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 3. Open the user data folder shown on the **World** tab.
 4. Create the `Mods` folder if you need it.
 5. Extract the `GnosticGameLink` folder into `Mods`. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
@@ -252,6 +252,21 @@ After the editor saves the picture, it deletes the game's copy. If the editor ca
 - To take a picture of each issue, click **Validate**. In the **Issues** tab, click **Take pictures...**. You can click it only while the game replies to Game Link and the player is in the world and alive. An issue with no place on the map counts as a failed picture.
 
 Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does not stop them. If the game is taking a picture, it completes that picture first. The status bar shows how many pictures the editor saved and how many failed.
+
+#### Fly the camera along a path
+
+1. Open a save that uses this exported world. Wait for the Game Link plug to turn green.
+2. Select **Camera path** in the editor toolbar or press **J**.
+3. Click two or more points on the map. Drag a point to move it. Right-click a point to remove it. You can also select a point and press **Del**.
+4. Set **Height above ground** in metres and **Speed** in metres per second. The options show the flight distance and time.
+5. Click **Play in game**. The game loads the chunks at the start of the path, then moves the camera along the line. The game hides the HUD during the flight.
+6. Press **Esc** in the game to stop the flight early. The game menu also opens. Press **Esc** again to close it. Close the game menu before you fly again: the game cannot fly while it is paused. If the game pauses during a flight, the flight stops.
+
+The player stays in place during the flight. Do not use the mouse or the keys: the player can still move, turn and attack. Enemies can attack the player. If the start of the path does not show in 20 seconds, the game does not fly the path.
+
+The camera height follows the ground in the editor. Export the world again after you change the ground. The camera does not go above buildings: in a city, set a larger height.
+
+Save the project to keep the path. Use **Clear path** to remove all points. Undo does not change the path.
 
 #### Show the player on the map
 
@@ -466,6 +481,7 @@ Click a tool on the ribbon, or press its key.
 |---|---|---|
 | **Select** | V | Selects a POI, trader, street tile or spawn point. See [Select and move items](#select-and-move-items). |
 | **Multi-select** | M | Selects and edits a group of items on the map. See [Multi-select](#multi-select). |
+| **Camera path** | J | Draws a route for the game camera. See [Fly the camera along a path](#fly-the-camera-along-a-path). |
 | **Ruler** | K | Measures distance, height change, and slope. See [Ruler](#ruler). |
 
 ### Terrain
@@ -1286,6 +1302,7 @@ Press **F1** in the editor to see this list.
 |---|---|
 | V, M, R, L, F, S, N, P, T, X | Select, Multi-select, Raise, Lower, Flatten, Smooth, Roughen, Erode, Stamp, Mountain range |
 | K | Ruler |
+| J | Camera path |
 | B, D, W | Paint biome, Paint radiation, Water fill |
 | O, U, I, A, G, H | Road, Bridge, Prefabs, Trader, Town, Spawn points |
 | [ and ] | Smaller or larger brush, including **Brush** and **Erase** in Land mode |
@@ -1295,6 +1312,7 @@ Press **F1** in the editor to see this list.
 | Alt+click | Put a road point, POI, trader or street tile without snapping |
 | Alt+drag | Draw a town off the shared street-tile grid |
 | Enter, Backspace | Finish, or remove the last point (roads, towns) |
+| Del (Camera path) | Remove the selected point |
 | Enter, Backspace (Ruler) | Finish the path, or remove its last point |
 | Esc | Cancel what the tool is doing or clear the ruler. Press it again to go back to **Select**. In **Select**, clear the selection. |
 | Del, PgUp, PgDn | Remove the selected prefab, or move it one block higher or lower |
