@@ -1,0 +1,78 @@
+<Window x:Class="MapEditor.App.SettingsDialog"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Settings" Width="620" SizeToContent="Height" ResizeMode="NoResize"
+        WindowStartupLocation="CenterOwner" ShowInTaskbar="False"
+        FocusManager.FocusedElement="{Binding ElementName=GameSection}">
+    <Grid Margin="20">
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="124" />
+            <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" MinHeight="220" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+        <!-- For #655, add a Prefabs list entry and a page bound to that entry's IsSelected. -->
+        <ListBox AutomationProperties.Name="Settings sections" Margin="0,0,20,0" SelectedIndex="0">
+            <ListBoxItem x:Name="GameSection" Content="Game" />
+            <ListBoxItem x:Name="AppearanceSection" Content="Appearance" />
+            <ListBoxItem x:Name="SavingSection" Content="Saving" />
+        </ListBox>
+
+        <StackPanel Grid.Column="1"
+                    Visibility="{Binding IsSelected, ElementName=GameSection, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Game folder" FontWeight="SemiBold" />
+            <Grid Margin="0,6,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <ComboBox x:Name="GameFolders" AutomationProperties.Name="Recent game folders"
+                          DisplayMemberPath="Path" HorizontalContentAlignment="Stretch"
+                          IsTextSearchEnabled="False" SelectionChanged="GameFolders_SelectionChanged"
+                          DropDownClosed="GameFolders_DropDownClosed" PreviewKeyDown="GameFolders_PreviewKeyDown">
+                    <ComboBox.ItemContainerStyle>
+                        <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                            <Setter Property="ToolTip" Value="{Binding Path}" />
+                        </Style>
+                    </ComboBox.ItemContainerStyle>
+                </ComboBox>
+                <TextBlock x:Name="NoGameFolderText" Text="No game folder selected" Margin="12,0,28,0"
+                           Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                           VerticalAlignment="Center" IsHitTestVisible="False" />
+                <Button x:Name="BrowseGameFolder" Grid.Column="1" Content="_Browse..." MinWidth="90"
+                        Margin="8,0,0,0" Click="BrowseGameFolder_Click" />
+            </Grid>
+            <TextBlock Text="User data folder" FontWeight="SemiBold" Margin="0,18,0,0" />
+            <TextBlock x:Name="UserDataFolderText" Margin="0,6,0,0" TextWrapping="Wrap" />
+            <Button x:Name="ChangeUserDataFolder" Content="Ch_ange..." MinWidth="90"
+                    HorizontalAlignment="Left" Margin="0,8,0,0" Click="ChangeUserDataFolder_Click" />
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
+                    Visibility="{Binding IsSelected, ElementName=AppearanceSection, Converter={StaticResource BoolToVisibility}}">
+            <TextBlock Text="Theme" FontWeight="SemiBold" />
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <RadioButton x:Name="ThemeFlat" Content="_Flat" GroupName="Theme" Tag="Flat" Click="Theme_Click" />
+                <RadioButton x:Name="ThemeModern" Content="_Modern" GroupName="Theme" Tag="Modern" Click="Theme_Click" Margin="16,0,0,0" />
+            </StackPanel>
+            <TextBlock Text="Colours" FontWeight="SemiBold" Margin="0,18,0,0" />
+            <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                <RadioButton x:Name="ColourSystem" Content="_System" GroupName="Colours" Tag="System" Click="ColourMode_Click" />
+                <RadioButton x:Name="ColourLight" Content="_Light" GroupName="Colours" Tag="Light" Click="ColourMode_Click" Margin="16,0,0,0" />
+                <RadioButton x:Name="ColourDark" Content="_Dark" GroupName="Colours" Tag="Dark" Click="ColourMode_Click" Margin="16,0,0,0" />
+            </StackPanel>
+        </StackPanel>
+
+        <StackPanel Grid.Column="1"
+                    Visibility="{Binding IsSelected, ElementName=SavingSection, Converter={StaticResource BoolToVisibility}}">
+            <CheckBox x:Name="Autosave" Content="_Autosave every 5 minutes" Click="Autosave_Click" />
+            <CheckBox x:Name="CheckForUpdates" Content="Check for _updates at start" Margin="0,8,0,0"
+                      Click="CheckForUpdates_Click" />
+        </StackPanel>
+
+        <Button Grid.Row="1" Grid.Column="1" Content="_Close" MinWidth="90" Margin="0,16,0,0"
+                HorizontalAlignment="Right" IsDefault="True" IsCancel="True" />
+    </Grid>
+</Window>

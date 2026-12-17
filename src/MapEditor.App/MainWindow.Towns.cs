@@ -32,7 +32,7 @@ public partial class MainWindow
     {
         if (_vm.Mixer.Townships.Count == 0)
         {
-            ThemedMessageBox.Show(this, "Town sites need the game's rwgmixer.xml and prefabs. Set the game folder under Settings > Game Folder.",
+            ThemedMessageBox.Show(this, "Town sites need the game's rwgmixer.xml and prefabs. Set the game folder under Edit > Game Folder.",
                 "Town sites", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }

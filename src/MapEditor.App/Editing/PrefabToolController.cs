@@ -738,7 +738,7 @@ public sealed class PrefabToolController
                     ? "Pick the replacement below, then click Replace on the card."
                     : "Pick a prefab below to place it, or click one on the map to select it.";
             else if (_vm.IsTraderTool && !Armed)
-                _vm.PlacementText = "No trader prefabs found. Set the game folder under Settings.";
+                _vm.PlacementText = "No trader prefabs found. Set the game folder under Edit > Game Folder.";
             return;
         }
         var spot = PrefabPlacer.SpotAt(world, Library, info, (float)at.X, (float)at.Y, _vm.PrefabRotation, out var lot,
