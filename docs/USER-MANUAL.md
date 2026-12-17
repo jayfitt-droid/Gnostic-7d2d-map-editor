@@ -152,6 +152,8 @@ Click **Layers** to choose what the map shows. Select **Dead ends** to mark each
 
 Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Grey tiles marked **Other** have no known district. The layer is off by default. The editor remembers your selection.
 
+Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 is the easiest. Tier 5 is the most difficult. Grey marks POIs with no known tier. The **Tiers** legend shows the number of POIs in each tier on the map. The layer is off by default. The editor remembers your selection.
+
 ### Find a placed prefab
 
 The **Placed** tab lists every POI, street tile and part in your world.
