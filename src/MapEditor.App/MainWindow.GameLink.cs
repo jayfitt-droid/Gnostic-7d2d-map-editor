@@ -15,10 +15,12 @@ public partial class MainWindow
     /// <param name="error">The error of the status reply. A mod mismatch still counts as a connection, so Teleport can explain it.</param>
     private void ShowGameLinkStatus(GameLinkStatus? status, GameLinkError error = GameLinkError.None)
     {
+        _cameraPathGameStatus = status;
         _vm.GameLinkConnected = status is not null || GameLinkWorld.IsModMismatch(error);
         _vm.GameLinkPlayerReady = status is not null ? GameLinkReadinessError(status) is null : GameLinkWorld.IsModMismatch(error);
         _vm.GameLinkIndicator = GameLinkWorld.Indicator(GameLinkExportFolder, status, error,
             _install?.MajorVersion ?? 3, _gameLinkInstallation.WrongBuildMessage);
+        UpdateCameraPathPlay();
         // At the main menu or in another world, the game's next load reads the current files (#245).
         if (GameLinkExportFolder is { } exportFolder && GameLinkLoadedLayouts.ShouldForget(status, exportFolder))
             _loadedLayouts.Forget(exportFolder);
@@ -83,7 +85,7 @@ public partial class MainWindow
     }
 
     private async Task RunCheckedGameLinkActionAsync(string? folder, Func<bool> canSend, string title,
-        string confirm, string cancelled, Func<GameLinkStatus, bool, Task> send)
+        string confirm, string cancelled, Func<GameLinkStatus, bool, Task> send, bool requireMatch = false)
     {
         if (!canSend()) return;
         if (_gameLinkActionRunning)
@@ -93,6 +95,7 @@ public partial class MainWindow
         }
 
         _gameLinkActionRunning = true;
+        UpdateCameraPathPlay();
         UpdateIssueStepControls();
         const string checking = "Checking the game...";
         _vm.Status = checking;
@@ -114,9 +117,9 @@ public partial class MainWindow
             }
 
             bool matches = GameLinkWorld.Matches(folder, game.World);
-            if (!matches && !ConfirmGameLinkWorld(folder, game.World, title, confirm))
+            if (!matches && (requireMatch || !ConfirmGameLinkWorld(folder, game.World, title, confirm)))
             {
-                _vm.Status = cancelled;
+                _vm.Status = requireMatch ? "Open this exported world in the game." : cancelled;
                 return;
             }
             if (canSend()) await send(game, matches);
@@ -125,6 +128,7 @@ public partial class MainWindow
         {
             if (_vm.Status == checking) _vm.Status = "Game Link action cancelled before it was sent.";
             _gameLinkActionRunning = false;
+            UpdateCameraPathPlay();
             UpdateIssueStepControls();
         }
     }

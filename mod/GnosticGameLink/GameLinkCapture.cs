@@ -23,19 +23,8 @@ internal static class GameLinkCapture
         if (hud == null || camera == null)
             yield break;
 
+        var cameraView = new GameLinkCameraView(player, camera, hud);
         Transform view = camera.transform;
-        Transform parent = view.parent;
-        Vector3 oldPosition = parent == null ? view.position + Origin.position : view.localPosition;
-        Quaternion oldRotation = view.localRotation;
-        int sibling = view.GetSiblingIndex();
-        int oldMask = camera.cullingMask;
-        float oldFov = camera.fieldOfView;
-        float oldOverrideFov = player.OverrideFOV;
-        float lastOverrideFov = player.lastOverrideFOV;
-        Vector3 oldOverrideLook = player.OverrideLookAt;
-        bool wasLocked = player.vp_FPCamera.Locked3rdPerson;
-        bool hudHidden = false;
-        bool detached = false;
         string result;
         var position = new Vector3(request.X, request.Y, request.Z);
         var look = new Vector3(request.LookX, request.LookY, request.LookZ);
@@ -54,11 +43,7 @@ internal static class GameLinkCapture
         {
             // The player normally sets which chunks get full meshes. Request those meshes at the photo target as well.
             observer = chunkManager.AddChunkObserver(look, true, viewRadius, -1);
-            hudHidden = true;
-            hud.TempHUDDisable();
-            detached = true;
-            player.SetCameraAttachedToPlayer(false, true);
-            player.ShowHoldingItemLayer(false);
+            cameraView.Detach();
             float halfField = Mathf.Tan(GameLinkProtocol.PictureVerticalFov * Mathf.Deg2Rad / 2);
             float aspectScale = Mathf.Max(1, GameLinkProtocol.PictureMinimumAspect / camera.aspect);
             float pictureFov = 2 * Mathf.Atan(halfField * aspectScale) * Mathf.Rad2Deg;
@@ -112,39 +97,10 @@ internal static class GameLinkCapture
             }
             finally
             {
-                RestoreView();
+                cameraView.Dispose();
             }
         }
         reply.TrySetResult(result);
-
-        void RestoreView()
-        {
-            try
-            {
-                if (detached && view != null)
-                {
-                    view.SetParent(parent, false);
-                    view.SetSiblingIndex(sibling);
-                    view.SetLocalPositionAndRotation(parent == null ? oldPosition - Origin.position : oldPosition, oldRotation);
-                }
-                if (detached && player != null)
-                {
-                    player.OverrideFOV = oldOverrideFov;
-                    player.lastOverrideFOV = lastOverrideFov;
-                    player.OverrideLookAt = oldOverrideLook;
-                    if (player.vp_FPCamera != null) player.vp_FPCamera.Locked3rdPerson = wasLocked;
-                }
-            }
-            finally
-            {
-                if (camera != null)
-                {
-                    camera.cullingMask = oldMask;
-                    camera.fieldOfView = oldFov;
-                }
-                if (hudHidden && hud != null) hud.ReEnableHUD();
-            }
-        }
     }
 
     private static string SaveFrame()
@@ -183,7 +139,7 @@ internal static class GameLinkCapture
             World.toChunkXZ(Math.Min(max.x, start.x + size.x - 1)), World.toChunkXZ(Math.Min(max.z, start.z + size.z - 1)));
     }
 
-    private static bool TargetChunksAreDrawn(ChunkCluster chunks, (int MinX, int MinZ, int MaxX, int MaxZ) area)
+    internal static bool TargetChunksAreDrawn(ChunkCluster chunks, (int MinX, int MinZ, int MaxX, int MaxZ) area)
     {
         for (int x = area.MinX; x <= area.MaxX; x++)
         for (int z = area.MinZ; z <= area.MaxZ; z++)

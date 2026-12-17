@@ -7,7 +7,7 @@ namespace MapEditor.Core.GameLink;
 public readonly record struct GameLinkInstallation(bool Installed, string? WrongBuildMessage)
 {
     private const string Name = "GnosticGameLink";
-    internal const string PackageVersion = "1.3.1";
+    internal const string PackageVersion = "1.4.0";
 
     public static string PackageName(int gameMajorVersion) =>
         $"{Name}-{PackageVersion}{(gameMajorVersion == 2 ? "-game2" : "")}.zip";

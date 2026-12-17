@@ -324,7 +324,7 @@ public class GameLinkRebuildTests
             Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
             Assert.StartsWith("Start the game with",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
-        Assert.Contains("Install GnosticGameLink-1.3.1.zip",
+        Assert.Contains("Install GnosticGameLink-1.4.0.zip",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
             Assert.Contains("restart the game",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));

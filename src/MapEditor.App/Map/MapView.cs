@@ -873,6 +873,7 @@ public sealed partial class MapView : FrameworkElement
         DrawMultiSelection(dc, visible);
         DrawBrushCursor(dc, _brushCursor);
         DrawRuler(dc);
+        DrawCameraPath(dc);
         if (LandOutline is { } outline)
         {
             foreach (var (bounds, cutsWater) in outline.Boxes)

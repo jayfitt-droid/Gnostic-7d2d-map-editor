@@ -21,6 +21,30 @@ namespace MapEditor.Core.Tests;
 /// </summary>
 public sealed class SaveCompatibilityTests : IDisposable
 {
+    [Fact]
+    public void OldProjectLoadsWithAnEmptyCameraPathAndDefaultOptions()
+    {
+        ProjectStore.Load(SamplePath("v2.7.1" + ProjectStore.Extension), out var settings);
+        Assert.Empty(settings.CameraPath.Points);
+        Assert.Equal((40, 15), (settings.CameraPath.Height, settings.CameraPath.Speed));
+    }
+
+    [Fact]
+    public void CameraPathSurvivesProjectSaveAndReload()
+    {
+        var world = ProjectStore.Load(SamplePath("v2.7.1" + ProjectStore.Extension), out var settings);
+        CameraPathPoint[] points = [new(12.5, 34.75), new(56, 78)];
+        settings.CameraPath = new() { Points = [.. points], Height = 90, Speed = 22 };
+        var snapshot = settings.Clone();
+        settings.CameraPath.Points.Clear();
+        string path = Path.Combine(_dir, "flight" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, snapshot);
+
+        ProjectStore.Load(path, out var loaded);
+        Assert.Equal(points, loaded.CameraPath.Points);
+        Assert.Equal((90, 22), (loaded.CameraPath.Height, loaded.CameraPath.Speed));
+    }
+
     public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1"];
 
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>

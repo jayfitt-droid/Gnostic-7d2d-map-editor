@@ -134,6 +134,12 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
+        if (e.Key == Key.Delete && _vm.IsCameraPathTool)
+        {
+            _cameraPathTools.DeleteSelected();
+            e.Handled = true;
+            return;
+        }
         if (e.Key == Key.Delete && _vm.SelectedTool == EditorTool.RoadPlan)
         {
             if (!e.IsRepeat) RemoveSelectedPlannedRoad();
@@ -210,6 +216,7 @@ public partial class MainWindow
         bool stopped = _vm.IsRoadTool && _tools.CancelRoad()
                        || _vm.IsBridgeTool && _bridgeTools.Cancel()
                        || _vm.IsRulerTool && _ruler.Cancel()
+                       || _vm.IsCameraPathTool && _cameraPathTools.Cancel()
                        || _vm.IsTownTool && _townTools.Cancel()
                        || _vm.IsMultiSelectTool && _multiSelect.Cancel()
                        || (_vm.IsPrefabTool || _vm.IsSpawnTool) && _prefabTools.Cancel();
