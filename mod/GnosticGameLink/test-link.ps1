@@ -10,12 +10,15 @@
 .EXAMPLE
     ./test-link.ps1 Picture -X -412 -Y 115 -Z 1820 -LookX -412 -LookY 65 -LookZ 1880
 .EXAMPLE
+    ./test-link.ps1 Fly -FlightId 0123456789abcdef
+    Use a fresh flight request file as described in docs/GAME-LINK.md.
+.EXAMPLE
     ./test-link.ps1 -CheckLoopback
 .EXAMPLE
     ./test-link.ps1 Status -NoToken
 #>
 param(
-    [ValidateSet('Status', 'Teleport', 'Waypoint', 'Picture')]
+    [ValidateSet('Status', 'Teleport', 'Waypoint', 'Picture', 'Fly')]
     [string]$Request = 'Status',
     [int]$X,
     [int]$Z,
@@ -33,6 +36,8 @@ param(
     [int]$LookX,
     [int]$LookY,
     [int]$LookZ,
+    [ValidatePattern('\A[0-9a-f]{16}\z', Options = 'None')]
+    [string]$FlightId,
     [switch]$CheckLoopback,
     [switch]$NoToken
 )
@@ -49,7 +54,7 @@ if ($CheckLoopback) {
     return
 }
 
-if ($Request -ne 'Status' -and (-not $PSBoundParameters.ContainsKey('X') -or -not $PSBoundParameters.ContainsKey('Z'))) {
+if ($Request -in 'Teleport', 'Waypoint', 'Picture' -and (-not $PSBoundParameters.ContainsKey('X') -or -not $PSBoundParameters.ContainsKey('Z'))) {
     throw 'Specify -X and -Z in game coordinates.'
 }
 if ($Request -eq 'Waypoint' -and -not $PrefabName) {
@@ -63,10 +68,15 @@ if ($Request -eq 'Picture') {
     }
 }
 
+if ($Request -eq 'Fly' -and (-not $FlightId -or $Count -ne 1)) {
+    throw 'Specify -FlightId and send each flight request once.'
+}
+
 $culture = [Globalization.CultureInfo]::InvariantCulture
 $coordinates = $X.ToString($culture) + ' ' + $Z.ToString($culture)
 $command = switch ($Request) {
     'Status' { 'STATUS' }
+    'Fly' { "FLY $FlightId" }
     'Teleport' { "TELEPORT $coordinates $($Facing.ToLowerInvariant())" }
     'Waypoint' { "WAYPOINT $coordinates $PrefabName" }
     'Picture' {

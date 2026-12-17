@@ -151,6 +151,7 @@ public partial class MainWindow
         _vm.RefreshPlaced();
         _multiSelect.Refresh();
         Map.RefreshWorldOverlays();
+        _cameraPathTools.Refresh();
         if (Map.Renderer is { } renderer) Overview.SetRenderer(renderer, _vm.Layers);
     }
 

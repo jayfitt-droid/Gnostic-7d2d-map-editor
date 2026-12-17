@@ -77,6 +77,7 @@ public static class ProjectStore
     {
         public string? GameFolder { get; set; }
         public string? GameVersion { get; set; }
+        public CameraPathSettings CameraPath { get; set; } = new();
         public List<StoredPrefabInfo> PrefabFacts { get; set; } = [];
 
         /// <summary>The game world folder this project was opened from or last exported to.</summary>
@@ -131,6 +132,7 @@ public static class ProjectStore
         {
             GameFolder = GameFolder,
             GameVersion = GameVersion,
+            CameraPath = CameraPath.Clone(),
             PrefabFacts = [.. PrefabFacts.Select(info => info with { Zoning = [.. info.Zoning] })],
             ExportFolder = ExportFolder,
             ExportHasChanges = ExportHasChanges,
@@ -363,6 +365,8 @@ public static class ProjectStore
         settings.History = ReadHistory(zip, world);
         // Format 3 added the bridge list; a project from before it has none.
         if (manifest.Format < 3 || settings.Bridges is null) settings.Bridges = [];
+        settings.CameraPath ??= new();
+        settings.CameraPath.Normalize(size);
         settings.Pins ??= [];
         settings.PendingPinAcks ??= [];
         settings.PrefabFacts ??= [];

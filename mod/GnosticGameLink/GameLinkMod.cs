@@ -14,6 +14,8 @@ public sealed partial class GameLinkMod : IModApi
     private readonly Func<GameLinkRequest, Task<string>> handle;
     private (IEnumerator<object> Capture, TaskCompletionSource<string> Reply, float Deadline)? activePicture;
 
+    private IEnumerator<object>? activeFlight;
+
     public GameLinkMod() => handle = HandleRequestAsync;
 
     /// <inheritdoc />
@@ -56,6 +58,7 @@ public sealed partial class GameLinkMod : IModApi
     {
         listener.Dispose();
         StopPicture();
+        StopFlight();
     }
 
     private void StopPicture()
@@ -106,6 +109,12 @@ public sealed partial class GameLinkMod : IModApi
                 state == "menu" ? menu.GetBlockedSave() : null);
         }
 
+        if (request.Kind == GameLinkRequestKind.Fly)
+            return StartFlight(request.OperationId!, state, world, player);
+        if (activeFlight != null &&
+            request.Kind is (GameLinkRequestKind.Picture or GameLinkRequestKind.Leave or GameLinkRequestKind.Teleport or
+                GameLinkRequestKind.Open or GameLinkRequestKind.Rebuild))
+            return GameLinkReply.Error("busy", "A camera flight is in progress.");
         if (menu.Busy || activePicture != null &&
             request.Kind is (GameLinkRequestKind.Leave or GameLinkRequestKind.Open or GameLinkRequestKind.Rebuild))
             return GameLinkReply.Error("busy", "A Game Link operation is in progress.");
@@ -165,6 +174,84 @@ public sealed partial class GameLinkMod : IModApi
         return request.Kind == GameLinkRequestKind.Teleport
             ? Teleport(request)
             : SetWaypoint(world, player, request);
+    }
+
+    private string StartFlight(string id, string state, World? world, EntityPlayerLocal? player)
+    {
+        string? error = GameLinkFlightRequest.Take(GameLinkProtocol.RequestDirectory, id, DateTimeOffset.UtcNow, out var flight);
+        if (error != null || flight == null)
+            return GameLinkReply.Error(error ?? "bad_request", "The camera path request could not be read.");
+        if (menu.Busy || activePicture != null || activeFlight != null)
+            return GameLinkReply.Error("busy", "A Game Link operation is in progress.");
+        if (state == "dead")
+            return GameLinkReply.Error("dead", "The player is dead.");
+        if (state == "remote")
+            return GameLinkReply.Error("remote", "Game Link works in single-player or when you host the game.");
+        // A paused game loads no chunks, so the flight would wait at the start and stop (the game menu pauses it).
+        if (GameManager.Instance?.IsPaused() == true)
+            return GameLinkReply.Error("not_ready", "The game is paused. Close the game menu, then click Play in game again.");
+        if (state != "ready" || world == null || player == null ||
+            LocalPlayerUI.GetUIForPrimaryPlayer()?.windowManager is not { } hud ||
+            player.playerCamera == null || player.vp_FPCamera == null ||
+            !world.GetWorldExtent(out Vector3i min, out Vector3i max))
+            return GameLinkReply.Error("not_ready", "The player and camera must be ready.");
+        if (!string.Equals(flight.World, GamePrefs.GetString(EnumGamePrefs.GameWorld), StringComparison.OrdinalIgnoreCase))
+            return GameLinkReply.Error("off_map", "The camera path is for a different world.");
+        // The horizontal extent ends at the last block. Its surface extends to the next coordinate.
+        if (flight.Points.Any(p => p.X < min.x || p.X >= (double)max.x + 1 ||
+            p.Z < min.z || p.Z >= (double)max.z + 1))
+            return GameLinkReply.Error("off_map", "The camera path goes outside the world.");
+
+        var playback = GameLinkFlight.Fly(world, player, player.playerCamera, hud, flight, min, max, id);
+        activeFlight = playback;
+        try
+        {
+            if (playback.MoveNext())
+            {
+                ThreadManager.StartCoroutine(RunFlight(playback));
+                return "{\"ok\":true,\"message\":\"Camera flight started.\"}";
+            }
+        }
+        catch (Exception ex)
+        {
+            Log.Warning($"[Gnostic Game Link] Could not start camera flight: {ex}");
+        }
+        StopFlight();
+        return GameLinkReply.Error("failed", "The game could not start the camera flight.");
+    }
+
+    private IEnumerator RunFlight(IEnumerator<object> playback)
+    {
+        try
+        {
+            do { yield return playback.Current; }
+            while (ReferenceEquals(activeFlight, playback) && AdvanceFlight(playback));
+        }
+        finally
+        {
+            if (ReferenceEquals(activeFlight, playback)) StopFlight();
+        }
+    }
+
+    private static bool AdvanceFlight(IEnumerator<object> playback)
+    {
+        try { return playback.MoveNext(); }
+        catch (Exception ex)
+        {
+            Log.Warning($"[Gnostic Game Link] Camera flight failed: {ex}");
+            return false;
+        }
+    }
+
+    private void StopFlight()
+    {
+        var playback = activeFlight;
+        activeFlight = null;
+        try { playback?.Dispose(); }
+        catch (Exception ex)
+        {
+            Log.Warning($"[Gnostic Game Link] Could not restore the view: {ex}");
+        }
     }
 
     private static IEnumerator RunPicture(IEnumerator<object> capture, TaskCompletionSource<string> reply)

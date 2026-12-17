@@ -58,6 +58,7 @@ public sealed class GameLinkClient
     /// <see cref="GameLinkError.UnsupportedProtocol"/>, so every Game Link feature stops (#290).
     /// </summary>
     public static readonly Version MinimumModVersion = new(1, 2, 0);
+    private static readonly Version FlightModVersion = new(1, 4, 0);
 
     private const int MaxReplyBytes = GameLinkPinFile.MaxReplyBytes;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
@@ -119,6 +120,26 @@ public sealed class GameLinkClient
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { }
         }
     }
+
+    public async Task<GameLinkReply> FlyAsync(GameLinkStatus status, int speed, GameLinkFlightPath path,
+        CancellationToken cancel = default)
+    {
+        if (!SupportsFlight(status.ModVersion)) return new(GameLinkError.UnsupportedProtocol);
+        cancel.ThrowIfCancellationRequested();
+        string directory = Path.GetFullPath(Path.GetDirectoryName(_sessionTokenPath)!);
+        string id = new GameLinkFlightRequest(status.World, speed, path.Points).Write(directory, DateTimeOffset.UtcNow);
+        try
+        {
+            return await SendAsync("FLY " + id, GameLinkRequestKind.Fly, cancel).ConfigureAwait(false);
+        }
+        finally
+        {
+            GameLinkFlightRequest.Delete(directory, id);
+        }
+    }
+
+    public static bool SupportsFlight(string modVersion) =>
+        Version.TryParse(modVersion, out var version) && version >= FlightModVersion;
 
     /// <summary>Returns a batch of queued pins, optionally starting after a pin already received for this world.</summary>
     public Task<GameLinkReply> GetPinsAsync(string? worldKey = null, Guid after = default, CancellationToken cancel = default)

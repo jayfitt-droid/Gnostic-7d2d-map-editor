@@ -173,6 +173,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         new(EditorTool.Select, "Select", "V", Icons.Cursor, "Click a POI, trader, street tile or spawn point to select it, drag it to move it. Q/E turn it, PgUp/PgDn raise or lower it, Del removes it. Right drag to pan."),
         new(EditorTool.MultiSelect, "Multi-select", "M", Icons.MultiSelect, "Drag a box around items. Shift+drag adds items and Shift+click toggles one. Drag a selected item to move the group. Q/E turn it, PgUp/PgDn change prefab height, and Del removes it."),
+        new(EditorTool.CameraPath, "Camera path", "J", Icons.CameraPath, "Click to add points, drag to move them, or right-click or press Del to remove a point."),
         new(EditorTool.Ruler, "Ruler", "K", Icons.Ruler, "Click to add points or drag to measure one line. Double-click or Enter finishes. Backspace removes a point. Esc clears the ruler."),
     ];
 
@@ -233,7 +234,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool), nameof(IsMountainRangeTool),
-        nameof(MountainRangeOptionsVisible),
+        nameof(MountainRangeOptionsVisible), nameof(IsCameraPathTool),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
@@ -267,6 +268,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsSpawnTool => SelectedTool == EditorTool.Spawn;
     public bool IsSelectTool => SelectedTool == EditorTool.Select;
     public bool IsMultiSelectTool => SelectedTool == EditorTool.MultiSelect;
+    public bool IsCameraPathTool => SelectedTool == EditorTool.CameraPath;
     public bool IsRulerTool => SelectedTool == EditorTool.Ruler;
 
     /// <summary>Whether the Modern hint card can show selection text.</summary>
@@ -967,7 +969,7 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     /// <summary>The tool's hint in the Modern options row, for the tools with no options to fill it.</summary>
-    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsMountainRangeTool);
+    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsMountainRangeTool || IsCameraPathTool);
 
     /// <summary>The changing help text on the Modern theme's map card. Empty hides the card.</summary>
     public string HintCardText =>

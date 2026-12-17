@@ -836,6 +836,26 @@
                 </StackPanel>
                 <StackPanel>
                     <WrapPanel>
+                        <Grid Visibility="{Binding IsCameraPathTool, Converter={StaticResource BoolToVisibility}}">
+                            <WrapPanel x:Name="CameraPathOptions" VerticalAlignment="Center">
+                                <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <TextBlock Text="Height above ground" Style="{StaticResource OptionLabel}" />
+                                    <Slider Minimum="5" Maximum="300" Value="{Binding Height}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            Width="100" VerticalAlignment="Center" AutomationProperties.Name="Height above ground" />
+                                    <TextBlock Text="{Binding Height, StringFormat={}{0} m}" MinWidth="48" Margin="6,0,0,0" Style="{StaticResource OptionLabel}" />
+                                    <TextBlock Text="Speed" Style="{StaticResource OptionLabel}" />
+                                    <Slider Minimum="2" Maximum="60" Value="{Binding Speed}" TickFrequency="1" IsSnapToTickEnabled="True"
+                                            Width="80" VerticalAlignment="Center" AutomationProperties.Name="Speed" />
+                                    <TextBlock Text="{Binding Speed, StringFormat={}{0} m/s}" MinWidth="60" Margin="6,0,0,0" Style="{StaticResource OptionLabel}" />
+                                </StackPanel>
+                                <StackPanel Style="{StaticResource OptionGroup}">
+                                    <TextBlock Text="{Binding Measurement}" Style="{StaticResource OptionLabel}" />
+                                    <Button Content="Play in game" IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayReason}"
+                                            ToolTipService.ShowOnDisabled="True" Click="PlayCameraPath_Click" />
+                                    <Button Content="Clear path" Margin="6,0,0,0" IsEnabled="{Binding CanClear}" Click="ClearCameraPath_Click" />
+                                </StackPanel>
+                            </WrapPanel>
+                        </Grid>
                         <!-- Modern theme (#63): brush size and strength, the palette's swatches and a short hint, in this row. -->
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasSize, Converter={StaticResource BoolToVisibility}}" ToolTip="Size ([ and ])">

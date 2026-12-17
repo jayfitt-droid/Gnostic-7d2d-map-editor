@@ -60,6 +60,7 @@ public partial class MainWindow : Window
     private readonly RoadPlanToolController _roadPlanTools;
     private readonly BridgeToolController _bridgeTools;
     private readonly RulerToolController _ruler;
+    private readonly CameraPathToolController _cameraPathTools;
     /// <summary>Cancels the generator stage that is running, if one is.</summary>
     private CancellationTokenSource? _generateCancel;
     private Task _gameDataLoad = Task.CompletedTask;
@@ -102,7 +103,10 @@ public partial class MainWindow : Window
         PinsList.ItemsSource = _pinRows;
         _gameLinkPollTimer.Tick += PollGameLink_Tick;
         Map.CursorMoved += Map_CursorMoved;
-        Map.MenuRequested += (_, p) => ShowMapMenu(p);
+        Map.MenuRequested += (_, p) =>
+        {
+            if (_cameraPathTools?.RemoveAt(p) != true) ShowMapMenu(p);
+        };
         Map.ViewChanged += (_, _) =>
         {
             if (!_centeringOnPlayer) _vm.FollowPlayer = false;
@@ -147,6 +151,9 @@ public partial class MainWindow : Window
         _genTools = new GenerateToolController(Map, _vm);
         _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges };
         _ruler = new RulerToolController(Map, _vm);
+        _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPath,
+            MarkSettingsChanged, UpdateCameraPathPlay);
+        CameraPathOptions.DataContext = _cameraPathTools;
         // Roads snap to the ends of the Bridge tool's bridges and the Highways stage's, at deck height.
         _tools.BridgeEnds = () => _bridgeTools.Ends(_projectSettings.Generator?.PlacedRoads);
         // A click on a piece or ramp of one of the tool's bridges picks the whole bridge, in the Bridge tool.
@@ -559,6 +566,7 @@ public partial class MainWindow : Window
         _roadPlanTools.World = world;
         _bridgeTools.World = world;
         _ruler.World = world;
+        _cameraPathTools.ResetSelection();
         _vm.SelectedTool = EditorTool.Select;
         _townTools.Refresh();
         LoadMixer();
@@ -697,6 +705,7 @@ public partial class MainWindow : Window
         _vm.WorldSizeText = "";
         _vm.CursorText = "";
         Map.Renderer = null;
+        _cameraPathTools.ResetSelection();
         Overview.SetRenderer(null, _vm.Layers);
         _vm.HasWorld = false;
         UpdateTitle();
@@ -956,7 +965,11 @@ public partial class MainWindow : Window
     {
         switch (e.PropertyName)
         {
+            case nameof(MainViewModel.IsLandMode):
+                _cameraPathTools?.ResetSelection();
+                break;
             case nameof(MainViewModel.IsBusy):
+                _cameraPathTools?.ResetSelection();
                 _vm.Generate.EditorBusy = _vm.IsBusy;
                 if (_vm.IsBusy)
                 {
@@ -997,6 +1010,7 @@ public partial class MainWindow : Window
                 if (!_vm.IsBridgeTool) _bridgeTools.Reset();
                 else _bridgeTools.Refresh();
                 if (!_vm.IsRulerTool) _ruler.Cancel();
+                _cameraPathTools.ResetSelection();
                 if (!_vm.IsSpawnTool) Map.SpawnGhost = null;
                 // The trader starts facing north, as a new pick in the browser does.
                 if (_vm.IsTraderTool && _vm.SelectedTrader is { } trader) _vm.PrefabRotation = trader.RotationToFaceNorth & 3;
@@ -1051,7 +1065,7 @@ public partial class MainWindow : Window
         Map.BrushCursor = _vm.SelectedTool switch
         {
             EditorTool.Select or EditorTool.MultiSelect or EditorTool.Water or EditorTool.Prefab or EditorTool.Trader or EditorTool.Spawn or EditorTool.Town or EditorTool.Bridge
-                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange => null,
+                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange or EditorTool.CameraPath => null,
             EditorTool.Road => new BrushCursor(_vm.RoadWidth),
             EditorTool.Stamp => new BrushCursor(_vm.StampSize, Square: true, _vm.StampRotation,
                 _vm.SelectedStamp is { } stamp ? StampPicture.Get(_vm.Stamps, stamp, UpdateToolState) : null),
