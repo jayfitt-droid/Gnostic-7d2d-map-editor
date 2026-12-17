@@ -2,6 +2,7 @@ using System.Windows;
 using MapEditor.App.Editing;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Model;
 
 namespace MapEditor.App;
 
@@ -22,38 +23,70 @@ public partial class MainWindow
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen) return;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
+        var choice = AskAboutUnbuiltTowns(world, gen, buildPlan: false, keepsPlanEdits: reroll && gen.RoadPlan is not null);
+        if (choice == MessageBoxResult.Cancel || !CanResumeWorldWork(world)) return;
+        bool builtTowns = choice == MessageBoxResult.Yes;
+        if (builtTowns && !await BuildTownsAsync()) return;
+        await RunRoadPlanningAsync(world, gen, reroll, builtTowns);
+    }
+
+    private MessageBoxResult AskAboutUnbuiltTowns(World world, GeneratorSettings gen, bool buildPlan, bool keepsPlanEdits = false)
+    {
+        if (!gen.Sites.Any(site => !site.Built)) return MessageBoxResult.No;
+        bool hasBuiltTowns = StagesFor(world, gen).ReadRoadTowns().Count > 0;
+        if (RoadTownQuestion.Build(gen.Sites, hasBuiltTowns, buildPlan,
+                GeneratorStages.RoadPlanNeedsTakeDown(gen), keepsPlanEdits) is not { } question) return MessageBoxResult.No;
+
+        const string buildFirst = "Build towns, then plan roads";
+        if (question.AnywayLabel is { } anywayLabel)
+            return ThemedMessageBox.Show(this, question.Text, "Highways", MessageBoxButton.YesNoCancel,
+                MessageBoxImage.Question, [buildFirst, anywayLabel, "Cancel"],
+                defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Cancel);
+
+        var result = ThemedMessageBox.Show(this, question.Text, "Highways", MessageBoxButton.OKCancel,
+            MessageBoxImage.Question, [buildFirst, "Cancel"],
+            defaultResult: MessageBoxResult.OK, dismissResult: MessageBoxResult.Cancel);
+        return result == MessageBoxResult.OK ? MessageBoxResult.Yes : result;
+    }
+
+    private async Task<bool> RunRoadPlanningAsync(World world, GeneratorSettings gen, bool reroll, bool afterTownBuild = false)
+    {
+        if (!CanResumeWorldWork(world)) return false;
         var stages = StagesFor(world, gen);
         if (stages.ReadRoadTowns().Count == 0 && (!reroll || gen.RoadPlan is null))
         {
             const string noTowns = "There are no towns to join. Build towns first.";
             SetStageStatus(GeneratorStage.Highways, noTowns);
             ShowRunStatus(noTowns);
-            return;
+            return false;
         }
         bool takesDown = GeneratorStages.RoadPlanNeedsTakeDown(gen);
         if (takesDown && ThemedMessageBox.Show(this,
                 "The editor will take down the highways, wilderness POIs and spawns placed by Generate.\n\n"
                 + $"{(reroll ? "Re-roll the road plan?" : "Plan the roads again?")} Undo (Ctrl+Z) puts everything back.",
-                "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return;
-        if (!CanResumeWorldWork(world)) return;
+                "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return false;
+        if (!CanResumeWorldWork(world)) return false;
         int? seed = reroll ? Random.Shared.Next(1, 1_000_000) : null;
         if (seed is { } newSeed && newSeed == gen.Highways.Seed) seed = newSeed % 999_999 + 1;
         GridRect bridgeBounds = GridRect.Empty;
         var outcome = await RunStageAsync(world, reroll ? "Re-roll roads" : "Plan roads", "Planning the roads...", canCancel: true,
             (session, progress, cancel) => stages.PlanRoads(session, seed, progress, cancel, bounds => bridgeBounds = bounds),
             session => NoteGeneratorState(session, $"seed {seed ?? gen.Highways.Seed}"));
-        if (!CanResumeWorldWork(world)) return;
+        if (!CanResumeWorldWork(world)) return false;
         Map.InvalidateRegion(bridgeBounds.Union(outcome?.Session.Bounds ?? GridRect.Empty));
-        if (outcome?.Run.Result is not { } plan) return;
+        if (outcome?.Run.Result is not { } plan) return false;
 
         var (run, _, _) = outcome;
         NoteWildernessTakenDown(run.Changes);
         _prefabTools.Refresh();
         ShowRoadPlanStatus(plan);
         ShowRunStatus("Roads planned. Check them on the map, then Build. "
-            + (takesDown ? "Undo (Ctrl+Z) puts the earlier output back." : "Nothing has changed in the world yet.")
+            + (takesDown ? "Undo (Ctrl+Z) puts the earlier output back."
+                : afterTownBuild ? "Undo (Ctrl+Z) clears the plan. Undo again takes the towns down."
+                : "Nothing has changed in the world yet.")
             + BridgeNote(run.Changes));
         SelectRoadPlanTool();
+        return true;
     }
 
     private void HighwaysClear_Click(object sender, RoutedEventArgs e)
