@@ -169,12 +169,13 @@ Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 i
 
 ### Find a placed prefab
 
-The **Placed** tab lists every POI, street tile and part in your world. Each row shows the friendly name, file name and map coordinates. It also shows the biome and difficulty tier when that information is available.
+The **Placed** tab lists the POIs, street tiles and parts in your world. In the Modern theme, the list shows one heading for each prefab and one line for each copy. The heading shows the friendly name, file name and difficulty tier. In the Flat theme, these details appear on each row. The list shows map coordinates for each copy. If the editor has biome data, it shows the biome at the centre of each copy.
 
 1. Click the **Placed** tab in the side panel.
-2. Type a name in the search box. When the **Placed** tab is open, **Ctrl+F** puts the cursor in its search box. You can also filter by type. The map shows a ring around each prefab that matches.
-3. Click a row to zoom to its prefab. Each row shows the biome at the centre of the prefab.
-4. To select the prefab, double-click its row or press Enter.
+2. Type a name in the search box. Press **Ctrl+F** to move the cursor to this box. The map shows a ring around each copy that matches the search.
+3. To show only one type of prefab, select a category.
+4. Click a copy to zoom to it.
+5. Double-click a copy or press **Enter** to select it. In the Modern theme, you can click the crosshair button to zoom to the copy and select it.
 
 ### Read the messages
 
