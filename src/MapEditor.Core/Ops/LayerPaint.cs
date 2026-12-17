@@ -28,7 +28,7 @@ public static class LayerPaint
         int index = layer.Palette.IndexOf(rgb);
         if (index < 0)
         {
-            layer.Palette.Add(rgb);
+            world.ChangeBiomePalette(layer, palette => palette.Add(rgb));
             index = layer.Palette.Count - 1;
         }
         int scale = Math.Max(1, world.Size / layer.Indices.Width);

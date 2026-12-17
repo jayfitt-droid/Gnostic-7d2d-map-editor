@@ -34,6 +34,52 @@ public sealed class MapRendererTests
     }
 
     [Fact]
+    public void Background_edit_holds_existing_biome_colours_until_release()
+    {
+        var world = TestWorlds.Flat(16, 20);
+        var layer = new IndexedLayer(new Grid<byte>(2, 2), [0x112233]);
+        world.Biomes = layer;
+        var renderer = new MapRenderer(world, BiomeTable.Vanilla);
+
+        world.HoldShownPrefabs();
+        layer.Palette.Add(0x445566);
+        layer.Indices[1, 1] = 1;
+
+        var tile = renderer.RenderOverview(MapLayers.Biomes, out _);
+        Assert.Equal(0xFF112233u, tile[0]);
+        Assert.Equal(0xFF545454u, tile[8]);
+        Assert.Null(WorldQuery.At(world, 8, 15, BiomeTable.Vanilla, PrefabLibrary.Empty)!.Biome);
+
+        world.ShowLivePrefabs();
+
+        tile = renderer.RenderOverview(MapLayers.Biomes, out _);
+        Assert.Equal(0xFF112233u, tile[0]);
+        Assert.Equal(0xFF445566u, tile[8]);
+        Assert.Equal("#445566", WorldQuery.At(world, 8, 15, BiomeTable.Vanilla, PrefabLibrary.Empty)!.Biome);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Background_edit_hides_new_biome_layer_until_release(bool hadBiomes)
+    {
+        var world = TestWorlds.Flat(16, 20);
+        if (hadBiomes) world.Biomes = new IndexedLayer(new Grid<byte>(2, 2), [0x112233]);
+        var renderer = new MapRenderer(world, BiomeTable.Vanilla);
+
+        world.HoldShownPrefabs();
+        world.Biomes = new IndexedLayer(new Grid<byte>(2, 2), [0x445566]);
+
+        Assert.Equal(0xFF545454u, renderer.RenderOverview(MapLayers.Biomes, out _)[0]);
+        Assert.Null(WorldQuery.At(world, 0, 15, BiomeTable.Vanilla, PrefabLibrary.Empty)!.Biome);
+
+        world.ShowLivePrefabs();
+
+        Assert.Equal(0xFF445566u, renderer.RenderOverview(MapLayers.Biomes, out _)[0]);
+        Assert.Equal("#445566", WorldQuery.At(world, 0, 15, BiomeTable.Vanilla, PrefabLibrary.Empty)!.Biome);
+    }
+
+    [Fact]
     public void Water_looks_the_same_over_any_biome()
     {
         // West half snow, east half burnt forest; water over the north half only.
