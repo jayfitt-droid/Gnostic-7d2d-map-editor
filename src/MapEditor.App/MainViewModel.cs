@@ -26,6 +26,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _showWorldGrid;
     [ObservableProperty] private bool _showDeadEnds;
     [ObservableProperty] private bool _showTownDistricts;
+    [ObservableProperty] private bool _showPoiTiers;
     [ObservableProperty] private bool _dimMap;
     [ObservableProperty] private bool _showPlayer;
     [ObservableProperty] private bool _followPlayer;

@@ -92,6 +92,9 @@ public sealed class AppSettings
     /// <summary>Whether the Town districts layer is on (#581).</summary>
     public bool ShowTownDistricts { get; set; }
 
+    /// <summary>Whether the POI tiers layer is on (#652).</summary>
+    public bool ShowPoiTiers { get; set; }
+
     /// <summary>Whether the Messages panel was open when the editor last closed (#225).</summary>
     public bool ShowMessages { get; set; }
 

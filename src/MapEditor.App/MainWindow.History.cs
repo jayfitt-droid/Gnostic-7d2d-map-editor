@@ -158,7 +158,7 @@ public partial class MainWindow
     private void OnEditFailed(EditFailedEventArgs e)
     {
         _mountainRangeTools.Cancel();
-        Map.InvalidateBuiltTownDistricts();
+        Map.InvalidatePrefabLayers();
         if (e.Error is OperationCanceledException)
         {
             Map.InvalidateRegion(e.Session.Bounds);
