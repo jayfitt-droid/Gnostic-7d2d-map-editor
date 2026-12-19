@@ -913,6 +913,8 @@ To put a town in a specific position, use the **Town** tool on the ribbon (G).
 
 After you build the towns, you can still click **Plan towns** or **Re-roll**. If there are built towns, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
 
+If building a town skips a cell with a POI you placed by hand, the POI stays when the editor takes down that town.
+
 **More actions > Clear plan** removes all planned towns. Built towns stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
