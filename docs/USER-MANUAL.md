@@ -923,6 +923,8 @@ The stage does not make roads between the towns. Stage 4 makes them.
 
 This stage presses lakes, rivers, canyons and craters into the ground. It uses the game's counts for your world size.
 
+**File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. **Undo** restores the previous ground, features and water.
+
 The **Features** table has one row for each feature.
 
 - **Count** is the number to place. If a feature does not fit, the editor leaves it out.
