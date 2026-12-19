@@ -12,6 +12,49 @@ internal static class GroundRecord
     private const int Block = 64;
 
     /// <summary>
+    /// Copies a record so it no longer puts back any heights: each height entry's before and after become the cell's
+    /// height now, and legacy height changes are dropped. Road runs stay as they are. The pinned height entries let
+    /// <see cref="Restore"/> still see a later regrade and keep that road's paint (#318, #725).
+    /// </summary>
+    internal static byte[] WithoutHeights(World world, byte[] ground) =>
+        ground.Length == 0 ? ground : WriteRuns(ReadRuns(ground).Where(run => run.Kind is 4 || IsRoad(run.Kind)).Select(run =>
+        {
+            if (run.Kind != 4) return run;
+            var row = world.Height.Row(run.Z);
+            var values = new int[run.Values.Length];
+            for (int i = 0; i < run.Count; i++) values[2 * i] = values[2 * i + 1] = row[run.X0 + i];
+            return run with { Values = values };
+        }));
+
+    /// <summary>Prevents later removal of placed items from restoring ground replaced by a heightmap import.</summary>
+    internal static void ForgetPlacedHeights(World world, GeneratorSettings? generator, List<PlacedBridge>? bridges, EditSession session, GridRect fullWorld)
+    {
+        if (generator?.PlacedRoads is { Count: > 0 } roads)
+        {
+            session.TouchList(roads, road => road.Clone(), fullWorld);
+            foreach (var road in roads) road.Ground = WithoutHeights(world, road.Ground);
+        }
+
+        if (generator?.PlacedWilderness is { Count: > 0 } pois)
+        {
+            session.TouchList(pois, poi => poi.Clone(), fullWorld);
+            foreach (var poi in pois)
+            {
+                poi.Ground = WithoutHeights(world, poi.Ground);
+                if (poi.Road is { } road) road.Ground = WithoutHeights(world, road.Ground);
+            }
+        }
+
+        if (bridges is { Count: > 0 })
+        {
+            session.TouchList(bridges, bridge => bridge.Clone(), fullWorld);
+            foreach (var bridge in bridges)
+                for (int i = 0; i < bridge.Grounds.Count; i++)
+                    bridge.Grounds[i] = WithoutHeights(world, bridge.Grounds[i]);
+        }
+    }
+
+    /// <summary>
     /// Runs <paramref name="draw"/> and returns the changed cells as compressed row runs, with each cell's value
     /// before and after the draw. Height runs (kind 4) come before road runs (kind 5). A cell whose road changed has a
     /// height entry too, even if its height stayed the same, so <see cref="Restore"/> can see a later regrade there (#318).
@@ -286,7 +329,7 @@ internal static class GroundRecord
         foreach (var grounds in newer)
         {
             if (open.Count == 0) break;
-            var records = grounds.Select(ReadRuns).ToList();
+            var records = grounds.Select(ground => ReadRuns(ground).ToList()).ToList();
             // Each cell's first entry in this set, per layer: later entries in the set start from the set's own values.
             var firstHeight = new Dictionary<int, (int Record, GroundRun Run, int I)>();
             var firstRoad = new Dictionary<int, (int Record, GroundRun Run, int I)>();
@@ -351,10 +394,9 @@ internal static class GroundRecord
     /// <summary>One run of a ground record, read whole: kinds 4 and 5 hold each cell's before and after in turn, the legacy kinds one value.</summary>
     private sealed record GroundRun(byte Kind, int Z, int X0, int Count, int[] Values);
 
-    private static List<GroundRun> ReadRuns(byte[] ground)
+    private static IEnumerable<GroundRun> ReadRuns(byte[] ground)
     {
-        var runs = new List<GroundRun>();
-        if (ground.Length == 0) return runs;
+        if (ground.Length == 0) yield break;
         using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
         while (ReadHeader(r) is { } header)
         {
@@ -362,9 +404,8 @@ internal static class GroundRecord
             var values = new int[HasAfter(kind) ? 2 * n : n];
             for (int i = 0; i < values.Length; i++)
                 values[i] = ReadValue(r, kind);
-            runs.Add(new GroundRun(kind, z, x0, n, values));
+            yield return new GroundRun(kind, z, x0, n, values);
         }
-        return runs;
     }
 
     private static byte[] WriteRuns(IEnumerable<GroundRun> runs)

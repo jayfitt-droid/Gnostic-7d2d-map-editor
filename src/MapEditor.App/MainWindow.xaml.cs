@@ -816,7 +816,7 @@ public partial class MainWindow : Window
             HeightmapImportResult result = default;
             if (!_edits.Run(world, "Import Heightmap", session =>
                 {
-                    result = HeightmapFile.ApplyImported(world, imported, gen, _vm.GeneratorPrefabs, session);
+                    result = HeightmapFile.ApplyImported(world, imported, gen, _vm.GeneratorPrefabs, session, _projectSettings.Bridges);
                     // Restore the card text after undo restores the generator's completion marks.
                     if (gen is not null) GeneratorUndoState.TouchPanel(session, _vm.Generate);
                 }))

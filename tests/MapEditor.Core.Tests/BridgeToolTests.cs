@@ -723,6 +723,33 @@ public sealed class BridgeToolTests : IDisposable
     }
 
     [Fact]
+    public void Removing_a_bridge_after_heightmap_import_keeps_the_imported_ground_and_clears_paint()
+    {
+        var world = Strait();
+        var before = Take(world);
+        var bridges = new List<PlacedBridge>();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Bridge", s => BuildAcrossSea(world, bridges, s)));
+        var bridge = Assert.Single(bridges);
+        // The tops of the bridge footings are at the bottom of its sections.
+        var imported = TestWorlds.Flat(Size, metres: bridge.Y).Height;
+        Assert.True(edits.Run(world, "Import Heightmap", s => HeightmapFile.ApplyImported(world, imported, null, PrefabLibrary.Empty, s, bridges)));
+        Assert.Same(bridge, Assert.Single(bridges));
+        Assert.Equal(bridge.Pieces, world.Prefabs.Count);
+        Assert.True(edits.Run(world, "Remove bridge", s => BridgeTool.Remove(world, bridges, bridge, s)));
+        Assert.Empty(world.Prefabs);
+        Assert.Equal(imported.Data, world.Height.Data);
+        Assert.Equal(before.Roads, world.Roads!.Data);
+
+        Assert.NotNull(undo.Undo()); // Remove bridge
+        Assert.NotNull(undo.Undo()); // Import Heightmap
+        var restored = Assert.Single(bridges);
+        Assert.True(edits.Run(world, "Remove bridge", s => BridgeTool.Remove(world, bridges, restored, s)));
+        AssertSame(before, world);
+    }
+
+    [Fact]
     public void Building_is_one_undo_step_and_undo_takes_it_back()
     {
         var world = Strait();

@@ -3,6 +3,7 @@ using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -267,6 +268,43 @@ public sealed class WildernessStageTests
         Assert.Contains(r2.Notes, n => n.Contains("more than 200 m"));
         Assert.Contains(few, p => p.Name is "cabin_01" or "farm_01" && p.Road is null);
         Assert.True(asphalt > 0);
+    }
+
+    [Fact]
+    public void Removing_wilderness_pois_and_driveways_after_heightmap_import_keeps_the_imported_ground()
+    {
+        var world = Land(1024);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Highway", s => Highway(world, 600, s)));
+        var roadsBefore = (byte[])world.Roads!.Data.Clone();
+        var heightsBefore = (ushort[])world.Height.Data.Clone();
+        var poi = SavedPoi(world, "cabin_01", 450, 500, 0);
+        var settings = new GeneratorSettings { PlacedWilderness = [poi] };
+        Assert.True(edits.Run(world, "Wilderness", s => Run(world, settings.PlacedWilderness,
+            new WildernessOptions { CountScale = 0, MaxRoad = 3000, Gap = 30 }, s)));
+        Assert.True(poi.Drawn);
+        Assert.NotNull(poi.Road);
+        Assert.Contains((byte)RoadType.Gravel, world.Roads.Data);
+
+        // Match the grades of both the POI and the driveway so the old records would restore their original ground.
+        var imported = new Grid<ushort>(world.Size, world.Size);
+        world.Height.Data.CopyTo(imported.Data, 0);
+        Assert.NotEqual(heightsBefore, imported.Data);
+        Assert.True(edits.Run(world, "Import Heightmap", s => HeightmapFile.ApplyImported(world, imported, settings, PrefabLibrary.Empty, s)));
+        Assert.Single(world.Prefabs);
+        Assert.True(edits.Run(world, "Remove POI", s => WildernessStage.Remove(world, settings.PlacedWilderness, [poi], s)));
+        Assert.Empty(world.Prefabs);
+        Assert.Equal(imported.Data, world.Height.Data);
+        Assert.Equal(roadsBefore, world.Roads.Data);
+
+        Assert.NotNull(undo.Undo()); // Remove POI
+        Assert.NotNull(undo.Undo()); // Import Heightmap
+        var restored = Assert.Single(settings.PlacedWilderness);
+        Assert.True(edits.Run(world, "Remove POI", s => WildernessStage.Remove(world, settings.PlacedWilderness, [restored], s)));
+        Assert.Empty(world.Prefabs);
+        Assert.Equal(heightsBefore, world.Height.Data);
+        Assert.Equal(roadsBefore, world.Roads.Data);
     }
 
     [Fact]

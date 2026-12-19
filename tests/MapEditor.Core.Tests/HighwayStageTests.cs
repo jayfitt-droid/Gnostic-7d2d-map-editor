@@ -2,6 +2,7 @@ using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -242,6 +243,34 @@ public sealed class HighwayStageTests
         HighwayStage.TakeDown(world, roads, new EditSession("Down", world));
         Assert.Empty(roads);
         Assert.Equal(ground, world.Height.Data);
+        Assert.Equal(0, Asphalt(world));
+    }
+
+    [Fact]
+    public void Removing_highways_after_heightmap_import_keeps_the_imported_ground_and_clears_paint()
+    {
+        var world = TestWorlds.Flat(2048, water: true, roads: true);
+        Roadside(world, 3, 3);
+        Roadside(world, 8, 5);
+        var settings = new GeneratorSettings();
+        settings.Done.Add(GeneratorStage.Highways);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Highways", s => Run(world, new HighwayOptions { Wiggle = 0 }, settings.PlacedRoads, s)));
+        Assert.True(Asphalt(world) > 0);
+
+        var imported = TestWorlds.Flat(world.Size, metres: 51).Height;
+        Assert.True(edits.Run(world, "Import Heightmap", s => HeightmapFile.ApplyImported(world, imported, settings, PrefabLibrary.Empty, s)));
+        Assert.NotEmpty(settings.PlacedRoads);
+        Assert.Equal(StageMark.Done, GeneratorPlan.Mark(settings, GeneratorStage.Highways));
+        Assert.True(edits.Run(world, "Remove highways", s => HighwayStage.TakeDown(world, settings.PlacedRoads, s)));
+        Assert.Equal(imported.Data, world.Height.Data);
+        Assert.Equal(0, Asphalt(world));
+
+        Assert.NotNull(undo.Undo()); // Remove highways
+        Assert.NotNull(undo.Undo()); // Import Heightmap
+        Assert.True(edits.Run(world, "Remove highways", s => HighwayStage.TakeDown(world, settings.PlacedRoads, s)));
+        Assert.All(world.Height.Data, height => Assert.Equal(TerrainBrush.ToRaw(40), height));
         Assert.Equal(0, Asphalt(world));
     }
 
