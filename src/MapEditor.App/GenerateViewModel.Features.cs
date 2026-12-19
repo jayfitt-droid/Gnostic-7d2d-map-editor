@@ -102,11 +102,11 @@ public sealed partial class GenerateViewModel
           + $"{f.Size:0} m{(f.WaterLevel > 0 ? $", water at {f.WaterLevel} m" : ", dry")}"
         : "";
 
-    public int FeatureCount => _settings.PlacedFeatures.Count(f => f.Drawn);
+    public int FeatureCount => StagePlacementCounts.DrawnFeatureStamps(_settings.PlacedFeatures);
 
     public void RefreshFeatures()
     {
-        if (SelectedFeature is { } f && !_settings.PlacedFeatures.Contains(f)) SelectedFeature = null;
+        if (SelectedFeature is { } f && (!f.Drawn || !_settings.PlacedFeatures.Contains(f))) SelectedFeature = null;
         OnPropertyChanged(nameof(FeatureCount));
         OnPropertyChanged(nameof(SelectedFeatureText));
     }

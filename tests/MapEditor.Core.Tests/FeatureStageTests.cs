@@ -1,7 +1,9 @@
+using System.Text.Json;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -474,6 +476,122 @@ public sealed class FeatureStageTests : IDisposable
         Run(world, Options(lakes: 1), features);
         Assert.True(placed.Drawn);
         Assert.NotEmpty(placed.Water);
+    }
+
+    [Fact]
+    public void Removing_features_after_import_keeps_the_imported_ground_and_clears_lake_water()
+    {
+        var world = TestWorlds.Flat(1200, water: true);
+        var settings = new GeneratorSettings();
+        var features = settings.PlacedFeatures;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Features", session => Run(world, Options(lakes: 1), features, session: session)));
+        var lake = Assert.Single(features);
+        Assert.True(lake.Drawn);
+        Assert.NotEmpty(lake.Water);
+
+        var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.True(runner.Run(world, "Remove features", session => FeatureStage.Remove(world, features, features, _stamps, session)));
+
+        Assert.Equal(imported.Data, world.Height.Data);
+        Assert.Equal(0, Wet(world));
+        Assert.Empty(features);
+    }
+
+    [Fact]
+    public void Undo_and_redo_height_import_restore_feature_records_ground_water_and_completion()
+    {
+        var world = TestWorlds.Flat(1200, metres: 10, water: true);
+        var settings = new GeneratorSettings { Done = [GeneratorStage.Features] };
+        var features = settings.PlacedFeatures;
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        Assert.True(runner.Run(world, "Place lake", session =>
+            FeatureStage.PlaceByHand(world, FeatureKind.Lake, 600, 600, Options(), features, _stamps, Mixer,
+                PrefabLibrary.Empty, [], null, 35, 1, session)));
+        var lake = Assert.Single(features);
+        Assert.True(lake.Drawn);
+        Assert.NotEmpty(lake.Clipped);
+        var run = lake.Water[0];
+        var water = world.Water!;
+        byte changedLevel = (byte)(lake.WaterLevel + 1);
+        Assert.True(runner.Run(world, "Change water", session =>
+        {
+            session.Touch(water, new GridRect(run[1], run[0], run[1] + 1, run[0] + 1));
+            water[run[1], run[0]] = changedLevel;
+        }));
+        var beforeHeight = (ushort[])world.Height.Data.Clone();
+        var beforeWater = (byte[])water.Data.Clone();
+        var beforeFeatures = JsonSerializer.Serialize(features);
+        var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
+
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.False(lake.Drawn);
+        Assert.Empty(lake.Clipped);
+        Assert.Empty(lake.Water);
+        Assert.Equal(changedLevel, water[run[1], run[0]]);
+        Assert.Equal(1, Wet(world));
+        Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(settings, GeneratorStage.Features));
+        var afterWater = (byte[])water.Data.Clone();
+        var afterFeatures = JsonSerializer.Serialize(features);
+
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(beforeHeight, world.Height.Data);
+        Assert.Equal(beforeWater, water.Data);
+        Assert.Equal(beforeFeatures, JsonSerializer.Serialize(features));
+        Assert.Equal(StageMark.Done, GeneratorPlan.Mark(settings, GeneratorStage.Features));
+
+        Assert.NotNull(undo.Redo());
+        Assert.Equal(imported.Data, world.Height.Data);
+        Assert.Equal(afterWater, water.Data);
+        Assert.Equal(afterFeatures, JsonSerializer.Serialize(features));
+        Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(settings, GeneratorStage.Features));
+    }
+
+    [Fact]
+    public void A_hand_placed_lake_survives_import_and_draws_again_on_the_new_ground()
+    {
+        var world = TestWorlds.Flat(1200, water: true);
+        var settings = new GeneratorSettings();
+        var features = settings.PlacedFeatures;
+        var options = Options(lakes: 0);
+        options.MountainLakes = true;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Place lake", session =>
+            FeatureStage.PlaceByHand(world, FeatureKind.Lake, 600, 600, options, features, _stamps, Mixer,
+                PrefabLibrary.Empty, [], null, 35, 1, session)));
+        var lake = Assert.Single(features);
+        Assert.True(lake.Drawn);
+        Assert.NotEmpty(lake.Water);
+        byte originalLevel = lake.WaterLevel;
+        var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
+
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.Same(lake, Assert.Single(features));
+        Assert.True(lake.ByHand);
+        Assert.False(lake.Drawn);
+
+        Assert.True(runner.Run(world, "Features", session => Run(world, options, features, session: session)));
+        Assert.Same(lake, Assert.Single(features));
+        Assert.True(lake.Drawn);
+        Assert.NotEmpty(lake.Water);
+        Assert.Equal(originalLevel + 20, lake.WaterLevel);
+        Assert.True(world.Height[600, 600] < imported[600, 600]);
+    }
+
+    [Fact]
+    public void Importing_identical_ground_clears_an_empty_features_mark_and_undo_restores_it()
+    {
+        var world = TestWorlds.Flat(128);
+        var settings = new GeneratorSettings { RanEmpty = [GeneratorStage.Features] };
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, world.Height, settings, session)));
+        Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(settings, GeneratorStage.Features));
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Features));
     }
 
     [Fact]

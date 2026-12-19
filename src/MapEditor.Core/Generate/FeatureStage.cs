@@ -411,6 +411,20 @@ public static class FeatureStage
         return hit.Count;
     }
 
+    /// <summary>Clears drawn feature records and water after the ground has been replaced, keeping hand placements.</summary>
+    public static void Forget(World world, List<Feature> features, EditSession session)
+    {
+        if (!features.Any(f => f.Drawn || !f.ByHand)) return;
+        session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
+        foreach (var f in features.Where(f => f.Drawn))
+        {
+            ClearWater(world, f, session);
+            f.Clipped = [];
+            f.Drawn = false;
+        }
+        features.RemoveAll(f => !f.ByHand);
+    }
+
     private static bool Overlaps(GridRect a, GridRect b) => a.X0 < b.X1 && b.X0 < a.X1 && a.Z0 < b.Z1 && b.Z0 < a.Z1;
 
     private static float RandomScale(FeatureRow row, Random rand)
@@ -817,9 +831,14 @@ public static class FeatureStage
         var rect = f.Reach(world.Size);
         session.Touch(world.Height, rect);
         Uncarve(world.Height, f, stamps.Get(f.Stamp));
+        ClearWater(world, f, session);
+    }
+
+    private static void ClearWater(World world, Feature f, EditSession session)
+    {
         if (world.Water is { } water && f.Water.Count > 0)
         {
-            session.Touch(water, rect);
+            session.Touch(water, f.Reach(world.Size));
             foreach (var run in f.Water)
             {
                 var row = water.Row(run[0]);

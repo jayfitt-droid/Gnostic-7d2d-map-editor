@@ -806,9 +806,27 @@ public partial class MainWindow : Window
         try
         {
             var imported = HeightmapFile.Import(dialog.FileName, world.Size);
+            var gen = _projectSettings.Generator;
+            // The import takes the features out of the world and clears the Features mark (#704).
+            int featuresOut = gen is null ? 0 : StagePlacementCounts.DrawnFeatureStamps(gen.PlacedFeatures);
+            bool featuresRan = gen is not null && GeneratorPlan.IsComplete(gen, GeneratorStage.Features);
             if (!_edits.Run(world, "Import Heightmap", session =>
-                HeightmapFile.ApplyImported(world, imported, _projectSettings.Generator, session)))
+                {
+                    HeightmapFile.ApplyImported(world, imported, gen, session);
+                    // Undo puts back the Features card text with the features. After the settings touch, so undo
+                    // restores the Done marks before the panel reads them.
+                    if (gen is not null) GeneratorUndoState.TouchPanel(session, _vm.Generate);
+                }))
                 return;
+            _vm.Generate.RefreshFeatures();
+            if (featuresOut > 0)
+                SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the imported ground; Generate presses them in again.");
+            else if (featuresRan)
+                SetStageStatus(GeneratorStage.Features, "Not run on the imported ground yet.");
+            else
+                _vm.Generate.RefreshDone();
+            PostStageNotes();
+            _genTools.Refresh();
             Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
             _vm.Status = "Imported " + Path.GetFileName(dialog.FileName);
         }
