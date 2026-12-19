@@ -1123,7 +1123,9 @@ To change the land later, go to **Generate > Terrain** and click **Edit land**. 
 3. Click **Generate spawns**.
 4. Save the world.
 
-### Run stages from the command line
+### Run stages from the command line (for developers)
+
+> This section is for developers. The release download does not include `mapeditor-cli`. To use it, build it from the source code (`src/MapEditor.Cli`).
 
 Use `mapeditor-cli generate` to run stages on a saved project that has Generate settings. The command uses the settings and seeds in the project. It needs a game install.
 
@@ -1257,7 +1259,7 @@ The game rebuilds only the chunks that your map changes touch. A chunk is a squa
 
 The editor keeps a list of changed chunks for each export folder that the game uses. This includes worlds in `GeneratedWorlds` and mod worlds in `Mods` inside the user data folder. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
 
-The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder and the list is empty. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` does not add to the list.
+The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder and the list is empty. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` (a developer tool) does not add to the list.
 
 If the editor cannot read the list, it rebuilds all the chunks of the map. If the export folder has no earlier export but the game has saves of that world, the editor also counts all the chunks of the map as changed.
 
