@@ -2,6 +2,7 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.IO;
 
@@ -144,6 +145,12 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     public void MarkLandChanged(LandSession session)
     {
         if (MarkSettingsChanged()) session.Changes++;
+    }
+
+    /// <summary>Build World keeps the built drawing in the settings even when the terrain edit is undone.</summary>
+    public void MarkLandBuilt(LandDrawing? previous, LandDrawing drawing)
+    {
+        if (!drawing.SameLand(previous)) MarkSettingsChanged();
     }
 
     /// <summary>
