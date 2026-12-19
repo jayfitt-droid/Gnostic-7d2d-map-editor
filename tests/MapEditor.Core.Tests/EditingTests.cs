@@ -216,6 +216,36 @@ public sealed class EditingTests : IDisposable
     }
 
     [Fact]
+    public void A_default_spawn_is_undone_and_redone_separately_from_the_last_spawn_deletion()
+    {
+        var world = TestWorlds.Flat(512, name: "E");
+        var original = new SpawnPoint { X = 20, Y = 41, Z = 30, RotationY = 90 };
+        world.Spawns.Add(original);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+
+        Assert.True(edits.Run(world, "Delete spawn", session => SpawnHelper.Delete(world, original, session)));
+        Assert.Empty(world.Spawns);
+        Assert.True(edits.Run(world, "Add spawn", session => SpawnHelper.EnsureOne(world, session)));
+        var added = Assert.Single(world.Spawns);
+
+        undo.Undo();
+        Assert.Empty(world.Spawns);
+        Assert.Equal("Add spawn", undo.RedoName);
+        undo.Undo();
+        var restored = Assert.Single(world.Spawns);
+        Assert.Equal((original.X, original.Y, original.Z, original.RotationY),
+            (restored.X, restored.Y, restored.Z, restored.RotationY));
+
+        undo.Redo();
+        Assert.Empty(world.Spawns);
+        undo.Redo();
+        restored = Assert.Single(world.Spawns);
+        Assert.Equal((added.X, added.Y, added.Z, added.RotationY),
+            (restored.X, restored.Y, restored.Z, restored.RotationY));
+    }
+
+    [Fact]
     public void A_default_spawn_lands_on_dry_ground_near_the_centre()
     {
         var world = TestWorlds.Flat(512, 20, name: "E");
@@ -227,13 +257,18 @@ public sealed class EditingTests : IDisposable
             for (int x = 0; x < 512; x++)
                 if (x < 200 || x >= 312 || z < 200 || z >= 312) world.Height[x, z] = World.MetresToHeight(45);
 
-        var spawn = SpawnHelper.EnsureOne(world);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        SpawnPoint? spawn = null;
+        Assert.True(edits.Run(world, "Add spawn", session => spawn = SpawnHelper.EnsureOne(world, session)));
 
         Assert.NotNull(spawn);
         int gx = world.WorldToGrid((int)spawn.X), gz = world.WorldToGrid((int)spawn.Z);
         Assert.True(gx < 200 || gx >= 312 || gz < 200 || gz >= 312, "spawn should be out of the water");
         Assert.Equal(46, spawn.Y);
-        Assert.Null(SpawnHelper.EnsureOne(world));
+        var position = undo.Position;
+        Assert.True(edits.Run(world, "Add spawn", session => Assert.Null(SpawnHelper.EnsureOne(world, session))));
+        Assert.Same(position, undo.Position);
     }
 
     [Fact]
@@ -247,7 +282,9 @@ public sealed class EditingTests : IDisposable
 
         var issues = WorldValidator.Validate(world, PrefabLibrary.Empty);
         Assert.Empty(world.Spawns);
-        var spawn = SpawnHelper.EnsureOne(world);
+        var edits = new EditRunner(new UndoStack());
+        SpawnPoint? spawn = null;
+        Assert.True(edits.Run(world, "Add spawn", session => spawn = SpawnHelper.EnsureOne(world, session)));
 
         Assert.NotNull(spawn);
         Assert.Same(spawn, Assert.Single(world.Spawns));
@@ -264,7 +301,10 @@ public sealed class EditingTests : IDisposable
         world.Water = new Grid<byte>(512, 512);
         Array.Fill(world.Water.Data, (byte)30);
 
-        Assert.Null(SpawnHelper.EnsureOne(world));
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Add spawn", session => Assert.Null(SpawnHelper.EnsureOne(world, session))));
+        Assert.False(undo.CanUndo);
         var issues = WorldValidator.Validate(world, PrefabLibrary.Empty);
 
         Assert.Empty(world.Spawns);

@@ -9,15 +9,10 @@ public static class SpawnHelper
     /// The game has no fallback when spawnpoints.xml is empty (SpawnPointList returns SpawnPosition.Undef),
     /// so a world without spawns gets one on the dry ground nearest the centre. Returns the spawn added, or null.
     /// </summary>
-    public static SpawnPoint? EnsureOne(World world)
+    public static SpawnPoint? EnsureOne(World world, EditSession session)
     {
         if (world.Spawns.Count > 0 || FindDryGround(world) is not { } cell) return null;
-        var spawn = new SpawnPoint
-        {
-            X = world.GridToWorld(cell.X), Y = StandingHeight(world, cell.X, cell.Z), Z = world.GridToWorld(cell.Z),
-        };
-        world.Spawns.Add(spawn);
-        return spawn;
+        return Add(world, cell.X, cell.Z, rotationY: 0, session);
     }
 
     /// <summary>Finds the dry cell nearest the centre, or null when the whole map is under water.</summary>

@@ -90,7 +90,8 @@ public partial class MainWindow : Window
         if (colourMode != ColourMode.System) ApplyColourMode(colourMode);
         if (_settings.UsesModernTheme) ModernTheme.Start();
         // Before InitializeComponent: the commands' CanExecute handlers run while it builds the window.
-        _documentController = new DocumentController(this, this, _vm, _settings, _undo);
+        _edits = new EditRunner(_undo);
+        _documentController = new DocumentController(this, this, _vm, _settings, _undo, _edits);
         _document = _documentController.Document;
         InitializeComponent();
         DataContext = _vm;
@@ -131,7 +132,6 @@ public partial class MainWindow : Window
             MessagesPanel.MaxHeight = MessagesPanelHeight.Largest(ActualHeight);
         };
 
-        _edits = new EditRunner(_undo);
         _edits.Committed += (_, edit) =>
         {
             _vm.History?.RecordEdit(edit);

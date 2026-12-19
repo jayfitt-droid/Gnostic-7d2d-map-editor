@@ -104,8 +104,8 @@ internal interface IDocumentHost
     /// <summary>Works out the world statistics again.</summary>
     void QueueWorldStats();
 
-    /// <summary>Draws the map again, for example after a spawn point was added or removed.</summary>
-    void RedrawMap();
+    /// <summary>Undoes the edit at this history position if it is still the latest undo step.</summary>
+    void UndoIfCurrent(object position);
 
     /// <summary>The pin batches the game can be told were saved, from the project just written.</summary>
     void SetSavedPinAcks(IReadOnlyDictionary<string, Guid> saved);
