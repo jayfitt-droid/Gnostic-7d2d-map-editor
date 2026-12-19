@@ -534,6 +534,59 @@ public sealed class TerrainStageTests : IDisposable
     }
 
     [Fact]
+    public async Task Plains_rerun_after_reopening_restores_biomes_and_undo_restores_the_saved_mask()
+    {
+        var world = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.SnowColor);
+        byte[] original = [.. world.Biomes!.Indices.Data];
+        var data = new GeneratorData(_stamps, Mixer, PrefabLibrary.Empty, BiomeTable.Vanilla);
+        var settings = new GeneratorSettings { BiomeBlendWidth = 96 };
+        settings.Terrain.Weights = new(1, 0, 0);
+        settings.Terrain.BiomeWeights[RwgBiome.Forest] = new(0, 0, 1);
+        settings.Terrain.Seed = 2;
+        var cancel = TestContext.Current.CancellationToken;
+        GeneratorRunner.Run(world, settings, data, [GeneratorStage.Terrain], cancel: cancel);
+        byte[] painted = [.. world.Biomes.Indices.Data];
+        Assert.False(original.AsSpan().SequenceEqual(painted));
+
+        var path = Path.Combine(_dir, "mountains.7dmap");
+        var snapshot = new ProjectStore.ProjectSettings { Generator = settings }.Clone();
+        ProjectStore.Save(world, path, snapshot);
+        world = ProjectStore.Load(path, out var loaded);
+        settings = Assert.IsType<GeneratorSettings>(loaded.Generator);
+        settings.Terrain.BiomeWeights.Clear();
+        var mask = settings.BiomeMask;
+        var stages = new GeneratorStages(world, settings, data);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+
+        // Cancel after the stage has computed its new mask, before EditRunner commits.
+        using var cancelledRun = CancellationTokenSource.CreateLinkedTokenSource(cancel);
+        Assert.False(await edits.RunInBackgroundAsync(world, "Cancelled terrain", session =>
+        {
+            stages.Terrain(session, cancel: cancelledRun.Token);
+            cancelledRun.Cancel();
+        }, cancel: cancelledRun.Token));
+        Assert.Equal(painted, world.Biomes!.Indices.Data);
+        Assert.Same(mask, settings.BiomeMask);
+
+        Assert.True(await edits.RunInBackgroundAsync(world, "Plains", session =>
+            stages.Terrain(session, cancel: cancel), cancel: cancel));
+        Assert.Equal(original, world.Biomes.Indices.Data);
+        Assert.NotNull(mask);
+        Assert.Null(settings.BiomeMask);
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(painted, world.Biomes.Indices.Data);
+        Assert.Same(mask, settings.BiomeMask);
+
+        ProjectStore.Save(world, path, loaded);
+        world = ProjectStore.Load(path, out loaded);
+        GeneratorRunner.RunAgain(world, loaded.Generator!, data, loaded.Bridges, [GeneratorStage.Terrain], cancel: cancel);
+        Assert.Equal(original, world.Biomes!.Indices.Data);
+        Assert.NotNull(undo.Redo());
+        Assert.Null(settings.BiomeMask);
+    }
+
+    [Fact]
     public void A_flat_area_rerun_removes_mountain_blend_patches_from_a_whole_map_run()
     {
         var sharp = TwoBiomes(2048, BiomeLayout.ForestColor, BiomeLayout.SnowColor);

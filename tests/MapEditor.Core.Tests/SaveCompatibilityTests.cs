@@ -100,6 +100,11 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.5.0"] = ["$.Format", DrawnBiomeLayoutPath],
         // Format 9 adds an optional Land mode draft.
         ["v2.6.0"] = ["$.Format"],
+        // Format 11 adds an optional terrain biome mask.
+        ["v2.7.0-rc.1"] = ["$.Format"],
+        ["v2.7.0-rc.2"] = ["$.Format"],
+        ["v2.7.0"] = ["$.Format"],
+        ["v2.7.1"] = ["$.Format"],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -299,14 +304,48 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_ten()
+    public void New_project_declares_format_eleven()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(10, ProjectStore.FormatVersion);
+        Assert.Equal(11, ProjectStore.FormatVersion);
+        Assert.Equal(11, manifest.RootElement.GetProperty("Format").GetInt32());
+    }
+
+    [Fact]
+    public void Format_ten_without_a_biome_mask_still_loads()
+    {
+        string path = SamplePath("v2.7.1" + ProjectStore.Extension);
+        using var manifest = ReadManifest(path);
         Assert.Equal(10, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.False(manifest.RootElement.GetProperty("DrawnWorldSettings").GetProperty("Generator")
+            .TryGetProperty("BiomeMask", out _));
+
+        ProjectStore.Load(path, out var loaded);
+        Assert.Equal(TerrainBiomeMode.ByHeight, loaded.Generator!.BiomeMode);
+        Assert.Null(loaded.Generator.BiomeMask);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Biome_mask_with_wrong_dimensions_or_out_of_range_index_is_dropped(bool wrongDimensions)
+    {
+        var world = ProjectStore.Load(SamplePath("v2.7.1" + ProjectStore.Extension), out var settings);
+        var grid = world.Biomes!.Indices;
+        // Use the same cell count with a different stride, or a cell just past the end of the actual grid.
+        var mask = new BiomeMaskRecord();
+        mask.SetGridSize(wrongDimensions ? grid.Width / 2 : grid.Width, wrongDimensions ? grid.Height * 2 : grid.Height);
+        mask.AddEntry(wrongDimensions ? 0 : grid.Data.Length, 0, 0);
+        settings.Generator!.BiomeMask = mask;
+        string path = Path.Combine(_dir, "invalid-mask.7dmap");
+        ProjectStore.Save(world, path, settings);
+
+        var loadedWorld = ProjectStore.Load(path, out var loaded);
+        Assert.Equal(grid.Data, loadedWorld.Biomes!.Indices.Data);
+        Assert.Null(loaded.Generator!.BiomeMask);
     }
 
     [Theory]

@@ -165,7 +165,7 @@ public partial class MainWindow
             while (seed == g.BiomeSeed);
         }
         var stages = StagesFor(world, gen);
-        var mask = g.LastMask?.Clone();
+        var mask = gen.BiomeMask?.Clone();
         BiomeHeightResult? result = null;
         GridRect bounds = GridRect.Empty;
         bool ok = await RunBusyAsync("Painting biomes...", canCancel: true, (progress, cancel, _) =>
@@ -175,15 +175,17 @@ public partial class MainWindow
                 bounds = session.Bounds;
             }, session =>
             {
-                if (!g.BiomesByHeight) GeneratorEditState.Touch(session, gen);
+                GeneratorUndoState.Touch(session, gen, g);
                 if (seed is { } newSeed)
                 {
                     gen.Biomes!.Seed = newSeed;
                     session.HistoryDetail = $"seed {newSeed}";
                 }
-                GeneratorUndoState.TouchPanel(session, g, trackMaskChanges: true);
-                g.LastMask = mask;
-            }, cancel));
+            }, cancel, _ =>
+            {
+                if (mask?.Count != gen.BiomeMask?.Count)
+                    gen.BiomeMask = mask is { Count: > 0 } ? mask : null;
+            }));
         if (!ok || result is null) return;
         if (reroll) g.Refresh();
 
@@ -769,7 +771,6 @@ public partial class MainWindow
         var options = g.Settings.Terrain.Clone();
         var drawingBefore = g.Settings.Terrain.Shape.Drawing;
         if (drawing is not null) options.Shape.Drawing = drawing;
-        var mask = g.LastMask;
         var library = _vm.Prefabs;
         // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
         // plan is cleared; an area run drops the sites in the area and its blend band (#348).
@@ -797,7 +798,8 @@ public partial class MainWindow
         var outcome = await RunStageAsync(world, action,
             drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...",
             canCancel: true,
-            (session, progress, cancel) => stages.Terrain(session, options, area, mask, drawing is not null, progress, cancel),
+            (session, progress, cancel) => stages.Terrain(session, options, area, buildingWorld: drawing is not null,
+                progress: progress, cancel: cancel),
             session =>
             {
                 // The drawing stays in the settings after undo, so undoing Build World can go back to Land mode with it.
@@ -824,7 +826,6 @@ public partial class MainWindow
         if (featuresOut > 0)
             SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the new ground; Generate presses them in again.");
         g.LastPlan = result.Plan;
-        g.LastMask = result.Mask;
         g.ShapeChanged();
         _townCells = null;
         if (takenDown > 0 || sitesCleared > 0 || sitesUnusable > 0)

@@ -18,7 +18,7 @@ public static class GeneratorEditState
         {
             var state = new State([.. settings.Done], [.. settings.RanEmpty], (TerrainType[]?)settings.TerrainPlan?.Clone(),
                 settings.GeneratedLand?.Clone(), settings.Biomes, settings.Biomes?.PlannedFor.Clone(), settings.RoadPlan,
-                before ?? SeedsOf(settings));
+                settings.BiomeMask, before ?? SeedsOf(settings));
             before = null;
             return state;
         }, value =>
@@ -27,6 +27,7 @@ public static class GeneratorEditState
             settings.Done = [.. state.Done];
             settings.RanEmpty = [.. state.RanEmpty];
             settings.TerrainPlan = (TerrainType[]?)state.Plan?.Clone();
+            settings.BiomeMask = state.BiomeMask;
             settings.GeneratedLand = state.GeneratedLand?.Clone();
             settings.RoadPlan = state.RoadPlan;
             // The same layout object, so pattern and share changes made since the edit survive its undo. The Biomes
@@ -51,6 +52,7 @@ public static class GeneratorEditState
             return old.Seeds[8] == current.Seeds[8] && old.Seeds[9] == current.Seeds[9]
                 && (!trackCompletion || old.Done.SetEquals(current.Done) && old.RanEmpty.SetEquals(current.RanEmpty))
                 && ReferenceEquals(old.RoadPlan, current.RoadPlan)
+                && ReferenceEquals(old.BiomeMask, current.BiomeMask)
                 && ReferenceEquals(old.Biomes, current.Biomes)
                 && (old.GeneratedLand is { } land ? land.SameLand(current.GeneratedLand) : current.GeneratedLand is null)
                 && (old.PlannedFor is { } planned ? planned.SameLand(current.PlannedFor) : current.PlannedFor is null);
@@ -64,5 +66,6 @@ public static class GeneratorEditState
             settings.Terrain.Erosion.Seed];
 
     private sealed record State(HashSet<GeneratorStage> Done, HashSet<GeneratorStage> RanEmpty, TerrainType[]? Plan,
-        LandShape? GeneratedLand, BiomeLayoutSettings? Biomes, LandShape? PlannedFor, RoadPlan? RoadPlan, int[] Seeds);
+        LandShape? GeneratedLand, BiomeLayoutSettings? Biomes, LandShape? PlannedFor, RoadPlan? RoadPlan,
+        BiomeMaskRecord? BiomeMask, int[] Seeds);
 }

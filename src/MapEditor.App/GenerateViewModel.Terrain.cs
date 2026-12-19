@@ -185,7 +185,4 @@ public sealed partial class GenerateViewModel
 
     /// <summary>The types the last terrain run gave each tile.</summary>
     public TerrainType[]? LastPlan { get; set; }
-
-    /// <summary>The biome cells the last run's mountains painted, put back by the next run.</summary>
-    public BiomeMaskRecord? LastMask { get; set; }
 }

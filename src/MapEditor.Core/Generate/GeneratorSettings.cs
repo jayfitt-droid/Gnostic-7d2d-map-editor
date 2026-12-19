@@ -118,6 +118,10 @@ public sealed class GeneratorSettings
     /// <summary>The types the last terrain run gave each tile; town sites keep off its mountains.</summary>
     public TerrainType[]? TerrainPlan { get; set; }
 
+    /// <summary>The biome changes from the last terrain runs, kept so they can be reverted on a rerun.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BiomeMaskRecord? BiomeMask { get; set; }
+
     public TownSiteOptions Towns { get; set; } = new();
 
     /// <summary>The planned and built towns.</summary>
@@ -310,6 +314,7 @@ public sealed class GeneratorSettings
         OneBiomeColor = OneBiomeColor,
         PaintedTerrain = PaintedTerrain is null ? null : [.. PaintedTerrain],
         TerrainPlan = TerrainPlan is null ? null : [.. TerrainPlan],
+        BiomeMask = BiomeMask?.Clone(),
         Towns = Towns.Clone(),
         Sites = [.. Sites.Select(t => t.Clone())],
         Features = Features.Clone(),

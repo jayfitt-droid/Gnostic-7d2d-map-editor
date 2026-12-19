@@ -45,7 +45,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     private GridRect WholeWorld => new(0, 0, world.Size, world.Size);
 
-    /// <summary>Generates terrain, in tiles covering the whole map or a selected area.</summary>
+    /// <summary>
+    /// Generates terrain, in tiles covering the whole map or a selected area. <paramref name="previousMask"/> overrides
+    /// the saved <see cref="GeneratorSettings.BiomeMask"/> the run puts back first (#702).
+    /// </summary>
     public StageRun<TerrainRunResult> Terrain(EditSession session, TerrainOptions? options = null,
         GridRect? area = null, BiomeMaskRecord? previousMask = null,
         bool buildingWorld = false, IProgress<double>? progress = null, CancellationToken cancel = default)
@@ -97,7 +100,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         bool blendCurrentStamps = blendWidth > 0 && mode == TerrainBiomeMode.CurrentLayout && replan is null;
         var terrainProgress = (byHeight || blendLayout || blendCurrentStamps) && progress is not null
             ? new TerrainProgress(progress, 0, 0.9) : progress;
-        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask, session, terrainProgress,
+        var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask ?? settings.BiomeMask, session, terrainProgress,
             cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns });
@@ -150,6 +153,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         }
         cancel.ThrowIfCancellationRequested();
         settings.TerrainPlan = result.Plan;
+        settings.BiomeMask = result.Mask.Count > 0 ? result.Mask : null;
         if (area is null) settings.GeneratedLand = options.Shape.Clone();
         SetCompletion(GeneratorStage.Terrain);
         if (buildingWorld)
