@@ -74,15 +74,20 @@ public static class HeightmapFile
         return grid;
     }
 
-    /// <summary>Replaces the ground and updates the affected Generate stages and spawns in the same edit.</summary>
+    /// <summary>
+    /// Replaces the ground and updates the affected Generate stages and spawns in the same edit. Highways, wilderness
+    /// POIs and <paramref name="bridges"/> stay, but their ground records no longer put back the old heights (#725).
+    /// </summary>
     public static HeightmapImportResult ApplyImported(World world, Grid<ushort> imported, GeneratorSettings? generator,
-        PrefabLibrary library, EditSession session)
+        PrefabLibrary library, EditSession session, List<PlacedBridge>? bridges = null)
     {
         if (imported.Width != world.Size || imported.Height != world.Size)
             throw new ArgumentException("The heightmap must match the world size.", nameof(imported));
 
-        session.Touch(world.Height, new GridRect(0, 0, world.Size, world.Size));
+        var fullWorld = new GridRect(0, 0, world.Size, world.Size);
+        session.Touch(world.Height, fullWorld);
         imported.Data.CopyTo(world.Height.Data, 0);
+        GroundRecord.ForgetPlacedHeights(world, generator, bridges, session, fullWorld);
         if (generator is not null)
         {
             GeneratorEditState.Touch(session, generator, trackCompletion: true);

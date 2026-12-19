@@ -62,6 +62,74 @@ public sealed class GroundRecordTests
     }
 
     [Fact]
+    public void WithoutHeights_pins_heights_to_the_ground_now_and_keeps_road_runs_in_order()
+    {
+        using var bytes = new MemoryStream();
+        using (var deflate = new DeflateStream(bytes, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(Convert.FromHexString(
+                "01020000003E00000001000000D4FE"        // Legacy short height delta
+                + "02020000003F0000000100000001"        // Legacy road value
+                + "0302000000400000000100000060EA0000"  // Legacy int height delta
+                + "04020000004000000001000000F4010000"  // Current height before/after
+                + "05020000004000000001000000010200")); // Current road before/after and end
+        }
+        var ground = bytes.ToArray();
+        var world = TestWorlds.Blank(Size);
+        world.Height[64, 2] = 0x1234;
+
+        var stripped = GroundRecord.WithoutHeights(world, ground);
+
+        // The legacy height deltas go; the current height entry keeps its place with before and after both 0x1234.
+        Assert.NotSame(ground, stripped);
+        Assert.Equal("02020000003F0000000100000001" + "040200000040000000010000003412" + "3412"
+            + "05020000004000000001000000010200", Convert.ToHexString(Inflate(stripped)));
+        Assert.Equal([(2, 63, 1), (2, 64, 1)], GroundRecord.RoadRuns(stripped));
+        Assert.Empty(GroundRecord.WithoutHeights(world, []));
+    }
+
+    [Fact]
+    public void Restoring_a_record_without_heights_keeps_the_new_ground_and_a_later_road_that_regraded_a_cell()
+    {
+        var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");
+        var roads = world.Roads!;
+        var runner = new EditRunner(new UndoStack());
+        var area = new GridRect(10, 10, 12, 11);
+        byte[] ground = [];
+        Assert.True(runner.Run(world, "Draw road", session =>
+        {
+            ground = GroundRecord.Capture(world, [area], () =>
+            {
+                session.Touch(world.Height, area);
+                session.Touch(roads, area);
+                world.Height[10, 10] = 900;
+                roads[10, 10] = 2;
+                roads[11, 10] = 2;
+            });
+        }));
+
+        // A heightmap import replaces the ground, then a later road regrades one painted cell and leaves its paint.
+        Assert.True(runner.Run(world, "Import", session =>
+        {
+            session.Touch(world.Height, area);
+            world.Height[10, 10] = 3000;
+            world.Height[11, 10] = 3000;
+        }));
+        ground = GroundRecord.WithoutHeights(world, ground);
+        Assert.True(runner.Run(world, "Later road", session =>
+        {
+            session.Touch(world.Height, area);
+            world.Height[11, 10] = 3500;
+        }));
+
+        Assert.True(runner.Run(world, "Take road out", session => GroundRecord.Restore(world, ground, session)));
+        Assert.Equal(3000, world.Height[10, 10]);
+        Assert.Equal(3500, world.Height[11, 10]);
+        Assert.Equal(0, roads[10, 10]);
+        Assert.Equal(2, roads[11, 10]);
+    }
+
+    [Fact]
     public void HandOn_pins_rewritten_bytes()
     {
         var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");
