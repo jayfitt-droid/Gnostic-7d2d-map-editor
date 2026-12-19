@@ -433,7 +433,11 @@ The numbers update after each edit, undo, redo and Generate stage. If you make s
 
 Click **Save** (Ctrl+S). The editor saves a project file (`.7dmap`). A project keeps all of the world and all of the Generate settings.
 
-If you opened a world folder, Ctrl+S saves the world back to that folder.
+If you opened a world folder, **Save** usually writes to that folder. The editor asks what to save if the folder cannot keep some of your changes. The message lists the changes that need a project. You can also get this message when you click **Save** before closing a world.
+
+- Click **Save Project As...** to save your changes in a `.7dmap` project. Use **Export World...** when you want to update the world folder. If you cancel the file dialog, your changes stay unsaved.
+- Click **Save World Only** to write the world folder. The editor does not keep the listed changes when you close the world.
+- Click **Cancel** to keep your changes unsaved. If you were closing the world, it stays open.
 
 For **Save Project As**, select a folder outside the editor's recovery folder.
 
@@ -1223,6 +1227,8 @@ The editor checks each POI against the current game folder before it opens **Exp
 If the world has no spawn points, the editor adds one on the dry ground nearest the centre. After export, you can remove this spawn point with **Undo**. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
 
 The world then shows under **New Game** in the game.
+
+Export writes the world files. Changes that only a project can keep stay unsaved. Save a `.7dmap` project to keep these changes.
 
 If the export folder already has a readable `main.ttw` with a world ID and the same game version and file format as the export, the export keeps the folder's world ID. This also applies when you export back to the original folder after you export a copy. Uppercase and lowercase letters in the folder name match.
 
