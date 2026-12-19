@@ -572,6 +572,7 @@ public partial class MainWindow : Window
         _townTools.Refresh();
         LoadMixer();
         LoadGeneratorSettings();
+        _document.SetFolderSaveBaseline();
         _document.SetDirty(dirty);
         ShowWorld(world, keepView: false);
     }

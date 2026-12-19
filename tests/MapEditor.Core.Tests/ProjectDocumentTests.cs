@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
@@ -80,8 +81,194 @@ public sealed class ProjectDocumentTests : IDisposable
     private bool Export(string folder, bool savedChanged = false)
     {
         var start = _document.BeginExport();
-        WriteFolder(folder);
+        _document.EndWorldWrite(_document.BeginWorldWrite(folder, isExport: true));
         return _document.EndExport(start, folder, savedChanged);
+    }
+
+    [Fact]
+    public void Folder_save_lists_project_work_and_ignores_metadata()
+    {
+        OpenFolder();
+        var settings = _document.Settings;
+        settings.Generator = new GeneratorSettings();
+        _document.SetFolderSaveBaseline();
+
+        settings.GameFolder = In("Game");
+        settings.GameVersion = "3.0";
+        settings.ExportFolder = In("Export");
+        settings.ExportHasChanges = true;
+        settings.PrefabFacts.Add(new("House", new(10, 10, 10), 0, 0, [], 1, true, false, false));
+        settings.History.Add(HistoryEntry.Event("Open world"));
+        settings.PendingPinAcks["Valley"] = Guid.NewGuid();
+        Assert.Empty(_document.FolderSaveChanges());
+
+        settings.CameraPath.Points.Add(new(20, 30));
+        settings.Generator.WorldSeed++;
+        settings.Pins.Add(new(Guid.NewGuid(), 1, 2, 3, 0, "Valley", "Test", DateTimeOffset.UnixEpoch, "Look here"));
+        settings.Bridges.Add(new() { Line = 10 });
+        settings.LandGuide = new() { Image = [1, 2, 3] };
+        settings.LandDraft = new() { Boxes = [new(8, 16, 192, 256)] };
+        Assert.Equal(["camera path", "Generate settings and plans", "pins", "bridges", "land guide", "land draft"],
+            _document.FolderSaveChanges());
+
+        WriteFolder(In("Valley"));
+        settings.LandGuide = settings.LandGuide.Clone();
+        settings.LandGuide.Image = [1, 2, 3];
+        Assert.Empty(_document.FolderSaveChanges());
+        settings.LandGuide.Image = [1, 2, 4];
+        Assert.Equal(["land guide"], _document.FolderSaveChanges());
+    }
+
+    [Fact]
+    public void Folder_save_uses_content_restored_by_undo()
+    {
+        var world = OpenFolder();
+        var generator = new GeneratorSettings();
+        _document.Settings.Generator = generator;
+        _document.SetFolderSaveBaseline();
+
+        Assert.True(_edits.Run(world, "Complete stage", session =>
+        {
+            GeneratorEditState.Touch(session, generator, trackCompletion: true);
+            generator.Done.Add(GeneratorStage.Spawns);
+        }));
+        Assert.Equal(["Generate settings and plans"], _document.FolderSaveChanges());
+        Assert.NotNull(_undo.Undo());
+        Assert.Empty(_document.FolderSaveChanges());
+        Assert.NotNull(_undo.Redo());
+        Assert.Equal(["Generate settings and plans"], _document.FolderSaveChanges());
+    }
+
+    [Fact]
+    public async Task Folder_save_advances_baseline_only_on_success_and_keeps_later_changes()
+    {
+        OpenFolder();
+        _document.Settings.CameraPath.Height++;
+        _document.MarkSettingsChanged();
+        Assert.True(await _document.AutosaveAsync());
+
+        var failed = _document.BeginWorldWrite(In("Valley"));
+        _document.FailWorldWrite(failed);
+        Assert.Equal(["camera path"], _document.FolderSaveChanges());
+        Assert.True(_document.IsDirty);
+        Assert.True(File.Exists(_autosaves.CopyPath));
+
+        var written = _document.BeginWorldWrite(In("Valley"));
+        _document.Settings.Bridges.Add(new() { Line = 10 });
+        _document.MarkSettingsChanged();
+        _document.EndWorldWrite(written);
+        Assert.Equal(["bridges"], _document.FolderSaveChanges());
+        Assert.True(_document.IsDirty);
+        Assert.True(File.Exists(_autosaves.CopyPath));
+
+        WriteFolder(In("Valley"));
+        Assert.Empty(_document.FolderSaveChanges());
+        Assert.False(_document.IsDirty);
+        Assert.False(File.Exists(_autosaves.CopyPath));
+    }
+
+    [Fact]
+    public void First_export_uses_the_empty_folder_baseline_and_opening_a_world_resets_it()
+    {
+        NewWorld();
+        _document.Settings.CameraPath.Height++;
+        _document.SetFolderSaveBaseline();
+        Assert.Empty(_document.FolderSaveChanges());
+        Export(In("Fresh"));
+        Assert.Equal(["camera path"], _document.FolderSaveChanges());
+        OpenFolder("Other");
+        Assert.Empty(_document.FolderSaveChanges());
+    }
+
+    [Fact]
+    public async Task Export_of_an_open_folder_keeps_camera_changes_and_asks_on_close()
+    {
+        var world = OpenFolder();
+        _document.Settings.CameraPath.Points.Add(new(20, 30));
+        _document.MarkSettingsChanged();
+        Edit(world);
+        Assert.True(await _document.AutosaveAsync());
+
+        Export(In("Valley"));
+
+        Assert.True(_undo.AtSavePoint);
+        Assert.True(_document.IsDirty);
+        Assert.True(File.Exists(_autosaves.CopyPath));
+        Assert.False(await _document.ConfirmDiscardAsync(name =>
+        {
+            Assert.Equal("Valley", name);
+            return SaveAnswer.Save;
+        }, () =>
+        {
+            Assert.Equal(In("Valley"), _document.SaveFolder(saveAs: false));
+            Assert.Equal(["camera path"], _document.FolderSaveChanges());
+            return Task.FromResult(false); // Cancel the folder save.
+        }));
+        Assert.True(_document.IsDirty);
+        Assert.True(File.Exists(_autosaves.CopyPath));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task First_export_keeps_new_or_recovered_generate_plans_unsaved(bool recover)
+    {
+        var world = NewWorld();
+        var generator = _document.Settings.Generator = new GeneratorSettings();
+        Assert.True(_edits.Run(world, "Complete stage", session =>
+        {
+            GeneratorEditState.Touch(session, generator, trackCompletion: true);
+            generator.Done.Add(GeneratorStage.Spawns);
+        }));
+        Assert.True(await _document.AutosaveAsync());
+        if (recover)
+        {
+            string path = _autosaves.CopyPath;
+            var recoveredWorld = ProjectStore.Load(path, out var recoveredSettings);
+            _document.Replace(recoveredWorld, sourcePath: null, recoveryPath: path);
+            _document.UseProject(path, recoveredSettings, recovered: true);
+            _document.SetDirty(true);
+        }
+
+        Export(In("Fresh"));
+
+        Assert.Equal(In("Fresh"), _document.SaveFolder(saveAs: false));
+        Assert.Equal(["Generate settings and plans"], _document.FolderSaveChanges());
+        Assert.True(_document.IsDirty);
+        Assert.True(File.Exists(_autosaves.CopyPath));
+        Assert.True(await _document.ConfirmDiscardAsync(_ => SaveAnswer.Save, () =>
+        {
+            Assert.Equal(["Generate settings and plans"], _document.FolderSaveChanges());
+            WriteFolder(In("Fresh")); // Save World Only.
+            return Task.FromResult(true);
+        }));
+        Assert.Empty(_document.FolderSaveChanges());
+        Assert.False(_document.IsDirty);
+        Assert.False(File.Exists(_autosaves.CopyPath));
+    }
+
+    [Fact]
+    public void Folder_save_ignores_queued_originals_but_detects_edits_and_deletions()
+    {
+        OpenFolder();
+        var pin = new GameLinkPin(Guid.NewGuid(), 1, 2, 3, 0, "Valley", "Test", DateTimeOffset.UnixEpoch, "Look here");
+        Assert.Equal(1, _document.MergeQueuedPins([pin], In("Valley")));
+        _document.Settings.PendingPinAcks[GameLinkPins.WorldKey(pin.World)] = pin.Id;
+        Assert.Empty(_document.FolderSaveChanges());
+        WriteFolder(In("Valley"));
+
+        _document.Settings.Pins[0] = new(pin.Id, pin.X, pin.Y, pin.Z, pin.Yaw, pin.World, pin.Save, pin.Time, "Edited");
+        Assert.Equal(["pins"], _document.FolderSaveChanges());
+        _document.Settings.Pins[0] = new(pin.Id, pin.X, pin.Y, pin.Z, pin.Yaw, pin.World, pin.Save, pin.Time, pin.Note);
+        Assert.Empty(_document.FolderSaveChanges());
+        _document.Settings.Pins.Clear();
+        Assert.Equal(["pins"], _document.FolderSaveChanges());
+        WriteFolder(In("Valley"));
+        Assert.Empty(_document.FolderSaveChanges());
+
+        OpenFolder();
+        Assert.Equal(1, _document.MergeQueuedPins([pin], In("Valley")));
+        Assert.Empty(_document.FolderSaveChanges());
     }
 
     [Fact]

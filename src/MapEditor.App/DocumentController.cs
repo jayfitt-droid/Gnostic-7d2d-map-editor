@@ -404,6 +404,10 @@ internal sealed class DocumentController
         if (Document.World is not { } world || !Activity.CanSave) return false;
         if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
+            var answer = AskToSaveFolder();
+            if (answer == MessageBoxResult.Yes) return await SaveAsync(saveAs: true);
+            if (answer != MessageBoxResult.No) return false;
+
             CapturePrefabFacts();
             var (ok, _) = await WriteWorldAsync(folder, queueThumbnail: true, isExport: false);
             if (ok) _host.RecordHistoryEvent(HistoryEntry.Event($"Save: {Path.GetFileName(folder)}"));
@@ -439,6 +443,18 @@ internal sealed class DocumentController
             path = dialog.FileName;
         }
         return await SaveProjectAsync(path, saveAs);
+    }
+
+    private MessageBoxResult AskToSaveFolder()
+    {
+        var changes = Document.FolderSaveChanges();
+        if (changes.Count == 0) return MessageBoxResult.No;
+        return ThemedMessageBox.Show(_window,
+            $"A world folder can't keep some of your changes: {string.Join(", ", changes)}. Save them in a project (.7dmap)? "
+            + "Saving a project leaves the world folder unchanged. Use Export World to update it.",
+            "Save World", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
+            ["Save Project As...", "Save World Only", "Cancel"],
+            defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Cancel);
     }
 
     /// <summary>True if the path is inside GeneratedWorlds or the game's own Worlds folder, where projects must not go.</summary>
@@ -788,7 +804,7 @@ internal sealed class DocumentController
             }
 
             var sw = Stopwatch.StartNew();
-            write = Document.BeginWorldWrite(folder);
+            write = Document.BeginWorldWrite(folder, isExport);
             var options = new WorldWriteOptions
             {
                 Overwrite = true, LevelTemplate = template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs, Install = install,
