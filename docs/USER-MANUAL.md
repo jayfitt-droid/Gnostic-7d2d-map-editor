@@ -915,6 +915,8 @@ After you build the towns, you can still click **Plan towns** or **Re-roll**. If
 
 If building a town skips a cell with a POI you placed by hand, the POI stays when the editor takes down that town.
 
+**File > Import Heightmap** takes down the towns that Generate built. It keeps their sites. Click **Build towns** to build them on the imported ground.
+
 **More actions > Clear plan** removes all planned towns. Built towns stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
@@ -925,7 +927,7 @@ The stage does not make roads between the towns. Stage 4 makes them.
 
 This stage presses lakes, rivers, canyons and craters into the ground. It uses the game's counts for your world size.
 
-**File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. **Undo** restores the previous ground, features and water.
+**File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. The import also takes down the towns and removes the spawn points that Generate placed. It adjusts the height of the other spawn points to fit the new ground. **Undo** restores the previous ground, features, water, towns and spawn points.
 
 The **Features** table has one row for each feature.
 
@@ -1064,6 +1066,8 @@ When there are no gravel roads for spawns, the stage adds spawns only up to the 
 - **No gravel roads** shows when **Wilderness POIs** ran but placed no gravel roads that spawns can use. Turn on **Gravel roads** in **Wilderness POIs**. Run **Wilderness POIs** again.
 
 **Edit on the map**: add, move, turn and remove spawns by hand. A spawn that you add or move stays when you run the stage again.
+
+**File > Import Heightmap** removes the spawn points that this stage placed. It keeps all other spawn points, including points you moved or turned. It adjusts their height to fit the imported ground. Click **Generate spawns** to place new spawn points.
 
 ## 8. Example workflows
 
