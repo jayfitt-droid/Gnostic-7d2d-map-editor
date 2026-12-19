@@ -1212,7 +1212,7 @@ The editor checks each POI against the current game folder before it opens **Exp
 - Click **Export anyway** to continue with the missing POIs in the world.
 - Click **Cancel** to stop the export.
 
-If the world has no spawn points, the editor adds one on the dry ground nearest the centre. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
+If the world has no spawn points, the editor adds one on the dry ground nearest the centre. After export, you can remove this spawn point with **Undo**. If there is no dry ground, Validate shows an error and the editor stops the export. Make dry ground before you export again.
 
 The world then shows under **New Game** in the game.
 
