@@ -818,6 +818,7 @@ public partial class MainWindow
             g.RefreshFeatures();
             return false;
         }
+        if (drawing is not null) _document.MarkLandBuilt(drawingBefore, drawing);
         g.RefreshFeatures();
         var (run, ran, sw) = outcome;
         var (result, sitesCleared, sitesUnusable, built) = run.Result;

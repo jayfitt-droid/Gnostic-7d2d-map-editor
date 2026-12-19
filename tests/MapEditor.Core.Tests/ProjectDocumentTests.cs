@@ -150,6 +150,53 @@ public sealed class ProjectDocumentTests : IDisposable
         Assert.True(_document.IsDirty);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Undo_build_world_keeps_a_changed_drawing_unsaved(bool changed)
+    {
+        var world = NewWorld();
+        var settings = _document.Settings;
+        settings.Generator = new GeneratorSettings();
+        var shape = settings.Generator.Terrain.Shape;
+        shape.Kind = LandShapeKind.Drawn;
+        var savedDrawing = new LandDrawing { Boxes = [new(8, 16, 192, 256)] };
+        shape.Drawing = savedDrawing;
+        string path = In("Island.7dmap");
+        SaveProject(path);
+
+        var landSession = _document.BeginLandSession();
+        var drawing = new LandDrawing { Boxes = [new(8, 16, changed ? 224 : 192, 256)] };
+        settings.LandDraft = drawing;
+        _document.MarkLandChanged(landSession);
+
+        Assert.True(_edits.Run(world, "Build World", session =>
+        {
+            session.BuildsWorld = true;
+            session.Touch(world.Height, new GridRect(0, 0, 1, 1));
+            world.Height[0, 0]++;
+            shape.Drawing = drawing;
+        }));
+        _document.MarkLandBuilt(savedDrawing, drawing);
+        settings.LandDraft = null;
+        _document.EndLandSession(landSession);
+
+        Assert.True(_document.IsDirty);
+        Assert.True(_undo.Undo()!.BuildsWorld);
+        Assert.True(_undo.AtSavePoint);
+        Assert.Same(drawing, shape.Drawing);
+        Assert.Equal(changed, _document.IsDirty);
+
+        Assert.True(_undo.Redo()!.BuildsWorld);
+        Assert.True(_document.IsDirty);
+        SaveProject(path);
+        Assert.False(_document.IsDirty);
+        _undo.Undo();
+        Assert.True(_document.IsDirty);
+        _undo.Redo();
+        Assert.False(_document.IsDirty);
+    }
+
     // ---- opening ---------------------------------------------------------------
 
     [Fact]
