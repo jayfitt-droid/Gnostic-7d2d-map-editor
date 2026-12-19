@@ -504,6 +504,9 @@ public static class TownSiteStage
         {
             cancel.ThrowIfCancellationRequested();
             changed = changed.Union(TownGenerator.Apply(world, library, town.Plan, session));
+            // Take-down must leave prefabs on any cells the plan skipped.
+            var used = town.Plan.Tiles.Select(t => (t.Cx, t.Cz)).ToHashSet();
+            if (used.Count > 0) town.Site.Cells.RemoveAll(c => !used.Contains((c[0], c[1])));
             town.Site.Built = true;
         }
         return changed;
@@ -517,14 +520,13 @@ public static class TownSiteStage
     {
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
         if (down.Count == 0) return 0;
-        var cells = down.SelectMany(s => s.AllCells).ToHashSet();
+        // Every town prefab stands on a street tile. A cell the town skipped has none (towns built before #700 still
+        // list such cells), so the prefabs placed by hand there stay.
+        var tiles = world.Prefabs.Where(p => p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
+            .Select(p => CellOf(world, p, library)).ToHashSet();
+        var cells = down.SelectMany(s => s.AllCells).Where(tiles.Contains).ToHashSet();
         session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
-        world.Prefabs.RemoveAll(p =>
-        {
-            var f = PrefabPlacer.Footprint(world, p, library);
-            int cx = (f.X0 + f.X1) / 2 / Cell, cz = (f.Z0 + f.Z1) / 2 / Cell;
-            return cells.Contains((cx, cz));
-        });
+        world.Prefabs.RemoveAll(p => cells.Contains(CellOf(world, p, library)));
         foreach (var s in down) s.Built = false;
         return down.Count;
     }
@@ -571,14 +573,16 @@ public static class TownSiteStage
     /// </summary>
     public static void MarkBuilt(World world, PrefabLibrary library, IEnumerable<TownSite> sites)
     {
-        var tiles = new HashSet<(int, int)>();
-        foreach (var p in world.Prefabs)
-        {
-            if (!p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)) continue;
-            var f = PrefabPlacer.Footprint(world, p, library);
-            tiles.Add(((f.X0 + f.X1) / 2 / Cell, (f.Z0 + f.Z1) / 2 / Cell));
-        }
+        var tiles = world.Prefabs.Where(p => p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
+            .Select(p => CellOf(world, p, library)).ToHashSet();
         foreach (var s in sites) s.Built = s.Core.Any(tiles.Contains);
+    }
+
+    /// <summary>The 150 m cell that holds the centre of the prefab's footprint.</summary>
+    private static (int Cx, int Cz) CellOf(World world, PrefabInstance p, PrefabLibrary library)
+    {
+        var f = PrefabPlacer.Footprint(world, p, library);
+        return ((f.X0 + f.X1) / 2 / Cell, (f.Z0 + f.Z1) / 2 / Cell);
     }
 
     private static GridRect Expand(GridRect r, int by) => new(r.X0 - by, r.Z0 - by, r.X1 + by, r.Z1 + by);

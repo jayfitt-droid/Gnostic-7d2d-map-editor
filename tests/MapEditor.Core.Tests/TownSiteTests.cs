@@ -289,6 +289,74 @@ public sealed class TownSiteTests
         Assert.Equal(built, world.Prefabs.Count);
     }
 
+    [Fact]
+    public void Replanning_preserves_a_hand_placed_poi_in_a_skipped_town_cell()
+    {
+        var world = Desert(1800);
+        var site = new TownSite { Township = "town", Seed = 3, Cells = [[5, 5], [6, 5], [7, 5]] };
+        var originalCore = site.Core.ToArray();
+        var settings = new GeneratorSettings { Towns = Options(towns: 1, roadside: 0), Sites = [site] };
+        var poi = new PrefabInstance
+        {
+            Name = "shop_01",
+            Position = new Int3(world.GridToWorld(7 * TownSiteStage.Cell + 10), 40, world.GridToWorld(5 * TownSiteStage.Cell + 10)),
+        };
+        world.Prefabs.Add(poi);
+        var cells = Cells(world);
+        Assert.False(cells.IsValid(7, 5));
+        var stages = new GeneratorStages(world, settings, new GeneratorData(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla));
+        var cancel = TestContext.Current.CancellationToken;
+        var preview = Assert.Single(stages.PlanTowns(cells, settings.Sites, settings.Towns.Traders, cancel));
+        Assert.DoesNotContain(preview.Plan.Tiles, tile => (tile.Cx, tile.Cz) == (7, 5));
+        Assert.Equal(originalCore, site.Core);
+
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        Assert.True(runner.Run(world, "Build towns", session => stages.Towns(session, cells, cancel)));
+        Assert.True(site.Built);
+        Assert.DoesNotContain((7, 5), site.Core);
+        Assert.Contains(world.Prefabs, p => p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal));
+
+        Assert.Equal("Build towns", undo.Undo()?.Name);
+        var restored = Assert.Single(settings.Sites);
+        Assert.False(restored.Built);
+        Assert.Equal(originalCore, restored.Core);
+        Assert.Equal(poi.Position, Assert.Single(world.Prefabs).Position);
+
+        Assert.Equal("Build towns", undo.Redo()?.Name);
+        Assert.DoesNotContain((7, 5), settings.Sites[0].Core);
+        Assert.True(runner.Run(world, "Plan towns", session => stages.ReplanTowns(session, cancel)));
+        var remaining = Assert.Single(world.Prefabs);
+        Assert.Equal(poi.Name, remaining.Name);
+        Assert.Equal(poi.Position, remaining.Position);
+    }
+
+    [Fact]
+    public void Taking_down_an_old_town_keeps_a_hand_placed_poi_in_a_core_cell_without_a_street_tile()
+    {
+        var world = Desert(1800);
+        var site = new TownSite { Township = "town", Seed = 3, Cells = [[5, 5], [6, 5], [7, 5]] };
+        var settings = new GeneratorSettings { Towns = Options(towns: 1, roadside: 0), Sites = [site] };
+        var poi = new PrefabInstance
+        {
+            Name = "shop_01",
+            Position = new Int3(world.GridToWorld(7 * TownSiteStage.Cell + 10), 40, world.GridToWorld(5 * TownSiteStage.Cell + 10)),
+        };
+        world.Prefabs.Add(poi);
+        var cells = Cells(world);
+        var stages = new GeneratorStages(world, settings, new GeneratorData(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla));
+        var cancel = TestContext.Current.CancellationToken;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Build towns", session => stages.Towns(session, cells, cancel)));
+        Assert.True(site.Built);
+        // A town built before #700 kept the cell it skipped in its core.
+        if (!site.Core.Contains((7, 5))) site.Cells.Add([7, 5]);
+
+        Assert.True(runner.Run(world, "Plan towns", session => stages.ReplanTowns(session, cancel)));
+        var remaining = Assert.Single(world.Prefabs);
+        Assert.Equal(poi.Position, remaining.Position);
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

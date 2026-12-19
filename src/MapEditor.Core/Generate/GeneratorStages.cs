@@ -288,7 +288,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var sites = settings.Sites.Where(s => !s.Built).ToList();
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
-        // Planning can change each site's reserved cells; take the snapshot before it does.
+        // Planning updates the reserved cells, and building trims the core to the cells used.
         if (sites.Count > 0) session.TouchList(settings.Sites, s => s.Clone(), GridRect.Empty);
         int featuresInTheWay = 0, featuresOut = 0;
         // Features in the way come out before planning, so each town is planned on the ground as it was before them
