@@ -70,7 +70,7 @@ public static class HeightmapFile
         return grid;
     }
 
-    /// <summary>Replaces the ground and clears the road plan in the same edit.</summary>
+    /// <summary>Replaces the ground and clears the road plan, feature stamps, and Features completion marks in the same edit.</summary>
     public static void ApplyImported(World world, Grid<ushort> imported, GeneratorSettings? generator, EditSession session)
     {
         if (imported.Width != world.Size || imported.Height != world.Size)
@@ -78,6 +78,15 @@ public static class HeightmapFile
 
         session.Touch(world.Height, new GridRect(0, 0, world.Size, world.Size));
         imported.Data.CopyTo(world.Height.Data, 0);
-        if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
+        if (generator is null) return;
+
+        if (GeneratorPlan.IsComplete(generator, GeneratorStage.Features))
+        {
+            GeneratorEditState.Touch(session, generator, trackCompletion: true);
+            generator.Done.Remove(GeneratorStage.Features);
+            generator.RanEmpty.Remove(GeneratorStage.Features);
+        }
+        GeneratorStages.ClearRoadPlan(generator, session);
+        FeatureStage.Forget(world, generator.PlacedFeatures, session);
     }
 }

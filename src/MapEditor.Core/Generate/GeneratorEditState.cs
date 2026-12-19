@@ -8,9 +8,10 @@ public static class GeneratorEditState
 {
     /// <summary>
     /// Saves the settings in the undo step. A caller that changes a seed as part of the edit can call this before
-    /// changing it, or supply the seeds from before the edit was started.
+    /// changing it, or supply the seeds from before the edit was started. Set <paramref name="trackCompletion"/>
+    /// when a change to completion marks alone should create an undo step.
     /// </summary>
-    public static void Touch(EditSession session, GeneratorSettings settings, int[]? seedsBefore = null)
+    public static void Touch(EditSession session, GeneratorSettings settings, int[]? seedsBefore = null, bool trackCompletion = false)
     {
         var before = seedsBefore;
         session.TouchState(settings, () =>
@@ -48,6 +49,7 @@ public static class GeneratorEditState
             var old = (State)a!;
             var current = (State)b!;
             return old.Seeds[8] == current.Seeds[8] && old.Seeds[9] == current.Seeds[9]
+                && (!trackCompletion || old.Done.SetEquals(current.Done) && old.RanEmpty.SetEquals(current.RanEmpty))
                 && ReferenceEquals(old.RoadPlan, current.RoadPlan)
                 && ReferenceEquals(old.Biomes, current.Biomes)
                 && (old.GeneratedLand is { } land ? land.SameLand(current.GeneratedLand) : current.GeneratedLand is null)
