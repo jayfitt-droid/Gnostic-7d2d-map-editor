@@ -933,6 +933,8 @@ This stage presses lakes, rivers, canyons and craters into the ground. It uses t
 
 **File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. The import also takes down the towns and removes the spawn points that Generate placed. It adjusts the height of the other spawn points to fit the new ground. **Undo** restores the previous ground, features, water, towns and spawn points.
 
+Highways, wilderness POIs and bridges stay in place. If you remove them later, the imported ground stays.
+
 The **Features** table has one row for each feature.
 
 - **Count** is the number to place. If a feature does not fit, the editor leaves it out.
