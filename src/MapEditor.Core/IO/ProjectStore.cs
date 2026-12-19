@@ -33,6 +33,7 @@ public static class ProjectStore
     /// or land/guide.jpg. Older projects have no strokes or guide picture.
     /// 9 (v2.7.0): the drawing open in Land mode, <see cref="ProjectSettings.LandDraft"/> (#506). Older projects have none.
     /// 10: the Terrain card's biome choice and single-biome colour (#539).
+    /// 11: the last terrain runs' mountain biome mask (#702). Older projects load without a mask.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -47,7 +48,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 10;
+    public const int FormatVersion = 11;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -391,6 +392,11 @@ public static class ProjectStore
                 biomes.Layout = BiomeLayoutKind.CenterForest;
         }
         else if (settings.Generator is { } current) current.BiomeBands.ByHeight = current.BiomeMode == TerrainBiomeMode.ByHeight;
+        if (settings.Generator is { BiomeMask: { } mask } masked &&
+            (manifest.Format < 11 || world.Biomes is not { } layer ||
+             mask.Width != layer.Indices.Width || mask.Height != layer.Indices.Height ||
+             mask.Entries.Any(entry => entry.Value.Old >= layer.Palette.Count || entry.Value.Set >= layer.Palette.Count)))
+            masked.BiomeMask = null;
         // Format 4 added the starter-trader spawns option, on by default; older projects keep the old way.
         if (manifest.Format < 4 && settings.Generator is { } gen) gen.Spawns.NearStarterTrader = false;
         missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);

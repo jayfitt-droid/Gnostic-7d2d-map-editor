@@ -47,7 +47,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         NoteEdit();
     }
 
-    /// <summary>Shows another world's settings (or a fresh world's). Forgets the last run's tile plan and biome mask.</summary>
+    /// <summary>Shows another world's settings (or a fresh world's).</summary>
     public void Load(GeneratorSettings settings, int worldSize)
     {
         _settings = settings;
@@ -56,7 +56,6 @@ public sealed partial class GenerateViewModel : ObservableObject
         // Tile types painted by hand are gone (#115): the Terrain tools change the ground instead.
         settings.PaintedTerrain = null;
         LastPlan = settings.TerrainPlan;
-        LastMask = null;
         Area = null;
         WholeMap = true;
         Planned = [];

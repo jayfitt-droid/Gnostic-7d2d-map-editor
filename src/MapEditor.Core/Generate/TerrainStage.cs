@@ -76,15 +76,18 @@ public sealed class TerrainOptions
 }
 
 /// <summary>Biome cells a terrain run painted with its mountains' biome mask, so a re-run can put them back.</summary>
+[System.Text.Json.Serialization.JsonConverter(typeof(BiomeMaskRecordJsonConverter))]
 public sealed class BiomeMaskRecord
 {
     private readonly Dictionary<int, (byte Old, byte Set)> _cells = [];
 
     public int Count => _cells.Count;
+    internal int Width { get; private set; }
+    internal int Height { get; private set; }
 
     public BiomeMaskRecord Clone()
     {
-        var copy = new BiomeMaskRecord();
+        var copy = new BiomeMaskRecord { Width = Width, Height = Height };
         foreach (var (cell, entry) in _cells) copy._cells[cell] = entry;
         return copy;
     }
@@ -116,6 +119,12 @@ public sealed class BiomeMaskRecord
     internal void Forget(int cell) => _cells.Remove(cell);
 
     internal IEnumerable<int> Cells => _cells.Keys;
+
+    internal void SetGridSize(int width, int height) => (Width, Height) = (width, height);
+
+    internal IEnumerable<KeyValuePair<int, (byte Old, byte Set)>> Entries => _cells;
+
+    internal void AddEntry(int cell, byte old, byte set) => _cells[cell] = (old, set);
 }
 
 /// <summary>What a terrain run did; <paramref name="BiomesPlanned"/> when it planned the biomes again for the land.</summary>
@@ -276,6 +285,7 @@ public static class TerrainStage
         bool biomesPlanned = false;
         // A copy, so a run that fails leaves the caller's record as it was.
         var mask = previousMask?.Clone() ?? new BiomeMaskRecord();
+        mask.SetGridSize(biomeGrid.Width, biomeGrid.Height);
         if (biomesByHeight)
         {
             // Height bands replace mountain biome paint. Put back an older run's mountain paint first, so cells the

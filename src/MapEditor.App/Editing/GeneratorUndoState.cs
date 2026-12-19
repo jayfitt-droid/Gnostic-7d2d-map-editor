@@ -8,7 +8,6 @@ namespace MapEditor.App.Editing;
 /// </summary>
 internal sealed record GeneratorUndoState(
     TerrainType[]? LastPlan,
-    BiomeMaskRecord? LastMask,
     string[] Statuses,
     string?[] ShortStatuses)
 {
@@ -23,20 +22,17 @@ internal sealed record GeneratorUndoState(
         TouchPanel(session, panel);
     }
 
-    public static void TouchPanel(EditSession session, GenerateViewModel panel, bool trackMaskChanges = false) =>
-        session.TouchState(panel, () => Capture(panel), state => ((GeneratorUndoState)state!).Restore(panel),
-            trackMaskChanges ? (a, b) => ((GeneratorUndoState)a!).LastMask?.Count == ((GeneratorUndoState)b!).LastMask?.Count : null);
+    public static void TouchPanel(EditSession session, GenerateViewModel panel) =>
+        session.TouchState(panel, () => Capture(panel), state => ((GeneratorUndoState)state!).Restore(panel));
 
     private static GeneratorUndoState Capture(GenerateViewModel g) => new(
         (TerrainType[]?)g.LastPlan?.Clone(),
-        g.LastMask,
         [g.TerrainStatus, g.TownStatus, g.FeatureStatus, g.HighwayStatus, g.WildernessStatus, g.SpawnStatus],
         [g.TerrainStatusShort, g.TownStatusShort, g.FeatureStatusShort, g.HighwayStatusShort, g.WildernessStatusShort, g.SpawnStatusShort]);
 
     private void Restore(GenerateViewModel g)
     {
         g.LastPlan = (TerrainType[]?)LastPlan?.Clone();
-        g.LastMask = LastMask;
         // A status change clears its short line, so set the status first.
         (g.TerrainStatus, g.TownStatus, g.FeatureStatus, g.HighwayStatus, g.WildernessStatus, g.SpawnStatus) =
             (Statuses[0], Statuses[1], Statuses[2], Statuses[3], Statuses[4], Statuses[5]);
