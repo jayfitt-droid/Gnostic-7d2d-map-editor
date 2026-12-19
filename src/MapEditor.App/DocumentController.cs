@@ -37,6 +37,8 @@ internal sealed class DocumentController
     private readonly IDocumentHost _host;
     private readonly MainViewModel _vm;
     private readonly AppSettings _settings;
+    private readonly UndoStack _undo;
+    private readonly EditRunner _edits;
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMinutes(5) };
     private readonly HashSet<string> _warnedAboutGames = new(StringComparer.OrdinalIgnoreCase);
     private Task _recentThumbnailWork = Task.CompletedTask;
@@ -48,12 +50,15 @@ internal sealed class DocumentController
     /// <param name="window">The main window: the owner of the dialogs, and the window that closes.</param>
     /// <param name="host">The main window's tools and panels.</param>
     /// <param name="undo">The editor's undo history.</param>
-    public DocumentController(Window window, IDocumentHost host, MainViewModel vm, AppSettings settings, UndoStack undo)
+    /// <param name="edits">The editor's world edit runner.</param>
+    public DocumentController(Window window, IDocumentHost host, MainViewModel vm, AppSettings settings, UndoStack undo, EditRunner edits)
     {
         _window = window;
         _host = host;
         _vm = vm;
         _settings = settings;
+        _undo = undo;
+        _edits = edits;
         Document = new ProjectDocument(undo, new AutosaveStore(AutosaveFolder));
         _autosaveTimer.Tick += async (_, _) => await AutosaveAsync();
         _autosaveTimer.Start();
@@ -746,6 +751,7 @@ internal sealed class DocumentController
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
         SpawnPoint? addedSpawn = null;
+        object? addedSpawnPosition = null;
         _vm.IsBusy = true;
         _vm.Status = "Writing " + folder + "...";
         try
@@ -768,14 +774,18 @@ internal sealed class DocumentController
                 }
             }
 
-            addedSpawn = SpawnHelper.EnsureOne(world);
             if (world.Spawns.Count == 0)
             {
-                _vm.Status = "Export cancelled";
-                ThemedMessageBox.Show(_window, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return (false, false);
+                if (!_edits.Run(world, "Add spawn", session => addedSpawn = SpawnHelper.EnsureOne(world, session)))
+                    return (false, false);
+                if (addedSpawn is null)
+                {
+                    _vm.Status = "Export cancelled";
+                    ThemedMessageBox.Show(_window, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    return (false, false);
+                }
+                addedSpawnPosition = _undo.Position;
             }
-            if (addedSpawn is not null) _host.RedrawMap();
 
             var sw = Stopwatch.StartNew();
             write = Document.BeginWorldWrite(folder);
@@ -823,11 +833,7 @@ internal sealed class DocumentController
         {
             // Leave the world as it was before the export was tried.
             if (write is not null) Document.FailWorldWrite(write);
-            if (addedSpawn is not null)
-            {
-                world.Spawns.Remove(addedSpawn);
-                _host.RedrawMap();
-            }
+            if (addedSpawnPosition is not null) _host.UndoIfCurrent(addedSpawnPosition);
             _vm.Report("Export failed", MessageKind.Error);
             ThemedMessageBox.Show(_window, ex.Message, "Export World", MessageBoxButton.OK, MessageBoxImage.Error);
             return (false, false);

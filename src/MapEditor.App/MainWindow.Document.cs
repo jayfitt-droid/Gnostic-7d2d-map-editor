@@ -101,7 +101,10 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.QueueWorldStats() => QueueWorldStats();
 
-    void IDocumentHost.RedrawMap() => Map.InvalidateVisual();
+    void IDocumentHost.UndoIfCurrent(object position)
+    {
+        if (_undo.CanUndo && ReferenceEquals(_undo.Position, position)) UndoWorldEdit();
+    }
 
     void IDocumentHost.SetSavedPinAcks(IReadOnlyDictionary<string, Guid> saved) => SetSavedPinAcks(saved);
 

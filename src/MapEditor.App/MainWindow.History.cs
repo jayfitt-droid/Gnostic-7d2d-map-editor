@@ -79,6 +79,11 @@ public partial class MainWindow
     private void Undo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_vm.IsLandMode) { UndoLand(redo: false); return; }
+        UndoWorldEdit();
+    }
+
+    private void UndoWorldEdit()
+    {
         _mountainRangeTools.Cancel();
         if (_vm.History?.Undo() is { } step) AfterUndoRedo(step.Bounds, step.Name, redo: false, step.BuildsWorld);
     }
