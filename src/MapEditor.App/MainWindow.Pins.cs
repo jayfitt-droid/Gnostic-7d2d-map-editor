@@ -71,7 +71,7 @@ public partial class MainWindow
             if (project.PendingPinAcks.GetValueOrDefault(key) == id) project.PendingPinAcks.Remove(key);
         }
 
-        if (GameLinkWorld.ExportName(folder) is not { } name) return;
+        if (folder is null || GameLinkWorld.ExportName(folder) is not { } name) return;
         string worldKey = GameLinkPins.WorldKey(name);
         Guid after = project.PendingPinAcks.GetValueOrDefault(worldKey);
         var reply = await _gameLink.GetPinsAsync(worldKey, after, cancel);
@@ -80,7 +80,7 @@ public partial class MainWindow
         if (reply.Pins is not { Count: > 0 } pins || pins.Any(pin => !GameLinkWorld.Matches(folder, pin.World))) return;
 
         int first = project.Pins.Count;
-        int added = GameLinkPins.Merge(project.Pins, pins, folder);
+        int added = _document.MergeQueuedPins(pins, folder);
         project.PendingPinAcks[worldKey] = pins[^1].Id;
         MarkSettingsChanged();
         for (int i = first; i < project.Pins.Count; i++)

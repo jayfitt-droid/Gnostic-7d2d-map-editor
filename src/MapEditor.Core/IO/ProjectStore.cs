@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Security.Cryptography;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -62,6 +63,36 @@ public static class ProjectStore
 
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
     private static readonly JsonSerializerOptions HistoryJson = new() { IgnoreReadOnlyProperties = true };
+
+    internal static Dictionary<string, string> FolderSaveContent(ProjectSettings settings,
+        IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins = null) => new()
+    {
+        ["camera path"] = ContentHash(settings.CameraPath),
+        ["Generate settings and plans"] = ContentHash(settings.Generator),
+        ["pins"] = FolderSavePinContent(settings.Pins, queuedPins),
+        ["bridges"] = ContentHash(settings.Bridges),
+        // The project writes the guide image separately from its settings.
+        ["land guide"] = ContentHash(settings.LandGuide) + Convert.ToHexString(SHA256.HashData(settings.LandGuide?.Image ?? [])),
+        ["land draft"] = ContentHash(settings.LandDraft),
+    };
+
+    private static string FolderSavePinContent(List<GameLinkPin> pins, IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins)
+    {
+        // The game can resend its originals. An editor change or deletion still needs a project.
+        var changed = pins.Where(pin => queuedPins is null || !queuedPins.TryGetValue(pin.Id, out var original) ||
+            (!ReferenceEquals(pin, original) && GameLinkPinFile.WriteLine(pin) != GameLinkPinFile.WriteLine(original)));
+        var deleted = queuedPins?.Keys.Except(pins.Select(pin => pin.Id)).Order() ?? Enumerable.Empty<Guid>();
+        return ContentHash(new { Changed = changed, Deleted = deleted });
+    }
+
+    private static string ContentHash<T>(T value)
+    {
+        using var hash = SHA256.Create();
+        using var stream = new CryptoStream(Stream.Null, hash, CryptoStreamMode.Write);
+        JsonSerializer.Serialize(stream, value, Json);
+        stream.FlushFinalBlock();
+        return Convert.ToHexString(hash.Hash!);
+    }
 
     /// <summary>Largest world a project may hold, in metres: the game's own limit.</summary>
     public const int MaxWorldSize = 16384;

@@ -24,6 +24,10 @@ public enum SaveAnswer
 /// <param name="autosaves">The recovery copies of unsaved work.</param>
 public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
 {
+    private static readonly Dictionary<string, string> EmptyFolderSaveBaseline = ProjectStore.FolderSaveContent(new());
+    private Dictionary<string, string> _folderSaveBaseline = EmptyFolderSaveBaseline;
+    private readonly Dictionary<Guid, GameLinkPin> _queuedPins = [];
+
     /// <summary>The undo position at the last export, so an edit or undo since then shows the export is out of date.</summary>
     private object? _exportPosition;
 
@@ -95,6 +99,8 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         undo.Clear();
         _exportPosition = undo.Position;
         Settings.ExportHasChanges = sourcePath is null ? null : false;
+        _folderSaveBaseline = EmptyFolderSaveBaseline;
+        _queuedPins.Clear();
     }
 
     /// <summary>Sets the unsaved changes that are not undo steps: true for a new or recovered world.</summary>
@@ -121,6 +127,8 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         SourcePath = SavePath = ProjectPath = null;
         HasSavedLandDraft = false;
         Settings = new ProjectStore.ProjectSettings();
+        _folderSaveBaseline = EmptyFolderSaveBaseline;
+        _queuedPins.Clear();
         _exportPosition = null;
         _dirty = false;
         undo.Clear();
@@ -227,6 +235,37 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// </summary>
     public string? SaveFolder(bool saveAs) => !saveAs && ProjectPath is null && SourcePath is not null ? SavePath : null;
 
+    /// <summary>Records the folder's starting settings after the editor has filled in its defaults.</summary>
+    public void SetFolderSaveBaseline()
+    {
+        if (SaveFolder(saveAs: false) is not null)
+            _folderSaveBaseline = FolderSaveContent();
+    }
+
+    /// <summary>Collects pins the game will keep until the editor saves a project and acknowledges them.</summary>
+    public int MergeQueuedPins(IReadOnlyList<GameLinkPin> received, string folder)
+    {
+        int first = Settings.Pins.Count;
+        int added = GameLinkPins.Merge(Settings.Pins, received, folder);
+        if (ProjectPath is null)
+            for (int i = first; i < Settings.Pins.Count; i++)
+            {
+                var pin = Settings.Pins[i];
+                _queuedPins.TryAdd(pin.Id, pin);
+            }
+        return added;
+    }
+
+    private Dictionary<string, string> FolderSaveContent() => ProjectStore.FolderSaveContent(Settings, _queuedPins);
+
+    /// <summary>Lists project-only work that changed since the folder was opened or saved.</summary>
+    public IReadOnlyList<string> FolderSaveChanges()
+    {
+        if (SaveFolder(saveAs: false) is null) return [];
+        return FolderSaveContent().Where(part => part.Value != _folderSaveBaseline[part.Key])
+            .Select(part => part.Key).ToArray();
+    }
+
     /// <summary>
     /// Gets a project save ready: Save As to another name forgets the export folder, the world takes the file's name,
     /// and the settings to write are copied with <paramref name="entry"/> added. Then write
@@ -326,18 +365,19 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// Gets a write of the world as a game world folder ready: the world takes the folder's name while it is written.
     /// Then write it and call <see cref="EndWorldWrite"/>, or <see cref="FailWorldWrite"/> if the write failed.
     /// </summary>
-    public WorldWrite BeginWorldWrite(string folder)
+    public WorldWrite BeginWorldWrite(string folder, bool isExport = false)
     {
         var world = World ?? throw new InvalidOperationException("No world is open.");
-        var write = new WorldWrite(world, folder, world.Name, _revision, undo.Position);
+        var baseline = ProjectPath is null && !isExport ? FolderSaveContent() : null;
+        var write = new WorldWrite(world, folder, world.Name, _revision, undo.Position, isExport, baseline);
         world.Name = Path.GetFileName(folder);
         return write;
     }
 
     /// <summary>
     /// The world folder was written: it is the folder Save writes to and the last export, with no changes since. A
-    /// project keeps its own name and its unsaved changes. A world edited as a folder is now saved there: what was
-    /// written is no longer unsaved, and the recovery copy is deleted.
+    /// project keeps its own name and its unsaved changes. For a folder world, only Save advances the baseline for
+    /// project-only changes. Keep the recovery copy while any changes are unsaved.
     /// </summary>
     /// <returns>True if the folder is for another game world than the last export, so a player marker from the game no longer applies.</returns>
     public bool EndWorldWrite(WorldWrite write)
@@ -350,11 +390,11 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         Settings.ExportHasChanges = false;
         if (ProjectPath is null)
         {
-            // A world edited as a folder is now saved there.
             SourcePath ??= write.Folder;
-            _dirty = _revision != write.Revision;
+            if (!write.IsExport && write.FolderSaveBaseline is { } baseline) _folderSaveBaseline = baseline;
+            _dirty = _revision != write.Revision || FolderSaveChanges().Count > 0;
             undo.MarkSaved(write.Position);
-            autosaves.Discard();
+            if (!IsDirty) autosaves.Discard();
         }
         return otherGameWorld;
     }
@@ -365,13 +405,16 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// <summary>A write of the world folder under way. See <see cref="BeginWorldWrite"/>.</summary>
     public sealed class WorldWrite
     {
-        internal WorldWrite(World world, string folder, string oldName, long revision, object position)
+        internal WorldWrite(World world, string folder, string oldName, long revision, object position, bool isExport,
+            Dictionary<string, string>? folderSaveBaseline)
         {
             World = world;
             Folder = folder;
             OldName = oldName;
             Revision = revision;
             Position = position;
+            IsExport = isExport;
+            FolderSaveBaseline = folderSaveBaseline;
         }
 
         /// <summary>The world folder to write.</summary>
@@ -381,6 +424,8 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         internal string OldName { get; }
         internal long Revision { get; }
         internal object Position { get; }
+        internal bool IsExport { get; }
+        internal Dictionary<string, string>? FolderSaveBaseline { get; }
     }
 
     /// <summary>
