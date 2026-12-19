@@ -491,7 +491,7 @@ public sealed class FeatureStageTests : IDisposable
         Assert.NotEmpty(lake.Water);
 
         var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
-        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, PrefabLibrary.Empty, session)));
         Assert.True(runner.Run(world, "Remove features", session => FeatureStage.Remove(world, features, features, _stamps, session)));
 
         Assert.Equal(imported.Data, world.Height.Data);
@@ -526,7 +526,7 @@ public sealed class FeatureStageTests : IDisposable
         var beforeFeatures = JsonSerializer.Serialize(features);
         var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
 
-        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, PrefabLibrary.Empty, session)));
         Assert.False(lake.Drawn);
         Assert.Empty(lake.Clipped);
         Assert.Empty(lake.Water);
@@ -567,7 +567,7 @@ public sealed class FeatureStageTests : IDisposable
         byte originalLevel = lake.WaterLevel;
         var imported = TestWorlds.Flat(world.Size, metres: 60).Height;
 
-        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, session)));
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, imported, settings, PrefabLibrary.Empty, session)));
         Assert.Same(lake, Assert.Single(features));
         Assert.True(lake.ByHand);
         Assert.False(lake.Drawn);
@@ -588,7 +588,7 @@ public sealed class FeatureStageTests : IDisposable
         var undo = new UndoStack();
         var runner = new EditRunner(undo);
 
-        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, world.Height, settings, session)));
+        Assert.True(runner.Run(world, "Import Heightmap", session => HeightmapFile.ApplyImported(world, world.Height, settings, PrefabLibrary.Empty, session)));
         Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(settings, GeneratorStage.Features));
         Assert.NotNull(undo.Undo());
         Assert.Equal(StageMark.NothingPlaced, GeneratorPlan.Mark(settings, GeneratorStage.Features));

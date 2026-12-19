@@ -946,7 +946,7 @@ public sealed class RoadPlanTests
         var imported = new Grid<ushort>(Size, Size);
         Array.Fill(imported.Data, World.MetresToHeight(65));
 
-        f.Edit("Import Heightmap", s => HeightmapFile.ApplyImported(f.World, imported, f.Settings, s));
+        f.Edit("Import Heightmap", s => HeightmapFile.ApplyImported(f.World, imported, f.Settings, Library, s));
         Assert.Equal(imported.Data, f.World.Height.Data);
         Assert.Null(f.Settings.RoadPlan);
         Assert.Equal("Import Heightmap", f.Undo.Undo()?.Name);

@@ -1,8 +1,12 @@
 using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.IO;
+
+public readonly record struct HeightmapImportResult(int TownsTakenDown, int SpawnsRemoved);
 
 /// <summary>Heightmap import/export for use with other tools (World Machine, Gaea, image editors).</summary>
 public static class HeightmapFile
@@ -70,23 +74,60 @@ public static class HeightmapFile
         return grid;
     }
 
-    /// <summary>Replaces the ground and clears the road plan, feature stamps, and Features completion marks in the same edit.</summary>
-    public static void ApplyImported(World world, Grid<ushort> imported, GeneratorSettings? generator, EditSession session)
+    /// <summary>Replaces the ground and updates the affected Generate stages and spawns in the same edit.</summary>
+    public static HeightmapImportResult ApplyImported(World world, Grid<ushort> imported, GeneratorSettings? generator,
+        PrefabLibrary library, EditSession session)
     {
         if (imported.Width != world.Size || imported.Height != world.Size)
             throw new ArgumentException("The heightmap must match the world size.", nameof(imported));
 
         session.Touch(world.Height, new GridRect(0, 0, world.Size, world.Size));
         imported.Data.CopyTo(world.Height.Data, 0);
-        if (generator is null) return;
-
-        if (GeneratorPlan.IsComplete(generator, GeneratorStage.Features))
+        if (generator is not null)
         {
             GeneratorEditState.Touch(session, generator, trackCompletion: true);
-            generator.Done.Remove(GeneratorStage.Features);
-            generator.RanEmpty.Remove(GeneratorStage.Features);
+            if (GeneratorPlan.IsComplete(generator, GeneratorStage.Features))
+            {
+                generator.Done.Remove(GeneratorStage.Features);
+                generator.RanEmpty.Remove(GeneratorStage.Features);
+            }
+            GeneratorStages.ClearRoadPlan(generator, session);
+            FeatureStage.Forget(world, generator.PlacedFeatures, session);
         }
-        GeneratorStages.ClearRoadPlan(generator, session);
-        FeatureStage.Forget(world, generator.PlacedFeatures, session);
+
+        return UpdateTownsAndSpawns(world, generator, library, session);
+    }
+
+    private static HeightmapImportResult UpdateTownsAndSpawns(World world, GeneratorSettings? generator,
+        PrefabLibrary library, EditSession session)
+    {
+        int towns = 0, spawns = 0;
+        if (generator is not null)
+        {
+            if (generator.Sites.Any(s => s.Built))
+            {
+                session.TouchList(generator.Sites, s => s.Clone(), GridRect.Empty);
+                towns = TownSiteStage.TakeDown(world, library, generator.Sites, area: null, session);
+            }
+            generator.Done.Remove(GeneratorStage.TownSites);
+            generator.RanEmpty.Remove(GeneratorStage.TownSites);
+
+            spawns = SpawnStage.TakeDown(world, generator.PlacedSpawns, session);
+            generator.Done.Remove(GeneratorStage.Spawns);
+            generator.RanEmpty.Remove(GeneratorStage.Spawns);
+        }
+
+        if (world.Spawns.Count > 0)
+        {
+            session.TouchList(world.Spawns, s => s.Clone(), GridRect.Empty);
+            foreach (var spawn in world.Spawns)
+            {
+                int x = world.WorldToGrid((int)MathF.Floor(spawn.X));
+                int z = world.WorldToGrid((int)MathF.Floor(spawn.Z));
+                spawn.Y = SpawnHelper.StandingHeight(world, x, z);
+            }
+        }
+
+        return new(towns, spawns);
     }
 }

@@ -810,11 +810,13 @@ public partial class MainWindow : Window
             // The import takes the features out of the world and clears the Features mark (#704).
             int featuresOut = gen is null ? 0 : StagePlacementCounts.DrawnFeatureStamps(gen.PlacedFeatures);
             bool featuresRan = gen is not null && GeneratorPlan.IsComplete(gen, GeneratorStage.Features);
+            bool townsRan = gen is not null && GeneratorPlan.Mark(gen, GeneratorStage.TownSites) != StageMark.NotRun;
+            bool spawnsRan = gen is not null && GeneratorPlan.IsComplete(gen, GeneratorStage.Spawns);
+            HeightmapImportResult result = default;
             if (!_edits.Run(world, "Import Heightmap", session =>
                 {
-                    HeightmapFile.ApplyImported(world, imported, gen, session);
-                    // Undo puts back the Features card text with the features. After the settings touch, so undo
-                    // restores the Done marks before the panel reads them.
+                    result = HeightmapFile.ApplyImported(world, imported, gen, _vm.GeneratorPrefabs, session);
+                    // Restore the card text after undo restores the generator's completion marks.
                     if (gen is not null) GeneratorUndoState.TouchPanel(session, _vm.Generate);
                 }))
                 return;
@@ -823,11 +825,23 @@ public partial class MainWindow : Window
                 SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the imported ground; Generate presses them in again.");
             else if (featuresRan)
                 SetStageStatus(GeneratorStage.Features, "Not run on the imported ground yet.");
-            else
-                _vm.Generate.RefreshDone();
+            if (result.TownsTakenDown > 0)
+                SetStageStatus(GeneratorStage.TownSites, $"{result.TownsTakenDown} town{(result.TownsTakenDown == 1 ? " was" : "s were")} taken down for the imported ground. Generate builds them again.");
+            else if (townsRan)
+                SetStageStatus(GeneratorStage.TownSites, "Not run on the imported ground yet.");
+            if (result.SpawnsRemoved > 0)
+                SetStageStatus(GeneratorStage.Spawns, $"{result.SpawnsRemoved} spawn point{(result.SpawnsRemoved == 1 ? " was" : "s were")} taken out for the imported ground. Generate places them again.");
+            else if (spawnsRan)
+                SetStageStatus(GeneratorStage.Spawns, "Not run on the imported ground yet.");
+            _vm.Generate.RefreshDone();
             PostStageNotes();
-            _genTools.Refresh();
             Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
+            _prefabTools.Refresh();
+            _townTools.Refresh();
+            if (gen is not null)
+                _ = ReplanTownsAsync();
+            else
+                _genTools.Refresh();
             _vm.Status = "Imported " + Path.GetFileName(dialog.FileName);
         }
         catch (Exception ex) when (IsBadInput(ex))
