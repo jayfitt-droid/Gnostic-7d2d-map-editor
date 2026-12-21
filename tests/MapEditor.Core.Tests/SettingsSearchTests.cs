@@ -34,6 +34,30 @@ public sealed class SettingsSearchTests
         Assert.Equal(SettingId.Colours, Assert.Single(SettingsSearch.Find("color")).Id);
     }
 
+    [Fact]
+    public void GameLinkFindsItsThreeSettingsByTheSectionName()
+    {
+        var found = SettingsSearch.Find("game link");
+
+        Assert.Equal([SettingId.TeleportAfterExport, SettingId.ShowPlayerOnConnect, SettingId.EditorToFrontOnShow],
+            found.Select(setting => setting.Id));
+        Assert.All(found, setting => Assert.Equal("Game Link", setting.SectionName));
+    }
+
+    [Theory]
+    [InlineData("teleport", SettingId.TeleportAfterExport)]
+    [InlineData("playtest export", SettingId.TeleportAfterExport)]
+    [InlineData("player marker", SettingId.ShowPlayerOnConnect)]
+    [InlineData("connect", SettingId.ShowPlayerOnConnect)]
+    [InlineData("focus", SettingId.EditorToFrontOnShow)]
+    [InlineData("front window", SettingId.EditorToFrontOnShow)]
+    [InlineData("taskbar", SettingId.EditorToFrontOnShow)]
+    [InlineData("console", SettingId.EditorToFrontOnShow)]
+    public void EachGameLinkSettingIsFoundByItsWords(string query, SettingId expected)
+    {
+        Assert.Equal(expected, Assert.Single(SettingsSearch.Find(query)).Id);
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("  \t ")]

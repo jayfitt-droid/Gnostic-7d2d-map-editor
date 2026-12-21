@@ -150,8 +150,9 @@ public partial class MainWindow : IDocumentHost
 
     void IDocumentHost.StartRebuild(RebuildExport rebuild, string exportFolder) => StartRebuild(rebuild, exportFolder);
 
-    void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
-        string exportFolder) => StartOpenInGame(install, world, save, startNew, destination, exportFolder);
+    void IDocumentHost.StartOpenInGame(GameInstall install, string world, string save, bool startNew, bool movePlayer,
+        (int X, int Z)? destination, string exportFolder) =>
+        StartOpenInGame(install, world, save, startNew, movePlayer, destination, exportFolder);
 
     bool IDocumentHost.CancelGenerator()
     {

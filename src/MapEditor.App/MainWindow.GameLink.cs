@@ -25,6 +25,11 @@ public partial class MainWindow
         // At the main menu or in another world, the game's next load reads the current files (#245).
         if (GameLinkExportFolder is { } exportFolder && GameLinkLoadedLayouts.ShouldForget(status, exportFolder))
             _loadedLayouts.Forget(exportFolder);
+        // A null status with no error sent no request, so it is not a missed reply.
+        // Last: turning Show player on runs UpdatePlayerPolling.
+        if ((status is not null || error != GameLinkError.None) &&
+            _autoShowPlayer.Record(GameLinkExportFolder, status, _settings.ShowPlayerOnConnect))
+            _vm.ShowPlayer = true;
     }
 
     /// <summary>Checks the running game and sends a teleport or a temporary POI waypoint.</summary>

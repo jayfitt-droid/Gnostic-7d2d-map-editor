@@ -2,12 +2,17 @@ namespace MapEditor.Core.Settings;
 
 public enum SettingId
 {
-    Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder
+    Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder,
+    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow
 }
 
-public enum SettingsSection { General, Game, Prefabs, Appearance }
+public enum SettingsSection { General, Game, GameLink, Prefabs, Appearance }
 
-public sealed record SettingMatch(SettingId Id, SettingsSection Section, string Title, string Description);
+public sealed record SettingMatch(SettingId Id, SettingsSection Section, string Title, string Description)
+{
+    /// <summary>The section's name as the Settings window shows it.</summary>
+    public string SectionName => Section == SettingsSection.GameLink ? "Game Link" : Section.ToString();
+}
 
 public static class SettingsSearch
 {
@@ -23,6 +28,12 @@ public static class SettingsSearch
             "Choose where the game stores saves and worlds."), "generated worlds"),
         (new(SettingId.WorldBackupFolder, SettingsSection.Game, "World backup folder",
             "Where Back Up World puts its zip files."), "back up saves worlds zip"),
+        (new(SettingId.TeleportAfterExport, SettingsSection.GameLink, "Teleport to the map view after export",
+            "After a playtest export, the game moves the player to the centre of the map view."), "playtest move player"),
+        (new(SettingId.ShowPlayerOnConnect, SettingsSection.GameLink, "Show the player when the game connects",
+            "Show player turns on by itself when the game has this world open."), "marker position arrow connect connection"),
+        (new(SettingId.EditorToFrontOnShow, SettingsSection.GameLink, "Bring the editor to the front when I type \"editor\" in the game",
+            "If this is off, the taskbar button of the editor flashes."), "focus front window taskbar flash console command"),
         (new(SettingId.ModPrefabs, SettingsSection.Prefabs, "Use prefabs from Mods",
             "Include prefabs from the Mods folder."), "mod sources"),
         (new(SettingId.LocalPrefabs, SettingsSection.Prefabs, "Use prefabs from LocalPrefabs",
@@ -47,6 +58,6 @@ public static class SettingsSearch
     private static bool Matches(SettingMatch setting, string keywords, string word) =>
         setting.Title.Contains(word, StringComparison.OrdinalIgnoreCase) ||
         setting.Description.Contains(word, StringComparison.OrdinalIgnoreCase) ||
-        setting.Section.ToString().Contains(word, StringComparison.OrdinalIgnoreCase) ||
+        setting.SectionName.Contains(word, StringComparison.OrdinalIgnoreCase) ||
         keywords.Contains(word, StringComparison.OrdinalIgnoreCase);
 }

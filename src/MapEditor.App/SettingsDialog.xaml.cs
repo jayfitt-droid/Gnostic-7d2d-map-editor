@@ -23,7 +23,7 @@ public partial class SettingsDialog : Window
     public bool IsModernTheme { get; }
 
     internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours,
-        bool autosave, bool checkForUpdates)
+        bool autosave, bool checkForUpdates, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow)
     {
         _main = main;
         IsModernTheme = isModernTheme;
@@ -39,6 +39,9 @@ public partial class SettingsDialog : Window
         ColourDark.IsChecked = colours == ColourMode.Dark;
         Autosave.IsChecked = autosave;
         CheckForUpdates.IsChecked = checkForUpdates;
+        TeleportAfterExport.IsChecked = teleportAfterExport;
+        ShowPlayerOnConnect.IsChecked = showPlayerOnConnect;
+        EditorToFrontOnShow.IsChecked = editorToFrontOnShow;
         RefreshGameFolders();
     }
 
@@ -110,6 +113,7 @@ public partial class SettingsDialog : Window
         {
             SettingsSection.General => GeneralSection,
             SettingsSection.Game => GameSection,
+            SettingsSection.GameLink => GameLinkSection,
             SettingsSection.Prefabs => PrefabsSection,
             SettingsSection.Appearance => AppearanceSection,
             _ => throw new ArgumentOutOfRangeException(nameof(match))
@@ -121,6 +125,9 @@ public partial class SettingsDialog : Window
         {
             SettingId.Autosave => Autosave,
             SettingId.CheckForUpdates => CheckForUpdates,
+            SettingId.TeleportAfterExport => TeleportAfterExport,
+            SettingId.ShowPlayerOnConnect => ShowPlayerOnConnect,
+            SettingId.EditorToFrontOnShow => EditorToFrontOnShow,
             SettingId.GameFolder => GameFolders.IsEnabled ? GameFolders : BrowseGameFolder,
             SettingId.UserDataFolder => ChangeUserDataFolder,
             SettingId.WorldBackupFolder => ChangeWorldBackupFolder,
@@ -274,4 +281,13 @@ public partial class SettingsDialog : Window
 
     private void CheckForUpdates_Click(object sender, RoutedEventArgs e) =>
         _main.SetCheckForUpdatesAtStart(CheckForUpdates.IsChecked == true);
+
+    private void TeleportAfterExport_Click(object sender, RoutedEventArgs e) =>
+        _main.SetTeleportAfterExport(TeleportAfterExport.IsChecked == true);
+
+    private void ShowPlayerOnConnect_Click(object sender, RoutedEventArgs e) =>
+        _main.SetShowPlayerOnConnect(ShowPlayerOnConnect.IsChecked == true);
+
+    private void EditorToFrontOnShow_Click(object sender, RoutedEventArgs e) =>
+        _main.SetEditorToFrontOnShow(EditorToFrontOnShow.IsChecked == true);
 }

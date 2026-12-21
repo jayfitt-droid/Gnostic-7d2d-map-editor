@@ -79,7 +79,7 @@ public partial class MainWindow
             _vm.Status = "Showing your place in the game.";
         }
 
-        FlashShowRequest();
+        if (!_settings.EditorToFrontOnShow || !EditorForeground.TryBringToFront(this)) FlashShowRequest();
     }
 
     /// <summary>Flashes the taskbar button when no editor window is active, without taking the focus.</summary>

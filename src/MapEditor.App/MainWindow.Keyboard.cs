@@ -43,7 +43,7 @@ public partial class MainWindow
         }
         if (!e.Handled && e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift &&
             _openInGameStatus is { } opening && _vm.Status == opening &&
-            CancelOpenInGameWait("Automatic teleport cancelled."))
+            CancelOpenInGameWait(_openInGameCancelReason))
         {
             e.Handled = true;
             return;

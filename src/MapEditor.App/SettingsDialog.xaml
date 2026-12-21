@@ -278,10 +278,10 @@
                     <DockPanel>
                         <Path Style="{StaticResource SettingIcon}" x:Name="SectionGlyph" DockPanel.Dock="Left" Margin="0,0,16,0" />
                         <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.ChevronRight}" DockPanel.Dock="Right" Width="14" Height="14" Margin="14,0,0,0" />
-                        <TextBlock DockPanel.Dock="Right" Text="{Binding Section}" Style="{StaticResource Secondary}"
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding SectionName}" Style="{StaticResource Secondary}"
                                    VerticalAlignment="Center" Margin="12,0,0,0" />
                         <StackPanel VerticalAlignment="Center">
-                            <TextBlock Text="{Binding Title}" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="{Binding Title}" Style="{StaticResource SettingTitle}" TextWrapping="Wrap" />
                             <TextBlock Text="{Binding Description}" Style="{StaticResource Secondary}" Margin="0,2,0,0" />
                         </StackPanel>
                     </DockPanel>
@@ -296,6 +296,9 @@
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Section}" Value="Game">
                     <Setter TargetName="SectionGlyph" Property="Data" Value="{x:Static local:Icons.Gamepad}" />
+                </DataTrigger>
+                <DataTrigger Binding="{Binding Section}" Value="GameLink">
+                    <Setter TargetName="SectionGlyph" Property="Data" Value="{x:Static local:Icons.GameLink}" />
                 </DataTrigger>
                 <DataTrigger Binding="{Binding Section}" Value="Prefabs">
                     <Setter TargetName="SectionGlyph" Property="Data" Value="{x:Static local:Icons.Package}" />
@@ -360,6 +363,13 @@
                             <Path Style="{StaticResource SectionIcon}" Data="{x:Static local:Icons.Gamepad}"
                                   Width="18" Height="18" Margin="0,0,12,0" />
                             <TextBlock Text="Game" />
+                        </StackPanel>
+                    </ListBoxItem>
+                    <ListBoxItem x:Name="GameLinkSection" AutomationProperties.Name="Game Link">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Style="{StaticResource SectionIcon}" Data="{x:Static local:Icons.GameLink}"
+                                  Width="18" Height="18" Margin="0,0,12,0" />
+                            <TextBlock Text="Game Link" />
                         </StackPanel>
                     </ListBoxItem>
                     <ListBoxItem x:Name="PrefabsSection" AutomationProperties.Name="Prefabs">
@@ -463,6 +473,26 @@
                             </DockPanel>
                         </StackPanel>
                     </Border>
+                </StackPanel>
+                <StackPanel Visibility="{Binding IsSelected, ElementName=GameLinkSection, Converter={StaticResource BoolToVisibility}}">
+                    <TextBlock Text="Game Link" Style="{StaticResource SectionTitle}" Margin="0,0,0,18" />
+                    <CheckBox x:Name="TeleportAfterExport" Style="{StaticResource SwitchRow}" Tag="{x:Static local:Icons.Locate}"
+                              Click="TeleportAfterExport_Click" AutomationProperties.Name="Teleport to the map view after export"
+                              AutomationProperties.HelpText="After a playtest export, the game moves the player to the centre of the map view.">
+                        <AccessText Text="_Teleport to the map view after export" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <CheckBox x:Name="ShowPlayerOnConnect" Style="{StaticResource SwitchRow}" Tag="{x:Static local:Icons.PoiPin}"
+                              Click="ShowPlayerOnConnect_Click" AutomationProperties.Name="Show the player when the game connects"
+                              AutomationProperties.HelpText="Show player turns on by itself when the game has this world open.">
+                        <AccessText Text="Show the _player when the game connects" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <CheckBox x:Name="EditorToFrontOnShow" Style="{StaticResource SwitchRow}" Tag="{x:Static local:Icons.Monitor}"
+                              Click="EditorToFrontOnShow_Click" AutomationProperties.Name="Bring the editor to the front when I type &quot;editor&quot; in the game"
+                              AutomationProperties.HelpText="If this is off, the taskbar button of the editor flashes.">
+                        <AccessText Text="_Bring the editor to the front when I type &quot;editor&quot; in the game" TextWrapping="Wrap" />
+                    </CheckBox>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=PrefabsSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Prefabs" Style="{StaticResource SectionTitle}" />

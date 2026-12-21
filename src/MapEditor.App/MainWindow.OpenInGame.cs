@@ -17,6 +17,7 @@ public partial class MainWindow
     private CancellationTokenSource? _leaveWait;
     private Task _openInGameTask = Task.CompletedTask;
     private string? _openInGameStatus;
+    private string _openInGameCancelReason = "";
     private bool _startingNewPlaytest;
 
     private (int X, int Z)? PlaytestDestination(World world)
@@ -153,9 +154,9 @@ public partial class MainWindow
         return true;
     }
 
-    private void StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
-        string exportFolder)
-        => StartExportGameWait(wait => OpenInGameAsync(install, world, save, startNew, destination, exportFolder, wait));
+    private void StartOpenInGame(GameInstall install, string world, string save, bool startNew, bool movePlayer,
+        (int X, int Z)? destination, string exportFolder)
+        => StartExportGameWait(wait => OpenInGameAsync(install, world, save, startNew, movePlayer, destination, exportFolder, wait));
 
     private void StartExportGameWait(Func<CancellationTokenSource, Task> run)
     {
@@ -165,7 +166,7 @@ public partial class MainWindow
         _openInGameTask = run(wait);
     }
 
-    private async Task OpenInGameAsync(GameInstall install, string world, string save, bool startNew,
+    private async Task OpenInGameAsync(GameInstall install, string world, string save, bool startNew, bool movePlayer,
         (int X, int Z)? destination, string exportFolder, CancellationTokenSource wait)
     {
         string arrival = destination is { } planned ? $" at {planned.X}, {planned.Z}" : "";
@@ -227,8 +228,9 @@ public partial class MainWindow
             }
 
             wait.Token.ThrowIfCancellationRequested();
-            if (destination is not null)
-                _vm.Status = _openInGameStatus = "Press Shift-Esc to cancel the automatic teleport. " + opening;
+            _openInGameCancelReason = destination is null ? "The game can still open the save." : "Automatic teleport cancelled.";
+            _vm.Status = _openInGameStatus = (destination is null
+                ? "Press Shift-Esc to stop waiting. " : "Press Shift-Esc to cancel the automatic teleport. ") + opening;
 
             var (result, linked) = await PollPlaytestAsync(
                 (game, expired) => GameLinkPlaytest.WaitForSave(game, world, save, operationId, expired), wait.Token);
@@ -248,7 +250,9 @@ public partial class MainWindow
                     if (reply.Ok && !GameWindow.TryActivate()) _vm.Status += " Switch to the game to see the destination.";
                     break;
                 case GameLinkWaitState.Teleport:
-                    _vm.Status = $"Opened '{save}'. The centre of the map view was outside the world.";
+                    _vm.Status = movePlayer
+                        ? $"Opened '{save}'. The centre of the map view was outside the world."
+                        : $"Opened '{save}'.";
                     GameWindow.TryActivate();
                     break;
                 case GameLinkWaitState.Blocked:
@@ -261,7 +265,8 @@ public partial class MainWindow
                     _vm.Status = launched && !linked && GameWindow.IsRunning()
                         ? $"Started the game to open '{save}' without Gnostic Game Link." +
                             (destination is { } coords ? $" Teleport to {coords.X}, {coords.Z} in the game." : "")
-                        : $"The game did not report '{save}' ready in time to move the player{arrival}.";
+                        : $"The game did not report '{save}' ready in time" +
+                            (destination is null ? "." : $" to move the player{arrival}.");
                     break;
             }
         }
