@@ -413,6 +413,17 @@ public sealed class TerrainToolController
         _vm.Status = $"{_roadPoints.Count} points, {RoadOp.Length(_roadPoints):N0} m. Double-click or Enter to finish, Backspace removes a point, Esc cancels.";
     }
 
+    internal void RefreshRoadSnaps()
+    {
+        if (!_roadDecks.Any(deck => deck.HasValue)) return;
+        var ends = (BridgeEnds?.Invoke() ?? []).ToLookup(end => (end.Point, end.Outward));
+        for (int i = 0; i < _roadDecks.Count; i++)
+        {
+            if (_roadDecks[i] is { } deck)
+                _roadDecks[i] = ends[(deck.Point, deck.Outward)].Select(end => (BridgeEnd?)end).FirstOrDefault();
+        }
+    }
+
     /// <summary>Refreshes the preview after the road type or width changes.</summary>
     public void RefreshRoadPreview()
     {

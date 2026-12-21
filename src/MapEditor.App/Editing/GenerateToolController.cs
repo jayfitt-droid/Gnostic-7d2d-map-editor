@@ -55,6 +55,11 @@ public sealed class GenerateToolController
             case ToolPhase.Move when _dragStart is { } start:
                 _drag = new Rect(start, e.MapPoint);
                 break;
+            // A dialog, a save or another window took the mouse: the area stays as it was.
+            case ToolPhase.Up when e.CaptureLost:
+                _dragStart = null;
+                _drag = null;
+                break;
             case ToolPhase.Up when _dragStart is { } start:
                 var tiles = TilesUnder(world, new Rect(start, e.MapPoint));
                 _dragStart = null;
@@ -94,6 +99,9 @@ public sealed class GenerateToolController
     /// </summary>
     public void Refresh()
     {
+        if (World is null || _vm.SelectedTool != EditorTool.GenerateArea)
+            _dragStart = null;
+        if (_dragStart is null) _drag = null;
         if (World is not { } world)
         {
             _map.TerrainTiles = null;

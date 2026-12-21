@@ -65,10 +65,8 @@ public partial class MainWindow
 
     // ---- undo --------------------------------------------------------------
 
-    private bool CanChangeUndoHistory => !_vm.IsBusy && _tools is { IsStroking: false }
-        && _prefabTools is { IsDragging: false } && _multiSelect is { IsDragging: false } && _townTools is { IsDragging: false }
-        && _bridgeTools is { IsDragging: false } && _mountainRangeTools is { IsDragging: false }
-        && _genTools is { IsDragging: false } && _roadPlanTools is { IsDragging: false };
+    private bool CanChangeUndoHistory => !_vm.IsBusy
+        && _mapTools?.Any(tool => tool.BlocksWorldUndo && tool.HasGesture()) == false;
 
     private void Undo_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>
         e.CanExecute = _vm.IsLandMode ? _landTools is not null && CanUndoLand(redo: false) : _undo.CanUndo && CanChangeUndoHistory;
@@ -79,7 +77,7 @@ public partial class MainWindow
     private void Undo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_vm.IsLandMode) { UndoLand(redo: false); return; }
-        UndoWorldEdit();
+        if (CanChangeUndoHistory) UndoWorldEdit();
     }
 
     private void UndoWorldEdit()
@@ -90,7 +88,11 @@ public partial class MainWindow
 
     private void Redo_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (_vm.IsLandMode && !CanRedoBuildWorld) { UndoLand(redo: true); return; }
+        if (_vm.IsLandMode)
+        {
+            if (!CanRedoBuildWorld) { UndoLand(redo: true); return; }
+        }
+        else if (!CanChangeUndoHistory) return;
         _mountainRangeTools.Cancel();
         if (_vm.History?.Redo() is { } step) AfterUndoRedo(step.Bounds, step.Name, redo: true, step.BuildsWorld);
     }
@@ -105,20 +107,9 @@ public partial class MainWindow
     /// <param name="buildsWorld">The step was Build World: undo goes back to Land mode, redo leaves it.</param>
     private void AfterUndoRedo(GridRect bounds, string editName, bool redo, bool buildsWorld = false)
     {
-        _roadPlanTools.InvalidateGround();
+        RefreshRestoredWorld(bounds);
         _vm.RefreshHistory();
-        _townCells = null;
-        _vm.Generate.RefreshFeatures();
-        _vm.Generate.RefreshHighways();
-        _vm.Generate.RefreshWilderness();
-        // Undo of a Generate puts back the land on the map, which sets the Biomes choices (#551).
-        _vm.Generate.ShapeChanged();
-        // Undo can bring back a copy taken before a game-folder change converted it.
-        if (_world is not null) GroundLevel.Resolve(_world, _vm.Prefabs);
-        Map.InvalidateRegion(bounds);
-        _prefabTools.Refresh();
-        _townTools.Refresh();
-        OnWorldEdited();
+        UpdateTitle();
         // Planning reads the prefab positions and the town cells, so it starts only when both are final.
         if (_world is not null && _projectSettings.Generator is { } gen)
         {
@@ -140,8 +131,36 @@ public partial class MainWindow
         CommandManager.InvalidateRequerySuggested();
     }
 
+    /// <summary>Refreshes what the window and tools hold of the world after undo, redo or a rollback put its state back.</summary>
+    private void RefreshRestoredWorld(GridRect bounds, EditSession? rolledBack = null)
+    {
+        // Bridge selections used to refresh at the history swap, before the other previews.
+        _bridgeTools.Refresh();
+        _roadPlanTools.InvalidateGround();
+        _townCells = null;
+        _vm.Generate.RefreshFeatures();
+        _vm.Generate.RefreshHighways();
+        _vm.Generate.RefreshWilderness();
+        _vm.Generate.RefreshSpawns();
+        // The restored land determines the available Biomes choices.
+        _vm.Generate.ShapeChanged();
+        // A snapshot can predate the game-folder change that converted these prefabs.
+        if (_world is { } world) GroundLevel.Resolve(world, _vm.Prefabs);
+        Map.InvalidateRegion(bounds);
+        Map.InvalidateVisual();
+        foreach (var tool in _mapTools!) tool.Restore?.Invoke(rolledBack);
+        _clipboard.Cancel();
+        UpdateLandOutline();
+        QueueWorldStats();
+        QueueGameTour();
+        // Road warnings read the restored plan before the other world overlays redraw.
+        _roadPlanTools.Refresh();
+        RefreshWorldOverlays();
+    }
+
     private void OnWorldEdited()
     {
+        _bridgeTools.Refresh();
         _mountainRangeTools.Cancel();
         _clipboard.Cancel();
         UpdateLandOutline();
@@ -153,7 +172,13 @@ public partial class MainWindow
             _vm.Generate.RefreshHighways();
         _roadPlanTools.RefreshWarnings();
         UpdateTitle();
+        RefreshWorldOverlays();
+    }
+
+    private void RefreshWorldOverlays()
+    {
         _vm.RefreshPlaced();
+        // Multi-select and camera refresh on either side of the map's overlay refresh.
         _multiSelect.Refresh();
         Map.RefreshWorldOverlays();
         _cameraPathTools.Refresh();
@@ -163,20 +188,13 @@ public partial class MainWindow
     /// <summary>An edit threw partway and was rolled back: redraw where it reached, and say so.</summary>
     private void OnEditFailed(EditFailedEventArgs e)
     {
-        _mountainRangeTools.Cancel();
-        Map.InvalidatePrefabLayers();
+        RefreshRestoredWorld(e.Session.Bounds, e.Session);
         if (e.Error is OperationCanceledException)
         {
-            Map.InvalidateRegion(e.Session.Bounds);
             _vm.Status = $"{e.Session.Name} cancelled; nothing was changed.";
             return;
         }
         App.LogError(e.Error);
-        Map.InvalidateRegion(e.Session.Bounds);
-        Map.InvalidateVisual();
-        _prefabTools.Refresh();
-        _townTools.Refresh();
-        _multiSelect.Refresh();
         _vm.Report($"{e.Session.Name} failed; nothing was changed.", MessageKind.Error);
         // Shown after the input event that ran the edit, so a stroke's mouse handling isn't cut off by a dialog.
         string message = $"{e.Session.Name} failed, so it was undone and the world is as it was.\n\n{e.Error.Message}"

@@ -782,7 +782,7 @@ public sealed class PrefabToolController
         $"{(s.X >= 0 ? $"{s.X} E" : $"{-s.X} W")}, {(s.Z >= 0 ? $"{s.Z} N" : $"{-s.Z} S")}, y {s.Y}";
 
     /// <summary>Discards any unfinished drag and drops selections that are no longer in the world.</summary>
-    public void Refresh()
+    public void Refresh(EditSession? rolledBack = null)
     {
         _dragging = null;
         _dragTurns = 0;
@@ -793,8 +793,11 @@ public sealed class PrefabToolController
         if (_spawnSession is { } session)
         {
             _spawnSession = null;
-            session.Rollback();
-            _map.InvalidateRegion(session.Bounds);
+            if (!ReferenceEquals(session, rolledBack))
+            {
+                session.Rollback();
+                _map.InvalidateRegion(session.Bounds);
+            }
         }
         if (World is not { } world || _selected is not null && !world.ShownPrefabs.Contains(_selected)) _selected = null;
         if (World is null || _selectedSpawn is not null && !World.Spawns.Contains(_selectedSpawn)) _selectedSpawn = null;
