@@ -75,12 +75,14 @@ public static class Png
         });
 
         using var z = new ZLibStream(idat, CompressionMode.Decompress);
-        int bpp = BytesPerPixel(info);
-        int stride = checked(info.Width * bpp);
+        int bitsPerPixel = BitsPerPixel(info);
+        int bpp = Math.Max(1, bitsPerPixel / 8);
+        int stride = checked((int)(((long)info.Width * bitsPerPixel + 7) / 8));
         var prev = new byte[stride];
         var cur = new byte[stride];
         int outBpp = format == PngPixelFormat.Rgba8 ? 4 : 2;
         var output = new byte[checked(info.Width * outBpp)];
+        var samples = info.BitDepth < 8 ? new byte[info.Width] : null;
 
         for (int y = 0; y < info.Height; y++)
         {
@@ -88,8 +90,10 @@ public static class Png
             if (filter < 0) throw new InvalidDataException("PNG data ended early.");
             z.ReadExactly(cur);
             Unfilter((byte)filter, cur, prev, bpp);
+            if (samples is not null)
+                UnpackSamples(cur, samples, info.BitDepth);
             if (format == PngPixelFormat.Rgba8)
-                ConvertToRgba8(info, cur, output, palette, paletteAlpha);
+                ConvertToRgba8(info, samples ?? cur, output, palette, paletteAlpha);
             else
                 ConvertToGray16(cur, output, bpp);
             onRow(y, output);
@@ -182,9 +186,9 @@ public static class Png
     {
         bool ok = info.ColorType switch
         {
-            0 => info.BitDepth is 8 or 16,
+            0 => info.BitDepth is 1 or 2 or 4 or 8 or 16,
             2 or 4 or 6 => info.BitDepth is 8 or 16,
-            3 => info.BitDepth == 8,
+            3 => info.BitDepth is 1 or 2 or 4 or 8,
             _ => false,
         };
         if (!ok) throw new NotSupportedException($"PNG colour type {info.ColorType} at {info.BitDepth}-bit is not supported.");
@@ -192,10 +196,20 @@ public static class Png
             throw new NotSupportedException("Gray16 output needs a 16-bit PNG.");
     }
 
-    private static int BytesPerPixel(PngInfo info)
+    private static int BitsPerPixel(PngInfo info)
     {
         int channels = info.ColorType switch { 0 => 1, 2 => 3, 3 => 1, 4 => 2, 6 => 4, _ => 0 };
-        return channels * info.BitDepth / 8;
+        return channels * info.BitDepth;
+    }
+
+    private static void UnpackSamples(ReadOnlySpan<byte> packed, Span<byte> samples, int bitDepth)
+    {
+        int mask = (1 << bitDepth) - 1;
+        for (int x = 0, bit = 0; x < samples.Length; x++, bit += bitDepth)
+        {
+            int shift = 8 - bitDepth - (bit % 8);
+            samples[x] = (byte)((packed[bit / 8] >> shift) & mask);
+        }
     }
 
     private static void Unfilter(byte filter, Span<byte> cur, ReadOnlySpan<byte> prev, int bpp)
@@ -232,7 +246,7 @@ public static class Png
     private static void ConvertToRgba8(PngInfo info, ReadOnlySpan<byte> src, Span<byte> dst, byte[]? palette, byte[]? paletteAlpha)
     {
         int w = info.Width;
-        int step = info.BitDepth / 8; // 1 or 2; for 16-bit we take the high byte
+        int step = info.BitDepth == 16 ? 2 : 1; // For 16-bit we take the high byte.
         switch (info.ColorType)
         {
             case 6:
@@ -249,9 +263,10 @@ public static class Png
                 }
                 return;
             case 0:
+                int scale = info.BitDepth switch { 1 => 255, 2 => 85, 4 => 17, _ => 1 };
                 for (int x = 0; x < w; x++)
                 {
-                    byte g = src[x * step];
+                    byte g = (byte)(src[x * step] * scale);
                     dst[x * 4] = dst[x * 4 + 1] = dst[x * 4 + 2] = g;
                     dst[x * 4 + 3] = 255;
                 }
