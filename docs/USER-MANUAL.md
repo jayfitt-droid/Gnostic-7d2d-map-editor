@@ -79,6 +79,10 @@ Select **Game Link** in **Edit > Settings...**.
 - **Teleport to the map view after export** is on by default. After a playtest export, the game moves the player to the centre of the map view. Turn it off to open the save and leave the player in place.
 - **Show the player when the game connects** is off by default. Turn it on to have **Show player** turn on by itself when the game has this world open. After you turn off **Show player**, it stays off until the game opens the world again.
 - **Bring the editor to the front when I type "editor" in the game** is off by default. Turn it on to have the editor come in front of the game. If this is off, or Windows does not permit it, the taskbar button of the editor flashes.
+- **Save backups to keep** is 3 by default. Select 1 to 10. It applies to the backup before a rebuild and before a new playtest save. A lower number removes old backups only when the next backup is made.
+- **Protect the player during camera flights** is off by default. Turn it on to stop enemies from hurting the player while the camera flies. The protection ends when the flight ends, stops early or fails. If you had god mode on before the flight, it stays on.
+
+Game Link 1.6.0 or later is necessary to use your number for a rebuild and to protect the player. With an older Game Link, the dialog shows which file to install. Until then, a rebuild keeps 3 backups and camera flights do not protect the player. The backup before a new playtest save uses your number with any Game Link version.
 
 #### Prefabs
 
@@ -227,12 +231,12 @@ The game puts you on the ground at that place. The numbers in the command are th
 
 #### Use Gnostic Game Link
 
-Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.5.0 to use all features on both game versions. Camera flights need Game Link 1.4.0 or later.
+Gnostic Game Link connects the editor and the game on the same PC. It works with 7 Days to Die 3.4 and 2.6. It also works with Undead Legacy on 2.6. The editor needs Game Link 1.2.0 or later. Install Game Link 1.6.0 to use all features on both game versions. Camera flights need Game Link 1.4.0 or later.
 
 Both game versions use `%APPDATA%\7DaysToDie` as the user data folder by default. The game loads mods from `Mods` in that folder. Each user data folder can hold one Game Link build. If you play both game versions, use a separate user data folder for game 2.6, for example with a Mod Launcher install. Put the game 2.6 build in that folder's `Mods` folder.
 
 1. Close the game.
-2. Download `GnosticGameLink-1.5.0.zip` for game 3.4 or `GnosticGameLink-1.5.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
+2. Download `GnosticGameLink-1.6.0.zip` for game 3.4 or `GnosticGameLink-1.6.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 3. Open the user data folder shown on the **World** tab.
 4. Create the `Mods` folder if you need it.
 5. Extract the `GnosticGameLink` folder into `Mods`. The folder `Mods\GnosticGameLink` must contain `ModInfo.xml` and `GnosticGameLink.dll`.
@@ -283,7 +287,7 @@ Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does no
 5. Click **Play in game**. The game loads the chunks at the start of the path, then moves the camera along the line. The game hides the HUD during the flight.
 6. Press **Esc** in the game to stop the flight early. The game menu also opens. Press **Esc** again to close it. Close the game menu before you fly again: the game cannot fly while it is paused. If the game pauses during a flight, the flight stops.
 
-The player stays in place during the flight. Do not use the mouse or the keys: the player can still move, turn and attack. Enemies can attack the player. If the start of the path does not show in 20 seconds, the game does not fly the path.
+The player stays in place during the flight. Do not use the mouse or the keys: the player can still move, turn and attack. Enemies can attack the player. To stop enemies from hurting the player, turn on **Protect the player during camera flights** in **Edit > Settings... > Game Link**. This needs Game Link 1.6.0 or later. With an older Game Link, the status bar tells you that the player is not protected. If the start of the path does not show in 20 seconds, the game does not fly the path.
 
 The camera height follows the ground in the editor. Export the world again after you change the ground. The camera does not go above buildings: in a city, set a larger height.
 
@@ -1280,7 +1284,7 @@ Set the game folder in **Edit > Game Folder** to use these options. In **Export 
 
 The game limits the save name to 50 characters. It also limits which characters you can use. If the editor disables the options for the save name, change the world name.
 
-Before **Start a new playtest save in the game** opens the game, the editor makes a backup of the old playtest save and then deletes it. It does this only when the game is closed or at the main menu, after the game saved and left the playtest save. The backup goes to the same folder as the backup before a rebuild, and the editor keeps the last 3 backups. The Messages panel shows the backup folder. To restore a backup, do the steps in [The save backup](#the-save-backup). If the editor cannot make the backup, it does not delete the old save and does not open the game. The Messages panel tells you the folder and the cause. The exported world stays. If there is no old playtest save, the editor does not make a backup.
+Before **Start a new playtest save in the game** opens the game, the editor makes a backup of the old playtest save and then deletes it. It does this only when the game is closed or at the main menu, after the game saved and left the playtest save. The backup goes to the same folder as the backup before a rebuild. The editor keeps the last 3 backups. To change this number, use **Save backups to keep** in **Edit > Settings... > Game Link**. The Messages panel shows the backup folder. To restore a backup, do the steps in [The save backup](#the-save-backup). If the editor cannot make the backup, it does not delete the old save and does not open the game. The Messages panel tells you the folder and the cause. The exported world stays. If there is no old playtest save, the editor does not make a backup.
 
 While the status bar shows "Backing up the playtest save", press **Shift-Esc** to cancel. The game then does not open the playtest save. If the editor did not start to delete the old playtest save, the old save and its old backups do not change. If you close the editor during this step, the editor first completes the step. If the world has changes that are not saved, the editor then asks if you want to save them. If you start to close the editor before the game opens the playtest save, the game does not open it, also if you then click **Cancel**.
 
@@ -1324,7 +1328,7 @@ Move vehicles and collect dropped backpacks before you rebuild. The game can rem
 
 ##### The save backup
 
-Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. Click **Show details** to see the full backup folder. Game Link stores backups in `GnosticGameLink\Backups\<world>` inside the user data folder shown on the **World** tab. By default, this is `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. With Undead Legacy, use the same backup folder. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link always keeps the backup it just made, even if its date and time are earlier than those of other backups. It keeps up to 2 other backups of the same save, with the latest dates and times. It deletes older backups only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
+Game Link makes a backup of the save before the rebuild. It makes the backup at the main menu, before the game opens the save again. Click **Show details** to see the full backup folder. Game Link stores backups in `GnosticGameLink\Backups\<world>` inside the user data folder shown on the **World** tab. By default, this is `%APPDATA%\7DaysToDie\GnosticGameLink\Backups\<world>`. With Undead Legacy, use the same backup folder. Each backup is a folder with the save name and the date and time, for example `My Save 2026-11-29 142530`. Game Link always keeps the backup it just made, even if its date and time are earlier than those of other backups. In total, it keeps 3 backups of the same save by default. The other backups that it keeps have the latest dates and times. To change the number, use **Save backups to keep** in **Edit > Settings... > Game Link**. A number other than 3 needs Game Link 1.6.0 or later. Game Link deletes older backups only after the new backup is complete. After the rebuild, the status bar shows the full path of the backup. The game does not show the backups on its **Continue** page.
 
 If Game Link cannot make the backup, it does not rebuild. For example, the disk can be full. The editor tells you that the backup failed and that nothing was rebuilt. The game stays at the main menu, and the save does not change. Continue the save from the main menu. The game log shows the cause.
 
