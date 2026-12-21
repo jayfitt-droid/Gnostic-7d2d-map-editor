@@ -24,6 +24,10 @@ public partial class MainWindow
         _shortcuts.Show();
     }
 
+    /// <summary>Whether Enter belongs to the focused control: a button, a menu or a list. A check box lets it build.</summary>
+    private static bool FocusKeepsEnter() => Keyboard.FocusedElement
+        is (ButtonBase and not CheckBox) or MenuItem or ListBoxItem or ComboBoxItem or ComboBox { IsDropDownOpen: true };
+
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
@@ -72,7 +76,11 @@ public partial class MainWindow
         // Leave typing in text boxes alone.
         bool rangeSeedKey = _vm.IsMountainRangeTool && MountainRangeSeedBox.IsKeyboardFocused
             && (e.Key == Key.Enter || e.Key == Key.Escape && _mountainRangeTools.HasRange);
-        if (e.Handled || !rangeSeedKey && Keyboard.FocusedElement is (TextBoxBase or PasswordBox)) return;
+        // So do Town's seed box, for Enter and Esc, and the deck height box, for Esc (its Enter applies the height).
+        bool townSeedKey = _vm.IsTownTool && TownSeedBox.IsKeyboardFocused
+            && (e.Key == Key.Enter || e.Key == Key.Escape && _vm.CanCancelTown);
+        bool deckKey = _vm.IsBridgeTool && BridgeDeckBox.IsKeyboardFocused && e.Key == Key.Escape;
+        if (e.Handled || !rangeSeedKey && !townSeedKey && !deckKey && Keyboard.FocusedElement is (TextBoxBase or PasswordBox)) return;
         // The map's Ctrl+C and Ctrl+V don't act in the Messages panel: Ctrl+C in its list copies the lines (#393).
         if (Keyboard.Modifiers == ModifierKeys.Control && !MessagesPanel.IsKeyboardFocusWithin && _clipboard.HandleShortcut(e.Key))
         {
@@ -102,7 +110,11 @@ public partial class MainWindow
         {
             // An open list or menu closes itself with Esc.
             if (Keyboard.FocusedElement is ComboBoxItem or MenuItem or ComboBox { IsDropDownOpen: true }) return;
+            var box = townSeedKey ? TownSeedBox : deckKey ? BridgeDeckBox : null;
+            // What was typed goes, so that it isn't taken up when the box loses the focus.
+            box?.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
             Escape();
+            if (box is not null) Map.Focus();
             e.Handled = true;
             return;
         }
@@ -113,10 +125,35 @@ public partial class MainWindow
             e.Handled = true;
             return;
         }
-        if (_vm.IsTownTool && e.Key == Key.Enter && _townTools.Accept()) { e.Handled = true; return; }
+        // Enter held down in a list or a question, which gives the focus back to the map, must not go on to build (#776).
+        if ((_vm.IsTownTool || _vm.IsBridgeTool) && e.Key == Key.Enter && e.IsRepeat && !FocusKeepsEnter())
+        {
+            e.Handled = true;
+            return;
+        }
+        if (_vm.IsTownTool && e.Key == Key.Enter)
+        {
+            if (FocusKeepsEnter()) return;
+            if (townSeedKey)
+            {
+                TownSeedBox.GetBindingExpression(TextBox.TextProperty)?.UpdateSource();
+                if (Validation.GetHasError(TownSeedBox))
+                {
+                    _vm.Status = "Enter a whole number from -2147483648 to 2147483647 for Seed.";
+                    e.Handled = true;
+                    return;
+                }
+            }
+            if (_townTools.Accept())
+            {
+                if (townSeedKey) Map.Focus();
+                e.Handled = true;
+                return;
+            }
+        }
         if (_vm.IsMountainRangeTool && e.Key == Key.Enter)
         {
-            if (Keyboard.FocusedElement is ButtonBase or MenuItem or ListBoxItem or ComboBoxItem or ComboBox { IsDropDownOpen: true }) return;
+            if (FocusKeepsEnter()) return;
             if (rangeSeedKey && Validation.GetHasError(MountainRangeSeedBox))
             {
                 _vm.Status = "Enter a whole number from -2147483648 to 2147483647 for Seed.";
@@ -127,7 +164,7 @@ public partial class MainWindow
         }
         if (_vm.IsBridgeTool)
         {
-            if (e.Key == Key.Enter && _bridgeTools.Build()) { e.Handled = true; return; }
+            if (e.Key == Key.Enter && !FocusKeepsEnter() && _bridgeTools.Build()) { e.Handled = true; return; }
             if (e.Key == Key.Delete && _bridgeTools.DeleteSelected()) { e.Handled = true; return; }
         }
         if (_vm.IsMultiSelectTool && e.Key is Key.Delete or Key.PageUp or Key.PageDown)

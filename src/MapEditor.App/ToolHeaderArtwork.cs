@@ -31,6 +31,11 @@ public static class ToolHeaderArtwork
     private static readonly Geometry Radiation = BuildRadiation();
     private static readonly Geometry Water = BuildWater();
     private static readonly Geometry Road = BuildRoad();
+    private static readonly Geometry Town = BuildTown();
+    private static readonly Geometry Bridge = BuildBridge();
+    private static readonly Geometry Trader = BuildTrader();
+    private static readonly Geometry Prefabs = BuildPrefabs();
+    private static readonly Geometry CameraPath = BuildCameraPath();
 
     public static Geometry? For(EditorTool tool) => tool switch
     {
@@ -46,6 +51,11 @@ public static class ToolHeaderArtwork
         EditorTool.Radiation => Radiation,
         EditorTool.Water => Water,
         EditorTool.Road => Road,
+        EditorTool.Town => Town,
+        EditorTool.Bridge => Bridge,
+        EditorTool.Trader => Trader,
+        EditorTool.Prefab => Prefabs,
+        EditorTool.CameraPath => CameraPath,
         _ => null,
     };
 
@@ -269,6 +279,159 @@ public static class ToolHeaderArtwork
                 }
             }
         }
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>Lines from point to point, as x and y in turn.</summary>
+    private static void Path(StreamGeometryContext drawing, params double[] points) =>
+        Line(drawing, points.Length / 2, i => new Point(points[2 * i], points[2 * i + 1]));
+
+    /// <summary>A skyline with lit windows, over streets that run to the horizon.</summary>
+    private static Geometry BuildTown() => Build(drawing =>
+    {
+        const double ground = 42;
+        (double X, double Width, double Top)[] blocks =
+        [
+            (4, 13, 30), (19, 11, 19), (32, 16, 26), (50, 12, 9), (64, 15, 22), (81, 13, 3),
+            (96, 17, 17), (115, 11, 27), (128, 14, 12), (144, 12, 24), (158, 14, 31),
+        ];
+        foreach (var (x, width, top) in blocks)
+        {
+            Path(drawing, x, ground, x, top, x + width, top, x + width, ground);
+            for (double y = top + 3; y < ground - 2; y += 4)
+                for (double window = x + 2.5; window < x + width - 2; window += 3.5)
+                    Path(drawing, window, y, window + 1.2, y);
+        }
+        for (double y = ground; y < Height; y = y * 1.09 + 0.6) Path(drawing, 0, y, Width, y);
+        for (int street = -6; street <= 6; street++)
+            Path(drawing, Width / 2 + street * 11, ground, Width / 2 + street * 31, Height);
+    });
+
+    /// <summary>A suspension bridge over water.</summary>
+    private static Geometry BuildBridge() => Build(drawing =>
+    {
+        const double deck = 37, top = 6, left = 50, right = 126;
+        foreach (double tower in (double[])[left, right])
+        {
+            Path(drawing, tower - 3, 52, tower - 1.5, top, tower + 1.5, top, tower + 3, 52);
+            foreach (double brace in (double[])[14, 24, 31]) Path(drawing, tower - 2, brace, tower + 2, brace);
+        }
+        // The main span's cable sags to the deck's middle; the side spans run down to the banks.
+        double Cable(double x) => x < left ? deck + (top - deck) * x / left
+            : x > right ? deck + (top - deck) * (Width - x) / (Width - right)
+            : deck - 4 - (deck - 4 - top) * Math.Pow((x - Width / 2) / ((right - left) / 2), 2);
+        foreach (double lift in (double[])[0, 1.6])
+            Line(drawing, (int)Width + 1, x => new Point(x, Cable(x) - lift));
+        for (double x = 7; x < Width; x += 6.5) Path(drawing, x, Cable(x), x, deck);
+        // The deck, with its truss.
+        Path(drawing, 0, deck, Width, deck);
+        Path(drawing, 0, deck + 4, Width, deck + 4);
+        for (double x = 0; x < Width; x += 8) Path(drawing, x, deck + 4, x + 4, deck, x + 8, deck + 4);
+        for (int wave = 0; wave < 5; wave++)
+            Line(drawing, (int)Width + 1, x => new Point(x, 47 + wave * 3.6 + Math.Sin(x * 0.17 + wave * 2) * 1.2));
+    });
+
+    /// <summary>A trading stall with a striped awning, crates and barrels, on a flat mesh.</summary>
+    private static Geometry BuildTrader()
+    {
+        var geometry = new GeometryGroup();
+        geometry.Children.Add(Mesh(46, (_, _) => 0));
+        geometry.Children.Add(Build(drawing =>
+        {
+            // The awning.
+            Path(drawing, 62, 6, 114, 6, 124, 19, 52, 19, 62, 6);
+            for (int stripe = 0; stripe <= 8; stripe++) Path(drawing, 62 + stripe * 6.5, 6, 52 + stripe * 9, 19);
+            for (int scallop = 0; scallop < 8; scallop++)
+            {
+                double x = 52 + scallop * 9;
+                Line(drawing, 7, i => new Point(x + i * 1.5, 19 + Math.Sin(i * Math.PI / 6) * 3.5));
+            }
+            // Posts and counter.
+            Path(drawing, 57, 20, 57, 50);
+            Path(drawing, 119, 20, 119, 50);
+            Path(drawing, 57, 36, 119, 36, 119, 50, 57, 50, 57, 36);
+            for (double x = 65; x < 119; x += 8) Path(drawing, x, 39, x, 50);
+            // Crates to the left, barrels to the right.
+            foreach (var (x, y, size) in new[] { (26.0, 38.0, 13.0), (40.0, 42.0, 9.0), (30.0, 29.0, 9.0) })
+            {
+                Path(drawing, x, y, x + size, y, x + size, y + size, x, y + size, x, y);
+                Path(drawing, x, y, x + size, y + size);
+            }
+            foreach (double x in (double[])[132, 147])
+            {
+                Path(drawing, x, 37, x + 10, 37, x + 12, 44, x + 10, 51, x, 51, x - 2, 44, x, 37);
+                Path(drawing, x - 1.5, 41, x + 11.5, 41);
+                Path(drawing, x - 1.5, 47, x + 11.5, 47);
+            }
+        }));
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>Houses and a block seen from a corner.</summary>
+    private static Geometry BuildPrefabs() => Build(drawing =>
+    {
+        // The front corner's foot, the lengths of the two walls, their height, and the roof's.
+        void House(double x, double y, double left, double right, double wall, double roof)
+        {
+            Point At(double l, double r, double up) => new(x - l * 0.9 + r * 0.9, y - (l + r) * 0.45 - up);
+            void Edge(params Point[] points) => Line(drawing, points.Length, i => points[i]);
+
+            Edge(At(left, 0, 0), At(0, 0, 0), At(0, right, 0));
+            foreach (var corner in new[] { At(left, 0, 0), At(0, 0, 0), At(0, right, 0) })
+                Edge(corner, new Point(corner.X, corner.Y - wall));
+            Edge(At(left, 0, wall), At(0, 0, wall), At(0, right, wall));
+            if (roof <= 0) Edge(At(left, 0, wall), At(left, right, wall), At(0, right, wall));
+            else
+            {
+                Point front = At(left / 2, 0, wall + roof), back = At(left / 2, right, wall + roof);
+                Edge(At(0, 0, wall), front, At(left, 0, wall), At(left, right, wall), back, At(0, right, wall));
+                Edge(front, back);
+            }
+            // Windows on both walls.
+            for (double up = 5; up < wall - 3; up += 6)
+            {
+                for (double r = 5; r < right - 4; r += 8) Edge(At(0, r, up), At(0, r + 3, up));
+                for (double l = 5; l < left - 4; l += 8) Edge(At(l, 0, up), At(l + 3, 0, up));
+            }
+        }
+
+        House(36, 52, 22, 24, 13, 9);
+        House(88, 58, 22, 22, 36, 0);
+        House(130, 52, 20, 28, 12, 8);
+        for (double y = 46; y < Height; y += 4) Path(drawing, 0, y + 12, Width, y + 12);
+    });
+
+    /// <summary>A dashed flight path through its points, with a camera at its end.</summary>
+    private static Geometry BuildCameraPath()
+    {
+        var geometry = new GeometryGroup();
+        geometry.Children.Add(Mesh(40, (u, v) => -6 * Bump(u, v)));
+        geometry.Children.Add(Build(drawing =>
+        {
+            Point[] stops = [new(12, 50), new(48, 20), new(94, 34), new(140, 14)];
+            Point At(int leg, double t)
+            {
+                Point from = stops[leg], to = stops[leg + 1];
+                double ease = t * t * (3 - 2 * t);
+                return new(from.X + (to.X - from.X) * t, from.Y + (to.Y - from.Y) * ease);
+            }
+            for (int leg = 0; leg < stops.Length - 1; leg++)
+                for (double t = 0; t < 0.99; t += 0.14)
+                    Line(drawing, 5, i => At(leg, t + i * 0.022));
+            foreach (var stop in stops.Take(stops.Length - 1))
+            {
+                Line(drawing, 17, i => new Point(stop.X + 3 * Math.Cos(i * Math.PI / 8), stop.Y + 3 * Math.Sin(i * Math.PI / 8)));
+                Path(drawing, stop.X, stop.Y + 4, stop.X, stop.Y + 12);
+            }
+            // The camera.
+            Path(drawing, 140, 7, 160, 7, 160, 21, 140, 21, 140, 7);
+            Path(drawing, 160, 11, 170, 6, 170, 22, 160, 17);
+            Path(drawing, 143, 7, 145, 3, 152, 3, 154, 7);
+            foreach (double radius in (double[])[2.5, 4.5])
+                Line(drawing, 17, i => new Point(150 + radius * Math.Cos(i * Math.PI / 8), 14 + radius * Math.Sin(i * Math.PI / 8)));
+        }));
         geometry.Freeze();
         return geometry;
     }

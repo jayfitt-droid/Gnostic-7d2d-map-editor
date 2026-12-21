@@ -738,12 +738,8 @@ public sealed class PrefabToolController
         if (World is not { } world || !_vm.IsPrefabTool || _vm.PlacingPrefab is not { } info || _hover is not { } at)
         {
             _map.PrefabGhost = null;
-            if (_vm.SelectedTool == EditorTool.Prefab && !Armed)
-                _vm.PlacementText = _vm.PickingReplacement
-                    ? "Pick the replacement below, then click Replace on the card."
-                    : "Pick a prefab below to place it, or click one on the map to select it.";
-            else if (_vm.IsTraderTool && !Armed)
-                _vm.PlacementText = "No trader prefabs found. Set the game folder under Edit > Game Folder.";
+            // No ghost, no facts: what to do is the card's instruction (MainViewModel.PlacementInstruction).
+            _vm.PlacementText = "";
             return;
         }
         var spot = PrefabPlacer.SpotAt(world, Library, info, (float)at.X, (float)at.Y, _vm.PrefabRotation, out var lot,

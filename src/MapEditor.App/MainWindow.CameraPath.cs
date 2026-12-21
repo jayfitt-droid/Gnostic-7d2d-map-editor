@@ -44,6 +44,8 @@ public partial class MainWindow
         bool CanSend() => CanUseGameLink(world) && _vm.IsWorldMode && _vm.IsCameraPathTool &&
             string.Equals(folder, GameLinkExportFolder, StringComparison.OrdinalIgnoreCase) &&
             ReferenceEquals(flight, _cameraPathTools.Flight);
+        // The button turns off while it works, so the keys go back to the map.
+        Map.Focus();
 
         await RunCheckedGameLinkActionAsync(folder, CanSend, "Play in game", "", "Camera flight cancelled.",
             async (status, _) =>

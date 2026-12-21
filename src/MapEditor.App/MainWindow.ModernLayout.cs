@@ -49,10 +49,6 @@ public partial class MainWindow
         UseModernAction(ExportAction, (Style)FindResource("ModernExportAction"), Icons.Export, "Export");
         UseModernAction(PackageAction, action, Icons.Package, "Package");
 
-        ToolHintLines.Visibility = Visibility.Collapsed;
-        System.Windows.Data.BindingOperations.ClearBinding(ToolHintLine, VisibilityProperty);
-        ToolHintLine.Visibility = Visibility.Collapsed;
-
         System.Windows.Media.Geometry[] icons = [Icons.Prefab, Icons.ActivityPlaced, Icons.ActivityIssues, Icons.ActivityWorld, Icons.Generate, Icons.ActivityHistory];
         for (int i = 0; i < icons.Length; i++)
         {

@@ -102,7 +102,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
-        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(ShowPrefabCard), nameof(ToolPanelVisible), nameof(OptionsStripVisible),
+        nameof(WorldMiniMapVisible), nameof(ShowPrefabCard), nameof(ToolPanelVisible),
         nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(WorldToolsVisible), nameof(SideBarVisible))]
     private bool _isLandMode;
 
@@ -206,7 +206,7 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Bridge, "Bridge", "U", Icons.Bridge, "Click the start, click the end; Enter builds it with ramps, Esc cancels. Click a bridge to select it. Drag the middle to move it. Drag a ramp or deck end to resize it. Del removes it."),
         new(EditorTool.Town, "Town", "G", Icons.Town, "Drag a rectangle to plan a town on whole 150 m cells, then Build (Enter) or Cancel (Esc)."),
         new(EditorTool.Prefab, "Prefabs (POIs)", "I", Icons.Prefab, "Pick a prefab in the Prefabs list, click to place; Q/E turn it. With none picked, click to select, drag to move, Del removes."),
-        new(EditorTool.Trader, "Trader", "A", Icons.Trader, "Click to place the trader picked in the options (Random picks another); Q/E turn it."),
+        new(EditorTool.Trader, "Trader", "A", Icons.Trader, "Click to place the trader picked in the panel (Random picks another); Q/E turn it."),
         new(EditorTool.Spawn, "Spawn points", "H", Icons.Spawn, "Click to add a spawn point, drag to move, Q/E turn, Del removes. RWG makes 12."),
     ];
 
@@ -234,11 +234,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool), nameof(IsMountainRangeTool),
-        nameof(HasToolPanel), nameof(ToolPanelVisible), nameof(OptionsStripVisible), nameof(HeaderArtwork), nameof(IsCameraPathTool),
+        nameof(HasToolPanel), nameof(HasPaintSections), nameof(ToolPanelVisible), nameof(HeaderArtwork), nameof(IsCameraPathTool),
         nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
-        nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
-        nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
+        nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(CurrentTool),
+        nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText),
         nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText), nameof(SizeToolTip),
         nameof(HasStrength), nameof(IsLayerBrush), nameof(HasBrushSection),
         nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
@@ -256,10 +256,26 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsRoadTool => SelectedTool == EditorTool.Road;
     public bool IsBridgeTool => SelectedTool == EditorTool.Bridge;
 
-    /// <summary>The Bridge tool's status line, its deck's road height in metres (set by the tool; editable), and whether it has a plan or a selection.</summary>
-    [ObservableProperty] private string _bridgeText = "";
-    [ObservableProperty] private double _bridgeDeck;
-    [ObservableProperty] private bool _hasBridge;
+    /// <summary>The Bridge tool's instruction and facts for the map card (#776), set by the tool.</summary>
+    [ObservableProperty] private string _bridgeInstruction = "";
+    [ObservableProperty] private IReadOnlyList<IReadOnlyList<FactRun>> _bridgeFacts = [];
+
+    /// <summary>The deck's road height in metres (set by the tool; editable), and whether it has a plan or a selection.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BridgeDeckValue))] private double _bridgeDeck;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(BridgeDeckValue))] private bool _hasBridge;
+
+    /// <summary>The deck height box: no number without a plan or a selected bridge.</summary>
+    public double? BridgeDeckValue
+    {
+        get => HasBridge ? BridgeDeck : null;
+        set { if (value is { } deck) BridgeDeck = deck; }
+    }
+
+    /// <summary>What the Bridge tool's buttons can act on; Rebuild all needs a bridge in the project (#776).</summary>
+    [ObservableProperty] private bool _canBuildBridge;
+    [ObservableProperty] private bool _canCancelBridge;
+    [ObservableProperty] private bool _canDeleteBridge;
+    [ObservableProperty] private bool _hasBridges;
 
     /// <summary>Whether the Bridge tool puts car wrecks on the decks it builds, moves or rebuilds (not saved: on when the app starts).</summary>
     [ObservableProperty] private bool _bridgeWrecks = true;
@@ -273,8 +289,12 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsCameraPathTool => SelectedTool == EditorTool.CameraPath;
     public bool IsRulerTool => SelectedTool == EditorTool.Ruler;
 
-    /// <summary>The tools whose settings are in the tool panel (#773); the others still use the options strip.</summary>
-    public bool HasToolPanel => HasBrushSection || IsWaterTool || IsRoadTool || IsMountainRangeTool;
+    /// <summary>The tools whose settings are in the tool panel (#773); the others have only their hint, on the map card.</summary>
+    public bool HasToolPanel => HasBrushSection || IsWaterTool || IsRoadTool || IsMountainRangeTool
+        || IsTownTool || IsBridgeTool || IsPrefabTool || IsCameraPathTool;
+
+    /// <summary>The tools whose sections in the tool panel are the brushes' and Road's.</summary>
+    public bool HasPaintSections => HasBrushSection || IsWaterTool || IsRoadTool;
 
     /// <summary>The brushes that paint a map layer (#774): they have a size and a shape, but no strength or edge.</summary>
     public bool IsLayerBrush => IsBiomeTool || IsRadiationTool;
@@ -292,12 +312,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     public bool IsTownTool => SelectedTool == EditorTool.Town;
 
-    /// <summary>
-    /// While a prefab or trader is being placed, or a town is planned, the text under the ribbon changes as the mouse
-    /// moves (a warning, a lot, what's replaced): it keeps room for its longest, so the map below doesn't jump. Otherwise
-    /// the strip is only as tall as its text (#48).
-    /// </summary>
-    public bool ReservesInfoLines => PlacingPrefab is not null || IsTownTool && HasTownPlan;
     public bool HasRadius => IsBrushTool || IsBiomeTool || IsRadiationTool || IsRoadTool;
 
     [ObservableProperty] private double _brushRadius = 60;
@@ -446,9 +460,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _prefabResultsText = "";
 
     /// <summary>The prefab chosen in the browser; while set, clicks on the map place it.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReservesInfoLines))]
-    private PrefabInfo? _selectedPrefabInfo;
+    [ObservableProperty] private PrefabInfo? _selectedPrefabInfo;
 
     /// <summary>Quarter turns for the prefab being placed (0-3, as written to prefabs.xml).</summary>
     [ObservableProperty] private int _prefabRotation;
@@ -469,12 +481,12 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _selectedMapPrefabName = "";
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowPrefabCard), nameof(ShowSelectionText), nameof(StatusSelectionText), nameof(PlacingPrefab), nameof(ReservesInfoLines))]
+    [NotifyPropertyChangedFor(nameof(ShowPrefabCard), nameof(ShowSelectionText), nameof(StatusSelectionText), nameof(PlacingPrefab))]
     private bool _hasPrefabSelection;
 
     /// <summary>
     /// The info card: the prefab selected on the map, or with the Trader tool the trader it will place, so the card
-    /// always shows the trader picked in the options.
+    /// always shows the trader picked in the panel.
     /// </summary>
     public bool ShowPrefabCard => WorldToolsVisible && (IsTraderTool ? SelectedTrader is not null : HasPrefabSelection && (IsPrefabTool || IsSelectTool));
 
@@ -484,7 +496,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// change or a new map selection. While it waits, the Prefabs tool places nothing: a map click selects.
     /// </summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(PlacingPrefab), nameof(ReservesInfoLines))]
+    [NotifyPropertyChangedFor(nameof(PlacingPrefab))]
     private bool _pickingReplacement;
 
     /// <summary>Ends the wait for a replacement without one: the pick made for it is dropped too.</summary>
@@ -506,7 +518,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The name over the card: the game's name for the prefab, with the file name under it.</summary>
     public string CardTitle => CardName.Length == 0 ? "" : GameNames.Current.Poi(CardName);
     public bool ShowCardFileName => CardName.Length > 0;
-    public string CardText => IsTraderTool ? PlacementText : ShowingPick ? Summary(SelectedPrefabInfo!) : SelectionText;
+    public string CardText => IsTraderTool ? SelectedTrader is { } trader ? Summary(trader) : ""
+        : ShowingPick ? Summary(SelectedPrefabInfo!) : SelectionText;
 
     /// <summary>Above the pick's name: what it would replace; before the pick, where to pick it.</summary>
     public string CardHeading => ShowingPick ? $"Replace {SelectedMapPrefabName} with:" : TakesReplacement ? "Pick the replacement in the Prefabs tab." : "";
@@ -772,9 +785,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private IReadOnlyList<PrefabInfo> _traders = [];
 
     /// <summary>The trader the Trader tool places.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReservesInfoLines))]
-    private PrefabInfo? _selectedTrader;
+    [ObservableProperty] private PrefabInfo? _selectedTrader;
 
     /// <summary>Picks a different trader at random (any trader if there is only one).</summary>
     public void PickRandomTrader()
@@ -839,11 +850,17 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _townTraders = 1;
     public IReadOnlyList<int> TraderCounts { get; } = [0, 1, 2, 3, 4, 5];
 
-    /// <summary>Describes the selection and the planned town.</summary>
-    [ObservableProperty] private string _townText = "";
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ReservesInfoLines))]
-    private bool _hasTownPlan;
+    /// <summary>The Town tool's instruction and facts for the map card, and what goes over its Build button (#776).</summary>
+    [ObservableProperty] private string _townInstruction = "";
+    [ObservableProperty] private IReadOnlyList<IReadOnlyList<FactRun>> _townFacts = [];
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTownWarning))] private string _townWarning = "";
+    public bool HasTownWarning => TownWarning.Length > 0;
+    [ObservableProperty] private bool _townWarningCritical;
+    [ObservableProperty] private bool _hasTownPlan;
+    [ObservableProperty] private bool _canCancelTown;
+
+    /// <summary>The camera path's distance and time, or that it is too long, for the map card.</summary>
+    [ObservableProperty] private string _cameraPathFacts = "";
 
     [ObservableProperty] private string _undoText = "Undo";
     [ObservableProperty] private string _redoText = "Redo";
@@ -919,12 +936,14 @@ public sealed partial class MainViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(SelectedTool) or nameof(TownText) or nameof(PlacementText) or nameof(SelectionText) or nameof(ShowSelectionText)
-            or nameof(HasWorld) or nameof(IsLandMode) or nameof(IsModernTheme))
+        if (e.PropertyName is nameof(SelectedTool) or nameof(HasWorld) or nameof(IsLandMode) or nameof(ShowToolOptions)
+            or nameof(TownInstruction) or nameof(TownFacts) or nameof(TownWarning) or nameof(BridgeInstruction) or nameof(BridgeFacts)
+            or nameof(PlacementText) or nameof(SelectedPrefabInfo) or nameof(SelectedTrader) or nameof(Traders) or nameof(PickingReplacement)
+            or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts))
         {
             base.OnPropertyChanged(nameof(CardInstruction));
+            base.OnPropertyChanged(nameof(CardFactLines));
             base.OnPropertyChanged(nameof(CardFacts));
-            base.OnPropertyChanged(nameof(ShowInlineToolHint));
         }
 
         switch (e.PropertyName)
@@ -987,9 +1006,6 @@ public sealed partial class MainViewModel : ObservableObject
         _ => !WindowIsTight,
     };
 
-    /// <summary>Set by the window: the room for the tool hint in the Modern options row, beside the tool's name.</summary>
-    [ObservableProperty] private double _inlineHintMaxWidth = 760;
-
     /// <summary>Whether the Modern toolbar shows a name under each tool. View > Ribbon can force it on or off.</summary>
     public bool ToolNamesShown => IsModernTheme && RibbonMode switch
     {
@@ -997,9 +1013,6 @@ public sealed partial class MainViewModel : ObservableObject
         RibbonMode.Compact => false,
         _ => !WindowIsNarrow && !WindowIsShort,
     };
-
-    /// <summary>The tool's hint in the Modern options row, for the tools with no options to fill it.</summary>
-    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsCameraPathTool);
 
     // ---- map card (#773) -----------------------------------------------------
 
@@ -1014,15 +1027,41 @@ public sealed partial class MainViewModel : ObservableObject
         if (tool != EditorTool.Road && _usedBrushes.Add(tool)) OnPropertyChanged(nameof(CardInstruction));
     }
 
-    /// <summary>What to do now, first on the map card: a brush's hint until its first stroke, or Road's or Mountain range's.</summary>
+    /// <summary>
+    /// What to do now, first on the map card: the tool's hint (a brush's only until its first stroke), or what Town,
+    /// Bridge, Prefabs and Trader wait for now.
+    /// </summary>
     public string CardInstruction =>
-        WorldToolsVisible && HasToolPanel && !_usedBrushes.Contains(SelectedTool) ? CurrentTool.Hint : "";
+        !WorldToolsVisible ? ""
+        : IsTownTool ? TownInstruction
+        : IsBridgeTool ? BridgeInstruction
+        : IsPrefabTool ? PlacementInstruction
+        : _usedBrushes.Contains(SelectedTool) ? "" : CurrentTool.Hint;
 
-    /// <summary>The changing text under it, for the Modern theme's tools that use the options strip.</summary>
-    public string CardFacts =>
-        !WorldToolsVisible || !IsModernTheme ? "" : (IsTownTool ? TownText : IsPrefabTool ? PlacementText : ShowSelectionText ? SelectionText : "") ?? "";
+    private string PlacementInstruction =>
+        IsTraderTool ? Traders.Count == 0 ? "No trader prefabs found. Set the game folder under Edit > Game Folder." : CurrentTool.Hint
+        : PickingReplacement ? "Pick the replacement in the Prefabs tab, then click Replace on the card."
+        : SelectedPrefabInfo is null ? "Pick a prefab in the Prefabs tab to place it, or click one on the map to select it."
+        : "Click to place it. Q and E turn it.";
 
-    /// <summary>One row of icons with no group names, and fewer reserved lines under the tool options.</summary>
+    /// <summary>The changing text under the instruction, line by line.</summary>
+    public IReadOnlyList<IReadOnlyList<FactRun>> CardFactLines
+    {
+        get
+        {
+            if (!WorldToolsVisible) return [];
+            if (IsBridgeTool) return BridgeFacts;
+            // With the tool panel hidden, the card is the only place left for Town's warning.
+            if (IsTownTool)
+                return ToolPanelVisible || TownWarning.Length == 0 ? TownFacts : [.. TownFacts, [new($"Warning: {TownWarning}")]];
+            string text = IsPrefabTool ? PlacementText : IsCameraPathTool ? CameraPathFacts : ShowSelectionText ? SelectionText : "";
+            return text.Length == 0 ? [] : [[new(text)]];
+        }
+    }
+
+    public string CardFacts => ToolCardText.Plain(CardFactLines);
+
+    /// <summary>One row of icons with no group names.</summary>
     public bool IsCompactRibbon => IsModernTheme || RibbonMode == RibbonMode.Compact || RibbonMode == RibbonMode.Auto && WindowIsShort;
 
     // The View > Ribbon choices.
@@ -1041,35 +1080,27 @@ public sealed partial class MainViewModel : ObservableObject
     public System.Windows.Controls.Orientation PaletteOrientation =>
         IsCompactRibbon ? System.Windows.Controls.Orientation.Horizontal : System.Windows.Controls.Orientation.Vertical;
 
-    /// <summary>Invisible lines that keep the tool options strip from jumping as its text changes: six, or three when compact.</summary>
-    public string ReservedInfoText => IsCompactRibbon ? "\n\n" : "\n\n\n\n\n";
-
-    /// <summary>The tool's hint line; the compact ribbon leaves it to the tool's tooltip.</summary>
-    public bool ShowToolHint => !IsCompactRibbon;
-
     private static readonly string[] RibbonProperties =
     [
         nameof(IsCompactRibbon), nameof(RibbonAuto), nameof(RibbonFull), nameof(RibbonCompact), nameof(RibbonRowHeight), nameof(NavigateColumns),
         nameof(TerrainColumns), nameof(PaintColumns), nameof(BuildColumns), nameof(CurrentSwatchSize), nameof(PaletteOrientation),
-        nameof(ReservedInfoText), nameof(ShowToolHint), nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ShowInlineToolHint),
+        nameof(ToolNamesShown), nameof(ActionTextShown),
     ];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible), nameof(ToolPanelVisible), nameof(OptionsStripVisible),
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ToolPanelVisible),
         nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
     private bool _showToolOptions = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible), nameof(SideBarVisible))]
     private bool _showSidePanel;
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible), nameof(WorldOptionsVisible),
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible),
         nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(ShowPrefabCard),
-        nameof(ToolPanelVisible), nameof(OptionsStripVisible), nameof(MessagesPanelVisible))]
+        nameof(ToolPanelVisible), nameof(MessagesPanelVisible))]
     private bool _hasWorld;
 
     public bool WorldToolsVisible => HasWorld && IsWorldMode;
-    public bool WorldOptionsVisible => WorldToolsVisible && ShowToolOptions;
-    public bool ToolPanelVisible => WorldOptionsVisible && HasToolPanel;
-    public bool OptionsStripVisible => WorldOptionsVisible && !HasToolPanel;
+    public bool ToolPanelVisible => WorldToolsVisible && ShowToolOptions && HasToolPanel;
     public bool WorldMiniMapVisible => WorldToolsVisible && ShowMiniMap;
     public bool SidePanelVisible => HasWorld && (IsLandMode || ShowSidePanel);
     public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);

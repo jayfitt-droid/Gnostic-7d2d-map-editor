@@ -128,16 +128,6 @@
             </Setter>
         </Style>
         <local:HistoryActionLabelConverter x:Key="HistoryActionLabel" />
-        <!-- One labelled field in the tool options strip. -->
-        <Style x:Key="OptionLabel" TargetType="TextBlock">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,0,8,0" />
-        </Style>
-        <Style x:Key="OptionGroup" TargetType="StackPanel">
-            <Setter Property="Orientation" Value="Horizontal" />
-            <Setter Property="Margin" Value="0,2,20,2" />
-            <Setter Property="VerticalAlignment" Value="Center" />
-        </Style>
         <Style x:Key="LandToolToggle" TargetType="local:LandToolToggleButton" BasedOn="{StaticResource FlatButton}">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="Padding" Value="9,4" />
@@ -548,7 +538,7 @@
                             BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
                         <StackPanel>
                             <CheckBox Content="Side bar on the right" IsChecked="{Binding SideBarOnRight}" Margin="0,3" />
-                            <CheckBox Content="Tool options" IsChecked="{Binding ShowToolOptions}" Margin="0,3" />
+                            <CheckBox Content="Tool panel" IsChecked="{Binding ShowToolOptions}" Margin="0,3" />
                             <CheckBox Content="Tool panel on the right" IsChecked="{Binding ToolPanelOnRight}" Margin="0,3" />
                             <CheckBox Content="Mini map" IsChecked="{Binding ShowMiniMap}" Margin="0,3" />
                             <Separator Margin="0,6" />
@@ -614,7 +604,7 @@
                         <MenuItem Header="_Compact" IsCheckable="True" IsChecked="{Binding RibbonCompact}"
                                   ToolTip="One row of icons; hover a tool for its name and how to use it" />
                     </MenuItem>
-                    <MenuItem Header="_Tool Options" IsCheckable="True" IsChecked="{Binding ShowToolOptions}" />
+                    <MenuItem Header="_Tool Panel" IsCheckable="True" IsChecked="{Binding ShowToolOptions}" />
                     <MenuItem Header="_Mini Map" IsCheckable="True" IsChecked="{Binding ShowMiniMap}" />
                     <MenuItem Header="_Side Panel" IsCheckable="True" IsChecked="{Binding ShowSidePanel}" />
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />
@@ -745,8 +735,8 @@
             </Border.Style>
             <DockPanel x:Name="RibbonDock">
                 <ToggleButton x:Name="ToolOptionsToggle" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource FlatButton}" Padding="4"
-                              IsChecked="{Binding ShowToolOptions}" ToolTip="Show or hide the tool options"
-                              AutomationProperties.Name="Tool options">
+                              IsChecked="{Binding ShowToolOptions}" ToolTip="Show or hide the tool panel"
+                              AutomationProperties.Name="Tool panel">
                     <Path Data="{x:Static local:Icons.ChevronDown}" Style="{StaticResource IconPath}" Width="12" Height="12" />
                 </ToggleButton>
                 <StackPanel x:Name="RibbonTools" Orientation="Horizontal">
@@ -905,131 +895,6 @@
                         </StackPanel>
                         <TextBlock Text="World" Style="{StaticResource RibbonLabel}" />
                     </StackPanel>
-                </StackPanel>
-            </DockPanel>
-        </Border>
-
-        <!-- Options for the active tool, in one strip under the ribbon, for the tools without a tool panel. -->
-        <Border DockPanel.Dock="Top" Padding="12,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding OptionsStripVisible, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,20,0">
-                    <Path Data="{Binding CurrentTool.Icon}" Style="{StaticResource IconPath}" Width="16" Height="16"
-                          Stroke="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <TextBlock Text="{Binding CurrentTool.Label}" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center" />
-                </StackPanel>
-                <StackPanel>
-                    <WrapPanel>
-                        <Grid Visibility="{Binding IsCameraPathTool, Converter={StaticResource BoolToVisibility}}">
-                            <WrapPanel x:Name="CameraPathOptions" VerticalAlignment="Center">
-                                <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
-                                    <TextBlock Text="Height above ground" Style="{StaticResource OptionLabel}" />
-                                    <Slider Minimum="5" Maximum="300" Value="{Binding Height}" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="100" VerticalAlignment="Center" AutomationProperties.Name="Height above ground" />
-                                    <TextBlock Text="{Binding Height, StringFormat={}{0} m}" MinWidth="48" Margin="6,0,0,0" Style="{StaticResource OptionLabel}" />
-                                    <TextBlock Text="Speed" Style="{StaticResource OptionLabel}" />
-                                    <Slider Minimum="2" Maximum="60" Value="{Binding Speed}" TickFrequency="1" IsSnapToTickEnabled="True"
-                                            Width="80" VerticalAlignment="Center" AutomationProperties.Name="Speed" />
-                                    <TextBlock Text="{Binding Speed, StringFormat={}{0} m/s}" MinWidth="60" Margin="6,0,0,0" Style="{StaticResource OptionLabel}" />
-                                </StackPanel>
-                                <StackPanel Style="{StaticResource OptionGroup}">
-                                    <TextBlock Text="{Binding Measurement}" Style="{StaticResource OptionLabel}" />
-                                    <Button Content="Play in game" IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayReason}"
-                                            ToolTipService.ShowOnDisabled="True" Click="PlayCameraPath_Click" />
-                                    <Button Content="Clear path" Margin="6,0,0,0" IsEnabled="{Binding CanClear}" Click="ClearCameraPath_Click" />
-                                </StackPanel>
-                            </WrapPanel>
-                        </Grid>
-                        <!-- Modern theme (#63): a short hint, in this row. -->
-                        <TextBlock Text="{Binding CurrentTool.Hint}" ToolTip="{Binding CurrentTool.Hint}" Style="{StaticResource HintText}" TextWrapping="NoWrap"
-                                   TextTrimming="CharacterEllipsis" MaxWidth="{Binding InlineHintMaxWidth}" VerticalAlignment="Center"
-                                   Visibility="{Binding ShowInlineToolHint, Converter={StaticResource BoolToVisibility}}" />
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBridgeTool, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanUseToolOptions}">
-                                <TextBlock Text="Deck height" Style="{StaticResource OptionLabel}" />
-                                <TextBox Text="{Binding BridgeDeck, UpdateSourceTrigger=LostFocus, StringFormat=0}" Width="60" IsEnabled="{Binding HasBridge}"
-                                         KeyDown="BridgeDeck_KeyDown" AutomationProperties.Name="Deck height in metres"
-                                         ToolTip="The road level of the deck, in metres. Over water it clears the sea by 5 m; over land it matches the higher end's ground. Change it before building, or to rebuild a selected bridge at a new height." />
-                                <TextBlock Text="m" Style="{StaticResource OptionLabel}" Margin="4,0,16,0" />
-                                <Button Content="Build  (Enter)" Style="{DynamicResource AccentButtonStyle}" Click="BridgeBuild_Click" />
-                                <Button Content="Cancel  (Esc)" Margin="6,0,0,0" Click="BridgeCancel_Click" />
-                                <Button Content="Delete  (Del)" Margin="6,0,0,0" Click="BridgeDelete_Click" />
-                                <CheckBox Content="Car wrecks" IsChecked="{Binding BridgeWrecks}" Margin="6,0,0,0"
-                                          ToolTip="Stand a car wreck on the deck about every 100 to 150 m of bridges you build, move, resize or rebuild. Turn off for bare decks." />
-                                <Button Content="Rebuild all" Margin="10,0,16,0" Click="BridgeRebuildAll_Click"
-                                        ToolTip="Build every bridge you drew again in place, with the current ramp and deck height rules (one undo step)" />
-                            </StackPanel>
-                            <TextBlock Text="{Binding BridgeText}" Style="{StaticResource HintText}" VerticalAlignment="Center" />
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsTraderTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Trader" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding Traders}" SelectedItem="{Binding SelectedTrader}" MinWidth="140"
-                                      AutomationProperties.Name="Trader">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Poi}}" ToolTip="{Binding Name}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <Button Content="Random" Margin="4,0,16,0" Click="TraderRandom_Click" ToolTip="Pick another trader at random" />
-                            <CheckBox Content="Flatten the ground under it" IsChecked="{Binding PrefabFlatten}" />
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsPrefabsTool, Converter={StaticResource BoolToVisibility}}">
-                            <CheckBox Content="Flatten the ground under it" IsChecked="{Binding PrefabFlatten}" />
-                            <CheckBox Content="Add street furniture to street tiles" IsChecked="{Binding PrefabAddParts}" />
-                            <Button Content="Prefab browser" Click="ShowPrefabBrowser_Click" />
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding CanUseToolOptions}"
-                                    Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Township" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding Townships}" SelectedItem="{Binding SelectedTownship}" MinWidth="160"
-                                      AutomationProperties.Name="Township">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Township}}" ToolTip="{Binding Name}" />
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                            <TextBlock Text="Seed" Style="{StaticResource OptionLabel}" Margin="16,0,8,0" />
-                            <TextBox Text="{Binding TownSeed, UpdateSourceTrigger=LostFocus}" Width="80" AutomationProperties.Name="Seed" />
-                            <Button Content="Reroll" Margin="4,0,0,0" Click="TownReroll_Click" ToolTip="Plan again with a new seed" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" IsEnabled="{Binding CanUseToolOptions}"
-                                    Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
-                            <CheckBox Content="Replace prefabs in the way" IsChecked="{Binding TownReplace}" />
-                            <CheckBox Content="Join exits to the nearest road" IsChecked="{Binding TownRoads}" />
-                            <TextBlock Text="Match" Style="{StaticResource OptionLabel}" />
-                            <ComboBox SelectedValuePath="Tag" SelectedValue="{Binding TownLinkStyle}" IsEnabled="{Binding TownRoads}" Margin="0,0,16,0"
-                                      AutomationProperties.Name="Link roads match"
-                                      ToolTip="Whose surface and width the joining roads take">
-                                <ComboBoxItem Content="The road they join" Tag="{x:Static ops:LinkRoadStyle.JoinedRoad}" />
-                                <ComboBoxItem Content="The town's streets" Tag="{x:Static ops:LinkRoadStyle.Tile}" />
-                            </ComboBox>
-                            <CheckBox Content="Street furniture and props" IsChecked="{Binding TownParts}" />
-                            <TextBlock Text="Traders" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding TraderCounts}" SelectedItem="{Binding TownTraders}" MinWidth="60" Margin="0,0,16,0"
-                                      AutomationProperties.Name="Traders"
-                                      ToolTip="How many traders the town gets, as long as enough lots are big enough. The first goes nearest the middle, the rest spread apart." />
-                            <Button Content="Build  (Enter)" Style="{DynamicResource AccentButtonStyle}" IsEnabled="{Binding HasTownPlan}" Click="TownBuild_Click" />
-                            <Button Content="Cancel  (Esc)" Margin="6,0,0,0" Click="TownCancel_Click" />
-                        </StackPanel>
-                    </WrapPanel>
-
-                    <!-- One of these at a time, over an invisible six lines that hold the strip's height while the text changes. -->
-                    <Grid x:Name="ToolHintLines">
-                        <TextBlock Text="{Binding ReservedInfoText}" Style="{StaticResource HintText}" Margin="0,4,0,0" Opacity="0" IsHitTestVisible="False"
-                                   Visibility="{Binding ReservesInfoLines, Converter={StaticResource BoolToVisibility}}" />
-                        <TextBlock Text="{Binding TownText}" Style="{StaticResource HintText}" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                   Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}" />
-                        <TextBlock Text="{Binding PlacementText}" Style="{StaticResource HintText}" Margin="0,4,0,0" Foreground="{DynamicResource TextFillColorPrimaryBrush}"
-                                   Visibility="{Binding IsPrefabTool, Converter={StaticResource BoolToVisibility}}" />
-                    </Grid>
-                    <TextBlock x:Name="ToolHintLine" Text="{Binding CurrentTool.Hint}" Style="{StaticResource HintText}" Margin="0,4,0,0"
-                               Visibility="{Binding ShowToolHint, Converter={StaticResource BoolToVisibility}}" />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -3826,8 +3691,8 @@
             </Grid>
         </Border>
 
-        <!-- The tool panel (#773): the settings of the terrain and paint brushes, Road and Mountain range, on the map's side of the side bar.
-             A later tool adds its header artwork (ToolHeaderArtwork), its sections and its card text. -->
+        <!-- The tool panel (#773): the settings of the active tool, on the map's side of the side bar.
+             A tool has its header artwork (ToolHeaderArtwork), its sections, its footer buttons and its card text. -->
         <Border x:Name="ToolPanel" Width="{x:Static local:MainViewModel.ToolPanelWidth}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding ToolPanelVisible, Converter={StaticResource BoolToVisibility}}">
             <Border.Style>
@@ -3939,7 +3804,7 @@
                     <Setter Property="BorderThickness" Value="0,1,0,0" />
                     <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                             <Setter Property="Margin" Value="7,0,7,8" />
                             <Setter Property="Padding" Value="8,10,8,12" />
                             <Setter Property="BorderThickness" Value="1" />
@@ -3974,7 +3839,7 @@
                                     <ContentPresenter x:Name="ValueText" VerticalAlignment="Center" />
                                 </Grid>
                                 <ControlTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                    <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                         <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
                                         <Setter TargetName="ValueText" Property="Margin" Value="5,1" />
                                     </DataTrigger>
@@ -4023,7 +3888,7 @@
                                                                  Stroke="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
                                                     </Grid>
                                                     <ControlTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
                                                             <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
                                                             <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
                                                             <Setter TargetName="ThumbCircle" Property="StrokeThickness" Value="2" />
@@ -4077,6 +3942,58 @@
                             </DataTemplate>
                         </Setter.Value>
                     </Setter>
+                </Style>
+                <Style x:Key="ToolPanelFooter" TargetType="Border">
+                    <Setter Property="Padding" Value="8,10" />
+                    <Setter Property="BorderThickness" Value="0,1,0,0" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                            <Setter Property="BorderThickness" Value="0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="ToolPanelButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="Padding" Value="2,7" />
+                    <Setter Property="HorizontalAlignment" Value="Stretch" />
+                    <Setter Property="FontSize" Value="12" />
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="ToolPanelDeleteButton" TargetType="Button" BasedOn="{StaticResource ToolPanelButton}">
+                    <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+                <!-- The accent button's text stays bright while it is off; this greys it. -->
+                <Style x:Key="ToolPanelAccentText" TargetType="TextBlock">
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
+                            <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+                <!-- The key on a button, outlined in its text's colour, so it reads on the accent button too. -->
+                <Style x:Key="ToolPanelButtonKey" TargetType="Border">
+                    <Setter Property="BorderBrush" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="3" />
+                    <Setter Property="Padding" Value="3,0" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
+                            <Setter Property="BorderBrush" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
                 </Style>
                 <!-- Parts that more than one tool shows. -->
                 <Style x:Key="ToolPanelShared" TargetType="ContentControl">
@@ -4194,19 +4111,8 @@
                 </Style>
             </Border.Resources>
             <DockPanel>
-                <Border DockPanel.Dock="Bottom" Padding="10,14"
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource ToolPanelFooter}" Padding="10,14"
                         Visibility="{Binding IsMountainRangeTool, Converter={StaticResource BoolToVisibility}}">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderThickness" Value="0,1,0,0" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                    <Setter Property="BorderThickness" Value="0" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
                     <Grid TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
                             <Border Style="{StaticResource ToolPanelKeyCap}">
@@ -4221,6 +4127,130 @@
                             <TextBlock Text="Cancel" VerticalAlignment="Center" />
                         </StackPanel>
                     </Grid>
+                </Border>
+                <!-- Town's and Bridge's buttons (#776) stay at the bottom, so Build never moves. -->
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource ToolPanelFooter}"
+                        Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
+                    <Grid IsEnabled="{Binding CanUseToolOptions}">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition />
+                            <ColumnDefinition Width="6" />
+                            <ColumnDefinition />
+                        </Grid.ColumnDefinitions>
+                        <Button Style="{DynamicResource AccentButtonStyle}" MinWidth="0" Padding="2,7" HorizontalAlignment="Stretch" FontSize="12"
+                                IsEnabled="{Binding HasTownPlan}" Click="TownBuild_Click" AutomationProperties.Name="Build  (Enter)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Build" Style="{StaticResource ToolPanelAccentText}" Margin="0,0,4,0" />
+                                <Border Style="{StaticResource ToolPanelButtonKey}">
+                                    <TextBlock Text="Enter" FontSize="11" Style="{StaticResource ToolPanelAccentText}" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                        <Button Grid.Column="2" Style="{StaticResource ToolPanelButton}" IsEnabled="{Binding CanCancelTown}"
+                                Click="TownCancel_Click" AutomationProperties.Name="Cancel  (Esc)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Cancel" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                <Border Style="{StaticResource ToolPanelButtonKey}">
+                                    <TextBlock Text="Esc" FontSize="11" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                    </Grid>
+                </Border>
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource ToolPanelFooter}"
+                        Visibility="{Binding IsBridgeTool, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel IsEnabled="{Binding CanUseToolOptions}">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition />
+                                <ColumnDefinition Width="6" />
+                                <ColumnDefinition />
+                            </Grid.ColumnDefinitions>
+                            <Button Style="{DynamicResource AccentButtonStyle}" MinWidth="0" Padding="2,7" HorizontalAlignment="Stretch" FontSize="12"
+                                    IsEnabled="{Binding CanBuildBridge}" Click="BridgeBuild_Click" AutomationProperties.Name="Build  (Enter)">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Build" Style="{StaticResource ToolPanelAccentText}" Margin="0,0,4,0" />
+                                    <Border Style="{StaticResource ToolPanelButtonKey}">
+                                        <TextBlock Text="Enter" FontSize="11" Style="{StaticResource ToolPanelAccentText}" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                            <Button Grid.Column="2" Style="{StaticResource ToolPanelButton}" IsEnabled="{Binding CanCancelBridge}"
+                                    Click="BridgeCancel_Click" PreviewMouseLeftButtonDown="BridgeDeck_Discard" AutomationProperties.Name="Cancel  (Esc)">
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Cancel" VerticalAlignment="Center" Margin="0,0,4,0" />
+                                    <Border Style="{StaticResource ToolPanelButtonKey}">
+                                        <TextBlock Text="Esc" FontSize="11" />
+                                    </Border>
+                                </StackPanel>
+                            </Button>
+                        </Grid>
+                        <Button Style="{StaticResource ToolPanelDeleteButton}" Margin="0,6,0,0" IsEnabled="{Binding CanDeleteBridge}"
+                                Click="BridgeDelete_Click" PreviewMouseLeftButtonDown="BridgeDeck_Discard" AutomationProperties.Name="Delete  (Del)">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock Text="Delete" VerticalAlignment="Center" Margin="0,0,6,0" />
+                                <Border Style="{StaticResource ToolPanelButtonKey}">
+                                    <TextBlock Text="Del" FontSize="11" />
+                                </Border>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Border>
+                <Border DockPanel.Dock="Bottom" Style="{StaticResource ToolPanelFooter}"
+                        Visibility="{Binding IsCameraPathTool, Converter={StaticResource BoolToVisibility}}">
+                    <!-- The controller's: set by the window. -->
+                    <StackPanel x:Name="CameraPathButtons">
+                        <Button AutomationProperties.Name="Play in game" Style="{DynamicResource AccentButtonStyle}" MinWidth="0" Padding="8,7" HorizontalAlignment="Stretch"
+                                FontSize="13" IsEnabled="{Binding CanPlay}" ToolTip="{Binding PlayReason}" ToolTipService.ShowOnDisabled="True"
+                                Click="PlayCameraPath_Click">
+                            <TextBlock Text="Play in game" Style="{StaticResource ToolPanelAccentText}" />
+                        </Button>
+                        <Button Content="Clear path" Style="{StaticResource ToolPanelButton}" Margin="0,6,0,0" IsEnabled="{Binding CanClear}"
+                                Click="ClearCameraPath_Click" />
+                    </StackPanel>
+                </Border>
+                <!-- Town's warnings, over its buttons; a long one scrolls by itself. -->
+                <Border x:Name="TownWarningBox" DockPanel.Dock="Bottom" Margin="10,6,10,0" CornerRadius="6" BorderThickness="1" MaxHeight="132">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding TownWarningCritical}" Value="True">
+                                    <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
+                                    <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                </DataTrigger>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsTownTool}" Value="True" />
+                                        <Condition Binding="{Binding HasTownWarning}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,7">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top">
+                                <Path.Style>
+                                    <Style TargetType="Path" BasedOn="{StaticResource IconPath}">
+                                        <Setter Property="Data" Value="{x:Static local:Icons.ActivityIssues}" />
+                                        <Setter Property="Stroke" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding TownWarningCritical}" Value="True">
+                                                <Setter Property="Data" Value="{x:Static local:Icons.IssueError}" />
+                                                <Setter Property="Stroke" Value="{DynamicResource SystemFillColorCriticalBrush}" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Path.Style>
+                            </Path>
+                            <TextBlock x:Name="TownWarningText" Text="{Binding TownWarning}" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
+                    </ScrollViewer>
                 </Border>
                 <ScrollViewer x:Name="ToolPanelScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                     <ScrollViewer.Style>
@@ -4368,18 +4398,180 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
+                        <!-- Town (#776). -->
+                        <StackPanel IsEnabled="{Binding CanUseToolOptions}"
+                                    Visibility="{Binding IsTownTool, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Margin="12,14,12,15">
+                                <TextBlock Text="Township" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding Townships}" SelectedItem="{Binding SelectedTownship}"
+                                          AutomationProperties.Name="Township">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel ToolTip="{Binding Name}" Background="Transparent">
+                                                <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Town}" Style="{StaticResource ToolPanelIcon}" />
+                                                <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Township}}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}" ToolTip="Plan again with a new seed"
+                                                AutomationProperties.Name="Re-roll" Click="TownReroll_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
+                                                      Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="Re-roll" />
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{x:Static local:Icons.Hash}" Style="{StaticResource ToolPanelIcon}" />
+                                            <TextBlock Text="Seed" Style="{StaticResource ToolPanelHeading}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBox x:Name="TownSeedBox" Style="{StaticResource DefaultTextBoxBaseStyle}"
+                                             Validation.ErrorTemplate="{DynamicResource DefaultTextBoxInvalidationStyle}"
+                                             MinWidth="0" MinHeight="32" FontSize="13" VerticalContentAlignment="Center"
+                                             Text="{Binding TownSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Seed" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Town}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Town" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Replace prefabs in the way" IsChecked="{Binding TownReplace}" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Street furniture and props" IsChecked="{Binding TownParts}" />
+                                    <DockPanel Margin="0,8,0,0">
+                                        <ComboBox DockPanel.Dock="Right" Style="{StaticResource ToolPanelPicker}" Width="70" ItemsSource="{Binding TraderCounts}"
+                                                  ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding TownTraders}" AutomationProperties.Name="Traders"
+                                                  ToolTip="How many traders the town gets, as long as enough lots are big enough. The first goes nearest the middle, the rest spread apart." />
+                                        <TextBlock Text="Traders" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Road}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Roads" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Join exits to the nearest road" IsChecked="{Binding TownRoads}" />
+                                    <StackPanel IsEnabled="{Binding TownRoads}">
+                                        <!-- Match belongs to the joining, so it is set in under it; the picker keeps the full width. -->
+                                        <Border Margin="6,4,0,5" Padding="12,0,0,0" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                            <TextBlock Text="Match" Style="{StaticResource ToolPanelPickerLabel}" Margin="0" />
+                                        </Border>
+                                        <ComboBox Style="{StaticResource ToolPanelPicker}" SelectedValuePath="Tag" SelectedValue="{Binding TownLinkStyle}"
+                                                  AutomationProperties.Name="Link roads match" ToolTip="Whose surface and width the joining roads take" FontSize="12" Padding="8,5,0,6">
+                                            <ComboBoxItem Content="The road they join" Tag="{x:Static ops:LinkRoadStyle.JoinedRoad}" />
+                                            <ComboBoxItem Content="The town's streets" Tag="{x:Static ops:LinkRoadStyle.Tile}" />
+                                        </ComboBox>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <!-- Bridge (#776). -->
+                        <StackPanel IsEnabled="{Binding CanUseToolOptions}"
+                                    Visibility="{Binding IsBridgeTool, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Margin="12,14,12,15">
+                                <TextBlock Text="Deck height" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <Grid IsEnabled="{Binding HasBridge}">
+                                    <TextBox x:Name="BridgeDeckBox" Style="{StaticResource DefaultTextBoxBaseStyle}" MinWidth="0" MinHeight="32" FontSize="13"
+                                             Padding="10,5,30,6" VerticalContentAlignment="Center"
+                                             Text="{Binding BridgeDeckValue, UpdateSourceTrigger=LostFocus, StringFormat=0, TargetNullValue=&#8212;}"
+                                             KeyDown="BridgeDeck_KeyDown" LostKeyboardFocus="BridgeDeck_LostKeyboardFocus"
+                                             Validation.ErrorTemplate="{DynamicResource DefaultTextBoxInvalidationStyle}" AutomationProperties.Name="Deck height in metres"
+                                             ToolTip="The road level of the deck, in metres. Over water it clears the sea by 5 m; over land it matches the higher end's ground. Change it before building, or to rebuild a selected bridge at a new height." />
+                                    <TextBlock Text="m" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,0,10,0" HorizontalAlignment="Right"
+                                               VerticalAlignment="Center" IsHitTestVisible="False" />
+                                </Grid>
+                                <CheckBox Style="{StaticResource ToolPanelCheck}" Margin="0,10,0,0" Content="Car wrecks" IsChecked="{Binding BridgeWrecks}"
+                                          ToolTip="Stand a car wreck on the deck about every 100 to 150 m of bridges you build, move, resize or rebuild. Turn off for bare decks." />
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Path Data="{x:Static local:Icons.ActivityWorld}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="All bridges" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <Button Content="Rebuild all" Style="{StaticResource ToolPanelButton}" IsEnabled="{Binding HasBridges}" Click="BridgeRebuildAll_Click"
+                                            ToolTip="Build every bridge you drew again in place, with the current ramp and deck height rules (one undo step)" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <!-- Trader and Prefabs (#776). -->
+                        <StackPanel Visibility="{Binding IsPrefabTool, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Margin="12,14,12,15" Visibility="{Binding IsTraderTool, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel Margin="0,0,0,5">
+                                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}" Padding="2,0" ToolTip="Pick another trader at random"
+                                            AutomationProperties.Name="Random" Click="TraderRandom_Click">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
+                                                  Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                            <TextBlock Text="Random" />
+                                        </StackPanel>
+                                    </Button>
+                                    <TextBlock Text="Trader" Style="{StaticResource ToolPanelPickerLabel}" Margin="0" VerticalAlignment="Center" />
+                                </DockPanel>
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding Traders}" SelectedItem="{Binding SelectedTrader}"
+                                          AutomationProperties.Name="Trader">
+                                    <ComboBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel ToolTip="{Binding Name}" Background="Transparent">
+                                                <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Trader}" Style="{StaticResource ToolPanelIcon}" />
+                                                <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Poi}}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ComboBox.ItemTemplate>
+                                </ComboBox>
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Prefab}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Placement" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Flatten the ground under it" IsChecked="{Binding PrefabFlatten}" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Add street furniture to street tiles" IsChecked="{Binding PrefabAddParts}"
+                                              Visibility="{Binding IsPrefabsTool, Converter={StaticResource BoolToVisibility}}" />
+                                    <Button Content="Prefab browser" Style="{StaticResource ToolPanelButton}" Margin="0,10,0,0" Click="ShowPrefabBrowser_Click"
+                                            Visibility="{Binding IsPrefabsTool, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <!-- Camera path (#776). The controller's: set by the window. -->
+                        <StackPanel Visibility="{Binding IsCameraPathTool, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel x:Name="CameraPathOptions">
+                                <Border Style="{StaticResource ToolPanelSection}">
+                                    <StackPanel IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
+                                        <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                            <Path Data="{x:Static local:Icons.CameraPath}" Style="{StaticResource ToolPanelIcon}" />
+                                            <TextBlock Text="Flight" Style="{StaticResource ToolPanelHeading}" />
+                                        </StackPanel>
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Height}" ContentStringFormat="{}{0} m" />
+                                            <TextBlock Text="Height above ground" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="5" Maximum="300" Value="{Binding Height}" TickFrequency="1"
+                                                IsSnapToTickEnabled="True" AutomationProperties.Name="Height above ground" />
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Speed}" ContentStringFormat="{}{0} m/s" />
+                                            <TextBlock Text="Speed" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="2" Maximum="60" Value="{Binding Speed}" TickFrequency="1"
+                                                IsSnapToTickEnabled="True" AutomationProperties.Name="Speed" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </StackPanel>
                         <!-- The other tools: the tool's own pickers, Brush, Shape, then the tool's own sections. -->
-                        <StackPanel>
-                            <StackPanel.Style>
-                                <Style TargetType="StackPanel">
-                                    <Setter Property="Margin" Value="0,9,0,8" />
-                                    <Style.Triggers>
-                                        <DataTrigger Binding="{Binding IsMountainRangeTool}" Value="True">
-                                            <Setter Property="Visibility" Value="Collapsed" />
-                                        </DataTrigger>
-                                    </Style.Triggers>
-                                </Style>
-                            </StackPanel.Style>
+                        <StackPanel Margin="0,9,0,8" Visibility="{Binding HasPaintSections, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Margin="12,14,12,6" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock Text="Stamp" Style="{StaticResource ToolPanelPickerLabel}" />
                                 <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding StampNames}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding SelectedStamp}"
@@ -4782,7 +4974,7 @@
                     <StackPanel x:Name="MapCardText" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
                         <TextBlock x:Name="MapCardInstruction" Text="{Binding CardInstruction}" FontWeight="SemiBold" TextWrapping="Wrap" />
                         <Border x:Name="MapCardLine" Height="1" Margin="0,8" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                        <TextBlock x:Name="MapCardFacts" Text="{Binding CardFacts}" TextWrapping="Wrap" />
+                        <TextBlock x:Name="MapCardFacts" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </Grid>
