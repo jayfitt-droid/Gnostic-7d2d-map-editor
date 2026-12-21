@@ -125,8 +125,7 @@ The window has these areas.
 | Area | What it holds |
 |---|---|
 | **Ribbon** (top) | The tools in groups: Navigate, Terrain, Paint and Build. It also holds the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), **Validate** and **Export**. |
-| **Tool panel** (left of the map) | The settings of the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill** and **Road**. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
-| **Tool options** (below the ribbon) | The settings for the other tools, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
+| **Tool panel** (left of the map) | The settings and buttons of the tool that you use. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
 | **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
@@ -140,13 +139,15 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 
 ### Tool panel and map card
 
-**Raise**, **Lower**, **Flatten**, **Smooth**, **Roughen**, **Erode**, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill** and **Road** have a tool panel. The panel is at the side of the map. For these tools, the editor does not show the tool options row.
+The tools with settings have a tool panel. These are the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill**, **Road**, **Bridge**, **Town**, **Prefabs**, **Trader** and **Camera path**. The panel is at the side of the map. The other tools have no panel.
 
-- To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Options**.
+The buttons that build or remove are at the bottom of the panel. A button is grey when it cannot do anything.
+
+- To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Panel**.
 - To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
 - To read the full hint of the tool, point at the name of the tool at the top of the panel.
 
-A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. **Paint biome**, **Paint radiation** and **Water fill** are brushes. The **Road** and **Mountain range** cards stay. The card shows again when you start the editor again. On a small map, the card does not show this instruction.
+A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. **Paint biome**, **Paint radiation** and **Water fill** are brushes. The cards of the other tools stay. A brush card shows again when you start the editor again. Below the instruction, the card shows facts, for example about the town plan, the bridge or the camera path. On a small map, the card does not show the instruction.
 
 ### Choose a theme
 
@@ -172,7 +173,6 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 |---|---|
 | **Title bar** | It holds the menus. The **Side bar** button shows or hides the side bar. The **Layout** button holds the layout settings. |
 | **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export** and **Package** are at the right. In a narrow window, the toolbar shows only icons. |
-| **Map card** | For **Town**, **Prefabs**, **Trader**, **Select** and **Spawn points**, the card also shows facts about the item or the plan. |
 | **Side bar** | Click an icon to open a view. Click the icon of the open view to close the side bar. To move the side bar, click **View > Side Bar on the Right**. |
 | **Status bar** | It shows the number of errors and warnings. Click the numbers to open the **Issues** view. |
 
@@ -283,7 +283,7 @@ Press **Shift-Esc** in the editor to stop a group of pictures. Esc alone does no
 1. Open a save that uses this exported world. Wait for the Game Link plug to turn green.
 2. Select **Camera path** in the editor toolbar or press **J**.
 3. Click two or more points on the map. Drag a point to move it. Right-click a point to remove it. You can also select a point and press **Del**.
-4. Set **Height above ground** in metres and **Speed** in metres per second. The options show the flight distance and time.
+4. Set **Height above ground** in metres and **Speed** in metres per second. The map card shows the flight distance and time.
 5. Click **Play in game**. The game loads the chunks at the start of the path, then moves the camera along the line. The game hides the HUD during the flight.
 6. Press **Esc** in the game to stop the flight early. The game menu also opens. Press **Esc** again to close it. Close the game menu before you fly again: the game cannot fly while it is paused. If the game pauses during a flight, the flight stops.
 
@@ -335,7 +335,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **Guided tours...** to choose a tour.
 - If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
 
-The tool options, tool panel, side panel and mini map are hidden on the start screen.
+The tool panel, side panel and mini map are hidden on the start screen.
 
 ### Open a recent world or project
 
@@ -582,7 +582,7 @@ Set **Water level** in the tool panel, from 1 m to 255 m. Water fill starts at t
 | **Road** | O | Draws a road. See [Roads](#roads). |
 | **Bridge** | U | Builds a bridge with ramps. See [Bridges](#bridges). |
 | **Prefabs** | I | Puts a POI, street tile or part on the map. Select it in the **Prefabs** tab. A click on a prefab in that tab also starts this tool. |
-| **Trader** | A | Puts a trader on the map. Select a trader in the tool options, or click **Random**. |
+| **Trader** | A | Puts a trader on the map. Select a trader in the tool panel, or click **Random**. |
 | **Town** | G | Makes a whole town in a rectangle that you drag. See [Towns](#towns). |
 | **Spawn points** | H | Puts player spawn points on the map. |
 
@@ -664,7 +664,7 @@ Roads make their flat parts level to whole metres. Prefabs also sit at whole met
 
 ### Bridges
 
-The Bridge tool options are unavailable while the editor is busy, for example when it runs a stage, saves or exports.
+The Bridge tool panel is unavailable while the editor is busy, for example when it runs a stage, saves or exports.
 
 1. Choose the **Bridge** tool. Click where the bridge starts, then click where it ends.
 2. The bridge locks to north-south or east-west, whichever is nearer, and to whole 9 m pieces (at least 2). The preview shows the pieces, the length and the deck height. It also shows the ramp road at each end, with its length and grade (the average slope, in %). An orange ramp is steeper than 6%, or does not reach the ground. If a ramp stops at a town or a POI, the preview gives its name.
@@ -673,7 +673,7 @@ The Bridge tool options are unavailable while the editor is busy, for example wh
 
 Click the deck or a ramp to select the bridge. The editor shows an outline around the deck and ramps. Drag the middle of the deck to move the bridge along its line. Drag a ramp or the end of the deck to make the bridge longer or shorter. Change **Deck height** to rebuild the bridge at a different height. Press **Delete** to take down the bridge, its footings and its ramps. The editor puts back the ground under the bridge and ramps. If you changed the ground after you built the bridge, for example when you drew a road, those changes stay. For bridges from older versions, this applies after the editor rebuilds them.
 
-A ramp that comes to a town or a POI stops at its edge, level with its ground. **Car wrecks** puts a wreck on the deck about every 100 to 150 m. **Rebuild all** builds all your bridges again with the current rules, as one undo step.
+A ramp that comes to a town or a POI stops at its edge, level with its ground. **Car wrecks** puts a wreck on the deck about every 100 to 150 m. **Rebuild all** builds all your bridges again with the current rules, as one undo step. The editor asks you first. It calculates each deck height again, so a height that you set is lost. It removes a bridge that does not fit any more. Press **Ctrl+Z** to get the bridges back.
 
 If there is a road plan in the Highways stage, building, moving or changing a bridge clears it (see [Stage 4: Highways](#stage-4-highways)). Delete keeps the plan.
 
@@ -701,17 +701,19 @@ On a hill, a flat building cannot meet a sloped road level. The editor shows a w
 
 The **Town** tool makes a complete town: streets, districts, POIs, traders and flat ground.
 
-The Town tool options are unavailable while the editor is busy, for example when it runs a stage, saves or exports.
+The Town tool panel is unavailable while the editor is busy, for example when it runs a stage, saves or exports.
 
 1. Drag a rectangle on the map. The rectangle snaps to the world's 150 m street-tile grid. The towns from the Town sites stage use the same grid, so the towns align. To see the grid, click **Layers** and select **World grid**.
-2. Select the town type in the tool options.
+2. Select the town type in the **Township** list of the tool panel.
 3. Change the town if necessary:
    - Drag an edge or a corner of the rectangle to change its size.
    - Click a green link road to remove it. Click the dashed line to add it again.
-   - Change the seed to get a different plan.
+   - Change the **Seed**, or click **Re-roll**, to get a different plan.
 4. Press **Enter** to build the town. Press **Esc** to cancel it. Press **Esc** again to go back to **Select**.
 
-When the map shows the town plan, a legend in the top-right corner of the map shows the colour of each district.
+When the map shows the town plan, a legend in the top-right corner of the map shows the colour of each district. It also shows the number of tiles in each district.
+
+A warning about the plan shows above the **Build** button. If the editor cannot plan a town in the rectangle, **Build** is grey. **Cancel** stays available.
 
 Hold **Alt** when you start to drag to start the grid at the mouse position. Use this to put a town tightly against a road.
 The Town tool leaves a gap of at least 150 m from street tiles that stay in the world.

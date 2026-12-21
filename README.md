@@ -39,9 +39,8 @@ The window is laid out like Microsoft Paint:
 | Area | What it holds |
 |---|---|
 | **Ribbon** | Tools in groups (Navigate, Terrain, Paint, Build), the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), and **Validate** / **Export** / **Package**. On a short window it turns into one compact row of icons; **View > Ribbon** keeps it full or compact |
-| **Tool panel** | The settings of the terrain brushes, **Stamp**, **Mountain range**, **Paint biome** (with a list of biomes), **Paint radiation**, **Water fill** and **Road** (with a list of surfaces), at the left of the map (**View > Tool Panel on the Right** moves it). The ∨ at the right of the ribbon hides it |
-| **Tool options** | For the other tools: settings and a one-line hint under the ribbon. The same ∨ hides them |
-| **Map card** | What to do now, at the bottom left of the map. For a brush, it goes away after your first stroke. For Road and Mountain range, it stays |
+| **Tool panel** | The settings and buttons of the tool that you use, at the left of the map (**View > Tool Panel on the Right** moves it): brushes, **Mountain range**, **Road**, **Bridge** (**Rebuild all** asks first), **Town**, **Prefabs**, **Trader** and **Camera path**. The ∨ at the right of the ribbon, or **View > Tool Panel**, hides it |
+| **Map card** | What to do now, and facts about the plan or the pick, at the bottom left of the map. For a brush, it goes away after your first stroke. For the other tools, it stays |
 | **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more. At the right of the map (**View > Side Panel on the Right** moves it) |
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
@@ -76,7 +75,7 @@ The **Bridge** tool (U) builds your own bridge over the sea, a river or a valley
 
 **Street tiles** snap to the 150 m grid of a street tile nearby (**Layers > World grid** shows the world's grid, where towns go), so their streets line up. Away from other tiles they go where you put them. Hold Alt to place one freely beside a tile. Tiles can't overlap: drop one over another tile's middle to replace it (and what's on it), or anywhere else clear of tiles.
 
-**Layers > Town districts** colours the street tiles in built towns by district and shows a legend. The layer is off by default.
+**Layers > Town districts** colours the street tiles in built towns by district and shows a legend. The layer is off by default. While the Town tool has a plan, the legend also shows the number of tiles in each district.
 
 **POIs** and traders snap to the edges of street tiles: against a tile's side, flush with it from inside, or lined up with its sides. Drag a POI over another until the ghost covers its middle and that POI turns red: dropping there replaces it. A POI dropped in a street tile's lot faces the street; Q/E turns it to any other side and it stays in the lot, and it keeps that turn when dragged to another lot.
 
@@ -84,7 +83,7 @@ Placing a POI, trader or street tile never changes the roads you drew. One place
 
 Drawn roads level their flat stretches to whole metres, the height prefabs sit at, so a POI beside the road meets it with no lip. On hilly ground a flat building can't meet a sloping road level, and placing one there warns you. To fix it, **flatten first**: with the Flatten tool (Whole metres on), drag a large brush along the road and the ground on both sides where the building will go, then place it. The road and the building end up at the same whole metre, with a gentle ramp at the edge of the flattened area. The Issues panel lists any POI, trader or street tile that doesn't meet its road level.
 
-The **Trader** tool (A) places a trader: pick one in the options or press **Random**.
+The **Trader** tool (A) places a trader: pick one in the tool panel or click **Random**.
 
 A world opened from a folder saves straight back to that folder with Ctrl+S, as before. Saved games keep the chunks they've already generated, so start a **new game** to see your changes everywhere.
 
