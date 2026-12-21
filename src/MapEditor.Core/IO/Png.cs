@@ -9,7 +9,7 @@ public enum PngPixelFormat
 {
     /// <summary>4 bytes per pixel, R G B A, 8 bits each.</summary>
     Rgba8,
-    /// <summary>2 bytes per pixel, little-endian 16-bit grey (as stored in memory, not on disk).</summary>
+    /// <summary>2 bytes per pixel, little-endian 16-bit. Reads grey or red from the source and ignores alpha. Writes greyscale.</summary>
     Gray16,
 }
 
@@ -91,7 +91,7 @@ public static class Png
             if (format == PngPixelFormat.Rgba8)
                 ConvertToRgba8(info, cur, output, palette, paletteAlpha);
             else
-                ConvertToGray16(cur, output);
+                ConvertToGray16(cur, output, bpp);
             onRow(y, output);
             (prev, cur) = (cur, prev);
         }
@@ -188,8 +188,8 @@ public static class Png
             _ => false,
         };
         if (!ok) throw new NotSupportedException($"PNG colour type {info.ColorType} at {info.BitDepth}-bit is not supported.");
-        if (format == PngPixelFormat.Gray16 && !(info.ColorType == 0 && info.BitDepth == 16))
-            throw new NotSupportedException("Gray16 output needs a 16-bit greyscale PNG.");
+        if (format == PngPixelFormat.Gray16 && info.BitDepth != 16)
+            throw new NotSupportedException("Gray16 output needs a 16-bit PNG.");
     }
 
     private static int BytesPerPixel(PngInfo info)
@@ -279,12 +279,12 @@ public static class Png
         }
     }
 
-    private static void ConvertToGray16(ReadOnlySpan<byte> src, Span<byte> dst)
+    private static void ConvertToGray16(ReadOnlySpan<byte> src, Span<byte> dst, int bytesPerPixel)
     {
-        for (int i = 0; i + 1 < src.Length; i += 2)
+        for (int source = 0, target = 0; target < dst.Length; source += bytesPerPixel, target += 2)
         {
-            dst[i] = src[i + 1];
-            dst[i + 1] = src[i];
+            dst[target] = src[source + 1];
+            dst[target + 1] = src[source];
         }
     }
 
