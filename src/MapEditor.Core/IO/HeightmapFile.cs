@@ -37,7 +37,7 @@ public static class HeightmapFile
 
     /// <summary>
     /// Reads a heightmap of exactly <paramref name="size"/> square. 16-bit PNGs and .raw files use the game's
-    /// units (metres * 257); 8-bit PNGs are read as 1 metre per step.
+    /// units (metres * 257); 8-bit PNGs are read as 1 metre per step. PNG heights use grey or red and ignore alpha.
     /// </summary>
     public static Grid<ushort> Import(string path, int size)
     {
@@ -48,7 +48,7 @@ public static class HeightmapFile
             if (info.Width != size || info.Height != size)
                 throw new InvalidDataException($"The image is {info.Width}x{info.Height}; this world needs {size}x{size}.");
             grid = new Grid<ushort>(size, size);
-            if (info.ColorType == 0 && info.BitDepth == 16)
+            if (info.BitDepth == 16)
             {
                 Png.ReadRows(path, PngPixelFormat.Gray16, null, (y, row) =>
                 {

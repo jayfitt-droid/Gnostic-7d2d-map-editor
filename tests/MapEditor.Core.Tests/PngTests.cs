@@ -75,6 +75,15 @@ public sealed class PngTests : IDisposable
     }
 
     [Fact]
+    public void Gray16_rejects_8_bit_png()
+    {
+        string path = Path.Combine(_dir, "rgba8.png");
+        Png.WriteRgba(path, 1, 1, [1, 2, 3, 4]);
+
+        Assert.Throws<NotSupportedException>(() => Png.ReadRows(path, PngPixelFormat.Gray16, null, (_, _) => { }));
+    }
+
+    [Fact]
     public void Gray16_round_trips()
     {
         const int w = 64, h = 5;

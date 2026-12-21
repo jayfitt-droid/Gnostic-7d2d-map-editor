@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
@@ -7,8 +9,109 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
-public sealed class HeightmapImportTests
+public sealed class HeightmapImportTests : IDisposable
 {
+    private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-heightmap-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
+    [Theory]
+    [InlineData(0, 1)]
+    [InlineData(2, 3)]
+    [InlineData(4, 2)]
+    [InlineData(6, 4)]
+    public void Import_preserves_16_bit_heights_and_flips_rows(int colorType, int channels)
+    {
+        string path = Path.Combine(_dir, "height16.png");
+        WriteSubFilteredPng16(path, colorType, channels);
+
+        var imported = HeightmapFile.Import(path, 2);
+
+        Assert.Equal<ushort>([0x4738, 0x5A1D, 0x1294, 0x2BE6], imported.Data);
+    }
+
+    [Fact]
+    public void Import_8_bit_rgba_uses_red_at_one_metre_per_step()
+    {
+        string path = Path.Combine(_dir, "height8.png");
+        Png.WriteRgba(path, 2, 2, [18, 66, 77, 0, 43, 88, 99, 71, 71, 12, 34, 27, 90, 45, 67, 0]);
+
+        var imported = HeightmapFile.Import(path, 2);
+
+        Assert.Equal<ushort>([71 * 257, 90 * 257, 18 * 257, 43 * 257], imported.Data);
+    }
+
+    private static void WriteSubFilteredPng16(string path, int colorType, int channels)
+    {
+        const int size = 2;
+        int bytesPerPixel = channels * sizeof(ushort);
+        ushort[] heights = [0x1294, 0x2BE6, 0x4738, 0x5A1D]; // North-up, in PNG row order.
+        using var compressed = new MemoryStream();
+        using (var z = new ZLibStream(compressed, CompressionLevel.Fastest, leaveOpen: true))
+        {
+            Span<byte> row = stackalloc byte[size * bytesPerPixel];
+            Span<ushort> samples = stackalloc ushort[channels];
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    samples[0] = heights[y * size + x];
+                    if (colorType is 2 or 6)
+                    {
+                        samples[1] = 0x6BC8;
+                        samples[2] = 0x3142;
+                    }
+                    if (colorType is 4 or 6)
+                        samples[^1] = x == y ? (ushort)0 : (ushort)0xB7D9;
+
+                    for (int c = 0; c < channels; c++)
+                        BinaryPrimitives.WriteUInt16BigEndian(row[(x * bytesPerPixel + c * 2)..], samples[c]);
+                }
+
+                z.WriteByte(1); // Sub predicts each byte from the same byte of the previous pixel.
+                for (int i = row.Length - 1; i >= bytesPerPixel; i--)
+                    row[i] = unchecked((byte)(row[i] - row[i - bytesPerPixel]));
+                z.Write(row);
+            }
+        }
+
+        using var output = File.Create(path);
+        output.Write([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]);
+        Span<byte> header = stackalloc byte[13];
+        header.Clear();
+        BinaryPrimitives.WriteInt32BigEndian(header, size);
+        BinaryPrimitives.WriteInt32BigEndian(header[4..], size);
+        header[8] = 16;
+        header[9] = (byte)colorType;
+        WritePngChunk(output, "IHDR"u8, header);
+        WritePngChunk(output, "IDAT"u8, compressed.ToArray());
+        WritePngChunk(output, "IEND"u8, []);
+    }
+
+    private static void WritePngChunk(Stream output, ReadOnlySpan<byte> type, ReadOnlySpan<byte> data)
+    {
+        Span<byte> number = stackalloc byte[4];
+        BinaryPrimitives.WriteInt32BigEndian(number, data.Length);
+        output.Write(number);
+        output.Write(type);
+        output.Write(data);
+
+        uint crc = UpdatePngCrc(UpdatePngCrc(uint.MaxValue, type), data) ^ uint.MaxValue;
+        BinaryPrimitives.WriteUInt32BigEndian(number, crc);
+        output.Write(number);
+    }
+
+    private static uint UpdatePngCrc(uint crc, ReadOnlySpan<byte> bytes)
+    {
+        foreach (byte value in bytes)
+        {
+            crc ^= value;
+            for (int bit = 0; bit < 8; bit++)
+                crc = (crc & 1) == 0 ? crc >> 1 : (crc >> 1) ^ 0xEDB88320u;
+        }
+        return crc;
+    }
+
     [Fact]
     public void Import_takes_down_built_town_and_undo_restores_it()
     {
