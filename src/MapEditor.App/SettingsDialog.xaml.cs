@@ -123,6 +123,7 @@ public partial class SettingsDialog : Window
             SettingId.CheckForUpdates => CheckForUpdates,
             SettingId.GameFolder => GameFolders.IsEnabled ? GameFolders : BrowseGameFolder,
             SettingId.UserDataFolder => ChangeUserDataFolder,
+            SettingId.WorldBackupFolder => ChangeWorldBackupFolder,
             SettingId.ModPrefabs => UseModPrefabs,
             SettingId.LocalPrefabs => UseLocalPrefabs,
             SettingId.Theme when query.Contains("modern", StringComparison.OrdinalIgnoreCase) => ThemeModern,
@@ -156,6 +157,7 @@ public partial class SettingsDialog : Window
             GameFolders.IsEnabled = canChangeFolders && folders.Count > 0;
             BrowseGameFolder.IsEnabled = canChangeFolders;
             ChangeUserDataFolder.IsEnabled = canChangeFolders && userData is not null;
+            WorldBackupFolderText.Text = _main.WorldBackupFolder;
             RefreshPrefabSources();
         }
         finally
@@ -200,6 +202,12 @@ public partial class SettingsDialog : Window
 
     private async void ChangeUserDataFolder_Click(object sender, RoutedEventArgs e) =>
         await ChangeFoldersAsync(() => _main.ChangeUserDataFolderAsync(this));
+
+    private void ChangeWorldBackupFolder_Click(object sender, RoutedEventArgs e)
+    {
+        _main.ChooseWorldBackupFolder(this);
+        WorldBackupFolderText.Text = _main.WorldBackupFolder;
+    }
 
     private async Task ChangeFoldersAsync(Func<Task> change)
     {

@@ -514,6 +514,7 @@
         <CommandBinding Command="{x:Static local:MainWindow.ValidateCommand}" Executed="Validate_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.GenerateCommand}" Executed="Generate_Executed" CanExecute="HasWorld_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.PackageCommand}" Executed="Package_Executed" />
+        <CommandBinding Command="{x:Static local:MainWindow.BackupCommand}" Executed="Backup_Executed" CanExecute="CanOpen_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.FindCommand}" Executed="Find_Executed" />
         <CommandBinding Command="{x:Static local:MainWindow.UndoCommand}" Executed="Undo_Executed" CanExecute="Undo_CanExecute" />
         <CommandBinding Command="{x:Static local:MainWindow.HistoryMoveCommand}" Executed="HistoryMove_Executed" CanExecute="HistoryMove_CanExecute" />
@@ -590,6 +591,7 @@
                     <MenuItem Header="_Save" InputGestureText="Ctrl+S" Command="{x:Static local:MainWindow.SaveCommand}" />
                     <MenuItem Header="Save Project _As..." InputGestureText="Ctrl+Shift+S" Command="{x:Static local:MainWindow.SaveAsCommand}" />
                     <MenuItem Header="_Export World..." InputGestureText="Ctrl+E" Command="{x:Static local:MainWindow.ExportCommand}" />
+                    <MenuItem Header="_Back Up World..." Command="{x:Static local:MainWindow.BackupCommand}" />
                     <MenuItem Header="_Close" InputGestureText="Ctrl+W" Command="{x:Static local:MainWindow.CloseWorldCommand}" />
                     <Separator />
                     <MenuItem Header="_Import Heightmap..." Command="{x:Static local:MainWindow.ImportHeightmapCommand}" />
