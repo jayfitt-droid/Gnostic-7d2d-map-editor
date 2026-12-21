@@ -566,6 +566,97 @@ public sealed class PrefabTests : IDisposable
     }
 
     [Fact]
+    public void A_missing_prefab_can_be_picked_across_its_drawn_square()
+    {
+        var world = TestWorlds.Flat(128);
+        var missing = new PrefabInstance { Name = "missing", Position = new Int3(-5, 40, 3), Rotation = 1 };
+        world.Prefabs.Add(missing);
+
+        for (int z = 2; z <= 11; z++)
+            for (int x = -6; x <= 3; x++)
+                Assert.Same(x >= -5 && x < 3 && z >= 3 && z < 11 ? missing : null,
+                    WorldQuery.PrefabAt(world, x, z, PrefabLibrary.Empty));
+    }
+
+    [Theory]
+    [InlineData(41, true, null)]
+    [InlineData(36, true, -5)]
+    [InlineData(39, false, null)]
+    public void Replacing_a_missing_prefab_uses_saved_facts_and_undo_restores_it_and_its_parts(
+        int y, bool groundLevel, int? appliedOffset)
+    {
+        var world = TestWorlds.Flat(128);
+        var shop = Poi("shop", 12, 6, yOffset: -4, faceNorth: 2);
+        var car = new PrefabInfo("part_car", "Parts", new Int3(3, 2, 5), 0, 0, 0, ["part"], null);
+        var library = PrefabLibrary.Of([shop, car]);
+        var stored = new StoredPrefabInfo("missing", new Int3(20, 10, 10), -2, 3, [], 0, false, false, false);
+        var old = new PrefabInstance
+        {
+            Name = "missing", Position = new Int3(0, y, 0), Rotation = 1,
+            GroundLevel = groundLevel, GroundLevelOffset = appliedOffset,
+        };
+        var part = new PrefabInstance { Name = car.Name, Position = new Int3(5, 41, 15) };
+        var outside = new PrefabInstance { Name = car.Name, Position = new Int3(5, 41, 16) };
+        world.Prefabs.AddRange([old, part, outside]);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+
+        Assert.True(edits.Run(world, "Replace", session =>
+            PrefabPlacer.Replace(world, library, old, shop, flatten: false, session, stored)));
+
+        Assert.Collection(world.Prefabs, placed =>
+        {
+            Assert.Equal(shop.Name, placed.Name);
+            Assert.Equal(0, placed.Rotation);
+            Assert.Equal(new Int3(-1, 37, 7), placed.Position);
+        }, p => Assert.Same(outside, p));
+        var step = undo.Undo();
+        Assert.NotNull(step);
+        Assert.Equal(new GridRect(63, 64, 75, 84), step.Bounds);
+        Assert.Collection(world.Prefabs, restored =>
+        {
+            Assert.Equal((old.Name, old.Position, old.Rotation), (restored.Name, restored.Position, restored.Rotation));
+            Assert.Equal((groundLevel, appliedOffset), (restored.GroundLevel, restored.GroundLevelOffset));
+        }, p => Assert.Equal(part.Position, p.Position), p => Assert.Equal(outside.Position, p.Position));
+    }
+
+    [Fact]
+    public void Deleting_a_missing_prefab_uses_its_saved_size_to_remove_its_parts()
+    {
+        var world = TestWorlds.Flat(128);
+        var library = PrefabLibrary.Of([new PrefabInfo("part_car", "Parts", new Int3(3, 2, 5), 0, 0, 0, ["part"], null)]);
+        var stored = new StoredPrefabInfo("missing", new Int3(20, 10, 10), -2, 3, [], 0, false, false, false);
+        var old = new PrefabInstance { Name = "missing", Position = new Int3(0, 39, 0), Rotation = 1 };
+        var outside = new PrefabInstance { Name = "part_car", Position = new Int3(5, 41, 16) };
+        world.Prefabs.AddRange([old, new PrefabInstance { Name = "part_car", Position = new Int3(5, 41, 15) }, outside]);
+        var undo = new UndoStack();
+
+        Assert.True(new EditRunner(undo).Run(world, "Delete", session =>
+            Assert.Equal(2, PrefabPlacer.Delete(world, library, old, session, stored))));
+
+        Assert.Same(outside, Assert.Single(world.Prefabs));
+        undo.Undo();
+        Assert.Equal(["missing", "part_car", "part_car"], world.Prefabs.Select(p => p.Name));
+    }
+
+    [Fact]
+    public void Replacing_a_missing_prefab_without_facts_keeps_the_one_metre_fallback()
+    {
+        var world = TestWorlds.Flat(128);
+        var shop = Poi("shop", 12, 6, yOffset: -4, faceNorth: 1);
+        var library = PrefabLibrary.Of([shop]);
+        var old = new PrefabInstance { Name = "missing", Position = new Int3(0, 40, 0), Rotation = 1 };
+        world.Prefabs.Add(old);
+
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Replace", session =>
+            PrefabPlacer.Replace(world, library, old, shop, flatten: false, session)));
+
+        var placed = Assert.Single(world.Prefabs);
+        Assert.Equal(2, placed.Rotation);
+        Assert.Equal(new Int3(-6, 36, -2), placed.Position);
+    }
+
+    [Fact]
     public void Moving_a_poi_carries_its_parts_and_replacing_it_drops_them()
     {
         var world = TestWorlds.Flat(1024);

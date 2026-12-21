@@ -167,7 +167,7 @@ public static class WorldValidator
         }
 
         bool trader = false;
-        var unknown = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
+        var unknown = new List<PrefabInstance>();
         var pois = new List<(PrefabInstance Prefab, GridRect Cells)>();
         int listed = 0;
         void Add(ValidationIssue issue)
@@ -183,7 +183,7 @@ public static class WorldValidator
         {
             if (library.Find(p.Name) is not { } info)
             {
-                unknown[p.Name] = unknown.GetValueOrDefault(p.Name) + 1;
+                unknown.Add(p);
                 continue;
             }
             trader |= info.IsTrader;
@@ -238,9 +238,18 @@ public static class WorldValidator
         if (listed > MaxIssues)
             issues.Add(new(IssueSeverity.Info, $"… and {listed - MaxIssues:N0} more prefab issues.", Check: "Prefab issue limit",
                 Subject: FormattableString.Invariant($"{listed - MaxIssues:N0} more not listed")));
-        foreach (var (name, count) in unknown.OrderBy(kv => kv.Key, StringComparer.OrdinalIgnoreCase))
-            issues.Add(new(IssueSeverity.Warning, $"{name} ({count}×) is not in the game folder; the game will skip it.", Check: "Missing prefabs",
-                Subject: name, Value: FormattableString.Invariant($"{count}\u00D7"), ValueName: "Count"));
+        foreach (var p in unknown.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Take(MaxIssues))
+        {
+            string at = WorldPosition(p.Position.X, p.Position.Z);
+            int mid = world.Size / 2 + WorldQuery.MissingPrefabSize / 2;
+            int x = (int)Math.Clamp((long)p.Position.X + mid, 0, world.Size - 1);
+            int z = (int)Math.Clamp((long)p.Position.Z + mid, 0, world.Size - 1);
+            issues.Add(new(IssueSeverity.Warning, $"{p.Name} at {at} is not in the game folder; the game will skip it.",
+                x, z, Check: "Missing prefabs", Subject: p.Name, Value: at, ValueName: "Position"));
+        }
+        if (unknown.Count > MaxIssues)
+            issues.Add(new(IssueSeverity.Info, $"… and {unknown.Count - MaxIssues:N0} more missing prefabs.", Check: "Missing prefabs",
+                Subject: FormattableString.Invariant($"{unknown.Count - MaxIssues:N0} more not listed"), ValueName: "Position"));
         issues.AddRange(BridgeChecks.Analyze(world, library).Issues);
         if (!trader)
             issues.Add(new(IssueSeverity.Warning, "There is no trader, so the game's trader quests will have nowhere to go.",
@@ -286,7 +295,9 @@ public static class WorldValidator
     }
 
     private static string WorldPosition(World world, int x, int z) =>
-        FormattableString.Invariant($"({world.GridToWorld(x)}, {world.GridToWorld(z)})");
+        WorldPosition(world.GridToWorld(x), world.GridToWorld(z));
+
+    private static string WorldPosition(int x, int z) => FormattableString.Invariant($"({x}, {z})");
 
     /// <summary>The share of <paramref name="cells"/> under water, in percent.</summary>
     private static int WetShare(World world, Grid<byte> water, GridRect cells)

@@ -611,6 +611,15 @@ public static class PrefabPlacer
         return Contents(world, library, prefab, Footprint(world, prefab, library), info.IsStreetTile);
     }
 
+    /// <summary>The same, with the saved size of a prefab the library doesn't have.</summary>
+    private static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab, StoredPrefabInfo? stored)
+    {
+        if (stored is not { IsPart: false } || library.Find(prefab.Name) is not null) return Contents(world, library, prefab);
+        var (sx, sz) = stored.Footprint(prefab.Rotation);
+        int x = world.WorldToGrid(prefab.Position.X), z = world.WorldToGrid(prefab.Position.Z);
+        return Contents(world, library, prefab, new GridRect(x, z, x + sx, z + sz), stored.IsStreetTile);
+    }
+
     internal static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab,
         GridRect bounds, bool isStreetTile)
     {
@@ -674,11 +683,15 @@ public static class PrefabPlacer
         Flatten(world, cells, ground, info.IsStreetTile ? StreetTileBlend : PoiBlend, session, library: library, ownTile: prefab);
     }
 
-    /// <summary>Removes a prefab and everything on it (<see cref="Contents"/>). Returns how many were removed.</summary>
-    public static int Delete(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session)
+    /// <summary>
+    /// Removes a prefab and everything on it (<see cref="Contents"/>). Returns how many were removed.
+    /// <paramref name="stored"/> gives the size of a prefab the library doesn't have.
+    /// </summary>
+    public static int Delete(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session,
+        StoredPrefabInfo? stored = null)
     {
         if (!world.Prefabs.Contains(prefab)) throw new ArgumentException("The prefab isn't in the list.", nameof(prefab));
-        var doomed = Contents(world, library, prefab);
+        var doomed = Contents(world, library, prefab, stored);
         doomed.Add(prefab);
         var bounds = doomed.Aggregate(GridRect.Empty, (r, p) => r.Union(Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
@@ -688,22 +701,26 @@ public static class PrefabPlacer
     /// <summary>
     /// Swaps <paramref name="old"/> for <paramref name="info"/> in the same place, facing the same way and on the
     /// same ground. A POI in a street-tile lot is fitted to the lot again; a street tile keeps the POIs on it.
-    /// The old prefab's parts go, since they belong to its markers. Returns the new prefab and the lot it is in.
+    /// The old prefab's parts go, since they belong to its markers. <paramref name="stored"/> gives the size, front and
+    /// height offset of an old prefab the library doesn't have. Returns the new prefab and the lot it is in.
     /// </summary>
     public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
-        PrefabInfo info, bool flatten, EditSession session)
+        PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null)
     {
         int index = world.Prefabs.IndexOf(old);
         if (index < 0) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);
-        var (ox, oz) = oldInfo?.Footprint(old.Rotation) ?? (1, 1);
-        float cx = world.WorldToGrid(old.Position.X) + ox / 2f, cz = world.WorldToGrid(old.Position.Z) + oz / 2f;
-        int rotation = (old.Rotation - (oldInfo?.RotationToFaceNorth ?? 0) + info.RotationToFaceNorth) & 3;
-        int ground = oldInfo is null ? old.Position.Y - 1 : GroundUnder(oldInfo, old.Position.Y);
+        if (oldInfo is not null) stored = null;
+        var (ox, oz) = oldInfo?.Footprint(old.Rotation) ?? stored?.Footprint(old.Rotation) ?? (1, 1);
+        int x = world.WorldToGrid(old.Position.X), z = world.WorldToGrid(old.Position.Z);
+        var bounds = new GridRect(x, z, x + ox, z + oz);
+        float cx = x + ox / 2f, cz = z + oz / 2f;
+        int rotation = (old.Rotation - (oldInfo?.RotationToFaceNorth ?? stored?.RotationToFaceNorth ?? 0) + info.RotationToFaceNorth) & 3;
+        int ground = oldInfo is not null ? GroundUnder(oldInfo, old.Position.Y)
+            : old.Position.Y - 1 - (old.NeedsGroundLevelOffset ? 0 : old.GroundLevelOffset ?? stored?.YOffset ?? 0);
 
-        var doomed = Contents(world, library, old).Where(p => library.Find(p.Name)?.IsPart == true).ToList();
+        var doomed = Contents(world, library, old, stored).Where(p => library.Find(p.Name)?.IsPart == true).ToList();
         doomed.Add(old);
-        var bounds = doomed.Aggregate(GridRect.Empty, (r, p) => r.Union(Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
         world.Prefabs.RemoveAll(doomed.Contains);
 

@@ -145,7 +145,7 @@ public partial class MainWindow : Window
         Map.LandToolInput += _landTools.OnToolInput;
         _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
-        _prefabTools = new PrefabToolController(Map, _vm, _edits);
+        _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         _townTools = new TownToolController(Map, _vm, _edits);
         _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         InitializeTours();

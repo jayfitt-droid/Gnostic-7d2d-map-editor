@@ -288,7 +288,7 @@ public sealed class IssueFixerTests
                     int x = sx + dx, z = sz + dz;
                     if (x < lo || z < lo || x > hi || z > hi || dx * dx + dz * dz >= bestD) continue;
                     bool dry = world.Water?[x, z] is not (> 0 and var w) || World.HeightToMetres(world.Height[x, z]) > w + 0.5f;
-                    if (!dry || WorldQuery.PrefabAt(world, world.GridToWorld(x), world.GridToWorld(z), library) is not null) continue;
+                    if (!dry || world.Prefabs.Any(p => PrefabPlacer.Footprint(world, p, library).Contains(x, z))) continue;
                     best = (x, z);
                     bestD = dx * dx + dz * dz;
                 }

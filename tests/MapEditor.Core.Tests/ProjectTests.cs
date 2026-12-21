@@ -358,7 +358,7 @@ public sealed class ProjectTests : IDisposable
         Assert.Contains("no trader", all);
         Assert.Contains("a overlaps b", all);
         Assert.Contains("wet is 100% under water", all);
-        Assert.Contains("missing (1×) is not in the game folder", all);
+        Assert.Contains("missing at (0, 0) is not in the game folder", all);
         Assert.Contains(issues, i => i.Severity == IssueSeverity.Error && i.Message.StartsWith("a is outside"));
         var overlap = issues.Single(i => i.Message.Contains("overlaps"));
         Assert.Equal((76, 76), (overlap.X!.Value, overlap.Z!.Value));
