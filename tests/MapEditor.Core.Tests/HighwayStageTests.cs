@@ -54,6 +54,50 @@ public sealed class HighwayStageTests
     private static int Asphalt(World world) => world.Roads?.Data.Count(r => r == (byte)RoadType.Asphalt) ?? 0;
 
     [Fact]
+    public void Cancelling_highways_after_the_first_road_rolls_back()
+    {
+        var world = TestWorlds.Flat(1024, roads: true);
+        var heightsBefore = (ushort[])world.Height.Data.Clone();
+        var roadsBefore = (byte[])world.Roads!.Data.Clone();
+        var plan = new RoadPlan(1, false, [RoadAt(300), RoadAt(600)], [], []);
+        var roads = new List<HighwayRoad>();
+        using var cancel = new CancellationTokenSource();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Exception? error = null;
+        edits.Failed += (_, e) => error = e.Error;
+        var progress = new BuildProgress(fraction =>
+        {
+            Assert.Equal(0.5, fraction);
+            Assert.True(Asphalt(world) > 0);
+            Assert.Empty(roads);
+            cancel.Cancel();
+        });
+
+        Assert.False(edits.Run(world, "Build highways", session =>
+            HighwayStage.Build(world, plan, roads, Library, RwgMixer.Empty, [], session, progress, cancel.Token)));
+
+        Assert.Equal(cancel.Token, Assert.IsType<OperationCanceledException>(error).CancellationToken);
+        Assert.Empty(roads);
+        Assert.Equal(heightsBefore, world.Height.Data);
+        Assert.Equal(roadsBefore, world.Roads.Data);
+        Assert.Null(undo.Undo());
+
+        static PlannedRoad RoadAt(int z)
+        {
+            List<Vector2> points = [new(250, z), new(750, z)];
+            var line = RoadOp.Centreline(points, RoadOp.CornerRounding(RoadType.Asphalt));
+            return new PlannedRoad(HighwayKind.Highway, [.. points.Select(p => new RoadPlanPoint(p))],
+                [.. line.Select(p => new RoadPlanPoint(p))], false, false);
+        }
+    }
+
+    private sealed class BuildProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
+    [Fact]
     public void Towns_are_read_from_the_street_tiles_with_their_open_exits()
     {
         var world = TestWorlds.Flat(Size, water: true);

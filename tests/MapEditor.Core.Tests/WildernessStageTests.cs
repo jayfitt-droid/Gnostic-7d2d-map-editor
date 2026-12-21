@@ -77,6 +77,92 @@ public sealed class WildernessStageTests
 
     private static string? BiomeAt(World world, int gx, int gz) => TownGenerator.BiomeTagAt(world, BiomeTable.Vanilla, gx, gz);
 
+    [Fact]
+    public void Kept_pois_with_no_candidates_can_be_saved_and_taken_down_as_soon_as_the_stage_returns()
+    {
+        var world = Land(1024);
+        world.Roads = new Grid<byte>(world.Size, world.Size);
+        var heightsBefore = (ushort[])world.Height.Data.Clone();
+        var roadsBefore = (byte[])world.Roads.Data.Clone();
+        var cabin = SavedPoi(world, "cabin_01", 240, 420, 0);
+        var compound = new WildernessPoi
+        {
+            Name = "kept_compound", X = world.GridToWorld(520), Z = world.GridToWorld(420), ByHand = true,
+        };
+        List<WildernessPoi> pois = [cabin, compound];
+        var library = PrefabLibrary.Of([Poi(cabin.Name, 30, 1, ["residential"]), Poi(compound.Name, 360, 2, ["residential"])]);
+        var edits = new EditRunner(new UndoStack());
+        var settings = new ProjectStore.ProjectSettings { Generator = new GeneratorSettings { PlacedWilderness = pois } };
+        var folder = Directory.CreateTempSubdirectory("mapeditor-kept-pois-");
+        try
+        {
+            WildernessResult? result = null;
+            byte[]? cabinGround = null, compoundGround = null;
+            Assert.True(edits.Run(world, "Redraw kept POIs", session =>
+            {
+                result = WildernessStage.Run(world, new WildernessOptions(), pois, library, Mixer, BiomeTable.Vanilla, [], session);
+                compoundGround = compound.Ground;
+                cabinGround = cabin.Ground;
+            }));
+            string path = Path.Combine(folder.FullName, "kept.7dmap");
+            ProjectStore.Save(world, path, settings);
+            ProjectStore.Load(path, out var loaded);
+            Assert.Contains("The game folder has no wilderness prefabs.", result!.Notes);
+            Assert.All(pois, poi => Assert.True(poi.Drawn));
+            Assert.NotEmpty(cabinGround!);
+            Assert.NotEmpty(compoundGround!);
+            Assert.NotEqual(heightsBefore, world.Height.Data);
+            var saved = loaded.Generator!.PlacedWilderness;
+            Assert.Equal(pois.Select(p => p.Name), saved.Select(p => p.Name));
+            Assert.Equal(cabinGround, saved[0].Ground);
+            Assert.Equal(compoundGround, saved[1].Ground);
+
+            Assert.True(edits.Run(world, "Take down wilderness", session => Assert.Equal(2, WildernessStage.TakeDown(world, pois, session))));
+            Assert.Empty(world.Prefabs);
+            Assert.Equal(heightsBefore, world.Height.Data);
+            Assert.Equal(roadsBefore, world.Roads.Data);
+        }
+        finally
+        {
+            folder.Delete(recursive: true);
+        }
+    }
+
+    [Fact]
+    public void Cancelling_wilderness_after_redrawing_a_kept_poi_rolls_back()
+    {
+        var world = Land(1024);
+        world.Roads = new Grid<byte>(world.Size, world.Size);
+        var heightsBefore = (ushort[])world.Height.Data.Clone();
+        var roadsBefore = (byte[])world.Roads.Data.Clone();
+        var poi = SavedPoi(world, "cabin_01", 240, 420, 0);
+        List<WildernessPoi> pois = [poi];
+        using var cancel = new CancellationTokenSource();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Exception? error = null;
+        edits.Failed += (_, e) => error = e.Error;
+
+        Assert.False(edits.Run(world, "Wilderness", session =>
+            WildernessStage.Run(world, new WildernessOptions(), pois, Library, Mixer, BiomeTable.Vanilla,
+                CancelAfterRedraw(), session, cancel: cancel.Token)));
+
+        Assert.Equal(cancel.Token, Assert.IsType<OperationCanceledException>(error).CancellationToken);
+        Assert.False(Assert.Single(pois).Drawn);
+        Assert.Empty(pois[0].Ground);
+        Assert.Empty(world.Prefabs);
+        Assert.Equal(heightsBefore, world.Height.Data);
+        Assert.Equal(roadsBefore, world.Roads.Data);
+        Assert.Null(undo.Undo());
+
+        IEnumerable<TownSite> CancelAfterRedraw()
+        {
+            Assert.True(poi.Drawn);
+            cancel.Cancel();
+            yield break;
+        }
+    }
+
     private sealed class SourceInstall : IDisposable
     {
         private readonly string _root = Directory.CreateTempSubdirectory("mapeditor-prefab-sources-").FullName;

@@ -1,0 +1,28 @@
+using System.Numerics;
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Generate;
+
+/// <summary>Draws one stage run's roads, eases their steps and records the ground each one replaced.</summary>
+internal sealed class RoadLayer(World world, PrefabLibrary library, EditSession session, GroundCaptures captures,
+    PrefabPlacer.StreetTileIndex? streetTiles = null)
+{
+    private readonly RoadOp.PrefabFootprintIndex _prefabIndex = new(world, library);
+    private readonly Func<int, bool> _locked = RoadSteps.UnderPrefab(world, library);
+    private readonly Func<int, bool> _nearExit = RoadSteps.NearStreetExit(world, library);
+    private readonly PrefabPlacer.StreetTileIndex _streetTiles = streetTiles ?? new(world, library);
+
+    internal void Lay(HighwayRoad road, RoadPath path, List<Vector2> line, float[] profile,
+        Func<int, (bool Paint, bool Grade)>? cellEdits = null)
+    {
+        captures.Add(world, path, line, () =>
+        {
+            RoadOp.Draw(world, path, line, profile, session, library, cellEdits, _prefabIndex);
+            // A sharp turn on a slope, or this road over an earlier one, can leave a step across the road (#312).
+            RoadSteps.Ease(world, line, path.Radius, library, session, _locked, _nearExit, _streetTiles);
+        }, bytes => road.Ground = bytes);
+    }
+}

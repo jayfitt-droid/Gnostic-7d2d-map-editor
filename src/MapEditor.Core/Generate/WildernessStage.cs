@@ -372,17 +372,17 @@ public static class WildernessStage
 
         /// <summary>Areas (grid metres) kept free though nothing stands there now: see <see cref="Run"/>'s keepClear.</summary>
         public IReadOnlyList<GridRect> KeepClear { get; init; } = [];
-        public List<Task> CompressTasks { get; } = [];
+        public required GroundCaptures Captures { get; init; }
         public int NextOrder { get; set; }
     }
 
     private static Context MakeContext(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, WildernessOptions options,
-        List<WildernessPoi> pois, EditSession session, IReadOnlyList<GridRect>? keepClear = null)
+        List<WildernessPoi> pois, EditSession session, GroundCaptures captures, IReadOnlyList<GridRect>? keepClear)
     {
         int across = (world.Size + Context.OccupiedBucket - 1) / Context.OccupiedBucket;
         var ctx = new Context
         {
-            World = world, Library = library, Biomes = biomes, Options = options, Session = session,
+            World = world, Library = library, Biomes = biomes, Options = options, Session = session, Captures = captures,
             Picker = new Picker(world, library, mixer, options), KeepClear = keepClear ?? [],
             StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
             OccupiedAcross = across,
@@ -406,7 +406,12 @@ public static class WildernessStage
     /// </param>
     public static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null, CancellationToken cancel = default,
-        IReadOnlyList<GridRect>? keepClear = null)
+        IReadOnlyList<GridRect>? keepClear = null) =>
+        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, progress, cancel, keepClear, captures));
+
+    private static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
+        BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress, CancellationToken cancel,
+        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
@@ -414,7 +419,7 @@ public static class WildernessStage
         int removed = pois.Count(p => !p.ByHand && p.Drawn);
         TakeDown(world, pois, session);
         var notes = new List<string>();
-        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, keepClear);
+        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, keepClear);
         // Draw kept POIs even if no candidates remain for new placement.
         foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
 
@@ -470,7 +475,6 @@ public static class WildernessStage
             var needRoad = pois.Where(p => p.Drawn && p.Road is null).ToList();
             LayRoads(ctx, needRoad, notes, progress, cancel);
         }
-        if (ctx.CompressTasks.Count > 0) Task.WhenAll(ctx.CompressTasks).GetAwaiter().GetResult();
         return new WildernessResult(added, notes, removed);
     }
 
@@ -628,9 +632,9 @@ public static class WildernessStage
         var spot = new PrefabSpot(poi.X, PrefabPlacer.PrefabY(info, ground), poi.Z, poi.Rotation);
         int blend = PrefabPlacer.PoiBlend;
         var area = new GridRect(rect.X0 - blend - 1, rect.Z0 - blend - 1, rect.X1 + blend + 1, rect.Z1 + blend + 1);
-        ctx.CompressTasks.Add(GroundRecord.CaptureAsync(world, [area],
+        ctx.Captures.Add(world, [area],
             () => PrefabPlacer.Flatten(world, rect, ground, blend, ctx.Session, true, ctx.Library, null, ctx.StreetTiles),
-            bytes => poi.Ground = bytes));
+            bytes => poi.Ground = bytes);
         poi.Order = ctx.NextOrder++;
 
         var made = new List<PrefabInstance> { new() { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation } };
@@ -789,9 +793,7 @@ public static class WildernessStage
             .OrderByDescending(e => e.Radius < 2.4f ? e.Radius : 3f)
             .ThenBy(e => nearest[grid.CellOf(e.Lead)])];
 
-        var prefabIndex = new RoadOp.PrefabFootprintIndex(world, ctx.Library);
-        var locked = RoadSteps.UnderPrefab(world, ctx.Library);
-        var nearExit = RoadSteps.NearStreetExit(world, ctx.Library);
+        var roadLayer = new RoadLayer(world, ctx.Library, ctx.Session, ctx.Captures, ctx.StreetTiles);
         int tooFar = 0, noPath = 0;
         float maxRoad = Math.Max(50, ctx.Options.MaxRoad);
         for (int i = 0; i < exits.Count; i++)
@@ -830,12 +832,7 @@ public static class WildernessStage
             var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
             if (!drivable) { noPath++; continue; }
             var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. points.Select(v => new[] { v.X, v.Y })] };
-            ctx.CompressTasks.Add(GroundRecord.CaptureAsync(world, path, line, () =>
-            {
-                RoadOp.Draw(world, path, line, profile, ctx.Session, ctx.Library, null, prefabIndex);
-                // A sharp turn on a slope, or this road over a highway, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, ctx.Library, ctx.Session, locked, nearExit, ctx.StreetTiles);
-            }, bytes => road.Ground = bytes));
+            roadLayer.Lay(road, path, line, profile);
             poi.Road = road;
             poi.RoadOrder = ctx.NextOrder++;
             grid.MarkLaidRoad(cells);

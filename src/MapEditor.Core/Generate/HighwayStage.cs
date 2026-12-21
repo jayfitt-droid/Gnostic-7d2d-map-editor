@@ -1336,6 +1336,16 @@ public static partial class HighwayStage
         RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress,
         CancellationToken cancel, PathGrid? plannedGrid)
     {
+        var result = GroundCaptures.Run(captures =>
+            BuildRoads(world, plan, roads, library, mixer, sites, session, progress, cancel, plannedGrid, captures));
+        roads.AddRange(result.Added);
+        return result;
+    }
+
+    private static HighwayResult BuildRoads(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
+        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress,
+        CancellationToken cancel, PathGrid? plannedGrid, GroundCaptures captures)
+    {
         var planned = plan.Roads.Where(p => !p.Removed).ToList();
         if (planned.Count == 0) return new([], [.. plan.Notes], 0);
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -1368,11 +1378,7 @@ public static partial class HighwayStage
         // Highways first, then country roads, so asphalt is down where gravel meets it.
         var order = planned.Where(p => p.Bridge is null).OrderBy(p => p.Kind == HighwayKind.Country).ToList();
         var exits = towns.SelectMany(t => t.Exits).ToLookup(e => e.Point, e => e.Tile.Rect);
-        var prefabIndex = new RoadOp.PrefabFootprintIndex(world, library);
-        var locked = RoadSteps.UnderPrefab(world, library);
-        var nearExit = RoadSteps.NearStreetExit(world, library);
-        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library);
-        var compressTasks = new List<Task>(order.Count);
+        var roadLayer = new RoadLayer(world, library, session, captures);
         for (int i = 0; i < order.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -1406,18 +1412,11 @@ public static partial class HighwayStage
                     || (Vector2.DistanceSquared(centre, end) <= radius * radius && endTiles.Any(r => r.Contains(x, z)));
                 return (paint, false);
             }
-            compressTasks.Add(GroundRecord.CaptureAsync(world, path, line, () =>
-            {
-                RoadOp.Draw(world, path, line, profile, session, library, CellEdits, prefabIndex);
-                // A sharp turn on a slope, or this road over an earlier one, can leave a step across the road (#312).
-                RoadSteps.Ease(world, line, radius, library, session, locked, nearExit, streetTiles);
-            }, bytes => road.Ground = bytes));
+            roadLayer.Lay(road, path, line, profile, CellEdits);
             added.Add(road);
             double fraction = (double)(i + 1) / order.Count;
             progress?.Report(plannedGrid is null ? fraction : 0.8 + 0.2 * fraction);
         }
-        Task.WhenAll(compressTasks).GetAwaiter().GetResult();
-        roads.AddRange(added);
         return new HighwayResult(added, [.. plan.Notes], 0);
     }
 
