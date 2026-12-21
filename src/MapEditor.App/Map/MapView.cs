@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -165,13 +166,15 @@ public sealed partial class MapView : FrameworkElement
         InvalidateBuiltTownDistricts();
         _builtTierPois = null;
         _builtTierRows = [];
+        _legendDrawing = null;
         if (ShowPoiTiers) InvalidateVisual();
     }
 
     private void InvalidateBuiltTownDistricts()
     {
         _builtDistrictTiles = null;
-        _builtDistrictRows = [];
+        _builtLegendTiles = [];
+        _legendDrawing = null;
         if (ShowTownDistricts) InvalidateVisual();
     }
 
@@ -461,11 +464,10 @@ public sealed partial class MapView : FrameworkElement
     }
 
     private IReadOnlyList<TownPreview> _townPreviews = [];
-    private IReadOnlyList<(string Label, Brush Fill, Pen Outline)>? _townDistrictRows;
     private Dictionary<PrefabInstance, (Rect MapRect, uint Tint, uint Outline)>? _builtDistrictTiles;
-    private IReadOnlyList<(string Label, Brush Fill, Pen Outline)> _builtDistrictRows = [];
+    private IReadOnlyList<TownDistrictLegend.BuiltTile> _builtLegendTiles = [];
     private Dictionary<PrefabInstance, (Rect MapRect, uint Tint, uint Outline)>? _builtTierPois;
-    private IReadOnlyList<(string Label, Brush Fill, Pen Outline)> _builtTierRows = [];
+    private IReadOnlyList<(string Label, int Count, (byte R, byte G, byte B) Colour)> _builtTierRows = [];
 
     /// <summary>The Generate panel's planned towns, drawn like the Town tool's preview.</summary>
     public IReadOnlyList<TownPreview> TownPreviews
@@ -474,7 +476,7 @@ public sealed partial class MapView : FrameworkElement
         set
         {
             _townPreviews = value;
-            _townDistrictRows = null;
+            _legendDrawing = null;
             InvalidateVisual();
         }
     }
@@ -488,7 +490,7 @@ public sealed partial class MapView : FrameworkElement
         set
         {
             _townPreview = value;
-            _townDistrictRows = null;
+            _legendDrawing = null;
             InvalidateVisual();
         }
     }
@@ -797,7 +799,11 @@ public sealed partial class MapView : FrameworkElement
     protected override void OnRender(DrawingContext dc)
     {
         dc.DrawRectangle(Backdrop, null, new Rect(RenderSize));
-        if (_renderer is null) return;
+        if (_renderer is null)
+        {
+            SetLegendSize(default);
+            return;
+        }
 
         // The world sits on the backdrop like a page in Paint: a soft shadow and a thin edge.
         var world = new Rect(MapToScreen(new Point(0, 0)), MapToScreen(new Point(_renderer.World.Size, _renderer.World.Size)));
@@ -805,6 +811,7 @@ public sealed partial class MapView : FrameworkElement
         dc.DrawRectangle(null, EdgePen, Rect.Inflate(world, 0.5, 0.5));
         if (LandPreview is { } drawing)
         {
+            SetLegendSize(default);
             DrawLand(dc, world, drawing);
             if (_mouseMap is { } mouse && world.Contains(MapToScreen(mouse)))
                 DrawBrushCursor(dc, drawing.Brush);
@@ -1183,11 +1190,6 @@ public sealed partial class MapView : FrameworkElement
     {
         var towns = _townPreview is { } one ? _townPreviews.Append(one).ToList() : _townPreviews;
         if (towns.Count == 0) return;
-        // Count every planned tile so the legend stays the same while panning or zooming.
-        _townDistrictRows ??= TownDistrictLegend.Rows(towns.SelectMany(town => town.Tiles)
-            .Select(tile => (tile.DistrictName, tile.Colour)))
-            .Select(row => LegendSwatch(row.Label, row.Colour))
-            .ToArray();
         var visible = VisibleMapRect;
         towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
         // One overlay for every town, so many planned towns cost one image.
@@ -1210,9 +1212,8 @@ public sealed partial class MapView : FrameworkElement
             _builtDistrictTiles[tile.Prefab] = (rect, OverlayRaster.Premultiply(FootprintTint(colour)),
                 OverlayRaster.Premultiply(colour));
         }
-        _builtDistrictRows = TownDistrictLegend.BuiltRows(tiles)
-            .Select(row => LegendSwatch(row.Label, Color.FromRgb(row.Colour.R, row.Colour.G, row.Colour.B)))
-            .ToArray();
+        _builtLegendTiles = tiles;
+        _legendDrawing = null;
     }
 
     private void CacheBuiltPoiTiers(World world)
@@ -1226,9 +1227,8 @@ public sealed partial class MapView : FrameworkElement
             _builtTierPois[poi.Prefab] = (PrefabMapRect(poi.Prefab, world.Size / 2),
                 OverlayRaster.Premultiply(FootprintTint(colour)), OverlayRaster.Premultiply(colour));
         }
-        _builtTierRows = PoiTierLegend.BuiltRows(pois)
-            .Select(row => LegendSwatch($"{row.Label} ({row.Count:N0})", Color.FromRgb(row.Colour.R, row.Colour.G, row.Colour.B)))
-            .ToArray();
+        _builtTierRows = PoiTierLegend.BuiltRows(pois);
+        _legendDrawing = null;
     }
 
     private void DrawPrefabLayers(DrawingContext dc, Rect visible)
@@ -1255,21 +1255,51 @@ public sealed partial class MapView : FrameworkElement
 
     private static Color FootprintTint(Color colour) => Color.FromArgb(FootprintTintAlpha, colour.R, colour.G, colour.B);
 
-    private static (string Label, Brush Fill, Pen Outline) LegendSwatch(string label, Color colour) =>
-        (label, Frozen(new SolidColorBrush(FootprintTint(colour))), Frozen(new Pen(Frozen(new SolidColorBrush(colour)), 1)));
+    private DrawingGroup? _legendDrawing;
+    private (bool Districts, bool Tiers, double Width, double Dpi) _legendLayout;
+    private Size _drawnLegendSize;
 
     private void DrawPrefabLegends(DrawingContext dc)
     {
-        var builtRows = ShowTownDistricts ? _builtDistrictRows : [];
-        var rows = _townDistrictRows is not { Count: > 0 } plannedRows ? builtRows
-            : builtRows.Count == 0 ? plannedRows
-            : plannedRows.Concat(builtRows).DistinctBy(row => row.Label).ToArray();
-        double width = 0;
-        // The Town tool's plan has its tile counts on the district rows (#776).
-        var counts = _townPreview is { Tiles.Count: > 0 } plan ? TownDistrictLegend.Counts(plan.Tiles.Select(t => t.DistrictName)) : null;
-        double top = DrawLegend(dc, "Districts", rows, LegendMargin, ref width, counts);
-        if (ShowPoiTiers) top = DrawLegend(dc, "Tiers", _builtTierRows, top, ref width);
-        SetLegendSize(new Size(width, width > 0 ? top - LegendMargin : 0));
+        var layout = (ShowTownDistricts, ShowPoiTiers, RenderSize.Width, PixelsPerDip);
+        if (_legendDrawing is null || _legendLayout != layout)
+        {
+            _legendLayout = layout;
+            _legendDrawing = BuildPrefabLegends(layout.Width, layout.PixelsPerDip, out _drawnLegendSize);
+        }
+        dc.DrawDrawing(_legendDrawing);
+        SetLegendSize(_drawnLegendSize);
+    }
+
+    private DrawingGroup BuildPrefabLegends(double viewWidth, double dpi, out Size size)
+    {
+        static (string Name, (byte R, byte G, byte B) Colour) District(TownTilePreview tile) =>
+            (tile.DistrictName, (tile.Colour.R, tile.Colour.G, tile.Colour.B));
+
+        // Use every planned tile so the cards stay the same while panning or zooming.
+        var active = _townPreview?.Tiles ?? [];
+        var planned = _townPreviews.SelectMany(town => town.Tiles).Concat(active).Select(District);
+        var built = ShowTownDistricts ? _builtLegendTiles : [];
+        var districts = TownDistrictLegend.MergeRows(planned, built);
+        var counts = TownDistrictLegend.Counts(TownDistrictLegend.Rows(active.Select(District)), districts);
+        var districtCard = MeasureLegend("Districts", Icons.FoldedMap, districts.Select(row =>
+            (row.Label, row.Colour, counts.TryGetValue(row, out int count) ? (int?)count : null)), dpi);
+        var tierCard = ShowPoiTiers ? MeasureLegend("POI tiers", Icons.Layers, _builtTierRows.Select(row =>
+            (row.Label, row.Colour, (int?)row.Count)), dpi, showBars: true) : null;
+
+        double width = Math.Max(districtCard?.Width ?? 0, tierCard?.Width ?? 0);
+        double left = Math.Max(LegendMargin, viewWidth - LegendMargin - width);
+        double top = LegendMargin;
+        var drawing = new DrawingGroup();
+        using (var dc = drawing.Open())
+        {
+            if (districtCard is not null)
+                top = DrawLegend(dc, districtCard, left, top, width) + LegendMargin;
+            if (tierCard is not null)
+                top = DrawLegend(dc, tierCard, left, top, width) + LegendMargin;
+        }
+        size = new Size(width, width > 0 ? top - LegendMargin : 0);
+        return Frozen(drawing);
     }
 
     /// <summary>
@@ -1287,45 +1317,98 @@ public sealed partial class MapView : FrameworkElement
         LegendSizeChanged?.Invoke();
     }
 
-    private double DrawLegend(DrawingContext dc, string title, IReadOnlyList<(string Label, Brush Fill, Pen Outline)> rows,
-        double top, ref double widest, IReadOnlyDictionary<string, int>? counts = null)
+    private sealed record LegendRow(FormattedText Label, Brush Fill, FormattedText? Count, double BarFraction);
+    private sealed record LegendCard(Geometry Icon, FormattedText Title, FormattedText? Total, LegendRow[] Rows,
+        double Width, double RowHeight, double LabelWidth, double CountWidth);
+
+    private static LegendCard? MeasureLegend(string title, Geometry icon,
+        IEnumerable<(string Label, (byte R, byte G, byte B) Colour, int? Count)> entries, double dpi,
+        bool showBars = false)
     {
-        if (rows.Count == 0) return top;
-        const double padding = 12, swatchSize = 14, gap = 8, rowGap = 5;
-        double dpi = PixelsPerDip;
-        FormattedText Text(string label) => new(label, System.Globalization.CultureInfo.CurrentUICulture,
-            FlowDirection.LeftToRight, LegendTypeface, 14, Brushes.White, dpi);
+        var data = entries.ToArray();
+        if (data.Length == 0) return null;
+        FormattedText Text(string label, Typeface typeface, double size, Brush brush) =>
+            new(label, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, typeface, size, brush, dpi);
 
-        var heading = Text(title);
-        var labels = rows.Select(row => (Text: Text(row.Label), row.Fill, row.Outline,
-            Count: counts is not null && counts.TryGetValue(row.Label, out int n) ? Text(n.ToString("N0")) : null)).ToArray();
-        const double countGap = 12;
-        double countWidth = labels.Max(row => row.Count is { } count ? countGap + count.Width : 0);
-        double width = 2 * padding + Math.Max(heading.Width, swatchSize + gap + labels.Max(row => row.Text.Width) + countWidth);
-        double height = 2 * padding + heading.Height + 2 + labels.Sum(row => rowGap + Math.Max(swatchSize, row.Text.Height));
-        widest = Math.Max(widest, width);
-        double left = Math.Max(LegendMargin, RenderSize.Width - LegendMargin - width);
-        dc.DrawRoundedRectangle(BridgeLabelBackground, null, new Rect(left, top, width, height), 4, 4);
-
-        double x = left + padding, y = top + padding;
-        dc.DrawText(heading, new Point(x, y));
-        y += heading.Height + 2;
-        foreach (var (text, fill, outline, count) in labels)
-        {
-            double rowHeight = Math.Max(swatchSize, text.Height);
-            y += rowGap;
-            var swatch = new Rect(x, y + (rowHeight - swatchSize) / 2, swatchSize, swatchSize);
-            dc.DrawRectangle(fill, outline, swatch);
-            dc.DrawText(text, new Point(x + swatchSize + gap, y + (rowHeight - text.Height) / 2));
-            if (count is not null) dc.DrawText(count, new Point(left + width - padding - count.Width, y + (rowHeight - count.Height) / 2));
-            y += rowHeight;
-        }
-        return top + height + LegendMargin;
+        var heading = Text(title, LegendTitleTypeface, 16, Brushes.White);
+        var total = showBars ? Text($"{data.Sum(row => row.Count):N0} total", LegendTypeface, 13, LegendMuted) : null;
+        int max = showBars ? data.Max(row => row.Count) ?? 0 : 0;
+        var rows = data.Select(row => new LegendRow(Text(row.Label, LegendTypeface, 14, Brushes.White),
+            Frozen(new SolidColorBrush(Color.FromRgb(row.Colour.R, row.Colour.G, row.Colour.B))),
+            row.Count is { } count ? Text(count.ToString("N0"), LegendCountTypeface, 14, Brushes.White) : null,
+            max > 0 ? row.Count.GetValueOrDefault() / (double)max : 0)).ToArray();
+        double labelWidth = rows.Max(row => row.Label.Width);
+        double countWidth = rows.Max(row => row.Count?.Width ?? 0);
+        double rowHeight = rows.Max(row => Math.Max(row.Label.Height, row.Count?.Height ?? 0)) + 7;
+        double headerWidth = LegendIconSize + LegendGap + heading.Width + LegendColumnGap +
+            (total?.Width ?? LegendArtworkClip.Rect.Width);
+        double rowWidth = LegendSwatchSize + LegendGap + labelWidth +
+            (countWidth > 0 ? LegendColumnGap + countWidth : 0) + (showBars ? 88 + LegendColumnGap : 0);
+        double width = Math.Ceiling(2 * LegendPadding + Math.Max(headerWidth, rowWidth));
+        return new LegendCard(icon, heading, total, rows, width, rowHeight, labelWidth, countWidth);
     }
 
-    private const double LegendMargin = 12;
+    private static double DrawLegend(DrawingContext dc, LegendCard card, double left, double top, double width)
+    {
+        double right = left + width;
+        double x = left + LegendPadding;
+        double headerBottom = top + LegendHeaderHeight;
+        double bottom = headerBottom + 12 + card.Rows.Length * card.RowHeight;
+        dc.DrawRoundedRectangle(LegendBackground, LegendBorder, new Rect(left, top, width, bottom - top), 8, 8);
+        if (card.Total is null)
+        {
+            dc.PushTransform(Frozen(new TranslateTransform(right - LegendPadding - LegendArtworkClip.Rect.Width, top + 4)));
+            dc.PushClip(LegendArtworkClip);
+            dc.DrawGeometry(LegendArtworkFill, null, ToolHeaderArtwork.Dots);
+            dc.Pop();
+            dc.Pop();
+        }
+        dc.PushTransform(Frozen(new TranslateTransform(x, top + (LegendHeaderHeight - LegendIconSize) / 2)));
+        dc.DrawGeometry(null, LegendIconPen, card.Icon);
+        dc.Pop();
+        dc.DrawText(card.Title, new Point(x + LegendIconSize + LegendGap, top + (LegendHeaderHeight - card.Title.Height) / 2));
+        if (card.Total is { } total)
+            dc.DrawText(total, new Point(right - LegendPadding - total.Width, top + (LegendHeaderHeight - total.Height) / 2));
+        dc.DrawLine(LegendBorder, new Point(left + 1, headerBottom), new Point(right - 1, headerBottom));
+
+        double labelX = x + LegendSwatchSize + LegendGap;
+        double countRight = right - LegendPadding;
+        double barX = labelX + card.LabelWidth + LegendColumnGap;
+        double barWidth = countRight - card.CountWidth - LegendColumnGap - barX;
+        double middle = headerBottom + 6 + card.RowHeight / 2;
+        foreach (var row in card.Rows)
+        {
+            dc.DrawRoundedRectangle(row.Fill, null, new Rect(x, middle - LegendSwatchSize / 2, LegendSwatchSize, LegendSwatchSize), 3, 3);
+            dc.DrawText(row.Label, new Point(labelX, middle - row.Label.Height / 2));
+            if (card.Total is not null)
+            {
+                dc.DrawRoundedRectangle(LegendTrack, null, new Rect(barX, middle - 3, barWidth, 6), 3, 3);
+                if (row.BarFraction > 0)
+                    dc.DrawRoundedRectangle(row.Fill, null, new Rect(barX, middle - 3, barWidth * row.BarFraction, 6), 3, 3);
+            }
+            if (row.Count is { } count)
+                dc.DrawText(count, new Point(countRight - count.Width, middle - count.Height / 2));
+            middle += card.RowHeight;
+        }
+        return bottom;
+    }
+
+    private const double LegendMargin = 12, LegendPadding = 12, LegendHeaderHeight = 40, LegendIconSize = 24;
+    private const double LegendSwatchSize = 14, LegendGap = 8, LegendColumnGap = 12;
     private const byte FootprintTintAlpha = 105;
     private static readonly Typeface LegendTypeface = new("Segoe UI");
+    private static readonly Typeface LegendTitleTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+    private static readonly Typeface LegendCountTypeface = new(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal);
+    private static readonly Brush LegendBackground = Frozen(new SolidColorBrush(Color.FromArgb(248, 24, 25, 30)));
+    private static readonly Brush LegendMuted = Frozen(new SolidColorBrush(Color.FromRgb(175, 179, 190)));
+    private static readonly Brush LegendTrack = Frozen(new SolidColorBrush(Color.FromRgb(54, 56, 64)));
+    private static readonly Brush LegendArtworkFill = Frozen(new SolidColorBrush(Color.FromArgb(78, 145, 177, 223)));
+    private static readonly RectangleGeometry LegendArtworkClip = Frozen(new RectangleGeometry(new Rect(0, 0, 84, 32)));
+    private static readonly Pen LegendBorder = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(62, 65, 75))), 1));
+    private static readonly Pen LegendIconPen = Frozen(new Pen(Frozen(new SolidColorBrush(Color.FromRgb(97, 177, 255))), 1.5)
+    {
+        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
+    });
 
     private void FillTown(TownPreview town)
     {
