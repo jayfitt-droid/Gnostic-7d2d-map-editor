@@ -191,6 +191,9 @@ public partial class MainWindow
                 "Until then, a rebuild keeps 3 backups and camera flights do not protect the player."
             : null;
 
+    internal string? GameLinkNotInstalledNote =>
+        GameLinkInstallation.NotInstalledNote(GameLinkInstallation.Find(_install), _install);
+
     private void SaveGameLinkSetting()
     {
         if (!_settings.Save()) _vm.Report("Couldn't save the Game Link setting. Details are in crash.log.", MessageKind.Warning);

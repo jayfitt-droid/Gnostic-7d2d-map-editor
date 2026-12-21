@@ -33,6 +33,8 @@ public partial class SettingsDialog : Window
         _lastSection = GeneralSection;
         SearchBox.TextChanged += SearchBox_TextChanged;
         Sections.SelectionChanged += Sections_SelectionChanged;
+        // Game Link may be installed while the dialog is open (#784).
+        Activated += (_, _) => { if (Sections.SelectedItem == GameLinkSection) RefreshGameLinkNote(); };
         Owner = main;
         ThemeFlat.IsChecked = theme == AppSettings.FlatTheme;
         ThemeModern.IsChecked = theme == AppSettings.ModernTheme;
@@ -63,9 +65,14 @@ public partial class SettingsDialog : Window
 
     private void RefreshGameLinkNote()
     {
-        GameLinkNoteText.Text = _main.GameLinkSettingsNote ?? "";
+        string? downloadNote = _main.GameLinkNotInstalledNote;
+        GameLinkDownloadNote.Text = downloadNote ?? "";
+        GameLinkDownloadCard.Visibility = downloadNote is null ? Visibility.Collapsed : Visibility.Visible;
+        GameLinkNoteText.Text = downloadNote is null ? _main.GameLinkSettingsNote ?? "" : "";
         GameLinkNote.Visibility = GameLinkNoteText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
+
+    private void GetGameLink_Click(object sender, RoutedEventArgs e) => _main.OpenGameLinkDownloadPage(this);
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
     {

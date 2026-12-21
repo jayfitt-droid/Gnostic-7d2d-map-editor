@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Windows;
 using MapEditor.Core;
+using MapEditor.Core.GameLink;
 
 namespace MapEditor.App;
 
@@ -10,10 +11,13 @@ public partial class MainWindow
     private void UserManual_Click(object sender, RoutedEventArgs e)
     {
         var heading = (sender as FrameworkElement)?.Tag as string;
-        OpenBrowser(UserManual.Url(Updates.Version, heading));
+        OpenBrowser(this, UserManual.Url(Updates.Version, heading), "User manual");
     }
 
-    private void OpenBrowser(string url)
+    internal void OpenGameLinkDownloadPage(Window owner) =>
+        OpenBrowser(owner, GameLinkInstallation.DownloadPage, "Game Link");
+
+    private static void OpenBrowser(Window owner, string url, string title)
     {
         try
         {
@@ -21,8 +25,8 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            ThemedMessageBox.Show(this, $"Could not open your web browser. Open this address:\n\n{url}",
-                "User manual", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(owner, $"Could not open your web browser. Open this address:\n\n{url}",
+                title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 }
