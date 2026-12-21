@@ -467,7 +467,8 @@
                             <DockPanel Visibility="{Binding ShowSidePanel, Converter={StaticResource BoolToVisibility}}">
                                 <TextBlock x:Name="SideBarHeading" DockPanel.Dock="Top" Text="{Binding SideBarTitle}" Margin="20,12,12,8" FontSize="11" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                <ContentPresenter x:Name="SideBarContent" ContentSource="SelectedContent" Margin="12,0,12,8" />
+                                <!-- UI Automation finds the open panel's controls only through this template part name (#668). -->
+                                <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="12,0,12,8" />
                             </DockPanel>
                         </DockPanel>
                         <ControlTemplate.Triggers>
