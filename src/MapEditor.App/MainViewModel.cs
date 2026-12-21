@@ -205,7 +205,7 @@ public sealed partial class MainViewModel : ObservableObject
         new(EditorTool.Road, "Road", "O", Icons.Road, "Click to add points; double-click or Enter finishes, Backspace undoes a point, Esc cancels. Shift+drag erases."),
         new(EditorTool.Bridge, "Bridge", "U", Icons.Bridge, "Click the start, click the end; Enter builds it with ramps, Esc cancels. Click a bridge to select it. Drag the middle to move it. Drag a ramp or deck end to resize it. Del removes it."),
         new(EditorTool.Town, "Town", "G", Icons.Town, "Drag a rectangle to plan a town on whole 150 m cells, then Build (Enter) or Cancel (Esc)."),
-        new(EditorTool.Prefab, "Prefabs (POIs)", "I", Icons.Prefab, "Pick a prefab on the right, click to place; Q/E turn it. With none picked, click to select, drag to move, Del removes."),
+        new(EditorTool.Prefab, "Prefabs (POIs)", "I", Icons.Prefab, "Pick a prefab in the Prefabs list, click to place; Q/E turn it. With none picked, click to select, drag to move, Del removes."),
         new(EditorTool.Trader, "Trader", "A", Icons.Trader, "Click to place the trader picked in the options (Random picks another); Q/E turn it."),
         new(EditorTool.Spawn, "Spawn points", "H", Icons.Spawn, "Click to add a spawn point, drag to move, Q/E turn, Del removes. RWG makes 12."),
     ];
@@ -1053,7 +1053,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(SideBarVisible))]
     private bool _isModernTheme;
 
-    /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>
+    /// <summary>Whether the side panel (the Modern theme's side bar) is on the right of the map. Each theme saves its own.</summary>
     [ObservableProperty] private bool _sideBarOnRight;
 
     /// <summary>Whether the tool panel is on the right of the map, in both themes (#773).</summary>

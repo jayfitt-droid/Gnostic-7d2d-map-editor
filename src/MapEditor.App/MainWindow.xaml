@@ -623,8 +623,7 @@
                     <MenuItem Header="_Mini Map" IsCheckable="True" IsChecked="{Binding ShowMiniMap}" />
                     <MenuItem Header="_Side Panel" IsCheckable="True" IsChecked="{Binding ShowSidePanel}" />
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />
-                    <MenuItem Header="Side Bar on the Ri_ght" IsCheckable="True" IsChecked="{Binding SideBarOnRight}"
-                              Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}" />
+                    <MenuItem x:Name="SideBarOnRightItem" Header="Side Panel on the Ri_ght" IsCheckable="True" IsChecked="{Binding SideBarOnRight}" />
                     <MenuItem Header="Tool _Panel on the Right" IsCheckable="True" IsChecked="{Binding ToolPanelOnRight}" />
                     <MenuItem Header="_World Info" Click="WorldInfo_Click" />
                 </MenuItem>
@@ -3936,7 +3935,7 @@
                     </TabItem>
                 </TabControl>
             </DockPanel>
-            <!-- Drag the left edge to widen or narrow the panel. -->
+            <!-- Drag the edge on the map's side to widen or narrow the panel (PlaceSideBar). -->
             <Thumb x:Name="SidePanelEdge" HorizontalAlignment="Left" Width="6" Cursor="SizeWE" DragDelta="SidePanelEdge_DragDelta"
                    ToolTip="Drag to resize the side panel" AutomationProperties.Name="Resize side panel">
                 <Thumb.Template>

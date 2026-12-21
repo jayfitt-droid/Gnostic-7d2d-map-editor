@@ -236,7 +236,14 @@ public partial class MainWindow : Window
         _undo.Changed += (_, _) => UpdateUndoText();
 
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
+        // Set the side before the first placement: moving the panel later reloads its contents.
+        _vm.SideBarOnRight = _settings.UsesModernTheme ? _settings.SideBarOnRight : !_settings.FlatSidePanelOnLeft;
         if (_settings.UsesModernTheme) UseModernLayout();
+        _vm.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName is nameof(MainViewModel.SideBarOnRight) or nameof(MainViewModel.SidePanelVisible)) PlaceSideBar();
+        };
+        PlaceSideBar();
         TourTip.RefreshColours(_vm.IsModernTheme);
         FluentTheme.WatchSystemChanges(this, RefreshThemeColours);
 
@@ -250,7 +257,6 @@ public partial class MainWindow : Window
             _vm.ShowTownDistricts = _settings.ShowTownDistricts;
             _vm.ShowPoiTiers = _settings.ShowPoiTiers;
             _vm.ShowSidePanel = _settings.ShowSidePanel;
-            _vm.SideBarOnRight = _settings.SideBarOnRight;
             _vm.ToolPanelOnRight = _settings.ToolPanelOnRight;
             if (_settings.SidePanelWidth > 0)
                 _vm.PreferredSidePanelWidth = Math.Clamp(_settings.SidePanelWidth, SidePanelWidth.Min, SidePanelWidth.Max);
@@ -803,7 +809,12 @@ public partial class MainWindow : Window
         if (_vm.PreferredSidePanelWidth != _initialViewSettings.SidePanelWidth)
             _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
         if (_vm.ShowSidePanel != _initialViewSettings.ShowSidePanel) _settings.ShowSidePanel = _vm.ShowSidePanel;
-        if (_vm.SideBarOnRight != _initialViewSettings.SideBarOnRight) _settings.SideBarOnRight = _vm.SideBarOnRight;
+        // Each theme keeps its own side.
+        if (_vm.SideBarOnRight != _initialViewSettings.SideBarOnRight)
+        {
+            if (_vm.IsModernTheme) _settings.SideBarOnRight = _vm.SideBarOnRight;
+            else _settings.FlatSidePanelOnLeft = !_vm.SideBarOnRight;
+        }
         if (_vm.ToolPanelOnRight != _initialViewSettings.ToolPanelOnRight) _settings.ToolPanelOnRight = _vm.ToolPanelOnRight;
         if (_vm.ShowMessages != _initialViewSettings.ShowMessages) _settings.ShowMessages = _vm.ShowMessages;
         if (_vm.MessagesHeight != _initialViewSettings.MessagesHeight) _settings.MessagesHeight = _vm.MessagesHeight;
@@ -979,10 +990,34 @@ public partial class MainWindow : Window
         else _vm.ShowSidePanel = true;
     }
 
+    /// <summary>Puts the side panel (the Modern theme's side bar) on its chosen side, outside the left tool rail.</summary>
+    private void PlaceSideBar()
+    {
+        bool right = _vm.SideBarOnRight;
+        var side = right ? System.Windows.Controls.Dock.Right : System.Windows.Controls.Dock.Left;
+        // Moving the panel reloads its contents, so only move it when the side changes.
+        if (System.Windows.Controls.DockPanel.GetDock(SidePanel) != side)
+        {
+            RootDock.Children.Remove(SidePanel);
+            int rail = RootDock.Children.IndexOf(LeftRail);
+            RootDock.Children.Insert(right ? rail + 1 : rail, SidePanel);
+            System.Windows.Controls.DockPanel.SetDock(SidePanel, side);
+        }
+        // The Flat theme's tabs stay on top.
+        if (_vm.IsModernTheme) SideTabs.TabStripPlacement = side;
+        SidePanelEdge.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
+        SidePanelEdge.Visibility = _vm.SidePanelVisible ? Visibility.Visible : Visibility.Collapsed;
+        double line = _vm.SidePanelVisible ? 1 : 0;
+        SidePanel.BorderThickness = right ? new Thickness(line, 0, 0, 0) : new Thickness(0, 0, line, 0);
+        // On the left, the resize edge is at the panel's right: keep the close button and the land scroll bar clear of it.
+        SidePanelClose.Margin = new Thickness(0, 4, right ? 4 : 8, 0);
+        ((FrameworkElement)LandPanel.Parent).Margin = new Thickness(0, 0, right ? 0 : SidePanelEdge.Width, 0);
+    }
+
     /// <summary>Dragging the inner edge towards the map widens the panel from its shown width.</summary>
     private void SidePanelEdge_DragDelta(object sender, System.Windows.Controls.Primitives.DragDeltaEventArgs e)
     {
-        double change = _vm.IsModernTheme && !_vm.SideBarOnRight ? e.HorizontalChange : -e.HorizontalChange;
+        double change = _vm.SideBarOnRight ? -e.HorizontalChange : e.HorizontalChange;
         _vm.PreferredSidePanelWidth = SidePanelWidth.Dragged(_vm.PreferredSidePanelWidth, change, _vm.SidePanelAvailableWidth);
     }
 

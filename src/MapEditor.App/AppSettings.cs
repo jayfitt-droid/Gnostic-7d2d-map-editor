@@ -82,8 +82,11 @@ public sealed class AppSettings
     /// <summary>Whether the side panel was open when the editor last closed. Shown on a first run.</summary>
     public bool ShowSidePanel { get; set; } = true;
 
-    /// <summary>In the Modern theme, whether the side bar is on the right of the map. The Flat theme always has it there.</summary>
+    /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>
     public bool SideBarOnRight { get; set; }
+
+    /// <summary>In the Flat theme, whether the side panel is on the left of the map (#698). Off keeps it on the right.</summary>
+    public bool FlatSidePanelOnLeft { get; set; }
 
     /// <summary>Whether the tool panel is on the right of the map (#773).</summary>
     public bool ToolPanelOnRight { get; set; }
