@@ -37,18 +37,21 @@ public partial class MainWindow
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
         string? done = null;
+        IssueFix? target = null;
         var reached = GridRect.Empty;
         if (!_edits.Run(world, fix.Label, session =>
             {
-                done = IssueFixer.Apply(world, _vm.Prefabs, fix, session);
+                target = IssueFixer.FindTarget(world, fix);
+                if (target is null) return;
+                done = IssueFixer.Apply(world, _vm.Prefabs, target, session);
                 reached = session.Bounds;
             }))
             return;
-        if (done is not null)
+        if (done is not null && target is not null)
         {
             // Fixed again after an undo: the newest record replaces the old one.
-            _fixedIssues.RemoveAll(f => f.SameFixAs(fix));
-            _fixedIssues.Add(FixedIssue.Of(world, issue, done));
+            _fixedIssues.RemoveAll(f => f.SameFixAs(target));
+            _fixedIssues.Add(FixedIssue.Of(world, issue with { Fix = target }, done));
             _vm.HasFixedIssues = true;
         }
         Map.InvalidateRegion(reached);

@@ -27,6 +27,13 @@ public sealed class IssueFixerTests
 
     private static List<ValidationIssue> Validate(World world) => WorldValidator.Validate(world, Library);
 
+    private static SpawnPoint AddOutOfBoundsSpawn(World world)
+    {
+        var spawn = new SpawnPoint { X = world.GridToWorld(Size + 40), Y = Ground, Z = world.GridToWorld(200) };
+        world.Spawns.Add(spawn);
+        return spawn;
+    }
+
     /// <summary>A house at grid (500, 500) with a road along its east side whose ground is 3 m higher than the house's.</summary>
     private static (World World, PrefabInstance House) HouseBelowRoad()
     {
@@ -108,6 +115,115 @@ public sealed class IssueFixerTests
         IssueFixer.Apply(world, Library, issue.Fix!, session);
         session.Rollback();
         Assert.Equal(before, world.Height.Data);
+    }
+
+    [Theory]
+    [InlineData("undo")]
+    [InlineData("redo")]
+    [InlineData("rollback")]
+    public void Road_and_spawn_fixes_work_on_the_first_apply_after_list_snapshots_are_restored(string restore)
+    {
+        var (world, _) = HouseBelowRoad();
+        AddOutOfBoundsSpawn(world);
+        var issues = Validate(world);
+        var edits = new EditRunner(new UndoStack());
+        var edit = edits.Begin(world, "Edit other prefab and spawn");
+        Assert.True(edits.Step(edit, session =>
+        {
+            PrefabPlacer.Delete(world, Library, world.Prefabs[0], session);
+            SpawnHelper.Rotate(world, world.Spawns[0], 90, session);
+        }));
+        if (restore == "rollback")
+            edit.Rollback();
+        else
+        {
+            var step = edit.ToStep();
+            step.Swap();
+            if (restore == "redo")
+            {
+                issues = Validate(world);
+                step.Swap();
+            }
+        }
+
+        var road = Assert.Single(issues, i => i.Fix?.Kind == FixKind.LevelRoad).Fix!;
+        var spawn = Assert.Single(issues, i => i.Fix?.Kind == FixKind.MoveSpawn).Fix!;
+        Assert.DoesNotContain(road.Prefab!, world.Prefabs);
+        Assert.DoesNotContain(spawn.Spawn!, world.Spawns);
+        foreach (var fix in new[] { road, spawn })
+            ApplyFix(world, edits, fix);
+
+        Assert.DoesNotContain(Validate(world), i => i.Fix?.Kind is FixKind.LevelRoad or FixKind.MoveSpawn);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_spawn_fix_finds_the_live_spawn_after_undoing_its_move_or_a_later_edit(bool undoLaterEdit)
+    {
+        var world = WorldWithTraderAndSpawn();
+        var spawn = AddOutOfBoundsSpawn(world);
+        var fix = Assert.Single(Validate(world), i => i.Fix?.Kind == FixKind.MoveSpawn).Fix!;
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Move spawn", session => SpawnHelper.Move(world, spawn, Size + 20, 250, session)));
+        if (undoLaterEdit)
+            Assert.True(edits.Run(world, "Rotate other spawn", session => SpawnHelper.Rotate(world, world.Spawns[0], 90, session)));
+        Assert.NotNull(undo.Undo());
+        var live = world.Spawns[1];
+        Assert.NotSame(spawn, live);
+        Assert.Equal(undoLaterEdit ? 250 : 200, world.WorldToGrid((int)live.Z));
+
+        // ValidateAsync uses a record copy to bind the fix to the original object.
+        fix = fix with { Spawn = spawn };
+        ApplyFix(world, edits, fix);
+
+        Assert.Equal(world.GridToWorld(Size - 1 - IssueFixer.EdgeMargin), live.X);
+        Assert.Equal(world.GridToWorld(Size + 20), spawn.X);
+        Assert.DoesNotContain(Validate(world), i => i.Fix?.Kind == FixKind.MoveSpawn);
+    }
+
+    [Fact]
+    public void Fixes_for_deleted_objects_leave_the_world_alone()
+    {
+        var (world, house) = HouseBelowRoad();
+        var spawn = AddOutOfBoundsSpawn(world);
+        var fixes = Validate(world).Select(i => i.Fix).OfType<IssueFix>().ToArray();
+        Assert.Equal(2, fixes.Length);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Delete house and spawn", session =>
+        {
+            PrefabPlacer.Delete(world, Library, house, session);
+            SpawnHelper.Delete(world, spawn, session);
+        }));
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+        var otherSpawn = Assert.Single(world.Spawns);
+        var otherPosition = (otherSpawn.X, otherSpawn.Y, otherSpawn.Z);
+
+        foreach (var fix in fixes)
+            ApplyFix(world, edits, fix, expectChange: false);
+
+        Assert.Equal(height, world.Height.Data);
+        Assert.Equal(roads, world.Roads.Data);
+        Assert.Same(otherSpawn, Assert.Single(world.Spawns));
+        Assert.Equal(otherPosition, (otherSpawn.X, otherSpawn.Y, otherSpawn.Z));
+        Assert.Equal(Trader.Name, Assert.Single(world.Prefabs).Name);
+    }
+
+    private static string? ApplyFix(World world, EditRunner edits, IssueFix fix, bool expectChange = true)
+    {
+        string? done = null;
+        bool changed = false;
+        Assert.True(edits.Run(world, fix.Label, session =>
+        {
+            done = IssueFixer.Apply(world, Library, fix, session);
+            changed = session.HasChanges;
+        }));
+        if (expectChange) Assert.NotNull(done);
+        else Assert.Null(done);
+        Assert.Equal(expectChange, changed);
+        return done;
     }
 
     [Fact]
@@ -291,6 +407,28 @@ public sealed class IssueFixerTests
         world.Prefabs.Add(new PrefabInstance { Name = House.Name, Position = new Int3(world.GridToWorld(110), Ground, world.GridToWorld(110)) });
         var overlap = Assert.Single(Validate(world), i => i.Message.Contains("overlaps"));
         Assert.Null(overlap.Fix);
+    }
+
+    [Fact]
+    public void A_spawn_fixed_after_an_undo_is_recorded_at_its_new_place()
+    {
+        var world = WorldWithTraderAndSpawn();
+        var old = AddOutOfBoundsSpawn(world);
+        var issue = Assert.Single(Validate(world), i => i.Fix is not null);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Rotate other spawn", session => SpawnHelper.Rotate(world, world.Spawns[0], 90, session)));
+        Assert.NotNull(undo.Undo());
+
+        // As the Fix button does it.
+        var target = IssueFixer.FindTarget(world, issue.Fix!)!;
+        var fixedIssue = FixedIssue.Of(world, issue with { Fix = target }, ApplyFix(world, edits, target)!);
+
+        Assert.NotSame(old, target.Spawn);
+        Assert.Equal((Size - 1 - IssueFixer.EdgeMargin, 200), (fixedIssue.X, fixedIssue.Z));
+        Assert.True(fixedIssue.Holds(world, Validate(world)));
+        Assert.NotNull(undo.Undo());
+        Assert.False(fixedIssue.Holds(world, Validate(world)));
     }
 
     [Fact]
