@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -851,17 +852,19 @@ public static class FeatureStage
 
     // ---- Long rivers ----
 
-    private static readonly Dictionary<string, ((float X, float Y) A, (float X, float Y) B)?> Ends = new(StringComparer.OrdinalIgnoreCase);
+    private sealed record CachedRiverEnds(((float X, float Y) A, (float X, float Y) B)? Value);
+
+    private static readonly ConditionalWeakTable<StampImage, CachedRiverEnds> Ends = new();
 
     /// <summary>
     /// Where the river in a stamp leaves its edges, in stamp pixels: the two biggest stretches of the border its
     /// water (or alpha) touches, each moved 32 px in so joined stamps overlap. Null if it doesn't cross the stamp.
     /// </summary>
-    internal static ((float X, float Y) A, (float X, float Y) B)? RiverEnds(StampImage stamp)
-    {
-        lock (Ends)
-            if (Ends.TryGetValue(stamp.Name, out var known)) return known;
+    internal static ((float X, float Y) A, (float X, float Y) B)? RiverEnds(StampImage stamp) =>
+        Ends.GetValue(stamp, static image => new(FindRiverEnds(image))).Value;
 
+    private static ((float X, float Y) A, (float X, float Y) B)? FindRiverEnds(StampImage stamp)
+    {
         int s = stamp.Size, band = Math.Max(2, s / 64);
         // Border pixels as a position along the perimeter, so a run round a corner stays one stretch.
         var points = new List<(int T, int X, int Y)>();
@@ -902,7 +905,6 @@ public static class FeatureStage
                 result = (End(two[0]), End(two[1]));
             }
         }
-        lock (Ends) Ends[stamp.Name] = result;
         return result;
     }
 
