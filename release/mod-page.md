@@ -4,7 +4,7 @@
 
 ## New in v2.8.1
 
-- Tighter controls make sure that no custom prefabs from mods are packaged with your custom maps.
+- Tighter controls to make sure that no custom prefabs from mods are packaged with your custom maps.
 
 ## New in v2.8.0
 

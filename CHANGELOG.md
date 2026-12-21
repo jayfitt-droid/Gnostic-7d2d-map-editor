@@ -8,7 +8,7 @@ A small fix release. Copies of v2.8.0 update to this version from **Help > Check
 
 ### Changes
 
-- **Package maps:** tighter controls make sure that no custom prefabs from mods are packaged with your custom maps. ([#743](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/743))
+- **Package maps:** tighter controls to make sure that no custom prefabs from mods are packaged with your custom maps. ([#743](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/743))
 
 ### Known issues
 
