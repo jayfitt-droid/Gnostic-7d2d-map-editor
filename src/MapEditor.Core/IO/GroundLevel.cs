@@ -51,6 +51,14 @@ public static class GroundLevel
         return (p.Position.Y, false);
     }
 
+    /// <summary>The box Y when the library knows the prefab, otherwise the Y and form used for export.</summary>
+    internal static (int Y, bool AtGroundLevel) ForComparison(PrefabInstance p, PrefabLibrary? library)
+    {
+        if (library?.Find(p.Name) is { } info)
+            return (p.Position.Y + (p.NeedsGroundLevelOffset ? info.YOffset : 0), false);
+        return ForFile(p, library);
+    }
+
     /// <summary>The prefabs export can't write at ground level, because <paramref name="library"/> doesn't know them.</summary>
     public static List<PrefabInstance> KeptInBoxForm(IEnumerable<PrefabInstance> prefabs, PrefabLibrary? library) =>
         prefabs.Where(p => !ForFile(p, library).AtGroundLevel).ToList();
