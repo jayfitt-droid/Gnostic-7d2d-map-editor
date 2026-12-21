@@ -361,6 +361,33 @@ public sealed class PrefabGroupTests
         }
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Group_with_a_stale_member_after_rollback_rejects_the_entire_delete(bool staleSpawn)
+    {
+        var world = TestWorlds.Flat(1024);
+        var prefab = Add(world, Poi, 0, 0);
+        var spawn = new SpawnPoint { X = 100, Y = 40, Z = 100 };
+        world.Spawns.Add(spawn);
+        var group = new PrefabGroup(world, Library, [prefab], [spawn]);
+        var edits = new EditRunner(new UndoStack());
+        Assert.False(edits.Run(world, "Failed edit", session =>
+        {
+            if (staleSpawn) SpawnHelper.Delete(world, spawn, session);
+            else PrefabPlacer.Delete(world, Library, prefab, session);
+            throw new InvalidOperationException();
+        }));
+        var currentPrefab = Assert.Single(world.Prefabs);
+        var currentSpawn = Assert.Single(world.Spawns);
+        var rejected = new EditSession("Delete stale group", world);
+
+        Assert.Throws<ArgumentException>(() => group.Delete(rejected));
+        Assert.True(rejected.Bounds.IsEmpty);
+        Assert.Same(currentPrefab, Assert.Single(world.Prefabs));
+        Assert.Same(currentSpawn, Assert.Single(world.Spawns));
+    }
+
     [Fact]
     public void Delete_removes_the_group_and_restores_it_with_one_undo()
     {

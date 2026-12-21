@@ -750,6 +750,40 @@ public sealed class BridgeToolTests : IDisposable
     }
 
     [Fact]
+    public async Task Stale_bridge_after_cancelled_edit_cannot_take_down_the_restored_bridge()
+    {
+        var world = Strait();
+        var bare = Take(world);
+        var bridges = new List<PlacedBridge>();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.True(edits.Run(world, "Build bridge", s => BuildAcrossSea(world, bridges, s)));
+        var stale = Assert.Single(bridges);
+        var built = Take(world);
+
+        Assert.False(await edits.RunInBackgroundAsync(world, "Cancelled edit", s =>
+        {
+            BridgeTool.Remove(world, bridges, stale, s);
+            throw new OperationCanceledException();
+        }, cancel: TestContext.Current.CancellationToken));
+        var restored = Assert.Single(bridges);
+        Assert.NotSame(stale, restored);
+        var pieces = world.Prefabs.ToArray();
+        var rejected = new EditSession("Delete stale bridge", world);
+
+        Assert.Throws<ArgumentException>("bridge", () => BridgeTool.Remove(world, bridges, stale, rejected));
+        Assert.True(rejected.Bounds.IsEmpty);
+        AssertSame(built, world);
+        Assert.Equal(pieces, world.Prefabs);
+        Assert.Same(restored, Assert.Single(bridges));
+        Assert.Equal("Build bridge", undo.UndoName);
+
+        Assert.True(edits.Run(world, "Delete restored bridge", s => BridgeTool.Remove(world, bridges, restored, s)));
+        Assert.Empty(bridges);
+        AssertSame(bare, world);
+    }
+
+    [Fact]
     public void Building_is_one_undo_step_and_undo_takes_it_back()
     {
         var world = Strait();

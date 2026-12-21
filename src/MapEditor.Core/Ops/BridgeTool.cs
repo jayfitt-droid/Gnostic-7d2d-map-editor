@@ -478,6 +478,7 @@ public static class BridgeTool
     /// </summary>
     public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session)
     {
+        if (!bridges.Contains(bridge)) throw new ArgumentException("The bridge isn't in the list.", nameof(bridge));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         TakeDown(world, bridge, session, HandOn(world, bridges, bridge));
         bridges.Remove(bridge);
