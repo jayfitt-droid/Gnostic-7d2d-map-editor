@@ -1789,7 +1789,7 @@ public sealed partial class MapView : FrameworkElement
     /// <summary>A prefab's footprint in map coordinates (its position is the south-west min corner in world coords).</summary>
     private Rect PrefabMapRect(PrefabInstance p, int half)
     {
-        var (sx, sz) = Prefabs.Find(p.Name)?.Footprint(p.Rotation) ?? (8, 8);
+        var (sx, sz) = Prefabs.Find(p.Name)?.Footprint(p.Rotation) ?? (WorldQuery.MissingPrefabSize, WorldQuery.MissingPrefabSize);
         int size = half * 2;
         double u = p.Position.X + half;
         double vTop = size - (p.Position.Z + half + sz);

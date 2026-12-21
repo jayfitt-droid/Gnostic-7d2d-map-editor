@@ -60,6 +60,12 @@ public sealed class PrefabToolController
 
     public World? World { get; set; }
 
+    /// <summary>The prefab facts saved in the project, for a prefab the game folder no longer has.</summary>
+    public Func<IReadOnlyList<StoredPrefabInfo>?>? StoredPrefabs { get; set; }
+
+    private StoredPrefabInfo? StoredFor(PrefabInstance prefab) =>
+        StoredPrefabs?.Invoke()?.FirstOrDefault(p => string.Equals(p.Name, prefab.Name, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The Bridge tool's bridge a prefab is a piece of, if any. Its pieces are never picked singly.</summary>
     public Func<PrefabInstance, PlacedBridge?>? BridgeOf { get; set; }
 
@@ -301,7 +307,9 @@ public sealed class PrefabToolController
             _vm.Status = "Pick the replacement in the prefab list first.";
             return;
         }
-        if (info.IsStreetTile != (Library.Find(old.Name)?.IsStreetTile ?? false))
+        var oldInfo = Library.Find(old.Name);
+        var stored = StoredFor(old);
+        if (info.IsStreetTile != (oldInfo?.IsStreetTile ?? stored?.IsStreetTile ?? false))
         {
             _vm.Status = "Street tiles can only be swapped for street tiles, and POIs for POIs.";
             return;
@@ -309,7 +317,7 @@ public sealed class PrefabToolController
         PrefabInstance placed = null!;
         if (!Run(world, $"Replace {old.Name}", session =>
             {
-                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session);
+                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session, stored);
                 placed = p;
                 AddParts(world, info, new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation), lot?.Tile);
             }, PrefabReplaced))
@@ -449,7 +457,7 @@ public sealed class PrefabToolController
     {
         if (Locked(p)) return;
         int removed = 0;
-        if (!Run(world, "Delete " + p.Name, session => removed = PrefabPlacer.Delete(world, Library, p, session))) return;
+        if (!Run(world, "Delete " + p.Name, session => removed = PrefabPlacer.Delete(world, Library, p, session, StoredFor(p)))) return;
         if (ReferenceEquals(_selected, p) || !world.ShownPrefabs.Contains(_selected!)) Select(null);
         _vm.Status = removed > 1 ? $"Deleted {p.Name} and the {removed - 1} prefabs on it." : $"Deleted {p.Name}.";
     }
@@ -686,7 +694,7 @@ public sealed class PrefabToolController
         var info = Library.Find(p.Name);
         if (info is null || World is not { } world)
         {
-            _vm.SelectionText = "Not in the game folder's prefabs, so it can only be deleted.";
+            _vm.SelectionText = "Not in the game folder's prefabs, so it can only be replaced or deleted.";
             return;
         }
         var spot = new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation);

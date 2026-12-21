@@ -15,6 +15,9 @@ public sealed record PointInfo(
 
 public static class WorldQuery
 {
+    /// <summary>The side length in metres of the map square for a missing prefab.</summary>
+    public const int MissingPrefabSize = 8;
+
     public static string FormatGameCoordinates(int x, int z) =>
         $"{FormatEastWest(x)}, {FormatNorthSouth(z)}";
 
@@ -88,8 +91,8 @@ public static class WorldQuery
         {
             var info = prefabs.Find(p.Name);
             if (accept is not null && !accept(info)) continue;
-            var (sx, sz) = info?.Footprint(p.Rotation) ?? (1, 1);
-            if (wx < p.Position.X || wz < p.Position.Z || wx >= p.Position.X + sx || wz >= p.Position.Z + sz) continue;
+            var (sx, sz) = info?.Footprint(p.Rotation) ?? (MissingPrefabSize, MissingPrefabSize);
+            if (wx < p.Position.X || wz < p.Position.Z || wx >= (long)p.Position.X + sx || wz >= (long)p.Position.Z + sz) continue;
             long area = (long)sx * sz;
             if (area < bestArea) { best = p; bestArea = area; }
         }

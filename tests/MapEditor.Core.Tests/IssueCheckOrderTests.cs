@@ -55,8 +55,9 @@ public sealed class IssueCheckOrderTests
         var spawns = issues.Where(issue => issue.CheckHeading == "Spawn points").ToArray();
         Assert.Equal(2, spawns.Length);
         Assert.Equal(["Under water", "Outside"], spawns.Select(issue => issue.Value));
-        var missing = Assert.Single(issues, issue => issue.CheckHeading == "Missing prefabs");
-        Assert.Equal(("missing_house", "2\u00D7", "Count"), (missing.Title, missing.Value, missing.ValueName));
+        var missing = issues.Where(issue => issue.CheckHeading == "Missing prefabs").ToArray();
+        Assert.Equal(["(0, 0)", "(10, 0)"], missing.Select(issue => issue.Value));
+        Assert.All(missing, issue => Assert.Equal(("missing_house", "Position"), (issue.Title, issue.ValueName)));
         Assert.All(issues, issue =>
         {
             Assert.False(string.IsNullOrWhiteSpace(issue.Subject));
@@ -64,6 +65,62 @@ public sealed class IssueCheckOrderTests
         });
         Assert.All(issues.GroupBy(issue => issue.CheckHeading), group =>
             Assert.Single(group.Select(issue => issue.ValueName).Distinct()));
+    }
+
+    [Fact]
+    public void Missing_copies_have_their_own_rows_and_teleport_stops_in_name_then_world_order()
+    {
+        var world = TestWorlds.Flat(128);
+        world.Prefabs.AddRange([
+            new() { Name = "aardvark", Position = new Int3(-80, 40, 70) },
+            new() { Name = "Barn", Position = new Int3(3, 40, 2) },
+            new() { Name = "barn", Position = new Int3(0, 40, 0) },
+            new() { Name = "Zoo", Position = new Int3(20, 40, 20) },
+        ]);
+        var library = PrefabLibrary.Of([new PrefabInfo("house", "POIs", new Int3(2, 2, 2), -1, 0, 1, [], null)]);
+
+        var rows = WorldValidator.Validate(world, library).Where(i => i.CheckHeading == "Missing prefabs").ToArray();
+
+        Assert.Equal(["aardvark", "Barn", "barn", "Zoo"], rows.Select(i => i.Subject));
+        Assert.Equal([(0, 127), (71, 70), (68, 68), (88, 88)], rows.Select(i => (i.X!.Value, i.Z!.Value)));
+        Assert.Equal(["(-80, 70)", "(3, 2)", "(0, 0)", "(20, 20)"], rows.Select(i => i.Value));
+        Assert.All(rows, row =>
+        {
+            Assert.Equal(IssueSeverity.Warning, row.Severity);
+            Assert.Equal("Position", row.ValueName);
+            Assert.Equal($"{row.Subject} at {row.Value} is not in the game folder; the game will skip it.", row.Message);
+        });
+        // The two barns are less than 5 m apart, so they share a stop.
+        var stops = TeleportList.Build(world, rows, library);
+        Assert.Equal([1, 2, 1], stops.Select(stop => stop.Issues.Count));
+        Assert.Equal(rows, stops.SelectMany(stop => stop.Issues));
+        Assert.All(stops, stop => Assert.StartsWith("teleport ", stop.Command));
+    }
+
+    [Fact]
+    public void Missing_prefab_rows_have_their_own_cap_and_count_unlisted_copies()
+    {
+        var world = TestWorlds.Flat(128);
+        var library = PrefabLibrary.Of([new PrefabInfo("house", "POIs", new Int3(2, 2, 2), -1, 0, 1, [], null)]);
+        for (int i = 0; i < WorldValidator.MaxIssues + 2; i++)
+        {
+            world.Prefabs.Add(new() { Name = "missing", Position = new Int3(i, 40, 0) });
+            world.Prefabs.Add(new() { Name = "house", Position = new Int3(i + 100, 40, 0) });
+        }
+
+        var issues = WorldValidator.Validate(world, library);
+        var rows = issues.Where(i => i.CheckHeading == "Missing prefabs").ToArray();
+
+        Assert.Equal(WorldValidator.MaxIssues, issues.Count(i => i.CheckHeading == "Prefab bounds"));
+        Assert.Equal(WorldValidator.MaxIssues + 1, rows.Length);
+        Assert.All(rows[..^1], row => Assert.Equal(IssueSeverity.Warning, row.Severity));
+        Assert.Equal(FormattableString.Invariant($"({WorldValidator.MaxIssues - 1}, 0)"), rows[^2].Value);
+        var summary = rows[^1];
+        Assert.Equal(IssueSeverity.Info, summary.Severity);
+        Assert.Equal("… and 2 more missing prefabs.", summary.Message);
+        Assert.Equal("2 more not listed", summary.Subject);
+        Assert.Equal("Position", summary.ValueName);
+        Assert.False(summary.HasLocation);
     }
 
     [Fact]
