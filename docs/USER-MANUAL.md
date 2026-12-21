@@ -115,7 +115,7 @@ The window has these areas.
 | **Tool panel** (left of the map) | The settings of the terrain brushes, **Stamp** and **Mountain range**, with **Size** and **Strength**. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
 | **Tool options** (below the ribbon) | The settings for the other tools, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
 | **Left rail** | The **size** slider for the paint brushes and roads. |
-| **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the left edge of the panel to make it wider or narrower. |
+| **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
 The side panel leaves space for the map. If you make the window narrower, the panel can also get narrower. When you make the window wider again, the panel gets its width back. The editor remembers the width you set when you close it.
@@ -131,7 +131,7 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 **Raise**, **Lower**, **Flatten**, **Smooth**, **Roughen**, **Erode**, **Stamp** and **Mountain range** have a tool panel. The panel is at the side of the map. For these tools, the editor does not show the tool options row or the left rail.
 
 - To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Options**.
-- To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side bar is on the same side, the panel is between the side bar and the map.
+- To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
 - To read the full hint of the tool, point at the name of the tool at the top of the panel.
 
 A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. The card shows again when you start the editor again. On a small map, the card does not show this instruction.
