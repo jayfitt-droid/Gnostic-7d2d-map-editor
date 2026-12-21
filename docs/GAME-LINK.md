@@ -1,6 +1,6 @@
 # Gnostic Game Link: developer guide
 
-Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.5.0.zip` for game 3.4 or `GnosticGameLink-1.5.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, list the POIs in a loaded world, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
+Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.6.0.zip` for game 3.4 or `GnosticGameLink-1.6.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, list the POIs in a loaded world, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
 
 This guide is for developers. To install and use the mod with the editor, see the [user manual](USER-MANUAL.md#use-gnostic-game-link).
 
@@ -13,7 +13,7 @@ This guide is for developers. To install and use the mod with the editor, see th
 - The mod works in single-player and when the game on this PC is the host. `STATUS`, `PINS`, `PINSACK` and `SHOW` work in any game state.
 - The game does not load the mod when Easy Anti-Cheat (EAC) is on (`SkipWithAntiCheat`).
 
-The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Game Link 1.4.0 adds FLY. Game Link 1.5.0 adds POIS. Gnostic - 7D2D Map Editor needs Game Link 1.5.0 for POIS, 1.4.0 or later for FLY, and 1.2.0 or later for the other commands.
+The current protocol version is **2**, supported by Gnostic Game Link 1.1.0 and later. Game Link 1.2.0 adds a save backup before REBUILD, the `backup` field in `op`, and a list of chunks in place of a centre and radius in the REBUILD request file. Game Link 1.3.0 adds the `editor` console command (show the player's place in the editor) and the vehicle heading. Game Link 1.3.1 adds the game 2.x build and uses the same protocol as 1.3.0. Game Link 1.4.0 adds FLY. Game Link 1.5.0 adds POIS. Game Link 1.6.0 adds an optional argument to REBUILD (the number of save backups to keep) and to FLY (protect the player). Gnostic - 7D2D Map Editor needs Game Link 1.6.0 for these two arguments, 1.5.0 or later for POIS, 1.4.0 or later for FLY, and 1.2.0 or later for the other commands.
 
 ## Session token
 
@@ -50,8 +50,8 @@ GNOSTICLINK 2 <token> WAYPOINT <x> <z> <prefab>
 GNOSTICLINK 2 <token> PICTURE <camX> <camY> <camZ> <lookX> <lookY> <lookZ>
 GNOSTICLINK 2 <token> LEAVE
 GNOSTICLINK 2 <token> OPEN <id>
-GNOSTICLINK 2 <token> REBUILD <id>
-GNOSTICLINK 2 <token> FLY <id>
+GNOSTICLINK 2 <token> REBUILD <id> [<keep>]
+GNOSTICLINK 2 <token> FLY <id> [PROTECT]
 GNOSTICLINK 2 <token> POIS <id>
 GNOSTICLINK 2 <token> PINS
 GNOSTICLINK 2 <token> PINS <world-key>
@@ -135,13 +135,15 @@ Write a UTF-8 file named `flight-<id>.txt` beside `session-token`. Use 16 lowerc
 3. Camera speed in metres per second, from 2 to 60.
 4. From 2 to 8192 camera points. Write each point as `x y z` in game metres on its own line. Use periods for decimal points and single spaces between coordinates. Heights range from 0 to 255 metres.
 
-Send `FLY <id>`. The mod consumes the file once. A successful reply has `"ok":true` and means the flight started. The camera waits for the start chunks to draw before moving. The game log records the start and end reason. Press Esc in the game to stop the flight. The flight also stops when the game pauses.
+Send `FLY <id>`. The mod consumes the file once. A successful reply has `"ok":true` and means the flight started. The camera waits for the start chunks to draw before moving. The game log records the start, whether the player is protected, and the end reason. Press Esc in the game to stop the flight. The flight also stops when the game pauses.
+
+From Game Link 1.6.0, send `FLY <id> PROTECT` to protect the player during the flight: enemies cannot hurt the player. The word must be exactly `PROTECT`; any other argument gets `bad_request`. The protection starts before the camera waits for the start chunks, and ends when the flight ends, stops early or fails. The mod sets only the player's god mode flag, which the game does not save. It does not add the god buff. If the player already had god mode on, the mod leaves it on. The game's own god mode key switches the same flag, so pressing it once during the flight ends the protection. A refused request changes nothing, also the protection of a flight in progress. A mod older than 1.6.0 replies to a request with an argument with `bad_request`.
 
 ### REBUILD
 
 Continues the exact save from the preceding Game Link LEAVE in the same game session. Capture the target save and player position from STATUS while the save is ready. Wait for LEAVE to reach `at_menu` and write the new world files before sending REBUILD.
 
-Write a UTF-8 file named `rebuild-<id>.txt` beside `session-token`, then send `REBUILD <id>`. Use 16 lowercase hexadecimal characters for the ID. The file is at most 16 MiB and has these lines in this order.
+Write a UTF-8 file named `rebuild-<id>.txt` beside `session-token`, then send `REBUILD <id>` or, from Game Link 1.6.0, `REBUILD <id> <keep>`. `<keep>` is the number of backups of the save to keep, from `1` to `10`, in digits with no sign and no leading zero. Without it, the mod keeps 3. Any other value gets `bad_request` for the whole request, so the mod backs up, deletes and rebuilds nothing. A mod older than 1.6.0 replies to a request with `<keep>` with `bad_request`. Use 16 lowercase hexadecimal characters for the ID. The file is at most 16 MiB and has these lines in this order.
 
 1. Expiry as Unix seconds in UTC, two minutes after the client writes the request.
 2. The world folder name.
@@ -158,7 +160,7 @@ Poll STATUS for the returned ID with `kind` set to `rebuild`. Its state is `rebu
 
 #### Save backup
 
-Game Link 1.2.0 and later back up the save before a REBUILD changes it. While the game is at the main menu and the save files are closed, the mod copies the whole save folder to `GnosticGameLink\Backups\<world>\<save> <yyyy-MM-dd HHmmss>`, with the local time. From 1.3.1, this path is inside the game's user data folder shown on the editor's **World** tab. The default user data folder is `%APPDATA%\7DaysToDie`. Older versions always use that default folder for backups. With Undead Legacy, the backup path starts at the user data root. The copy runs on a worker thread, so the game does not stop. The mod copies to a folder with the suffix `.partial` first, and renames it when the copy is complete. It keeps the last 3 backups of each save. It deletes older backups, and incomplete copies of the same save, only after the new copy is complete. The game does not show the backups as saves.
+Game Link 1.2.0 and later back up the save before a REBUILD changes it. While the game is at the main menu and the save files are closed, the mod copies the whole save folder to `GnosticGameLink\Backups\<world>\<save> <yyyy-MM-dd HHmmss>`, with the local time. From 1.3.1, this path is inside the game's user data folder shown on the editor's **World** tab. The default user data folder is `%APPDATA%\7DaysToDie`. Older versions always use that default folder for backups. With Undead Legacy, the backup path starts at the user data root. The copy runs on a worker thread, so the game does not stop. The mod copies to a folder with the suffix `.partial` first, and renames it when the copy is complete. It keeps the last 3 backups of each save or, from 1.6.0, the number in the REBUILD request. It deletes older backups, and incomplete copies of the same save, only after the new copy is complete. The game does not show the backups as saves.
 
 The operation's `backup` field gives the backup folder from then on. If the copy fails (for example, the save folder is missing, the disk is full, or a file cannot be copied), the operation fails with `backup_failed`. The mod then does not open the save and does not rebuild. The game stays at the main menu. The game log has the cause, after `[Gnostic Game Link]`.
 
