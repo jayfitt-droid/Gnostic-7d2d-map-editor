@@ -1,3 +1,4 @@
+using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.Core.Edit;
@@ -47,6 +48,14 @@ public partial class MainWindow : IDocumentHost
         if (_roadPlanTools.IsDragging) _roadPlanTools.InvalidateGround();
         Map.ReleaseMouseCapture();
         if (_vm.IsLandMode && Mouse.Captured is Thumb thumb) thumb.CancelDrag();
+    }
+
+    void IDocumentHost.CommitFocusedField()
+    {
+        // A menu or toolbar can take keyboard focus while the field keeps logical focus in the window.
+        if (FocusManager.GetFocusedElement(this) is TextBox box &&
+            box.GetBindingExpression(TextBox.TextProperty) is { IsDirty: true } binding)
+            binding.UpdateSource();
     }
 
     bool IDocumentHost.IsNewLandWorld => IsNewLandWorld;
