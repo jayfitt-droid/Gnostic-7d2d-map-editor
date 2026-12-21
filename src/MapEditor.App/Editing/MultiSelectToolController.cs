@@ -9,7 +9,7 @@ namespace MapEditor.App.Editing;
 
 /// <summary>Picks and edits a group on the map. A drag previews one transform and applies it on release.</summary>
 public sealed class MultiSelectToolController(MapView map, MainViewModel vm, EditRunner edits,
-    Func<PrefabInstance, bool> isManualBridgePiece, Func<PrefabInstance, bool> isStageBridgePiece)
+    Func<BridgeOwners> bridges)
 {
     private sealed record Gesture(Point Start, bool Shift, PrefabInstance? Prefab, SpawnPoint? Spawn, bool Moving);
 
@@ -75,7 +75,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             var spawn = SpawnHelper.Near(world, (float)at.X, (float)(world.Size - at.Y), (float)Math.Max(4, 8 / map.Scale));
             var prefab = spawn is null ? WorldQuery.PrefabAt(world, world.GridToWorld((int)Math.Floor(at.X)),
                 world.GridToWorld((int)Math.Floor(world.Size - at.Y)), vm.Prefabs, info => info is not { IsPart: true }) : null;
-            if (prefab is not null && isManualBridgePiece(prefab)) prefab = null;
+            if (prefab is not null && bridges().ToolOwner(prefab) is not null) prefab = null;
             bool shift = e.Modifiers.HasFlag(ModifierKeys.Shift);
             bool moving = !shift && (spawn is not null && _spawns.Contains(spawn) || prefab is not null && _prefabs.Contains(prefab));
             _gesture = new Gesture(at, shift, prefab, spawn, moving);
@@ -111,7 +111,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             }
             if (!gesture.Shift) ClearSelection();
             var hits = PrefabGroup.InBox(world, vm.Prefabs, box.Left, world.Size - box.Bottom,
-                box.Right, world.Size - box.Top, isManualBridgePiece);
+                box.Right, world.Size - box.Top, p => bridges().ToolOwner(p) is not null);
             _prefabs.UnionWith(hits.Prefabs);
             _spawns.UnionWith(hits.Spawns);
             EndGesture();
@@ -131,7 +131,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     }
 
     private PrefabGroup Capture(World world) =>
-        new(world, vm.Prefabs, _prefabs, _spawns, p => isManualBridgePiece(p) || isStageBridgePiece(p));
+        new(world, vm.Prefabs, _prefabs, _spawns, bridges().IsBridgePiece);
 
     private (int X, int Z) DragDelta()
     {

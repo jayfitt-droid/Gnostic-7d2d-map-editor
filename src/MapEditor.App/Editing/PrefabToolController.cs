@@ -66,8 +66,8 @@ public sealed class PrefabToolController
     private StoredPrefabInfo? StoredFor(PrefabInstance prefab) =>
         StoredPrefabs?.Invoke()?.FirstOrDefault(p => string.Equals(p.Name, prefab.Name, StringComparison.OrdinalIgnoreCase));
 
-    /// <summary>The Bridge tool's bridge a prefab is a piece of, if any. Its pieces are never picked singly.</summary>
-    public Func<PrefabInstance, PlacedBridge?>? BridgeOf { get; set; }
+    /// <summary>The project's bridges now. The Bridge tool's are picked whole; the Highways stage's can't be changed by hand.</summary>
+    public Func<BridgeOwners>? Bridges { get; set; }
 
     /// <summary>The Bridge tool's bridge at a map point, including its ramps, for Select when there is no prefab there.</summary>
     public Func<Point, PlacedBridge?>? BridgeAt { get; set; }
@@ -77,16 +77,13 @@ public sealed class PrefabToolController
     public event EventHandler? PrefabMoved;
     public event EventHandler? PrefabReplaced;
 
-    /// <summary>Whether a prefab is a piece of one of the Highways stage's bridges, which can't be changed by hand.</summary>
-    public Func<PrefabInstance, bool>? IsStageBridge { get; set; }
-
     private const string StageBridgeNote =
         "This is part of a bridge the Highways stage built. Re-run or undo Highways to change it.";
 
     /// <summary>True (and says why) when <paramref name="p"/> is a stage bridge piece, which stays as the stage built it.</summary>
     private bool Locked(PrefabInstance? p)
     {
-        if (p is null || IsStageBridge?.Invoke(p) != true) return false;
+        if (p is null || Bridges?.Invoke().IsStagePiece(p) != true) return false;
         _vm.Status = StageBridgeNote;
         return true;
     }
@@ -97,14 +94,14 @@ public sealed class PrefabToolController
     /// </summary>
     private bool CoversBridge(List<PrefabInstance> covered)
     {
-        if (!covered.Any(p => IsStageBridge?.Invoke(p) == true || BridgeOf?.Invoke(p) is not null)) return false;
+        if (Bridges?.Invoke() is not { } bridges || !covered.Any(bridges.IsBridgePiece)) return false;
         _vm.Status = "That would replace part of a bridge. Move it somewhere else, or delete the bridge first.";
         return true;
     }
 
     private bool Redirect(PrefabInstance? p)
     {
-        if (p is null || BridgeOf?.Invoke(p) is not { } bridge) return false;
+        if (p is null || Bridges?.Invoke().ToolOwner(p) is not { } bridge) return false;
         BridgePicked?.Invoke(this, bridge);
         return true;
     }

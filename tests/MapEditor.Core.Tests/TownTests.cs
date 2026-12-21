@@ -1,7 +1,9 @@
 using System.Numerics;
+using System.Text.Json;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -301,6 +303,134 @@ public sealed class TownTests
         Assert.Null(Covering(keep, 620, 620));
     }
 
+    private static readonly PrefabLibrary BridgeLibrary = PrefabLibrary.Of(MakeLibrary().Concat(
+    [
+        new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
+        new PrefabInfo(BridgeOp.End, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
+    ]));
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Town_replacement_leaves_the_whole_bridge_ready_for_teardown(bool stage)
+    {
+        var world = TestWorlds.Flat(1024, roads: true);
+        var line = new BridgeLine(false, 460, 456, 20);
+        var kit = BridgeKit.From(BridgeLibrary)!;
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        var bridges = new List<PlacedBridge>();
+        var roads = new List<HighwayRoad>();
+        var house = new PrefabInstance { Name = "house_01", Position = new Int3(world.GridToWorld(620), 41, world.GridToWorld(620)) };
+        Assert.True(edits.Run(world, "Build bridge", s =>
+        {
+            if (stage)
+            {
+                s.TouchList(roads, r => r.Clone(), line.Rect);
+                roads.Add(BridgeOp.Build(world, new BridgePlan(kit, line.AlongZ, line.Line, line.Start, line.Pieces, 44), s));
+            }
+            else BridgeTool.Add(world, kit, bridges, line, 44, s, wrecks: false);
+            s.TouchList(world.Prefabs, p => p.Clone(), new GridRect(620, 620, 640, 642));
+            world.Prefabs.Add(house);
+        }));
+        var pieces = stage ? roads.Single().Prefabs : bridges.Single().Prefabs;
+        string BridgeRecords() => JsonSerializer.Serialize(bridges) + JsonSerializer.Serialize(roads);
+        var records = BridgeRecords();
+        var height = (ushort[])world.Height.Data.Clone();
+        var paint = (byte[])world.Roads!.Data.Clone();
+        var before = world.Prefabs.Select(PlacedPrefab.Of).ToList();
+        var areas = new List<GridRect> { line.Rect };
+        if (!stage)
+        {
+            var bridge = bridges.Single();
+            Assert.True(bridge.StartRampLength > 0);
+            Assert.True(bridge.EndRampLength > 0);
+            areas.Add(new GridRect(line.Start - (int)bridge.StartRampLength!.Value, line.Rect.Z0, line.Start, line.Rect.Z1));
+            areas.Add(new GridRect(line.End, line.Rect.Z0, line.End + (int)bridge.EndRampLength!.Value, line.Rect.Z1));
+        }
+        var selection = new GridRect(300, 300, 900, 900);
+        TownPlan Plan()
+        {
+            var result = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, selection,
+                new TownOptions(Town, 5) { Bridges = new BridgeOwners(bridges, roads), ConnectRoads = false });
+            result.Ground = 65;
+            return result;
+        }
+        var plan = Plan();
+
+        Assert.Equal(house, Assert.Single(plan.Removed));
+        Assert.Contains(stage ? "2 cells left out for bridges" : "4 cells left out for bridges", plan.Warnings);
+        foreach (var area in areas)
+        {
+            Assert.DoesNotContain(plan.Tiles, t => t.Cells.X0 < area.X1 && t.Cells.X1 > area.X0
+                && t.Cells.Z0 < area.Z1 && t.Cells.Z1 > area.Z0);
+        }
+        Assert.NotNull(Covering(plan, 500, 440));
+
+        Assert.False(edits.Run(world, "Cancel town", s =>
+        {
+            TownGenerator.Apply(world, BridgeLibrary, plan, s);
+            throw new OperationCanceledException();
+        }));
+        AssertRestored();
+
+        plan = Plan();
+        Assert.True(edits.Run(world, "Build town", s => TownGenerator.Apply(world, BridgeLibrary, plan, s)));
+        Assert.DoesNotContain(world.Prefabs, PlacedPrefab.Of(house).Matches);
+        Assert.Equal(records, BridgeRecords());
+        Assert.All(pieces, piece => Assert.Single(world.Prefabs, piece.Matches));
+        foreach (var area in areas)
+            for (int z = area.Z0; z < area.Z1; z++)
+                Assert.True(height.AsSpan(z * world.Size + area.X0, area.X1 - area.X0)
+                    .SequenceEqual(world.Height.Row(z).Slice(area.X0, area.X1 - area.X0)));
+        Assert.NotEqual(height[440 * world.Size + 500], world.Height[500, 440]);
+
+        undo.Undo();
+        AssertRestored();
+        plan = Plan();
+        Assert.True(edits.Run(world, "Build town again", s => TownGenerator.Apply(world, BridgeLibrary, plan, s)));
+        Assert.True(edits.Run(world, "Take bridge down", s =>
+        {
+            if (stage) HighwayStage.TakeDown(world, roads, s);
+            else BridgeTool.Remove(world, bridges, bridges.Single(), s);
+        }));
+        Assert.Empty(roads);
+        Assert.Empty(bridges);
+        Assert.All(pieces, piece => Assert.DoesNotContain(world.Prefabs, piece.Matches));
+
+        void AssertRestored()
+        {
+            Assert.Equal(records, BridgeRecords());
+            Assert.Equal(height, world.Height.Data);
+            Assert.Equal(paint, world.Roads.Data);
+            Assert.Equal(before.Count, world.Prefabs.Count);
+            Assert.All(before, piece => Assert.Single(world.Prefabs, piece.Matches));
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_cell_with_only_a_bridge_ramp_is_left_out_with_replace_off(bool legacy)
+    {
+        var world = TestWorlds.Flat(1024, roads: true);
+        var bridges = new List<PlacedBridge>();
+        var edits = new EditRunner(new UndoStack());
+        var line = new BridgeLine(true, 375, 460, 12);
+        Assert.True(edits.Run(world, "Build bridge", s =>
+            BridgeTool.Add(world, BridgeKit.From(BridgeLibrary)!, bridges, line, 44, s, wrecks: false)));
+        Assert.True(bridges.Single().StartRampLength > 10);
+        if (legacy) bridges.Single().StartRampLength = null;
+        var selection = new GridRect(300, 300, 450, 450);
+        var plan = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, selection,
+            new TownOptions(Town, 5) { Bridges = new BridgeOwners(bridges, null), ReplacePrefabs = false });
+
+        Assert.Empty(plan.Tiles);
+        Assert.Empty(plan.Removed);
+        Assert.Contains("1 cell left out for bridges", plan.Warnings);
+        Assert.DoesNotContain(plan.Warnings, warning => warning.EndsWith("for prefabs"));
+    }
+
     [Theory]
     [InlineData(600, 450, false)]
     [InlineData(600, 600, true)]
@@ -410,6 +540,109 @@ public sealed class TownTests
         TownGenerator.Apply(world, Library, plan, new EditSession("Build town"));
         var exit = south[0].ExitPoint(2);
         Assert.Equal((byte)RoadType.Asphalt, world.Roads[(int)exit.X, (int)exit.Y - 10]);
+    }
+
+    [Fact]
+    public void Link_roads_route_clear_of_a_stage_bridge_between_a_town_and_a_road()
+    {
+        var world = TestWorlds.Flat(1500, roads: true);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Build highway", s =>
+            RoadOp.Draw(world, new RoadPath([new(10, 50), new(1490, 50)], RoadType.Asphalt, 9), s)));
+        var selection = new GridRect(150, 300, 1200, 1200);
+        var options = new TownOptions(Town, 2);
+        var before = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, selection, options);
+        var direct = before.Roads.First(r => r.Points[^1].Y < 60);
+        int exitX = (int)direct.Points[0].X;
+
+        var roads = new List<HighwayRoad>();
+        var line = new BridgeLine(false, 175, exitX - 90, 20);
+        Assert.True(edits.Run(world, "Build stage bridge", s =>
+        {
+            s.TouchList(roads, r => r.Clone(), line.Rect);
+            roads.Add(BridgeOp.Build(world, new BridgePlan(BridgeKit.From(BridgeLibrary)!,
+                line.AlongZ, line.Line, line.Start, line.Pieces, 44), s));
+        }));
+        var plan = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, selection,
+            options with { Bridges = new BridgeOwners([], roads) });
+
+        Assert.NotEmpty(plan.Roads);
+        Assert.DoesNotContain(plan.Roads, road => road.Points.SequenceEqual(direct.Points));
+        var deck = line.Rect;
+        foreach (var road in plan.Roads)
+        {
+            float margin = road.Radius + road.BlendDistance;
+            Assert.DoesNotContain(RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type)),
+                p => p.X > deck.X0 - margin && p.X < deck.X1 + margin && p.Y > deck.Z0 - margin && p.Y < deck.Z1 + margin);
+        }
+    }
+
+    [Fact]
+    public void A_town_can_link_to_the_ramp_of_a_bridge()
+    {
+        var world = TestWorlds.Flat(1500, roads: true);
+        var bridges = new List<PlacedBridge>();
+        var line = new BridgeLine(false, 200, 750, 12);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Build bridge", s =>
+            BridgeTool.Add(world, BridgeKit.From(BridgeLibrary)!, bridges, line, 44, s, wrecks: false)));
+        var plan = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, new GridRect(300, 300, 900, 900),
+            new TownOptions(Town, 2) { Bridges = new BridgeOwners(bridges, null) });
+
+        // The ramp is the only road in the world.
+        Assert.NotEmpty(plan.Roads);
+        var link = plan.Roads[0];
+        Assert.InRange(link.Points[^1].X, line.Start - bridges.Single().StartRampLength!.Value - 7,
+            line.End + bridges.Single().EndRampLength!.Value + 7);
+        Assert.InRange(link.Points[^1].Y, line.Rect.Z0, line.Rect.Z1);
+    }
+
+    [Theory]
+    [InlineData(220, 300)]
+    [InlineData(200, 320)]
+    [InlineData(240, 380)]
+    [InlineData(200, 300)]
+    [InlineData(215, 550)]
+    [InlineData(228, 550)]
+    public void Link_roads_leave_the_ground_of_a_ramp_and_its_banks_alone(int z, int start)
+    {
+        var line = new BridgeLine(false, z, start, 12);
+        var (plain, _) = Build(links: false);
+        var (linked, bridge) = Build(links: true);
+
+        // The tiles blend the ground round the bridge too, so compare with the same town without its links.
+        const int bank = 6;
+        for (int gz = line.Rect.Z0 - bank; gz < line.Rect.Z1 + bank; gz++)
+            for (int x = line.Start - (int)bridge.StartRampLength!.Value; x < line.End + (int)bridge.EndRampLength!.Value; x++)
+            {
+                bool onRamp = gz >= line.Rect.Z0 && gz < line.Rect.Z1;
+                // The bank ends before the foot of the ramp, where a link can join.
+                bool raised = x > line.Start - bridge.StartRampLength.Value / 2 && x < line.End + bridge.EndRampLength.Value / 2;
+                if (!onRamp && !raised) continue;
+                Assert.Equal(plain.Height[x, gz], linked.Height[x, gz]);
+                Assert.Equal(plain.Roads![x, gz], linked.Roads![x, gz]);
+            }
+
+        // Nor does a link that joins or passes the ramp leave a step at its edge.
+        for (int x = line.Start - (int)bridge.StartRampLength!.Value - 7; x < line.End + (int)bridge.EndRampLength!.Value + 7; x++)
+            foreach (int gz in new[] { line.Rect.Z0 - 1, line.Rect.Z1 - 1 })
+                Assert.InRange(Step(linked, x, gz) - Step(plain, x, gz), -100, 0.5f);
+
+        static float Step(World world, int x, int gz) =>
+            MathF.Abs(World.HeightToMetres(world.Height[x, gz]) - World.HeightToMetres(world.Height[x, gz + 1]));
+
+        (World World, PlacedBridge Bridge) Build(bool links)
+        {
+            var world = TestWorlds.Flat(1500, roads: true);
+            RoadOp.Draw(world, new RoadPath([new(10, 60), new(1490, 60)], RoadType.Gravel, 4.5f), new EditSession("Road", world));
+            var bridges = new List<PlacedBridge>();
+            BridgeTool.Add(world, BridgeKit.From(BridgeLibrary)!, bridges, line, 44, new EditSession("Bridge", world), wrecks: false);
+            var plan = TownGenerator.Plan(world, BridgeLibrary, Mixer, Biomes, new GridRect(300, 300, 900, 900),
+                new TownOptions(Town, 2) { Bridges = new BridgeOwners(bridges, null) });
+            Assert.NotEmpty(plan.Roads);
+            if (!links) plan.Roads.Clear();
+            TownGenerator.Apply(world, BridgeLibrary, plan, new EditSession("Town", world));
+            return (world, bridges.Single());
+        }
     }
 
     [Fact]
