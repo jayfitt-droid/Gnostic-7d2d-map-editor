@@ -121,7 +121,8 @@ static string UsageText() => """
                                        such as terrain,towns (default: all). Each stage needs the ones before it.
             --preset <name>            With --generate: a built-in preset (default "Game defaults").
                                        --preset list shows them.
-            --bridges                  With --generate: join islands with bridges, as "Bridge islands" does.
+            --bridges                  With --generate: join islands with bridges, as "Bridge islands" does. On by
+                                       default, as in the app; needed for --bridge-max and --shortcut-bridges.
             --bridge-max <20-4000>     With --bridges: the longest bridge, in metres (default 1500).
             --shortcut-bridges         With --bridges: also bridge islands that are many bridges apart by road.
             --project <file.7dmap>     Also save a project, with the Generate settings, to carry on in the app.

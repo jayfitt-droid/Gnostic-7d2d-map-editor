@@ -101,7 +101,7 @@ public sealed class BridgeTests
     public void Without_bridges_islands_stay_apart()
     {
         var world = TwoIslands();
-        var result = Run(world, new HighwayOptions(), []);
+        var result = Run(world, new HighwayOptions { Bridges = false }, []);
         Assert.Empty(Pieces(world));
         Assert.Contains(result.Notes, n => n.Contains("2 groups"));
     }

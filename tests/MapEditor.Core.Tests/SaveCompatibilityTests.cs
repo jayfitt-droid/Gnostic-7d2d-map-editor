@@ -550,6 +550,69 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void New_highway_options_and_worlds_start_with_bridges_on()
+    {
+        Assert.True(new HighwayOptions().Bridges);
+        Assert.True(GeneratorSettings.ForNewWorld(3, [], 40).Highways.Bridges);
+    }
+
+    [Fact]
+    public void Game_defaults_turn_bridges_on_when_applied()
+    {
+        var preset = GeneratorPreset.GameDefaults;
+        Assert.True(preset.Highways.Bridges);
+        var settings = new GeneratorSettings { Highways = { Bridges = false } };
+        settings.ApplyNewWorldPreset(preset);
+        Assert.True(settings.Highways.Bridges);
+    }
+
+    [Theory]
+    [InlineData("{\"Seed\":3}", false)]
+    [InlineData("{\"Seed\":3,\"Bridges\":false}", false)]
+    [InlineData("{\"Seed\":3,\"Bridges\":true}", true)]
+    public void Highway_options_keep_the_saved_bridge_value(string json, bool expected)
+    {
+        Assert.Equal(expected, JsonSerializer.Deserialize<HighwayOptions>(json)!.Bridges);
+    }
+
+    [Fact]
+    public void Generator_settings_and_presets_without_highway_options_load_with_bridges_off()
+    {
+        Assert.False(JsonSerializer.Deserialize<GeneratorSettings>("{}")!.Highways.Bridges);
+        Assert.False(JsonSerializer.Deserialize<GeneratorPreset>("{}")!.Highways.Bridges);
+    }
+
+    [Theory]
+    [InlineData("v2.0.0-beta.1", false)]
+    [InlineData("v2.0.0-beta.3", true)]
+    public void Old_projects_and_presets_keep_the_bridge_setting(string release, bool expected)
+    {
+        ProjectStore.Load(SamplePath(release + ProjectStore.Extension), out var settings);
+        Assert.Equal(expected, settings.Generator!.Highways.Bridges);
+
+        string json = File.ReadAllText(SamplePath(release + "-preset.json"));
+        var preset = JsonSerializer.Deserialize<GeneratorPreset>(json)!;
+        Assert.Equal(expected, preset.Highways.Bridges);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Project_save_round_trips_the_bridge_setting(bool bridges)
+    {
+        var world = ProjectStore.Load(SamplePath("v2.8.1" + ProjectStore.Extension), out var settings);
+        settings.Generator!.Highways.Bridges = bridges;
+        string path = Path.Combine(_dir, "bridges" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, settings);
+
+        using var manifest = ReadManifest(path);
+        Assert.Equal(bridges, manifest.RootElement.GetProperty("DrawnWorldSettings").GetProperty("Generator")
+            .GetProperty("Highways").GetProperty("Bridges").GetBoolean());
+        ProjectStore.Load(path, out var loaded);
+        Assert.Equal(bridges, loaded.Generator!.Highways.Bridges);
+    }
+
+    [Fact]
     public void The_deck_wrecks_option_is_saved_and_read_back_either_way()
     {
         foreach (bool on in new[] { true, false })

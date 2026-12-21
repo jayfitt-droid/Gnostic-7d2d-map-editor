@@ -70,8 +70,13 @@ public sealed class HighwayStageTests
         });
     }
 
-    private static HighwayResult Run(World world, HighwayOptions? options, List<HighwayRoad> roads, EditSession? session = null) =>
-        HighwayStage.Run(world, options ?? new HighwayOptions(), roads, Library, RwgMixer.Empty, [], session ?? new EditSession("Highways", world));
+    private static HighwayResult Run(World world, HighwayOptions? options, List<HighwayRoad> roads, EditSession? session = null)
+    {
+        // This library contains road fixtures only. BridgeTests supplies the bridge prefabs.
+        options ??= new HighwayOptions();
+        options.Bridges = false;
+        return HighwayStage.Run(world, options, roads, Library, RwgMixer.Empty, [], session ?? new EditSession("Highways", world));
+    }
 
     private static int Asphalt(World world) => world.Roads?.Data.Count(r => r == (byte)RoadType.Asphalt) ?? 0;
 

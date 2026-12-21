@@ -29,7 +29,7 @@ public enum TerrainBiomeMode
 /// Everything the Generate panel needs to make a world again: the world seed, each stage's seed and settings, the
 /// tiles painted by hand, and which stages have run. Stored in the project; presets keep only the settings.
 /// </summary>
-public sealed class GeneratorSettings
+public sealed class GeneratorSettings : IJsonOnDeserializing
 {
     /// <summary>Gives each stage its first seed.</summary>
     public int WorldSeed { get; set; } = 1;
@@ -136,6 +136,9 @@ public sealed class GeneratorSettings
     public List<Feature> PlacedFeatures { get; set; } = [];
 
     public HighwayOptions Highways { get; set; } = new();
+
+    // A saved generator can omit the whole Highways object.
+    void IJsonOnDeserializing.OnDeserializing() => Highways.Bridges = false;
 
     /// <summary>The unbuilt plan for stage 4, if one has been made.</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -358,7 +361,7 @@ public sealed class BiomeLayoutSettings
 }
 
 /// <summary>Named generator settings, kept in the app's settings.</summary>
-public sealed class GeneratorPreset
+public sealed class GeneratorPreset : IJsonOnDeserializing
 {
     public string Name { get; set; } = "";
     public TerrainOptions Terrain { get; set; } = new();
@@ -376,6 +379,9 @@ public sealed class GeneratorPreset
     public FeatureOptions Features { get; set; } = new();
 
     public HighwayOptions Highways { get; set; } = new();
+
+    // A saved preset can omit the whole Highways object.
+    void IJsonOnDeserializing.OnDeserializing() => Highways.Bridges = false;
 
     /// <summary>Null in a preset saved before stage 5.</summary>
     public WildernessOptions? Wilderness { get; set; } = new();
