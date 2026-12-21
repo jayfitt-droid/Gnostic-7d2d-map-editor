@@ -690,6 +690,7 @@ When the map shows the town plan, a legend in the top-right corner of the map sh
 
 Hold **Alt** when you start to drag to start the grid at the mouse position. Use this to put a town tightly against a road.
 The Town tool leaves a gap of at least 150 m from street tiles that stay in the world.
+It also leaves out cells that overlap a bridge or a ramp built with the Bridge tool, even when **Replace prefabs in the way** is on.
 
 ## 6. The Generate panel
 
