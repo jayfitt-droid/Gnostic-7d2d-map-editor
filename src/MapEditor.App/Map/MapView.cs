@@ -1264,12 +1264,29 @@ public sealed partial class MapView : FrameworkElement
         var rows = _townDistrictRows is not { Count: > 0 } plannedRows ? builtRows
             : builtRows.Count == 0 ? plannedRows
             : plannedRows.Concat(builtRows).DistinctBy(row => row.Label).ToArray();
-        double top = DrawLegend(dc, "Districts", rows, LegendMargin);
-        if (ShowPoiTiers) DrawLegend(dc, "Tiers", _builtTierRows, top);
+        double width = 0;
+        double top = DrawLegend(dc, "Districts", rows, LegendMargin, ref width);
+        if (ShowPoiTiers) top = DrawLegend(dc, "Tiers", _builtTierRows, top, ref width);
+        SetLegendSize(new Size(width, width > 0 ? top - LegendMargin : 0));
+    }
+
+    /// <summary>
+    /// The widest legend's width and the legends' bottom edge, both 0 without one. The legends are at the top right,
+    /// and the map card keeps clear of them (#773).
+    /// </summary>
+    public Size LegendSize { get; private set; }
+
+    public event Action? LegendSizeChanged;
+
+    private void SetLegendSize(Size size)
+    {
+        if (size == LegendSize) return;
+        LegendSize = size;
+        LegendSizeChanged?.Invoke();
     }
 
     private double DrawLegend(DrawingContext dc, string title, IReadOnlyList<(string Label, Brush Fill, Pen Outline)> rows,
-        double top)
+        double top, ref double widest)
     {
         if (rows.Count == 0) return top;
         const double padding = 12, swatchSize = 14, gap = 8, rowGap = 5;
@@ -1281,6 +1298,7 @@ public sealed partial class MapView : FrameworkElement
         var labels = rows.Select(row => (Text: Text(row.Label), row.Fill, row.Outline)).ToArray();
         double width = 2 * padding + Math.Max(heading.Width, swatchSize + gap + labels.Max(row => row.Text.Width));
         double height = 2 * padding + heading.Height + 2 + labels.Sum(row => rowGap + Math.Max(swatchSize, row.Text.Height));
+        widest = Math.Max(widest, width);
         double left = Math.Max(LegendMargin, RenderSize.Width - LegendMargin - width);
         dc.DrawRoundedRectangle(BridgeLabelBackground, null, new Rect(left, top, width, height), 4, 4);
 

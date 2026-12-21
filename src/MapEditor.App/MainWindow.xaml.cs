@@ -46,7 +46,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private (bool Autosave, RibbonMode RibbonMode, bool ShowMiniMap, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers,
-        double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
+        double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ToolPanelOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
     /// <summary>Every edit goes through this: it commits as one undo step or rolls back if it fails.</summary>
     private readonly EditRunner _edits;
@@ -122,6 +122,7 @@ public partial class MainWindow : Window
             if (CanChangeUndoHistory) RebuildGameTour();
         };
         _vm.PropertyChanged += Vm_PropertyChanged;
+        InitializeMapCard();
         RootDock.SizeChanged += (_, e) => _vm.SidePanelLayoutWidth = e.NewSize.Width;
         // The automatic ribbon goes compact below this height (DIPs): 1366×768 at 100%, or 1080p at 150%.
         SizeChanged += (_, _) =>
@@ -147,6 +148,7 @@ public partial class MainWindow : Window
         Map.LandToolInput += _landTools.OnToolInput;
         _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
+        _tools.BrushUsed += _vm.BrushUsed;
         _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         BridgeOwners CurrentBridges() => new(_projectSettings.Bridges, _projectSettings.Generator?.PlacedRoads);
         _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges };
@@ -249,6 +251,7 @@ public partial class MainWindow : Window
             _vm.ShowPoiTiers = _settings.ShowPoiTiers;
             _vm.ShowSidePanel = _settings.ShowSidePanel;
             _vm.SideBarOnRight = _settings.SideBarOnRight;
+            _vm.ToolPanelOnRight = _settings.ToolPanelOnRight;
             if (_settings.SidePanelWidth > 0)
                 _vm.PreferredSidePanelWidth = Math.Clamp(_settings.SidePanelWidth, SidePanelWidth.Min, SidePanelWidth.Max);
             _vm.ShowMessages = _settings.ShowMessages;
@@ -256,7 +259,8 @@ public partial class MainWindow : Window
                 _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
             _initialViewSettings = (_vm.Autosave, _vm.RibbonMode, _vm.ShowMiniMap, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.ShowPoiTiers,
-                _vm.PreferredSidePanelWidth, _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ShowMessages, _vm.MessagesHeight);
+                _vm.PreferredSidePanelWidth, _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ToolPanelOnRight,
+                _vm.ShowMessages, _vm.MessagesHeight);
             _initialPlacement = ReadWindowPlacement();
             if (_settings.WindowWidth == 0) _initialPlacement.Width = 0;
             if (_settings.WindowHeight == 0) _initialPlacement.Height = 0;
@@ -800,6 +804,7 @@ public partial class MainWindow : Window
             _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
         if (_vm.ShowSidePanel != _initialViewSettings.ShowSidePanel) _settings.ShowSidePanel = _vm.ShowSidePanel;
         if (_vm.SideBarOnRight != _initialViewSettings.SideBarOnRight) _settings.SideBarOnRight = _vm.SideBarOnRight;
+        if (_vm.ToolPanelOnRight != _initialViewSettings.ToolPanelOnRight) _settings.ToolPanelOnRight = _vm.ToolPanelOnRight;
         if (_vm.ShowMessages != _initialViewSettings.ShowMessages) _settings.ShowMessages = _vm.ShowMessages;
         if (_vm.MessagesHeight != _initialViewSettings.MessagesHeight) _settings.MessagesHeight = _vm.MessagesHeight;
         SaveWindowPlacement();

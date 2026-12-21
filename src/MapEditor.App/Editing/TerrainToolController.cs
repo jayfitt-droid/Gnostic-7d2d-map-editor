@@ -53,6 +53,9 @@ public sealed class TerrainToolController
     /// <summary>Reports a committed Raise or Smooth stroke or a completed road.</summary>
     public event EventHandler<EditorTool>? ToolEditCommitted;
 
+    /// <summary>A terrain brush stroke or a stamp changed the world (#773).</summary>
+    public event Action<EditorTool>? BrushUsed;
+
     public bool IsStroking => _session is not null;
 
     private void OnToolInput(object? sender, ToolInputEventArgs e)
@@ -458,7 +461,8 @@ public sealed class TerrainToolController
         _session = null;
         _noise = null;
         _erosion = null;
-        if (_edits.Commit(session) && _strokeTool is EditorTool.Raise or EditorTool.Smooth)
-            ToolEditCommitted?.Invoke(this, _strokeTool);
+        if (!_edits.Commit(session)) return;
+        BrushUsed?.Invoke(_strokeTool);
+        if (_strokeTool is EditorTool.Raise or EditorTool.Smooth) ToolEditCommitted?.Invoke(this, _strokeTool);
     }
 }

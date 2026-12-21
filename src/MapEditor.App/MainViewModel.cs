@@ -102,7 +102,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsWorldMode), nameof(CanCheckForUpdates), nameof(CanBuildLand), nameof(SidePanelVisible), nameof(SideBarOuterWidth),
-        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(HintCardText), nameof(ShowPrefabCard), nameof(MountainRangeOptionsVisible),
+        nameof(WorldOptionsVisible), nameof(WorldMiniMapVisible), nameof(ShowPrefabCard), nameof(ToolPanelVisible), nameof(OptionsStripVisible),
         nameof(ShownSidePanelWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(WorldToolsVisible), nameof(SideBarVisible))]
     private bool _isLandMode;
 
@@ -234,12 +234,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsBrushTool), nameof(IsStampTool), nameof(IsFlattenTool), nameof(IsNoiseTool), nameof(IsErodeTool), nameof(IsMountainRangeTool),
-        nameof(MountainRangeOptionsVisible), nameof(IsCameraPathTool),
+        nameof(HasToolPanel), nameof(ToolPanelVisible), nameof(OptionsStripVisible), nameof(HeaderArtwork), nameof(IsCameraPathTool),
+        nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
         nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText),
-        nameof(HasStrength), nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
+        nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
     private EditorTool _selectedTool = EditorTool.Select;
 
     public bool IsBrushTool => SelectedTool is EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise or EditorTool.Erode;
@@ -271,7 +272,13 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsCameraPathTool => SelectedTool == EditorTool.CameraPath;
     public bool IsRulerTool => SelectedTool == EditorTool.Ruler;
 
-    /// <summary>Whether the Modern hint card can show selection text.</summary>
+    /// <summary>The tools whose settings are in the tool panel (#773); the others still use the options strip.</summary>
+    public bool HasToolPanel => IsBrushTool || IsStampTool || IsMountainRangeTool;
+
+    /// <summary>The line artwork in the tool panel's header.</summary>
+    public System.Windows.Media.Geometry? HeaderArtwork => ToolHeaderArtwork.For(SelectedTool);
+
+    /// <summary>Whether the map card can show selection text.</summary>
     public bool ShowSelectionText => IsSpawnTool || IsSelectTool && !HasPrefabSelection;
 
     public bool IsTownTool => SelectedTool == EditorTool.Town;
@@ -859,8 +866,6 @@ public sealed partial class MainViewModel : ObservableObject
     public string SizeText => IsStampTool ? $"{StampSize:0} m" : IsRoadTool ? $"{RoadWidth:0.#} m wide" : $"{BrushRadius * 2:0} m";
 
     /// <summary>The strength slider: brush strength or stamp strength.</summary>
-    public bool HasStrength => IsBrushTool || IsStampTool;
-
     public double StrengthMin => IsStampTool ? 0.05 : 0.01;
 
     public double StrengthValue
@@ -891,9 +896,11 @@ public sealed partial class MainViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(SelectedTool) or nameof(TownText) or nameof(PlacementText) or nameof(SelectionText) or nameof(ShowSelectionText))
+        if (e.PropertyName is nameof(SelectedTool) or nameof(TownText) or nameof(PlacementText) or nameof(SelectionText) or nameof(ShowSelectionText)
+            or nameof(HasWorld) or nameof(IsLandMode) or nameof(IsModernTheme))
         {
-            base.OnPropertyChanged(nameof(HintCardText));
+            base.OnPropertyChanged(nameof(CardInstruction));
+            base.OnPropertyChanged(nameof(CardFacts));
             base.OnPropertyChanged(nameof(ShowInlineToolHint));
         }
 
@@ -969,11 +976,26 @@ public sealed partial class MainViewModel : ObservableObject
     };
 
     /// <summary>The tool's hint in the Modern options row, for the tools with no options to fill it.</summary>
-    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsMountainRangeTool || IsCameraPathTool);
+    public bool ShowInlineToolHint => IsModernTheme && (IsSelectTool || IsMultiSelectTool || IsSpawnTool || IsRulerTool || IsCameraPathTool);
 
-    /// <summary>The changing help text on the Modern theme's map card. Empty hides the card.</summary>
-    public string HintCardText =>
-        !WorldToolsVisible ? "" : (IsTownTool ? TownText : IsPrefabTool ? PlacementText : ShowSelectionText ? SelectionText : "") ?? "";
+    // ---- map card (#773) -----------------------------------------------------
+
+    /// <summary>The brushes that have painted a stroke: their instruction stays off the map card until the editor closes.</summary>
+    private readonly HashSet<EditorTool> _usedBrushes = [];
+
+    /// <summary>A stroke of this tool changed the world.</summary>
+    public void BrushUsed(EditorTool tool)
+    {
+        if (_usedBrushes.Add(tool)) OnPropertyChanged(nameof(CardInstruction));
+    }
+
+    /// <summary>What to do now, first on the map card: a brush's hint until its first stroke, or Mountain range's.</summary>
+    public string CardInstruction =>
+        WorldToolsVisible && HasToolPanel && !_usedBrushes.Contains(SelectedTool) ? CurrentTool.Hint : "";
+
+    /// <summary>The changing text under it, for the Modern theme's tools that use the options strip.</summary>
+    public string CardFacts =>
+        !WorldToolsVisible || !IsModernTheme ? "" : (IsTownTool ? TownText : IsPrefabTool ? PlacementText : ShowSelectionText ? SelectionText : "") ?? "";
 
     /// <summary>One row of icons with no group names, and fewer reserved lines under the tool options.</summary>
     public bool IsCompactRibbon => IsModernTheme || RibbonMode == RibbonMode.Compact || RibbonMode == RibbonMode.Auto && WindowIsShort;
@@ -1007,19 +1029,22 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ReservedInfoText), nameof(ShowToolHint), nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ShowInlineToolHint),
     ];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible), nameof(MountainRangeOptionsVisible))] private bool _showToolOptions = true;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldOptionsVisible), nameof(ToolPanelVisible), nameof(OptionsStripVisible),
+        nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
+    private bool _showToolOptions = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible), nameof(SideBarVisible))]
     private bool _showSidePanel;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldToolsVisible), nameof(WorldOptionsVisible),
-        nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(HintCardText), nameof(ShowPrefabCard),
-        nameof(MountainRangeOptionsVisible), nameof(MessagesPanelVisible))]
+        nameof(WorldMiniMapVisible), nameof(SidePanelVisible), nameof(SideBarVisible), nameof(ShowPrefabCard),
+        nameof(ToolPanelVisible), nameof(OptionsStripVisible), nameof(MessagesPanelVisible))]
     private bool _hasWorld;
 
     public bool WorldToolsVisible => HasWorld && IsWorldMode;
     public bool WorldOptionsVisible => WorldToolsVisible && ShowToolOptions;
-    public bool MountainRangeOptionsVisible => WorldOptionsVisible && IsMountainRangeTool;
+    public bool ToolPanelVisible => WorldOptionsVisible && HasToolPanel;
+    public bool OptionsStripVisible => WorldOptionsVisible && !HasToolPanel;
     public bool WorldMiniMapVisible => WorldToolsVisible && ShowMiniMap;
     public bool SidePanelVisible => HasWorld && (IsLandMode || ShowSidePanel);
     public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);
@@ -1030,6 +1055,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>In the Modern theme, whether the side bar is on the right of the map.</summary>
     [ObservableProperty] private bool _sideBarOnRight;
+
+    /// <summary>Whether the tool panel is on the right of the map, in both themes (#773).</summary>
+    [ObservableProperty] private bool _toolPanelOnRight;
+
+    public const double ToolPanelWidth = 176;
 
     /// <summary>The Modern theme's activity bar width (DIPs). It stays on screen when the side bar is closed.</summary>
     public const double ActivityBarWidth = 48;
@@ -1059,7 +1089,8 @@ public sealed partial class MainViewModel : ObservableObject
     private double _sidePanelLayoutWidth;
 
     internal double SidePanelAvailableWidth =>
-        SidePanelLayoutWidth - (IsLandMode ? 0 : IsModernTheme ? ActivityBarWidth : FlatToolRailWidth);
+        SidePanelLayoutWidth - (IsLandMode ? 0 : (IsModernTheme ? ActivityBarWidth : HasToolPanel ? 0 : FlatToolRailWidth)
+            + (ToolPanelVisible ? ToolPanelWidth : 0));
 
     public double ShownSidePanelWidth => SidePanelWidth.Shown(PreferredSidePanelWidth, SidePanelAvailableWidth);
 
