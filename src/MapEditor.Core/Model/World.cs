@@ -29,6 +29,9 @@ public readonly record struct Int3(int X, int Y, int Z)
 /// <summary>One &lt;decoration&gt; from prefabs.xml. Position is the bounding-box min corner in world coords.</summary>
 public sealed class PrefabInstance
 {
+    /// <summary>In-memory identity shared with snapshots of this placement.</summary>
+    internal object Identity { get; private set; } = new();
+
     public required string Name { get; set; }
     public Int3 Position { get; set; }
     public int Rotation { get; set; }
@@ -54,6 +57,14 @@ public sealed class PrefabInstance
 
     public PrefabInstance Clone()
     {
+        var copy = CloneAsNew();
+        copy.Identity = Identity;
+        return copy;
+    }
+
+    /// <summary>Copies the prefab for a separate placement.</summary>
+    internal PrefabInstance CloneAsNew()
+    {
         var copy = new PrefabInstance
         {
             Name = Name, Position = Position, Rotation = Rotation, Type = Type,
@@ -67,6 +78,9 @@ public sealed class PrefabInstance
 /// <summary>One &lt;spawnpoint&gt; from spawnpoints.xml, in world coords.</summary>
 public sealed class SpawnPoint
 {
+    /// <summary>In-memory identity shared with snapshots of this spawn.</summary>
+    internal object Identity { get; } = new();
+
     public float X { get; set; }
     public float Y { get; set; }
     public float Z { get; set; }

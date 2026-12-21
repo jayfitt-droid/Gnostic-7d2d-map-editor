@@ -95,6 +95,8 @@ public partial class MainWindow : Window
         _document = _documentController.Document;
         InitializeComponent();
         DataContext = _vm;
+        // Fix, undo, redo and world changes all update the records on the UI thread.
+        _fixedIssues.Changed += () => _vm.HasFixedIssues = !_fixedIssues.Records.IsEmpty;
         GroupIssuesByCheck();
         InitializeStartScreen();
         StepThroughList.SelectedValue = TourList.Issues;
@@ -579,7 +581,6 @@ public partial class MainWindow : Window
         _vm.Issues.Clear();
         ResetIssueSteps();
         _fixedIssues.Clear();
-        _vm.HasFixedIssues = false;
         _vm.IssuesText = "Press Validate (F7) to check the world.";
         _tools.CancelRoad();
         foreach (var tool in _mapTools!) tool.SetWorld?.Invoke(world);
@@ -707,7 +708,6 @@ public partial class MainWindow : Window
         _vm.Issues.Clear();
         ResetIssueSteps();
         _fixedIssues.Clear();
-        _vm.HasFixedIssues = false;
         _vm.IssuesText = "Press Validate (F7) to check the world.";
         ClearWorldStatsRequest();
         _vm.WorldStats = null;

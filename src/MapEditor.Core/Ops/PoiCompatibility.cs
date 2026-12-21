@@ -87,7 +87,7 @@ public static class PoiCompatibility
         var position = instance.Position;
         // An unresolved instance already holds ground Y. A resolved instance remembers the offset applied to it.
         int groundY = instance.NeedsGroundLevelOffset ? position.Y : position.Y - (instance.GroundLevelOffset ?? original.YOffset);
-        var result = instance.Clone();
+        var result = instance.CloneAsNew();
         result.Name = replacement.Name;
         result.Rotation = rotation;
         result.Position = new(position.X + (oldX - newX) / 2, groundY + replacement.YOffset, position.Z + (oldZ - newZ) / 2);

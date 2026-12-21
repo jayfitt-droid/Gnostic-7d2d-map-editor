@@ -23,11 +23,7 @@ public partial class MainWindow
         await ValidateAsync(showPanel: true);
     }
 
-    /// <summary>
-    /// Issues fixed with a Fix button while this world is open, for the teleport list (#59). A fix that is undone drops out
-    /// there, because Validate offers it again.
-    /// </summary>
-    private readonly List<FixedIssue> _fixedIssues = [];
+    private readonly FixedIssues _fixedIssues = new();
 
     /// <summary>An issue's Fix button (#40): applies the fix as one undo step, then validates again so the list is current.</summary>
     private async void IssueFix_Click(object sender, RoutedEventArgs e)
@@ -37,23 +33,17 @@ public partial class MainWindow
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
         string? done = null;
-        IssueFix? target = null;
         var reached = GridRect.Empty;
         if (!_edits.Run(world, fix.Label, session =>
             {
-                target = IssueFixer.FindTarget(world, fix);
+                var target = IssueFixer.FindTarget(world, fix);
                 if (target is null) return;
                 done = IssueFixer.Apply(world, _vm.Prefabs, target, session);
+                if (done is not null)
+                    _fixedIssues.Record(FixedIssue.Of(world, issue with { Fix = target }, done), session);
                 reached = session.Bounds;
             }))
             return;
-        if (done is not null && target is not null)
-        {
-            // Fixed again after an undo: the newest record replaces the old one.
-            _fixedIssues.RemoveAll(f => f.SameFixAs(target));
-            _fixedIssues.Add(FixedIssue.Of(world, issue with { Fix = target }, done));
-            _vm.HasFixedIssues = true;
-        }
         Map.InvalidateRegion(reached);
         Map.InvalidateVisual();
         if (await ValidateAsync(showPanel: false) is null || !CanResumeWorldWork(world)) return;
@@ -75,7 +65,7 @@ public partial class MainWindow
         {
             var issues = await ValidateAsync(showPanel: false);
             if (issues is null || !CanResumeWorldWork(world)) return;
-            spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues);
+            spots = TeleportList.Build(world, issues, _vm.Prefabs, _fixedIssues.Records);
         }
         if (spots.Count == 0)
         {
@@ -131,22 +121,10 @@ public partial class MainWindow
             foreach (var (k, v) in world.ExtraFiles) view.ExtraFiles[k] = v;
             if (incompatibleLevel) view.ExtraFiles.Remove(WorldFiles.Level);
             foreach (var (k, v) in world.PassthroughImages) view.PassthroughImages[k] = v;
-            // Each copy, with the prefab or spawn it came from, so a fix (#40) acts on the world, not on the copy.
-            var prefabOf = new Dictionary<PrefabInstance, PrefabInstance>(ReferenceEqualityComparer.Instance);
-            for (int i = 0; i < view.Prefabs.Count; i++) prefabOf[view.Prefabs[i]] = world.Prefabs[i];
-            var spawnOf = new Dictionary<SpawnPoint, SpawnPoint>(ReferenceEqualityComparer.Instance);
-            for (int i = 0; i < view.Spawns.Count; i++) spawnOf[view.Spawns[i]] = world.Spawns[i];
             var biomes = _vm.Biomes;
             (issues, issueStops) = await Task.Run(() =>
             {
-                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, template, biomes)).Select(i => i.Fix is not { } fix ? i : i with
-                {
-                    Fix = fix with
-                    {
-                        Prefab = fix.Prefab is { } p ? prefabOf.GetValueOrDefault(p) : null,
-                        Spawn = fix.Spawn is { } s ? spawnOf.GetValueOrDefault(s) : null,
-                    },
-                }).ToList();
+                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, template, biomes)).ToList();
                 return (validated, TeleportList.Build(view, validated, library));
             });
         }

@@ -18,19 +18,17 @@ public sealed record FixedIssue(ValidationIssue Issue, string Done, int? X, int?
     }
 
     /// <summary>Whether this record and <paramref name="other"/> fix the same prefab, spawn or grid cell in the same way.</summary>
-    public bool SameFixAs(IssueFix? other) =>
-        Issue.Fix is { } fix && other is not null && fix.Kind == other.Kind
-        && ReferenceEquals(fix.Prefab, other.Prefab) && ReferenceEquals(fix.Spawn, other.Spawn) && fix.At == other.At;
+    public bool SameFixAs(IssueFix? other) => Issue.Fix is { } fix && fix == other;
 
     /// <summary>
     /// Whether the fix still holds: what it fixed is still in <paramref name="world"/>, and Validate's
-    /// <paramref name="current"/> issues don't offer the same fix again (it was undone).
+    /// <paramref name="current"/> issues don't offer the same fix again.
     /// </summary>
     public bool Holds(World world, IEnumerable<ValidationIssue> current)
     {
         if (Issue.Fix is not { } fix) return false;
-        if (fix.Prefab is { } p && !world.Prefabs.Contains(p)) return false;
-        if (fix.Spawn is { } s && !world.Spawns.Contains(s)) return false;
+        if (fix.Prefab is { } p && !world.Prefabs.Any(live => live.Identity == p.Identity)) return false;
+        if (fix.Spawn is { } s && !world.Spawns.Any(live => live.Identity == s.Identity)) return false;
         return !current.Any(i => SameFixAs(i.Fix));
     }
 }

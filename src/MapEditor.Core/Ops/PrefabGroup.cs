@@ -275,7 +275,7 @@ public sealed class PrefabGroup
             foreach (var t in targets)
             {
                 var root = _riders.GetValueOrDefault(t.Prefab, t.Prefab);
-                var prefab = paste ? t.Prefab.Clone() : t.Prefab;
+                var prefab = paste ? t.Prefab.CloneAsNew() : t.Prefab;
                 prefab.Position = t.Spot.Position with { Y = prefab.Position.Y + yDeltas[root] };
                 prefab.Rotation = t.Spot.Rotation;
                 pastedPrefabs?.Add(prefab);
