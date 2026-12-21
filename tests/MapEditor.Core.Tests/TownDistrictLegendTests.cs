@@ -3,17 +3,24 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using DistrictColour = (byte R, byte G, byte B);
 
 namespace MapEditor.Core.Tests;
 
 public sealed class TownDistrictLegendTests
 {
+    private static readonly DistrictColour Red = (255, 0, 0);
+    private static readonly DistrictColour Green = (0, 255, 0);
+    private static readonly DistrictColour Blue = (0, 0, 255);
+    private static readonly DistrictColour Cyan = (0, 255, 255);
+    private static readonly DistrictColour Grey = (160, 160, 160);
+
     public static TheoryData<string[], string[], string[], string[]> DistrictRows => new()
     {
         // Rows group tiles by district name and keep the colour.
         {
-            ["commercial", "downtown", "commercial"], ["red", "red", "red"],
-            ["Commercial", "Downtown"], ["red", "red"]
+            ["commercial", "downtown", "commercial"], ["red", "blue", "red"],
+            ["Commercial", "Downtown"], ["red", "blue"]
         },
         // Rows sort by tile count then name.
         {
@@ -27,33 +34,71 @@ public sealed class TownDistrictLegendTests
     public void Rows_group_and_order_districts_with_their_colours(
         string[] districts, string[] colours, string[] expectedLabels, string[] expectedColours)
     {
-        var rows = TownDistrictLegend.Rows<string>(districts.Zip(colours));
+        DistrictColour Colour(string name) => name switch { "red" => Red, "green" => Green, _ => Blue };
+        var rows = TownDistrictLegend.Rows(districts.Zip(colours.Select(Colour)));
 
-        Assert.Equal(expectedLabels.Zip(expectedColours), rows);
+        Assert.Equal(expectedLabels.Zip(expectedColours.Select(Colour)), rows.Select(row => (row.Label, row.Colour)));
     }
 
     [Fact]
-    public void Counts_are_keyed_by_the_row_labels()
+    public void Planned_rows_combine_colours_and_sum_the_counts_using_the_shortest_name()
     {
-        var counts = TownDistrictLegend.Counts(["wasteland_commercial", "downtown", "downtown"]);
-        Assert.Equal(2, counts.Count);
-        Assert.Equal(2, counts["Downtown"]);
-        Assert.Equal(1, counts["Wasteland commercial"]);
-        Assert.Empty(TownDistrictLegend.Counts([]));
+        var rows = TownDistrictLegend.Rows([("forest_rural", Cyan), ("rural", Cyan), ("forest_rural", Cyan),
+            ("downtown", Red), ("rural", Blue)]);
+
+        Assert.Equal([new("Rural", Cyan, 3), new("Downtown", Red, 1), new("Rural", Blue, 1)], rows);
+        var counts = TownDistrictLegend.Counts(rows, rows);
+        Assert.Equal(rows.Count, counts.Count);
+        Assert.All(rows, row => Assert.Equal(row.Count, counts[row]));
+        Assert.Empty(TownDistrictLegend.Counts([], rows));
+    }
+
+    [Fact]
+    public void Equally_short_names_use_tile_count_then_ordinal_name()
+    {
+        var rows = TownDistrictLegend.Rows([("alfa", Red), ("zulu", Red), ("zulu", Red),
+            ("zulu", Blue), ("alfa", Blue)]);
+
+        Assert.Equal([new("Zulu", Red, 3), new("Alfa", Blue, 2)], rows);
+    }
+
+    [Fact]
+    public void Planned_and_built_rows_merge_by_colour_and_keep_active_plan_counts()
+    {
+        (string Name, DistrictColour Colour)[] active = [("forest_rural", Cyan), ("forest_rural", Cyan)];
+        var planned = active.Append(("desert_rural", Cyan));
+        var built = TownDistrictLegend.BuiltTiles(WorldWithPrefabs("rwg_tile_rural_cap", "rwg_tile_downtown_cap"),
+            PrefabLibrary.Of([]), Mixer());
+
+        var displayed = TownDistrictLegend.MergeRows(planned, built);
+
+        Assert.Equal([new("Rural", Cyan, 4), new("City core", Red, 1)], displayed);
+        var count = Assert.Single(TownDistrictLegend.Counts(TownDistrictLegend.Rows(active), displayed));
+        Assert.Equal("Rural", count.Key.Label);
+        Assert.Equal(2, count.Value);
     }
 
     [Fact]
     public void Labels_capitalize_the_first_letter_and_replace_underscores()
     {
-        var row = Assert.Single(TownDistrictLegend.Rows<string>([("wasteland_commercial", "blue")]));
+        var row = Assert.Single(TownDistrictLegend.Rows([("wasteland_commercial", Blue)]));
 
         Assert.Equal("Wasteland commercial", row.Label);
+    }
+
+    [Theory]
+    [InlineData("countrytown", "Country town")]
+    [InlineData("countryresidential", "Country residential")]
+    [InlineData("oldwest", "Old west")]
+    public void Labels_split_the_games_run_together_names(string district, string expected)
+    {
+        Assert.Equal(expected, Assert.Single(TownDistrictLegend.Rows([(district, Blue)])).Label);
     }
 
     [Fact]
     public void No_tiles_give_no_rows()
     {
-        Assert.Empty(TownDistrictLegend.Rows<string>([]));
+        Assert.Empty(TownDistrictLegend.Rows([]));
     }
 
     [Fact]
@@ -98,8 +143,16 @@ public sealed class TownDistrictLegendTests
 
         Assert.Equal(5, tiles.Count);
         Assert.Equal(new GridRect(256, 256, 406, 406), tiles[4].Footprint);
-        Assert.Equal([("City core", ((byte)255, (byte)0, (byte)0)), ("Other", ((byte)160, (byte)160, (byte)160))],
-            TownDistrictLegend.BuiltRows(tiles));
+        Assert.Equal([new("City core", Red, 3), new("Other", Grey, 2)], TownDistrictLegend.BuiltRows(tiles));
+    }
+
+    [Fact]
+    public void Built_rows_combine_same_colour_districts_including_other()
+    {
+        var world = WorldWithPrefabs("rwg_tile_rural_cap", "rwg_tile_forest_cap", "rwg_tile_grey_cap", "rwg_tile_unknown_cap");
+        var tiles = TownDistrictLegend.BuiltTiles(world, PrefabLibrary.Of([]), Mixer());
+
+        Assert.Equal([new("Grey", Grey, 2), new("Rural", Cyan, 2)], TownDistrictLegend.BuiltRows(tiles));
     }
 
     [Fact]
@@ -109,7 +162,7 @@ public sealed class TownDistrictLegendTests
         var library = PrefabLibrary.Of([Info("rwg_tile_downtown_cap")]);
         var tiles = TownDistrictLegend.BuiltTiles(world, library, RwgMixer.Empty);
 
-        Assert.Equal(("Other", ((byte)160, (byte)160, (byte)160)), Assert.Single(TownDistrictLegend.BuiltRows(tiles)));
+        Assert.Equal(new TownDistrictLegend.Row("Other", Grey, 1), Assert.Single(TownDistrictLegend.BuiltRows(tiles)));
     }
 
     [Fact]
@@ -143,6 +196,13 @@ public sealed class TownDistrictLegendTests
             </district>
             <district name="rural">
                 <property name="preview_color" value="0,1,1" />
+            </district>
+            <district name="forest_market">
+                <property name="prefab_name" value="forest" />
+                <property name="preview_color" value="0,1,1" />
+            </district>
+            <district name="grey">
+                <property name="preview_color" value="0.627451,0.627451,0.627451" />
             </district>
         </rwgmixer>
         """), 512);
