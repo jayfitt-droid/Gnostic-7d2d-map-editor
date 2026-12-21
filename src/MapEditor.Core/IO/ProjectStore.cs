@@ -571,7 +571,7 @@ public static class ProjectStore
         g.Features ??= new();
         g.Features.Rows ??= [];
         g.Features.Rows.RemoveAll(r => r is null);
-        g.Highways ??= new();
+        g.Highways ??= new() { Bridges = false };
         g.Wilderness ??= new();
         g.Spawns ??= new();
         g.Spawns.Biomes ??= [];

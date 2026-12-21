@@ -9,7 +9,7 @@ using MapEditor.Core.Ops;
 namespace MapEditor.Core.Generate;
 
 /// <summary>The highways stage's settings.</summary>
-public sealed class HighwayOptions
+public sealed class HighwayOptions : IJsonOnDeserializing
 {
     public int Seed { get; set; } = 1;
 
@@ -31,8 +31,9 @@ public sealed class HighwayOptions
     /// <summary>
     /// Join groups of towns on separate islands with bridges: the game's rwg_bridge pieces in a straight line
     /// north-south or east-west, with the water left open under them. Used by the join-up pass.
+    /// On for new settings. Older saves without the setting load with it off.
     /// </summary>
-    public bool Bridges { get; set; }
+    public bool Bridges { get; set; } = true;
 
     /// <summary>The longest stretch of water, in metres, a bridge may cross.</summary>
     public int BridgeMax { get; set; } = 1500;
@@ -45,6 +46,9 @@ public sealed class HighwayOptions
 
     /// <summary>Put car wrecks on bridge decks, about one per 100-150 m (chosen from <see cref="Seed"/>). On by default; saves from before it was added load with it on.</summary>
     public bool DeckWrecks { get; set; } = true;
+
+    /// <summary>Keep bridges off in saves and presets from before the field was added.</summary>
+    void IJsonOnDeserializing.OnDeserializing() => Bridges = false;
 
     public HighwayOptions Clone() => (HighwayOptions)MemberwiseClone();
 }

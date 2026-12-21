@@ -17,7 +17,7 @@ public static class BuiltInPresets
             (s, m) => ScaleTowns(s, m, towns: 2.5f, roadside: 1, maxTiles: 1)),
         Make("Many small towns", "150% of the towns and roadside stops, with town street tile limits reduced to 60% or the minimum.",
             (s, m) => ScaleTowns(s, m, towns: 1.5f, roadside: 1.5f, maxTiles: 0.6f)),
-        Make("Road trip", "Twice the roadside stops, more winding highways, a second road allowed between towns, and bridges where water splits the land, including shortcuts.",
+        Make("Road trip", "Twice the roadside stops, more winding highways, a second road allowed between towns, and shortcut bridges.",
             (s, m) =>
             {
                 ScaleTowns(s, m, towns: 1, roadside: 2, maxTiles: 1);
@@ -66,7 +66,7 @@ public static class BuiltInPresets
                 s.Terrain.Weights = new TerrainWeights(7, 3, 0);
                 ScaleFeature(s, FeatureKind.Canyon, 0.5f);
             }),
-        Make("Waterways", "Long rivers of up to 12 stamps, twice the lakes and rivers, causeways up to 100 m, and bridges where water splits the land.",
+        Make("Waterways", "Long rivers of up to 12 stamps, twice the lakes and rivers, and causeways up to 100 m.",
             (s, _) =>
             {
                 s.Features.LongRivers = true;
