@@ -766,52 +766,42 @@ internal sealed class DocumentController
     {
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
-        SpawnPoint? addedSpawn = null;
         object? addedSpawnPosition = null;
         _vm.IsBusy = true;
         _vm.Status = "Writing " + folder + "...";
         try
         {
             bool newGuid = Document.NeedsNewLevelGuid(folder);
-            byte[]? template = null;
             var install = _host.Install;
             byte[]? levelBefore = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
             bool preserveLevel = !isExport || WorldFiles.SameFolder(folder, Document.SourcePath);
-            bool replacedLevel = !preserveLevel && LevelFile.NeedsCompatibleTemplate(levelBefore, install);
-            if (levelBefore is null || replacedLevel)
+            var preparation = ExportPreparation.Prepare(world, _edits, install, preserveLevel);
+            if (preparation.Outcome == ExportPreparation.Status.NoTemplate)
             {
-                template = LevelFile.LoadTemplate(install);
-                if (template is null)
-                {
-                    _vm.Status = "Export cancelled";
-                    ThemedMessageBox.Show(_window, "The world needs a compatible main.ttw and none could be found to copy. Generate a world in the selected game, then export again.",
-                        "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return (false, false);
-                }
+                _vm.Status = "Export cancelled";
+                ThemedMessageBox.Show(_window, "The world needs a compatible main.ttw and none could be found to copy. Generate a world in the selected game, then export again.",
+                    "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, false);
             }
 
-            if (world.Spawns.Count == 0)
+            if (preparation.Outcome == ExportPreparation.Status.NoDryGround)
             {
-                if (!_edits.Run(world, "Add spawn", session => addedSpawn = SpawnHelper.EnsureOne(world, session)))
-                    return (false, false);
-                if (addedSpawn is null)
-                {
-                    _vm.Status = "Export cancelled";
-                    ThemedMessageBox.Show(_window, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                    return (false, false);
-                }
-                addedSpawnPosition = _undo.Position;
+                _vm.Status = "Export cancelled";
+                ThemedMessageBox.Show(_window, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
+                return (false, false);
             }
+            if (preparation.Outcome != ExportPreparation.Status.Ready) return (false, false);
+            if (preparation.AddedSpawn is not null) addedSpawnPosition = _undo.Position;
 
             var sw = Stopwatch.StartNew();
             write = Document.BeginWorldWrite(folder, isExport);
             var options = new WorldWriteOptions
             {
-                Overwrite = true, LevelTemplate = template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs, Install = install,
+                Overwrite = true, LevelTemplate = preparation.Template, NewLevelGuid = newGuid, Prefabs = _vm.Prefabs, Install = install,
                 PreserveExistingLevel = preserveLevel,
             };
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
-            string? folderGuid = replacedLevel ? LevelFile.ReadWorldGuid(folder, template) : null;
+            string? folderGuid = preparation.ReplacedLevel ? LevelFile.ReadWorldGuid(folder, preparation.Template) : null;
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
                 install, _host.RebuildPending, changes, App.LogError);
             string pendingNote = "";
@@ -821,25 +811,18 @@ internal sealed class DocumentController
                 pendingNote = " Could not keep the list of changed chunks, so a later rebuild can miss them.";
             }
             byte[]? levelAfter = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
-            bool savedChanged = addedSpawn is not null
+            bool savedChanged = preparation.AddedSpawn is not null
                 || (levelAfter is not null && (levelBefore is null || !levelAfter.AsSpan().SequenceEqual(levelBefore)));
-            string levelNote = "";
-            if (replacedLevel)
-            {
-                levelNote = " Replaced main.ttw for game 2.x";
-                if (LevelFile.GetWorldGuid(levelAfter) is { } writtenGuid)
-                    levelNote += writtenGuid == folderGuid ? " and kept the world folder's ID" : " and gave the world a new ID";
-                levelNote += ".";
-            }
+            string? levelNote = preparation.LevelMessage(levelAfter, folderGuid);
             if (Document.EndWorldWrite(write)) _host.ClearPlayerMarker();
             _settings.LastWorldFolder = folder;
             _settings.Save();
             _host.QueueWorldStats();
             _host.UpdateTitle();
             _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
-                + (addedSpawn is null ? "" : $" Added a spawn point at {addedSpawn.X:0}, {addedSpawn.Z:0} because the world had none.")
+                + (preparation.SpawnMessage is { } spawnMessage ? " " + spawnMessage : "")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
-                + levelNote
+                + (levelNote is null ? "" : " " + levelNote)
                 + pendingNote;
             if (queueThumbnail) QueueRecentThumbnail(folder);
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));

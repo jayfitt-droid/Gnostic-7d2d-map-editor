@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
@@ -165,10 +166,11 @@ static int New(string output, string[] args)
     }
 
     var stamps = install is null ? StampLibrary.Empty : StampLibrary.Load(install);
+    const string missingTemplate = "No main.ttw template found; generate any world in the game once first.";
     var template = LevelFile.LoadTemplate(install, out var templateSource);
     if (template is null)
     {
-        Console.Error.WriteLine("No main.ttw template found; generate any world in the game once first.");
+        Console.Error.WriteLine(missingTemplate);
         return 1;
     }
 
@@ -196,9 +198,16 @@ static int New(string output, string[] args)
             }),
             r => Console.WriteLine($"{r.Time.TotalSeconds,5:0.0} s  {r.Summary}"));
     }
-    WorldWriter.Write(world, output, new WorldWriteOptions { Prefabs = prefabs });
+    var preparation = PrepareWorldWrite(world, install);
+    if (preparation.Outcome == ExportPreparation.Status.NoTemplate) Console.Error.WriteLine(missingTemplate);
+    if (preparation.Outcome != ExportPreparation.Status.Ready) return 1;
+    WorldWriter.Write(world, output, new WorldWriteOptions
+    {
+        Prefabs = prefabs, Install = install, LevelTemplate = preparation.Template,
+    });
     if (parsed.Project is not null)
         ProjectStore.Save(world, parsed.Project, new ProjectStore.ProjectSettings { ExportFolder = Path.GetFullPath(output), Generator = settings });
+    if (preparation.SpawnMessage is { } spawnMessage) Console.WriteLine(spawnMessage);
     PrintNewSummary(parsed, biomes, color, plan, world, templateSource, sw);
     return 0;
 }
@@ -675,30 +684,31 @@ static int Export(string project, string output, string[] args)
 static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs, GameInstall? install)
 {
     var sw = Stopwatch.StartNew();
-    byte[]? level = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
-    bool replaceLevel = LevelFile.NeedsCompatibleTemplate(level, install);
-    byte[]? template = null;
-    if (level is null || replaceLevel)
-    {
-        template = LevelFile.LoadTemplate(install);
-        if (template is null)
-            return BadArguments("No compatible main.ttw template found. Generate a world in the selected game, then export again.");
-    }
+    var preparation = PrepareWorldWrite(world, install);
+    if (preparation.Outcome == ExportPreparation.Status.NoTemplate)
+        return BadArguments("No compatible main.ttw template found. Generate a world in the selected game, then export again.");
+    if (preparation.Outcome != ExportPreparation.Status.Ready) return 1;
     world.Name = Path.GetFileName(Path.GetFullPath(output));
-    string? folderGuid = replaceLevel ? LevelFile.ReadWorldGuid(output, template) : null;
+    string? folderGuid = preparation.ReplacedLevel ? LevelFile.ReadWorldGuid(output, preparation.Template) : null;
     WorldWriter.Write(world, output, new WorldWriteOptions
     {
-        Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = template,
+        Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = preparation.Template,
     });
     Console.WriteLine($"Exported {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s");
-    if (replaceLevel)
-    {
-        string message = "Replaced main.ttw for game 2.x";
-        if (LevelFile.GetWorldGuid(world.ExtraFiles[WorldFiles.Level]) is { } writtenGuid)
-            message += writtenGuid == folderGuid ? " and kept the world folder's ID" : " and gave the world a new ID";
-        Console.WriteLine(message + ".");
-    }
+    if (preparation.SpawnMessage is { } spawnMessage) Console.WriteLine(spawnMessage);
+    if (preparation.LevelMessage(world.ExtraFiles[WorldFiles.Level], folderGuid) is { } levelMessage)
+        Console.WriteLine(levelMessage);
     return 0;
+}
+
+static ExportPreparation.Result PrepareWorldWrite(World world, GameInstall? install)
+{
+    var edits = new EditRunner(new UndoStack());
+    edits.Failed += (_, e) => Console.Error.WriteLine(e.Error.Message);
+    var result = ExportPreparation.Prepare(world, edits, install);
+    if (result.Outcome == ExportPreparation.Status.NoDryGround)
+        Console.Error.WriteLine(WorldValidator.NoDrySpawnMessage);
+    return result;
 }
 
 static int Validate(string source, string[] options)

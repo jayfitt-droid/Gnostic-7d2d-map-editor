@@ -1,10 +1,12 @@
 using System.Buffers.Binary;
 using System.Text;
 using System.Xml.Linq;
+using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
@@ -461,6 +463,115 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         string output = Path.Combine(_root, name);
         WorldWriter.Write(world, output, new WorldWriteOptions { Install = install });
         return Path.Combine(output, WorldFiles.Level);
+    }
+
+    [Fact]
+    public void Export_preparation_writes_one_spawn_and_adds_one_undo_step()
+    {
+        var world = TestWorlds.Flat(64, water: true);
+        Array.Fill(world.Water!.Data, (byte)50);
+        world.Water[33, 34] = 0;
+        world.ExtraFiles[WorldFiles.Level] = Level(23);
+        var undo = new UndoStack();
+        object before = undo.Position;
+
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(undo), install: null);
+
+        Assert.Equal(ExportPreparation.Status.Ready, preparation.Outcome);
+        var spawn = Assert.Single(world.Spawns);
+        Assert.Same(spawn, preparation.AddedSpawn);
+        Assert.Equal((1f, 2f), (spawn.X, spawn.Z));
+        string output = Path.Combine(_root, "export");
+        WorldWriter.Write(world, output);
+        var written = Assert.Single(WorldXml.ReadSpawns(Path.Combine(output, WorldFiles.Spawns)));
+        Assert.Equal((spawn.X, spawn.Y, spawn.Z), (written.X, written.Y, written.Z));
+        Assert.Equal("Add spawn", undo.UndoName);
+        Assert.NotSame(before, undo.Position);
+        undo.Undo();
+        Assert.Empty(world.Spawns);
+        Assert.Same(before, undo.Position);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
+    public void Export_preparation_keeps_existing_spawns()
+    {
+        var world = TestWorlds.Flat(64);
+        world.ExtraFiles[WorldFiles.Level] = Level(23);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        edits.Run(world, "Place spawn", session => SpawnHelper.Add(world, 8, 16, 90, session));
+        var existing = Assert.Single(world.Spawns);
+        object before = undo.Position;
+
+        var preparation = ExportPreparation.Prepare(world, edits, install: null);
+
+        Assert.Equal(ExportPreparation.Status.Ready, preparation.Outcome);
+        Assert.Null(preparation.AddedSpawn);
+        Assert.Same(existing, Assert.Single(world.Spawns));
+        Assert.Same(before, undo.Position);
+    }
+
+    [Fact]
+    public void Export_preparation_stops_without_changing_a_world_with_no_dry_ground()
+    {
+        var world = TestWorlds.Flat(64, metres: 10, water: true);
+        Array.Fill(world.Water!.Data, (byte)30);
+        byte[] level = Level(23);
+        world.ExtraFiles[WorldFiles.Level] = level;
+        var undo = new UndoStack();
+
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(undo), install: null);
+
+        Assert.Equal(ExportPreparation.Status.NoDryGround, preparation.Outcome);
+        Assert.Null(preparation.AddedSpawn);
+        Assert.Empty(world.Spawns);
+        Assert.Same(level, world.ExtraFiles[WorldFiles.Level]);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
+    public void Export_preparation_checks_for_a_missing_template_before_adding_a_spawn()
+    {
+        Log("output_log.txt", "INF Version: V 3.0 (b1)");
+        var install = GameInstall.Open(Game, Profile);
+        var world = TestWorlds.Flat(64);
+        var undo = new UndoStack();
+
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(undo), install);
+
+        Assert.Equal(ExportPreparation.Status.NoTemplate, preparation.Outcome);
+        Assert.Null(preparation.Template);
+        Assert.Empty(world.Spawns);
+        Assert.Empty(world.ExtraFiles);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Theory]
+    [InlineData(true, 23)]
+    [InlineData(false, 22)]
+    public void Export_preparation_replaces_a_game_3_level_for_game_2_unless_preserved(bool preserveLevel, int format)
+    {
+        Write(Path.Combine(Config, "Localization.txt"), VanillaNames);
+        Log("output_log.txt", "INF Version: V 2.6 (b14)");
+        var install = GameInstall.Open(Game, Profile);
+        var world = TestWorlds.Flat(64);
+        byte[] original = Level(23);
+        world.ExtraFiles[WorldFiles.Level] = original;
+
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(new UndoStack()), install, preserveLevel);
+
+        Assert.Equal(ExportPreparation.Status.Ready, preparation.Outcome);
+        Assert.Equal(!preserveLevel, preparation.ReplacedLevel);
+        Assert.Equal(preserveLevel, preparation.Template is null);
+        Assert.Same(original, world.ExtraFiles[WorldFiles.Level]);
+        string output = Path.Combine(_root, "export");
+        WorldWriter.Write(world, output, new WorldWriteOptions
+        {
+            Install = install, LevelTemplate = preparation.Template, PreserveExistingLevel = preserveLevel,
+        });
+        Assert.Equal(format, LevelFile.ReadHeader(Path.Combine(output, WorldFiles.Level))?.FormatVersion);
+        if (preserveLevel) Assert.Equal(original, world.ExtraFiles[WorldFiles.Level]);
     }
 
     [Fact]
