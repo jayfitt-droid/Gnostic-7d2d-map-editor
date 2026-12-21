@@ -58,6 +58,7 @@ public sealed class TownToolController
     }
 
     public World? World { get; set; }
+    public Func<BridgeOwners>? Bridges { get; set; }
 
     public bool IsDragging => _dragStart is not null || _resize != Edges.None;
 
@@ -328,6 +329,7 @@ public sealed class TownToolController
         var options = new TownOptions(township, _vm.TownSeed)
         {
             ReplacePrefabs = _vm.TownReplace,
+            Bridges = Bridges?.Invoke(),
             ConnectRoads = _vm.TownRoads,
             LinkStyle = _vm.TownLinkStyle,
             AddParts = _vm.TownParts,

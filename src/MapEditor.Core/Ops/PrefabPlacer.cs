@@ -83,21 +83,24 @@ public static class PrefabPlacer
     {
         private const int Bucket = 128;
         private readonly int _size, _across;
-        private readonly List<(PrefabInstance Prefab, GridRect Cells)>?[] _buckets;
+        private readonly List<(PrefabInstance? Prefab, GridRect Cells)>?[] _buckets;
 
-        public StreetTileIndex(World world, PrefabLibrary library)
+        public StreetTileIndex(World world, PrefabLibrary library, IReadOnlyList<GridRect>? protectedAreas = null)
         {
             _size = world.Size;
             _across = (_size + Bucket - 1) / Bucket;
-            _buckets = new List<(PrefabInstance, GridRect)>?[_across * _across];
+            _buckets = new List<(PrefabInstance?, GridRect)>?[_across * _across];
             foreach (var prefab in world.Prefabs)
             {
                 if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
                 Add(prefab, Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation).Clamp(_size, _size));
             }
+            if (protectedAreas is not null)
+                foreach (var area in protectedAreas)
+                    Add(null, area.Clamp(_size, _size));
         }
 
-        public void Add(PrefabInstance prefab, GridRect cells)
+        public void Add(PrefabInstance? prefab, GridRect cells)
         {
             if (cells.IsEmpty) return;
             int bz0 = cells.Z0 / Bucket, bz1 = (cells.Z1 - 1) / Bucket;
@@ -123,7 +126,7 @@ public static class PrefabPlacer
                     for (int k = 0; k < list.Count; k++)
                     {
                         var (prefab, cells) = list[k];
-                        if (ReferenceEquals(prefab, ownTile)) continue;
+                        if (prefab is not null && ReferenceEquals(prefab, ownTile)) continue;
                         if (bx > Math.Max(bx0, cells.X0 / Bucket) || bz > Math.Max(bz0, cells.Z0 / Bucket)) continue;
                         var near = new GridRect(Math.Max(area.X0, cells.X0 - reach), Math.Max(area.Z0, cells.Z0 - reach),
                             Math.Min(area.X1, cells.X1 + reach), Math.Min(area.Z1, cells.Z1 + reach));

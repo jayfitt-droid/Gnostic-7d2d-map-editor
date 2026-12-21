@@ -261,6 +261,7 @@ public partial class MainWindow
         Map.InvalidateRegion(ran.Bounds);
         Map.InvalidateVisual();
         _genTools.Refresh();
+        _townTools.Refresh();
         ShowRunStatus($"Features done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
         if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync(batch);
         return true;
@@ -311,6 +312,7 @@ public partial class MainWindow
         Map.InvalidateRegion(reach);
         Map.InvalidateVisual();
         _genTools.Refresh();
+        _townTools.Refresh();
         _vm.Status = $"{name}: done. Undo (Ctrl+Z) puts it back.";
         return true;
     }
@@ -416,6 +418,7 @@ public partial class MainWindow
         // Bridges are prefabs.
         _prefabTools.Refresh();
         _genTools.Refresh();
+        _townTools.Refresh();
         ShowRunStatus($"Highways done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
         return true;
     }
@@ -436,6 +439,7 @@ public partial class MainWindow
         Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
         Map.InvalidateVisual();
         _prefabTools.Refresh();
+        _townTools.Refresh();
         ShowRunStatus("Highways taken out. Undo (Ctrl+Z) puts them back.");
     }
 
@@ -505,6 +509,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _genTools.Refresh();
+        _townTools.Refresh();
         ShowRunStatus($"Wilderness done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes it all out again." + BridgeNote(run.Changes));
         return true;
     }
@@ -539,6 +544,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _genTools.Refresh();
+        _townTools.Refresh();
         SetStageStatus(GeneratorStage.Wilderness, "Every POI and gravel road this stage placed was taken out.");
         ShowRunStatus($"{name}: done. Undo (Ctrl+Z) puts it back.");
     }

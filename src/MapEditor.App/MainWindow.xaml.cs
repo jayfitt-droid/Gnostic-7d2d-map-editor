@@ -146,7 +146,8 @@ public partial class MainWindow : Window
         _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
-        _townTools = new TownToolController(Map, _vm, _edits);
+        BridgeOwners CurrentBridges() => new(_projectSettings.Bridges, _projectSettings.Generator?.PlacedRoads);
+        _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges };
         _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         InitializeTours();
         _genTools = new GenerateToolController(Map, _vm);
@@ -158,12 +159,9 @@ public partial class MainWindow : Window
         // Roads snap to the ends of the Bridge tool's bridges and the Highways stage's, at deck height.
         _tools.BridgeEnds = () => _bridgeTools.Ends(_projectSettings.Generator?.PlacedRoads);
         // A click on a piece or ramp of one of the tool's bridges picks the whole bridge, in the Bridge tool.
-        _prefabTools.BridgeOf = p => BridgeTool.Owner(_projectSettings.Bridges, p);
+        _prefabTools.Bridges = CurrentBridges;
         _prefabTools.BridgeAt = _bridgeTools.BridgeAt;
-        // The Highways stage's bridge pieces stay as it built them: they can be selected, not moved or deleted.
-        _prefabTools.IsStageBridge = p => BridgeTool.StageOwner(_projectSettings.Generator?.PlacedRoads, p) is not null;
-        _multiSelect = new MultiSelectToolController(Map, _vm, _edits,
-            p => _prefabTools.BridgeOf?.Invoke(p) is not null, p => _prefabTools.IsStageBridge?.Invoke(p) == true);
+        _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges);
         Map.ToolInput += _multiSelect.OnToolInput;
         _clipboard = new PrefabClipboardController(Map, _vm, _edits, _prefabTools, _multiSelect);
         _prefabTools.BridgePicked += (_, bridge) =>

@@ -49,7 +49,7 @@ internal sealed class PrefabClipboardController
     }
 
     private bool IsBridgePiece(PrefabInstance prefab) =>
-        _select.BridgeOf?.Invoke(prefab) is not null || _select.IsStageBridge?.Invoke(prefab) == true;
+        _select.Bridges?.Invoke().IsBridgePiece(prefab) == true;
 
     private void Copy(World world)
     {

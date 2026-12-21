@@ -12,6 +12,9 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     /// <summary>Clear prefabs in the way; otherwise cells holding prefabs are left out of the town.</summary>
     public bool ReplacePrefabs { get; init; } = true;
 
+    /// <summary>Bridges the Town tool must keep clear of.</summary>
+    public BridgeOwners? Bridges { get; init; }
+
     /// <summary>Run a road from each town exit to the nearest road (within <see cref="TownGenerator.RoadSearch"/>).</summary>
     public bool ConnectRoads { get; init; } = true;
 
@@ -115,6 +118,8 @@ public sealed class TownPlan
     public List<RoadPath> Roads { get; } = [];
 
     public List<string> Warnings { get; } = [];
+
+    internal IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
 
     public int PoiCount { get; set; }
     public int PartCount { get; set; }
@@ -245,13 +250,16 @@ public static class TownGenerator
 
         // Cells a town may use: wholly selected, dry, and free of prefabs unless they are to be replaced.
         var footprints = world.Prefabs.Select(p => (Prefab: p, Rect: PrefabPlacer.Footprint(world, p, library))).ToList();
+        var bridgeAreas = options.Bridges?.Areas(world, library).Select(r => r.Clamp(world.Size, world.Size))
+            .Where(r => !r.IsEmpty).ToArray() ?? [];
         var streetTiles = footprints.Where(f => Overlaps(clamped, TownBuffer(f.Rect))
             && library.Find(f.Prefab.Name) is { IsStreetTile: true }).Select(f => f.Rect).ToList();
         var valid = new HashSet<(int, int)>();
-        int wet = 0, taken = 0;
+        int wet = 0, taken = 0, bridges = 0;
         foreach (var cell in CellsIn(world, selection))
         {
             var rect = CellRect(cell);
+            if (bridgeAreas.Any(b => Overlaps(b, rect))) { bridges++; continue; }
             if (WetGround.InTile(world, rect)) { wet++; continue; }
             if (!options.ReplacePrefabs && footprints.Any(f => Overlaps(f.Rect, rect))) { taken++; continue; }
             valid.Add(cell);
@@ -264,7 +272,10 @@ public static class TownGenerator
         Dictionary<(int, int), TownTile> town;
         while (true)
         {
-            plan = new TownPlan { Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0 };
+            plan = new TownPlan
+            {
+                Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas,
+            };
             town = valid.Count == 0 ? [] : LayOut(plan, mixer, valid, township, options.Seed, world, biomes: biomes);
             if (plan.Tiles.Count == 0 || streetTiles.Count == 0) break;
             var area = plan.Tiles.Select(t => t.Cells).ToList();
@@ -277,6 +288,7 @@ public static class TownGenerator
 
         if (wet > 0) plan.Warnings.Add($"{wet} cells left out for water");
         if (taken > 0) plan.Warnings.Add($"{taken} cells left out for prefabs");
+        if (bridges > 0) plan.Warnings.Add($"{bridges} cell{(bridges == 1 ? "" : "s")} left out for bridges");
         if (nearTown > 0) plan.Warnings.Add($"{nearTown} cells left out to keep a 150 m gap from existing street tiles");
         if (valid.Count == 0)
         {
@@ -832,8 +844,18 @@ public static class TownGenerator
         // The road and the ground it grades must miss prefabs that stay; past the lead it must miss this town too.
         static float Clearance((RoadType Type, float Radius) s) => s.Radius + new RoadPath([], s.Type, s.Radius).BlendDistance;
         var own = plan.Tiles.Select(t => t.Cells).ToList();
-        bool Clear(Vector2 a, Vector2 b, bool missTown, float clearance) =>
-            !obstacles.Any(r => SegmentHits(a, b, r, clearance)) && (!missTown || !own.Any(r => SegmentHits(a, b, r, clearance)));
+        var ramps = options.Bridges?.RaisedRamps(world, library).ToList() ?? [];
+        bool Clear(Vector2 a, Vector2 b, bool missTown, (RoadType Type, float Radius) style)
+        {
+            float clearance = Clearance(style), blend = clearance - style.Radius;
+            // Room for the ramp's bank (about 1:2) and the road's own, which shrink with the ramp towards its foot.
+            float RampClearance(float rise) => style.Radius + Math.Min(rise * 10, rise * 2 + 5 + blend);
+            return !obstacles.Any(r => SegmentHits(a, b, r, clearance)) && !ramps.Any(r => SegmentHits(a, b, r.Rect, RampClearance(r.Rise)))
+                && (!missTown || !own.Any(r => SegmentHits(a, b, r, clearance)));
+        }
+        // A link ends at a bridge's ramp or stays off it: one that ran across would cut into it or stand above it.
+        bool CrossesBridge(Vector2 a, Vector2 b, Vector2 end, (RoadType Type, float Radius) style) => plan.BridgeAreas.Any(r =>
+            !(end.X >= r.X0 && end.X <= r.X1 && end.Y >= r.Z0 && end.Y <= r.Z1) && SegmentHits(a, b, r, Clearance(style)));
 
         int missing = 0, blocked = 0;
         foreach (var (tile, dir) in OpenExits(town, plan.Tiles))
@@ -851,12 +873,14 @@ public static class TownGenerator
             // a prefab or another town are passed over for the nearest clear one.
             var lead = start + outward * 40;
             Vector2[]? points = null;
-            if (Vector2.Distance(start, near) <= 60 && Clear(start, near, missTown: false, Clearance(StyleAt(near))))
+            if (Vector2.Distance(start, near) <= 60 && Clear(start, near, missTown: false, StyleAt(near))
+                && !CrossesBridge(start, near, near, StyleAt(near)))
                 points = [start, near];
             else if (NearestWhere(roads, lead, outward, start, p =>
                      {
-                         float c = Clearance(StyleAt(p));
-                         return Clear(start, lead, missTown: false, c) && Clear(lead, p, missTown: true, c);
+                         var style = StyleAt(p);
+                         return Clear(start, lead, missTown: false, style) && Clear(lead, p, missTown: true, style)
+                             && !CrossesBridge(start, lead, p, style) && !CrossesBridge(lead, p, p, style);
                      }) is { } end)
                 points = [start, lead, end];
             if (points is null)
@@ -1448,13 +1472,24 @@ public static class TownGenerator
                 for (int z = t.Z0; z < t.Z0 + Tile; z++) roads.Row(z).Slice(t.X0, Tile).Clear();
             }
 
-        // The blend leaves existing roads and street tiles alone.
-        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library);
+        // The blend leaves existing roads, street tiles and bridges alone.
+        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.BridgeAreas);
         foreach (var t in plan.Tiles)
             PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles);
         world.Prefabs.AddRange(plan.Prefabs);
 
-        foreach (var road in plan.Roads) changed = changed.Union(RoadOp.Draw(world, road, session, library: library));
+        // A link road can join a bridge's ramp: the ramp keeps its own ground and paint.
+        Func<int, (bool Paint, bool Grade)>? cellEdits = plan.BridgeAreas.Count == 0 ? null : key =>
+        {
+            int x = key % world.Size, z = key / world.Size;
+            bool onBridge = plan.BridgeAreas.Any(r => x >= r.X0 && x < r.X1 && z >= r.Z0 && z < r.Z1);
+            return (!onBridge || world.Roads!.Data[key] == 0, !onBridge);
+        };
+        foreach (var road in plan.Roads)
+        {
+            var line = RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type));
+            changed = changed.Union(RoadOp.Draw(world, road, line, RoadOp.HeightProfile(world, line, road.Type), session, library, cellEdits));
+        }
         return changed;
     }
 
