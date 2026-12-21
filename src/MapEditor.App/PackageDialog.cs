@@ -9,7 +9,7 @@ using Microsoft.Win32;
 
 namespace MapEditor.App;
 
-/// <summary>Picks maps from GeneratedWorlds and writes them, with their custom prefabs, as a mod zip.</summary>
+/// <summary>Picks maps from GeneratedWorlds and packages them with their prefabs from LocalPrefabs.</summary>
 public sealed class PackageDialog : Window
 {
     private readonly GameInstall _install;
@@ -29,7 +29,7 @@ public sealed class PackageDialog : Window
     private readonly Panel _fields = new StackPanel();
     private CancellationTokenSource? _cancel;
     private bool _syncingName;
-    private BundlePlan _plan = new([], [], 0);
+    private BundlePlan _plan = new([], [], 0, []);
 
     /// <summary>Raised with the zip name after each successful package.</summary>
     public event EventHandler<string>? Packaged;
@@ -49,7 +49,7 @@ public sealed class PackageDialog : Window
         _website.Text = _settings.Website;
 
         var root = new StackPanel { Margin = new Thickness(20) };
-        root.Children.Add(Secondary("Zips exported maps and the custom prefabs they use as a mod. The game's own prefabs are never included."));
+        root.Children.Add(Secondary("Zips exported maps as a mod. Only prefabs from your LocalPrefabs folder can be included."));
 
         root.Children.Add(Header("Maps in GeneratedWorlds"));
         var list = new StackPanel();
@@ -175,13 +175,22 @@ public sealed class PackageDialog : Window
     {
         if (_syncingName) return;
         var worlds = SelectedWorlds();
-        _plan = worlds.Count == 0 ? new BundlePlan([], [], 0) : MapBundle.Plan(worlds, _library, _install.PrefabsDir);
+        _plan = worlds.Count == 0 ? new BundlePlan([], [], 0, [])
+            : MapBundle.Plan(worlds, _library, _install.PrefabsDir, _install.UserData.LocalPrefabsDir, _install.ModFolders());
         var text = new StringBuilder();
         if (worlds.Count == 0) text.Append("Pick one or more maps.");
         else
         {
-            text.Append($"{_plan.Prefabs.Count} custom prefab{(_plan.Prefabs.Count == 1 ? "" : "s")} will be included ({_plan.VanillaCount} of the game's own are left out).");
+            text.Append($"{_plan.Prefabs.Count} prefab{(_plan.Prefabs.Count == 1 ? "" : "s")} from LocalPrefabs will be included ({_plan.VanillaCount} of the game's own are left out).");
             if (_plan.Prefabs.Count > 0) text.Append('\n').Append(string.Join(", ", _plan.Prefabs.Select(p => p.Name)));
+            if (_plan.LeftOut.Count > 0)
+            {
+                text.Append("\n\nLeft out, because they aren't from LocalPrefabs.");
+                if (_plan.LeftOut.Any(group => group.Mod is not null))
+                    text.Append(" Players must install the listed mods.");
+                foreach (var group in _plan.LeftOut)
+                    text.Append('\n').Append(group.Label).Append(": ").Append(string.Join(", ", group.Prefabs));
+            }
             if (_plan.Missing.Count > 0)
                 text.Append($"\n\nNot found anywhere, so not included ({_plan.Missing.Count}): ").Append(string.Join(", ", _plan.Missing));
         }
@@ -199,6 +208,9 @@ public sealed class PackageDialog : Window
         if (_plan.Missing.Count > 0 && ThemedMessageBox.Show(this,
                 $"{_plan.Missing.Count} prefab{(_plan.Missing.Count == 1 ? " is" : "s are")} used by the maps but found nowhere:\n\n"
                 + string.Join(", ", _plan.Missing) + "\n\nPackage the maps anyway?",
+                "Package maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+
+        if (MapBundle.LeftOutWarning(_plan.LeftOut) is { } warning && ThemedMessageBox.Show(this, warning,
                 "Package maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
         string? config = _config.Text.Trim() is { Length: > 0 } c ? c : null;
