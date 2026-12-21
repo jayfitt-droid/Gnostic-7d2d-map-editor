@@ -1313,19 +1313,19 @@ If the export fails or you cancel it, the editor keeps the existing PNG file.
 
 ### Package maps as a mod
 
-Use **Package** to share your maps with other players. The editor puts one or more exported maps into a mod zip. The zip also holds the custom prefabs that the maps use. A player unzips it into the game's `Mods` folder.
+Use **Package** to share your maps with other players. The editor puts one or more exported maps into a mod zip. The zip includes only the prefabs and parts that the maps use from `LocalPrefabs`. Put your own prefabs in `LocalPrefabs` to include them. A player unzips the package into the game's `Mods` folder.
 
-1. Set the game folder first (**Edit > Game Folder**). The editor uses it to find the game's own prefabs.
+1. Set the game folder first (**Edit > Game Folder**). The editor uses it to find the game's prefabs and installed mods.
 2. Click **Package**, or click **World > Package Maps**. You do not have to open a world.
 3. Select the maps from the list. The list shows the maps in the game's `GeneratedWorlds` folder.
 4. Type a **Display name**. The editor makes the **Name** (the mod folder name) from it. You can change the name.
 5. Optional: type a description, an author, a website and a version. To include a `Config` folder for the mod, click **Browse**.
-6. Read the **Prefabs** list. It shows the custom prefabs that the zip will hold. The game's own prefabs are never in the zip. If the editor cannot find a prefab that a map uses, the list shows it.
-7. Click **Save as** and select where to save the zip.
+6. Read the **Prefabs** list. It shows which prefabs the zip will hold. The editor always leaves out the game's prefabs and prefabs from mod folders. The window lists the excluded prefabs by mod. Players must install those mods. The list also shows prefabs from unknown sources and prefabs that the editor cannot find.
+7. Click **Save as**. If the editor leaves out any mod prefabs or finds prefabs from an unknown source, it asks if you want to continue. Then select where to save the zip.
 
 The editor remembers the author and the website.
 
-Custom prefabs from other authors are their work. Share them only if their authors let you.
+Share other authors' prefabs only if they give you permission. The editor cannot tell if someone copied a mod prefab into `LocalPrefabs`.
 
 The game keeps the chunks that it already generated in a saved game. To see all of your changes, start a new game.
 
