@@ -107,13 +107,14 @@ The editor opens where you closed it if that screen is still connected.
 
 Go to **Help > User manual** to open this manual. The manual opens at the version of your editor.
 
-The window has five areas.
+The window has these areas.
 
 | Area | What it holds |
 |---|---|
 | **Ribbon** (top) | The tools in groups: Navigate, Terrain, Paint and Build. It also holds the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), **Validate** and **Export**. |
-| **Tool options** (below the ribbon) | The settings for the tool that you use, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
-| **Left rail** | The **size** and **strength** sliders for the brush. |
+| **Tool panel** (left of the map) | The settings of the terrain brushes, **Stamp** and **Mountain range**, with **Size** and **Strength**. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
+| **Tool options** (below the ribbon) | The settings for the other tools, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
+| **Left rail** | The **size** slider for the paint brushes and roads. |
 | **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the left edge of the panel to make it wider or narrower. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
@@ -124,6 +125,16 @@ You can also show the **Messages** panel under the map. Refer to [Read the messa
 On a short window, the ribbon becomes one row of icons. To keep the ribbon full or compact, click **View > Ribbon**.
 
 The editor shows the game's own names, for example **Pine Forest** and **Old West**, not `pine_forest` and `oldwest`. A POI shows its game name with its file name below it, and search finds either name. Saved files keep the game's file names.
+
+### Tool panel and map card
+
+**Raise**, **Lower**, **Flatten**, **Smooth**, **Roughen**, **Erode**, **Stamp** and **Mountain range** have a tool panel. The panel is at the side of the map. For these tools, the editor does not show the tool options row or the left rail.
+
+- To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Options**.
+- To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side bar is on the same side, the panel is between the side bar and the map.
+- To read the full hint of the tool, point at the name of the tool at the top of the panel.
+
+A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. The card shows again when you start the editor again. On a small map, the card does not show this instruction.
 
 ### Choose a theme
 
@@ -149,7 +160,8 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 |---|---|
 | **Title bar** | It holds the menus. The **Side bar** button shows or hides the side bar. The **Layout** button holds the layout settings. |
 | **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export** and **Package** are at the right. In a narrow window, the toolbar shows only icons. |
-| **Tool options** | This row also holds the **size** and **strength** sliders, and the biome colours and road surfaces. |
+| **Tool options** | For the paint brushes and roads, this row also holds the **size** slider, and the biome colours and road surfaces. |
+| **Map card** | For **Town**, **Prefabs**, **Trader**, **Select** and **Spawn points**, the card also shows facts about the item or the plan. |
 | **Side bar** | Click an icon to open a view. Click the icon of the open view to close the side bar. To move the side bar, click **View > Side Bar on the Right**. |
 | **Status bar** | It shows the number of errors and warnings. Click the numbers to open the **Issues** view. |
 
@@ -312,7 +324,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **Guided tours...** to choose a tour.
 - If the game folder message appears, click **Set game folder...**. Select your 7 Days to Die installation folder.
 
-The tool options, side panel and mini map are hidden on the start screen.
+The tool options, tool panel, side panel and mini map are hidden on the start screen.
 
 ### Open a recent world or project
 
@@ -492,7 +504,7 @@ Click a tool on the ribbon, or press its key.
 
 ### Terrain
 
-Set the size and strength of a terrain brush in the tool options. Press **[** or **]** to make the brush smaller or larger.
+Set the size and strength of a terrain brush in the tool panel. Press **[** or **]** to make the brush smaller or larger.
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -518,7 +530,7 @@ Lake, river and water stamps always fill with water. Water border stamps fill to
 1. Select **Mountain range** in the **Terrain** group or press **X**.
 2. Hold the left mouse button and trace the area on the map.
 3. Release the button to close the outline and show the preview.
-4. Set **Type** and **Foothills** in the options panel on the left. Set the **Shape**, **Surface**, and **Seed** options below them. The preview updates as you change the options.
+4. Set **Type** and **Foothills** in the tool panel. Set the **Shape**, **Surface**, and **Seed** options below them. The preview updates as you change the options.
 5. Press **Enter** to build the range.
 
 Press **Esc** to cancel the preview. To change the outline, cancel the preview and trace the area again. Press **Ctrl+Z** to undo the whole range.
