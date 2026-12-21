@@ -40,7 +40,7 @@ public sealed class FeatureStageTests : IDisposable
     private void WriteStamp(string name, int size, Func<float, (float H, float A, float W)> byDistance) =>
         WriteStamp(name, size, (x, y) => byDistance(MathF.Sqrt(MathF.Pow(x - size / 2f, 2) + MathF.Pow(y - size / 2f, 2)) / (size / 2f)));
 
-    private void WriteStamp(string name, int size, Func<int, int, (float H, float A, float W)> pixel)
+    private void WriteStamp(string name, int size, Func<int, int, (float H, float A, float W)> pixel, string? folder = null)
     {
         var bytes = new byte[size * size * 6];
         for (int y = 0; y < size; y++)
@@ -52,7 +52,30 @@ public sealed class FeatureStageTests : IDisposable
                 BitConverter.TryWriteBytes(bytes.AsSpan(o + 2), (ushort)(a * 65535));
                 BitConverter.TryWriteBytes(bytes.AsSpan(o + 4), (ushort)(w / 255 * 65535));
             }
-        File.WriteAllBytes(Path.Combine(_dir, name + ".raw"), bytes);
+        File.WriteAllBytes(Path.Combine(folder ?? _dir, name + ".raw"), bytes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void River_ends_belong_to_the_stamp_from_each_library(bool verticalFirst)
+    {
+        string name = verticalFirst ? "river_vertical_first" : "river_horizontal_first";
+        string otherFolder = Directory.CreateDirectory(Path.Combine(_dir, "other")).FullName;
+        WriteStamp(name, 128, (x, y) => Math.Abs(y - 64) < 6 ? (15, 1, 5) : (0, 0, 0));
+        WriteStamp(name, 128, (x, y) => Math.Abs(x - 64) < 6 ? (15, 1, 5) : (0, 0, 0), otherFolder);
+        var horizontal = StampLibrary.Load(_dir).Get(name);
+        var vertical = StampLibrary.Load(otherFolder).Get(name);
+
+        var first = FeatureStage.RiverEnds(verticalFirst ? vertical : horizontal);
+        var second = FeatureStage.RiverEnds(verticalFirst ? horizontal : vertical);
+
+        var (west, east) = Assert.IsType<((float X, float Y), (float X, float Y))>(verticalFirst ? second : first);
+        Assert.True(MathF.Abs(west.X - east.X) > 50);
+        Assert.InRange(MathF.Abs(west.Y - east.Y), 0, 1);
+        var (south, north) = Assert.IsType<((float X, float Y), (float X, float Y))>(verticalFirst ? first : second);
+        Assert.True(MathF.Abs(south.Y - north.Y) > 50);
+        Assert.InRange(MathF.Abs(south.X - north.X), 0, 1);
     }
 
     private static World WorldWithGround(Func<int, int, float> ground, int size = Size)
