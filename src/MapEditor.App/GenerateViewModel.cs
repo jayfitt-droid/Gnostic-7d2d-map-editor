@@ -15,6 +15,11 @@ public sealed partial class GenerateViewModel : ObservableObject
 {
     public GenerateViewModel()
     {
+        Seeds = new(() => _settings, changesShape =>
+        {
+            if (changesShape) ShapeChanged(edited: true);
+            NoteEdit();
+        });
         BiomeRows = [.. Enum.GetValues<RwgBiome>().Select(b => new BiomeWeightRow(this, b))];
         foreach (var row in BiomeRows)
             row.PropertyChanged += (_, e) =>
@@ -27,6 +32,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     private GeneratorSettings _settings = new();
 
     public GeneratorSettings Settings => _settings;
+    public GeneratorSeedFields Seeds { get; }
 
     /// <summary>
     /// The user changed a setting the project saves (a seed, a weight, or a row), so the window can mark the
@@ -71,6 +77,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         BiomeBandRows = [.. _settings.BiomeBands.Bands.Select((_, index) => new BiomeHeightRow(this, index))];
         LoadBiomeShares();
         UpdateWildernessRequest();
+        Seeds.Refresh();
         OnPropertyChanged(string.Empty);
         foreach (var row in BiomeRows) row.Refresh();
         foreach (var row in TownRows) row.Refresh();
@@ -130,17 +137,6 @@ public sealed partial class GenerateViewModel : ObservableObject
         }
     }
 
-    public int ErosionSeed
-    {
-        get => _settings.Terrain.Erosion.Seed;
-        set
-        {
-            if (value == ErosionSeed) return;
-            _settings.Terrain.Erosion = _settings.Terrain.Erosion with { Seed = value };
-            Changed();
-        }
-    }
-
     public int WorldSize { get; private set; }
 
     /// <summary>256 m tiles along each edge.</summary>
@@ -186,33 +182,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     public bool CanGenerate => CanEdit && (WholeMap || Area is not null) && CanGenerateLandShape;
     public bool CanGenerateLandShape => !IsDrawn || Shape.Drawing is not null;
 
-    // ---- seeds ---------------------------------------------------------------
-
-    public int WorldSeed
-    {
-        get => _settings.WorldSeed;
-        set
-        {
-            if (value == _settings.WorldSeed) return;
-            _settings.SetWorldSeed(value);
-            Changed();
-            OnPropertyChanged(nameof(TerrainSeed));
-            OnPropertyChanged(nameof(ErosionSeed));
-            OnPropertyChanged(nameof(CoastSeed));
-            ShapeChanged(edited: true);
-        }
-    }
-
-    public int TerrainSeed
-    {
-        get => _settings.Terrain.Seed;
-        set
-        {
-            _settings.Terrain.Seed = value;
-            Changed();
-        }
-    }
-
     public IReadOnlyList<BiomeHeightRow> BiomeBandRows { get; private set; } = [];
 
     private static readonly TerrainBiomeChoice[] IslandChoices =
@@ -240,6 +209,7 @@ public sealed partial class GenerateViewModel : ObservableObject
             if (UsesBiomeShares) _settings.EnsureBiomeLayout(_biomeTable);
             LoadBiomeShares();
             RefreshBiomeMode();
+            Seeds.Refresh();
             NoteEdit();
         }
     }
@@ -325,7 +295,6 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(UsesBiomeShares));
         OnPropertyChanged(nameof(CanBlendBiomeBorders));
         OnPropertyChanged(nameof(CanRepaintBiomes));
-        OnPropertyChanged(nameof(BiomeSeed));
         OnPropertyChanged(nameof(BiomeLayout));
     }
 
@@ -346,28 +315,26 @@ public sealed partial class GenerateViewModel : ObservableObject
     /// </param>
     public void ShapeChanged(bool edited = false)
     {
-        if (edited && _settings.FitBiomesToChangedLand()) LoadBiomeShares();
+        bool layoutChanged = edited && _settings.FitBiomesToChangedLand();
+        bool hadLayout = _settings.Biomes is not null;
         if (BiomeMode == TerrainBiomeMode.PerIsland && !_settings.CanSelectPerIslandBiomes)
         {
             _settings.BiomeMode = TerrainBiomeMode.AllBiomes;
             _settings.EnsureBiomeLayout(_biomeTable).Layout = BiomeLayoutKind.CenterForest;
-            LoadBiomeShares();
+            layoutChanged = true;
         }
+        RefreshLandShape(layoutChanged);
+        if (!hadLayout && _settings.Biomes is not null && !edited) Seeds.Refresh();
+    }
+
+    internal void RefreshLandShape(bool layoutChanged = false)
+    {
+        if (layoutChanged) LoadBiomeShares();
         OnPropertyChanged(nameof(BiomeModeChoices));
         RefreshBiomeMode();
     }
 
     // ---- wilderness POIs and gravel roads ------------------------------------
-
-    public int WildernessSeed
-    {
-        get => _settings.Wilderness.Seed;
-        set
-        {
-            _settings.Wilderness.Seed = value;
-            Changed();
-        }
-    }
 
     public IReadOnlyList<string> WildernessAmounts { get; } = ["Few", "Default", "Many"];
 
@@ -506,16 +473,6 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     // ---- spawns ----------------------------------------------------------------
-
-    public int SpawnSeed
-    {
-        get => _settings.Spawns.Seed;
-        set
-        {
-            _settings.Spawns.Seed = value;
-            Changed();
-        }
-    }
 
     private bool HasSpawnBiome(string tag) => _settings.Spawns.Biomes.Contains(tag, StringComparer.OrdinalIgnoreCase);
 

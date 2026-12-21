@@ -76,6 +76,7 @@ public partial class MainWindow
         Map.InvalidateRegion(bridgeBounds.Union(outcome?.Session.Bounds ?? GridRect.Empty));
         if (outcome?.Run.Result is not { } plan) return false;
 
+        if (reroll) _vm.Generate.Seeds.Refresh();
         var (run, _, _) = outcome;
         NoteWildernessTakenDown(run.Changes);
         _prefabTools.Refresh();

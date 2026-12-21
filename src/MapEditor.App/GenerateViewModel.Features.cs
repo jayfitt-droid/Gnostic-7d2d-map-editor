@@ -9,16 +9,6 @@ public sealed partial class GenerateViewModel
 {
     // ---- features ------------------------------------------------------------
 
-    public int FeatureSeed
-    {
-        get => _settings.Features.Seed;
-        set
-        {
-            _settings.Features.Seed = value;
-            Changed();
-        }
-    }
-
     public bool MountainLakes
     {
         get => _settings.Features.MountainLakes;

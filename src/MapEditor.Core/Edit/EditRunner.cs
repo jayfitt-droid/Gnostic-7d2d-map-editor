@@ -72,11 +72,11 @@ public sealed class EditRunner(UndoStack undo)
         Action<EditSession>? prepare = null, CancellationToken cancel = default, Action<EditSession>? finish = null)
     {
         var session = Begin(world, name);
-        prepare?.Invoke(session);
-        // Keep the prefabs, spawns and biome palette available to display readers during background changes.
-        world.HoldShownPrefabs();
         try
         {
+            prepare?.Invoke(session);
+            // Keep the prefabs, spawns and biome palette available to display readers during background changes.
+            world.HoldShownPrefabs();
             await Task.Run(() => change(session));
             cancel.ThrowIfCancellationRequested();
             finish?.Invoke(session);

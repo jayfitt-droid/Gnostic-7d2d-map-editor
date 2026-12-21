@@ -8,16 +8,6 @@ public sealed partial class GenerateViewModel
 {
     // ---- town sites ----------------------------------------------------------
 
-    public int TownSeed
-    {
-        get => _settings.Towns.Seed;
-        set
-        {
-            _settings.Towns.Seed = value;
-            Changed();
-        }
-    }
-
     /// <summary>The share of the map's width kept clear of towns at each edge, as a percentage.</summary>
     public int EdgeMarginPercent
     {

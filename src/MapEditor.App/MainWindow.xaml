@@ -3000,7 +3000,7 @@
                                                         </Path>
                                                         <TextBlock Text="World settings" FontWeight="SemiBold" />
                                                     </DockPanel>
-                                                    <TextBlock Text="{Binding Generate.WorldSeed, StringFormat=Seed {0}}">
+                                                    <TextBlock Text="{Binding Generate.Seeds.World, StringFormat=Seed {0}}">
                                                         <TextBlock.Style>
                                                             <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
                                                                 <Style.Triggers>
@@ -3027,7 +3027,7 @@
                                                 <DockPanel IsEnabled="{Binding Generate.CanEdit}">
                                                     <Button DockPanel.Dock="Right" MinWidth="60" Content="New" Margin="8,0,0,0" Click="GenerateNewWorldSeed_Click"
                                                             ToolTip="Pick a new world seed; every stage's seed follows it" />
-                                                    <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.WorldSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="World seed"
+                                                    <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.Seeds.World, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="World seed"
                                                              ToolTip="Gives each stage its seed, so the same seeds always make the same world" />
                                                 </DockPanel>
 
@@ -3125,7 +3125,7 @@
                                                       Tag="{Binding ElementName=TerrainStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.TerrainSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Terrain seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Terrain, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Terrain seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.TerrainSelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3139,7 +3139,7 @@
                                                       Tag="{Binding ElementName=TownStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.TownSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Town seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Town, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Town seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.TownSelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3153,7 +3153,7 @@
                                                       Tag="{Binding ElementName=FeatureStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.FeatureSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Feature seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Feature, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Feature seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.FeatureSelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3167,7 +3167,7 @@
                                                       Tag="{Binding ElementName=HighwayStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.HighwaySeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Highway seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Highway, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Highway seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.HighwaySelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3181,7 +3181,7 @@
                                                       Tag="{Binding ElementName=WildernessStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.WildernessSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Wilderness seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Wilderness, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Wilderness seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.WildernessSelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3195,7 +3195,7 @@
                                                       Tag="{Binding ElementName=SpawnStageHelp}" Checked="StageHelp_Checked" />
                                         <DockPanel DockPanel.Dock="Right" IsEnabled="{Binding Generate.CanEdit}" Margin="8,0,0,0">
                                             <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource HintText}" Margin="0,0,8,0" VerticalAlignment="Center" />
-                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.SpawnSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Spawn seed" />
+                                            <TextBox Style="{StaticResource GenNumberBox}" Width="77" Text="{Binding Generate.Seeds.Spawn, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Spawn seed" />
                                         </DockPanel>
                                         <TextBlock Text="{Binding Generate.SpawnSelector.Label}" Style="{StaticResource GenerateStageTitle}" />
                                     </DockPanel>
@@ -3255,7 +3255,7 @@
                                                     <TextBlock DockPanel.Dock="Left" Text="Coast seed" Style="{StaticResource GenLabel}" />
                                                     <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="CoastReroll_Click"
                                                             ToolTip="Generate again with a new coastline; the terrain seed stays" />
-                                                    <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.CoastSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
+                                                    <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.Seeds.Coast, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
                                                 </DockPanel>
                                                 <DockPanel Margin="0,6,0,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="Land" Style="{StaticResource GenLabel}" />
@@ -3349,7 +3349,7 @@
                                                 <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
                                                         ToolTip="Use a new biome seed on the current ground." />
                                                 <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
-                                                         Text="{Binding Generate.BiomeSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
+                                                         Text="{Binding Generate.Seeds.Biome, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
                                             </DockPanel>
                                             <StackPanel Visibility="{Binding Generate.BiomesByHeight, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock Text="Start height above sea level" Style="{StaticResource HintText}" Margin="0,8,0,0" />
@@ -3415,7 +3415,7 @@
                                                     <DockPanel Margin="0,6,0,0">
                                                         <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource GenLabel}" />
                                                         <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
-                                                                 Text="{Binding Generate.ErosionSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Erosion seed" />
+                                                                 Text="{Binding Generate.Seeds.Erosion, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Erosion seed" />
                                                     </DockPanel>
                                                 </StackPanel>
                                             </StackPanel>

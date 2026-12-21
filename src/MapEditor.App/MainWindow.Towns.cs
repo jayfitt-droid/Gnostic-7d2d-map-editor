@@ -175,11 +175,9 @@ public partial class MainWindow
             "Taking down generated output and planning new towns...", canCancel: false,
             (session, _, cancel) => stages.ReplanTowns(session, cancel), session =>
             {
-                // The seed changes inside the edit, so undo puts the old one back with the towns.
-                NoteGeneratorState(session);
-                if (newSeed is { } seed) g.TownSeed = seed;
-                townSeed = gen.Towns.Seed;
-                session.HistoryDetail = $"seed {townSeed}";
+                var seeds = newSeed is { } seed ? GeneratorSeeds.Of(gen) with { Towns = seed } : null;
+                townSeed = seeds?.Towns ?? gen.Towns.Seed;
+                NoteGeneratorState(session, $"seed {townSeed}", seeds);
             }, batch);
         _townCells = null;
         if (outcome is null)

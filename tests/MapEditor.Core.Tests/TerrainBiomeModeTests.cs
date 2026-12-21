@@ -416,6 +416,43 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Fact]
+    public async Task Coast_reroll_plans_biomes_for_the_new_coast_and_undo_restores_the_map()
+    {
+        var world = NewWorld();
+        var shape = new LandShape { Kind = LandShapeKind.Island, Seed = 10 };
+        var settings = NewWorldSettings(BiomeLayoutKind.Circle2, shape);
+        var oldHeights = world.Height.Data.ToArray();
+        var oldColours = Colours(world);
+        var seeds = GeneratorSeeds.Of(settings) with { Coast = 20 };
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        var stages = new GeneratorStages(world, settings, Data);
+
+        Assert.True(await runner.RunInBackgroundAsync(world, "Re-roll coast",
+            session => stages.Terrain(session, cancel: Cancel),
+            session => GeneratorEditState.Reroll(session, settings, seeds), Cancel));
+
+        Assert.Equal(20, settings.GeneratedLand!.Seed);
+        Assert.Equal(20, settings.Biomes!.PlannedFor.Seed);
+        Assert.Equal(TerrainBiomeMode.AllBiomes, settings.BiomeMode);
+        AssertBiomePlan(world, settings, BiomeLayoutKind.Circle2);
+        var newHeights = world.Height.Data.ToArray();
+        var newColours = Colours(world);
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(10, settings.Terrain.Shape.Seed);
+        Assert.Equal(10, settings.Biomes.PlannedFor.Seed);
+        Assert.Equal(TerrainBiomeMode.CurrentLayout, settings.BiomeMode);
+        Assert.Equal(oldHeights, world.Height.Data);
+        Assert.Equal(oldColours, Colours(world));
+        Assert.NotNull(undo.Redo());
+        Assert.Equal(20, settings.Terrain.Shape.Seed);
+        Assert.Equal(20, settings.Biomes.PlannedFor.Seed);
+        Assert.Equal(TerrainBiomeMode.AllBiomes, settings.BiomeMode);
+        Assert.Equal(newHeights, world.Height.Data);
+        Assert.Equal(newColours, Colours(world));
+    }
+
+    [Fact]
     public async Task Reroll_uses_the_new_seed_without_changing_heights_and_undo_restores_the_seed()
     {
         var world = NewWorld();
