@@ -39,10 +39,9 @@ The window is laid out like Microsoft Paint:
 | Area | What it holds |
 |---|---|
 | **Ribbon** | Tools in groups (Navigate, Terrain, Paint, Build), the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), and **Validate** / **Export** / **Package**. On a short window it turns into one compact row of icons; **View > Ribbon** keeps it full or compact |
-| **Tool panel** | **Size**, **Strength** and the other settings of the terrain brushes, **Stamp** and **Mountain range**, at the left of the map (**View > Tool Panel on the Right** moves it). The ∨ at the right of the ribbon hides it |
+| **Tool panel** | The settings of the terrain brushes, **Stamp**, **Mountain range**, **Paint biome** (with a list of biomes), **Paint radiation**, **Water fill** and **Road** (with a list of surfaces), at the left of the map (**View > Tool Panel on the Right** moves it). The ∨ at the right of the ribbon hides it |
 | **Tool options** | For the other tools: settings and a one-line hint under the ribbon. The same ∨ hides them |
-| **Left rail** | The **size** slider of the paint brushes and roads |
-| **Map card** | What to do now, at the bottom left of the map. For a brush, it goes away after your first stroke |
+| **Map card** | What to do now, at the bottom left of the map. For a brush, it goes away after your first stroke. For Road and Mountain range, it stays |
 | **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more. At the right of the map (**View > Side Panel on the Right** moves it) |
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
@@ -69,7 +68,7 @@ The **Generate** panel makes a complete world in six stages, the way the game's 
 
 The editor shows the game's own names, such as Pine Forest and Old West, for biomes, towns, traders and POIs. Search finds a POI by its game name or its file name.
 
-**Roads** snap as you draw. Click near the end of any road to carry it on: the new road starts there with the same surface and width, and its first segment snaps to the old road's heading. A segment within 5° of north, south, east or west snaps straight. Hold Alt to draw freely. The **Preset** list in the road options sets common sizes: Highway (18 m) and Country road (9 m gravel) match RWG's roads.
+**Roads** snap as you draw. Click near the end of any road to carry it on: the new road starts there with the same surface and width, and its first segment snaps to the old road's heading. A segment within 5° of north, south, east or west snaps straight. Hold Alt to draw freely. The **Preset** list in the Road tool panel sets common sizes: Highway (18 m) and Country road (9 m gravel) match RWG's roads.
 
 The **Bridge** tool (U) builds your own bridge over the sea, a river or a valley: click the start and the end, then press Enter. The preview shows where each ramp will run, with its length and grade, in orange if it's steeper than 6% or doesn't reach the ground, and names the town or POI a ramp stops at. You get the game's bridge sections, footings, car wrecks on the deck, and a ramp road from each end down to the ground. Select a bridge to move it, make it longer or shorter, change its deck height or delete it; the ground comes back as it was. Validate checks every bridge for steps, steep approaches and the room underneath.
 

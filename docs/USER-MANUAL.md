@@ -121,9 +121,8 @@ The window has these areas.
 | Area | What it holds |
 |---|---|
 | **Ribbon** (top) | The tools in groups: Navigate, Terrain, Paint and Build. It also holds the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), **Validate** and **Export**. |
-| **Tool panel** (left of the map) | The settings of the terrain brushes, **Stamp** and **Mountain range**, with **Size** and **Strength**. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
+| **Tool panel** (left of the map) | The settings of the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill** and **Road**. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
 | **Tool options** (below the ribbon) | The settings for the other tools, and a hint in one line. Click **∨** at the right of the ribbon to hide them. |
-| **Left rail** | The **size** slider for the paint brushes and roads. |
 | **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
@@ -137,13 +136,13 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 
 ### Tool panel and map card
 
-**Raise**, **Lower**, **Flatten**, **Smooth**, **Roughen**, **Erode**, **Stamp** and **Mountain range** have a tool panel. The panel is at the side of the map. For these tools, the editor does not show the tool options row or the left rail.
+**Raise**, **Lower**, **Flatten**, **Smooth**, **Roughen**, **Erode**, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill** and **Road** have a tool panel. The panel is at the side of the map. For these tools, the editor does not show the tool options row.
 
 - To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Options**.
 - To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
 - To read the full hint of the tool, point at the name of the tool at the top of the panel.
 
-A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. The card shows again when you start the editor again. On a small map, the card does not show this instruction.
+A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. **Paint biome**, **Paint radiation** and **Water fill** are brushes. The **Road** and **Mountain range** cards stay. The card shows again when you start the editor again. On a small map, the card does not show this instruction.
 
 ### Choose a theme
 
@@ -169,7 +168,6 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 |---|---|
 | **Title bar** | It holds the menus. The **Side bar** button shows or hides the side bar. The **Layout** button holds the layout settings. |
 | **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export** and **Package** are at the right. In a narrow window, the toolbar shows only icons. |
-| **Tool options** | For the paint brushes and roads, this row also holds the **size** slider, and the biome colours and road surfaces. |
 | **Map card** | For **Town**, **Prefabs**, **Trader**, **Select** and **Spawn points**, the card also shows facts about the item or the plan. |
 | **Side bar** | Click an icon to open a view. Click the icon of the open view to close the side bar. To move the side bar, click **View > Side Bar on the Right**. |
 | **Status bar** | It shows the number of errors and warnings. Click the numbers to open the **Issues** view. |
@@ -561,15 +559,17 @@ The range adds to the existing ground and leaves the outline at its old height. 
 
 | Tool | Key | What it does |
 |---|---|---|
-| **Paint biome** | B | Paints the biome that you select in the Palette. Use **Blend** to mix patches at the edge of the stroke. Use **Jitter** to make the edge wavy. |
+| **Paint biome** | B | Paints the biome that you select in the **Biome** list of the tool panel. Use **Blend** to mix patches at the edge of the stroke. Use **Jitter** to make the edge wavy. |
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
 | **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
 
-In the **Paint biome** tool options, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
+The **Biome** list shows the colour and name of each biome. Mods can add biomes. If the list is full, scroll it. You can also click a colour in the **Palette** of the Flat theme.
+
+In the **Paint biome** tool panel, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
 
 Set **Jitter** to control how far the edge moves in and out. At **100%**, the edge moves up to about half of the brush radius, so the paint can go outside the brush outline. The waves stay in the same place on the map when you paint again with the same brush size. Use **Blend** to mix patches along the wavy edge. Set **Jitter** to **0%** for a smooth edge. A brush smaller than 16 m has a smooth edge.
 
-Water fill starts at the project's sea level when you open a world or change its sea level. A world opened from a game folder starts at 30 m.
+Set **Water level** in the tool panel, from 1 m to 255 m. Water fill starts at the project's sea level when you open a world or change its sea level. A world opened from a game folder starts at 30 m.
 
 ### Build
 
@@ -642,7 +642,7 @@ The ruler takes the height at each point from the nearest terrain cell. The slop
 1. Click on the map to add each point of the road.
 2. Press **Enter** to finish the road. Press **Backspace** to remove the last point. Press **Esc** to cancel the road. Press **Esc** again to go back to **Select**.
 
-The **Preset** list sets the size of common roads. **Highway** (18 m) and **Country road** (9 m gravel) are the same as the game's roads.
+Set the road in the tool panel. The **Preset** list sets the size of common roads. **Highway** (18 m) and **Country road** (9 m gravel) are the same as the game's roads. Select **Asphalt road** or **Gravel road** in the **Surface** list. **Size** sets the width of the road. **Grade the terrain under the road** changes the ground to fit the road.
 
 The road snaps as you draw:
 
@@ -651,7 +651,7 @@ The road snaps as you draw:
 - Click near the end of a bridge to start or finish a road on it. The road meets the deck at the deck's height.
 - Hold **Alt** to draw without snapping.
 
-To remove a road, hold **Shift** and drag over it.
+To remove a road, hold **Shift** and drag over it. While you hold **Shift**, the outline at the pointer shows the eraser. Set the **Size** and **Shape** of the eraser in the **Eraser** section of the tool panel. The size starts at 24 m. You can also press **[** or **]** to change it. The other brushes keep their size. With a square eraser, press **Q** or **E** to turn it.
 
 When you grade a road, the ground beside it slopes gently. The slope is wider where the ground is steep.
 Near a street tile, the slope ends at the edge of the tile and meets the ground there.
@@ -1402,7 +1402,7 @@ Press **F1** in the editor to see this list.
 | J | Camera path |
 | B, D, W | Paint biome, Paint radiation, Water fill |
 | O, U, I, A, G, H | Road, Bridge, Prefabs, Trader, Town, Spawn points |
-| [ and ] | Smaller or larger brush, including **Brush** and **Erase** in Land mode |
+| [ and ] | Smaller or larger brush or road eraser, including **Brush** and **Erase** in Land mode |
 | Q and E | Turn the square brush, stamp, prefab or spawn |
 | Ctrl+click | Take the height (Flatten) or water level (Water fill) from the map |
 | Shift+drag | Remove roads or radiation |
