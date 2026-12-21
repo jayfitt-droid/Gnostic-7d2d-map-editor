@@ -160,10 +160,12 @@ public sealed class TerrainToolController
         }
     }
 
+    private BrushTip StrokeTip => _strokeTool == EditorTool.Road ? _vm.RoadEraserTip : _vm.BrushTip;
+
     private void StrokeTo(World world, Point grid)
     {
         // Space dabs a quarter of the radius apart so fast drags still give an even stroke.
-        double spacing = Math.Max(1, _vm.BrushRadius * 0.25);
+        double spacing = Math.Max(1, StrokeTip.Radius * 0.25);
         var delta = grid - _last;
         double length = delta.Length;
         if (length < spacing) return;
@@ -179,7 +181,7 @@ public sealed class TerrainToolController
 
     private void Dab(World world, Point grid)
     {
-        var tip = _vm.BrushTip;
+        var tip = StrokeTip;
         switch (_strokeTool)
         {
             case EditorTool.Erode:

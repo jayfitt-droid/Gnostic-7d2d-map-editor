@@ -17,7 +17,7 @@ public partial class MainWindow
         SidePanelEdge.Width = 9;
         SideBarOnRightItem.Header = "Side Bar on the Ri_ght";
 
-        // The ribbon becomes one row of named tools. Its palette and brush rail move to the tool options row.
+        // The ribbon becomes one row of named tools. Its palette goes: the tool panel has the lists.
         var toolGroup = (Style)FindResource("ModernToolGroup");
         foreach (var group in new[] { NavigateGroup, TerrainGroup, PaintGroup, BuildGroup }) group.Style = toolGroup;
         PaletteGroup.Visibility = Visibility.Collapsed;
@@ -49,7 +49,6 @@ public partial class MainWindow
         UseModernAction(ExportAction, (Style)FindResource("ModernExportAction"), Icons.Export, "Export");
         UseModernAction(PackageAction, action, Icons.Package, "Package");
 
-        LeftRail.Visibility = Visibility.Collapsed;
         ToolHintLines.Visibility = Visibility.Collapsed;
         System.Windows.Data.BindingOperations.ClearBinding(ToolHintLine, VisibilityProperty);
         ToolHintLine.Visibility = Visibility.Collapsed;

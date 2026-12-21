@@ -150,6 +150,7 @@ public partial class MainWindow : Window
         _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         _tools.BrushUsed += _vm.BrushUsed;
+        Map.ToolInput += (_, e) => { if (e.Phase == ToolPhase.Up) UpdateRoadEraser(); }; // after _tools has ended the stroke
         _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         BridgeOwners CurrentBridges() => new(_projectSettings.Bridges, _projectSettings.Generator?.PlacedRoads);
         _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges };
@@ -237,7 +238,6 @@ public partial class MainWindow : Window
         _undo.Changed += (_, _) => UpdateUndoText();
 
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
-        // Set the side before the first placement: moving the panel later reloads its contents.
         _vm.SideBarOnRight = _settings.UsesModernTheme ? _settings.SideBarOnRight : !_settings.FlatSidePanelOnLeft;
         if (_settings.UsesModernTheme) UseModernLayout();
         _vm.PropertyChanged += (_, e) =>
@@ -994,19 +994,13 @@ public partial class MainWindow : Window
         else _vm.ShowSidePanel = true;
     }
 
-    /// <summary>Puts the side panel (the Modern theme's side bar) on its chosen side, outside the left tool rail.</summary>
+    /// <summary>Puts the side panel (the Modern theme's side bar) on its chosen side, outside the tool panel.</summary>
     private void PlaceSideBar()
     {
         bool right = _vm.SideBarOnRight;
         var side = right ? System.Windows.Controls.Dock.Right : System.Windows.Controls.Dock.Left;
-        // Moving the panel reloads its contents, so only move it when the side changes.
-        if (System.Windows.Controls.DockPanel.GetDock(SidePanel) != side)
-        {
-            RootDock.Children.Remove(SidePanel);
-            int rail = RootDock.Children.IndexOf(LeftRail);
-            RootDock.Children.Insert(right ? rail + 1 : rail, SidePanel);
-            System.Windows.Controls.DockPanel.SetDock(SidePanel, side);
-        }
+        // RootDock holds the side panel before the tool panel, so on either side it is the outer one.
+        System.Windows.Controls.DockPanel.SetDock(SidePanel, side);
         // The Flat theme's tabs stay on top.
         if (_vm.IsModernTheme) SideTabs.TabStripPlacement = side;
         SidePanelEdge.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
@@ -1130,6 +1124,7 @@ public partial class MainWindow : Window
                 UpdateToolState();
                 break;
             case nameof(MainViewModel.BrushRadius):
+            case nameof(MainViewModel.RoadEraserSize):
             case nameof(MainViewModel.StampSize):
             case nameof(MainViewModel.StampRotation):
             case nameof(MainViewModel.SelectedStamp):
@@ -1140,8 +1135,20 @@ public partial class MainWindow : Window
         }
     }
 
+    /// <summary>Whether the Road tool's outline is its eraser's (#774), as the last tool update drew it.</summary>
+    private bool _showRoadEraser;
+
+    /// <summary>While Shift is held, or an erasing stroke runs, the Road tool's outline is the eraser and not the road's width.</summary>
+    private void UpdateRoadEraser()
+    {
+        if (_vm.IsRoadTool && _showRoadEraser != RoadEraserActive) UpdateToolState();
+    }
+
+    private bool RoadEraserActive => _tools.IsStroking || Keyboard.Modifiers.HasFlag(ModifierKeys.Shift);
+
     private void UpdateToolState()
     {
+        _showRoadEraser = _vm.IsRoadTool && RoadEraserActive;
         _vm.SelectionSizeText = _vm.HasSize ? _vm.SizeText : "";
         Map.ToolActive = _vm.IsLandMode || _vm.SelectedTool != EditorTool.Select;
         // With Select, a left press goes to the tool when a paste is pending or an item can be grabbed.
@@ -1153,7 +1160,8 @@ public partial class MainWindow : Window
         {
             EditorTool.Select or EditorTool.MultiSelect or EditorTool.Water or EditorTool.Prefab or EditorTool.Trader or EditorTool.Spawn or EditorTool.Town or EditorTool.Bridge
                 or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange or EditorTool.CameraPath => null,
-            EditorTool.Road => new BrushCursor(_vm.RoadWidth),
+            EditorTool.Road => _showRoadEraser
+                ? new BrushCursor(_vm.RoadEraserSize, _vm.IsSquareBrush, _vm.BrushRotation) : new BrushCursor(_vm.RoadWidth),
             EditorTool.Stamp => new BrushCursor(_vm.StampSize, Square: true, _vm.StampRotation,
                 _vm.SelectedStamp is { } stamp ? StampPicture.Get(_vm.Stamps, stamp, UpdateToolState) : null),
             _ => new BrushCursor(_vm.BrushRadius * 2, _vm.IsSquareBrush, _vm.BrushRotation),
@@ -1247,6 +1255,7 @@ public partial class MainWindow : Window
     private void Map_CursorMoved(object? sender, Point? map)
     {
         if (_vm.IsLandMode) _landTools.UpdateCursor(map);
+        UpdateRoadEraser();
         if (map is not { } m || _world is not { } world)
         {
             _vm.CursorText = "";

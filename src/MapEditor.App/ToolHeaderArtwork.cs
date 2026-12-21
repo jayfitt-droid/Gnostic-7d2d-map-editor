@@ -27,6 +27,11 @@ public static class ToolHeaderArtwork
     // A square stamp pressed into a mesh.
     private static readonly Geometry Stamp = Mesh(18, (u, v) => 20 * Press(Math.Max(Math.Abs(u - 0.5) / 0.22, Math.Abs(v - 0.45) / 0.3)));
 
+    private static readonly Geometry Biome = BuildBiome();
+    private static readonly Geometry Radiation = BuildRadiation();
+    private static readonly Geometry Water = BuildWater();
+    private static readonly Geometry Road = BuildRoad();
+
     public static Geometry? For(EditorTool tool) => tool switch
     {
         EditorTool.MountainRange => Ridges,
@@ -37,6 +42,10 @@ public static class ToolHeaderArtwork
         EditorTool.Noise => Roughen,
         EditorTool.Erode => Erode,
         EditorTool.Stamp => Stamp,
+        EditorTool.Biome => Biome,
+        EditorTool.Radiation => Radiation,
+        EditorTool.Water => Water,
+        EditorTool.Road => Road,
         _ => null,
     };
 
@@ -114,6 +123,119 @@ public static class ToolHeaderArtwork
                 double depth = (double)i / (lines - 1), x = gully + 6 * Math.Sin(depth * 8 + gully);
                 return new Point(x, Ground(x, depth));
             });
+    });
+
+    /// <summary>Conifers on contour lines.</summary>
+    private static Geometry BuildBiome() => Build(drawing =>
+    {
+        double Ground(double x, double depth) => 40 + 24 * depth + Math.Sin(x * 0.045 + depth * 2.5) * 3.5 + Math.Sin(x * 0.11) * 1.5;
+
+        for (int line = 0; line < 9; line++)
+            Line(drawing, (int)Width + 1, x => new Point(x, Ground(x, line / 8.0)));
+
+        (double X, double Height)[] trees = [(10, 18), (26, 29), (43, 22), (82, 23), (100, 38), (121, 30), (139, 25), (162, 19)];
+        foreach (var (x, height) in trees)
+        {
+            double foot = Ground(x, 0.3), top = foot - height;
+            Line(drawing, 2, i => new Point(x, i == 0 ? top : foot));
+            int boughs = (int)(height / 3.2);
+            for (int bough = 1; bough <= boughs; bough++)
+            {
+                double share = (double)bough / boughs;
+                double y = top + (height - 5) * share, spread = 1.2 + height * 0.19 * share;
+                Line(drawing, 3, i => new Point(x + (i - 1) * spread, i == 1 ? y - 1 : y + 2.8));
+            }
+        }
+    });
+
+    /// <summary>A radiation trefoil over rings on a flat mesh.</summary>
+    private static Geometry BuildRadiation()
+    {
+        var geometry = new GeometryGroup();
+        geometry.Children.Add(Mesh(47, (_, _) => 0));
+        geometry.Children.Add(Build(drawing =>
+        {
+            var centre = new Point(Width / 2, 27);
+            Point At(double radius, double degrees) => new(centre.X + radius * Math.Cos(degrees * Math.PI / 180),
+                centre.Y - radius * Math.Sin(degrees * Math.PI / 180));
+
+            foreach (double radius in (double[])[2, 4])
+                Line(drawing, 25, i => At(radius, i * 15));
+            // Three blades, one pointing up, drawn as close arcs and their edges.
+            foreach (double blade in (double[])[90, 210, 330])
+            {
+                for (double radius = 7; radius <= 21; radius += 2)
+                    Line(drawing, 13, i => At(radius, blade - 30 + i * 5));
+                foreach (double edge in (double[])[blade - 30, blade + 30])
+                    Line(drawing, 2, i => At(i == 0 ? 7 : 21, edge));
+            }
+            // Rings that spread over the ground.
+            foreach (double reach in (double[])[34, 52, 70])
+                Line(drawing, 61, i => new Point(centre.X + reach * Math.Cos(i * Math.PI / 30), 53 + reach * 0.14 * Math.Sin(i * Math.PI / 30)));
+        }));
+        geometry.Freeze();
+        return geometry;
+    }
+
+    /// <summary>A basin with level lines of water between two shores.</summary>
+    private static Geometry BuildWater() => Build(drawing =>
+    {
+        const double surface = 29;
+        double Ground(double x)
+        {
+            double from = Math.Min(1, Math.Abs(x - Width / 2) / 76);
+            return 56 - 42 * from * from * from + Math.Sin(x * 0.13) * 1.8 + Math.Sin(x * 0.37) * 0.8;
+        }
+
+        // The ground, as contour lines under its surface.
+        for (int line = 0; line < 6; line++)
+            Line(drawing, (int)Width + 1, x => new Point(x, Ground(x) + line * line * 0.9 + line * 1.6));
+
+        for (double level = surface; level < 55; level += level < 37 ? 2.6 : 3.6)
+        {
+            int left = 0, right = (int)Width;
+            while (left < right && Ground(left) <= level) left++;
+            while (right > left && Ground(right) <= level) right--;
+            if (right - left < 4) continue;
+            double depth = level - surface;
+            Line(drawing, right - left + 1, i => new Point(left + i,
+                Math.Min(Ground(left + i), level + Math.Sin((left + i) * 0.16 + depth) * Math.Min(0.8, depth * 0.3))));
+        }
+    });
+
+    /// <summary>A road that runs to the horizon over a mesh, with a dashed centre line.</summary>
+    private static Geometry BuildRoad() => Build(drawing =>
+    {
+        const double horizon = 17, centre = Width / 2;
+        double Depth(double y) => (y - horizon) / (Height - horizon);
+        double Half(double y) => 2 + 40 * Depth(y);
+
+        // Hills behind the horizon.
+        Line(drawing, (int)Width + 1, x => new Point(x,
+            horizon - Math.Max(0, Math.Abs(x - centre) - 14) * (0.09 + 0.05 * Math.Sin(x * 0.11) + 0.03 * Math.Sin(x * 0.29))));
+
+        // The road's edges and its centre line.
+        foreach (int side in (int[])[-1, 1])
+            foreach (double inset in (double[])[1, 0.9])
+                Line(drawing, 2, i => new Point(centre + side * Half(i == 0 ? horizon : Height) * inset, i == 0 ? horizon : Height));
+        for (double from = 0.04; from < 1; from = from * 1.55 + 0.04)
+        {
+            double top = horizon + (Height - horizon) * from, foot = horizon + (Height - horizon) * Math.Min(1, from * 1.28);
+            foreach (double offset in (double[])[-1, 0, 1])
+                Line(drawing, 2, i => new Point(centre + offset * 1.1 * Depth(i == 0 ? top : foot), i == 0 ? top : foot));
+        }
+
+        // The mesh on both sides.
+        for (int side = -1; side <= 1; side += 2)
+        {
+            for (double depth = 0.02; depth <= 1; depth = depth * 1.3 + 0.025)
+            {
+                double y = horizon + (Height - horizon) * depth, edge = centre + side * (Half(y) + 3);
+                Line(drawing, 2, i => new Point(i == 0 ? edge : side < 0 ? 0 : Width, y));
+            }
+            for (int ray = 1; ray <= 7; ray++)
+                Line(drawing, 2, i => new Point(centre + side * (i == 0 ? 3 : 42 + ray * ray * 6.5), i == 0 ? horizon : Height));
+        }
     });
 
     private static Geometry BuildRidges()
