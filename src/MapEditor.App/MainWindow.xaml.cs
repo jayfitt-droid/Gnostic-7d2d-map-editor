@@ -653,12 +653,12 @@ public partial class MainWindow : Window
         });
     }
 
-    /// <summary>Package maps: zip worlds from GeneratedWorlds and their custom prefabs as a mod. Needs no open world.</summary>
+    /// <summary>Package maps: zip worlds from GeneratedWorlds and their prefabs from LocalPrefabs as a mod. Needs no open world.</summary>
     private void Package_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_install is null)
         {
-            ThemedMessageBox.Show(this, "Set the game folder first (Edit > Game Folder), so the game's own prefabs can be told from custom ones.",
+            ThemedMessageBox.Show(this, "Set the game folder first (Edit > Game Folder), so the editor can find the game's prefabs and installed mods.",
                 "Package maps", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }

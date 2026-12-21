@@ -8,22 +8,27 @@ namespace MapEditor.Core.Tests;
 public sealed class MapBundleTests : IDisposable
 {
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-bundle-").FullName;
-    private readonly string _vanilla, _modPrefabs, _world;
+    private readonly string _local, _vanilla, _mod, _modPrefabs, _world;
     private readonly PrefabLibrary _library;
 
     public MapBundleTests()
     {
         _vanilla = Path.Combine(_dir, "game", "Data", "Prefabs");
-        _modPrefabs = Path.Combine(_dir, "game", "Mods", "SomeMod", "Prefabs");
-        Prefab(_vanilla, "vanilla_house", null);
+        _local = Path.Combine(_dir, "user", "LocalPrefabs");
+        _mod = Path.Combine(_dir, "game", "Mods", "SomeMod");
+        _modPrefabs = Path.Combine(_mod, "Prefabs");
+        Prefab(_vanilla, "vanilla_house", "unused_part");
+        Prefab(_modPrefabs, "unused_part", null);
         Prefab(_modPrefabs, "mod_tower", "mod_part");
         Prefab(_modPrefabs, "mod_part", null);
+        Prefab(_local, "local_tower", "local_part");
+        Prefab(_local, "local_part", null);
         // Extra files that share a base name, and one that doesn't.
         foreach (string ext in new[] { ".ins", ".mesh", ".blocks.nim", ".jpg" })
-            File.WriteAllText(Path.Combine(_modPrefabs, "mod_tower" + ext), "x");
-        File.WriteAllText(Path.Combine(_modPrefabs, "mod_towerX.tts"), "other");
-        File.WriteAllText(Path.Combine(_modPrefabs, "mod_part.ins"), "x");
-        _library = PrefabLibrary.Load([_vanilla, _modPrefabs]);
+            File.WriteAllText(Path.Combine(_local, "local_tower" + ext), "x");
+        File.WriteAllText(Path.Combine(_local, "local_towerX.tts"), "other");
+        File.WriteAllText(Path.Combine(_local, "local_part.ins"), "x");
+        _library = PrefabLibrary.Load([_vanilla, _modPrefabs, _local]);
 
         _world = Path.Combine(_dir, "GeneratedWorlds", "Alpha");
         Directory.CreateDirectory(_world);
@@ -31,6 +36,7 @@ public sealed class MapBundleTests : IDisposable
             <prefabs>
               <decoration type="model" name="vanilla_house" position="0,1,0" rotation="0" />
               <decoration type="model" name="mod_tower" position="10,1,0" rotation="1" />
+              <decoration type="model" name="local_tower" position="15,1,0" rotation="0" />
               <decoration type="model" name="gone_prefab" position="20,1,0" rotation="0" />
             </prefabs>
             """);
@@ -59,23 +65,103 @@ public sealed class MapBundleTests : IDisposable
     private static BundleInfo Info(string name = "My-Bundle", string author = "A & B \"C\"") =>
         new(name, "My <Bundle>", "Adds maps", author, "1.0.0", "https://example.com/?a=1&b=2", true);
 
+    private BundlePlan Plan() => MapBundle.Plan([_world], _library, _vanilla, _local, [_mod]);
+
     [Fact]
-    public void Plan_skips_vanilla_follows_parts_and_reports_missing()
+    public void Plan_bundles_only_local_prefabs_and_parts_and_reports_mods_and_missing()
     {
-        var plan = MapBundle.Plan([_world], _library, _vanilla);
-        Assert.Equal(["mod_part", "mod_tower"], plan.Prefabs.Select(p => p.Name));
+        var plan = Plan();
+        Assert.Equal(["local_part", "local_tower"], plan.Prefabs.Select(p => p.Name));
         Assert.Equal(["gone_prefab"], plan.Missing);
         Assert.Equal(1, plan.VanillaCount);
-        Assert.True(plan.Prefabs.Single(p => p.Name == "mod_part").IsPart);
-        var tower = plan.Prefabs.Single(p => p.Name == "mod_tower");
-        Assert.Equal(["mod_tower.blocks.nim", "mod_tower.ins", "mod_tower.jpg", "mod_tower.mesh", "mod_tower.tts", "mod_tower.xml"],
+        var part = plan.Prefabs[0];
+        Assert.True(part.IsPart);
+        Assert.Equal(["local_part.ins", "local_part.tts", "local_part.xml"], part.Files.Select(Path.GetFileName));
+        var tower = plan.Prefabs[1];
+        Assert.Equal(["local_tower.blocks.nim", "local_tower.ins", "local_tower.jpg", "local_tower.mesh", "local_tower.tts", "local_tower.xml"],
             tower.Files.Select(Path.GetFileName));
+        var group = Assert.Single(plan.LeftOut);
+        Assert.Equal("SomeMod", group.Mod);
+        Assert.Equal(["mod_part", "mod_tower"], group.Prefabs);
+    }
+
+    [Fact]
+    public void Plan_uses_the_resolved_copy_and_follows_parts_across_sources()
+    {
+        Prefab(_modPrefabs, "vanilla_house", "local_from_mod");
+        Prefab(_modPrefabs, "local_tower", "unused_part");
+        Prefab(_local, "local_from_mod", null);
+        Prefab(_local, "local_tower", "other_part");
+        string otherMod = Path.Combine(_dir, "user", "Mods", "anotherMod");
+        string otherPrefabs = Path.Combine(otherMod, "Prefabs", "Parts");
+        Prefab(otherPrefabs, "other_part", null);
+        string duplicateMod = Path.Combine(_dir, "user", "Mods", "somemod");
+        string duplicatePrefabs = Path.Combine(duplicateMod, "Prefabs");
+        Prefab(duplicatePrefabs, "A_part", null);
+        Prefab(_modPrefabs, "mod_part", "A_part");
+
+        var library = PrefabLibrary.Load([_vanilla, _modPrefabs, otherPrefabs, duplicatePrefabs, _local]);
+        var plan = MapBundle.Plan([_world], library, _vanilla, _local, [_mod, otherMod, duplicateMod]);
+
+        Assert.Equal(0, plan.VanillaCount);
+        Assert.Equal(["local_from_mod", "local_tower"], plan.Prefabs.Select(p => p.Name));
+        Assert.All(plan.Prefabs.SelectMany(p => p.Files), file => Assert.Equal(_local, Path.GetDirectoryName(file)));
+        Assert.Equal(["anotherMod", "SomeMod"], plan.LeftOut.Select(group => group.Mod), StringComparer.OrdinalIgnoreCase);
+        Assert.Equal(["other_part"], plan.LeftOut[0].Prefabs);
+        Assert.Equal(["A_part", "mod_part", "mod_tower", "vanilla_house"], plan.LeftOut[1].Prefabs);
+    }
+
+    [Fact]
+    public void Plan_compares_full_folders_and_groups_unknown_sources_last()
+    {
+        string sibling = _local + "2";
+        string unknown = Path.Combine(_dir, "external");
+        Prefab(sibling, "local_part", null);
+        Prefab(unknown, "gone_prefab", null);
+        var library = PrefabLibrary.Load([_vanilla, _modPrefabs, _local, sibling, unknown]);
+        string WithDifferentCase(string path) => Path.Combine(path.ToUpperInvariant(), ".") + Path.DirectorySeparatorChar;
+        var plan = MapBundle.Plan([_world], library, WithDifferentCase(_vanilla), WithDifferentCase(_local), [WithDifferentCase(_mod)]);
+
+        Assert.Equal(1, plan.VanillaCount);
+        Assert.Equal("local_tower", Assert.Single(plan.Prefabs).Name);
+        Assert.Equal(["mod_part", "mod_tower"], plan.LeftOut[0].Prefabs);
+        Assert.Null(plan.LeftOut[1].Mod);
+        Assert.Equal(["gone_prefab", "local_part"], plan.LeftOut[1].Prefabs);
+    }
+
+    [Fact]
+    public void Plan_handles_a_missing_local_folder_and_an_invalid_source_path()
+    {
+        var invalid = _library.Find("local_tower")! with { Folder = "\0" };
+        var library = PrefabLibrary.Of([invalid]);
+        var plan = MapBundle.Plan([_world], library, _vanilla, Path.Combine(_dir, "absent"), ["\0"]);
+
+        Assert.Empty(plan.Prefabs);
+        var group = Assert.Single(plan.LeftOut);
+        Assert.Null(group.Mod);
+        Assert.Equal(["local_tower"], group.Prefabs);
+    }
+
+    [Fact]
+    public void Left_out_warning_lists_counts_without_prefab_names()
+    {
+        Assert.Null(MapBundle.LeftOutWarning([]));
+        var unknown = new LeftOutMod(null, ["unknown_part"]);
+        string warning = MapBundle.LeftOutWarning(
+            [new("FirstMod", ["first_part"]), new("SecondMod", ["second_part", "third_part"]), unknown])!;
+        Assert.Contains("FirstMod (1 prefab)", warning);
+        Assert.Contains("SecondMod (2 prefabs)", warning);
+        Assert.Contains("Unknown prefab source (1 prefab)", warning);
+        Assert.Contains("Players must install the listed mods.", warning);
+        Assert.EndsWith("Package the maps anyway?", warning);
+        Assert.DoesNotContain("_part", warning);
+        Assert.DoesNotContain("install", MapBundle.LeftOutWarning([unknown])!);
     }
 
     [Fact]
     public void Write_makes_the_bundle_layout()
     {
-        var plan = MapBundle.Plan([_world], _library, _vanilla);
+        var plan = Plan();
         string zip = Path.Combine(_dir, "out", "bundle.zip");
         BundleProgress last = default;
         MapBundle.Write(zip, Info(), [_world], plan, null, p => last = p, CancellationToken.None);
@@ -87,11 +173,12 @@ public sealed class MapBundleTests : IDisposable
         Assert.Contains(root + "ModInfo.xml", names);
         foreach (string f in new[] { "prefabs.xml", "map_info.xml", "dtm.raw", "sub/extra.txt" })
             Assert.Contains(root + "Worlds/Alpha/" + f, names);
-        foreach (string f in new[] { "mod_tower.tts", "mod_tower.xml", "mod_tower.ins", "mod_tower.mesh", "mod_tower.blocks.nim", "mod_tower.jpg",
-                     "mod_part.tts", "mod_part.xml", "mod_part.ins" })
+        foreach (string f in new[] { "local_tower.tts", "local_tower.xml", "local_tower.ins", "local_tower.mesh", "local_tower.blocks.nim", "local_tower.jpg",
+                     "local_part.tts", "local_part.xml", "local_part.ins" })
             Assert.Contains(root + "Prefabs/POIs/" + f, names);
         Assert.DoesNotContain(names, n => n.Contains("vanilla_house"));
-        Assert.DoesNotContain(names, n => n.Contains("mod_towerX"));
+        Assert.DoesNotContain(names, n => n.Contains("/Prefabs/POIs/mod_"));
+        Assert.DoesNotContain(names, n => n.Contains("local_towerX"));
         Assert.DoesNotContain(names, n => n.Contains('\\'));
         Assert.DoesNotContain(names, n => n.Contains("Config"));
         Assert.Equal(last.BytesTotal, last.BytesDone);
@@ -104,7 +191,7 @@ public sealed class MapBundleTests : IDisposable
         foreach (string f in new[] { "checksums.txt", "dtm_processed.raw", "splat3_processed.png", "splat3_half.png", "splat4_half.png" })
             File.WriteAllBytes(Path.Combine(_world, f), new byte[100_000]);
         File.WriteAllBytes(Path.Combine(_world, "splat3.png"), new byte[10]);
-        var plan = MapBundle.Plan([_world], _library, _vanilla);
+        var plan = Plan();
         string zip = Path.Combine(_dir, "out", "bundle.zip");
         MapBundle.Write(zip, Info(), [_world], plan, null, null, CancellationToken.None);
 
@@ -127,7 +214,7 @@ public sealed class MapBundleTests : IDisposable
             File.WriteAllBytes(Path.Combine(_world, dir, "dtm.raw"), new byte[100_000]);
             File.WriteAllBytes(Path.Combine(_world, dir, "nested", "biomes.png"), new byte[100_000]);
         }
-        var plan = MapBundle.Plan([_world], _library, _vanilla);
+        var plan = Plan();
         string zip = Path.Combine(_dir, "out", "bundle.zip");
         MapBundle.Write(zip, Info(), [_world], plan, null, null, CancellationToken.None);
 
@@ -148,7 +235,7 @@ public sealed class MapBundleTests : IDisposable
         Directory.CreateDirectory(config);
         File.WriteAllText(Path.Combine(config, "quests.xml"), "<q />");
         string zip = Path.Combine(_dir, "c.zip");
-        MapBundle.Write(zip, Info(), [_world], new BundlePlan([], [], 0), config, null, CancellationToken.None);
+        MapBundle.Write(zip, Info(), [_world], new BundlePlan([], [], 0, []), config, null, CancellationToken.None);
         using var archive = ZipFile.OpenRead(zip);
         Assert.NotNull(archive.GetEntry("My-Bundle/Config/quests.xml"));
     }
@@ -178,7 +265,7 @@ public sealed class MapBundleTests : IDisposable
     [Fact]
     public void Cancel_leaves_no_zip_and_keeps_an_old_one()
     {
-        var plan = MapBundle.Plan([_world], _library, _vanilla);
+        var plan = Plan();
         string zip = Path.Combine(_dir, "cancel.zip");
         using var cts = new CancellationTokenSource();
         Assert.ThrowsAny<OperationCanceledException>(() =>
@@ -205,7 +292,7 @@ public sealed class MapBundleTests : IDisposable
         Assert.NotNull(MapBundle.NameError("dots."));
         Assert.NotNull(MapBundle.NameWarning("has space"));
         Assert.Null(MapBundle.NameWarning("no-space"));
-        Assert.Throws<ArgumentException>(() => MapBundle.Write(Path.Combine(_dir, "x.zip"), Info("bad/name"), [], new BundlePlan([], [], 0), null, null, CancellationToken.None));
+        Assert.Throws<ArgumentException>(() => MapBundle.Write(Path.Combine(_dir, "x.zip"), Info("bad/name"), [], new BundlePlan([], [], 0, []), null, null, CancellationToken.None));
     }
 
     [Fact]

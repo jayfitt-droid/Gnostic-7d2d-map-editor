@@ -2,7 +2,6 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using MapEditor.Core.GameData;
-using MapEditor.Core.IO;
 
 namespace MapEditor.Core.IO;
 
@@ -22,15 +21,24 @@ public sealed record WorldFolder(string Path, string Name, long Bytes, DateTime 
 /// <summary>A prefab that goes into a bundle, with the files it brings (full paths).</summary>
 public sealed record BundledPrefab(string Name, IReadOnlyList<string> Files, bool IsPart);
 
-/// <summary>What a bundle would hold. <see cref="Missing"/> names prefabs the maps use that were found nowhere.</summary>
+/// <summary>Prefabs excluded from the bundle, with their mod folder name or null for an unknown source.</summary>
+public sealed record LeftOutMod(string? Mod, IReadOnlyList<string> Prefabs)
+{
+    public string Label => Mod ?? "Unknown prefab source";
+}
+
+/// <summary>
+/// LocalPrefabs files to bundle, unresolved prefab names, a count of vanilla prefabs, and excluded prefabs grouped by source.
+/// </summary>
 public sealed record BundlePlan(
     IReadOnlyList<BundledPrefab> Prefabs,
     IReadOnlyList<string> Missing,
-    int VanillaCount);
+    int VanillaCount,
+    IReadOnlyList<LeftOutMod> LeftOut);
 
 public readonly record struct BundleProgress(long BytesDone, long BytesTotal, string File);
 
-/// <summary>Plans and writes a map bundle: a mod folder (Name\ at the zip's top level, unzipped into Mods), with worlds, their non-vanilla prefabs and optional config.</summary>
+/// <summary>Plans and writes a mod zip with exported worlds, prefabs from LocalPrefabs and optional config.</summary>
 public static class MapBundle
 {
     public const string PrefabsFolder = "Prefabs/POIs";
@@ -80,15 +88,16 @@ public static class MapBundle
         name.Contains(' ') ? "The name has spaces. Mod folder names usually use hyphens instead." : null;
 
     /// <summary>
-    /// Finds which prefabs the worlds use that aren't vanilla. A prefab is vanilla when the library found it under
-    /// <paramref name="vanillaPrefabsDir"/> (the library keeps the copy the game would use, so a mod's copy of a vanilla
-    /// name counts as the mod's). Parts a bundled prefab's markers name come along when they aren't vanilla either.
-    /// Vanilla prefabs are never bundled.
+    /// Uses the library's resolved folder for each prefab. Prefabs under <paramref name="vanillaPrefabsDir"/> are
+    /// counted as vanilla. Prefabs under <paramref name="localPrefabsDir"/> are bundled. Other prefabs are excluded
+    /// and grouped by <paramref name="modFolders"/> or as unknown. Part markers are followed for non-vanilla prefabs.
     /// </summary>
-    public static BundlePlan Plan(IEnumerable<string> worldFolders, PrefabLibrary library, string vanillaPrefabsDir)
+    public static BundlePlan Plan(IEnumerable<string> worldFolders, PrefabLibrary library, string vanillaPrefabsDir,
+        string localPrefabsDir, IEnumerable<string> modFolders)
     {
-        string vanilla = System.IO.Path.GetFullPath(vanillaPrefabsDir).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
-            + System.IO.Path.DirectorySeparatorChar;
+        string? vanilla = FullFolder(vanillaPrefabsDir);
+        string? local = FullFolder(localPrefabsDir);
+        var mods = modFolders.Select(FullFolder).OfType<string>().OrderByDescending(path => path.Length).ToArray();
 
         var used = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string world in worldFolders)
@@ -102,6 +111,7 @@ public static class MapBundle
         var bundled = new Dictionary<string, BundledPrefab>(StringComparer.OrdinalIgnoreCase);
         var missing = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
         var vanillaSeen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var leftOut = new List<(string Name, string? Mod)>();
         var queue = new Queue<(string Name, bool IsPart)>(used.Select(n => (n, false)));
         var queued = new HashSet<string>(used, StringComparer.OrdinalIgnoreCase);
 
@@ -109,23 +119,65 @@ public static class MapBundle
         {
             var (name, isPart) = queue.Dequeue();
             if (library.Find(name) is not { } info) { missing.Add(name); continue; }
-            string folder = System.IO.Path.GetFullPath(info.Folder).TrimEnd(System.IO.Path.DirectorySeparatorChar, System.IO.Path.AltDirectorySeparatorChar)
-                + System.IO.Path.DirectorySeparatorChar;
-            if (folder.StartsWith(vanilla, StringComparison.OrdinalIgnoreCase)) { vanillaSeen.Add(info.Name); continue; }
+            string? folder = FullFolder(info.Folder);
+            if (IsUnder(folder, vanilla)) { vanillaSeen.Add(info.Name); continue; }
 
-            bundled[info.Name] = new BundledPrefab(info.Name, FilesOf(info), isPart);
+            if (folder is not null && IsUnder(folder, local))
+            {
+                if (Directory.Exists(folder))
+                    bundled[info.Name] = new BundledPrefab(info.Name, FilesOf(folder, info.Name), isPart);
+                else
+                    missing.Add(info.Name);
+            }
+            else
+            {
+                string? mod = mods.FirstOrDefault(root => IsUnder(folder, root));
+                leftOut.Add((info.Name, mod is null ? null : Path.GetFileName(mod)));
+            }
             foreach (string part in info.Markers.Select(m => m.Part).OfType<string>())
                 if (queued.Add(part)) queue.Enqueue((part, true));
         }
 
-        return new BundlePlan([.. bundled.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)], [.. missing], vanillaSeen.Count);
+        var groups = leftOut.GroupBy(p => p.Mod, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(group => group.Key is null).ThenBy(group => group.Key, StringComparer.OrdinalIgnoreCase)
+            .Select(group => new LeftOutMod(group.Key, [.. group.Select(p => p.Name).Order(StringComparer.OrdinalIgnoreCase)]));
+        return new BundlePlan([.. bundled.Values.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)], [.. missing],
+            vanillaSeen.Count, [.. groups]);
+    }
+
+    private static string? FullFolder(string? path)
+    {
+        if (string.IsNullOrWhiteSpace(path)) return null;
+        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+    }
+
+    private static bool IsUnder(string? folder, string? root) =>
+        folder is not null && root is not null
+        && (folder.Equals(root, StringComparison.OrdinalIgnoreCase)
+            || folder.StartsWith(Path.EndsInDirectorySeparator(root) ? root : root + Path.DirectorySeparatorChar,
+                StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The save confirmation for excluded prefabs, or null when no prefabs were excluded.</summary>
+    public static string? LeftOutWarning(IReadOnlyList<LeftOutMod> leftOut)
+    {
+        if (leftOut.Count == 0) return null;
+        var text = new StringBuilder("The package will leave out prefabs from:\n");
+        foreach (var group in leftOut)
+        {
+            int count = group.Prefabs.Count;
+            text.Append($"\n{group.Label} ({count} prefab{(count == 1 ? "" : "s")})");
+        }
+        if (leftOut.Any(group => group.Mod is not null))
+            text.Append("\n\nPlayers must install the listed mods.");
+        return text.Append("\n\nPackage the maps anyway?").ToString();
     }
 
     /// <summary>Every file in the prefab's folder that shares its base name (name.tts, name.xml, name.blocks.nim ...).</summary>
-    private static List<string> FilesOf(PrefabInfo info)
+    private static List<string> FilesOf(string folder, string name)
     {
-        string prefix = info.Name + ".";
-        return [.. Directory.EnumerateFiles(info.Folder)
+        string prefix = name + ".";
+        return [.. Directory.EnumerateFiles(folder)
             .Where(f => System.IO.Path.GetFileName(f).StartsWith(prefix, StringComparison.OrdinalIgnoreCase))
             .Order(StringComparer.OrdinalIgnoreCase)];
     }
