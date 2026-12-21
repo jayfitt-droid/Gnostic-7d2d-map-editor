@@ -2,6 +2,20 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.8.1 (2026-12-21)
+
+A small fix release. Copies of v2.8.0 update to this version from **Help > Check for Updates**. Gnostic Game Link does not change: it stays at 1.5.0.
+
+### Changes
+
+- **Package maps:** tighter controls make sure that no custom prefabs from mods are packaged with your custom maps. ([#743](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/743))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.8.0 (2026-12-20)
 
 This full release has all the changes since v2.7.1, with the changes from the release candidate ([rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.8.0-rc.1)). Copies of v2.7.1 update to this version from **Help > Check for Updates**.
