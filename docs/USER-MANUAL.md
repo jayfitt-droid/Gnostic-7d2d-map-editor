@@ -580,7 +580,7 @@ While you drag a prefab or spawn point, press **Esc** or switch tools to finish 
 
 While you drag a prefab, **PgUp** and **PgDn** do nothing. The prefab goes on the ground where you release it. To change its height, release the mouse button first, then press **PgUp** or **PgDn**.
 
-To replace a selected prefab, click **Replace…** on its info card. Then select the new prefab in the **Prefabs** tab. The info card shows the new prefab as the replacement. Click **Replace** to swap the prefabs. The new prefab faces the same direction. To cancel, click **Back** or press **Esc**. When you change the tool or select a different prefab on the map, the editor also cancels the replacement. If you do not click **Replace…** first, a click on a prefab in the **Prefabs** tab starts the **Prefabs** tool.
+To replace a selected prefab, click **Replace…** on its info card. Then select the new prefab in the **Prefabs** tab. The info card shows the new prefab as the replacement. Click **Replace** to swap the prefabs. The new prefab faces the same direction. If the old prefab is not in the game folder, the editor uses the size saved in the project to centre the new prefab. To cancel, click **Back** or press **Esc**. When you change the tool or select a different prefab on the map, the editor also cancels the replacement. If you do not click **Replace…** first, a click on a prefab in the **Prefabs** tab starts the **Prefabs** tool.
 
 To paste, press **Ctrl+V** and move the pointer over the map. Press **Q** or **E** to turn the preview. Click to put the copy on the map, or press **Esc** to cancel.
 
@@ -1169,6 +1169,7 @@ Click an issue to see the full text and the **Fix** and **Teleport** buttons whe
 
 Validate also checks:
 
+- **Prefabs that are not in the game folder**: the game skips them. Validate shows one warning for each copy. Double-click a warning to go to the prefab on the map. Click **Teleport** to go to its position in the game. To replace or delete the prefab, select it on the map.
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
 - **Dead ends**: a street tile exit with no road or street tile in front of it, or an exit that faces the closed side of the next street tile. In the game, the street stops at the exit. Double-click the warning to go to the exit.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
