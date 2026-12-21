@@ -20,15 +20,12 @@ public enum FixKind
 /// <summary>A fix a Validate issue offers, with what it applies to.</summary>
 public sealed record IssueFix(FixKind Kind, PrefabInstance? Prefab = null, SpawnPoint? Spawn = null, (int X, int Z)? At = null)
 {
-    // Record copies keep the validated values when Validate swaps in the live object reference.
-    internal (string Name, Int3 Position, int Rotation)? ValidatedPrefab { get; } = PrefabKey(Prefab);
-    internal (float X, float Y, float Z)? ValidatedSpawn { get; } = SpawnKey(Spawn);
+    /// <summary>Whether both fix the same prefab, spawn or grid cell in the same way, also when they hold different copies of it.</summary>
+    public bool Equals(IssueFix? other) =>
+        other is not null && Kind == other.Kind && Prefab?.Identity == other.Prefab?.Identity
+        && Spawn?.Identity == other.Spawn?.Identity && At == other.At;
 
-    internal static (string Name, Int3 Position, int Rotation)? PrefabKey(PrefabInstance? prefab) =>
-        prefab is null ? null : (prefab.Name, prefab.Position, prefab.Rotation);
-
-    internal static (float X, float Y, float Z)? SpawnKey(SpawnPoint? spawn) =>
-        spawn is null ? null : (spawn.X, spawn.Y, spawn.Z);
+    public override int GetHashCode() => HashCode.Combine(Kind, Prefab?.Identity, Spawn?.Identity, At);
 
     /// <summary>The button's text.</summary>
     public string Label => Kind switch
@@ -55,24 +52,18 @@ public static class IssueFixer
     public const int SpawnSearch = 400;
 
     /// <summary>
-    /// The fix with its live prefab or spawn, which undo and rollback replace with a copy: found by reference, current
-    /// values or validated values, in that order. Null if it is gone.
+    /// The fix with its live prefab or spawn, found by the identity shared by validation and undo copies.
+    /// Null if the target is gone.
     /// </summary>
     public static IssueFix? FindTarget(World world, IssueFix fix)
     {
         switch (fix.Kind)
         {
             case FixKind.LevelRoad:
-                if (fix.Prefab is { } prefab && world.Prefabs.Contains(prefab)) return fix;
-                var prefabKey = IssueFix.PrefabKey(fix.Prefab);
-                var livePrefab = world.Prefabs.Find(p => IssueFix.PrefabKey(p) == prefabKey)
-                    ?? world.Prefabs.Find(p => IssueFix.PrefabKey(p) == fix.ValidatedPrefab);
+                var livePrefab = world.Prefabs.Find(p => p.Identity == fix.Prefab?.Identity);
                 return livePrefab is null ? null : fix with { Prefab = livePrefab };
             case FixKind.MoveSpawn:
-                if (fix.Spawn is { } spawn && world.Spawns.Contains(spawn)) return fix;
-                var spawnKey = IssueFix.SpawnKey(fix.Spawn);
-                var liveSpawn = world.Spawns.Find(s => IssueFix.SpawnKey(s) == spawnKey)
-                    ?? world.Spawns.Find(s => IssueFix.SpawnKey(s) == fix.ValidatedSpawn);
+                var liveSpawn = world.Spawns.Find(s => s.Identity == fix.Spawn?.Identity);
                 return liveSpawn is null ? null : fix with { Spawn = liveSpawn };
             case FixKind.RaiseGround:
                 return fix;
