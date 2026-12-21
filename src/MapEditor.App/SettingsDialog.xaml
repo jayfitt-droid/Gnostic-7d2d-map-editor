@@ -476,6 +476,20 @@
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=GameLinkSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Game Link" Style="{StaticResource SectionTitle}" Margin="0,0,0,18" />
+                    <!-- The card and its divider show only when Game Link is not installed (#784). -->
+                    <StackPanel x:Name="GameLinkDownloadCard" Visibility="Collapsed">
+                        <Border Style="{StaticResource Card}">
+                            <DockPanel Margin="4,0">
+                                <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.Info}"
+                                      DockPanel.Dock="Left" Width="15" Height="15" Margin="0,0,8,0" />
+                                <Button DockPanel.Dock="Right" Content="_Get Game Link" Margin="12,0,0,0"
+                                        VerticalAlignment="Center" AutomationProperties.Name="Get Game Link"
+                                        Click="GetGameLink_Click" />
+                                <TextBlock x:Name="GameLinkDownloadNote" Style="{StaticResource Secondary}" VerticalAlignment="Center" />
+                            </DockPanel>
+                        </Border>
+                        <Border Style="{StaticResource FlatDivider}" />
+                    </StackPanel>
                     <DockPanel x:Name="GameLinkNote" Margin="4,0,0,14" Visibility="Collapsed">
                         <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.Info}" DockPanel.Dock="Left" Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,8,0" />
                         <TextBlock x:Name="GameLinkNoteText" Style="{StaticResource Secondary}" />

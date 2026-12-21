@@ -334,6 +334,38 @@ public sealed class GameInstallCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void Game_Link_download_page_is_the_latest_editor_release()
+    {
+        Assert.Equal(UserManual.Repository + "/releases/latest", GameLinkInstallation.DownloadPage);
+    }
+
+    [Theory]
+    [InlineData("csv", "GnosticGameLink-1.6.0.zip")]
+    [InlineData("txt", "GnosticGameLink-1.6.0-game2.zip")]
+    [InlineData(null, "GnosticGameLink-1.6.0.zip")]
+    public void Game_Link_settings_name_the_download_when_the_mod_is_missing(string? extension, string expectedZip)
+    {
+        GameInstall? install = null;
+        if (extension is not null)
+        {
+            Write(Path.Combine(Config, $"Localization.{extension}"), VanillaNames);
+            install = GameInstall.Open(Game, Profile);
+        }
+
+        var missing = install is null ? default : GameLinkInstallation.Find(install);
+        Assert.Equal(
+            $"Gnostic Game Link is not installed. Download {expectedZip} from the release page and extract it into the Mods folder.",
+            GameLinkInstallation.NotInstalledNote(missing, install));
+
+        if (install is not null)
+        {
+            WriteGameLinkMod(install.ModsDir);
+            var installed = GameLinkInstallation.Find(install, _ => null);
+            Assert.Null(GameLinkInstallation.NotInstalledNote(installed, install));
+        }
+    }
+
+    [Fact]
     public void Game_Link_package_version_matches_ModInfo()
     {
         var root = new DirectoryInfo(AppContext.BaseDirectory);

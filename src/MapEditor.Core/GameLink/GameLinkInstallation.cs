@@ -8,6 +8,7 @@ public readonly record struct GameLinkInstallation(bool Installed, string? Wrong
 {
     private const string Name = "GnosticGameLink";
     internal const string PackageVersion = "1.6.0";
+    public const string DownloadPage = UserManual.Repository + "/releases/latest";
 
     /// <summary>The installed mod's version, or null if it is not installed or can't be read (#777).</summary>
     public Version? ModVersion { get; init; }
@@ -22,6 +23,10 @@ public readonly record struct GameLinkInstallation(bool Installed, string? Wrong
 
     public static string PackageName(int gameMajorVersion) =>
         $"{Name}-{PackageVersion}{(gameMajorVersion == 2 ? "-game2" : "")}.zip";
+
+    public static string? NotInstalledNote(GameLinkInstallation gameLink, GameInstall? install) =>
+        gameLink.Installed ? null :
+            $"Gnostic Game Link is not installed. Download {PackageName(install?.MajorVersion ?? 3)} from the release page and extract it into the Mods folder.";
 
     public static GameLinkInstallation Find(GameInstall? install) =>
         Find(install, path => FileVersionInfo.GetVersionInfo(path).ProductVersion);
