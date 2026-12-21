@@ -64,34 +64,25 @@ internal static class GroundRecord
 
     /// <summary>As above, along a centreline <paramref name="line"/> the caller has already worked out.</summary>
     internal static byte[] Capture(World world, RoadPath road, List<Vector2> line, Action draw)
+        => Capture(world, RoadAreas(road, line), draw);
+
+    internal static IEnumerable<GridRect> RoadAreas(RoadPath road, List<Vector2> line)
     {
         float reach = road.MaxReach + 2;
-        return Capture(world, line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1)), draw);
-    }
-
-    /// <summary>Captures the changed cells synchronously and encodes/compresses them on a background task.</summary>
-    internal static Task CaptureAsync(World world, RoadPath road, List<Vector2> line, Action draw, Action<byte[]> assign)
-    {
-        float reach = road.MaxReach + 2;
-        return CaptureAsync(world, line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1)), draw, assign);
-    }
-
-    /// <summary>Captures the changed cells synchronously and encodes/compresses them on a background task.</summary>
-    internal static Task CaptureAsync(World world, IEnumerable<GridRect> areas, Action draw, Action<byte[]> assign)
-    {
-        var snap = SnapshotBeforeAfter(world, areas, draw);
-        return Task.Run(() => assign(Encode(snap.Rects, snap.HeightBefore, snap.RoadBefore, snap.HeightAfter, snap.RoadAfter)));
+        return line.Select(p => new GridRect((int)(p.X - reach), (int)(p.Y - reach), (int)(p.X + reach) + 1, (int)(p.Y + reach) + 1));
     }
 
     /// <summary>As the road version, for whatever <paramref name="draw"/> changes inside <paramref name="areas"/> (grid metres).</summary>
-    internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw)
+    internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw) =>
+        SnapshotBeforeAfter(world, areas, draw).Compress();
+
+    internal readonly record struct Snapshot(GridRect[] Rects, ushort[][] HeightBefore, byte[][] RoadBefore,
+        ushort[][] HeightAfter, byte[][] RoadAfter)
     {
-        var snap = SnapshotBeforeAfter(world, areas, draw);
-        return Encode(snap.Rects, snap.HeightBefore, snap.RoadBefore, snap.HeightAfter, snap.RoadAfter);
+        internal byte[] Compress() => Encode(Rects, HeightBefore, RoadBefore, HeightAfter, RoadAfter);
     }
 
-    private static (GridRect[] Rects, ushort[][] HeightBefore, byte[][] RoadBefore, ushort[][] HeightAfter, byte[][] RoadAfter)
-        SnapshotBeforeAfter(World world, IEnumerable<GridRect> areas, Action draw)
+    internal static Snapshot SnapshotBeforeAfter(World world, IEnumerable<GridRect> areas, Action draw)
     {
         world.Roads ??= new Grid<byte>(world.Size, world.Size);
         int size = world.Size, across = (size + Block - 1) / Block;
@@ -148,7 +139,7 @@ internal static class GroundRecord
             heightAfter[idx] = ha;
             roadAfter[idx] = ra;
         }
-        return (rects, heightBefore, roadBefore, heightAfter, roadAfter);
+        return new Snapshot(rects, heightBefore, roadBefore, heightAfter, roadAfter);
     }
 
     private static byte[] Encode(GridRect[] rects, ushort[][] heightBefore, byte[][] roadBefore, ushort[][] heightAfter, byte[][] roadAfter)
