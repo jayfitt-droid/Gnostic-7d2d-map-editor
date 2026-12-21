@@ -197,7 +197,7 @@ public sealed class MountainRangeToolController
         return true;
     }
 
-    public bool Cancel(bool showStatus = false)
+    public bool Cancel(bool showStatus = false, bool announceQueued = true)
     {
         if (!HasRange) return false;
         _planning?.Cancel();
@@ -219,7 +219,7 @@ public sealed class MountainRangeToolController
         _trace.Clear();
         _map.ShowMountainRangeTrace(null);
         _map.ShowMountainRangePreview(null);
-        if (queued) _vm.Status = "Range cancelled. The queued build was cancelled.";
+        if (queued && announceQueued) _vm.Status = "Range cancelled. The queued build was cancelled.";
         else if (showStatus) _vm.Status = "Range cancelled.";
         return true;
     }

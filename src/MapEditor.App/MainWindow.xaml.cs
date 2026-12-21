@@ -171,8 +171,6 @@ public partial class MainWindow : Window
             _vm.SelectedTool = EditorTool.Bridge;
             _bridgeTools.Select(bridge);
         };
-        // Undo and redo can take a selected bridge away.
-        _undo.Changed += (_, _) => _bridgeTools.Refresh();
         // The panel's seeds, weights and rows are generator settings, which the project saves (#14).
         _vm.Generate.SettingsChanged += (_, _) =>
         {
@@ -205,6 +203,33 @@ public partial class MainWindow : Window
             else if (e.PropertyName is nameof(GenerateViewModel.PlannedRoads) or nameof(GenerateViewModel.EditorBusy))
                 _roadPlanTools.Refresh();
         };
+        _mapTools =
+        [
+            new MapTool(() => _tools.IsStroking, Restore: _ => _tools.RefreshRoadSnaps()),
+            new MapTool(() => _prefabTools.IsDragging, world =>
+            {
+                _prefabTools.World = world;
+                _prefabTools.Refresh();
+            }, session => _prefabTools.Refresh(session)),
+            new MapTool(() => _multiSelect.IsDragging, world =>
+            {
+                _multiSelect.SetWorld(world);
+                _vm.PlacedWorld = world;
+            }),
+            new MapTool(() => _townTools.IsDragging, world => _townTools.World = world, _ => _townTools.Refresh()),
+            new MapTool(() => _mountainRangeTools.IsDragging, world =>
+            {
+                _mountainRangeTools.World = world;
+                // Clear the town preview before the Generate and Road Plan worlds are cleared.
+                if (world is null) _townTools.Refresh();
+            }, _ => _mountainRangeTools.Cancel(announceQueued: false)),
+            new MapTool(() => _genTools.IsDragging, world => _genTools.World = world, _ => _genTools.Refresh()),
+            new MapTool(() => _roadPlanTools.IsDragging, world => _roadPlanTools.World = world),
+            new MapTool(() => _bridgeTools.IsDragging, world => _bridgeTools.World = world),
+            new MapTool(() => false, world => _ruler.World = world),
+            new MapTool(() => _cameraPathTools.HasPress),
+            new MapTool(() => _landTools.IsDragging, BlocksWorldUndo: false),
+        ];
         _edits.Started += (_, _) => _roadPlanTools.InvalidateGround();
         _undo.Changed += (_, _) => UpdateUndoText();
 
@@ -547,6 +572,7 @@ public partial class MainWindow : Window
         CancelOpenInGameWait("A different world was opened.");
         // Prefabs saved at ground level by the game's editor get box Y, which everything here works in.
         GroundLevel.Resolve(world, _vm.Prefabs);
+        // Terrain ends any old stroke while the old document is still attached.
         _tools.World = world;
         _document.Replace(world, sourcePath, recoveryPath);
         ResetPlayerTracking();
@@ -557,16 +583,8 @@ public partial class MainWindow : Window
         _vm.HasFixedIssues = false;
         _vm.IssuesText = "Press Validate (F7) to check the world.";
         _tools.CancelRoad();
-        _prefabTools.World = world;
-        _prefabTools.Refresh();
-        _multiSelect.SetWorld(world);
-        _vm.PlacedWorld = world;
-        _townTools.World = world;
-        _mountainRangeTools.World = world;
-        _genTools.World = world;
-        _roadPlanTools.World = world;
-        _bridgeTools.World = world;
-        _ruler.World = world;
+        foreach (var tool in _mapTools!) tool.SetWorld?.Invoke(world);
+        // The camera reads the map renderer instead of keeping a world of its own.
         _cameraPathTools.ResetSelection();
         _vm.SelectedTool = EditorTool.Select;
         _townTools.Refresh();
@@ -676,6 +694,7 @@ public partial class MainWindow : Window
     {
         if (_vm.IsLandMode) ExitLandMode();
         EndTour();
+        // Terrain ends any old stroke while the old document is still attached.
         _tools.World = null;
         _document.Clear();
         _tools.CancelRoad();
@@ -683,17 +702,7 @@ public partial class MainWindow : Window
         ResetPlayerTracking();
         ResetPins();
         _vm.History = null;
-        _prefabTools.World = null;
-        _prefabTools.Refresh();
-        _multiSelect.SetWorld(null);
-        _vm.PlacedWorld = null;
-        _townTools.World = null;
-        _mountainRangeTools.World = null;
-        _townTools.Refresh();
-        _genTools.World = null;
-        _roadPlanTools.World = null;
-        _bridgeTools.World = null;
-        _ruler.World = null;
+        foreach (var tool in _mapTools!) tool.SetWorld?.Invoke(null);
         _vm.Generate.HasWorld = false;
         _genTools.Refresh();
         _vm.Issues.Clear();
@@ -707,6 +716,7 @@ public partial class MainWindow : Window
         _vm.WorldSizeText = "";
         _vm.CursorText = "";
         Map.Renderer = null;
+        // Clear the renderer before the camera refresh reads it.
         _cameraPathTools.ResetSelection();
         Overview.SetRenderer(null, _vm.Layers);
         _vm.HasWorld = false;
