@@ -39,8 +39,10 @@ The window is laid out like Microsoft Paint:
 | Area | What it holds |
 |---|---|
 | **Ribbon** | Tools in groups (Navigate, Terrain, Paint, Build), the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), and **Validate** / **Export** / **Package**. On a short window it turns into one compact row of icons; **View > Ribbon** keeps it full or compact |
-| **Tool options** | Settings for the active tool and a one-line hint. The ∨ at the right of the ribbon hides them |
-| **Left rail** | Brush **size** and **strength** sliders |
+| **Tool panel** | **Size**, **Strength** and the other settings of the terrain brushes, **Stamp** and **Mountain range**, at the left of the map (**View > Tool Panel on the Right** moves it). The ∨ at the right of the ribbon hides it |
+| **Tool options** | For the other tools: settings and a one-line hint under the ribbon. The same ∨ hides them |
+| **Left rail** | The **size** slider of the paint brushes and roads |
+| **Map card** | What to do now, at the bottom left of the map. For a brush, it goes away after your first stroke |
 | **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more |
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
