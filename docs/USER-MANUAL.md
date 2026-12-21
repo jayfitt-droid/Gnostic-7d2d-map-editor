@@ -65,7 +65,7 @@ Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list o
 Type in **Find a setting** to search all sections. Click a result to go to that setting.
 
 - **General** controls autosave and the update check at startup. Turn off **Autosave every 5 minutes** to stop autosave.
-- **Game** sets the game folder and its user data folder. Select a recent game folder from the list or click **Browse...**.
+- **Game** sets the game folder, its user data folder and the world backup folder. Select a recent game folder from the list or click **Browse...**.
 - **Prefabs** controls which prefab sources the editor uses.
 - **Appearance** sets the theme and the colours.
 
@@ -1326,6 +1326,37 @@ To restore a backup:
 3. Copy the backup folder into the same `<world>` folder. Use the copy as the complete save folder.
 4. Rename the copy to the save name, `<save>`.
 5. Continue the save in the game. When the save is correct, you can delete the `<save> old` folder.
+
+### Back up worlds and saves
+
+**File > Back Up World...** copies worlds from the `GeneratedWorlds` folder into zip files. You do not have to open a world. Each world gets one zip. The name of the zip has the world name and the date and time, for example `My World 2026-11-29 142530.zip`. The zip holds all files of the world. It can also hold all saves of the world.
+
+The backup copies the files on the disk. It does not include changes in the editor that you did not export.
+
+To make a backup:
+
+1. To include saves, close the game.
+2. Click **File > Back Up World...**.
+3. Select one or more worlds. The list shows the size of each world, the number and size of its saves, and its date.
+4. To include the saves, select **Include the saves of these worlds**. You cannot select it while the game runs.
+5. Click **Back up**.
+6. When the backup is complete, click **Open folder** to see the zip files.
+
+The editor makes sure that the disk has enough free space before it starts. Click **Cancel** to stop the backup. A cancelled or failed backup does not leave an incomplete zip. If you select more than one world, the zip files that are already complete stay. The window tells you which worlds have a complete backup.
+
+The editor never deletes these backups, and it does not replace an existing file. Delete old backups yourself.
+
+The default backup folder is `Gnostic World Backups` in your Documents folder. To change it, click **Change...** in the window. You can also open **Edit > Settings...**, select **Game**, and click **Change...** under **World backup folder**. The backup folder cannot be in the `GeneratedWorlds` or `Saves` folder.
+
+To restore a backup:
+
+1. Close the game.
+2. Open the user data folder shown on the **World** tab. With Undead Legacy, open its `UndeadLegacy` folder.
+3. If the `GeneratedWorlds\<world>` folder exists, move it to a folder outside `GeneratedWorlds`. A renamed copy in `GeneratedWorlds` shows as a world in the game.
+4. If the backup has saves and the `Saves\<world>` folder exists, move it to a folder outside `Saves`.
+5. Extract the zip into the folder that you opened. If you use **Extract All...** in Windows, remove the name of the zip from the end of the folder path. The world must be in `GeneratedWorlds\<world>` after you extract it.
+6. Start the game, and make sure that the world and its saves are correct.
+7. Delete the folders that you moved.
 
 ### Export a picture of the map
 
