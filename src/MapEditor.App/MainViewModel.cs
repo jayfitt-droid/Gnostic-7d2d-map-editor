@@ -195,7 +195,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<ToolItem> PaintTools { get; } =
     [
-        new(EditorTool.Biome, "Paint biome", "B", Icons.Biome, "Drag to paint the biome picked in the palette. Biomes are stored in 8 m cells."),
+        new(EditorTool.Biome, "Paint biome", "B", Icons.Biome, "Drag to paint the biome picked in the list. Biomes are stored in 8 m cells."),
         new(EditorTool.Radiation, "Paint radiation", "D", Icons.Radiation, "Drag to add radiation, Shift+drag to erase. Stored in 32 m cells."),
         new(EditorTool.Water, "Water fill", "W", Icons.Water, WaterHint(StampOp.DefaultWaterLevel)),
     ];
@@ -239,7 +239,8 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(ReservesInfoLines), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText), nameof(ShowInlineToolHint),
-        nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText),
+        nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText), nameof(SizeToolTip),
+        nameof(HasStrength), nameof(IsLayerBrush), nameof(HasBrushSection),
         nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
     private EditorTool _selectedTool = EditorTool.Select;
 
@@ -273,7 +274,15 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsRulerTool => SelectedTool == EditorTool.Ruler;
 
     /// <summary>The tools whose settings are in the tool panel (#773); the others still use the options strip.</summary>
-    public bool HasToolPanel => IsBrushTool || IsStampTool || IsMountainRangeTool;
+    public bool HasToolPanel => HasBrushSection || IsWaterTool || IsRoadTool || IsMountainRangeTool;
+
+    /// <summary>The brushes that paint a map layer (#774): they have a size and a shape, but no strength or edge.</summary>
+    public bool IsLayerBrush => IsBiomeTool || IsRadiationTool;
+
+    public bool HasStrength => IsBrushTool || IsStampTool;
+
+    /// <summary>The tools with the tool panel's Brush section.</summary>
+    public bool HasBrushSection => HasStrength || IsLayerBrush;
 
     /// <summary>The line artwork in the tool panel's header.</summary>
     public System.Windows.Media.Geometry? HeaderArtwork => ToolHeaderArtwork.For(SelectedTool);
@@ -327,6 +336,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The tip the terrain and layer brushes paint with.</summary>
     public BrushTip BrushTip => new((float)BrushRadius, BrushShape, BrushFalloff, (float)BrushRotation);
 
+    public const double RoadEraserMin = 4, RoadEraserMax = 200;
+
+    /// <summary>
+    /// The width in metres of the Road tool's Shift+drag eraser (#774), apart from the brushes' size: a terrain brush is
+    /// far wider than a road, so it would take the roads beside it too.
+    /// </summary>
+    [ObservableProperty] private double _roadEraserSize = 24;
+
+    /// <summary>The road eraser has the brushes' shape and rotation, but its own size.</summary>
+    public BrushTip RoadEraserTip => BrushTip with { Radius = (float)RoadEraserSize / 2 };
+
     public System.Collections.ObjectModel.ObservableCollection<string> StampNames { get; } = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(ShowStampWaterOption))] private string? _selectedStamp;
 
@@ -358,9 +378,9 @@ public sealed partial class MainViewModel : ObservableObject
     {
         WaterLevel = value;
         PaintTools.First(t => t.Tool == EditorTool.Water).Hint = WaterHint(value);
+        OnPropertyChanged(nameof(CardInstruction)); // the map card shows the hint
     }
 
-    public IReadOnlyList<RoadType> RoadTypes { get; } = [RoadType.Asphalt, RoadType.Gravel];
     [ObservableProperty] private RoadType _roadType = RoadType.Asphalt;
 
     /// <summary>Full width of the road surface in metres (RWG: 18 m highways, 9 m country roads).</summary>
@@ -843,9 +863,9 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnShowRoadsChanged(bool value) => LayersVersion++;
     partial void OnShowRadiationChanged(bool value) => LayersVersion++;
 
-    // ---- side sliders (Paint's size and opacity) -----------------------------
+    // ---- size and strength sliders -------------------------------------------
 
-    /// <summary>The size slider on the left edge: brush radius, stamp size or road width, by tool.</summary>
+    /// <summary>The size slider: brush radius, stamp size or road width, by tool.</summary>
     public bool HasSize => HasRadius || IsStampTool;
 
     public double SizeMin => IsStampTool ? 32 : IsRoadTool ? 3 : 2;
@@ -864,6 +884,9 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     public string SizeText => IsStampTool ? $"{StampSize:0} m" : IsRoadTool ? $"{RoadWidth:0.#} m wide" : $"{BrushRadius * 2:0} m";
+
+    /// <summary>[ and ] don't change a road's width: they resize its eraser.</summary>
+    public string SizeToolTip => IsRoadTool ? "Size" : "Size ([ and ])";
 
     /// <summary>The strength slider: brush strength or stamp strength.</summary>
     public double StrengthMin => IsStampTool ? 0.05 : 0.01;
@@ -983,13 +1006,15 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The brushes that have painted a stroke: their instruction stays off the map card until the editor closes.</summary>
     private readonly HashSet<EditorTool> _usedBrushes = [];
 
-    /// <summary>A stroke of this tool changed the world.</summary>
+    /// <summary>
+    /// A stroke of this tool changed the world. Road is no brush: its Shift+drag eraser leaves its instruction on the card.
+    /// </summary>
     public void BrushUsed(EditorTool tool)
     {
-        if (_usedBrushes.Add(tool)) OnPropertyChanged(nameof(CardInstruction));
+        if (tool != EditorTool.Road && _usedBrushes.Add(tool)) OnPropertyChanged(nameof(CardInstruction));
     }
 
-    /// <summary>What to do now, first on the map card: a brush's hint until its first stroke, or Mountain range's.</summary>
+    /// <summary>What to do now, first on the map card: a brush's hint until its first stroke, or Road's or Mountain range's.</summary>
     public string CardInstruction =>
         WorldToolsVisible && HasToolPanel && !_usedBrushes.Contains(SelectedTool) ? CurrentTool.Hint : "";
 
@@ -1064,8 +1089,6 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The Modern theme's activity bar width (DIPs). It stays on screen when the side bar is closed.</summary>
     public const double ActivityBarWidth = 48;
 
-    public const double FlatToolRailWidth = 56;
-
     /// <summary>The Modern theme's activity bar plus, when open, the side bar.</summary>
     public double SideBarOuterWidth => IsLandMode ? ShownSidePanelWidth : ActivityBarWidth + (ShowSidePanel ? ShownSidePanelWidth : 0);
 
@@ -1089,8 +1112,7 @@ public sealed partial class MainViewModel : ObservableObject
     private double _sidePanelLayoutWidth;
 
     internal double SidePanelAvailableWidth =>
-        SidePanelLayoutWidth - (IsLandMode ? 0 : (IsModernTheme ? ActivityBarWidth : HasToolPanel ? 0 : FlatToolRailWidth)
-            + (ToolPanelVisible ? ToolPanelWidth : 0));
+        SidePanelLayoutWidth - (IsLandMode ? 0 : (IsModernTheme ? ActivityBarWidth : 0) + (ToolPanelVisible ? ToolPanelWidth : 0));
 
     public double ShownSidePanelWidth => SidePanelWidth.Shown(PreferredSidePanelWidth, SidePanelAvailableWidth);
 

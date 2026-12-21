@@ -171,13 +171,6 @@
             <Setter Property="Margin" Value="0,0,20,0" />
             <Setter Property="VerticalAlignment" Value="Center" />
         </Style>
-        <!-- Vertical slider on the left rail, like Paint's size and opacity sliders. -->
-        <Style x:Key="RailSlider" TargetType="Slider" BasedOn="{StaticResource {x:Type Slider}}">
-            <Setter Property="Orientation" Value="Vertical" />
-            <Setter Property="HorizontalAlignment" Value="Center" />
-            <Setter Property="Margin" Value="0,6" />
-            <Setter Property="AutoToolTipPlacement" Value="BottomRight" />
-        </Style>
         <!-- Modern theme (#63): a toolbar group, with each tool's name under its icon when the names fit. -->
         <Style x:Key="ModernToolGroup" TargetType="ListBox" BasedOn="{StaticResource ToolGroup}">
             <Setter Property="ItemTemplate">
@@ -947,98 +940,10 @@
                                 </StackPanel>
                             </WrapPanel>
                         </Grid>
-                        <!-- Modern theme (#63): brush size, the palette's swatches and a short hint, in this row. -->
-                        <StackPanel Orientation="Horizontal" Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}">
-                            <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasSize, Converter={StaticResource BoolToVisibility}}" ToolTip="Size ([ and ])">
-                                <TextBlock Text="Size" Style="{StaticResource OptionLabel}" />
-                                <Slider Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}" Width="120" VerticalAlignment="Center"
-                                        AutomationProperties.Name="Brush size" />
-                                <TextBlock Text="{Binding SizeText}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="72" />
-                            </StackPanel>
-                            <ItemsControl ItemsSource="{Binding BiomeChoices}" Focusable="False" Margin="0,0,20,0" VerticalAlignment="Center"
-                                          Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource SwatchButton}" Background="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                                                ToolTip="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}, StringFormat=Paint {0}}"
-                                                AutomationProperties.Name="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}"
-                                                Tag="{Binding}" Click="BiomeSwatch_Click" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <ItemsControl ItemsSource="{Binding RoadSwatches}" Focusable="False" Margin="0,0,20,0" VerticalAlignment="Center"
-                                          Visibility="{Binding IsRoadTool, Converter={StaticResource BoolToVisibility}}">
-                                <ItemsControl.ItemsPanel>
-                                    <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                </ItemsControl.ItemsPanel>
-                                <ItemsControl.ItemTemplate>
-                                    <DataTemplate>
-                                        <Button Style="{StaticResource SwatchButton}" Background="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                                                ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
-                                                Tag="{Binding}" Click="RoadSwatch_Click" />
-                                    </DataTemplate>
-                                </ItemsControl.ItemTemplate>
-                            </ItemsControl>
-                            <TextBlock Text="{Binding CurrentTool.Hint}" ToolTip="{Binding CurrentTool.Hint}" Style="{StaticResource HintText}" TextWrapping="NoWrap"
-                                       TextTrimming="CharacterEllipsis" MaxWidth="{Binding InlineHintMaxWidth}" VerticalAlignment="Center"
-                                       Visibility="{Binding ShowInlineToolHint, Converter={StaticResource BoolToVisibility}}" />
-                        </StackPanel>
-                        <!-- Brush shape, for the paint brushes and the road eraser. -->
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasRadius, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Shape" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding BrushShapes}" SelectedItem="{Binding BrushShape}" MinWidth="100" AutomationProperties.Name="Brush shape" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsSquareBrush, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{Binding BrushRotation, StringFormat=Rotation {0:0}°  (Q / E)}" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="0" Maximum="359" Value="{Binding BrushRotation}" Width="120" AutomationProperties.Name="Brush rotation" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Share of the brush radius that fades toward the edge. Set to 0% for a sharp edge.">
-                            <TextBlock Text="Blend" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="0" Maximum="100" Value="{Binding BiomeBrushBlend}" Width="120" VerticalAlignment="Center"
-                                    IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Blend" />
-                            <TextBlock Text="{Binding BiomeBrushBlend, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="How far the edge of the brush moves in and out. At 100%, the edge moves up to about half the radius. Set to 0% for a smooth edge.">
-                            <TextBlock Text="Jitter" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="0" Maximum="100" Value="{Binding BiomeBrushJitter}" Width="120" VerticalAlignment="Center"
-                                    IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Jitter" />
-                            <TextBlock Text="{Binding BiomeBrushJitter, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Biome" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding BiomeChoices}" SelectedItem="{Binding SelectedBiome}" MinWidth="150" AutomationProperties.Name="Biome">
-                                <ComboBox.ItemTemplate>
-                                    <DataTemplate>
-                                        <StackPanel Orientation="Horizontal">
-                                            <Ellipse Width="12" Height="12" Margin="0,0,8,0" Stroke="{DynamicResource ControlStrokeColorSecondaryBrush}"
-                                                     Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
-                                            <TextBlock Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" />
-                                        </StackPanel>
-                                    </DataTemplate>
-                                </ComboBox.ItemTemplate>
-                            </ComboBox>
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsWaterTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{Binding WaterLevel, StringFormat=Water level {0:0} m}" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="1" Maximum="255" Value="{Binding WaterLevel}" IsSnapToTickEnabled="True" TickFrequency="1" Width="180"
-                                    AutomationProperties.Name="Water level" />
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsRoadTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Preset" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding RoadPresets}" SelectedItem="{Binding SelectedRoadPreset}" MinWidth="170" Margin="0,0,16,0"
-                                      AutomationProperties.Name="Road preset"
-                                      ToolTip="Common road sizes. Highway and Country road are RWG's own; the size slider still sets any width." />
-                            <TextBlock Text="Surface" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding RoadTypes}" SelectedItem="{Binding RoadType}" MinWidth="100" AutomationProperties.Name="Road surface" />
-                            <CheckBox Content="Grade the terrain under the road" IsChecked="{Binding RoadGrade}" Margin="16,0,0,0" />
-                        </StackPanel>
+                        <!-- Modern theme (#63): a short hint, in this row. -->
+                        <TextBlock Text="{Binding CurrentTool.Hint}" ToolTip="{Binding CurrentTool.Hint}" Style="{StaticResource HintText}" TextWrapping="NoWrap"
+                                   TextTrimming="CharacterEllipsis" MaxWidth="{Binding InlineHintMaxWidth}" VerticalAlignment="Center"
+                                   Visibility="{Binding ShowInlineToolHint, Converter={StaticResource BoolToVisibility}}" />
 
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBridgeTool, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Orientation="Horizontal" IsEnabled="{Binding CanUseToolOptions}">
@@ -1245,34 +1150,6 @@
                                Foreground="{DynamicResource TextFillColorSecondaryBrush}" ToolTip="{Binding Status}" />
                 </Grid>
             </DockPanel>
-        </Border>
-
-        <!-- Left rail: brush size, like Paint's size slider. The second row keeps the slider at half height. -->
-        <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-            <Border.Style>
-                <Style TargetType="Border">
-                    <Setter Property="Visibility" Value="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding HasToolPanel}" Value="True">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-            </Border.Style>
-            <Grid>
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="*" />
-                </Grid.RowDefinitions>
-                <DockPanel Visibility="{Binding HasSize, Converter={StaticResource BoolToVisibility}}" Margin="0,0,0,10" ToolTip="Size ([ and ])">
-                    <Path DockPanel.Dock="Top" Data="{x:Static local:Icons.Size}" Style="{StaticResource IconPath}" Width="16" Height="16"
-                          Stroke="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding SizeText}" FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Slider Style="{StaticResource RailSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
-                            AutoToolTipPrecision="0" AutomationProperties.Name="Brush size" />
-                </DockPanel>
-            </Grid>
         </Border>
 
         <!-- Side panel: the prefab browser, validation issues and world info. -->
@@ -3949,7 +3826,7 @@
             </Grid>
         </Border>
 
-        <!-- The tool panel (#773): the settings of the terrain brushes and Mountain range, on the map's side of the side bar.
+        <!-- The tool panel (#773): the settings of the terrain and paint brushes, Road and Mountain range, on the map's side of the side bar.
              A later tool adds its header artwork (ToolHeaderArtwork), its sections and its card text. -->
         <Border x:Name="ToolPanel" Width="{x:Static local:MainViewModel.ToolPanelWidth}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding ToolPanelVisible, Converter={StaticResource BoolToVisibility}}">
@@ -4044,6 +3921,14 @@
                             <Setter TargetName="ItemIcon" Property="Visibility" Value="Collapsed" />
                         </Trigger>
                     </DataTemplate.Triggers>
+                </DataTemplate>
+                <!-- A road preset's name and width (#774), with room for both in the narrow picker. -->
+                <DataTemplate x:Key="ToolPanelPresetItem">
+                    <DockPanel>
+                        <TextBlock DockPanel.Dock="Right" Text="{Binding Width, StringFormat={}{0:0.#} m}" Margin="6,0,0,0" VerticalAlignment="Center"
+                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                        <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
                 </DataTemplate>
                 <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                     <Setter Property="ContentTemplate" Value="{StaticResource ToolPanelPickerItem}" />
@@ -4193,6 +4078,120 @@
                         </Setter.Value>
                     </Setter>
                 </Style>
+                <!-- Parts that more than one tool shows. -->
+                <Style x:Key="ToolPanelShared" TargetType="ContentControl">
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="IsTabStop" Value="False" />
+                </Style>
+                <DataTemplate x:Key="ToolPanelSize">
+                    <StackPanel Background="Transparent" ToolTip="{Binding SizeToolTip}">
+                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding SizeText}" />
+                            <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
+                        </DockPanel>
+                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
+                                AutomationProperties.Name="Brush size" />
+                    </StackPanel>
+                </DataTemplate>
+                <DataTemplate x:Key="ToolPanelShape">
+                    <StackPanel>
+                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushShapes}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushShape}"
+                                  AutomationProperties.Name="Brush shape" />
+                        <StackPanel Visibility="{Binding IsSquareBrush, Converter={StaticResource BoolToVisibility}}">
+                            <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                Content="{Binding BrushRotation}" ContentStringFormat="{}{0:0}&#176;" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBlock Text="Rotation" Style="{StaticResource ToolPanelSliderLabel}" Margin="0,0,6,0" />
+                                    <Border Style="{StaticResource ToolPanelKeyCap}">
+                                        <TextBlock Text="Q" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </Border>
+                                    <Border Style="{StaticResource ToolPanelKeyCap}">
+                                        <TextBlock Text="E" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                    </Border>
+                                </StackPanel>
+                            </DockPanel>
+                            <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding BrushRotation}" AutomationProperties.Name="Brush rotation" />
+                        </StackPanel>
+                    </StackPanel>
+                </DataTemplate>
+                <!-- A list of colours and names (#774): about six rows show, then it scrolls. A letter must stay a tool shortcut. -->
+                <Style x:Key="ToolPanelList" TargetType="ListBox">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="Padding" Value="3" />
+                    <Setter Property="MaxHeight" Value="188" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="IsTextSearchEnabled" Value="False" />
+                    <EventSetter Event="SelectionChanged" Handler="ToolList_SelectionChanged" />
+                    <EventSetter Event="ScrollViewer.ScrollChanged" Handler="ToolList_ScrollChanged" />
+                    <EventSetter Event="PreviewMouseWheel" Handler="ToolList_PreviewMouseWheel" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBox">
+                                <Border Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="6">
+                                    <ScrollViewer x:Name="Scroll" Focusable="False" Padding="{TemplateBinding Padding}" CanContentScroll="False"
+                                                  HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+                                        <ItemsPresenter />
+                                    </ScrollViewer>
+                                </Border>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="ToolPanelListItem" TargetType="ListBoxItem">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ListBoxItem">
+                                <Grid MinHeight="30" Background="Transparent">
+                                    <Border x:Name="Fill" CornerRadius="4" />
+                                    <DockPanel Margin="8,0,6,0">
+                                        <Path x:Name="Mark" DockPanel.Dock="Right" Data="{x:Static local:Icons.Check}" Style="{StaticResource ToolPanelIcon}"
+                                              Width="14" Height="14" Margin="4,0,0,0" Visibility="Hidden" />
+                                        <ContentPresenter x:Name="Row" VerticalAlignment="Center" />
+                                    </DockPanel>
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Fill" Property="Background" Value="{DynamicResource SubtleFillColorTertiaryBrush}" />
+                                    </Trigger>
+                                    <!-- The check mark and the bold name show the pick without its colour. -->
+                                    <Trigger Property="IsSelected" Value="True">
+                                        <Setter TargetName="Fill" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                        <Setter TargetName="Mark" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="Row" Property="TextElement.FontWeight" Value="SemiBold" />
+                                    </Trigger>
+                                    <MultiDataTrigger>
+                                        <MultiDataTrigger.Conditions>
+                                            <Condition Binding="{Binding IsSelected, RelativeSource={RelativeSource Self}}" Value="True" />
+                                            <Condition Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True" />
+                                        </MultiDataTrigger.Conditions>
+                                        <Setter TargetName="Fill" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                                        <Setter TargetName="Fill" Property="Opacity" Value="0.18" />
+                                    </MultiDataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <Style x:Key="ToolPanelBiomeItem" TargetType="ListBoxItem" BasedOn="{StaticResource ToolPanelListItem}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" />
+                </Style>
+                <Style x:Key="ToolPanelRoadItem" TargetType="ListBoxItem" BasedOn="{StaticResource ToolPanelListItem}">
+                    <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
+                </Style>
+                <Style x:Key="ToolPanelDot" TargetType="Ellipse">
+                    <Setter Property="Width" Value="13" />
+                    <Setter Property="Height" Value="13" />
+                    <Setter Property="Margin" Value="0,0,9,0" />
+                    <Setter Property="Stroke" Value="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                </Style>
             </Border.Resources>
             <DockPanel>
                 <Border DockPanel.Dock="Bottom" Padding="10,14"
@@ -4227,7 +4226,7 @@
                     <ScrollViewer.Style>
                         <Style TargetType="ScrollViewer">
                             <Style.Triggers>
-                                <!-- Only Mountain range is off while the editor is busy; the brushes' settings stay usable. -->
+                                <!-- Only Mountain range is off while the editor is busy; the other tools' settings stay usable. -->
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
                                         <Condition Binding="{Binding IsBusy}" Value="True" />
@@ -4369,7 +4368,7 @@
                                 </StackPanel>
                             </Border>
                         </StackPanel>
-                        <!-- The terrain brushes and Stamp: Brush, Shape, then the tool's own section. -->
+                        <!-- The other tools: the tool's own pickers, Brush, Shape, then the tool's own sections. -->
                         <StackPanel>
                             <StackPanel.Style>
                                 <Style TargetType="StackPanel">
@@ -4386,22 +4385,47 @@
                                 <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding StampNames}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding SelectedStamp}"
                                           ToolTip="{Binding SelectedStamp}" AutomationProperties.Name="Stamp" />
                             </StackPanel>
-                            <Border Style="{StaticResource ToolPanelSection}">
+                            <StackPanel Margin="12,5,12,14" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Biome" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ListBox Style="{StaticResource ToolPanelList}" IsVisibleChanged="ToolList_IsVisibleChanged" ItemContainerStyle="{StaticResource ToolPanelBiomeItem}" ItemsSource="{Binding BiomeChoices}"
+                                         SelectedItem="{Binding SelectedBiome}" AutomationProperties.Name="Biome">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel ToolTip="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" Background="Transparent">
+                                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource ToolPanelDot}" Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
+                                                <TextBlock Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" VerticalAlignment="Center"
+                                                           TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                            <StackPanel Margin="12,5,12,14" Visibility="{Binding IsRoadTool, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Preset" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding RoadPresets}" ItemTemplate="{StaticResource ToolPanelPresetItem}"
+                                          SelectedItem="{Binding SelectedRoadPreset}" Margin="0,0,0,11" AutomationProperties.Name="Road preset"
+                                          ToolTip="Common road sizes. Highway and Country road are RWG's own; the size slider still sets any width." />
+                                <TextBlock Text="Surface" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ListBox Style="{StaticResource ToolPanelList}" IsVisibleChanged="ToolList_IsVisibleChanged" ItemContainerStyle="{StaticResource ToolPanelRoadItem}" ItemsSource="{Binding RoadSwatches}"
+                                         SelectedValuePath="Road" SelectedValue="{Binding RoadType}" AutomationProperties.Name="Road surface">
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <DockPanel>
+                                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource ToolPanelDot}" Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
+                                                <TextBlock Text="{Binding Label}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DockPanel>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding HasBrushSection, Converter={StaticResource BoolToVisibility}}">
                                 <StackPanel>
                                     <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
                                         <Path Data="{x:Static local:Icons.Brush}" Style="{StaticResource ToolPanelIcon}" />
                                         <TextBlock Text="Brush" Style="{StaticResource ToolPanelHeading}" />
                                     </StackPanel>
-                                    <StackPanel Background="Transparent" ToolTip="Size ([ and ])">
-                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
-                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
-                                                            Content="{Binding SizeText}" />
-                                            <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
-                                                AutomationProperties.Name="Brush size" />
-                                    </StackPanel>
-                                    <StackPanel Background="Transparent" ToolTip="Strength">
+                                    <ContentControl Style="{StaticResource ToolPanelShared}" Content="{Binding}" ContentTemplate="{StaticResource ToolPanelSize}" />
+                                    <StackPanel Background="Transparent" ToolTip="Strength" Visibility="{Binding HasStrength, Converter={StaticResource BoolToVisibility}}">
                                         <DockPanel Style="{StaticResource ToolPanelSliderRow}">
                                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
                                                             Content="{Binding StrengthText}" />
@@ -4409,6 +4433,10 @@
                                         </DockPanel>
                                         <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}"
                                                 AutomationProperties.Name="Brush strength" />
+                                    </StackPanel>
+                                    <StackPanel Visibility="{Binding IsLayerBrush, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="Shape" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />
+                                        <ContentControl Style="{StaticResource ToolPanelShared}" Content="{Binding}" ContentTemplate="{StaticResource ToolPanelShape}" />
                                     </StackPanel>
                                 </StackPanel>
                             </Border>
@@ -4418,24 +4446,7 @@
                                         <Path Data="{x:Static local:Icons.Shapes}" Style="{StaticResource ToolPanelIcon}" />
                                         <TextBlock Text="Shape" Style="{StaticResource ToolPanelHeading}" />
                                     </StackPanel>
-                                    <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushShapes}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushShape}"
-                                              AutomationProperties.Name="Brush shape" />
-                                    <StackPanel Visibility="{Binding IsSquareBrush, Converter={StaticResource BoolToVisibility}}">
-                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
-                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
-                                                            Content="{Binding BrushRotation}" ContentStringFormat="{}{0:0}&#176;" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="Rotation" Style="{StaticResource ToolPanelSliderLabel}" Margin="0,0,6,0" />
-                                                <Border Style="{StaticResource ToolPanelKeyCap}">
-                                                    <TextBlock Text="Q" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                </Border>
-                                                <Border Style="{StaticResource ToolPanelKeyCap}">
-                                                    <TextBlock Text="E" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                </Border>
-                                            </StackPanel>
-                                        </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding BrushRotation}" AutomationProperties.Name="Brush rotation" />
-                                    </StackPanel>
+                                    <ContentControl Style="{StaticResource ToolPanelShared}" Content="{Binding}" ContentTemplate="{StaticResource ToolPanelShape}" />
                                     <TextBlock Text="Edge" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />
                                     <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushFalloffs}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushFalloff}"
                                               AutomationProperties.Name="Brush edge" />
@@ -4509,14 +4520,85 @@
                                               ToolTip="Fill the stamp's low ground with water (lake, river and water stamps always do)" />
                                 </StackPanel>
                             </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Layers}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Surface" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent" ToolTip="Share of the brush radius that fades toward the edge. Set to 0% for a sharp edge.">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding BiomeBrushBlend}" ContentStringFormat="{}{0:0}%" />
+                                            <TextBlock Text="Blend" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushBlend}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Blend" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent" ToolTip="How far the edge of the brush moves in and out. At 100%, the edge moves up to about half the radius. Set to 0% for a smooth edge.">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding BiomeBrushJitter}" ContentStringFormat="{}{0:0}%" />
+                                            <TextBlock Text="Jitter" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushJitter}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Jitter" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsWaterTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Water}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Water" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                        Content="{Binding WaterLevel}" ContentStringFormat="{}{0:0} m" />
+                                        <TextBlock Text="Water level" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="1" Maximum="255" Value="{Binding WaterLevel}"
+                                            IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Water level" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsRoadTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Road}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Road" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <ContentControl Style="{StaticResource ToolPanelShared}" Content="{Binding}" ContentTemplate="{StaticResource ToolPanelSize}" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Grade the terrain under the road" IsChecked="{Binding RoadGrade}" />
+                                </StackPanel>
+                            </Border>
+                            <!-- The Shift+drag eraser: its own size, and the brush shape, which acts on nothing else here. -->
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsRoadTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Erase}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Eraser" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent" ToolTip="Size ([ and ])">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding RoadEraserSize}" ContentStringFormat="{}{0:0} m" />
+                                            <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{x:Static local:MainViewModel.RoadEraserMin}" Maximum="{x:Static local:MainViewModel.RoadEraserMax}"
+                                                Value="{Binding RoadEraserSize}" AutomationProperties.Name="Eraser size" />
+                                    </StackPanel>
+                                    <TextBlock Text="Shape" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />
+                                    <ContentControl Style="{StaticResource ToolPanelShared}" Content="{Binding}" ContentTemplate="{StaticResource ToolPanelShape}" />
+                                </StackPanel>
+                            </Border>
                         </StackPanel>
                     </StackPanel>
                 </ScrollViewer>
             </DockPanel>
         </Border>
 
-        <!-- Messages panel (#225): every status message of this session, under the map. It docks after the rail and the
-             side panel, so they keep their full height. -->
+        <!-- Messages panel (#225): every status message of this session, under the map. It docks after the
+             side panel and the tool panel, so they keep their full height. -->
         <Border x:Name="MessagesPanel" DockPanel.Dock="Bottom" Height="{Binding MessagesHeight}" BorderThickness="0,1,0,0"
                 IsVisibleChanged="MessagesPanel_IsVisibleChanged"
                 BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"

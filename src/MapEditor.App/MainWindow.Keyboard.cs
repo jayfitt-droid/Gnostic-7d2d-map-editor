@@ -27,6 +27,7 @@ public partial class MainWindow
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
+        UpdateRoadEraser();
         // Windows ignores Alt+F4 while the map holds the mouse for a stroke or drag, so close here (the close finishes it).
         if (!e.Handled && e.Key == Key.System && e.SystemKey == Key.F4 && Keyboard.Modifiers == ModifierKeys.Alt &&
             ((IDocumentHost)this).GestureUnderWay)
@@ -79,8 +80,10 @@ public partial class MainWindow
             return;
         }
         // A stroke can start with Shift held, for example to erase a road.
+        // Shift also shows the road eraser (#774): the keys that size and turn it work meanwhile.
         if (Keyboard.Modifiers != ModifierKeys.None &&
-            !(e.Key == Key.Escape && Keyboard.Modifiers == ModifierKeys.Shift && _tools.IsStroking)) return;
+            !(Keyboard.Modifiers == ModifierKeys.Shift && (e.Key == Key.Escape && _tools.IsStroking ||
+                _vm.IsRoadTool && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets or Key.Q or Key.E))) return;
         // In the Messages panel the keys scroll and select its lines (#393): of the keys below, only F1 and F12 still act.
         if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
         if (_vm.SelectedTool == EditorTool.RoadPlan && e.Key == Key.Escape && _roadPlanTools.IsDragging)
@@ -229,6 +232,7 @@ public partial class MainWindow
     protected override void OnPreviewKeyUp(KeyEventArgs e)
     {
         base.OnPreviewKeyUp(e);
+        UpdateRoadEraser();
         if (_vm.IsLandMode && e.SystemKey is Key.LeftAlt or Key.RightAlt)
         {
             e.Handled = true;
@@ -271,6 +275,7 @@ public partial class MainWindow
     private void Resize(double factor)
     {
         if (_vm.SelectedTool == EditorTool.Stamp) _vm.StampSize = Math.Clamp(_vm.StampSize * factor, 32, 4000);
+        else if (_vm.IsRoadTool) _vm.RoadEraserSize = Math.Clamp(_vm.RoadEraserSize * factor, MainViewModel.RoadEraserMin, MainViewModel.RoadEraserMax);
         else _vm.BrushRadius = Math.Clamp(_vm.BrushRadius * factor, 2, 800);
     }
 }
