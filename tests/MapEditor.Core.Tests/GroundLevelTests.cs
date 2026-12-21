@@ -24,6 +24,118 @@ public sealed class GroundLevelTests : IDisposable
     private static readonly PrefabInfo Poi = new("trader_joel", "POIs", new Int3(40, 20, 40), -2, 0, 0, ["trader"], null);
     private static readonly PrefabLibrary Library = PrefabLibrary.Of([Poi]);
 
+    [Fact]
+    public void Compare_matches_a_box_prefab_with_its_export_without_changing_either_world()
+    {
+        var world = TestWorlds.Blank(512, "T");
+        TestWorlds.AddLevelFile(world);
+        var placed = new PrefabInstance { Name = Poi.Name, Position = new Int3(1, 38, 2) };
+        world.Prefabs.Add(placed);
+        WorldWriter.Write(world, _dir, new WorldWriteOptions { Prefabs = Library });
+        var exportedWorld = WorldReader.Read(_dir);
+        var exported = Assert.Single(exportedWorld.Prefabs);
+
+        Assert.Empty(WorldComparer.Compare(world, exportedWorld, Library));
+
+        Assert.Same(placed, Assert.Single(world.Prefabs));
+        Assert.Equal((new Int3(1, 38, 2), false, (int?)null),
+            (placed.Position, placed.GroundLevel, placed.GroundLevelOffset));
+        Assert.Same(exported, Assert.Single(exportedWorld.Prefabs));
+        Assert.Equal((new Int3(1, 40, 2), true, (int?)null),
+            (exported.Position, exported.GroundLevel, exported.GroundLevelOffset));
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Compare_reports_equal_numbers_in_different_forms(bool useLibrary)
+    {
+        var box = new PrefabInstance { Name = Poi.Name, Position = new Int3(1, 40, 2) };
+        var ground = new PrefabInstance { Name = Poi.Name, Position = box.Position, GroundLevel = true };
+
+        string diff = Assert.Single(WorldComparer.Compare(WorldWith(box), WorldWith(ground), useLibrary ? Library : null));
+        Assert.Contains("@1,40,2 (box Y)", diff);
+        if (useLibrary)
+            Assert.Contains("@1,38,2 (box Y)", diff);
+        else
+        {
+            Assert.Contains("@1,40,2 (ground level)", diff);
+            Assert.Contains("YOffset is unknown", diff);
+        }
+    }
+
+    [Fact]
+    public void Compare_checks_ground_level_heights_of_unknown_prefabs()
+    {
+        var ground = new PrefabInstance { Name = "modded_poi", Position = new Int3(1, 40, 2), GroundLevel = true };
+        var other = ground.Clone();
+        var a = WorldWith(ground);
+        var b = WorldWith(other);
+
+        Assert.Empty(WorldComparer.Compare(a, b, Library));
+        other.Position = other.Position with { Y = 41 };
+        string diff = Assert.Single(WorldComparer.Compare(a, b, Library));
+        Assert.Contains("@1,40,2 (ground level)", diff);
+        Assert.Contains("@1,41,2 (ground level)", diff);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Compare_uses_the_other_prefabs_saved_offset_without_a_library(bool savedOffsetFirst)
+    {
+        var resolved = new PrefabInstance
+        {
+            Name = Poi.Name, Position = new Int3(1, 38, 2), GroundLevel = true, GroundLevelOffset = Poi.YOffset,
+        };
+        var box = new PrefabInstance { Name = Poi.Name, Position = resolved.Position };
+        var a = WorldWith(savedOffsetFirst ? resolved : box);
+        var b = WorldWith(savedOffsetFirst ? box : resolved);
+
+        Assert.Empty(WorldComparer.Compare(a, b));
+        box.Position = box.Position with { Y = 39 };
+        string diff = Assert.Single(WorldComparer.Compare(a, b));
+        Assert.Contains("@1,40,2 (ground level)", diff);
+        Assert.Contains("@1,41,2 (ground level)", diff);
+    }
+
+    [Fact]
+    public void Compare_matches_a_converted_prefab_with_its_export_without_a_library()
+    {
+        var converted = new PrefabInstance
+        {
+            Name = Poi.Name, Position = new Int3(1, 38, 2), GroundLevel = true, GroundLevelOffset = Poi.YOffset,
+        };
+        var exported = new PrefabInstance { Name = Poi.Name, Position = new Int3(1, 40, 2), GroundLevel = true };
+
+        Assert.Empty(WorldComparer.Compare(WorldWith(converted), WorldWith(exported)));
+        exported.Position = converted.Position;
+        Assert.Single(WorldComparer.Compare(WorldWith(converted), WorldWith(exported)));
+    }
+
+    [Fact]
+    public void Compare_reports_a_moved_prefab_after_one_with_an_unknown_height()
+    {
+        var a = WorldWith(new PrefabInstance { Name = "a", Position = new Int3(1, 38, 2) });
+        var b = WorldWith(new PrefabInstance { Name = "a", Position = new Int3(1, 40, 2), GroundLevel = true });
+        a.Prefabs.Add(new PrefabInstance { Name = "b", Position = new Int3(5, 38, 6) });
+        b.Prefabs.Add(new PrefabInstance { Name = "b", Position = new Int3(5, 40, 6), GroundLevel = true });
+        a.Prefabs.Add(new PrefabInstance { Name = "c", Position = new Int3(9, 38, 9) });
+        b.Prefabs.Add(new PrefabInstance { Name = "c", Position = new Int3(59, 38, 9) });
+
+        var diffs = WorldComparer.Compare(a, b);
+        Assert.Equal(2, diffs.Count);
+        Assert.EndsWith(WorldComparer.UnknownHeight, diffs[0]);
+        Assert.StartsWith("prefab #2 c@9,38,9", diffs[1]);
+    }
+
+    private static World WorldWith(PrefabInstance prefab)
+    {
+        var world = TestWorlds.Blank(512, "T");
+        world.Prefabs.Add(prefab);
+        return world;
+    }
+
     /// <summary>A flat 40 m world with an east-west road at 43 m along z = 300, and the POI placed against it.</summary>
     private static (World World, PrefabInstance Placed) WorldWithPoiByRoad()
     {

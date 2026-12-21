@@ -52,13 +52,12 @@ public static class GameLinkMapChanges
         foreach (var prefab in previous)
         {
             footprints.Add(GameLinkRebuild.PrefabFootprint(prefab, library?.Find(prefab.Name)));
-            Count(Key(prefab.Name, prefab.Position, prefab.Rotation, prefab.GroundLevel, library), prefab, 1);
+            Count(Key(prefab, library), prefab, 1);
         }
         foreach (var prefab in world.Prefabs)
         {
             footprints.Add(GameLinkRebuild.PrefabFootprint(prefab, library?.Find(prefab.Name)));
-            var (y, atGroundLevel) = GroundLevel.ForFile(prefab, library);
-            Count(Key(prefab.Name, prefab.Position with { Y = y }, prefab.Rotation, atGroundLevel, library), prefab, -1);
+            Count(Key(prefab, library), prefab, -1);
         }
         foreach (var (count, prefab) in counts.Values)
             if (count != 0)
@@ -84,16 +83,10 @@ public static class GameLinkMapChanges
     /// Where the game places a prefab: its name, position and rotation, with a ground-level Y turned into box Y when
     /// the library knows the prefab's YOffset, so the same POI matches in either form of prefabs.xml.
     /// </summary>
-    private static (string, int, int, int, int, bool) Key(string name, Int3 position, int rotation, bool atGroundLevel,
-        PrefabLibrary? library)
+    private static (string, int, int, int, int, bool) Key(PrefabInstance prefab, PrefabLibrary? library)
     {
-        int y = position.Y;
-        if (atGroundLevel && library?.Find(name) is { } info)
-        {
-            y += info.YOffset;
-            atGroundLevel = false;
-        }
-        return (name.ToUpperInvariant(), position.X, y, position.Z, rotation, atGroundLevel);
+        var (y, atGroundLevel) = GroundLevel.ForComparison(prefab, library);
+        return (prefab.Name.ToUpperInvariant(), prefab.Position.X, y, prefab.Position.Z, prefab.Rotation, atGroundLevel);
     }
 
     /// <summary>Marks the chunks where dtm.raw changes. False if the old heightmap has another size.</summary>

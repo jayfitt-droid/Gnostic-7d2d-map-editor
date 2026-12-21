@@ -26,7 +26,8 @@ try
         ["render", var world, var output, .. var rest] => Render(world, output, rest.Length > 0 ? int.Parse(rest[0]) : -1),
         ["export", var project, var output, .. var rest] => Export(project, output, rest),
         ["validate", var source, .. var rest] => Validate(source, rest),
-        ["compare", var a, var b] => Compare(a, b),
+        ["compare", var a, var b] => Compare(a, b, null),
+        ["compare", var a, var b, "--game", var game] => Compare(a, b, game),
         ["topview", var output, .. var names] when names.Length > 0 => TopView(output, names),
         ["new", var output, .. var rest] => New(output, rest),
         ["generate", var project, .. var rest] => Generate(project, rest),
@@ -88,8 +89,9 @@ static string UsageText() => """
             --bridges-only             Print only the bridge issues.
             --game <gameFolder>        The 7 Days to Die folder to read prefabs from (default: the first Steam install found).
             Exit code: 0 no errors, 1 errors found, 2 bad input.
-        mapeditor-cli compare <worldFolder|project.7dmap> <worldFolder|project.7dmap>
+        mapeditor-cli compare <worldFolder|project.7dmap> <worldFolder|project.7dmap> [--game <gameFolder>]
             Compare every layer, prefab and spawn of two worlds.
+            Use the selected game folder or the first detected Steam install to compare prefab heights.
         mapeditor-cli topview <out.png> <prefab>[:rotation] [...]
             Draw prefabs from above, as the map's prefab detail shows them, side by side (4 px per block).
         mapeditor-cli new <outFolder> [size] [edges] [options]
@@ -761,10 +763,17 @@ static int Validate(string source, string[] options)
     return shown.Any(i => i.Severity == IssueSeverity.Error) ? 1 : 0;
 }
 
-static int Compare(string a, string b)
+static int Compare(string a, string b, string? game)
 {
-    var differences = WorldComparer.Compare(Load(a), Load(b));
+    if (game is not null && !Directory.Exists(game))
+        return BadArguments($"The game folder '{game}' does not exist.");
+
+    var install = game is null ? FirstGameInstall() : GameInstall.Open(game);
+    var library = install is null ? null : PrefabLibrary.Load(install);
+    var differences = WorldComparer.Compare(Load(a), Load(b), library);
     foreach (var d in differences) Console.WriteLine("DIFF   " + d);
+    if (library is null && differences.Any(d => d.EndsWith(WorldComparer.UnknownHeight)))
+        Console.WriteLine("No game install was found. Pass --game <gameFolder> to compare these heights.");
     Console.WriteLine(differences.Count == 0 ? "OK     identical" : $"FAIL   {differences.Count} difference(s)");
     return differences.Count == 0 ? 0 : 1;
 }

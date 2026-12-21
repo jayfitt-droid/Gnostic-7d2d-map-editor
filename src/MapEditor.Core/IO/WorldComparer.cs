@@ -1,3 +1,4 @@
+using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.IO;
@@ -5,7 +6,10 @@ namespace MapEditor.Core.IO;
 /// <summary>Compares two worlds by what the game would read, for round-trip checks.</summary>
 public static class WorldComparer
 {
-    public static List<string> Compare(World a, World b)
+    /// <summary>Ends the difference of a prefab whose two heights are in different forms with no YOffset to convert them.</summary>
+    public const string UnknownHeight = "(cannot compare heights because the prefab's YOffset is unknown)";
+
+    public static List<string> Compare(World a, World b, PrefabLibrary? library = null)
     {
         var diffs = new List<string>();
         if (a.Size != b.Size) { diffs.Add($"size {a.Size} vs {b.Size}"); return diffs; }
@@ -26,15 +30,32 @@ public static class WorldComparer
 
         if (a.Prefabs.Count != b.Prefabs.Count) diffs.Add($"prefab count {a.Prefabs.Count} vs {b.Prefabs.Count}");
         else
+        {
+            bool unknownHeight = false;
             for (int i = 0; i < a.Prefabs.Count; i++)
             {
                 var (p, q) = (a.Prefabs[i], b.Prefabs[i]);
-                if (p.Name != q.Name || p.Position != q.Position || p.Rotation != q.Rotation || p.Type != q.Type)
+                var (py, pAtGround) = GroundLevel.ForComparison(p, library);
+                var (qy, qAtGround) = GroundLevel.ForComparison(q, library);
+                if (p.Name == q.Name && pAtGround != qAtGround &&
+                    (p.GroundLevelOffset ?? q.GroundLevelOffset) is { } offset)
                 {
-                    diffs.Add($"prefab #{i} {p.Name}@{p.Position} r{p.Rotation} vs {q.Name}@{q.Position} r{q.Rotation}");
-                    break;
+                    if (pAtGround) (qy, qAtGround) = (qy - offset, true);
+                    else (py, pAtGround) = (py - offset, true);
                 }
+
+                bool sameForm = pAtGround == qAtGround;
+                bool differs = p.Name != q.Name || p.Position.X != q.Position.X || p.Position.Z != q.Position.Z ||
+                    p.Rotation != q.Rotation || p.Type != q.Type || (sameForm && py != qy);
+                // The first unknown height is reported once, and must not hide a real difference after it.
+                if (!differs && (sameForm || unknownHeight)) continue;
+
+                diffs.Add($"prefab #{i} {p.Name}@{p.Position with { Y = py }} ({YForm(pAtGround)}) r{p.Rotation} vs " +
+                    $"{q.Name}@{q.Position with { Y = qy }} ({YForm(qAtGround)}) r{q.Rotation}{(differs ? "" : " " + UnknownHeight)}");
+                if (differs) break;
+                unknownHeight = true;
             }
+        }
 
         if (a.Spawns.Count != b.Spawns.Count) diffs.Add($"spawn count {a.Spawns.Count} vs {b.Spawns.Count}");
         else
@@ -54,6 +75,8 @@ public static class WorldComparer
 
         return diffs;
     }
+
+    private static string YForm(bool atGroundLevel) => atGroundLevel ? "ground level" : "box Y";
 
     private static void CompareGrid<T>(string name, Grid<T>? a, Grid<T>? b, List<string> diffs)
         where T : unmanaged, IEquatable<T>
