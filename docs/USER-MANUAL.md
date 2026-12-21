@@ -1149,7 +1149,11 @@ mapeditor-cli generate MyMap.7dmap --stages highways,wilderness --out MyMap-New.
 
 Use commas between stage names. Choose from `terrain`, `towns`, `features`, `highways`, `wilderness` and `spawns`. Use `all` to run all stages. The command runs the selected stages in the same order as the Generate panel.
 
-Use `--seed <number>` to change the seed when you select one stage. Use `--out <file.7dmap>` to save to a different file. Without `--out`, the command replaces the input file. Use `--export <worldFolder>` to export the world after the project saves. Use a new or empty folder for the export.
+The `highways` stage builds the saved road plan if the project has one. If `terrain`, `towns` or `features` runs first, that stage clears the plan, and `highways` lays new roads.
+
+Use `--seed <number>` to change the seed when you select one stage. With `highways`, `--seed` lays new highways and drops the saved road plan.
+
+Use `--out <file.7dmap>` to save to a different file. Without `--out`, the command replaces the input file. Use `--export <worldFolder>` to export the world after the project saves. Use a new or empty folder for the export.
 
 The command reports the generated items it removes and how many tool bridges it can build again. Run any later stages that you want to add again.
 
