@@ -401,6 +401,7 @@ internal sealed class DocumentController
     /// </summary>
     public async Task<bool> SaveAsync(bool saveAs)
     {
+        _host.CommitFocusedField();
         if (Document.World is not { } world || !Activity.CanSave) return false;
         if (!_vm.IsLandMode && Document.SaveFolder(saveAs) is { } folder)
         {
@@ -607,6 +608,7 @@ internal sealed class DocumentController
     /// </summary>
     public async Task<bool> ExportAsync()
     {
+        _host.CommitFocusedField();
         if (Document.World is not { } world) return false;
         _host.CancelOpenInGameWait("Another export started.");
         await _host.OpenInGameTask;
@@ -936,6 +938,7 @@ internal sealed class DocumentController
     public Task<bool> ConfirmDiscardAsync(bool finishGesture = false)
     {
         if (finishGesture) _host.FinishGesture();
+        _host.CommitFocusedField();
         // A new Land mode world with nothing drawn has nothing to save.
         if (_host.IsNewLandWorld) return Task.FromResult(true);
         return Document.ConfirmDiscardAsync(AskToSave, () => SaveAsync(saveAs: false));
@@ -993,6 +996,7 @@ internal sealed class DocumentController
             return;
         }
         _closeWhenIdle = false;
+        _host.CommitFocusedField();
         if (Activity.CanCloseWithoutAsking)
         {
             WaitForRecentThumbnails();

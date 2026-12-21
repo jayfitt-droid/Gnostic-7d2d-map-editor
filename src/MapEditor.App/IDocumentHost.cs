@@ -41,6 +41,9 @@ internal interface IDocumentHost
     /// </summary>
     void FinishGesture();
 
+    /// <summary>Applies pending text before a command checks or saves the document.</summary>
+    void CommitFocusedField();
+
     /// <summary>The world is new and unsaved, with no Land mode drawing or guide picture.</summary>
     bool IsNewLandWorld { get; }
 
