@@ -9,7 +9,7 @@ public static class WorldComparer
     /// <summary>Ends the difference of a prefab whose two heights are in different forms with no YOffset to convert them.</summary>
     public const string UnknownHeight = "(cannot compare heights because the prefab's YOffset is unknown)";
 
-    public static List<string> Compare(World a, World b, PrefabLibrary? library = null)
+    public static List<string> Compare(World a, World b, PrefabLibrary? library = null, bool ignoreWorldId = false)
     {
         var diffs = new List<string>();
         if (a.Size != b.Size) { diffs.Add($"size {a.Size} vs {b.Size}"); return diffs; }
@@ -70,7 +70,10 @@ public static class WorldComparer
         {
             a.ExtraFiles.TryGetValue(key, out var fa);
             b.ExtraFiles.TryGetValue(key, out var fb);
-            if (fa is null || fb is null || !fa.AsSpan().SequenceEqual(fb)) diffs.Add($"extra file {key} differs");
+            bool ignoreGuid = ignoreWorldId && key.Equals(WorldFiles.Level, StringComparison.OrdinalIgnoreCase);
+            if (fa is null || fb is null ||
+                !(ignoreGuid ? LevelFile.EqualsIgnoringWorldId(fa, fb) : fa.AsSpan().SequenceEqual(fb)))
+                diffs.Add($"extra file {key} differs");
         }
 
         return diffs;

@@ -168,6 +168,14 @@ public static partial class LevelFile
     public static string? GetWorldGuid(ReadOnlySpan<byte> level) =>
         EndsWithGuid(level) ? Encoding.ASCII.GetString(level[^GuidBytes..]) : null;
 
+    internal static bool EqualsIgnoringWorldId(ReadOnlySpan<byte> a, ReadOnlySpan<byte> b)
+    {
+        if (a.Length != b.Length) return false;
+        if (EndsWithGuid(a) && EndsWithGuid(b))
+            return a[..^GuidBytes].SequenceEqual(b[..^GuidBytes]);
+        return a.SequenceEqual(b);
+    }
+
     /// <summary>Reads the world folder's GUID if its level matches the game version and format of <paramref name="level"/>.</summary>
     public static string? ReadWorldGuid(string folder, ReadOnlySpan<byte> level)
     {

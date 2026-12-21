@@ -475,6 +475,58 @@ public sealed class WorldIoTests : IDisposable
         Assert.Equal(written, world.ExtraFiles[WorldFiles.Level]);
     }
 
+    [Fact]
+    public void Compare_can_ignore_a_new_level_guid_after_export()
+    {
+        var original = MakeWorld();
+        original.ExtraFiles[WorldFiles.Level] = MakeLevel();
+        var exported = MakeWorld();
+        exported.ExtraFiles[WorldFiles.Level] = MakeLevel();
+        WorldWriter.Write(exported, _dir, new WorldWriteOptions { NewLevelGuid = true });
+        var copy = WorldReader.Read(_dir);
+
+        Assert.Equal(["extra file main.ttw differs"], WorldComparer.Compare(original, copy));
+        Assert.Empty(WorldComparer.Compare(original, copy, ignoreWorldId: true));
+    }
+
+    [Theory]
+    [InlineData(19)] // Level body
+    [InlineData(21)] // First GUID character, making the suffix invalid
+    public void Compare_still_reports_level_byte_changes_outside_two_valid_guids(int offset)
+    {
+        var original = MakeWorld();
+        original.ExtraFiles[WorldFiles.Level] = MakeLevel();
+        var changed = MakeWorld();
+        byte[] level = MakeLevel();
+        level[offset] = 0;
+        changed.ExtraFiles[WorldFiles.Level] = level;
+
+        Assert.Equal(["extra file main.ttw differs"], WorldComparer.Compare(original, changed, ignoreWorldId: true));
+    }
+
+    [Fact]
+    public void Compare_still_reports_different_level_lengths_with_guids()
+    {
+        var original = MakeWorld();
+        original.ExtraFiles[WorldFiles.Level] = MakeLevel();
+        var changed = MakeWorld();
+        byte[] level = MakeLevel();
+        changed.ExtraFiles[WorldFiles.Level] = [.. level[..^32], 32, .. level[^32..]];
+
+        Assert.Equal(["extra file main.ttw differs"], WorldComparer.Compare(original, changed, ignoreWorldId: true));
+    }
+
+    [Fact]
+    public void Compare_still_reports_a_missing_level_file()
+    {
+        var original = MakeWorld();
+        original.ExtraFiles[WorldFiles.Level] = MakeLevel();
+        var changed = MakeWorld();
+        changed.ExtraFiles.Remove(WorldFiles.Level);
+
+        Assert.Equal(["extra file main.ttw differs"], WorldComparer.Compare(original, changed, ignoreWorldId: true));
+    }
+
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
