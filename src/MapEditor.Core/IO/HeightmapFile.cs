@@ -37,7 +37,7 @@ public static class HeightmapFile
 
     /// <summary>
     /// Reads a heightmap of exactly <paramref name="size"/> square. 16-bit PNGs and .raw files use the game's
-    /// units (metres * 257); 8-bit PNGs are read as 1 metre per step. PNG heights use grey or red and ignore alpha.
+    /// units (metres * 257); 8-bit PNGs are read as 1 metre per step; 1-, 2- and 4-bit greyscale is first scaled to 0-255. PNG heights use grey or red and ignore alpha.
     /// </summary>
     public static Grid<ushort> Import(string path, int size)
     {
