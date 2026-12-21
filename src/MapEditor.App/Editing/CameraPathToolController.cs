@@ -188,6 +188,8 @@ public sealed partial class CameraPathToolController : ObservableObject
                 ? "Path is too long."
                 : $"{flight.Length:N0} m  /  {FormatDuration(flight.Duration)}";
         }
+        // The distance and time are on the map card (#776).
+        _vm.CameraPathFacts = Flight is { Points.Count: > 0 } or { TooLong: true } ? Measurement : "";
         OnPropertyChanged(nameof(CanClear));
         _updatePlay();
     }

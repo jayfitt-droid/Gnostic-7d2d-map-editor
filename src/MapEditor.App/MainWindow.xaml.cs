@@ -2,8 +2,10 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MapEditor.App.Editing;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
@@ -131,7 +133,6 @@ public partial class MainWindow : Window
             _vm.WindowIsShort = ActualHeight < 800;
             _vm.WindowIsNarrow = ActualWidth < MainViewModel.ToolNamesMinWidth;
             _vm.WindowIsTight = ActualWidth < MainViewModel.ActionTextMinWidth;
-            _vm.InlineHintMaxWidth = Math.Max(200, ActualWidth - 240);
             // The Messages panel gets lower with the window, so the map keeps its room (#394).
             MessagesPanel.MaxHeight = MessagesPanelHeight.Largest(ActualHeight);
         };
@@ -161,7 +162,7 @@ public partial class MainWindow : Window
         _ruler = new RulerToolController(Map, _vm);
         _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPath,
             MarkSettingsChanged, UpdateCameraPathPlay);
-        CameraPathOptions.DataContext = _cameraPathTools;
+        CameraPathOptions.DataContext = CameraPathButtons.DataContext = _cameraPathTools;
         // Roads snap to the ends of the Bridge tool's bridges and the Highways stage's, at deck height.
         _tools.BridgeEnds = () => _bridgeTools.Ends(_projectSettings.Generator?.PlacedRoads);
         // A click on a piece or ramp of one of the tool's bridges picks the whole bridge, in the Bridge tool.
@@ -1076,12 +1077,21 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.FollowPlayer):
                 KeepPlayerInView(centre: true);
                 break;
+            case nameof(MainViewModel.ShowToolOptions) or nameof(MainViewModel.ToolPanelOnRight):
+                if (_vm.IsWorldMode) Map.PreservePositionOnNextLayout();
+                // The toggle would keep Enter, which builds the town or bridge that is planned.
+                if (ToolOptionsToggle.IsKeyboardFocused) Map.Focus();
+                break;
+            case nameof(MainViewModel.TownWarning):
+                AnnounceTownWarning();
+                break;
             case nameof(MainViewModel.SelectedTool):
                 _mountainRangeTools.Cancel(showStatus: true);
                 _tools.EndStroke();
                 _prefabTools.FinishDrag();
                 _clipboard.Cancel();
-                if (_vm.IsWorldMode && !_vm.IsModernTheme) Map.PreservePositionOnNextLayout();
+                // The tool panel comes and goes with the tool: the map stays where it is (#776).
+                if (_vm.IsWorldMode) Map.PreservePositionOnNextLayout();
                 if (_vm.SelectedTool == EditorTool.Prefab)
                 {
                     _vm.SidePanelTab = MainViewModel.PrefabsTab;
@@ -1350,7 +1360,25 @@ public partial class MainWindow : Window
     private void BridgeBuild_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _bridgeTools.Build());
     private void BridgeCancel_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _bridgeTools.Cancel());
     private void BridgeDelete_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _bridgeTools.DeleteSelected());
-    private void BridgeRebuildAll_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _bridgeTools.RebuildAll());
+    private void BridgeRebuildAll_Click(object sender, RoutedEventArgs e)
+    {
+        if (RefuseWhileBusy() || _world is not { } world) return;
+        int count = _projectSettings.Bridges.Count;
+        if (count == 0) return;
+        // It changes every bridge at once, so it asks first (#776). Cancel has the focus: a held Enter can't rebuild.
+        var answer = ThemedMessageBox.Show(this, ToolCardText.RebuildQuestion(count, _vm.Generate.Settings.RoadPlan is not null), "Rebuild all bridges",
+            MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Rebuild all", "Cancel"], defaultResult: MessageBoxResult.Cancel);
+        // The dialog lets the window run on: the world may have changed, or work may have started.
+        if (answer == MessageBoxResult.OK && ReferenceEquals(world, _world) && !RefuseWhileBusy()) _bridgeTools.RebuildAll();
+        Map.Focus();
+    }
+
+    /// <summary>Screen readers read Town's warning when it changes.</summary>
+    private void AnnounceTownWarning() => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (_vm.HasTownWarning)
+            UIElementAutomationPeer.CreatePeerForElement(TownWarningText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    });
 
     /// <summary>Enter in the deck height box applies it and hands the keyboard back to the map.</summary>
     private void BridgeDeck_KeyDown(object sender, KeyEventArgs e)
@@ -1360,6 +1388,17 @@ public partial class MainWindow : Window
         WithMapFocus(() => { });
         e.Handled = true;
     }
+
+    /// <summary>A click on Cancel or Delete drops a typed height, before the box loses the focus and applies it.</summary>
+    private void BridgeDeck_Discard(object sender, MouseButtonEventArgs e) =>
+        BridgeDeckBox.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+
+    /// <summary>An empty box or a bad number goes back to the deck's height, once the binding has taken a good one.</summary>
+    private void BridgeDeck_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e) =>
+        Dispatcher.BeginInvoke(() =>
+        {
+            if (!BridgeDeckBox.IsKeyboardFocused) BridgeDeckBox.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
+        });
 
     private void PrefabCardClose_Click(object sender, RoutedEventArgs e) => _prefabTools.Deselect();
     private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.EndReplacement();

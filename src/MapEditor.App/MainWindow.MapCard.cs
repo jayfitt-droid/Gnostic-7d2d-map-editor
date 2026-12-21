@@ -1,6 +1,8 @@
 using System.Windows;
+using System.Windows.Documents;
 using System.Windows.Threading;
 using MapEditor.Core.Layout;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
 
@@ -34,6 +36,7 @@ public partial class MainWindow
     private void UpdateMapCard()
     {
         _mapCardPending = false;
+        ShowMapCardFacts();
         double width = Map.ActualWidth, height = Map.ActualHeight;
         bool facts = _vm.CardFacts.Length > 0;
         var (cardWidth, bottom) = MapCardLayout.Place(width, _vm.WorldMiniMapVisible,
@@ -55,6 +58,31 @@ public partial class MainWindow
             MapCard.InvalidateMeasure();
         }
         ShowMapCardParts(instruction, facts);
+    }
+
+    /// <summary>
+    /// The facts line by line, the main numbers heavier and in the accent colour. A line of several facts breaks between
+    /// them, not inside one (#776).
+    /// </summary>
+    private void ShowMapCardFacts()
+    {
+        var inlines = MapCardFacts.Inlines;
+        inlines.Clear();
+        foreach (var line in _vm.CardFactLines)
+        {
+            if (inlines.Count > 0) inlines.Add(new LineBreak());
+            bool facts = line.Any(r => r.Text == ToolCardText.Separator);
+            foreach (var part in line)
+            {
+                var run = new Run(facts && part.Text != ToolCardText.Separator ? part.Text.Replace(' ', '\u00A0') : part.Text);
+                if (part.Strong)
+                {
+                    run.FontWeight = FontWeights.SemiBold;
+                    run.SetResourceReference(TextElement.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+                }
+                inlines.Add(run);
+            }
+        }
     }
 
     private void ShowMapCardParts(bool instruction, bool facts)

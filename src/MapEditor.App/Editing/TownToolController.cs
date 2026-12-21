@@ -321,9 +321,6 @@ public sealed class TownToolController
         if (_vm.SelectedTownship is not { } township)
         {
             ShowPreview();
-            _vm.TownText = _vm.Prefabs.Count == 0
-                ? "No game data: set the game folder under Edit > Game Folder to plan towns."
-                : "rwgmixer.xml lists no townships to build.";
             return;
         }
         var options = new TownOptions(township, _vm.TownSeed)
@@ -411,12 +408,11 @@ public sealed class TownToolController
     private void ShowPreview()
     {
         _vm.HasTownPlan = _plan is { Tiles.Count: > 0 };
+        _vm.CanCancelTown = _selection is not null || _plan is not null || _drag is not null;
+        ShowTexts();
         if (World is not { } world || (_selection is null && _drag is null))
         {
             _map.TownPreview = null;
-            _vm.TownText = _vm.SelectedTool == EditorTool.Town
-                ? "Drag a rectangle from one corner of the town; it snaps to the world's 150 m street-tile grid (hold Alt to start it anywhere)."
-                : "";
             return;
         }
         Rect MapRect(GridRect r) => new(r.X0, world.Size - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0);
@@ -435,9 +431,10 @@ public sealed class TownToolController
                 TooSmall = tooSmall,
             };
             var drag = _drag ?? selection;
-            _vm.TownText = tooSmall
-                ? $"Too small for a town: {drag.X1 - drag.X0} × {drag.Z1 - drag.Z0} m. Drag at least 150 m each way (one street tile)."
-                : $"{across} × {up} tiles ({across * Cell} × {up * Cell} m), {cells.Count} in all";
+            if (!NoTownship)
+                _vm.TownFacts = [[new(tooSmall
+                    ? ToolCardText.TownTooSmall(drag.X1 - drag.X0, drag.Z1 - drag.Z0)
+                    : ToolCardText.TownBox(across, up, Cell, cells.Count))]];
             return;
         }
 
@@ -448,26 +445,41 @@ public sealed class TownToolController
         var off = _offRoads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
         _map.TownPreview = TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, plan, plan.Tiles, MapRect(selection))
             with { Removed = removed, Roads = roads, OffRoads = off, Handles = true };
-        _vm.TownText = Describe(plan, _offRoads.Count);
     }
 
-    private static string Describe(TownPlan plan, int roadsOff)
+    /// <summary>A finished box that has no township to plan it with.</summary>
+    private bool NoTownship => _selection is not null && !IsDragging && _vm.SelectedTownship is null;
+
+    /// <summary>The map card's instruction and facts, and the warning over the Build button.</summary>
+    private void ShowTexts()
     {
-        if (plan.Tiles.Count == 0) return "Can't plan a town here: " + string.Join("; ", plan.Warnings) + ".";
-        var districts = plan.Tiles.GroupBy(t => t.District!.Name).OrderByDescending(g => g.Count()).Select(g => $"{g.Key} {g.Count()}");
+        if (_vm.SelectedTool != EditorTool.Town || World is null)
+        {
+            _vm.TownInstruction = "";
+            _vm.TownFacts = [];
+            _vm.TownWarningCritical = false;
+            _vm.TownWarning = "";
+            return;
+        }
+        bool box = _plan is not null || _resize != Edges.None || _selection is not null && _dragStart is null;
+        _vm.TownInstruction = ToolCardText.TownInstruction(box, (_plan?.Roads.Count ?? 0) + _offRoads.Count > 0);
+
+        var (warning, critical) = _plan is { } planned ? ToolCardText.TownWarning(planned.Tiles.Count, planned.Warnings)
+            : !NoTownship ? ("", false)
+            : (_vm.Prefabs.Count == 0
+                ? "No game data: set the game folder under Edit > Game Folder to plan towns."
+                : "rwgmixer.xml lists no townships to build.", true);
+        _vm.TownWarningCritical = critical;
+        _vm.TownWarning = warning;
+
+        if (_plan is not { Tiles.Count: > 0 } plan)
+        {
+            // The size line of a box being dragged is added with its preview.
+            _vm.TownFacts = [];
+            return;
+        }
         var (min, max) = plan.Township.Tiles;
-        string size = plan.Tiles.Count < min || plan.Tiles.Count > max
-            ? $"\nRWG makes a {plan.Township.Name} {min}–{max} tiles on a world this size."
-            : "";
-        return $"{plan.Tiles.Count} tiles: {string.Join(", ", districts)}\n"
-               + $"{plan.PoiCount} POIs ({plan.TraderCount} trader{(plan.TraderCount == 1 ? "" : "s")}), {plan.PartCount} parts\n"
-               + $"Ground {plan.Ground} m"
-               + (plan.Removed.Count > 0 ? $", replacing {plan.Removed.Count} prefabs (red)" : "")
-               + (plan.Roads.Count > 0 ? $"\n{plan.Roads.Count} link road{(plan.Roads.Count == 1 ? "" : "s")} to the nearest road" : "")
-               + (roadsOff > 0 ? $"{(plan.Roads.Count > 0 ? ", " : "\n")}{roadsOff} turned off" : "")
-               + (plan.Roads.Count + roadsOff > 0 ? " (click a link road to turn it off or on)" : "")
-               + "\nDrag the box's edges or corners to resize it."
-               + size
-               + (plan.Warnings.Count > 0 ? "\nNote: " + string.Join("; ", plan.Warnings) : "");
+        _vm.TownFacts = ToolCardText.TownFacts(new TownFactValues(GameNames.Township(plan.Township.Name), min, max, plan.Tiles.Count, plan.PoiCount,
+            plan.TraderCount, plan.PartCount, plan.Ground, plan.Removed.Count, plan.Roads.Count, _offRoads.Count));
     }
 }

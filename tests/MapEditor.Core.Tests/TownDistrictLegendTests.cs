@@ -33,6 +33,16 @@ public sealed class TownDistrictLegendTests
     }
 
     [Fact]
+    public void Counts_are_keyed_by_the_row_labels()
+    {
+        var counts = TownDistrictLegend.Counts(["wasteland_commercial", "downtown", "downtown"]);
+        Assert.Equal(2, counts.Count);
+        Assert.Equal(2, counts["Downtown"]);
+        Assert.Equal(1, counts["Wasteland commercial"]);
+        Assert.Empty(TownDistrictLegend.Counts([]));
+    }
+
+    [Fact]
     public void Labels_capitalize_the_first_letter_and_replace_underscores()
     {
         var row = Assert.Single(TownDistrictLegend.Rows<string>([("wasteland_commercial", "blue")]));

@@ -38,7 +38,7 @@ public enum EditorTool
 }
 
 /// <summary>
-/// A tool as shown on the ribbon: its icon, keyboard shortcut and a one-line hint shown under the ribbon while it
+/// A tool as shown on the ribbon: its icon, keyboard shortcut and a one-line hint shown on the map card while it
 /// is active.
 /// </summary>
 public sealed partial class ToolItem(EditorTool tool, string label, string shortcut, Geometry icon, string hint) : ObservableObject

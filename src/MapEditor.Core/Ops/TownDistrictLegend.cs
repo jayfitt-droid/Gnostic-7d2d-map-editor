@@ -48,6 +48,11 @@ public static class TownDistrictLegend
             .Select(district => (Label(district.Key), district.First().Colour))
             .ToArray();
 
+    /// <summary>The planned tiles of each district, by the label of its legend row (#776).</summary>
+    public static IReadOnlyDictionary<string, int> Counts(IEnumerable<string> tileDistricts) =>
+        tileDistricts.GroupBy(name => name, StringComparer.Ordinal)
+            .ToDictionary(district => Label(district.Key), district => district.Count(), StringComparer.Ordinal);
+
     private static string Label(string name)
     {
         var label = name.Replace('_', ' ');

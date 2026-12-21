@@ -1265,7 +1265,9 @@ public sealed partial class MapView : FrameworkElement
             : builtRows.Count == 0 ? plannedRows
             : plannedRows.Concat(builtRows).DistinctBy(row => row.Label).ToArray();
         double width = 0;
-        double top = DrawLegend(dc, "Districts", rows, LegendMargin, ref width);
+        // The Town tool's plan has its tile counts on the district rows (#776).
+        var counts = _townPreview is { Tiles.Count: > 0 } plan ? TownDistrictLegend.Counts(plan.Tiles.Select(t => t.DistrictName)) : null;
+        double top = DrawLegend(dc, "Districts", rows, LegendMargin, ref width, counts);
         if (ShowPoiTiers) top = DrawLegend(dc, "Tiers", _builtTierRows, top, ref width);
         SetLegendSize(new Size(width, width > 0 ? top - LegendMargin : 0));
     }
@@ -1286,7 +1288,7 @@ public sealed partial class MapView : FrameworkElement
     }
 
     private double DrawLegend(DrawingContext dc, string title, IReadOnlyList<(string Label, Brush Fill, Pen Outline)> rows,
-        double top, ref double widest)
+        double top, ref double widest, IReadOnlyDictionary<string, int>? counts = null)
     {
         if (rows.Count == 0) return top;
         const double padding = 12, swatchSize = 14, gap = 8, rowGap = 5;
@@ -1295,8 +1297,11 @@ public sealed partial class MapView : FrameworkElement
             FlowDirection.LeftToRight, LegendTypeface, 14, Brushes.White, dpi);
 
         var heading = Text(title);
-        var labels = rows.Select(row => (Text: Text(row.Label), row.Fill, row.Outline)).ToArray();
-        double width = 2 * padding + Math.Max(heading.Width, swatchSize + gap + labels.Max(row => row.Text.Width));
+        var labels = rows.Select(row => (Text: Text(row.Label), row.Fill, row.Outline,
+            Count: counts is not null && counts.TryGetValue(row.Label, out int n) ? Text(n.ToString("N0")) : null)).ToArray();
+        const double countGap = 12;
+        double countWidth = labels.Max(row => row.Count is { } count ? countGap + count.Width : 0);
+        double width = 2 * padding + Math.Max(heading.Width, swatchSize + gap + labels.Max(row => row.Text.Width) + countWidth);
         double height = 2 * padding + heading.Height + 2 + labels.Sum(row => rowGap + Math.Max(swatchSize, row.Text.Height));
         widest = Math.Max(widest, width);
         double left = Math.Max(LegendMargin, RenderSize.Width - LegendMargin - width);
@@ -1305,13 +1310,14 @@ public sealed partial class MapView : FrameworkElement
         double x = left + padding, y = top + padding;
         dc.DrawText(heading, new Point(x, y));
         y += heading.Height + 2;
-        foreach (var (text, fill, outline) in labels)
+        foreach (var (text, fill, outline, count) in labels)
         {
             double rowHeight = Math.Max(swatchSize, text.Height);
             y += rowGap;
             var swatch = new Rect(x, y + (rowHeight - swatchSize) / 2, swatchSize, swatchSize);
             dc.DrawRectangle(fill, outline, swatch);
             dc.DrawText(text, new Point(x + swatchSize + gap, y + (rowHeight - text.Height) / 2));
+            if (count is not null) dc.DrawText(count, new Point(left + width - padding - count.Width, y + (rowHeight - count.Height) / 2));
             y += rowHeight;
         }
         return top + height + LegendMargin;

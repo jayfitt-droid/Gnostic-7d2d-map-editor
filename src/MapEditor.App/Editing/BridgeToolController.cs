@@ -339,10 +339,10 @@ public sealed class BridgeToolController
             _planY = y;
             Refresh();
         }
-        else if (_selected is { } bridge && y != bridge.Y)
+        else if (_selected is { } bridge)
         {
-            Rebuild(world, bridge, bridge.Where, y, "Bridge height");
-            Refresh();
+            if (y != bridge.Y) Rebuild(world, bridge, bridge.Where, y, "Bridge height");
+            Refresh(); // the box shows the real height again when the typed one was rounded or out of range
         }
     }
 
@@ -351,11 +351,15 @@ public sealed class BridgeToolController
     /// <summary>Brings the map, the deck box and the text up to date with the plan and selection.</summary>
     public void Refresh()
     {
+        // Every edit, undo, redo and new world comes through here, whatever the tool: Rebuild all follows the list.
+        _vm.HasBridges = World is not null && List.Count > 0;
         if (World is not { } world || _vm.SelectedTool != EditorTool.Bridge)
         {
             _selectedPreview = null;
             _map.BridgePreviews = null;
-            _vm.HasBridge = false;
+            _vm.HasBridge = _vm.CanBuildBridge = _vm.CanCancelBridge = _vm.CanDeleteBridge = false;
+            _vm.BridgeInstruction = "";
+            _vm.BridgeFacts = [];
             return;
         }
         if (_selected is not null && !List.Contains(_selected)) _selected = null;
@@ -370,13 +374,16 @@ public sealed class BridgeToolController
             _vm.BridgeDeck = l;
             _settingDeck = false;
         }
-        _vm.BridgeText = _plan is { } plan
-            ? $"{BridgeTool.Describe(plan, _planY + BridgeOp.Deck)}. Change the deck height if you like, then Enter builds it with ramps; Esc cancels."
-            : _first is not null
-                ? "Click where the bridge ends. It locks to north-south or east-west and whole 9 m pieces."
-                : _selected is { } sel
-                    ? $"Selected: {BridgeTool.Describe(sel.Where, sel.DeckLevel)}. Drag the middle to move it. Drag a ramp or deck end to resize it. Del takes it down."
-                    : "Click where the bridge starts, or click a bridge to select it.";
+        _vm.CanBuildBridge = _plan is not null;
+        _vm.CanCancelBridge = IsDragging || _first is not null || _plan is not null || _selected is not null;
+        _vm.CanDeleteBridge = _selected is not null;
+        _vm.BridgeInstruction = _plan is not null ? ToolCardText.BridgePlanned
+            : _first is not null ? ToolCardText.BridgeAim
+            : _selected is not null ? ToolCardText.BridgeSelected
+            : ToolCardText.BridgeStart;
+        _vm.BridgeFacts = _plan is { } plan ? ToolCardText.BridgeFacts(plan, _planY + BridgeOp.Deck)
+            : _selected is { } sel ? ToolCardText.BridgeFacts(sel.Where, sel.DeckLevel)
+            : [];
         _map.InvalidateVisual();
     }
 
