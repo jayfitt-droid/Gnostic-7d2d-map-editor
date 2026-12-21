@@ -766,8 +766,8 @@ The editor gives a message if a stage cannot run. For example, the Highways stag
 
 The seed controls the random choices. The same seeds always make the same world.
 
-- **World seed** is under **World settings** at the top of the panel. This section starts closed. Click **World settings** to open it. Click **New** to get a new world seed. The seed of each stage comes from the world seed.
-- Each stage shows its own **Seed** next to its name and has a **Re-roll** button at the bottom. **Re-roll** runs that stage again with a new seed. It does not change the other stages.
+- **World seed** is under **World settings** at the top of the panel. This section starts closed. Click **World settings** to open it. Change the seed or click **New** to get a new world seed. The seed of each stage comes from the world seed, so all the seed boxes change with it.
+- Each stage shows its own **Seed** next to its name and has a **Re-roll** button at the bottom. **Re-roll** runs that stage again with a new seed. It does not change the seeds of the other stages. If you cancel, the old seed stays. Undo restores the old seed even when the run places nothing.
 
 ### Presets
 
@@ -827,7 +827,7 @@ The stage needs a biome map. If the world has no biome map, paint biomes first.
 - In **Sea level & erosion**, **Sea level** sets the water level for the project, in metres. Terrain uses it the next time you generate. Run **Whole map** to rebuild all ground and water. Later stages use the new sea level when you run them.
 - In **Sea level & erosion**, select **Erosion** to wear the ground after the terrain takes shape. Erosion is off by default. Set **Strength** to control how much the ground changes. Set the **Seed** below **Strength** to control the erosion pattern. A new world seed also sets a new erosion seed. Changing the preset keeps your erosion settings. When you generate an area, erosion fades at its edges.
 - In **Sea level & erosion**, **Keep ground where it is** keeps the original ground heights. A higher sea covers low ground connected to the sea. A lower sea can expose more ground. With the box clear, the ground moves with the sea.
-- **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
+- **Land shape**: the shape of the land, as in **New World**. For a preset with a coast, **Coast seed** and **Re-roll** change the coast. The terrain seed stays the same. If this **Re-roll** changes the biome choice, cancel or undo to restore it. If you make a new biome choice after the run, undo keeps that choice. For **Draw your own**, click **Edit land** to open the drawing in Land mode.
 - For **Land to the edges**, select an edge type for **North**, **East**, **South** and **West**. The types are **Land** (rough raised land), **Water** (ocean) and **None** (no change). The editor makes the edges again only when you generate the whole map.
 - **Generate on**:
   - **Whole map** makes all of the terrain again.
