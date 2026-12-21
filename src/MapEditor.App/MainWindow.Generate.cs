@@ -395,7 +395,7 @@ public partial class MainWindow
         int seed = plan?.Seed ?? gen.Highways.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, plan is not null ? "Build roads" : "Generate highways", "Laying the highways...", canCancel: true,
-            stages.BuildRoadsOrGenerateHighways,
+            stages.Highways,
             session => NoteGeneratorState(session, $"seed {seed}"), batch);
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         g.RefreshHighways();

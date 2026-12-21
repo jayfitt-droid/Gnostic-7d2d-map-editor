@@ -25,6 +25,7 @@ public sealed class RoadPlanTests
           <district name="downtown"><property name="spawn_weight" value="1"/><property name="required_township" value="town"/></district>
         </rwgmixer>
         """), Size);
+    private static readonly GeneratorData Data = new(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla);
 
     private sealed class Fixture
     {
@@ -43,8 +44,7 @@ public sealed class RoadPlanTests
 
         public Fixture(bool joinUp = true, bool thirdTown = false, bool gateways = false)
         {
-            var data = new GeneratorData(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla);
-            Stages = new(World, Settings, data, Bridges);
+            Stages = new(World, Settings, Data, Bridges);
             _edits = new(Undo);
             Settings.Highways.JoinUp = joinUp;
             World.Height.Data.AsSpan().Fill(TerrainBrush.ToRaw(35));
@@ -67,7 +67,14 @@ public sealed class RoadPlanTests
             return Assert.IsType<RoadPlan>(Settings.RoadPlan);
         }
 
-        public void Build() => Edit("Build roads", s => Stages.BuildRoads(s, cancel: Cancel));
+        public void Build() => Edit("Build roads", s => Stages.Highways(s, cancel: Cancel));
+
+        public void RemoveOnlyPlannedRoad()
+        {
+            Assert.Single(Settings.RoadPlan!.Roads);
+            Edit("Remove planned road", s => Assert.True(Stages.RemovePlannedRoad(s, 0)));
+            Assert.Empty(Settings.RoadPlan.Roads);
+        }
 
         public void SplitWithWater()
         {
@@ -168,12 +175,11 @@ public sealed class RoadPlanTests
     public void Highways_build_the_edited_plan_and_undo_restores_it()
     {
         var f = new Fixture();
-        Assert.Single(f.Plan().Roads);
-        f.Edit("Remove planned road", s => Assert.True(f.Stages.RemovePlannedRoad(s, 0)));
+        f.Plan();
+        f.RemoveOnlyPlannedRoad();
         var edited = Assert.IsType<RoadPlan>(f.Settings.RoadPlan);
-        Assert.Empty(edited.Roads);
 
-        f.Edit("Build roads", s => f.Stages.BuildRoadsOrGenerateHighways(s, cancel: Cancel));
+        f.Build();
 
         Assert.Empty(f.Settings.PlacedRoads);
         Assert.Null(f.World.Roads);
@@ -187,15 +193,119 @@ public sealed class RoadPlanTests
     public void Highways_without_a_plan_generate_the_seeded_network()
     {
         var expected = new Fixture();
-        expected.Edit("Generate highways", s => expected.Stages.Highways(s, cancel: Cancel));
+        expected.Edit("Generate highways", s => expected.Stages.HighwaysIgnoringPlan(s, cancel: Cancel));
         var f = new Fixture();
 
-        f.Edit("Generate highways", s => f.Stages.BuildRoadsOrGenerateHighways(s, cancel: Cancel));
+        f.Edit("Generate highways", s => f.Stages.Highways(s, cancel: Cancel));
 
         Assert.Single(f.Settings.PlacedRoads);
         Assert.Equal(expected.World.Roads!.Data, f.World.Roads!.Data);
         Assert.Equal(expected.World.Height.Data, f.World.Height.Data);
         Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public void Highways_ignoring_the_plan_generate_a_new_network()
+    {
+        var f = new Fixture();
+        f.Plan();
+        f.RemoveOnlyPlannedRoad();
+
+        f.Edit("Generate highways", s => f.Stages.HighwaysIgnoringPlan(s, cancel: Cancel));
+
+        Assert.Single(f.Settings.PlacedRoads);
+        Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public async Task Cancelling_a_background_highways_edit_restores_the_plan_and_world()
+    {
+        var f = new Fixture();
+        var plan = f.Plan();
+        var heights = f.World.Height.Data.ToArray();
+        var prefabs = f.World.Prefabs.ToArray();
+        using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
+        var edits = new EditRunner(f.Undo);
+
+        bool committed = await edits.RunInBackgroundAsync(f.World, "Build roads", session =>
+        {
+            f.Stages.Highways(session, cancel: cancel.Token);
+            cancel.Cancel();
+        }, cancel: cancel.Token);
+
+        Assert.True(cancel.IsCancellationRequested);
+        Assert.False(committed);
+        Assert.Same(plan, f.Settings.RoadPlan);
+        Assert.Empty(f.Settings.PlacedRoads);
+        Assert.Null(f.World.Roads);
+        Assert.Equal(heights, f.World.Height.Data);
+        Assert.Equal(prefabs, f.World.Prefabs);
+        Assert.Equal(StageMark.NotRun, GeneratorPlan.Mark(f.Settings, GeneratorStage.Highways));
+        Assert.Equal("Plan roads", f.Undo.UndoName);
+    }
+
+    [Fact]
+    public void Running_highways_again_builds_the_edited_plan_with_its_own_seed()
+    {
+        var f = new Fixture();
+        f.Plan(19);
+        f.RemoveOnlyPlannedRoad();
+        f.Edit("Set highways seed", session =>
+        {
+            GeneratorEditState.Touch(session, f.Settings);
+            f.Settings.Highways.Seed = 7;
+        });
+        var heights = f.World.Height.Data.ToArray();
+
+        var report = Assert.Single(GeneratorRunner.RunAgain(f.World, f.Settings, Data, f.Bridges,
+            [GeneratorStage.Highways], cancel: Cancel));
+
+        Assert.Empty(f.Settings.PlacedRoads);
+        Assert.Null(f.World.Roads);
+        Assert.Equal(heights, f.World.Height.Data);
+        Assert.Contains("(seed 19)", report.Summary);
+        Assert.DoesNotContain("Dropped the saved road plan.", report.Summary);
+        Assert.Equal(7, f.Settings.Highways.Seed);
+        Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public void Running_highways_again_with_a_seed_drops_the_plan_and_generates_the_seeded_network()
+    {
+        var expected = new Fixture();
+        var f = new Fixture();
+        f.Plan(19);
+        f.RemoveOnlyPlannedRoad();
+
+        var baseline = Assert.Single(GeneratorRunner.RunAgain(expected.World, expected.Settings, Data, expected.Bridges,
+            [GeneratorStage.Highways], seed: 5, cancel: Cancel));
+        var report = Assert.Single(GeneratorRunner.RunAgain(f.World, f.Settings, Data, f.Bridges,
+            [GeneratorStage.Highways], seed: 5, cancel: Cancel));
+
+        Assert.Single(f.Settings.PlacedRoads);
+        Assert.Equal(expected.World.Roads!.Data, f.World.Roads!.Data);
+        Assert.Equal(expected.World.Height.Data, f.World.Height.Data);
+        Assert.Equivalent(expected.World.Prefabs, f.World.Prefabs, strict: true);
+        Assert.Equal(baseline.Changes, report.Changes);
+        Assert.Contains("(seed 5)", report.Summary);
+        Assert.Contains("Dropped the saved road plan.", report.Summary);
+        Assert.DoesNotContain("Dropped the saved road plan.", baseline.Summary);
+        Assert.Equal(5, f.Settings.Highways.Seed);
+        Assert.Null(f.Settings.RoadPlan);
+    }
+
+    [Fact]
+    public void Add_only_highways_ignore_the_saved_plan()
+    {
+        var f = new Fixture();
+        f.Plan();
+        f.RemoveOnlyPlannedRoad();
+
+        var report = Assert.Single(GeneratorRunner.Run(f.World, f.Settings, Data, [GeneratorStage.Highways], cancel: Cancel));
+
+        Assert.Single(f.Settings.PlacedRoads);
+        Assert.Null(f.Settings.RoadPlan);
+        Assert.DoesNotContain("Dropped the saved road plan.", report.Summary);
     }
 
     [Fact]
@@ -1003,7 +1113,7 @@ public sealed class RoadPlanTests
                 Assert.Equal("Remove planned road", undo.Undo()?.Name);
                 Assert.Same(loaded, settings.RoadPlan);
             }
-            Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: Cancel)));
+            Assert.True(runner.Run(world, "Build roads", s => stages.Highways(s, cancel: Cancel)));
             f.Build();
             Assert.Equal(f.World.Height.Data, world.Height.Data);
             Assert.Equal(f.World.Roads!.Data, world.Roads!.Data);

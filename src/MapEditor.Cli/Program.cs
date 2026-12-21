@@ -123,11 +123,14 @@ static string UsageText() => """
             --project <file.7dmap>     Also save a project, with the Generate settings, to carry on in the app.
         mapeditor-cli generate <project.7dmap> --stages <list> [options]
             Run Generate stages on a saved project using its settings.
+            The highways stage builds the saved road plan if there is one. Terrain, towns and
+            features clear the plan when they run first.
             --stages <list>            Run exactly these stages, in Generate order. Use comma-separated names:
                                        terrain, towns, features, highways, wilderness, spawns, or all.
             --sea-level <m>            Sea level in whole metres, 10-150 (default: keep the saved level).
             --keep-ground              Keep ground heights when the sea level changes.
             --seed <n>                 Set the seed when running a single stage (default: keep the saved seed).
+                                       With highways, lay new highways and drop the saved road plan.
             --out <file.7dmap>         Save to this file (default: replace the input project).
             --export <worldFolder>     Export the game world after saving. The folder must be empty or new.
         """;

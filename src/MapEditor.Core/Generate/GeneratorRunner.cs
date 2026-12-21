@@ -110,6 +110,17 @@ public static class GeneratorRunner
                 changes = run.Changes;
                 return summarize(run);
             }
+            string RunHighways(EditSession session)
+            {
+                bool droppedPlan = runAgain && seed is not null && settings.RoadPlan is not null;
+                var run = runAgain && seed is null
+                    ? generator.Highways(session, stageProgress, cancel)
+                    : generator.HighwaysIgnoringPlan(session, stageProgress, cancel);
+                var result = droppedPlan
+                    ? run.Result with { Notes = [.. run.Notes, "Dropped the saved road plan."] }
+                    : run.Result;
+                return Summarize(run, r => Highways(result, r.Seed));
+            }
             edits.Run(world, Name(stage), session =>
             {
                 if (seed is int value) SetSeed(settings, stage, value, session);
@@ -122,8 +133,7 @@ public static class GeneratorRunner
                         run => Towns(run, settings.Towns.Seed)),
                     GeneratorStage.Features => Summarize(generator.Features(session, stageProgress, cancel),
                         run => Features(run.Result, settings.Features.Seed)),
-                    GeneratorStage.Highways => Summarize(generator.Highways(session, stageProgress, cancel),
-                        run => Highways(run.Result, settings.Highways.Seed)),
+                    GeneratorStage.Highways => RunHighways(session),
                     GeneratorStage.Wilderness => Summarize(generator.Wilderness(session, stageProgress, cancel),
                         run => Wilderness(run.Result, settings.Wilderness)),
                     GeneratorStage.Spawns => Summarize(generator.Spawns(session, cancel),
@@ -215,7 +225,7 @@ public static class GeneratorRunner
                + (result.Shortfalls.Count > 0 ? ". " + string.Join(" ", result.Shortfalls) : "");
     }
 
-    internal static string Highways(HighwayResult result, int seed)
+    internal static string Highways(HighwayResult result, int? seed)
     {
         var parts = new List<string>();
         foreach (var (kind, count) in StagePlacementCounts.Highways(result.Added))
