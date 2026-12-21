@@ -2,21 +2,17 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.7.1
+## New in v2.8.0
 
-**Game Link for game 2.x.** Gnostic Game Link 1.3.1 now works with game 2.6, also with Undead Legacy: teleport, pictures, pins, the playtest save and rebuilds. Download the `-game2` file for game 2.6.
+**Fly through your world.** Draw a camera path on the map, then click **Play in game**: the game camera flies along it with the HUD hidden. You need Game Link 1.5.0.
 
-## New in v2.7.0
+**A new side panel.** The Generate tab is one panel. A stage selector shows the state of each stage, and the main buttons are in an action bar at the bottom. The Placed, Issues and World tabs are easier to read, and the World tab shows charts.
 
-**Plan your roads.** The Highways stage now shows the planned highways, gravel roads and bridges before it builds them. Delete a road, drag a new one from a town or move its route, then click **Build**.
+**Check in game.** Compare the POIs that the game loaded with your export. The editor lists each POI that is missing, extra, moved or turned, and you can teleport to it.
 
-**Game 2.x and Undead Legacy.** Make worlds for game 2.0 to 2.6, with the town layouts of game 2.x. To start, click **Settings > Game Folder > Browse...** and select the folder of your game 2.x install (the folder that contains `Data`). If Undead Legacy is installed in that game, the editor uses its POIs and folders.
+**Blend biome borders.** Mix patches of the neighbouring biome along each border: in new worlds, on the Terrain card and with the Paint biome brush.
 
-**Shape the land.** The new **Mountain range** tool makes mountains, hills or a basin in an area that you draw. The **Erode** brush cuts gullies and slumps steep slopes, or erodes the whole map.
-
-**Biomes by height, and your own sea level.** Paint desert on the coast, forest and burnt forest above it, and snow on the peaks. Set the sea level from 10 m to 150 m.
-
-Also a biome layout you can change on the Terrain card, pictures and pins in the Recent list, projects that remember their game folder, two new **Validate** checks and a districts legend. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also a Settings dialog with search, POI tier and town district layers, the user manual in the Help menu, and world generation that is more than twice as fast on 16k maps. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -36,6 +32,7 @@ Also a biome layout you can change on the Terrain card, pictures and pins in the
 **Paint**
 - Biomes in the game's colours, radiation and water.
 - New worlds can start with one biome or a generated layout of all biomes (forest or wasteland in the middle, rings or a line), or bands by height. Change the layout later on the Terrain card.
+- Blend the biome borders with patches of the neighbouring biome.
 - Set the sea level from 10 m to 150 m.
 - New worlds can be land to the edges, one island, several islands or a peninsula.
 
@@ -54,7 +51,7 @@ Also a biome layout you can change on the Terrain card, pictures and pins in the
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.3.1 mod. Then start or open the playtest save from Export, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
+- Install the optional Gnostic Game Link 1.5.0 mod. Then start or open the playtest save from Export, fly the game camera along a path that you draw, check that the game placed each POI where the export says, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
 - **Rebuild the changed chunks in the open save** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
@@ -70,7 +67,7 @@ Also a biome layout you can change on the Terrain card, pictures and pins in the
 - Export the whole map as a PNG picture.
 - Package your maps and their custom prefabs as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.1/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.0/docs/USER-MANUAL.md).
 
 ---
 
@@ -100,7 +97,7 @@ Older versions and the release notes are on the [releases page](https://github.c
 
 The installed version updates itself from **Help > Check for Updates**.
 
-The editor finds the game through Steam. If it can't, use **Settings > Game Folder** and pick the folder that contains `Data`.
+The editor finds the game through Steam. If it can't, use **Edit > Game Folder** and pick the folder that contains `Data`.
 
 **Windows SmartScreen** can show "Windows protected your PC", because the editor is not signed. Click **More info**, then **Run anyway**.
 
@@ -114,7 +111,7 @@ The editor finds the game through Steam. If it can't, use **Settings > Game Fold
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.7.1/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
