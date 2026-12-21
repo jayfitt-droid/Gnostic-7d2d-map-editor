@@ -2,6 +2,10 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
+## New in v2.8.1
+
+- Tighter controls make sure that no custom prefabs from mods are packaged with your custom maps.
+
 ## New in v2.8.0
 
 **Fly through your world.** Draw a camera path on the map, then click **Play in game**: the game camera flies along it with the HUD hidden. You need Game Link 1.5.0.
@@ -65,9 +69,9 @@ Also a Settings dialog with search, POI tier and town district layers, the user 
 - Two layouts: Flat (ribbon, palette, brush sliders and status bar) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
 - Guided tours in the Help menu, a Ruler (K) for length and slope, and world statistics on the World tab.
 - Export the whole map as a PNG picture.
-- Package your maps and their custom prefabs as a mod zip to share.
+- Package your maps and your own prefabs (from LocalPrefabs) as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.0/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/USER-MANUAL.md).
 
 ---
 
@@ -111,7 +115,7 @@ The editor finds the game through Steam. If it can't, use **Edit > Game Folder**
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
