@@ -91,6 +91,7 @@ static string UsageText() => """
             Exit code: 0 no errors, 1 errors found, 2 bad input.
         mapeditor-cli compare <worldFolder|project.7dmap> <worldFolder|project.7dmap> [--game <gameFolder>]
             Compare every layer, prefab and spawn of two worlds.
+            Ignore the world ID in main.ttw.
             Use the selected game folder or the first detected Steam install to compare prefab heights.
         mapeditor-cli topview <out.png> <prefab>[:rotation] [...]
             Draw prefabs from above, as the map's prefab detail shows them, side by side (4 px per block).
@@ -770,7 +771,7 @@ static int Compare(string a, string b, string? game)
 
     var install = game is null ? FirstGameInstall() : GameInstall.Open(game);
     var library = install is null ? null : PrefabLibrary.Load(install);
-    var differences = WorldComparer.Compare(Load(a), Load(b), library);
+    var differences = WorldComparer.Compare(Load(a), Load(b), library, ignoreWorldId: true);
     foreach (var d in differences) Console.WriteLine("DIFF   " + d);
     if (library is null && differences.Any(d => d.EndsWith(WorldComparer.UnknownHeight)))
         Console.WriteLine("No game install was found. Pass --game <gameFolder> to compare these heights.");
