@@ -324,7 +324,7 @@ public class GameLinkRebuildTests
             Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
             Assert.StartsWith("Start the game with",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
-        Assert.Contains("Install GnosticGameLink-1.5.0.zip",
+        Assert.Contains("Install GnosticGameLink-1.6.0.zip",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
             Assert.Contains("restart the game",
                 GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));
@@ -450,7 +450,7 @@ public class GameLinkRebuildTests
     {
         var status = Ready with { Save = "test world playtest" };
 
-        var warning = GameLinkRebuild.Warning(status, new(289, 1, 0, 16384), @"C:\User Data\");
+        var warning = GameLinkRebuild.Warning(status, new(289, 1, 0, 16384), 3, @"C:\User Data\");
 
         Assert.False(warning.CancelIsDefault);
         Assert.Empty(warning.Cautions);
@@ -472,10 +472,25 @@ public class GameLinkRebuildTests
         ], warning.Details);
     }
 
+    [Theory]
+    [InlineData("1.6.0", 1, 1, "It keeps only the last backup of each save.")]
+    [InlineData("1.6.0", 10, 10, "It keeps the last 10 backups of each save.")]
+    [InlineData("1.6.0", 0, 3, "It keeps the last 3 backups of each save.")]
+    [InlineData("1.6.0", 99, 10, "It keeps the last 10 backups of each save.")]
+    [InlineData("1.5.0", 1, 3, "It keeps the last 3 backups of each save.")]
+    [InlineData("1.5.0", 10, 3, "It keeps the last 3 backups of each save.")]
+    public void SaysTheNumberOfBackupsThatTheRunningModKeeps(string mod, int setting, int kept, string text)
+    {
+        var warning = GameLinkRebuild.Warning(Ready with { ModVersion = mod }, new(1, 1, 0, 16384), setting, @"C:\Link");
+
+        Assert.Equal("Game Link backs up the save first. " + text, warning.Backup);
+        Assert.Equal(kept, warning.BackupsKept);
+    }
+
     [Fact]
     public void WarnsMoreAboutAnotherSaveWithCancelAsTheDefault()
     {
-        var warning = GameLinkRebuild.Warning(Ready, new(1000, 3, 1250, 16384), @"C:\Link");
+        var warning = GameLinkRebuild.Warning(Ready, new(1000, 3, 1250, 16384), 3, @"C:\Link");
 
         Assert.True(warning.CancelIsDefault);
         Assert.Equal("'Test Save' is not the playtest save. ITS BASES AND LOOT WILL BE LOST!",
@@ -491,7 +506,7 @@ public class GameLinkRebuildTests
     {
         var status = Ready with { Save = "test world playtest" };
 
-        var warning = GameLinkRebuild.Warning(status, new(count, 1, 40, 16384), @"C:\Link");
+        var warning = GameLinkRebuild.Warning(status, new(count, 1, 40, 16384), 3, @"C:\Link");
 
         Assert.Equal(most, warning.CancelIsDefault);
         if (most)
@@ -504,7 +519,7 @@ public class GameLinkRebuildTests
     [Fact]
     public void ShowsBothCautionsInOrderAndCopiesTheWholeWarning()
     {
-        var warning = GameLinkRebuild.Warning(Ready, new(9000, 2, 678, 16384), @"C:\Link");
+        var warning = GameLinkRebuild.Warning(Ready, new(9000, 2, 678, 16384), 3, @"C:\Link");
 
         Assert.True(warning.CancelIsDefault);
         Assert.Equal([
@@ -527,7 +542,7 @@ public class GameLinkRebuildTests
     {
         var status = Ready with { Save = "test world playtest" };
 
-        var warning = GameLinkRebuild.Warning(status, new(1, 1, 0, 16384), @"C:\Link");
+        var warning = GameLinkRebuild.Warning(status, new(1, 1, 0, 16384), 3, @"C:\Link");
 
         Assert.Equal("Rebuild 1 chunk in 'test world playtest'?", warning.Headline);
     }

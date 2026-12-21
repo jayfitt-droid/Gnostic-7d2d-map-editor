@@ -39,8 +39,8 @@ public sealed class GameLinkSaveBackupTests : IDisposable
             "My Save 2026-10-01 000000",
         ];
 
-        Assert.Equal(["My Save 2026-11-27 090000", "My Save 2026-10-01 000000"], GameLinkSaveBackup.ToRemove(names, Save));
-        Assert.Empty(GameLinkSaveBackup.ToRemove(names.Take(3), Save));
+        Assert.Equal(["My Save 2026-11-27 090000", "My Save 2026-10-01 000000"], GameLinkSaveBackup.ToRemove(names, Save, 3));
+        Assert.Empty(GameLinkSaveBackup.ToRemove(names.Take(3), Save, 3));
     }
 
     [Fact]
@@ -59,7 +59,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
             "notes",
         ];
 
-        Assert.Empty(GameLinkSaveBackup.ToRemove(names, Save));
+        Assert.Empty(GameLinkSaveBackup.ToRemove(names, Save, 3));
     }
 
     [Fact]
@@ -67,7 +67,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
     {
         string[] names = ["My Save 2026-11-29 142530", "My Save 2026-11-20 101010.partial", "Other Save 2026-11-20 101010.partial"];
 
-        Assert.Equal(["My Save 2026-11-20 101010.partial"], GameLinkSaveBackup.ToRemove(names, Save));
+        Assert.Equal(["My Save 2026-11-20 101010.partial"], GameLinkSaveBackup.ToRemove(names, Save, 3));
     }
 
     [Fact]
@@ -82,7 +82,7 @@ public sealed class GameLinkSaveBackupTests : IDisposable
         Directory.CreateDirectory(Path.Combine(WorldDirectory, "Other Save 2020-01-01 000000"));
 
         string backup = GameLinkSaveBackup.Create(save, WorldDirectory, Save, Time, TestContext.Current.CancellationToken);
-        var problems = GameLinkSaveBackup.RemoveOld(WorldDirectory, Save);
+        var problems = GameLinkSaveBackup.RemoveOld(WorldDirectory, Save, 3);
 
         Assert.Equal(Path.Combine(WorldDirectory, "My Save 2026-11-29 142530"), backup);
         Assert.Equal("world", File.ReadAllText(Path.Combine(backup, "main.ttw")));
@@ -169,8 +169,36 @@ public sealed class GameLinkSaveBackupTests : IDisposable
             GameLinkSaveBackup.FolderName(Save, Time.AddDays(3)),
         ];
 
-        Assert.Equal([made], GameLinkSaveBackup.ToRemove(names, Save));
-        Assert.Equal([names[1]], GameLinkSaveBackup.ToRemove(names, Save, made));
+        Assert.Equal([made], GameLinkSaveBackup.ToRemove(names, Save, 3));
+        Assert.Equal([names[1]], GameLinkSaveBackup.ToRemove(names, Save, 3, made));
+        // Also with room for one only: every later backup goes and the new one stays.
+        Assert.Equal(3, GameLinkSaveBackup.ToRemove(names, Save, 1, made).Count);
+        Assert.DoesNotContain(made, GameLinkSaveBackup.ToRemove(names, Save, 1, made));
+    }
+
+    [Theory]
+    [InlineData(1, 1)]
+    [InlineData(3, 3)]
+    [InlineData(10, 10)]
+    [InlineData(0, 3)]
+    [InlineData(-5, 3)]
+    [InlineData(11, 10)]
+    [InlineData(int.MaxValue, 10)]
+    public void RemoveOldLeavesTheChosenNumberAndTheOtherSavesBackups(int keep, int left)
+    {
+        string made = GameLinkSaveBackup.FolderName(Save, Time);
+        Directory.CreateDirectory(Path.Combine(WorldDirectory, made));
+        for (int day = 1; day <= 12; day++)
+            Directory.CreateDirectory(Path.Combine(WorldDirectory, GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day))));
+        string other = "Other Save 2020-01-01 000000";
+        Directory.CreateDirectory(Path.Combine(WorldDirectory, other));
+
+        Assert.Empty(GameLinkSaveBackup.RemoveOld(WorldDirectory, Save, keep, made));
+
+        var expected = Enumerable.Range(0, left).Select(day => GameLinkSaveBackup.FolderName(Save, Time.AddDays(-day)))
+            .Append(other);
+        Assert.Equal(expected.Order(StringComparer.Ordinal),
+            Directory.GetDirectories(WorldDirectory).Select(path => Path.GetFileName(path)).Order(StringComparer.Ordinal));
     }
 
     private string MakeSave()

@@ -7,7 +7,18 @@ namespace MapEditor.Core.GameLink;
 public readonly record struct GameLinkInstallation(bool Installed, string? WrongBuildMessage)
 {
     private const string Name = "GnosticGameLink";
-    internal const string PackageVersion = "1.5.0";
+    internal const string PackageVersion = "1.6.0";
+
+    /// <summary>The installed mod's version, or null if it is not installed or can't be read (#777).</summary>
+    public Version? ModVersion { get; init; }
+
+    /// <summary>
+    /// Whether the settings for backups and flight protection need a newer mod (#777). The running mod decides; without
+    /// one, the installed mod does. With neither version known, the answer is no.
+    /// </summary>
+    public bool NeedsSettingsUpdate(string? runningModVersion) =>
+        runningModVersion is not null ? !GameLinkClient.SupportsBackupAndProtection(runningModVersion)
+            : ModVersion is { } installed && installed < GameLinkClient.BackupAndProtectionModVersion;
 
     public static string PackageName(int gameMajorVersion) =>
         $"{Name}-{PackageVersion}{(gameMajorVersion == 2 ? "-game2" : "")}.zip";
@@ -39,7 +50,10 @@ public readonly record struct GameLinkInstallation(bool Installed, string? Wrong
         bool game2 = metadata >= 0 && version[(metadata + 1)..].Split('.').Contains("game2", StringComparer.OrdinalIgnoreCase);
         int build = game2 ? 2 : 3;
         return new(true, build == install.MajorVersion ? null :
-            $"The installed Gnostic Game Link is for game {build}.x. Install {PackageName(install.MajorVersion)} for game {install.MajorVersion}.x.");
+            $"The installed Gnostic Game Link is for game {build}.x. Install {PackageName(install.MajorVersion)} for game {install.MajorVersion}.x.")
+        {
+            ModVersion = Version.TryParse(metadata < 0 ? version : version[..metadata], out var parsed) ? parsed : null,
+        };
     }
 
     private static string? FindDll(string modsDir)

@@ -61,6 +61,7 @@ public sealed class GameLinkClient
     public static readonly Version MinimumModVersion = new(1, 2, 0);
     private static readonly Version FlightModVersion = new(1, 4, 0);
     private static readonly Version PoiCheckModVersion = new(1, 5, 0);
+    internal static readonly Version BackupAndProtectionModVersion = new(1, 6, 0);
 
     private const int MaxReplyBytes = GameLinkPinFile.MaxReplyBytes;
     private static readonly TimeSpan ConnectTimeout = TimeSpan.FromSeconds(1);
@@ -106,15 +107,19 @@ public sealed class GameLinkClient
     /// Continues the same save from the menu, rebuilds <paramref name="chunks"/>, and puts the player back at the
     /// captured position.
     /// </summary>
+    /// <param name="backupsToKeep">The number of save backups to keep, which a mod before 1.6.0 does not take (#777).</param>
     public async Task<GameLinkReply> RebuildAsync(string world, string save, GameLinkPlayer player,
-        IReadOnlyCollection<(int X, int Z)> chunks, CancellationToken cancel = default)
+        IReadOnlyCollection<(int X, int Z)> chunks, int backupsToKeep, string modVersion, CancellationToken cancel = default)
     {
         cancel.ThrowIfCancellationRequested();
         string directory = Path.GetDirectoryName(_sessionTokenPath)!;
         string id = new GameLinkRebuildRequest(world, save, player.X, player.Z, chunks).Write(directory, DateTimeOffset.UtcNow);
+        int keep = RebuildBackups(backupsToKeep, modVersion);
+        // No argument for the default, so the request is the same as before #777.
+        string argument = keep == GameLinkSaveBackup.DefaultKeep ? "" : FormattableString.Invariant($" {keep}");
         try
         {
-            return await SendAsync("REBUILD " + id, GameLinkRequestKind.Rebuild, cancel).ConfigureAwait(false);
+            return await SendAsync("REBUILD " + id + argument, GameLinkRequestKind.Rebuild, cancel).ConfigureAwait(false);
         }
         finally
         {
@@ -124,15 +129,16 @@ public sealed class GameLinkClient
     }
 
     public async Task<GameLinkReply> FlyAsync(GameLinkStatus status, int speed, GameLinkFlightPath path,
-        CancellationToken cancel = default)
+        bool protectPlayer, CancellationToken cancel = default)
     {
         if (!SupportsFlight(status.ModVersion)) return new(GameLinkError.UnsupportedProtocol);
         cancel.ThrowIfCancellationRequested();
         string directory = Path.GetFullPath(Path.GetDirectoryName(_sessionTokenPath)!);
         string id = new GameLinkFlightRequest(status.World, speed, path.Points).Write(directory, DateTimeOffset.UtcNow);
+        string argument = protectPlayer && SupportsBackupAndProtection(status.ModVersion) ? " PROTECT" : "";
         try
         {
-            return await SendAsync("FLY " + id, GameLinkRequestKind.Fly, cancel).ConfigureAwait(false);
+            return await SendAsync("FLY " + id + argument, GameLinkRequestKind.Fly, cancel).ConfigureAwait(false);
         }
         finally
         {
@@ -145,6 +151,30 @@ public sealed class GameLinkClient
 
     public static bool SupportsPoiCheck(string modVersion) =>
         Version.TryParse(modVersion, out var version) && version >= PoiCheckModVersion;
+
+    /// <summary>Whether the mod takes the number of backups to keep and can protect the player in a flight (#777).</summary>
+    public static bool SupportsBackupAndProtection(string modVersion) =>
+        Version.TryParse(modVersion, out var version) && version >= BackupAndProtectionModVersion;
+
+    /// <summary>The numbers of save backups that the setting offers.</summary>
+    public static IEnumerable<int> BackupChoices => Enumerable.Range(GameLinkSaveBackup.MinimumKeep,
+        GameLinkSaveBackup.MaximumKeep - GameLinkSaveBackup.MinimumKeep + 1);
+
+    /// <summary>The setting's value as the editor uses it: one of <see cref="BackupChoices"/>.</summary>
+    public static int BackupsToKeep(int setting) => GameLinkSaveBackup.NormalizeKeep(setting);
+
+    /// <summary>The number of backups that a rebuild keeps: the setting, or the default with an older mod.</summary>
+    public static int RebuildBackups(int setting, string modVersion) =>
+        SupportsBackupAndProtection(modVersion) ? BackupsToKeep(setting) : GameLinkSaveBackup.DefaultKeep;
+
+    /// <summary>
+    /// What the status of a started flight says about protection, so that the player never takes an older mod's flight
+    /// for a protected one (#777). Empty if the setting is off.
+    /// </summary>
+    public static string FlightProtectionNote(bool protectPlayer, string modVersion, int gameMajorVersion) =>
+        !protectPlayer ? "" :
+        SupportsBackupAndProtection(modVersion) ? " Enemies cannot hurt the player during the flight." :
+        $" The player is NOT protected: install {GameLinkInstallation.PackageName(gameMajorVersion)}.";
 
     public async Task<(GameLinkError Error, IReadOnlyList<GameLinkPoi> Pois)> GetPoisAsync()
     {

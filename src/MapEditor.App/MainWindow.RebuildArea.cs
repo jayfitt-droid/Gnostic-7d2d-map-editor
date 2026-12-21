@@ -105,7 +105,8 @@ public partial class MainWindow
                 return null;
             }
 
-            var warning = GameLinkRebuild.Warning(current, area.Summary, install.UserData.Root);
+            var warning = GameLinkRebuild.Warning(current, area.Summary, _settings.SaveBackupsToKeep,
+                install.UserData.Root);
             if (!RebuildConfirmDialog.Show(this, warning))
             {
                 _vm.Status = "Export cancelled.";
@@ -131,7 +132,7 @@ public partial class MainWindow
                 _vm.Status = "Export cancelled. The game changed saves.";
                 return null;
             }
-            return await LeaveForExportAsync(current.Save) == true ? new(current, area.Chunks, changes) : null;
+            return await LeaveForExportAsync(current.Save) == true ? new(current, area.Chunks, changes, warning.BackupsKept) : null;
         }
         finally
         {
@@ -152,7 +153,8 @@ public partial class MainWindow
         _rebuildWaitActive = true;
         try
         {
-            var reply = await _gameLink.RebuildAsync(target.World, target.Save, target.Player!, rebuild.Chunks, wait.Token);
+            var reply = await _gameLink.RebuildAsync(target.World, target.Save, target.Player!, rebuild.Chunks, rebuild.BackupsKept,
+                target.ModVersion, wait.Token);
             if (reply.OperationId is not { } id)
             {
                 _vm.Report("World exported. Could not start the rebuild. " + (reply.Message ?? GameLinkErrorText(reply.Error)), MessageKind.Warning);
@@ -219,8 +221,8 @@ public partial class MainWindow
 }
 
 /// <summary>
-/// A rebuild the player agreed to: the save to rebuild, the chunks to send to the game, and the chunks this export
-/// changes, which the export adds to the folder's pending list (#311).
+/// A rebuild the player agreed to: the save to rebuild, the chunks to send to the game, the chunks this export
+/// changes, which the export adds to the folder's pending list (#311), and the backups that the warning said stay (#777).
 /// </summary>
 public sealed record RebuildExport(GameLinkStatus Target, IReadOnlyCollection<(int X, int Z)> Chunks,
-    IReadOnlyCollection<(int X, int Z)> Changes);
+    IReadOnlyCollection<(int X, int Z)> Changes, int BackupsKept);

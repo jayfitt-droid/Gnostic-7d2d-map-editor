@@ -2,6 +2,7 @@ using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Theming;
@@ -104,7 +105,7 @@ public partial class MainWindow
         if (!CanOpenSettings || !IsActive) return;
         var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
             _vm.Autosave, _settings.CheckForUpdatesAtStart, _settings.TeleportAfterExport, _settings.ShowPlayerOnConnect,
-            _settings.EditorToFrontOnShow);
+            _settings.EditorToFrontOnShow, _settings.SaveBackupsToKeep, _settings.ProtectPlayerInFlight);
         _settingsDialog = dialog;
         bool restart;
         try
@@ -170,6 +171,25 @@ public partial class MainWindow
         _settings.EditorToFrontOnShow = enabled;
         SaveGameLinkSetting();
     }
+
+    internal void SetSaveBackupsToKeep(int keep)
+    {
+        _settings.SaveBackupsToKeep = keep;
+        SaveGameLinkSetting();
+    }
+
+    internal void SetProtectPlayerInFlight(bool enabled)
+    {
+        _settings.ProtectPlayerInFlight = enabled;
+        SaveGameLinkSetting();
+    }
+
+    /// <summary>The Settings window's note that the running or installed Game Link is too old (#777), or null.</summary>
+    internal string? GameLinkSettingsNote =>
+        GameLinkInstallation.Find(_install).NeedsSettingsUpdate(_cameraPathGameStatus?.ModVersion)
+            ? $"The settings for save backups and player protection need {GameLinkInstallation.PackageName(_install?.MajorVersion ?? 3)}. " +
+                "Until then, a rebuild keeps 3 backups and camera flights do not protect the player."
+            : null;
 
     private void SaveGameLinkSetting()
     {

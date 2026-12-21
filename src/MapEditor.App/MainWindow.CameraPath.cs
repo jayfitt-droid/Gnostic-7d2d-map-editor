@@ -54,9 +54,10 @@ public partial class MainWindow
                     return;
                 }
 
+                bool protect = _settings.ProtectPlayerInFlight;
                 try
                 {
-                    var reply = await _gameLink.FlyAsync(status, speed, flight);
+                    var reply = await _gameLink.FlyAsync(status, speed, flight, protect);
                     if (!reply.Ok)
                     {
                         if (reply.Error is GameLinkError.Unavailable or GameLinkError.NoReply ||
@@ -65,12 +66,18 @@ public partial class MainWindow
                         _vm.Report(reply.Message ?? GameLinkErrorText(reply.Error), MessageKind.Error);
                         return;
                     }
-                    _vm.Status = "Flying the camera path in the game. Press Esc in the game to stop." + (ExportHasChanges switch
-                    {
-                        true => " The editor has changes since export: the camera height follows the editor's ground.",
-                        null => " The export may be older than this project.",
-                        false => "",
-                    });
+                    string started = "Flying the camera path in the game. Press Esc in the game to stop." +
+                        GameLinkClient.FlightProtectionNote(protect, status.ModVersion, _install?.MajorVersion ?? 3) +
+                        (ExportHasChanges switch
+                        {
+                            true => " The editor has changes since export: the camera height follows the editor's ground.",
+                            null => " The export may be older than this project.",
+                            false => "",
+                        });
+                    if (protect && !GameLinkClient.SupportsBackupAndProtection(status.ModVersion))
+                        _vm.Report(started, MessageKind.Warning);
+                    else
+                        _vm.Status = started;
                     GameWindow.TryActivate();
                 }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)

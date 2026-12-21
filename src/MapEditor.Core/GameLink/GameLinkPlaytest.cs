@@ -107,7 +107,7 @@ public static class GameLinkPlaytest
     /// <summary>
     /// Backs up the playtest save of <paramref name="world"/> and then deletes it, so that the game makes a new save
     /// from the exported world (#373). The backup goes to the same folder as a rebuild's backup (#290), and the newest
-    /// <see cref="GameLinkSaveBackup.Keep"/> backups of the save stay. Only the playtest save folder is deleted, and
+    /// <paramref name="keep"/> backups of the save stay (#777). Only the playtest save folder is deleted, and
     /// only after its backup is complete. Call it only while the save files are closed: the game is closed or at the main menu.
     /// </summary>
     /// <param name="cancel">
@@ -116,19 +116,19 @@ public static class GameLinkPlaytest
     /// stays. A cancel after that has no effect, so a cancel never leaves the save partly deleted.
     /// </param>
     /// <exception cref="ArgumentException">The world name is not a folder name.</exception>
-    public static GameLinkPlaytestReset StartNew(string world, DateTime time, CancellationToken cancel = default,
+    public static GameLinkPlaytestReset StartNew(string world, DateTime time, int keep, CancellationToken cancel = default,
         GameUserData? userData = null)
     {
         userData ??= GameUserData.Default;
-        return StartNew(userData.SavesDir, userData.Root, world, time, cancel);
+        return StartNew(userData.SavesDir, userData.Root, world, time, keep, cancel);
     }
 
-    /// <inheritdoc cref="StartNew(string, DateTime, CancellationToken, GameUserData?)"/>
+    /// <inheritdoc cref="StartNew(string, DateTime, int, CancellationToken, GameUserData?)"/>
     /// <param name="savesDirectory">The game's saves folder, normally <c>%APPDATA%\7DaysToDie\Saves</c>.</param>
     /// <param name="userDataRoot">The game's user data folder, which holds <c>GnosticGameLink\Backups</c>.</param>
     /// <param name="copied">Called after each file of the save is copied to the backup.</param>
     internal static GameLinkPlaytestReset StartNew(string savesDirectory, string userDataRoot, string world, DateTime time,
-        CancellationToken cancel = default, Action<string>? copied = null)
+        int keep, CancellationToken cancel = default, Action<string>? copied = null)
     {
         string folder = SaveDirectory(savesDirectory, world);
         if (cancel.IsCancellationRequested) return new(folder, null, null, []) { Cancelled = true };
@@ -156,7 +156,7 @@ public static class GameLinkPlaytest
         List<string> problems;
         try
         {
-            problems = GameLinkSaveBackup.RemoveOld(worldDirectory, save, Path.GetFileName(backup));
+            problems = GameLinkSaveBackup.RemoveOld(worldDirectory, save, keep, Path.GetFileName(backup));
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {

@@ -188,7 +188,7 @@ public class GameLinkClientTests : IDisposable
         const string save = world + " Playtest";
         var client = ClientFor(server);
         var response = rebuild
-            ? client.RebuildAsync(world, save, new(-12.25f, 32.5f, 0), [(-1, 2), (0, 2), (5, -3)], deadline.Token)
+            ? client.RebuildAsync(world, save, new(-12.25f, 32.5f, 0), [(-1, 2), (0, 2), (5, -3)], 3, "1.6.0", deadline.Token)
             : client.OpenAsync(world, save, create: true, deadline.Token);
         using var accepted = await server.AcceptTcpClientAsync(deadline.Token);
         using var reader = new StreamReader(accepted.GetStream(), leaveOpen: true);
@@ -216,6 +216,33 @@ public class GameLinkClientTests : IDisposable
         var acknowledgment = JsonSerializer.Serialize(new { ok = true, id }) + "\n";
         await accepted.GetStream().WriteAsync(Encoding.UTF8.GetBytes(acknowledgment), deadline.Token);
         Assert.Equal(id, (await response).OperationId);
+    }
+
+    [Theory]
+    [InlineData("1.5.0", 3, "")]
+    [InlineData("1.5.0", 10, "")]
+    [InlineData("1.6.0", 3, "")]
+    [InlineData("1.6.0", 0, "")]
+    [InlineData("1.6.0", 1, " 1")]
+    [InlineData("1.6.0", 10, " 10")]
+    [InlineData("1.6.0", 50, " 10")]
+    [InlineData("1.7.0", 5, " 5")]
+    public async Task RebuildSendsTheNumberOnlyToANewModAndOnlyIfItDiffers(string mod, int setting, string argument)
+    {
+        using var server = new TcpListener(IPAddress.Loopback, 0);
+        server.Start();
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        deadline.CancelAfter(TimeSpan.FromSeconds(5));
+        var response = ClientFor(server).RebuildAsync("World", "Save", new(0, 0, 0), [(0, 0)], setting, mod, deadline.Token);
+        using var accepted = await server.AcceptTcpClientAsync(deadline.Token);
+        using var reader = new StreamReader(accepted.GetStream(), leaveOpen: true);
+        string? line = await reader.ReadLineAsync(deadline.Token);
+        string id = Path.GetFileNameWithoutExtension(Assert.Single(
+            Directory.GetFiles(Path.GetDirectoryName(_tokenPath)!, "rebuild-*.txt")))["rebuild-".Length..];
+
+        Assert.Equal(Prefix + "REBUILD " + id + argument, line);
+        await accepted.GetStream().WriteAsync("{\"ok\":false,\"error\":\"busy\"}\n"u8.ToArray(), deadline.Token);
+        await response;
     }
 
     [Theory]

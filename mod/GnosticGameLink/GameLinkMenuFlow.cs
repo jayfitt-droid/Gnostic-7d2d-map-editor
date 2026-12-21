@@ -22,6 +22,7 @@ internal sealed partial class GameLinkMenuFlow
     private string reason = "";
     private int chunks;
     private string backup = "";
+    private int backupsToKeep;
     private Task<(string Folder, List<string> Problems)>? backupTask;
 
     public bool Busy => step != Step.Idle;
@@ -45,7 +46,7 @@ internal sealed partial class GameLinkMenuFlow
         return Begin(requestId, "open", "opening", Step.OpenPage);
     }
 
-    public string Rebuild(string requestId)
+    public string Rebuild(string requestId, int keep)
     {
         string? error = GameLinkRebuildRequest.Take(GameLinkProtocol.RequestDirectory, requestId,
             DateTimeOffset.UtcNow, out var request);
@@ -56,7 +57,9 @@ internal sealed partial class GameLinkMenuFlow
             return GameLinkReply.Error("save_not_found", "The game did not just leave this save.");
         rebuild = request;
         target = new(request.World, request.Save, create: false);
-        return Begin(requestId, "rebuild", "rebuilding", Step.Backup);
+        string reply = Begin(requestId, "rebuild", "rebuilding", Step.Backup);
+        backupsToKeep = keep;
+        return reply;
     }
 
     private string Begin(string operationId, string operationKind, string progress, Step firstStep)
@@ -67,6 +70,7 @@ internal sealed partial class GameLinkMenuFlow
         reason = "";
         chunks = 0;
         backup = "";
+        backupsToKeep = GameLinkSaveBackup.DefaultKeep;
         backupTask = null;
         blockedEntry = null;
         Enter(firstStep);
@@ -209,11 +213,12 @@ internal sealed partial class GameLinkMenuFlow
             string userDataRoot = GameIO.GetDeviceLocalUserGameDataDir();
 #endif
             var time = DateTime.Now;
+            int keep = backupsToKeep;
             backupTask = Task.Run(() =>
             {
                 string worldDirectory = GameLinkSaveBackup.WorldDirectory(userDataRoot, world);
                 string folder = GameLinkSaveBackup.Create(saveDirectory, worldDirectory, save, time);
-                return (folder, GameLinkSaveBackup.RemoveOld(worldDirectory, save, Path.GetFileName(folder)));
+                return (folder, GameLinkSaveBackup.RemoveOld(worldDirectory, save, keep, Path.GetFileName(folder)));
             });
             return;
         }

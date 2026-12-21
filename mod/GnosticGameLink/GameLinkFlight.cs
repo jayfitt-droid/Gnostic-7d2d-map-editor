@@ -11,7 +11,7 @@ internal static class GameLinkFlight
     private const float StableStartSeconds = 1f;
 
     public static IEnumerator<object> Fly(World world, EntityPlayerLocal player, Camera camera, GUIWindowManager hud,
-        GameLinkFlightRequest request, Vector3i min, Vector3i max, string id)
+        GameLinkFlightRequest request, Vector3i min, Vector3i max, string id, bool protect)
     {
         var points = request.Points.Select(p => new Vector3(p.X, p.Y, p.Z)).ToArray();
         var distances = new double[points.Length];
@@ -24,11 +24,14 @@ internal static class GameLinkFlight
         var cameraView = new GameLinkCameraView(player, camera, hud);
         ChunkManager.ChunkObserver? observer = null;
         ChunkManager.ChunkObserver? previousObserver = null;
+        GameLinkPlayerProtection? protection = null;
         Quaternion rotation = view.rotation;
         string reason = "interrupted";
-        Log.Out($"[Gnostic Game Link] Flight {id} started.");
+        Log.Out($"[Gnostic Game Link] Flight {id} started, the player is {(protect ? "protected" : "not protected")}.");
         try
         {
+            // Before the wait for the start chunks: the player can be attacked from the first frame (#777).
+            if (protect) protection = new GameLinkPlayerProtection(player);
             var start = points[0];
             var observerChunk = ChunkAt(start);
             observer = manager.AddChunkObserver(start, true, ViewRadius, -1);
@@ -115,7 +118,11 @@ internal static class GameLinkFlight
             finally
             {
                 try { cameraView.Dispose(); }
-                finally { Log.Out($"[Gnostic Game Link] Flight {id} ended: {reason}."); }
+                finally
+                {
+                    try { protection?.Dispose(); }
+                    finally { Log.Out($"[Gnostic Game Link] Flight {id} ended: {reason}."); }
+                }
             }
         }
 

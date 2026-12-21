@@ -110,7 +110,7 @@ public sealed partial class GameLinkMod : IModApi
         }
 
         if (request.Kind == GameLinkRequestKind.Fly)
-            return StartFlight(request.OperationId!, state, world, player);
+            return StartFlight(request.OperationId!, request.ProtectPlayer, state, world, player);
         if (activeFlight != null &&
             request.Kind is (GameLinkRequestKind.Picture or GameLinkRequestKind.Leave or GameLinkRequestKind.Teleport or
                 GameLinkRequestKind.Open or GameLinkRequestKind.Rebuild))
@@ -124,7 +124,7 @@ public sealed partial class GameLinkMod : IModApi
                 : GameLinkReply.Error("not_ready", "The game must be at the main menu.");
         if (request.Kind == GameLinkRequestKind.Rebuild)
             return state == "menu"
-                ? menu.Rebuild(request.OperationId!)
+                ? menu.Rebuild(request.OperationId!, request.BackupsToKeep)
                 : GameLinkReply.Error("not_ready", "The game must be at the main menu.");
 
         if (state == "remote")
@@ -178,7 +178,7 @@ public sealed partial class GameLinkMod : IModApi
             : SetWaypoint(world, player, request);
     }
 
-    private string StartFlight(string id, string state, World? world, EntityPlayerLocal? player)
+    private string StartFlight(string id, bool protect, string state, World? world, EntityPlayerLocal? player)
     {
         string? error = GameLinkFlightRequest.Take(GameLinkProtocol.RequestDirectory, id, DateTimeOffset.UtcNow, out var flight);
         if (error != null || flight == null)
@@ -204,7 +204,7 @@ public sealed partial class GameLinkMod : IModApi
             p.Z < min.z || p.Z >= (double)max.z + 1))
             return GameLinkReply.Error("off_map", "The camera path goes outside the world.");
 
-        var playback = GameLinkFlight.Fly(world, player, player.playerCamera, hud, flight, min, max, id);
+        var playback = GameLinkFlight.Fly(world, player, player.playerCamera, hud, flight, min, max, id, protect);
         activeFlight = playback;
         try
         {

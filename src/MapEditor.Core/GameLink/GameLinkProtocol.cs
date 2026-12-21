@@ -12,7 +12,8 @@ internal enum GameLinkParseResult { Ok, BadRequest, UnsupportedProtocol, Invalid
 internal readonly struct GameLinkRequest(
     GameLinkRequestKind kind, int x = 0, int z = 0, string? facing = null, string? prefabName = null,
     int y = 0, int lookX = 0, int lookY = 0, int lookZ = 0, string? operationId = null,
-    string? worldKey = null, Guid pinId = default)
+    string? worldKey = null, Guid pinId = default, int backupsToKeep = GameLinkSaveBackup.DefaultKeep,
+    bool protectPlayer = false)
 {
     public GameLinkRequestKind Kind { get; } = kind;
     public int X { get; } = x;
@@ -26,6 +27,8 @@ internal readonly struct GameLinkRequest(
     public string? OperationId { get; } = operationId;
     public string? WorldKey { get; } = worldKey;
     public Guid PinId { get; } = pinId;
+    public int BackupsToKeep { get; } = backupsToKeep;
+    public bool ProtectPlayer { get; } = protectPlayer;
 }
 
 /// <summary>Game Link request framing and parsing, shared with the game mod.</summary>
@@ -164,7 +167,7 @@ internal static class GameLinkProtocol
             return GameLinkParseResult.Ok;
         }
 
-        if (parts.Length == 5 && parts[3] is ("OPEN" or "REBUILD" or "FLY" or "POIS") && IsOperationId(parts[4]))
+        if (parts.Length is 5 or 6 && parts[3] is ("OPEN" or "REBUILD" or "FLY" or "POIS") && IsOperationId(parts[4]))
         {
             var kind = parts[3] switch
             {
@@ -173,7 +176,17 @@ internal static class GameLinkProtocol
                 "FLY" => GameLinkRequestKind.Fly,
                 _ => GameLinkRequestKind.Pois,
             };
-            request = new(kind, operationId: parts[4]);
+            // REBUILD and FLY take one optional argument (#777). A wrong one refuses the whole request.
+            int keep = GameLinkSaveBackup.DefaultKeep;
+            bool protect = false;
+            if (parts.Length == 6)
+            {
+                if (kind == GameLinkRequestKind.Fly && parts[5] == "PROTECT")
+                    protect = true;
+                else if (kind != GameLinkRequestKind.Rebuild || !TryKeep(parts[5], out keep))
+                    return GameLinkParseResult.BadRequest;
+            }
+            request = new(kind, operationId: parts[4], backupsToKeep: keep, protectPlayer: protect);
             return GameLinkParseResult.Ok;
         }
 
@@ -233,6 +246,10 @@ internal static class GameLinkProtocol
                 return GameLinkParseResult.BadRequest;
         }
     }
+
+    private static bool TryKeep(string token, out int keep) =>
+        int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out keep) && token[0] != '0' &&
+        keep >= GameLinkSaveBackup.MinimumKeep && keep <= GameLinkSaveBackup.MaximumKeep;
 
     private static bool TryCoordinate(string token, out int coordinate) =>
         int.TryParse(token, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out coordinate);

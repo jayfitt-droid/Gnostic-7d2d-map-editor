@@ -312,9 +312,10 @@ public partial class MainWindow
         var time = DateTime.Now;
         GameLinkPlaytestReset reset;
         _startingNewPlaytest = true;
+        int keep = _settings.SaveBackupsToKeep;
         try
         {
-            reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, cancel, userData));
+            reset = await Task.Run(() => GameLinkPlaytest.StartNew(world, time, keep, cancel, userData));
         }
         finally
         {

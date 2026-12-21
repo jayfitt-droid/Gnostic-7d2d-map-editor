@@ -100,8 +100,13 @@ public sealed class GameLinkFlightTests : IDisposable
         Assert.False(File.Exists(path));
     }
 
-    [Fact]
-    public async Task ClientSendsOnlyTheIdAndCleansUpWhenTheGameRejectsTheFlight()
+    [Theory]
+    [InlineData("1.4.0", false, "")]
+    [InlineData("1.4.0", true, "")]
+    [InlineData("1.5.0", true, "")]
+    [InlineData("1.6.0", false, "")]
+    [InlineData("1.6.0", true, " PROTECT")]
+    public async Task ClientSendsOnlyTheIdAndCleansUpWhenTheGameRejectsTheFlight(string mod, bool protect, string argument)
     {
         const string token = "0123456789abcdef0123456789abcdef";
         Directory.CreateDirectory(_directory);
@@ -110,18 +115,18 @@ public sealed class GameLinkFlightTests : IDisposable
         using var listener = new TcpListener(IPAddress.Loopback, 0);
         listener.Start();
         var client = new GameLinkClient(((IPEndPoint)listener.LocalEndpoint).Port, TimeSpan.FromSeconds(5), tokenPath);
-        var status = new GameLinkStatus("Test World", true, GameLinkState.Ready, "1.4.0", null);
+        var status = new GameLinkStatus("Test World", true, GameLinkState.Ready, mod, null);
         var path = GameLinkFlightPath.Build(FlatWorld(), new() { Points = [new(60, 60), new(60, 64)] });
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
         deadline.CancelAfter(TimeSpan.FromSeconds(5));
-        Task<GameLinkReply> flight = client.FlyAsync(status, 15, path, deadline.Token);
+        Task<GameLinkReply> flight = client.FlyAsync(status, 15, path, protect, deadline.Token);
         using var socket = await listener.AcceptTcpClientAsync(deadline.Token);
         using var stream = socket.GetStream();
         using var reader = new StreamReader(stream);
         string? line = await reader.ReadLineAsync(deadline.Token);
         string requestFile = Assert.Single(Directory.GetFiles(_directory, "flight-*.txt"));
         string id = Path.GetFileNameWithoutExtension(requestFile)["flight-".Length..];
-        Assert.Equal($"GNOSTICLINK 2 {token} FLY {id}", line);
+        Assert.Equal($"GNOSTICLINK 2 {token} FLY {id}{argument}", line);
         await stream.WriteAsync("{\"ok\":false,\"error\":\"busy\"}\n"u8.ToArray(), deadline.Token);
         Assert.Equal(GameLinkError.Busy, (await flight).Error);
         Assert.False(File.Exists(requestFile));
@@ -138,9 +143,22 @@ public sealed class GameLinkFlightTests : IDisposable
         var client = new GameLinkClient(1, TimeSpan.FromSeconds(1), Path.Combine(_directory, "session-token"));
         var status = new GameLinkStatus("Test World", true, GameLinkState.Ready, version, null);
         var path = GameLinkFlightPath.Build(FlatWorld(), new() { Points = [new(60, 60), new(60, 64)] });
-        var reply = await client.FlyAsync(status, 15, path, TestContext.Current.CancellationToken);
+        var reply = await client.FlyAsync(status, 15, path, true, TestContext.Current.CancellationToken);
         Assert.Equal(GameLinkError.UnsupportedProtocol, reply.Error);
         Assert.False(Directory.Exists(_directory));
+    }
+
+    [Fact]
+    public void TheFlightStatusNeverCallsAnOlderModsFlightProtected()
+    {
+        Assert.Equal("", GameLinkClient.FlightProtectionNote(false, "1.4.0", 3));
+        Assert.Equal("", GameLinkClient.FlightProtectionNote(false, "1.6.0", 3));
+        Assert.Equal(" Enemies cannot hurt the player during the flight.",
+            GameLinkClient.FlightProtectionNote(true, "1.6.0", 3));
+        Assert.Equal(" The player is NOT protected: install GnosticGameLink-1.6.0.zip.",
+            GameLinkClient.FlightProtectionNote(true, "1.5.0", 3));
+        Assert.Equal(" The player is NOT protected: install GnosticGameLink-1.6.0-game2.zip.",
+            GameLinkClient.FlightProtectionNote(true, "1.4.0", 2));
     }
 
     private static World FlatWorld()

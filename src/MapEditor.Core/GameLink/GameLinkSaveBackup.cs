@@ -8,8 +8,13 @@ namespace MapEditor.Core.GameLink;
 /// </summary>
 internal static class GameLinkSaveBackup
 {
-    /// <summary>The number of backups kept for each save.</summary>
-    public const int Keep = 3;
+    /// <summary>The number of backups kept for each save, unless the editor's setting says otherwise (#777).</summary>
+    public const int DefaultKeep = 3;
+    public const int MinimumKeep = 1;
+    public const int MaximumKeep = 10;
+
+    /// <summary>A number to keep that is safe to use: below the range gives the default, above it the maximum.</summary>
+    public static int NormalizeKeep(int keep) => keep < MinimumKeep ? DefaultKeep : Math.Min(keep, MaximumKeep);
 
     private const string StampFormat = "yyyy-MM-dd HHmmss";
     private const string PartialSuffix = ".partial";
@@ -67,11 +72,12 @@ internal static class GameLinkSaveBackup
     }
 
     /// <summary>Deletes the backups of <paramref name="save"/> that <see cref="ToRemove"/> selects. Returns a message for each folder it could not delete.</summary>
+    /// <param name="keep">The number of backups to keep.</param>
     /// <param name="made">The folder name of the backup that was just made, which always stays, or null.</param>
-    public static List<string> RemoveOld(string worldDirectory, string save, string? made = null)
+    public static List<string> RemoveOld(string worldDirectory, string save, int keep, string? made = null)
     {
         var problems = new List<string>();
-        foreach (string name in ToRemove(Directory.GetDirectories(worldDirectory).Select(path => Path.GetFileName(path)), save, made))
+        foreach (string name in ToRemove(Directory.GetDirectories(worldDirectory).Select(path => Path.GetFileName(path)), save, keep, made))
         {
             try
             {
@@ -87,12 +93,13 @@ internal static class GameLinkSaveBackup
 
     /// <summary>
     /// Selects the folders to delete from the names in a world's backup folder: the backups of <paramref name="save"/>
-    /// older than the newest <see cref="Keep"/>, and its copies that never completed. Names that do not match are ignored.
-    /// The backup named <paramref name="made"/> always stays and counts as one of the <see cref="Keep"/>, also when the
+    /// older than the newest <paramref name="keep"/>, and its copies that never completed. Names that do not match are ignored.
+    /// The backup named <paramref name="made"/> always stays and counts as one of them, also when the
     /// other backups have later times (for example after the clock was set back).
     /// </summary>
-    public static IReadOnlyList<string> ToRemove(IEnumerable<string?> names, string save, string? made = null)
+    public static IReadOnlyList<string> ToRemove(IEnumerable<string?> names, string save, int keep, string? made = null)
     {
+        keep = NormalizeKeep(keep);
         var backups = new List<(string Name, DateTime Time)>();
         var remove = new List<string>();
         bool keepMade = false;
@@ -108,7 +115,7 @@ internal static class GameLinkSaveBackup
         }
         remove.AddRange(backups
             .OrderByDescending(backup => backup.Time).ThenByDescending(backup => backup.Name, StringComparer.Ordinal)
-            .Skip(keepMade ? Keep - 1 : Keep).Select(backup => backup.Name));
+            .Skip(keepMade ? keep - 1 : keep).Select(backup => backup.Name));
         return remove;
     }
 
