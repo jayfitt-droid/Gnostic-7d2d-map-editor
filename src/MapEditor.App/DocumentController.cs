@@ -644,12 +644,17 @@ internal sealed class DocumentController
             ? await _host.ReadExportGameStatusAsync() : (null, GameLinkError.None);
         if (!_host.CanResumeWorldWork(world) || !ReferenceEquals(_host.Install, install)) return false;
         (int X, int Z)? destination = null;
+        bool movePlayer = true;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
             _settings.AfterExport ?? AfterExportAction.None, gameStatus,
             Document.ExportFolder, Document.ExportHasChanges, folder => !_host.RebuildPending.Read(folder).IsEmpty, gameError)
         {
             Owner = _window,
-            ExportClicked = () => destination = _host.PlaytestDestination(world),
+            ExportClicked = () =>
+            {
+                movePlayer = _settings.TeleportAfterExport;
+                destination = movePlayer ? _host.PlaytestDestination(world) : null;
+            },
         };
         if (dialog.ShowDialog() != true || dialog.Folder is null)
         {
@@ -699,7 +704,7 @@ internal sealed class DocumentController
         {
             if (rebuildTarget is not null) _host.StartRebuild(rebuildTarget, dialog.Folder);
             else if (install is not null && playtestSave is not null)
-                _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, destination, dialog.Folder);
+                _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, movePlayer, destination, dialog.Folder);
         }
         return ok;
     }

@@ -153,10 +153,11 @@ internal interface IDocumentHost
     void StartRebuild(RebuildExport rebuild, string exportFolder);
 
     /// <summary>
-    /// Opens the playtest save in the game and moves the player there. With <paramref name="startNew"/>, it first
-    /// backs up and deletes the old playtest save, so the game makes a new one (#373).
+    /// Opens the playtest save in the game. With <paramref name="startNew"/>, it first backs up and deletes the old
+    /// playtest save, so the game makes a new one (#373). With <paramref name="movePlayer"/>, it then moves the player to
+    /// <paramref name="destination"/>, or says that the centre of the map view was outside the world if that is null.
     /// </summary>
-    void StartOpenInGame(GameInstall install, string world, string save, bool startNew, (int X, int Z)? destination,
+    void StartOpenInGame(GameInstall install, string world, string save, bool startNew, bool movePlayer, (int X, int Z)? destination,
         string exportFolder);
 
     /// <summary>Stops the generator stage that runs. Returns false if none runs.</summary>

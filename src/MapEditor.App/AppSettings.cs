@@ -76,6 +76,15 @@ public sealed class AppSettings
     public bool? OpenInGameAfterExport { get; set; }
     public bool Autosave { get; set; } = true;
 
+    /// <summary>Whether a playtest export moves the player to the centre of the map view (#696).</summary>
+    public bool TeleportAfterExport { get; set; } = true;
+
+    /// <summary>Whether Show player turns on when the game has the open world (#696).</summary>
+    public bool ShowPlayerOnConnect { get; set; }
+
+    /// <summary>Whether "editor" in the game brings the editor to the front instead of only flashing it (#696).</summary>
+    public bool EditorToFrontOnShow { get; set; }
+
     /// <summary>Whether the new-world guided tour offer was dismissed for future worlds.</summary>
     public bool TourOfferDismissed { get; set; }
 

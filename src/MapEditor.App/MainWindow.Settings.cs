@@ -103,7 +103,8 @@ public partial class MainWindow
         // A modal window disables its owner, so only the active editor may open Settings.
         if (!CanOpenSettings || !IsActive) return;
         var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
-            _vm.Autosave, _settings.CheckForUpdatesAtStart);
+            _vm.Autosave, _settings.CheckForUpdatesAtStart, _settings.TeleportAfterExport, _settings.ShowPlayerOnConnect,
+            _settings.EditorToFrontOnShow);
         _settingsDialog = dialog;
         bool restart;
         try
@@ -150,5 +151,28 @@ public partial class MainWindow
     {
         _settings.CheckForUpdatesAtStart = enabled;
         if (!_settings.Save()) _vm.Report("Couldn't save the update setting. Details are in crash.log.", MessageKind.Warning);
+    }
+
+    internal void SetTeleportAfterExport(bool enabled)
+    {
+        _settings.TeleportAfterExport = enabled;
+        SaveGameLinkSetting();
+    }
+
+    internal void SetShowPlayerOnConnect(bool enabled)
+    {
+        _settings.ShowPlayerOnConnect = enabled;
+        SaveGameLinkSetting();
+    }
+
+    internal void SetEditorToFrontOnShow(bool enabled)
+    {
+        _settings.EditorToFrontOnShow = enabled;
+        SaveGameLinkSetting();
+    }
+
+    private void SaveGameLinkSetting()
+    {
+        if (!_settings.Save()) _vm.Report("Couldn't save the Game Link setting. Details are in crash.log.", MessageKind.Warning);
     }
 }

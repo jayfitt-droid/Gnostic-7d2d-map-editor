@@ -12,6 +12,7 @@ public partial class MainWindow
 {
     private readonly DispatcherTimer _gameLinkPollTimer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly GameLinkTrail _playerTrail = new();
+    private readonly GameLinkAutoShowPlayer _autoShowPlayer = new();
     private CancellationTokenSource? _gameLinkPollRequest;
     private bool _gameLinkPollingStopped;
     private GameLinkInstallation _gameLinkInstallation;
@@ -57,6 +58,7 @@ public partial class MainWindow
     private void ResetPlayerTracking()
     {
         _vm.ShowPlayer = false;
+        _autoShowPlayer.Reset();
         ClearPlayerTrail();
     }
 
