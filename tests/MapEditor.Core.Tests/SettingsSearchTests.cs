@@ -7,11 +7,18 @@ public sealed class SettingsSearchTests
     [Theory]
     [InlineData("folder")]
     [InlineData("  FOLDER  ")]
-    public void FolderFindsTheFourFolderSettingsInOrder(string query)
+    public void FolderFindsTheFiveFolderSettingsInOrder(string query)
     {
         Assert.Equal(
-            [SettingId.GameFolder, SettingId.UserDataFolder, SettingId.ModPrefabs, SettingId.LocalPrefabs],
+            [SettingId.GameFolder, SettingId.UserDataFolder, SettingId.WorldBackupFolder, SettingId.ModPrefabs, SettingId.LocalPrefabs],
             SettingsSearch.Find(query).Select(setting => setting.Id));
+    }
+
+    [Fact]
+    public void BackupFindsAutosaveAndTheWorldBackupFolder()
+    {
+        Assert.Equal([SettingId.Autosave, SettingId.WorldBackupFolder], SettingsSearch.Find("backup").Select(setting => setting.Id));
+        Assert.Equal(SettingId.WorldBackupFolder, Assert.Single(SettingsSearch.Find("back up zip")).Id);
     }
 
     [Fact]

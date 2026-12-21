@@ -449,6 +449,20 @@
                             </DockPanel>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <Border Style="{StaticResource Card}">
+                        <StackPanel>
+                            <TextBlock Text="World backup folder" Style="{StaticResource SettingTitle}" />
+                            <TextBlock Text="Where Back Up World puts its zip files." Style="{StaticResource Secondary}" />
+                            <DockPanel Margin="0,10,0,0">
+                                <Button x:Name="ChangeWorldBackupFolder" DockPanel.Dock="Right" Content="C_hange..." MinWidth="90" Margin="8,0,0,0"
+                                        AutomationProperties.Name="Change world backup folder" Click="ChangeWorldBackupFolder_Click" />
+                                <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.Folder}" DockPanel.Dock="Left" Width="16" Height="16" Margin="8,0,8,0" />
+                                <TextBlock x:Name="WorldBackupFolderText" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                            </DockPanel>
+                        </StackPanel>
+                    </Border>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=PrefabsSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Prefabs" Style="{StaticResource SectionTitle}" />

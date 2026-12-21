@@ -2,7 +2,7 @@ namespace MapEditor.Core.Settings;
 
 public enum SettingId
 {
-    Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours
+    Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder
 }
 
 public enum SettingsSection { General, Game, Prefabs, Appearance }
@@ -21,6 +21,8 @@ public static class SettingsSearch
             "Choose a recent install or browse for a folder."), "steam 7 days to die"),
         (new(SettingId.UserDataFolder, SettingsSection.Game, "User data folder",
             "Choose where the game stores saves and worlds."), "generated worlds"),
+        (new(SettingId.WorldBackupFolder, SettingsSection.Game, "World backup folder",
+            "Where Back Up World puts its zip files."), "back up saves worlds zip"),
         (new(SettingId.ModPrefabs, SettingsSection.Prefabs, "Use prefabs from Mods",
             "Include prefabs from the Mods folder."), "mod sources"),
         (new(SettingId.LocalPrefabs, SettingsSection.Prefabs, "Use prefabs from LocalPrefabs",

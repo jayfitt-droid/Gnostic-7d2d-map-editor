@@ -38,6 +38,7 @@ public partial class MainWindow : Window
     public static readonly RoutedUICommand ValidateCommand = new("Validate", nameof(ValidateCommand), typeof(MainWindow));
     public static readonly RoutedUICommand GenerateCommand = new("Generate", nameof(GenerateCommand), typeof(MainWindow));
     public static readonly RoutedUICommand PackageCommand = new("Package Maps", nameof(PackageCommand), typeof(MainWindow));
+    public static readonly RoutedUICommand BackupCommand = new("Back Up World", nameof(BackupCommand), typeof(MainWindow));
     public static readonly RoutedUICommand FindCommand = new("Find", nameof(FindCommand), typeof(MainWindow));
     public static readonly RoutedUICommand UndoCommand = new("Undo", nameof(UndoCommand), typeof(MainWindow));
     public static readonly RoutedUICommand RedoCommand = new("Redo", nameof(RedoCommand), typeof(MainWindow));
@@ -694,6 +695,9 @@ public partial class MainWindow : Window
         dialog.Packaged += (_, file) => RecordHistoryEvent($"Package: {file}");
         dialog.ShowDialog();
     }
+
+    private void Backup_Executed(object sender, ExecutedRoutedEventArgs e) =>
+        new BackupDialog(this, UserData) { Owner = this }.ShowDialog();
 
     // ---- close -------------------------------------------------------------
 

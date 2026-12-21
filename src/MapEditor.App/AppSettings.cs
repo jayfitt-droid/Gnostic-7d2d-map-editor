@@ -66,6 +66,9 @@ public sealed class AppSettings
         else UserDataFolders[key] = userDataFolder;
     }
     public string? LastWorldFolder { get; set; }
+
+    /// <summary>Where File > Back Up World puts its zips; null for the default.</summary>
+    public string? WorldBackupFolder { get; set; }
     public NewWorldPreferences? NewWorld { get; set; }
     public AfterExportAction? AfterExport { get; set; }
 

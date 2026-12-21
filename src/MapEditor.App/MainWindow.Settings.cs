@@ -1,3 +1,4 @@
+using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using MapEditor.Core.GameData;
@@ -73,6 +74,24 @@ public partial class MainWindow
         if (_prefabGameFolder is not { } folder) return;
         SavePrefabSources(folder, enabled);
         await ReplanTownsAsync();
+    }
+
+    internal string WorldBackupFolder => _settings.WorldBackupFolder ?? WorldBackup.DefaultFolder();
+
+    /// <summary>Asks for the world backup folder and saves it. Used by Settings and by Back Up World.</summary>
+    internal void ChooseWorldBackupFolder(Window owner)
+    {
+        var dialog = new Microsoft.Win32.OpenFolderDialog { Title = "Select the world backup folder" };
+        if (Directory.Exists(WorldBackupFolder)) dialog.InitialDirectory = WorldBackupFolder;
+        if (dialog.ShowDialog(owner) != true) return;
+        if (WorldBackup.FolderError(dialog.FolderName, UserData.GeneratedWorldsDir, UserData.SavesDir) is { } error)
+        {
+            ThemedMessageBox.Show(owner, error, "World Backup Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return;
+        }
+        _settings.WorldBackupFolder = WorldFiles.SameFolder(dialog.FolderName, WorldBackup.DefaultFolder())
+            ? null : WorldFiles.NormalizeFolder(dialog.FolderName);
+        if (!_settings.Save()) _vm.Report("Couldn't save the world backup folder. Details are in crash.log.", MessageKind.Warning);
     }
 
     private bool CanOpenSettings => _vm.IsWorldMode && _settingsDialog is null;
