@@ -15,6 +15,7 @@ public partial class MainWindow
         SideTabs.Style = (Style)FindResource("ModernSideTabs");
         SidePanelEdge.Template = (System.Windows.Controls.ControlTemplate)FindResource("ModernSash");
         SidePanelEdge.Width = 9;
+        SideBarOnRightItem.Header = "Side Bar on the Ri_ght";
 
         // The ribbon becomes one row of named tools. Its palette and brush rail move to the tool options row.
         var toolGroup = (Style)FindResource("ModernToolGroup");
@@ -77,11 +78,6 @@ public partial class MainWindow
         {
             if (IsLoaded && ReferenceEquals(e.OriginalSource, SideTabs)) _vm.ShowSidePanel = true;
         };
-        _vm.PropertyChanged += (_, e) =>
-        {
-            if (e.PropertyName is nameof(MainViewModel.SideBarOnRight) or nameof(MainViewModel.SidePanelVisible)) PlaceSideBar();
-        };
-        PlaceSideBar();
     }
 
     /// <summary>Scroll bars are drawn over a view's content, so keeps its buttons and text clear of them.</summary>
@@ -202,25 +198,5 @@ public partial class MainWindow
             });
         button.Style = style;
         button.Content = content;
-    }
-
-    /// <summary>Puts the Modern theme's side bar on its chosen side, outside the brush rail.</summary>
-    private void PlaceSideBar()
-    {
-        bool right = _vm.SideBarOnRight;
-        var side = right ? System.Windows.Controls.Dock.Right : System.Windows.Controls.Dock.Left;
-        // Moving the panel reloads its contents, so only move it when the side changes.
-        if (System.Windows.Controls.DockPanel.GetDock(SidePanel) != side)
-        {
-            RootDock.Children.Remove(SidePanel);
-            int rail = RootDock.Children.IndexOf(LeftRail);
-            RootDock.Children.Insert(right ? rail + 1 : rail, SidePanel);
-            System.Windows.Controls.DockPanel.SetDock(SidePanel, side);
-        }
-        SideTabs.TabStripPlacement = side;
-        SidePanelEdge.HorizontalAlignment = right ? HorizontalAlignment.Left : HorizontalAlignment.Right;
-        SidePanelEdge.Visibility = _vm.SidePanelVisible ? Visibility.Visible : Visibility.Collapsed;
-        double line = _vm.SidePanelVisible ? 1 : 0;
-        SidePanel.BorderThickness = right ? new Thickness(line, 0, 0, 0) : new Thickness(0, 0, line, 0);
     }
 }
