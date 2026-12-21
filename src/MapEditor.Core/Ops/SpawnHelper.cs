@@ -94,6 +94,7 @@ public static class SpawnHelper
 
     public static void Delete(World world, SpawnPoint spawn, EditSession session)
     {
+        if (!world.Spawns.Contains(spawn)) throw new ArgumentException("The spawn point isn't in the list.", nameof(spawn));
         session.TouchList(world.Spawns, s => s.Clone(), Around(world.WorldToGrid((int)spawn.X), world.WorldToGrid((int)spawn.Z)));
         world.Spawns.Remove(spawn);
     }

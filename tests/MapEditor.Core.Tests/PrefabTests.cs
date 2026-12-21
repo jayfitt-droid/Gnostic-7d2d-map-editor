@@ -407,6 +407,39 @@ public sealed class PrefabTests : IDisposable
         Assert.Equal(new Int3(150, 30, 0), t.Position);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Stale_tile_after_rollback_cannot_be_deleted_or_replaced(bool replace)
+    {
+        var world = TestWorlds.Flat(1024);
+        var tile = Tile();
+        var house = Poi("house", 20, 10);
+        var library = PrefabLibrary.Of([tile, house]);
+        var stale = new PrefabInstance { Name = tile.Name, Position = new Int3(0, 28, 0) };
+        world.Prefabs.AddRange([stale, new PrefabInstance { Name = house.Name, Position = new Int3(5, 37, 5) }]);
+        var height = world.Height.Data.ToArray();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.False(edits.Run(world, "Failed edit", session =>
+        {
+            PrefabPlacer.Delete(world, library, stale, session);
+            throw new InvalidOperationException();
+        }));
+        var restored = world.Prefabs.ToArray();
+        Assert.NotSame(stale, restored[0]);
+        var rejected = new EditSession("Edit stale tile", world);
+
+        if (replace)
+            Assert.Throws<ArgumentException>("old", () => PrefabPlacer.Replace(world, library, stale, house, flatten: true, rejected));
+        else
+            Assert.Throws<ArgumentException>("prefab", () => PrefabPlacer.Delete(world, library, stale, rejected));
+        Assert.True(rejected.Bounds.IsEmpty);
+        Assert.Equal(restored, world.Prefabs);
+        Assert.Equal(height, world.Height.Data);
+        Assert.False(undo.CanUndo);
+    }
+
     [Fact]
     public void Deleting_a_street_tile_removes_what_is_on_it()
     {

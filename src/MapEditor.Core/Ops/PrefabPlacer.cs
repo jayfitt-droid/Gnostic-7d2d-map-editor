@@ -677,6 +677,7 @@ public static class PrefabPlacer
     /// <summary>Removes a prefab and everything on it (<see cref="Contents"/>). Returns how many were removed.</summary>
     public static int Delete(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session)
     {
+        if (!world.Prefabs.Contains(prefab)) throw new ArgumentException("The prefab isn't in the list.", nameof(prefab));
         var doomed = Contents(world, library, prefab);
         doomed.Add(prefab);
         var bounds = doomed.Aggregate(GridRect.Empty, (r, p) => r.Union(Footprint(world, p, library)));
@@ -692,6 +693,8 @@ public static class PrefabPlacer
     public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
         PrefabInfo info, bool flatten, EditSession session)
     {
+        int index = world.Prefabs.IndexOf(old);
+        if (index < 0) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);
         var (ox, oz) = oldInfo?.Footprint(old.Rotation) ?? (1, 1);
         float cx = world.WorldToGrid(old.Position.X) + ox / 2f, cz = world.WorldToGrid(old.Position.Z) + oz / 2f;
@@ -702,7 +705,6 @@ public static class PrefabPlacer
         doomed.Add(old);
         var bounds = doomed.Aggregate(GridRect.Empty, (r, p) => r.Union(Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
-        int index = world.Prefabs.IndexOf(old);
         world.Prefabs.RemoveAll(doomed.Contains);
 
         PrefabSpot spot;

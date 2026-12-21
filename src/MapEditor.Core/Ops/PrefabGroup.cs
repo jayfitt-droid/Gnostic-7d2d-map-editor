@@ -340,6 +340,8 @@ public sealed class PrefabGroup
     /// <summary>Removes the selected prefabs, their riders and the selected spawn points.</summary>
     public string? Delete(EditSession session)
     {
+        if (!_prefabs.IsSubsetOf(_world.Prefabs) || _spawns.Any(spawn => !_world.Spawns.Contains(spawn)))
+            throw new ArgumentException("The selection contains a prefab or spawn point that isn't in the world.");
         if (_prefabs.Any(_isBridgePiece)) return "The selection contains part of a bridge.";
         if (_prefabs.Count > 0)
         {

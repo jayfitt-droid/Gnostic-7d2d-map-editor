@@ -216,6 +216,30 @@ public sealed class EditingTests : IDisposable
     }
 
     [Fact]
+    public void Stale_spawn_after_rollback_cannot_delete_the_restored_spawn()
+    {
+        var world = TestWorlds.Flat(512);
+        var stale = new SpawnPoint { X = 20, Y = 41, Z = 30, RotationY = 90 };
+        world.Spawns.Add(stale);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        Assert.False(edits.Run(world, "Failed edit", session =>
+        {
+            SpawnHelper.Delete(world, stale, session);
+            throw new InvalidOperationException();
+        }));
+        var restored = Assert.Single(world.Spawns);
+        Assert.NotSame(stale, restored);
+        var rejected = new EditSession("Delete stale spawn", world);
+
+        Assert.Throws<ArgumentException>("spawn", () => SpawnHelper.Delete(world, stale, rejected));
+        Assert.True(rejected.Bounds.IsEmpty);
+        Assert.Same(restored, Assert.Single(world.Spawns));
+        Assert.Equal((20f, 41f, 30f, 90f), (restored.X, restored.Y, restored.Z, restored.RotationY));
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
     public void A_default_spawn_is_undone_and_redone_separately_from_the_last_spawn_deletion()
     {
         var world = TestWorlds.Flat(512, name: "E");
