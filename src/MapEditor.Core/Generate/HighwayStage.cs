@@ -181,15 +181,22 @@ public static partial class HighwayStage
         return null;
     }
 
-    /// <summary>The street shape in a street tile's name (rwg_tile_downtown_t_03 is a t).</summary>
+    /// <summary>
+    /// Returns the index of the last shape word after rwg_tile, ignoring case and stripping each word from its
+    /// first digit onward. Returns -1 if no word matches.
+    /// </summary>
     public static int ShapeOf(string name)
     {
         var parts = name.Split('_');
-        if (parts.Length < 4) return -1;
-        string token = parts[3].ToLowerInvariant();
-        int digit = token.IndexOfAny("0123456789".ToCharArray());
-        if (digit > 0) token = token[..digit];
-        return Array.IndexOf(TownGenerator.ShapeNames, token);
+        for (int i = parts.Length - 1; i >= 2; i--)
+        {
+            string token = parts[i].ToLowerInvariant();
+            int digit = token.AsSpan().IndexOfAny("0123456789");
+            if (digit >= 0) token = token[..digit];
+            int shape = Array.IndexOf(TownGenerator.ShapeNames, token);
+            if (shape >= 0) return shape;
+        }
+        return -1;
     }
 
     /// <summary>Reads the street tiles and their real exits, keyed by the corner of each footprint.</summary>

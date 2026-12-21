@@ -6,6 +6,7 @@ using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Rendering;
@@ -1766,17 +1767,13 @@ public sealed partial class MapView : FrameworkElement
     private static readonly uint StreetLineColour = OverlayRaster.Premultiply(Color.FromArgb(235, 60, 60, 66));
 
     /// <summary>
-    /// Sketches a street tile's roads: a 10 m line from the middle to each exit, from the tile's shape (the end of
-    /// its name) and its turn, as the town generator lays them out.
+    /// Sketches a 10 m road from the middle of a street tile to each exit using its rotation and the shape
+    /// found by <see cref="HighwayStage.ShapeOf"/>.
     /// </summary>
     private void DrawStreetLines(PrefabInstance p, Rect screen)
     {
         if (Prefabs.Find(p.Name) is not { } info) return;
-        // The shape is the last word of the name, before any variant number (rwg_tile_industrial_t_03).
-        var words = p.Name.Split('_');
-        int last = words.Length - 1;
-        if (last > 0 && words[last].All(char.IsDigit)) last--;
-        int shape = Array.IndexOf(TownGenerator.ShapeNames, words[last]);
+        int shape = HighwayStage.ShapeOf(p.Name);
         if (shape < 0) return;
         // TileRotation swaps 1 and 3; undo that, then take off the turn that faces the tile north.
         int turn = (p.Rotation & 3) switch { 1 => 3, 3 => 1, var r => r };

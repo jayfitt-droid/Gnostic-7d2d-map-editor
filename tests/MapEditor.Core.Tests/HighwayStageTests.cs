@@ -14,6 +14,28 @@ public sealed class HighwayStageTests
 
     private static readonly PrefabLibrary Library = PrefabLibrary.Of(MakeLibrary());
 
+    [Theory]
+    [InlineData("rwg_tile_gateway_straight2", "straight")]
+    [InlineData("rwg_tile_gateway_straight3", "straight")]
+    [InlineData("rwg_tile_gateway_straight3a", "straight")]
+    [InlineData("rwg_tile_gateway_straight3b", "straight")]
+    [InlineData("rwg_tile_gateway_straight4", "straight")]
+    [InlineData("rwg_tile_gateway_intersection2", "intersection")]
+    [InlineData("rwg_tile_downtown_t_03", "t")]
+    [InlineData("rwg_tile_downtown_t_03_signs", "t")]
+    [InlineData("rwg_tile_straight", "straight")]
+    [InlineData("rwg_tile_my_town_t_02", "t")]
+    [InlineData("RWG_TILE_GATEWAY_STRAIGHT3A", "straight")]
+    [InlineData("rwg_tile_my_corner_t_02", "t")]
+    [InlineData("rwg_tile_test", null)]
+    [InlineData("rwg_tile_test_block", null)]
+    [InlineData("rwg_straight", null)]
+    public void ShapeOf_reads_the_last_matching_shape_word(string name, string? shape)
+    {
+        int expected = shape is null ? -1 : Array.IndexOf(TownGenerator.ShapeNames, shape);
+        Assert.Equal(expected, HighwayStage.ShapeOf(name));
+    }
+
     private static IEnumerable<PrefabInfo> MakeLibrary()
     {
         foreach (var district in new[] { "downtown", "gateway", "oldwest" })
