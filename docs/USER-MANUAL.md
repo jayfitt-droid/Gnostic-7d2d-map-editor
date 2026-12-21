@@ -1157,6 +1157,8 @@ Use `--out <file.7dmap>` to save to a different file. Without `--out`, the comma
 
 The command reports the generated items it removes and how many tool bridges it can build again. Run any later stages that you want to add again.
 
+If the world has no spawn points, the `new`, `export` and `generate --export` commands add one on the dry ground nearest the centre. If there is no dry ground, the commands show an error and do not write the world folder.
+
 ## 9. Validate and export the world
 
 ### Validate
