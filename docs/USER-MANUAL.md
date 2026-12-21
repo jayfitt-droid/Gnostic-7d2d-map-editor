@@ -922,6 +922,8 @@ If building a town skips a cell with a POI you placed by hand, the POI stays whe
 
 **File > Import Heightmap** takes down the towns that Generate built. It keeps their sites. Click **Build towns** to build them on the imported ground.
 
+16-bit PNGs keep their full height precision, including images with colour or an alpha channel. The editor reads heights from the red channel of a colour image and ignores alpha. An 8-bit PNG has steps of 1 metre.
+
 **More actions > Clear plan** removes all planned towns. Built towns stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
