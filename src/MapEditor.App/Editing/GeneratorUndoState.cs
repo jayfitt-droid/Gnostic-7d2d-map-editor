@@ -13,12 +13,10 @@ internal sealed record GeneratorUndoState(
 {
     /// <summary>
     /// Saves <paramref name="gen"/>'s and the panel's state in <paramref name="session"/> (UI thread).
-    /// <paramref name="seedsBefore"/>: the seeds from before a Re-roll changed one ahead of the run, so undo puts the
-    /// old seed back with the old ground.
     /// </summary>
-    public static void Touch(EditSession session, GeneratorSettings gen, GenerateViewModel panel, int[]? seedsBefore = null)
+    public static void Touch(EditSession session, GeneratorSettings gen, GenerateViewModel panel)
     {
-        GeneratorEditState.Touch(session, gen, seedsBefore);
+        GeneratorEditState.Touch(session, gen);
         TouchPanel(session, panel);
     }
 

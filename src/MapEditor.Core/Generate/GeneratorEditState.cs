@@ -7,21 +7,34 @@ namespace MapEditor.Core.Generate;
 public static class GeneratorEditState
 {
     /// <summary>
-    /// Saves the settings in the undo step. A caller that changes a seed as part of the edit can call this before
-    /// changing it, or supply the seeds from before the edit was started. Set <paramref name="trackCompletion"/>
-    /// when a change to completion marks alone should create an undo step.
+    /// Saves the settings in the undo step. Set <paramref name="trackCompletion"/> when a change to completion
+    /// marks alone should create an undo step.
     /// </summary>
-    public static void Touch(EditSession session, GeneratorSettings settings, int[]? seedsBefore = null, bool trackCompletion = false)
+    public static void Touch(EditSession session, GeneratorSettings settings, bool trackCompletion = false) =>
+        Touch(session, settings, trackCompletion, null);
+
+    /// <summary>
+    /// Records the generator state and applies the seeds before the stage runs. For Coast, the returned action
+    /// records the final biome choice if the caller adjusts it again before commit.
+    /// </summary>
+    public static Action? Reroll(EditSession session, GeneratorSettings settings, GeneratorSeeds seeds)
     {
-        var before = seedsBefore;
-        session.TouchState(settings, () =>
-        {
-            var state = new State([.. settings.Done], [.. settings.RanEmpty], (TerrainType[]?)settings.TerrainPlan?.Clone(),
-                settings.GeneratedLand?.Clone(), settings.Biomes, settings.Biomes?.PlannedFor.Clone(), settings.RoadPlan,
-                settings.BiomeMask, before ?? SeedsOf(settings));
-            before = null;
-            return state;
-        }, value =>
+        var shape = settings.Terrain.Shape;
+        bool coastChanged = seeds.Coast != shape.Seed && shape.Kind is not (LandShapeKind.Edges or LandShapeKind.Drawn);
+        var coast = coastChanged ? new CoastBiomeEdit(settings) : null;
+        Touch(session, settings, trackCompletion: false, coast);
+        seeds.ApplyTo(settings);
+        if (coast is null) return null;
+        settings.FitBiomesToChangedLand();
+        coast.RecordChoice(settings);
+        return () => coast.RecordChoice(settings);
+    }
+
+    private static void Touch(EditSession session, GeneratorSettings settings, bool trackCompletion, CoastBiomeEdit? coast)
+    {
+        session.TouchState(settings, () => new State([.. settings.Done], [.. settings.RanEmpty],
+            (TerrainType[]?)settings.TerrainPlan?.Clone(), settings.GeneratedLand?.Clone(), settings.Biomes,
+            settings.Biomes?.PlannedFor.Clone(), settings.RoadPlan, settings.BiomeMask, GeneratorSeeds.Of(settings)), value =>
         {
             var state = (State)value!;
             settings.Done = [.. state.Done];
@@ -30,26 +43,22 @@ public static class GeneratorEditState
             settings.BiomeMask = state.BiomeMask;
             settings.GeneratedLand = state.GeneratedLand?.Clone();
             settings.RoadPlan = state.RoadPlan;
-            // The same layout object, so pattern and share changes made since the edit survive its undo. The Biomes
-            // choice is a setting no edit changes, so undo leaves it alone; a layout made for it since the edit stays
-            // too, so All biomes always has one.
-            settings.Biomes = state.Biomes ?? settings.Biomes;
+            // Keep the same layout object so later share edits survive. A layout made after a step that had none
+            // also stays, so All biomes always has one.
+            bool keepNewLayout = coast?.SwapChoice(settings) == false;
             var seeds = state.Seeds;
-            (settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed,
-                settings.Features.Seed, settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed) =
-                (seeds[0], seeds[1], seeds[2], seeds[3], seeds[4], seeds[5], seeds[6], seeds[7]);
-            settings.Terrain.Erosion = settings.Terrain.Erosion with { Seed = seeds[9] };
-            // A step taken with no layout holds no biome seed (0), so a layout made since keeps its own (#596).
-            if (state.Biomes is { } biomes)
+            if (keepNewLayout) seeds = seeds with { Biomes = null };
+            else
             {
-                if (state.PlannedFor is not null) biomes.PlannedFor = state.PlannedFor.Clone();
-                biomes.Seed = seeds[8];
+                settings.Biomes = state.Biomes ?? settings.Biomes;
+                if (state.Biomes is { } biomes && state.PlannedFor is { } planned) biomes.PlannedFor = planned.Clone();
             }
+            seeds.ApplyTo(settings);
         }, (a, b) =>
         {
             var old = (State)a!;
             var current = (State)b!;
-            return old.Seeds[8] == current.Seeds[8] && old.Seeds[9] == current.Seeds[9]
+            return old.Seeds == current.Seeds
                 && (!trackCompletion || old.Done.SetEquals(current.Done) && old.RanEmpty.SetEquals(current.RanEmpty))
                 && ReferenceEquals(old.RoadPlan, current.RoadPlan)
                 && ReferenceEquals(old.BiomeMask, current.BiomeMask)
@@ -59,13 +68,42 @@ public static class GeneratorEditState
         });
     }
 
-    /// <summary>Captures the seeds before a Re-roll changes one.</summary>
-    public static int[] SeedsOf(GeneratorSettings settings) =>
-        [settings.WorldSeed, settings.Terrain.Seed, settings.Terrain.Shape.Seed, settings.Towns.Seed, settings.Features.Seed,
-            settings.Highways.Seed, settings.Wilderness.Seed, settings.Spawns.Seed, settings.Biomes?.Seed ?? 0,
-            settings.Terrain.Erosion.Seed];
-
     private sealed record State(HashSet<GeneratorStage> Done, HashSet<GeneratorStage> RanEmpty, TerrainType[]? Plan,
         LandShape? GeneratedLand, BiomeLayoutSettings? Biomes, LandShape? PlannedFor, RoadPlan? RoadPlan,
-        BiomeMaskRecord? BiomeMask, int[] Seeds);
+        BiomeMaskRecord? BiomeMask, GeneratorSeeds Seeds);
+
+    private sealed record BiomeChoice(TerrainBiomeMode Mode, BiomeLayoutSettings? Biomes, BiomeLayoutKind? Layout)
+    {
+        public static BiomeChoice Of(GeneratorSettings settings) => new(settings.BiomeMode, settings.Biomes, settings.Biomes?.Layout);
+    }
+
+    private sealed class CoastBiomeEdit(GeneratorSettings settings)
+    {
+        private BiomeChoice _stored = BiomeChoice.Of(settings);
+        private BiomeChoice? _expected;
+
+        public void RecordChoice(GeneratorSettings settings)
+        {
+            var choice = BiomeChoice.Of(settings);
+            _expected = choice != _stored ? choice : null;
+        }
+
+        // Only swap a choice made by this Re-roll while it is still in use. A later choice stays on redo too.
+        public bool SwapChoice(GeneratorSettings settings)
+        {
+            if (_expected is null) return ReferenceEquals(settings.Biomes, _stored.Biomes);
+            var live = BiomeChoice.Of(settings);
+            if (live != _expected)
+            {
+                _expected = null;
+                return ReferenceEquals(live.Biomes, _stored.Biomes);
+            }
+            settings.BiomeMode = _stored.Mode;
+            settings.Biomes = _stored.Biomes;
+            if (_stored.Biomes is { } biomes && _stored.Layout is { } layout) biomes.Layout = layout;
+            _expected = _stored;
+            _stored = live;
+            return true;
+        }
+    }
 }

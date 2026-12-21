@@ -7,16 +7,6 @@ public sealed partial class GenerateViewModel
 {
     // ---- highways ------------------------------------------------------------
 
-    public int HighwaySeed
-    {
-        get => _settings.Highways.Seed;
-        set
-        {
-            _settings.Highways.Seed = value;
-            Changed();
-        }
-    }
-
     /// <summary>How much the seed bends routes, as a percentage of the route cost (0 for RWG's exact routes).</summary>
     public int WigglePercent
     {
@@ -140,7 +130,6 @@ public sealed partial class GenerateViewModel
     public void RefreshHighways()
     {
         OnPropertyChanged(nameof(HasHighways));
-        OnPropertyChanged(nameof(HighwaySeed));
         if (ReferenceEquals(PlannedRoads, _settings.RoadPlan)) return;
         bool hadPlan = PlannedRoads is not null;
         PlannedRoads = _settings.RoadPlan;

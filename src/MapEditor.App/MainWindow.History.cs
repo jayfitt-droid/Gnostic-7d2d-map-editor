@@ -144,6 +144,7 @@ public partial class MainWindow
         _vm.Generate.RefreshSpawns();
         // The restored land determines the available Biomes choices.
         _vm.Generate.ShapeChanged();
+        _vm.Generate.Seeds.Refresh();
         // A snapshot can predate the game-folder change that converted these prefabs.
         if (_world is { } world) GroundLevel.Resolve(world, _vm.Prefabs);
         Map.InvalidateRegion(bounds);

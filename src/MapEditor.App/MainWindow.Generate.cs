@@ -158,12 +158,7 @@ public partial class MainWindow
 
         var g = _vm.Generate;
         if (!g.CanRepaintBiomes || (reroll && !g.UsesBiomePattern)) return;
-        int? seed = null;
-        if (reroll)
-        {
-            do { seed = Random.Shared.Next(1, 1_000_000); }
-            while (seed == g.BiomeSeed);
-        }
+        var seeds = reroll ? GeneratorSeeds.Of(gen) with { Biomes = NextStageSeed(g.Seeds.Biome) } : null;
         var stages = StagesFor(world, gen);
         var mask = gen.BiomeMask?.Clone();
         BiomeHeightResult? result = null;
@@ -175,19 +170,13 @@ public partial class MainWindow
                 bounds = session.Bounds;
             }, session =>
             {
-                GeneratorUndoState.Touch(session, gen, g);
-                if (seed is { } newSeed)
-                {
-                    gen.Biomes!.Seed = newSeed;
-                    session.HistoryDetail = $"seed {newSeed}";
-                }
+                NoteGeneratorState(session, seeds is null ? null : $"seed {seeds.Biomes}", seeds);
             }, cancel, _ =>
             {
                 if (mask?.Count != gen.BiomeMask?.Count)
                     gen.BiomeMask = mask is { Count: > 0 } ? mask : null;
             }));
         if (!ok || result is null) return;
-        if (reroll) g.Refresh();
 
         _townCells = null;
         Map.InvalidateRegion(bounds);
@@ -236,16 +225,14 @@ public partial class MainWindow
 
     private async void FeaturesGenerate_Click(object sender, RoutedEventArgs e) => await GenerateFeaturesAsync();
 
-    private async void FeaturesReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.FeatureSeed = Random.Shared.Next(1, 1_000_000), () => GenerateFeaturesAsync());
-    }
+    private async void FeaturesReroll_Click(object sender, RoutedEventArgs e) =>
+        await GenerateFeaturesAsync(reroll: seeds => seeds with { Features = NextStageSeed(seeds.Features) });
 
     /// <summary>
     /// Runs the features stage in the background as one edit. It replaces the last run's features and keeps features
     /// placed by hand.
     /// </summary>
-    private async Task<bool> GenerateFeaturesAsync(GenerationBatch? batch = null)
+    private async Task<bool> GenerateFeaturesAsync(GenerationBatch? batch = null, Func<GeneratorSeeds, GeneratorSeeds>? reroll = null)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
@@ -253,11 +240,12 @@ public partial class MainWindow
         if (!FeaturesReady()) return false;
         var g = _vm.Generate;
         g.RefreshFeatureRows(_vm.Mixer);
-        int seed = gen.Features.Seed;
+        var seeds = reroll?.Invoke(GeneratorSeeds.Of(gen));
+        int seed = seeds?.Features ?? gen.Features.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate features", "Pressing in lakes, rivers, canyons and craters...", canCancel: true,
             (session, progress, cancel) => stages.Features(session, progress, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"), batch);
+            session => NoteGeneratorState(session, $"seed {seed}", seeds), batch);
         g.RefreshFeatures();
         if (outcome is null) return false;
         var (run, ran, sw) = outcome;
@@ -483,25 +471,24 @@ public partial class MainWindow
 
     private async void WildernessGenerate_Click(object sender, RoutedEventArgs e) => await GenerateWildernessAsync();
 
-    private async void WildernessReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.WildernessSeed = Random.Shared.Next(1, 1_000_000), () => GenerateWildernessAsync());
-    }
+    private async void WildernessReroll_Click(object sender, RoutedEventArgs e) =>
+        await GenerateWildernessAsync(reroll: seeds => seeds with { Wilderness = NextStageSeed(seeds.Wilderness) });
 
     /// <summary>Runs the wilderness stage in the background as one edit: the last run's POIs and roads come out (POIs placed by hand stay) and new ones go in.</summary>
-    private async Task<bool> GenerateWildernessAsync(GenerationBatch? batch = null)
+    private async Task<bool> GenerateWildernessAsync(GenerationBatch? batch = null, Func<GeneratorSeeds, GeneratorSeeds>? reroll = null)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         if (!WildernessReady()) return false;
         var g = _vm.Generate;
-        int seed = gen.Wilderness.Seed;
+        var seeds = reroll?.Invoke(GeneratorSeeds.Of(gen));
+        int seed = seeds?.Wilderness ?? gen.Wilderness.Seed;
         bool roads = gen.Wilderness.Roads;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate wilderness", "Placing wilderness POIs...", canCancel: true,
             (session, progress, cancel) => stages.Wilderness(session, progress, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"), batch);
+            session => NoteGeneratorState(session, $"seed {seed}", seeds), batch);
         g.RefreshWilderness();
         if (outcome is null) return false;
         var (run, _, sw) = outcome;
@@ -595,23 +582,22 @@ public partial class MainWindow
 
     private async void SpawnsGenerate_Click(object sender, RoutedEventArgs e) => await GenerateSpawnsAsync();
 
-    private async void SpawnsReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.SpawnSeed = Random.Shared.Next(1, 1_000_000), () => GenerateSpawnsAsync());
-    }
+    private async void SpawnsReroll_Click(object sender, RoutedEventArgs e) =>
+        await GenerateSpawnsAsync(reroll: seeds => seeds with { Spawns = NextStageSeed(seeds.Spawns) });
 
     /// <summary>Runs the spawns stage as one edit: the last run's spawns come out (hand-placed ones stay) and new ones go in.</summary>
-    private async Task<bool> GenerateSpawnsAsync(GenerationBatch? batch = null)
+    private async Task<bool> GenerateSpawnsAsync(GenerationBatch? batch = null, Func<GeneratorSeeds, GeneratorSeeds>? reroll = null)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var g = _vm.Generate;
-        int seed = gen.Spawns.Seed;
+        var seeds = reroll?.Invoke(GeneratorSeeds.Of(gen));
+        int seed = seeds?.Spawns ?? gen.Spawns.Seed;
         var stages = StagesFor(world, gen);
         var outcome = await RunStageAsync(world, "Generate spawns", "Placing spawn points...", canCancel: false,
             (session, _, cancel) => stages.Spawns(session, cancel),
-            session => NoteGeneratorState(session, $"seed {seed}"), batch);
+            session => NoteGeneratorState(session, $"seed {seed}", seeds), batch);
         g.RefreshSpawns();
         if (outcome is null) return false;
         var (run, _, sw) = outcome;
@@ -666,39 +652,33 @@ public partial class MainWindow
 
     /// <summary>
     /// Saves the generator's Done marks, plans and status lines in a generator edit's undo step, so undo and redo
-    /// bring them back with the ground (#15). Call it on the UI thread before the edit changes anything.
+    /// bring them back with the ground (#15). Call it on the UI thread before the stage runs. For a Coast Re-roll,
+    /// the returned action records the final biome choice before commit.
     /// </summary>
-    private void NoteGeneratorState(EditSession session, string? historyDetail = null)
+    private Action? NoteGeneratorState(EditSession session, string? historyDetail = null, GeneratorSeeds? seeds = null)
     {
         session.HistoryDetail = historyDetail;
-        if (_projectSettings.Generator is { } gen) GeneratorUndoState.Touch(session, gen, _vm.Generate, _seedsBeforeReroll);
-        _seedsBeforeReroll = null;
+        var g = _vm.Generate;
+        if (seeds is null)
+        {
+            if (_projectSettings.Generator is { } gen) GeneratorUndoState.Touch(session, gen, g);
+            return null;
+        }
+        var settings = g.Settings;
+        bool coastChanged = seeds.Coast != settings.Terrain.Shape.Seed;
+        var recordBiomeChoice = GeneratorEditState.Reroll(session, settings, seeds);
+        GeneratorUndoState.TouchPanel(session, g);
+        if (coastChanged) g.RefreshLandShape(layoutChanged: true);
+        g.Seeds.Refresh();
+        return recordBiomeChoice;
     }
 
-    /// <summary>The seeds from before a Re-roll changed one, for its run's undo step; null outside a Re-roll.</summary>
-    private int[]? _seedsBeforeReroll;
-
-    /// <summary>
-    /// A stage's Re-roll: a new seed, then the run. The seed changes before the run starts, so the run's undo step is
-    /// given the seeds from before it, and Ctrl+Z puts the old seed back with the old result.
-    /// </summary>
-    private async Task RerollAsync(Action newSeed, Func<Task> run)
+    private static int NextStageSeed(int current)
     {
-        if (_world is not { } world || RefuseWhileBusy()) return;
-        // Don't change the seed while the stage is still waiting for game data.
-        await _gameDataLoad;
-        if (!CanResumeWorldWork(world)) return;
-        _seedsBeforeReroll = _projectSettings.Generator is { } gen ? GeneratorEditState.SeedsOf(gen) : null;
-        try
-        {
-            newSeed();
-            await run();
-        }
-        finally
-        {
-            // A run that stopped before its edit (a refused or cancelled run) must not hand them to a later one.
-            _seedsBeforeReroll = null;
-        }
+        int seed;
+        do { seed = Random.Shared.Next(1, 1_000_000); }
+        while (seed == current);
+        return seed;
     }
 
     /// <summary>Generator settings changed (a preset, a seed): the project has something new to save.</summary>
@@ -714,7 +694,7 @@ public partial class MainWindow
     }
 
     private void GenerateNewWorldSeed_Click(object sender, RoutedEventArgs e) =>
-        _vm.Generate.WorldSeed = Random.Shared.Next(1, 1_000_000);
+        _vm.Generate.Seeds.World = Random.Shared.Next(1, 1_000_000);
 
     private void GenerateSelectArea_Click(object sender, RoutedEventArgs e)
     {
@@ -727,23 +707,18 @@ public partial class MainWindow
 
     private async void TerrainGenerate_Click(object sender, RoutedEventArgs e) => await GenerateTerrainAsync();
 
-    private async void TerrainReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.TerrainSeed = Random.Shared.Next(1, 1_000_000), GenerateTerrainAsync);
-    }
+    private async void TerrainReroll_Click(object sender, RoutedEventArgs e) =>
+        await GenerateTerrainAsync(reroll: seeds => seeds with { Terrain = NextStageSeed(seeds.Terrain) });
 
-    private async void CoastReroll_Click(object sender, RoutedEventArgs e)
-    {
-        await RerollAsync(() => _vm.Generate.CoastSeed = Random.Shared.Next(1, 1_000_000), GenerateTerrainAsync);
-    }
+    private async void CoastReroll_Click(object sender, RoutedEventArgs e) =>
+        await GenerateTerrainAsync(reroll: seeds => seeds with { Coast = NextStageSeed(seeds.Coast) });
 
     /// <summary>
     /// Runs the terrain stage in the background as one edit: the whole map, or the area picked in the panel. Cancel
     /// rolls it back.
     /// </summary>
-    private Task<bool> GenerateTerrainAsync() => GenerateTerrainAsync(null);
-
-    private async Task<bool> GenerateTerrainAsync(LandDrawing? drawing, GenerationBatch? batch = null)
+    private async Task<bool> GenerateTerrainAsync(LandDrawing? drawing = null, GenerationBatch? batch = null,
+        Func<GeneratorSeeds, GeneratorSeeds>? reroll = null)
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy())) return false;
         await _gameDataLoad;
@@ -768,9 +743,6 @@ public partial class MainWindow
             return false;
         }
 
-        var options = g.Settings.Terrain.Clone();
-        var drawingBefore = g.Settings.Terrain.Shape.Drawing;
-        if (drawing is not null) options.Shape.Drawing = drawing;
         var library = _vm.Prefabs;
         // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
         // plan is cleared; an area run drops the sites in the area and its blend band (#348).
@@ -793,8 +765,21 @@ public partial class MainWindow
         if (question is not null && ThemedMessageBox.Show(this, question,
                 action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return false;
-        if (batch is not null && !CanResumeWorldWork(world, ownsBusyState: true)) return false;
+        if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
+        var seeds = reroll?.Invoke(GeneratorSeeds.Of(g.Settings));
+        var options = g.Settings.Terrain.Clone();
+        bool coastReroll = seeds is not null && options.Shape.Seed != seeds.Coast;
+        if (seeds is not null)
+        {
+            options.Seed = seeds.Terrain;
+            options.Shape.Seed = seeds.Coast;
+            options.Erosion = options.Erosion with { Seed = seeds.Erosion };
+        }
+        var drawingBefore = g.Settings.Terrain.Shape.Drawing;
+        if (drawing is not null) options.Shape.Drawing = drawing;
+        string seedDetail = coastReroll ? $"coast seed {options.Shape.Seed}" : $"seed {options.Seed}";
         var stages = StagesFor(world, g.Settings);
+        Action? recordBiomeChoice = null;
         var outcome = await RunStageAsync(world, action,
             drawing is not null ? "Building the world..." : area is null ? "Generating the terrain..." : "Generating the terrain in the area...",
             canCancel: true,
@@ -804,12 +789,18 @@ public partial class MainWindow
             {
                 // The drawing stays in the settings after undo, so undoing Build World can go back to Land mode with it.
                 session.BuildsWorld = drawing is not null;
-                NoteGeneratorState(session, drawing is null ? $"seed {options.Seed}"
+                recordBiomeChoice = NoteGeneratorState(session, drawing is null ? seedDetail
                     : $"{drawing.Boxes.Count} land {(drawing.Boxes.Count == 1 ? "box" : "boxes")}"
                         + (drawing.Strokes.Count == 0 ? "" : $", {drawing.Strokes.Count} {(drawing.Strokes.Count == 1 ? "stroke" : "strokes")}")
-                        + (drawing.Masks.Count == 0 ? "" : $", {drawing.Masks.Count} {(drawing.Masks.Count == 1 ? "trace" : "traces")}"));
+                        + (drawing.Masks.Count == 0 ? "" : $", {drawing.Masks.Count} {(drawing.Masks.Count == 1 ? "trace" : "traces")}"), seeds);
                 if (drawing is not null) g.Settings.Terrain.Shape.Drawing = drawing;
-            }, batch);
+            }, batch, _ =>
+            {
+                if (recordBiomeChoice is null) return;
+                // The generated land can change which biome choices are available.
+                try { g.ShapeChanged(); }
+                finally { recordBiomeChoice(); }
+            });
         if (outcome is null)
         {
             // A cancelled or failed run rolled the towns back up. The drawing was not built, so the settings keep the old one.
@@ -827,7 +818,7 @@ public partial class MainWindow
         if (featuresOut > 0)
             SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the new ground; Generate presses them in again.");
         g.LastPlan = result.Plan;
-        g.ShapeChanged();
+        if (recordBiomeChoice is null) g.ShapeChanged();
         _townCells = null;
         if (takenDown > 0 || sitesCleared > 0 || sitesUnusable > 0)
         {
@@ -844,7 +835,7 @@ public partial class MainWindow
         string where = area is null ? "the whole map" : "the area";
         string biomesNote = run.Result.BiomeBands is { } bands ? $" {bands.Summary}"
             : result.BiomesPlanned ? " The biomes were planned again for the land." : "";
-        SetStageStatus(GeneratorStage.Terrain, $"Generated {where} with seed {options.Seed}: {result.Stamps:N0} stamps in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote}",
+        SetStageStatus(GeneratorStage.Terrain, $"Generated {where} with {seedDetail}: {result.Stamps:N0} stamps in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote}",
             $"Generated {where}, {result.Stamps:N0} stamps");
         if (drawing is not null)
         {

@@ -40,7 +40,7 @@ public partial class MainWindow
     /// <summary>Runs a stage as one background edit. EditRunner reports and rolls back a failure or cancellation.</summary>
     private Task<StageOutcome<T>?> RunStageAsync<T>(World world, string editName, string status, bool canCancel,
         Func<EditSession, IProgress<double>?, CancellationToken, StageRun<T>> work, Action<EditSession> prepare,
-        GenerationBatch? batch = null) =>
+        GenerationBatch? batch = null, Action<EditSession>? finish = null) =>
         RunBusyAsync<StageOutcome<T>?>(status, canCancel, async (progress, cancel, sw) =>
         {
             StageRun<T>? run = null;
@@ -50,7 +50,7 @@ public partial class MainWindow
                 cancel.ThrowIfCancellationRequested();
                 ran = session;
                 run = work(session, progress, cancel);
-            }, prepare, cancel);
+            }, prepare, cancel, finish);
             return ok && run is not null && ran is not null ? new(run, ran, sw) : null;
         }, batch);
 

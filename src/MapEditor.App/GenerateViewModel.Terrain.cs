@@ -96,12 +96,6 @@ public sealed partial class GenerateViewModel
     public bool IsArchipelago => Shape.Kind == LandShapeKind.Archipelago;
     public bool IsPeninsula => Shape.Kind == LandShapeKind.Peninsula;
 
-    public int CoastSeed
-    {
-        get => Shape.Seed;
-        set => SetShape(() => Shape.Seed = value);
-    }
-
     public int LandPercent
     {
         get => Shape.LandPercent;
@@ -133,17 +127,6 @@ public sealed partial class GenerateViewModel
         Changed(name);
         // A value typed again (042 for 42) is no change of land.
         ShapeChanged(edited: !Shape.SameLand(before));
-    }
-
-    public int BiomeSeed
-    {
-        get => _settings.Biomes?.Seed ?? _settings.WorldSeed;
-        set
-        {
-            if (_settings.Biomes is not { } biomes || biomes.Seed == value) return;
-            biomes.Seed = value;
-            Changed();
-        }
     }
 
     public IReadOnlyList<BiomeLayoutChoice> BiomeLayouts => BiomeLayoutChoice.Rwg;
