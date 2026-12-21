@@ -510,7 +510,7 @@ public sealed class BridgeTests
         Assert.Empty(Pieces(world));
         Assert.Null(world.Roads);
 
-        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.True(runner.Run(world, "Build roads", s => stages.Highways(s, cancel: token)));
         Assert.Null(settings.RoadPlan);
         Assert.Equal(expected.Height.Data, world.Height.Data);
         Assert.Equal(expected.Roads!.Data, world.Roads!.Data);
@@ -539,7 +539,7 @@ public sealed class BridgeTests
         Assert.Contains(plan.Roads, r => r.Bridge is not null);
 
         settings.Highways.DeckWrecks = !wrecksWhenPlanned;
-        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.True(runner.Run(world, "Build roads", s => stages.Highways(s, cancel: token)));
         Assert.NotEmpty(Pieces(world));
         if (wrecksWhenPlanned)
             Assert.Empty(Wrecks(world));
@@ -578,7 +578,7 @@ public sealed class BridgeTests
         Assert.Equal(heights, f.World.Height.Data);
         Assert.Equal(paint, f.World.Roads!.Data);
 
-        Assert.True(f.Runner.Run(f.World, "Build roads", s => f.Stages.BuildRoads(s, cancel: token)));
+        Assert.True(f.Runner.Run(f.World, "Build roads", s => f.Stages.Highways(s, cancel: token)));
         Assert.Equal(expected.World.Height.Data, f.World.Height.Data);
         Assert.Equal(expected.World.Roads!.Data, f.World.Roads!.Data);
         Assert.Equal(expected.World.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)),
@@ -611,7 +611,7 @@ public sealed class BridgeTests
         Assert.True(runner.Run(world, "Remove crossing", s => Assert.True(stages.RemovePlannedRoad(s, settings.RoadPlan.Roads.IndexOf(moved)))));
         Assert.Empty(settings.RoadPlan!.Roads);
         Assert.Equal(2, settings.RoadPlan.Unconnected.Length);
-        Assert.True(runner.Run(world, "Build roads", s => stages.BuildRoads(s, cancel: token)));
+        Assert.True(runner.Run(world, "Build roads", s => stages.Highways(s, cancel: token)));
         Assert.Empty(Pieces(world));
         Assert.Null(world.Roads);
     }

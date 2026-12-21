@@ -10,7 +10,10 @@ public sealed record StageChanges(
     int BridgesRebuilt = 0, int BridgesDropped = 0);
 
 /// <summary>The stage-specific result and the changes made by the whole edit.</summary>
-public sealed record StageRun<T>(T Result, StageChanges Changes, int Added, IReadOnlyList<string> Notes);
+public sealed record StageRun<T>(T Result, StageChanges Changes, int Added, IReadOnlyList<string> Notes)
+{
+    public int? Seed { get; init; }
+}
 
 /// <summary>The site plan and the towns planned on it.</summary>
 public sealed record TownPlanResult(TownSiteResult SitePlan, List<PlannedTown> Towns);
@@ -342,23 +345,30 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>Builds the saved road plan if one exists. Otherwise, generates a new road network.</summary>
-    public StageRun<HighwayResult> BuildRoadsOrGenerateHighways(EditSession session, IProgress<double>? progress = null,
-        CancellationToken cancel = default) => settings.RoadPlan is not null
-        ? BuildRoads(session, progress, cancel)
-        : Highways(session, progress, cancel);
-
-    /// <summary>Lays the highways again, keeping clear of the tool bridges' decks and ramps.</summary>
     public StageRun<HighwayResult> Highways(EditSession session, IProgress<double>? progress = null,
+        CancellationToken cancel = default) => settings.RoadPlan is { } plan
+        ? BuildRoads(session, plan, progress, cancel)
+        : HighwaysIgnoringPlan(session, progress, cancel);
+
+    /// <summary>Lays a new network, keeping clear of tool bridges, and clears the saved road plan.</summary>
+    public StageRun<HighwayResult> HighwaysIgnoringPlan(EditSession session, IProgress<double>? progress = null,
         CancellationToken cancel = default)
     {
         GeneratorEditState.Touch(session, settings);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Wilderness, session);
-        var result = HighwayStage.Run(world, settings.Highways.Clone(), settings.PlacedRoads, data.Prefabs, data.Mixer,
+        var options = settings.Highways.Clone();
+        var result = HighwayStage.Run(world, options, settings.PlacedRoads, data.Prefabs, data.Mixer,
             settings.Sites, session, progress, cancel, BridgeAreas(taken), settings.SeaLevel);
+        return FinishHighways(session, taken, changes, result, options.Seed);
+    }
+
+    private StageRun<HighwayResult> FinishHighways(EditSession session, List<PlacedBridge> taken,
+        StageChanges changes, HighwayResult result, int seed)
+    {
         changes = RestoreBridges(taken, session, changes with { Highways = result.Removed });
         ClearRoadPlan(session);
         SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
-        return new(result, changes, result.Added.Count, result.Notes);
+        return new(result, changes, result.Added.Count, result.Notes) { Seed = seed };
     }
 
     public static bool RoadPlanNeedsTakeDown(GeneratorSettings settings) => settings.PlacedRoads.Count > 0
@@ -397,19 +407,15 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>Builds the saved routes and consumes the plan in the same edit.</summary>
-    public StageRun<HighwayResult> BuildRoads(EditSession session, IProgress<double>? progress = null,
-        CancellationToken cancel = default)
+    private StageRun<HighwayResult> BuildRoads(EditSession session, RoadPlan plan, IProgress<double>? progress,
+        CancellationToken cancel)
     {
-        if (settings.RoadPlan is not { } plan) return new(new([], [], 0), new(), 0, []);
         GeneratorEditState.Touch(session, settings);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var buildPlan = plan with { DeckWrecks = settings.Highways.DeckWrecks };
         var result = HighwayStage.Build(world, buildPlan, settings.PlacedRoads, data.Prefabs, data.Mixer, settings.Sites,
             session, progress, cancel) with { Removed = changes.Highways };
-        changes = RestoreBridges(taken, session, changes);
-        ClearRoadPlan(session);
-        SetCompletion(GeneratorStage.Highways, result.Added.Count > 0);
-        return new(result, changes, result.Added.Count, result.Notes);
+        return FinishHighways(session, taken, changes, result, plan.Seed);
     }
 
     public void ClearRoadPlan(EditSession session) => ClearRoadPlan(settings, session);
