@@ -76,6 +76,8 @@ The editor saves each change when you make it. Click **Close** to close the dial
 
 Select **Game Link** in **Edit > Settings...**.
 
+If Game Link is not installed, click **Get Game Link** to open the release page.
+
 - **Teleport to the map view after export** is on by default. After a playtest export, the game moves the player to the centre of the map view. Turn it off to open the save and leave the player in place.
 - **Show the player when the game connects** is off by default. Turn it on to have **Show player** turn on by itself when the game has this world open. After you turn off **Show player**, it stays off until the game opens the world again.
 - **Bring the editor to the front when I type "editor" in the game** is off by default. Turn it on to have the editor come in front of the game. If this is off, or Windows does not permit it, the taskbar button of the editor flashes.
