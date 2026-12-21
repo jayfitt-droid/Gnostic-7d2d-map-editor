@@ -188,9 +188,9 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 
 Click **Layers** to choose what the map shows. Select **Dead ends** to mark street tile exits with no road or street tile in front of them. This also marks exits that face the closed side of the next street tile. The markers update after each edit. You can see them before you run **Validate**.
 
-Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Grey tiles marked **Other** have no known district. The layer is off by default. The editor remembers your selection.
+Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Districts with the same colour share one row. The editor uses grey for tiles with no known district. The layer is off by default. The editor remembers your selection.
 
-Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 is the easiest. Tier 5 is the most difficult. Grey marks POIs with no known tier. The **Tiers** legend shows the number of POIs in each tier on the map. The layer is off by default. The editor remembers your selection.
+Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 is the easiest. Tier 5 is the most difficult. Grey marks POIs with no known tier. The **POI tiers** legend shows a bar and a count for each tier. The longest bar shows the tier with the most POIs. The header shows the total number of POIs in the legend. The layer is off by default. The editor remembers your selection.
 
 ### Find a placed prefab
 
@@ -713,7 +713,7 @@ The Town tool panel is unavailable while the editor is busy, for example when it
    - Change the **Seed**, or click **Re-roll**, to get a different plan.
 4. Press **Enter** to build the town. Press **Esc** to cancel it. Press **Esc** again to go back to **Select**.
 
-When the map shows the town plan, a legend in the top-right corner of the map shows the colour of each district. It also shows the number of tiles in each district.
+When the map shows the town plan, the **Districts** legend in the top-right corner shows the district colours and the tile count for each colour in the plan.
 
 A warning about the plan shows above the **Build** button. If the editor cannot plan a town in the rectangle, **Build** is grey. **Cancel** stays available.
 
@@ -939,7 +939,7 @@ Towns have a gap of at least one 150 m cell between them.
 2. Look at the plan on the map. Click **Replan** to plan again, or **Re-roll** to plan again with a new seed.
 3. Click **Build towns**. The editor builds all the planned towns: streets, districts, POIs, traders and flat ground. This is one undo step.
 
-A legend in the top-right corner of the map shows the colour of each district in the planned towns.
+The **Districts** legend in the top-right corner of the map shows the district colours in the planned towns.
 
 If you save a project before you build the towns, the same planned sites show when you open it again. You can then click **Build towns** or **More actions > Clear plan**.
 
