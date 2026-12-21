@@ -3,7 +3,7 @@ namespace MapEditor.Core.Settings;
 public enum SettingId
 {
     Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder,
-    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow
+    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow, SaveBackupsToKeep, ProtectPlayerInFlight
 }
 
 public enum SettingsSection { General, Game, GameLink, Prefabs, Appearance }
@@ -34,6 +34,12 @@ public static class SettingsSearch
             "Show player turns on by itself when the game has this world open."), "marker position arrow connect connection"),
         (new(SettingId.EditorToFrontOnShow, SettingsSection.GameLink, "Bring the editor to the front when I type \"editor\" in the game",
             "If this is off, the taskbar button of the editor flashes."), "focus front window taskbar flash console command"),
+        (new(SettingId.SaveBackupsToKeep, SettingsSection.GameLink, "Save backups to keep",
+            "Backups of each save that stay. A lower number removes old backups only when the next backup is made."),
+            "rebuild playtest number count"),
+        (new(SettingId.ProtectPlayerInFlight, SettingsSection.GameLink, "Protect the player during camera flights",
+            "Enemies cannot hurt the player while the camera flies. The protection ends with the flight."),
+            "god mode invincible damage zombies path safe"),
         (new(SettingId.ModPrefabs, SettingsSection.Prefabs, "Use prefabs from Mods",
             "Include prefabs from the Mods folder."), "mod sources"),
         (new(SettingId.LocalPrefabs, SettingsSection.Prefabs, "Use prefabs from LocalPrefabs",

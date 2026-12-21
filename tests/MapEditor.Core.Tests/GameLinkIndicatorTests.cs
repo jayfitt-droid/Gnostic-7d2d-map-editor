@@ -23,7 +23,7 @@ public sealed class GameLinkIndicatorTests
 
     [Theory]
     [InlineData(GameLinkError.UnsupportedProtocol,
-        "Game Link connected, but the mod is older than this editor needs. Install GnosticGameLink-1.5.0.zip.")]
+        "Game Link connected, but the mod is older than this editor needs. Install GnosticGameLink-1.6.0.zip.")]
     [InlineData(GameLinkError.InvalidToken,
         "Game Link could not verify the session: restart the game or install the mod that matches this editor.")]
     public void Shows_incompatible_when_the_game_has_an_old_or_unverified_mod(GameLinkError error, string text)
@@ -46,11 +46,11 @@ public sealed class GameLinkIndicatorTests
     [Fact]
     public void A_wrong_build_explains_the_disconnected_plug()
     {
-        const string hint = "Install GnosticGameLink-1.5.0-game2.zip for game 2.x.";
+        const string hint = "Install GnosticGameLink-1.6.0-game2.zip for game 2.x.";
         var indicator = GameLinkWorld.Indicator(ExportFolder, null, GameLinkError.Unavailable, 2, hint);
         Assert.Equal(GameLinkIndicatorState.Disconnected, indicator.State);
         Assert.Equal(hint, indicator.Text);
-        Assert.Contains("GnosticGameLink-1.5.0-game2.zip",
+        Assert.Contains("GnosticGameLink-1.6.0-game2.zip",
             GameLinkWorld.Indicator(ExportFolder, null, GameLinkError.UnsupportedProtocol, 2).Text);
         Assert.Equal(GameLinkIndicatorState.ThisWorld,
             GameLinkWorld.Indicator(ExportFolder, Ready, GameLinkError.None, 2, hint).State);

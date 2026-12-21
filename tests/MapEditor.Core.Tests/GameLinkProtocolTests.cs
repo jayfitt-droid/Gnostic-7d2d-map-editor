@@ -94,6 +94,47 @@ public class GameLinkProtocolTests
     }
 
     [Theory]
+    [InlineData("REBUILD 0123456789abcdef", 3, false)]
+    [InlineData("REBUILD 0123456789abcdef 1", 1, false)]
+    [InlineData("REBUILD 0123456789abcdef 3", 3, false)]
+    [InlineData("REBUILD 0123456789abcdef 10", 10, false)]
+    [InlineData("FLY 0123456789abcdef", 3, false)]
+    [InlineData("FLY 0123456789abcdef PROTECT", 3, true)]
+    public void ReadsTheOptionalArguments(string command, int keep, bool protect)
+    {
+        Assert.Equal(GameLinkParseResult.Ok, Read(Prefix + command + "\n", out var request));
+        Assert.Equal("0123456789abcdef", request.OperationId);
+        Assert.Equal((keep, protect), (request.BackupsToKeep, request.ProtectPlayer));
+    }
+
+    [Theory]
+    [InlineData("REBUILD 0123456789abcdef 0")]
+    [InlineData("REBUILD 0123456789abcdef 11")]
+    [InlineData("REBUILD 0123456789abcdef -1")]
+    [InlineData("REBUILD 0123456789abcdef +1")]
+    [InlineData("REBUILD 0123456789abcdef 01")]
+    [InlineData("REBUILD 0123456789abcdef 3.0")]
+    [InlineData("REBUILD 0123456789abcdef 99999999999")]
+    [InlineData("REBUILD 0123456789abcdef all")]
+    [InlineData("REBUILD 0123456789abcdef ")]
+    [InlineData("REBUILD 0123456789abcdef  3")]
+    [InlineData("REBUILD 0123456789abcdef 3 3")]
+    [InlineData("REBUILD 0123456789abcdef PROTECT")]
+    [InlineData("FLY 0123456789abcdef protect")]
+    [InlineData("FLY 0123456789abcdef 3")]
+    [InlineData("FLY 0123456789abcdef ")]
+    [InlineData("FLY 0123456789abcdef PROTECT PROTECT")]
+    [InlineData("OPEN 0123456789abcdef 3")]
+    [InlineData("OPEN 0123456789abcdef PROTECT")]
+    [InlineData("POIS 0123456789abcdef 3")]
+    [InlineData("POIS 0123456789abcdef PROTECT")]
+    public void RefusesAWrongOptionalArgument(string command)
+    {
+        Assert.Equal(GameLinkParseResult.BadRequest, Read(Prefix + command + "\n", out var request));
+        Assert.Null(request.OperationId);
+    }
+
+    [Theory]
     [InlineData("PINS", "Pins")]
     [InlineData("PINSACK 0123456789abcdef0123456789abcdef", "PinsAck")]
     public void PinsRequestsAreSupported(string command, string kind)

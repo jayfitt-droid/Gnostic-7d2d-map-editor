@@ -476,6 +476,10 @@
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=GameLinkSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Game Link" Style="{StaticResource SectionTitle}" Margin="0,0,0,18" />
+                    <DockPanel x:Name="GameLinkNote" Margin="4,0,0,14" Visibility="Collapsed">
+                        <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.Info}" DockPanel.Dock="Left" Width="15" Height="15" VerticalAlignment="Top" Margin="0,2,8,0" />
+                        <TextBlock x:Name="GameLinkNoteText" Style="{StaticResource Secondary}" />
+                    </DockPanel>
                     <CheckBox x:Name="TeleportAfterExport" Style="{StaticResource SwitchRow}" Tag="{x:Static local:Icons.Locate}"
                               Click="TeleportAfterExport_Click" AutomationProperties.Name="Teleport to the map view after export"
                               AutomationProperties.HelpText="After a playtest export, the game moves the player to the centre of the map view.">
@@ -492,6 +496,31 @@
                               Click="EditorToFrontOnShow_Click" AutomationProperties.Name="Bring the editor to the front when I type &quot;editor&quot; in the game"
                               AutomationProperties.HelpText="If this is off, the taskbar button of the editor flashes.">
                         <AccessText Text="_Bring the editor to the front when I type &quot;editor&quot; in the game" TextWrapping="Wrap" />
+                    </CheckBox>
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <!-- Laid out as a SwitchRow, with a list in the place of the switch (#777). -->
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel Margin="4,0" MinHeight="48">
+                            <Path Style="{StaticResource SettingIcon}" Data="{x:Static local:Icons.ActivityHistory}" DockPanel.Dock="Left" Margin="0,0,16,0" />
+                            <ComboBox x:Name="SaveBackupsToKeep" DockPanel.Dock="Right" MinWidth="0" Width="72" Margin="12,0,0,0"
+                                      PreviewMouseWheel="SaveBackupsToKeep_PreviewMouseWheel"
+                                      VerticalAlignment="Center" AutomationProperties.Name="Save backups to keep"
+                                      AutomationProperties.HelpText="Backups of each save that stay. A lower number removes old backups only when the next backup is made." />
+                            <StackPanel VerticalAlignment="Center">
+                                <Label Target="{Binding ElementName=SaveBackupsToKeep}" Padding="0" FontSize="15"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                                    <AccessText Text="Save backups to _keep" TextWrapping="Wrap" />
+                                </Label>
+                                <TextBlock Style="{StaticResource Secondary}" Margin="0,3,0,0"
+                                           Text="{Binding (AutomationProperties.HelpText), ElementName=SaveBackupsToKeep}" />
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <CheckBox x:Name="ProtectPlayerInFlight" Style="{StaticResource SwitchRow}" Tag="{x:Static local:Icons.CheckCircle}"
+                              Click="ProtectPlayerInFlight_Click" AutomationProperties.Name="Protect the player during camera flights"
+                              AutomationProperties.HelpText="Enemies cannot hurt the player while the camera flies. The protection ends with the flight.">
+                        <AccessText Text="Protect the player during camera _flights" TextWrapping="Wrap" />
                     </CheckBox>
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=PrefabsSection, Converter={StaticResource BoolToVisibility}}">

@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
 using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
 using MapEditor.Core.Settings;
 using MapEditor.Core.Theming;
 
@@ -23,7 +24,8 @@ public partial class SettingsDialog : Window
     public bool IsModernTheme { get; }
 
     internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours,
-        bool autosave, bool checkForUpdates, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow)
+        bool autosave, bool checkForUpdates, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow,
+        int saveBackupsToKeep, bool protectPlayerInFlight)
     {
         _main = main;
         IsModernTheme = isModernTheme;
@@ -42,6 +44,11 @@ public partial class SettingsDialog : Window
         TeleportAfterExport.IsChecked = teleportAfterExport;
         ShowPlayerOnConnect.IsChecked = showPlayerOnConnect;
         EditorToFrontOnShow.IsChecked = editorToFrontOnShow;
+        SaveBackupsToKeep.ItemsSource = GameLinkClient.BackupChoices;
+        SaveBackupsToKeep.SelectedItem = GameLinkClient.BackupsToKeep(saveBackupsToKeep);
+        // Hooked after the value is set, so that opening the window saves nothing.
+        SaveBackupsToKeep.SelectionChanged += SaveBackupsToKeep_SelectionChanged;
+        ProtectPlayerInFlight.IsChecked = protectPlayerInFlight;
         RefreshGameFolders();
     }
 
@@ -51,6 +58,13 @@ public partial class SettingsDialog : Window
         _lastSection = section;
         SearchBox.Clear();
         SettingsScroll.ScrollToTop();
+        if (section == GameLinkSection) RefreshGameLinkNote();
+    }
+
+    private void RefreshGameLinkNote()
+    {
+        GameLinkNoteText.Text = _main.GameLinkSettingsNote ?? "";
+        GameLinkNote.Visibility = GameLinkNoteText.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
     }
 
     private void SearchBox_TextChanged(object sender, TextChangedEventArgs e)
@@ -128,6 +142,8 @@ public partial class SettingsDialog : Window
             SettingId.TeleportAfterExport => TeleportAfterExport,
             SettingId.ShowPlayerOnConnect => ShowPlayerOnConnect,
             SettingId.EditorToFrontOnShow => EditorToFrontOnShow,
+            SettingId.SaveBackupsToKeep => SaveBackupsToKeep,
+            SettingId.ProtectPlayerInFlight => ProtectPlayerInFlight,
             SettingId.GameFolder => GameFolders.IsEnabled ? GameFolders : BrowseGameFolder,
             SettingId.UserDataFolder => ChangeUserDataFolder,
             SettingId.WorldBackupFolder => ChangeWorldBackupFolder,
@@ -166,6 +182,7 @@ public partial class SettingsDialog : Window
             ChangeUserDataFolder.IsEnabled = canChangeFolders && userData is not null;
             WorldBackupFolderText.Text = _main.WorldBackupFolder;
             RefreshPrefabSources();
+            RefreshGameLinkNote();
         }
         finally
         {
@@ -290,4 +307,16 @@ public partial class SettingsDialog : Window
 
     private void EditorToFrontOnShow_Click(object sender, RoutedEventArgs e) =>
         _main.SetEditorToFrontOnShow(EditorToFrontOnShow.IsChecked == true);
+
+    private void SaveBackupsToKeep_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (SaveBackupsToKeep.SelectedItem is int keep) _main.SetSaveBackupsToKeep(keep);
+    }
+
+    /// <summary>The wheel over the closed list would lower the number, and so the backups that stay, by accident.</summary>
+    private void SaveBackupsToKeep_PreviewMouseWheel(object sender, MouseWheelEventArgs e) =>
+        e.Handled = !SaveBackupsToKeep.IsDropDownOpen;
+
+    private void ProtectPlayerInFlight_Click(object sender, RoutedEventArgs e) =>
+        _main.SetProtectPlayerInFlight(ProtectPlayerInFlight.IsChecked == true);
 }

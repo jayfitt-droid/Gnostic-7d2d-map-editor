@@ -97,8 +97,9 @@ public static class GameLinkRebuild
     /// caution applies.
     /// </summary>
     public static RebuildWarning Warning(GameLinkStatus status, GameLinkRebuildArea.Summary summary,
-        string? userDataRoot = null)
+        int backupsToKeep, string? userDataRoot = null)
     {
+        int kept = GameLinkClient.RebuildBackups(backupsToKeep, status.ModVersion);
         bool playtest = IsPlaytestSave(status.World, status.Save);
         var cautions = new List<string>();
         if (summary.IsMostOfMap)
@@ -124,14 +125,16 @@ public static class GameLinkRebuild
                 "Vehicles and dropped backpacks can be removed.",
             ],
             "Other chunks do not change.",
-            $"Game Link backs up the save first. It keeps the last {GameLinkSaveBackup.Keep} backups of each save.",
+            "Game Link backs up the save first. " +
+                (kept == 1 ? "It keeps only the last backup of each save." : $"It keeps the last {kept} backups of each save."),
             [
                 $"The game saves '{status.Save}', goes to the main menu, and loads the same save again.",
                 "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
                 "point of interest on them. The game makes them again from the exported world files.",
                 $"Backups are in {backupFolder}.",
             ],
-            CancelIsDefault: !playtest || summary.IsMostOfMap);
+            CancelIsDefault: !playtest || summary.IsMostOfMap,
+            BackupsKept: kept);
     }
 
     /// <summary>The heading over <see cref="RebuildWarning.Lost"/>, in the dialog and in <see cref="RebuildWarning.ToText"/>.</summary>
@@ -149,7 +152,8 @@ public static class GameLinkRebuild
         string Unchanged,
         string Backup,
         IReadOnlyList<string> Details,
-        bool CancelIsDefault)
+        bool CancelIsDefault,
+        int BackupsKept)
     {
         /// <summary>The whole warning as plain text, for the clipboard.</summary>
         public string ToText()

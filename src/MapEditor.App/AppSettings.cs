@@ -85,6 +85,12 @@ public sealed class AppSettings
     /// <summary>Whether "editor" in the game brings the editor to the front instead of only flashing it (#696).</summary>
     public bool EditorToFrontOnShow { get; set; }
 
+    /// <summary>The save backups that stay after a rebuild or a new playtest save, 1 to 10 (#777).</summary>
+    public int SaveBackupsToKeep { get; set; } = 3;
+
+    /// <summary>Whether Game Link keeps enemies from hurting the player during a camera flight (#777).</summary>
+    public bool ProtectPlayerInFlight { get; set; }
+
     /// <summary>Whether the new-world guided tour offer was dismissed for future worlds.</summary>
     public bool TourOfferDismissed { get; set; }
 

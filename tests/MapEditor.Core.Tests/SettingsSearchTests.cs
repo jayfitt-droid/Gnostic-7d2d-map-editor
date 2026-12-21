@@ -15,9 +15,10 @@ public sealed class SettingsSearchTests
     }
 
     [Fact]
-    public void BackupFindsAutosaveAndTheWorldBackupFolder()
+    public void BackupFindsAutosaveTheWorldBackupFolderAndTheSaveBackups()
     {
-        Assert.Equal([SettingId.Autosave, SettingId.WorldBackupFolder], SettingsSearch.Find("backup").Select(setting => setting.Id));
+        Assert.Equal([SettingId.Autosave, SettingId.WorldBackupFolder, SettingId.SaveBackupsToKeep],
+            SettingsSearch.Find("backup").Select(setting => setting.Id));
         Assert.Equal(SettingId.WorldBackupFolder, Assert.Single(SettingsSearch.Find("back up zip")).Id);
     }
 
@@ -35,11 +36,12 @@ public sealed class SettingsSearchTests
     }
 
     [Fact]
-    public void GameLinkFindsItsThreeSettingsByTheSectionName()
+    public void GameLinkFindsItsFiveSettingsByTheSectionName()
     {
         var found = SettingsSearch.Find("game link");
 
-        Assert.Equal([SettingId.TeleportAfterExport, SettingId.ShowPlayerOnConnect, SettingId.EditorToFrontOnShow],
+        Assert.Equal([SettingId.TeleportAfterExport, SettingId.ShowPlayerOnConnect, SettingId.EditorToFrontOnShow,
+            SettingId.SaveBackupsToKeep, SettingId.ProtectPlayerInFlight],
             found.Select(setting => setting.Id));
         Assert.All(found, setting => Assert.Equal("Game Link", setting.SectionName));
     }
@@ -53,6 +55,11 @@ public sealed class SettingsSearchTests
     [InlineData("front window", SettingId.EditorToFrontOnShow)]
     [InlineData("taskbar", SettingId.EditorToFrontOnShow)]
     [InlineData("console", SettingId.EditorToFrontOnShow)]
+    [InlineData("backups keep", SettingId.SaveBackupsToKeep)]
+    [InlineData("rebuild", SettingId.SaveBackupsToKeep)]
+    [InlineData("flight", SettingId.ProtectPlayerInFlight)]
+    [InlineData("god mode", SettingId.ProtectPlayerInFlight)]
+    [InlineData("enemies", SettingId.ProtectPlayerInFlight)]
     public void EachGameLinkSettingIsFoundByItsWords(string query, SettingId expected)
     {
         Assert.Equal(expected, Assert.Single(SettingsSearch.Find(query)).Id);

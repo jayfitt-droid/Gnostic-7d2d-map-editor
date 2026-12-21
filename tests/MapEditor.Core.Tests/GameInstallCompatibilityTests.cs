@@ -269,15 +269,15 @@ public sealed class GameInstallCompatibilityTests : IDisposable
     }
 
     [Theory]
-    [InlineData("txt", "1.3.0", "GnosticGameLink-1.5.0-game2.zip")]
-    [InlineData("txt", "1.3.1", "GnosticGameLink-1.5.0-game2.zip")]
+    [InlineData("txt", "1.3.0", "GnosticGameLink-1.6.0-game2.zip")]
+    [InlineData("txt", "1.3.1", "GnosticGameLink-1.6.0-game2.zip")]
     [InlineData("txt", "1.3.1+game2", null)]
     [InlineData("txt", "1.3.1+game2.abc123", null)]
     [InlineData("txt", "1.3.1+abc123.GAME2.tail", null)]
     [InlineData("csv", "1.3.1", null)]
     [InlineData("csv", "1.3.1+abc123", null)]
     [InlineData("csv", "1.3.1+abc123.game20", null)]
-    [InlineData("csv", "1.3.1+game2", "GnosticGameLink-1.5.0.zip")]
+    [InlineData("csv", "1.3.1+game2", "GnosticGameLink-1.6.0.zip")]
     public void Game_Link_names_the_right_zip_when_the_installed_build_differs(
         string extension, string productVersion, string? expectedZip)
     {
@@ -294,6 +294,43 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.True(mod.Installed);
         if (expectedZip is null) Assert.Null(mod.WrongBuildMessage);
         else Assert.Contains($"Install {expectedZip} ", mod.WrongBuildMessage);
+    }
+
+    [Theory]
+    [InlineData("1.5.0", "1.5.0")]
+    [InlineData("1.5.0+game2", "1.5.0")]
+    [InlineData("1.6.0+abc123.game2", "1.6.0")]
+    [InlineData("unreadable", null)]
+    [InlineData("+game2", null)]
+    [InlineData("", null)]
+    public void Game_Link_reads_the_installed_version(string productVersion, string? expected)
+    {
+        Write(Path.Combine(Config, "Localization.csv"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        WriteGameLinkMod(install.ModsDir);
+
+        var mod = GameLinkInstallation.Find(install, _ => productVersion);
+
+        Assert.True(mod.Installed);
+        Assert.Equal(expected, mod.ModVersion?.ToString());
+    }
+
+    [Theory]
+    [InlineData(null, null, false)]
+    [InlineData(null, "1.5.0", true)]
+    [InlineData(null, "1.6.0", false)]
+    [InlineData("1.5.0", "1.6.0", true)]
+    [InlineData("1.6.0", "1.5.0", false)]
+    [InlineData("1.4.0", null, true)]
+    public void Game_Link_settings_need_an_update_by_the_running_mod_or_else_the_installed_one(
+        string? running, string? installed, bool expected)
+    {
+        var mod = new GameLinkInstallation(installed is not null, null)
+        {
+            ModVersion = installed is null ? null : Version.Parse(installed),
+        };
+
+        Assert.Equal(expected, mod.NeedsSettingsUpdate(running));
     }
 
     [Fact]
@@ -317,7 +354,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
 
         string gameDll = WriteGameLinkMod(install.ModsDir);
         File.Copy(typeof(GameInstall).Assembly.Location, gameDll, overwrite: true);
-        Assert.Contains("GnosticGameLink-1.5.0-game2.zip", GameLinkInstallation.Find(install).WrongBuildMessage);
+        Assert.Contains("GnosticGameLink-1.6.0-game2.zip", GameLinkInstallation.Find(install).WrongBuildMessage);
 
         string userDll = WriteGameLinkMod(install.UserData.ModsDir);
         var mod = GameLinkInstallation.Find(install, path => path == userDll ? "1.3.1+game2" : "1.3.1");

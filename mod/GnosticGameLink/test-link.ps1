@@ -11,7 +11,7 @@
     ./test-link.ps1 Picture -X -412 -Y 115 -Z 1820 -LookX -412 -LookY 65 -LookZ 1880
 .EXAMPLE
     ./test-link.ps1 Fly -FlightId 0123456789abcdef
-    Use a fresh flight request file as described in docs/GAME-LINK.md.
+    Use a fresh flight request file as described in docs/GAME-LINK.md. Add -Protect to protect the player.
 .EXAMPLE
     ./test-link.ps1 Pois
     Print the count and the POI reply file, then delete it.
@@ -41,6 +41,7 @@ param(
     [int]$LookZ,
     [ValidatePattern('\A[0-9a-f]{16}\z', Options = 'None')]
     [string]$FlightId,
+    [switch]$Protect,
     [switch]$CheckLoopback,
     [switch]$NoToken
 )
@@ -79,7 +80,7 @@ $culture = [Globalization.CultureInfo]::InvariantCulture
 $coordinates = $X.ToString($culture) + ' ' + $Z.ToString($culture)
 $command = switch ($Request) {
     'Status' { 'STATUS' }
-    'Fly' { "FLY $FlightId" }
+    'Fly' { if ($Protect) { "FLY $FlightId PROTECT" } else { "FLY $FlightId" } }
     'Teleport' { "TELEPORT $coordinates $($Facing.ToLowerInvariant())" }
     'Waypoint' { "WAYPOINT $coordinates $PrefabName" }
     'Picture' {
