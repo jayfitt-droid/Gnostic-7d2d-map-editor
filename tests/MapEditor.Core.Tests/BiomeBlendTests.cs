@@ -107,6 +107,179 @@ public sealed class BiomeBlendTests
         Assert.True(nearJunction > 0);
     }
 
+    [Theory]
+    [InlineData(1f, 1f, false)]
+    [InlineData(2.75f, 0.6f, true)]
+    [InlineData(32f, 1f, true)]
+    [InlineData(150f, 1.4f, false)]
+    public void Blend_matches_brute_force_including_ties_and_callback_order(float width, float density, bool filter)
+    {
+        const int seed = 42;
+        var random = new Random(719);
+        var grid = new Grid<byte>(113, 94);
+        for (int z = 0; z < grid.Height; z++)
+            grid.Row(z)[96..].Fill(1);
+        // Leave a large uniform interior and scatter several colours around tile and batch boundaries.
+        for (int i = 0; i < 160; i++)
+            grid[random.Next(94, grid.Width), random.Next(grid.Height)] = (byte)random.Next(3);
+        grid[31, 65] = 1;
+        grid[33, 65] = 2;
+        grid[32, 64] = 2;
+        grid[32, 66] = 1;
+
+        var before = grid.Clone();
+        var expected = grid.Clone();
+        var region = new GridRect(3, 1, 108, 91);
+        var protection = new BitArray(grid.Data.Length);
+        for (int i = 0; i < protection.Length; i++)
+            protection[i] = random.Next(9) == 0;
+
+        bool SourceAllowed(int x, int z) => !filter || (x + z * 3) % 7 >= 3;
+        bool CanMix(int cell, int source) => (cell + source) % 5 != 0;
+        var expectedChanges = new List<(int Cell, int Source, byte Old, byte Value)>();
+        for (int z = region.Z0; z < region.Z1; z++)
+            for (int x = region.X0; x < region.X1; x++)
+            {
+                int cell = x + z * grid.Width;
+                if (protection[cell]) continue;
+                int source = ReferenceSource(before, x, z, width, SourceAllowed, out float best);
+                if (source < 0 || !CanMix(cell, source)) continue;
+                float edge = width == 1 ? 1 : TerrainBrush.Falloff((MathF.Sqrt(best) - 1) / (width - 1));
+                if (BiomeBlend.PatchValue(x, z, seed) >= 0.5f * edge * Math.Min(1, density)) continue;
+                expectedChanges.Add((cell, source, before.Data[cell], before.Data[source]));
+                expected.Data[cell] = before.Data[source];
+            }
+
+        var changes = new List<(int Cell, int Source, byte Old, byte Value)>();
+        int changed = 0, thread = Environment.CurrentManagedThreadId;
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        var world = WorldWith(grid, 1);
+        Assert.True(runner.Run(world, "Blend biomes", session =>
+            changed = BiomeBlend.Apply(grid, width, density, seed, session, region, protection,
+                cancel: TestContext.Current.CancellationToken, sourceAllowed: filter ? SourceAllowed : null,
+                canMix: CanMix, onChange: (cell, source, old, value) =>
+                {
+                    Assert.Equal(thread, Environment.CurrentManagedThreadId);
+                    Assert.Equal(old, grid.Data[cell]);
+                    changes.Add((cell, source, old, value));
+                })));
+        Assert.NotEmpty(expectedChanges);
+        Assert.Equal(expectedChanges.Count, changed);
+        Assert.Equal(expectedChanges, changes);
+        Assert.Equal(expected.Data, grid.Data);
+        Assert.Equal(1, grid.Version);
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(before.Data, grid.Data);
+    }
+
+    [Fact]
+    public void Patch_rejection_skips_the_pair_filter_when_no_patch_can_pass()
+    {
+        var grid = StraightBorder(2, 1);
+        const int seed = 42;
+        float minPatch = Math.Min(BiomeBlend.PatchValue(0, 0, seed), BiomeBlend.PatchValue(1, 0, seed));
+        Assert.True(minPatch > 0);
+        int calls = 0, changed = -1;
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(WorldWith(grid, 1), "Blend biomes", session =>
+            changed = BiomeBlend.Apply(grid, 1, minPatch, seed, session, canMix: (_, _) =>
+            {
+                calls++;
+                return true;
+            })));
+        Assert.Equal(0, changed);
+        Assert.Equal(0, grid.Version);
+        Assert.Equal(0, calls);
+    }
+
+    [Fact]
+    public void Progress_is_ordered_on_the_calling_thread_and_completes()
+    {
+        var grid = StraightBorder(80, 144);
+        var reports = new List<double>();
+        int thread = Environment.CurrentManagedThreadId;
+        var progress = new InlineProgress(value =>
+        {
+            Assert.Equal(thread, Environment.CurrentManagedThreadId);
+            if (reports.Count > 0) Assert.True(value >= reports[^1]);
+            reports.Add(value);
+        });
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(WorldWith(grid, 1), "Blend biomes", session =>
+            BiomeBlend.Apply(grid, 16, 1, 42, session, progress: progress,
+                cancel: TestContext.Current.CancellationToken)));
+        Assert.True(reports.Count > 2);
+        Assert.Equal(0, reports[0]);
+        Assert.Equal(1, reports[^1]);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Cancellation_propagates_and_rolls_back(bool cancelDuringLookup)
+    {
+        var grid = StraightBorder(96, 144);
+        var before = grid.Clone();
+        using var cts = CancellationTokenSource.CreateLinkedTokenSource(TestContext.Current.CancellationToken);
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        Exception? failure = null;
+        runner.Failed += (_, args) => failure = args.Error;
+        int callbacks = 0;
+        Assert.False(runner.Run(WorldWith(grid, 1), "Blend biomes", session =>
+            BiomeBlend.Apply(grid, 256, 1, 42, session, cancel: cts.Token,
+                sourceAllowed: (x, z) =>
+                {
+                    if (cancelDuringLookup && x == 7 && z == 3) cts.Cancel();
+                    return true;
+                },
+                onChange: (_, _, _, _) =>
+                {
+                    if (++callbacks == 3) cts.Cancel();
+                })));
+        Assert.IsType<OperationCanceledException>(failure);
+        Assert.Equal(!cancelDuringLookup, callbacks >= 3);
+        Assert.Equal(before.Data, grid.Data);
+        Assert.Null(undo.Undo());
+    }
+
+    private static int ReferenceSource(Grid<byte> grid, int x, int z, float width,
+        Func<int, int, bool> allowed, out float distance)
+    {
+        byte old = grid[x, z];
+        float best = width * width;
+        int source = -1;
+
+        // Equal distances prefer the current row, then the nearer row above before below, then the left cell.
+        for (int dz = 0; dz <= Math.Min((int)width, grid.Height - 1); dz++)
+        {
+            TryRow(z - dz);
+            if (dz != 0) TryRow(z + dz);
+        }
+        distance = best;
+        return source;
+
+        void TryRow(int nz)
+        {
+            if (nz < 0 || nz >= grid.Height || (nz - z) * (nz - z) > best) return;
+            int reach = (int)width;
+            for (int nx = Math.Max(0, x - reach); nx <= Math.Min(grid.Width - 1, x + reach); nx++)
+            {
+                int dx = nx - x, dz = nz - z;
+                int d = dx * dx + dz * dz;
+                if (d > best || (d == best && source >= 0) || grid[nx, nz] == old || !allowed(nx, nz)) continue;
+                best = d;
+                source = nx + nz * grid.Width;
+            }
+        }
+    }
+
+    private sealed class InlineProgress(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
+    }
+
     private static int Blend(Grid<byte> grid, float width, int seed, float density = 1,
         GridRect? region = null, BitArray? protection = null, Func<int, int, bool>? sourceAllowed = null)
     {
