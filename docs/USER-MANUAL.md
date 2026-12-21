@@ -66,10 +66,19 @@ Type in **Find a setting** to search all sections. Click a result to go to that 
 
 - **General** controls autosave and the update check at startup. Turn off **Autosave every 5 minutes** to stop autosave.
 - **Game** sets the game folder, its user data folder and the world backup folder. Select a recent game folder from the list or click **Browse...**.
+- **Game Link** sets what the editor does with the game. See [Game Link](#game-link).
 - **Prefabs** controls which prefab sources the editor uses.
 - **Appearance** sets the theme and the colours.
 
 The editor saves each change when you make it. Click **Close** to close the dialog. Press **Esc** in the search box to clear the search. Press **Esc** again to close the dialog.
+
+#### Game Link
+
+Select **Game Link** in **Edit > Settings...**.
+
+- **Teleport to the map view after export** is on by default. After a playtest export, the game moves the player to the centre of the map view. Turn it off to open the save and leave the player in place.
+- **Show the player when the game connects** is off by default. Turn it on to have **Show player** turn on by itself when the game has this world open. After you turn off **Show player**, it stays off until the game opens the world again.
+- **Bring the editor to the front when I type "editor" in the game** is off by default. Turn it on to have the editor come in front of the game. If this is off, or Windows does not permit it, the taskbar button of the editor flashes.
 
 #### Prefabs
 
@@ -284,7 +293,7 @@ Save the project to keep the path. Use **Clear path** to remove all points. Undo
 
 #### Show the player on the map
 
-When the game has this world open, the Game Link plug is green and the player buttons appear in the bottom-right corner of the map. The buttons stay while **Show player** is on or while there is a trail. Select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. When you ride in a vehicle, the arrow follows the direction you look, as shown on the game compass. The arrow updates about once a second.
+When the game has this world open, the Game Link plug is green and the player buttons appear in the bottom-right corner of the map. The buttons stay while **Show player** is on or while there is a trail. Select **Show player**. When the game has the same world open, a purple arrow shows where you are and which way you face. When you ride in a vehicle, the arrow follows the direction you look, as shown on the game compass. The arrow updates about once a second. To have **Show player** turn on by itself, turn on **Show the player when the game connects** in **Edit > Settings... > Game Link**. After you turn off **Show player**, it stays off until the game opens the world again.
 
 Select **Follow player** to keep the player in view. Any change you make to the view turns off **Follow player**. You can drag the map, zoom, or go to an issue. If Game Link loses its connection, the arrow fades and the status bar tells you. The arrow comes back when the game replies from the matching world. Clear **Show player** to hide the arrow.
 
@@ -305,7 +314,7 @@ You can add pins before you open the editor. Game Link keeps the pins when you c
 2. In the game, press **F1** to open the console.
 3. Enter `editor`.
 
-The editor centres the map on your place within a few seconds. It selects the POI you stand in when you are outside Land mode. If the editor is behind the game, its taskbar button flashes.
+The editor centres the map on your place within a few seconds. It selects the POI you stand in when you are outside Land mode. If the editor is behind the game, its taskbar button flashes. To have the editor come to the front, turn on **Bring the editor to the front when I type "editor" in the game** in **Edit > Settings... > Game Link**.
 
 Game Link keeps the request until the editor gets it, even when the editor is closed. It keeps only the newest request for each world.
 
@@ -1285,7 +1294,7 @@ To keep a save that you play, play it with a different name. Then use **Rebuild 
 
 While the editor waits for the game to save and go to the main menu, press **Shift-Esc** to stop waiting. The editor then does not write the world. The editor also stops by itself if the game closes.
 
-With Game Link, the game moves the player to the centre of the map view at the time you click **Export** in **Export World**. The status bar shows the coordinates. When the status bar shows the shortcut, press **Shift-Esc** to cancel the automatic teleport. The game continues to load. If the editor starts the game without Game Link, it shows the coordinates in the status bar.
+With Game Link, the game moves the player to the centre of the map view at the time you click **Export** in **Export World**. The status bar shows the coordinates. When the status bar shows the shortcut, press **Shift-Esc** to cancel the automatic teleport. The game continues to load. If the editor starts the game without Game Link, it shows the coordinates in the status bar. To open the save and leave the player in place, turn off **Teleport to the map view after export** in **Edit > Settings... > Game Link**. **Shift-Esc** then stops the wait for the game.
 
 If the game cannot open an old playtest save, the editor shows a message. To make a new playtest save, export again with **Start a new playtest save in the game**.
 
