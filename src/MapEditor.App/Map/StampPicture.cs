@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using System.IO;
+using System.Runtime.CompilerServices;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using MapEditor.Core.GameData;
@@ -16,20 +17,26 @@ public static class StampPicture
     /// <summary>Longest side of a picture, in pixels; bigger stamps are sampled down.</summary>
     private const int MaxSize = 256;
 
-    private static readonly ConcurrentDictionary<string, BitmapSource> Built = new(StringComparer.OrdinalIgnoreCase);
-    private static readonly ConcurrentDictionary<string, bool> Building = new(StringComparer.OrdinalIgnoreCase);
+    private sealed class LibraryPictures
+    {
+        public readonly ConcurrentDictionary<string, BitmapSource> Built = new(StringComparer.OrdinalIgnoreCase);
+        public readonly ConcurrentDictionary<string, bool> Building = new(StringComparer.OrdinalIgnoreCase);
+    }
+
+    private static readonly ConditionalWeakTable<StampLibrary, LibraryPictures> Pictures = new();
 
     /// <summary>The picture of a stamp if it is ready; otherwise starts building it and calls <paramref name="ready"/> on the UI thread when done.</summary>
     public static BitmapSource? Get(StampLibrary library, string name, Action ready)
     {
-        if (Built.TryGetValue(name, out var picture)) return picture;
-        if (!Building.TryAdd(name, true)) return null;
+        var pictures = Pictures.GetValue(library, static _ => new());
+        if (pictures.Built.TryGetValue(name, out var picture)) return picture;
+        if (!pictures.Building.TryAdd(name, true)) return null;
         var dispatcher = System.Windows.Application.Current.Dispatcher;
         Task.Run(() =>
         {
             try
             {
-                Built[name] = Build(library.Get(name));
+                pictures.Built[name] = Build(library.Get(name));
                 dispatcher.BeginInvoke(ready);
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException or KeyNotFoundException or UnauthorizedAccessException)
@@ -38,7 +45,7 @@ public static class StampPicture
             }
             finally
             {
-                Building.TryRemove(name, out _);
+                pictures.Building.TryRemove(name, out _);
             }
         });
         return null;

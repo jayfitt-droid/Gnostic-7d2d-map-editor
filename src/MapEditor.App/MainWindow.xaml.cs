@@ -336,6 +336,7 @@ public partial class MainWindow : Window
         // Keep the stamp picked before only if this game folder has it too (#19).
         if (_vm.SelectedStamp is not { } kept || !_vm.StampNames.Contains(kept))
             _vm.SelectedStamp = _vm.StampNames.FirstOrDefault(n => n.StartsWith("mountains")) ?? _vm.StampNames.FirstOrDefault();
+        UpdateToolState();
         Map.Prefabs = prefabs;
         LoadMixer();
         RebuildGameTour();
