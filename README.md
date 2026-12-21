@@ -43,7 +43,7 @@ The window is laid out like Microsoft Paint:
 | **Tool options** | For the other tools: settings and a one-line hint under the ribbon. The same ∨ hides them |
 | **Left rail** | The **size** slider of the paint brushes and roads |
 | **Map card** | What to do now, at the bottom left of the map. For a brush, it goes away after your first stroke |
-| **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more |
+| **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more. At the right of the map (**View > Side Panel on the Right** moves it) |
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
 **Edit > Settings... > Appearance** switches between **Flat**, the layout above, and **Modern**, with the menus in a slim title bar, one row of named tools and a side bar you can put on either side.
