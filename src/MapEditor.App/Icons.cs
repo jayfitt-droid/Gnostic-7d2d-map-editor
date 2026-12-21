@@ -61,6 +61,10 @@ public static class Icons
     public static Geometry Cursor { get; } = Make("M5,3 L5,19 L9,15 L12,21 L14.5,20 L11.5,14 L17,14 Z");
     public static Geometry Rectangle { get; } = Make("M3,5 H21 V19 H3 Z");
     public static Geometry Outline { get; } = Make("M4,14 C2,10 7,8 9,5 C12,1 14,6 17,6 C22,6 23,13 19,15 C16,17 16,21 12,20 C9,19 10,16 4,14 Z");
+    public static Geometry Shapes { get; } = Make("M3,9 A6,6 0 1 0 15,9 A6,6 0 1 0 3,9 Z M10,10 H21 V21 H10 Z");
+    public static Geometry Circle { get; } = Make("M4,12 A8,8 0 1 0 20,12 A8,8 0 1 0 4,12 Z");
+    public static Geometry Square { get; } = Make("M5,5 H19 V19 H5 Z");
+    public static Geometry LinearSlope { get; } = Make("M2,16 H5 L19,7 H22 M2,19 H22");
     public static Geometry Brush { get; } = Make("M9,13 L17,3 A2.2,2.2 0 0 1 21,6 L12,16 M9,13 C5,12 4,15 4,17 C4,19 3,20 2,21 C9,22 13,19 12,16 Z");
     public static Geometry Erase { get; } = Make("M3,13 L13,3 A2,2 0 0 1 16,3 L21,8 A2,2 0 0 1 21,11 L12,20 H8 L3,15 Z M8,8 L17,15 M12,20 H22");
     public static Geometry Picture { get; } = Make("M3,4 H21 V20 H3 Z M3,17 L8,12 L12,16 L17,10 L21,14 M8,8 H10");
@@ -77,7 +81,6 @@ public static class Icons
     public static Geometry ChevronDown { get; } = Make("M5,9 L12,16 L19,9");
     public static Geometry Size { get; } = Make("M4,20 L20,4 M4,14 L14,4 M10,20 L20,10");
     public static Geometry Generate { get; } = Make("M3,21 L15,9 M13,7 L17,11 M8,3 V7 M6,5 H10 M18,13 V17 M16,15 H20 M19,3 V6 M17.5,4.5 H20.5");
-    public static Geometry Strength { get; } = Make("M12,3 C12,3 6,10 6,14 A6,6 0 0,0 18,14 C18,10 12,3 12,3 Z M12,20 V12");
 
     public static Geometry Resize { get; } = Make("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15 M4,20 L20,4");
     public static Geometry Waves { get; } = Make("M2,6 Q4.5,3 7,6 T12,6 T17,6 T22,6 M2,12 Q4.5,9 7,12 T12,12 T17,12 T22,12 M2,18 Q4.5,15 7,18 T12,18 T17,18 T22,18");

@@ -555,6 +555,7 @@
                         <StackPanel>
                             <CheckBox Content="Side bar on the right" IsChecked="{Binding SideBarOnRight}" Margin="0,3" />
                             <CheckBox Content="Tool options" IsChecked="{Binding ShowToolOptions}" Margin="0,3" />
+                            <CheckBox Content="Tool panel on the right" IsChecked="{Binding ToolPanelOnRight}" Margin="0,3" />
                             <CheckBox Content="Mini map" IsChecked="{Binding ShowMiniMap}" Margin="0,3" />
                             <Separator Margin="0,6" />
                             <TextBlock Text="Tool names" FontWeight="SemiBold" Margin="0,0,0,4" />
@@ -624,6 +625,7 @@
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />
                     <MenuItem Header="Side Bar on the Ri_ght" IsCheckable="True" IsChecked="{Binding SideBarOnRight}"
                               Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}" />
+                    <MenuItem Header="Tool _Panel on the Right" IsCheckable="True" IsChecked="{Binding ToolPanelOnRight}" />
                     <MenuItem Header="_World Info" Click="WorldInfo_Click" />
                 </MenuItem>
                 <MenuItem Header="_World" IsEnabled="{Binding IsWorldMode}">
@@ -913,9 +915,9 @@
             </DockPanel>
         </Border>
 
-        <!-- Options for the active tool, in one strip under the ribbon. -->
+        <!-- Options for the active tool, in one strip under the ribbon, for the tools without a tool panel. -->
         <Border DockPanel.Dock="Top" Padding="12,6" BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding WorldOptionsVisible, Converter={StaticResource BoolToVisibility}}">
+                Visibility="{Binding OptionsStripVisible, Converter={StaticResource BoolToVisibility}}">
             <DockPanel>
                 <StackPanel DockPanel.Dock="Left" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,4,20,0">
                     <Path Data="{Binding CurrentTool.Icon}" Style="{StaticResource IconPath}" Width="16" Height="16"
@@ -944,19 +946,13 @@
                                 </StackPanel>
                             </WrapPanel>
                         </Grid>
-                        <!-- Modern theme (#63): brush size and strength, the palette's swatches and a short hint, in this row. -->
+                        <!-- Modern theme (#63): brush size, the palette's swatches and a short hint, in this row. -->
                         <StackPanel Orientation="Horizontal" Visibility="{Binding IsModernTheme, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasSize, Converter={StaticResource BoolToVisibility}}" ToolTip="Size ([ and ])">
                                 <TextBlock Text="Size" Style="{StaticResource OptionLabel}" />
                                 <Slider Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}" Width="120" VerticalAlignment="Center"
                                         AutomationProperties.Name="Brush size" />
                                 <TextBlock Text="{Binding SizeText}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="72" />
-                            </StackPanel>
-                            <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasStrength, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="Strength" Style="{StaticResource OptionLabel}" />
-                                <Slider Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}" Width="120" VerticalAlignment="Center"
-                                        AutomationProperties.Name="Brush strength" />
-                                <TextBlock Text="{Binding StrengthText}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
                             </StackPanel>
                             <ItemsControl ItemsSource="{Binding BiomeChoices}" Focusable="False" Margin="0,0,20,0" VerticalAlignment="Center"
                                           Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
@@ -989,7 +985,7 @@
                                        TextTrimming="CharacterEllipsis" MaxWidth="{Binding InlineHintMaxWidth}" VerticalAlignment="Center"
                                        Visibility="{Binding ShowInlineToolHint, Converter={StaticResource BoolToVisibility}}" />
                         </StackPanel>
-                        <!-- Brush shape, for the terrain and paint brushes and the road eraser. -->
+                        <!-- Brush shape, for the paint brushes and the road eraser. -->
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding HasRadius, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Shape" Style="{StaticResource OptionLabel}" />
                             <ComboBox ItemsSource="{Binding BrushShapes}" SelectedItem="{Binding BrushShape}" MinWidth="100" AutomationProperties.Name="Brush shape" />
@@ -1012,41 +1008,6 @@
                                     IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Jitter" />
                             <TextBlock Text="{Binding BiomeBrushJitter, StringFormat={}{0:0}%}" Style="{StaticResource OptionLabel}" Margin="8,0,0,0" MinWidth="40" />
                         </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBrushTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Edge" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding BrushFalloffs}" SelectedItem="{Binding BrushFalloff}" MinWidth="100" AutomationProperties.Name="Brush edge" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsFlattenTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Target height (m)" Style="{StaticResource OptionLabel}" />
-                            <TextBox Text="{Binding FlattenHeight, UpdateSourceTrigger=PropertyChanged, StringFormat=0.0}" Width="70"
-                                     AutomationProperties.Name="Target height" />
-                            <CheckBox Content="Lock height" IsChecked="{Binding FlattenLocked}" Margin="12,0,0,0"
-                                      ToolTip="Otherwise the height is picked where each stroke starts" />
-                            <CheckBox Content="Whole metres" IsChecked="{Binding FlattenWholeMetres}" Margin="12,0,0,0"
-                                      ToolTip="Round the height picked from the map to a whole metre, the height prefabs and levelled roads sit at" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsNoiseTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{Binding NoiseScale, StringFormat=Feature size {0:0} m}" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="4" Maximum="400" Value="{Binding NoiseScale}" Width="140" AutomationProperties.Name="Feature size" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsErodeTool, Converter={StaticResource BoolToVisibility}}">
-                            <CheckBox Content="Water" MinWidth="0" IsChecked="{Binding ErodeWater}" ToolTip="Cut gullies and move sediment downhill" />
-                            <CheckBox Content="Weather" MinWidth="0" IsChecked="{Binding ErodeWeather}" Margin="12,0,0,0" ToolTip="Move soil down steep slopes" />
-                        </StackPanel>
-
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="Stamp" Style="{StaticResource OptionLabel}" />
-                            <ComboBox ItemsSource="{Binding StampNames}" SelectedItem="{Binding SelectedStamp}" MinWidth="180" AutomationProperties.Name="Stamp" />
-                        </StackPanel>
-                        <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
-                            <TextBlock Text="{Binding StampRotation, StringFormat=Rotation {0:0}°  (Q / E)}" Style="{StaticResource OptionLabel}" />
-                            <Slider Minimum="0" Maximum="359" Value="{Binding StampRotation}" Width="120" AutomationProperties.Name="Stamp rotation" />
-                            <CheckBox Content="Additive" IsChecked="{Binding StampAdditive}" Margin="16,0,0,0" ToolTip="Add height instead of blending" />
-                            <CheckBox Content="Fill water" IsChecked="{Binding StampWater}"
-                                      Visibility="{Binding ShowStampWaterOption, Converter={StaticResource BoolToVisibility}}"
-                                      ToolTip="Fill the stamp's low ground with water (lake, river and water stamps always do)" />
-                        </StackPanel>
-
                         <StackPanel Style="{StaticResource OptionGroup}" Visibility="{Binding IsBiomeTool, Converter={StaticResource BoolToVisibility}}">
                             <TextBlock Text="Biome" Style="{StaticResource OptionLabel}" />
                             <ComboBox ItemsSource="{Binding BiomeChoices}" SelectedItem="{Binding SelectedBiome}" MinWidth="150" AutomationProperties.Name="Biome">
@@ -1285,13 +1246,13 @@
             </DockPanel>
         </Border>
 
-        <!-- Left rail: brush size and strength, like Paint's size and opacity sliders. -->
+        <!-- Left rail: brush size, like Paint's size slider. The second row keeps the slider at half height. -->
         <Border x:Name="LeftRail" DockPanel.Dock="Left" Width="{x:Static local:MainViewModel.FlatToolRailWidth}" Padding="0,10" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
             <Border.Style>
                 <Style TargetType="Border">
                     <Setter Property="Visibility" Value="{Binding WorldToolsVisible, Converter={StaticResource BoolToVisibility}}" />
                     <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsMountainRangeTool}" Value="True">
+                        <DataTrigger Binding="{Binding HasToolPanel}" Value="True">
                             <Setter Property="Visibility" Value="Collapsed" />
                         </DataTrigger>
                     </Style.Triggers>
@@ -1310,385 +1271,7 @@
                     <Slider Style="{StaticResource RailSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
                             AutoToolTipPrecision="0" AutomationProperties.Name="Brush size" />
                 </DockPanel>
-                <DockPanel Grid.Row="1" Visibility="{Binding HasStrength, Converter={StaticResource BoolToVisibility}}" Margin="0,10,0,0" ToolTip="Strength">
-                    <Path DockPanel.Dock="Top" Data="{x:Static local:Icons.Strength}" Style="{StaticResource IconPath}" Width="16" Height="16"
-                          Stroke="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <TextBlock DockPanel.Dock="Bottom" Text="{Binding StrengthText}" FontSize="11" TextAlignment="Center"
-                               Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Slider Style="{StaticResource RailSlider}" Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}"
-                            AutoToolTipPrecision="2" AutomationProperties.Name="Brush strength" />
-                </DockPanel>
             </Grid>
-        </Border>
-
-        <Border DockPanel.Dock="Left" Width="176" BorderThickness="0,0,1,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
-                Visibility="{Binding MountainRangeOptionsVisible, Converter={StaticResource BoolToVisibility}}">
-            <Border.Resources>
-                <Style x:Key="MountainIcon" TargetType="Path" BasedOn="{StaticResource IconPath}">
-                    <Setter Property="Width" Value="16" />
-                    <Setter Property="Height" Value="16" />
-                    <Setter Property="Stroke" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                    <Setter Property="Margin" Value="0,0,8,0" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Style.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Stroke" Value="{DynamicResource TextFillColorDisabledBrush}" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-                <Style x:Key="MountainHeading" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="14" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                </Style>
-                <Style x:Key="MountainPickerLabel" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="Margin" Value="0,0,0,5" />
-                </Style>
-                <Style x:Key="MountainPicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="MinWidth" Value="0" />
-                    <Setter Property="MinHeight" Value="32" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
-                <!-- A string stays the item's content for text search and automation. Fluent uses
-                     the same item content template for the closed picker. -->
-                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
-                    <Setter Property="ContentTemplate">
-                        <Setter.Value>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Path x:Name="ItemIcon" Style="{StaticResource MountainIcon}" />
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" />
-                                </StackPanel>
-                                <DataTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding}" Value="Mountains">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.MountainRange}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Hills">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Hills}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Highland">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Highland}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Gentle">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.GentleSlope}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Steep">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.SteepSlope}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Rock steps">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.RockSteps}" />
-                                    </DataTrigger>
-                                    <DataTrigger Binding="{Binding}" Value="Mixed">
-                                        <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.MixedSlopes}" />
-                                    </DataTrigger>
-                                </DataTemplate.Triggers>
-                            </DataTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-                <Style x:Key="MountainSection" TargetType="Border">
-                    <Setter Property="Margin" Value="12,0" />
-                    <Setter Property="Padding" Value="0,14,0,12" />
-                    <Setter Property="BorderThickness" Value="0,1,0,0" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                            <Setter Property="Margin" Value="7,0,7,8" />
-                            <Setter Property="Padding" Value="8,10,8,12" />
-                            <Setter Property="BorderThickness" Value="1" />
-                            <Setter Property="CornerRadius" Value="8" />
-                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-                <Style x:Key="MountainSliderRow" TargetType="DockPanel">
-                    <Setter Property="Margin" Value="0,10,0,3" />
-                </Style>
-                <Style x:Key="MountainSliderLabel" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="TextWrapping" Value="Wrap" />
-                    <Setter Property="Margin" Value="0,0,3,0" />
-                </Style>
-                <Style x:Key="MountainValue" TargetType="ContentControl">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Focusable" Value="False" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ContentControl">
-                                <Grid>
-                                    <Border x:Name="Pill" CornerRadius="5" Opacity="0.18" Visibility="Collapsed"
-                                            Background="{DynamicResource AccentFillColorDefaultBrush}" />
-                                    <ContentPresenter x:Name="ValueText" VerticalAlignment="Center" />
-                                </Grid>
-                                <ControlTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                        <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                                        <Setter TargetName="ValueText" Property="Margin" Value="5,1" />
-                                    </DataTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-                <ControlTemplate x:Key="MountainTrackButton" TargetType="RepeatButton">
-                    <Border Background="Transparent">
-                        <Border x:Name="Bar" Height="3" CornerRadius="1.5"
-                                Background="{DynamicResource ControlStrongFillColorDefaultBrush}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="Command" Value="{x:Static Slider.DecreaseLarge}">
-                            <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-                <Style x:Key="MountainSlider" TargetType="Slider">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-                    <Setter Property="Height" Value="22" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="Slider">
-                                <!-- Fluent's RepeatButton alignment would leave the bar at its desired width of zero. -->
-                                <Track x:Name="PART_Track" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
-                                    <Track.DecreaseRepeatButton>
-                                        <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"
-                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                      Template="{StaticResource MountainTrackButton}" />
-                                    </Track.DecreaseRepeatButton>
-                                    <Track.IncreaseRepeatButton>
-                                        <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"
-                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                      Template="{StaticResource MountainTrackButton}" />
-                                    </Track.IncreaseRepeatButton>
-                                    <Track.Thumb>
-                                        <Thumb Width="18" Height="22" Focusable="False">
-                                            <Thumb.Template>
-                                                <ControlTemplate TargetType="Thumb">
-                                                    <Grid Background="Transparent">
-                                                        <Ellipse x:Name="ThumbCircle" Width="14" Height="14" StrokeThickness="1"
-                                                                 Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                                                 Stroke="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
-                                                    </Grid>
-                                                    <ControlTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
-                                                            <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
-                                                            <Setter TargetName="ThumbCircle" Property="StrokeThickness" Value="2" />
-                                                            <Setter TargetName="ThumbCircle" Property="Stroke" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                                                        </DataTrigger>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsDragging" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorTertiaryBrush}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Thumb.Template>
-                                        </Thumb>
-                                    </Track.Thumb>
-                                </Track>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
-                <Style x:Key="MountainKeyCap" TargetType="Border">
-                    <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                    <Setter Property="BorderThickness" Value="1" />
-                    <Setter Property="CornerRadius" Value="3" />
-                    <Setter Property="Padding" Value="4,1" />
-                    <Setter Property="Margin" Value="0,0,5,0" />
-                </Style>
-                <Style x:Key="MountainReroll" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="Padding" Value="2,3" />
-                </Style>
-            </Border.Resources>
-            <DockPanel>
-                <Border DockPanel.Dock="Bottom" Padding="10,14">
-                    <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="BorderThickness" Value="0,1,0,0" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
-                                    <Setter Property="BorderThickness" Value="0" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </Border.Style>
-                    <Grid TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
-                            <Border Style="{StaticResource MountainKeyCap}">
-                                <TextBlock Text="Enter" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            </Border>
-                            <TextBlock Text="Build" VerticalAlignment="Center" />
-                        </StackPanel>
-                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                            <Border Style="{StaticResource MountainKeyCap}">
-                                <TextBlock Text="Esc" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                            </Border>
-                            <TextBlock Text="Cancel" VerticalAlignment="Center" />
-                        </StackPanel>
-                    </Grid>
-                </Border>
-                <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                    <ScrollViewer.Style>
-                        <Style TargetType="ScrollViewer">
-                            <Style.Triggers>
-                                <DataTrigger Binding="{Binding IsBusy}" Value="True">
-                                    <Setter Property="IsEnabled" Value="False" />
-                                </DataTrigger>
-                            </Style.Triggers>
-                        </Style>
-                    </ScrollViewer.Style>
-                    <StackPanel>
-                        <Grid Height="100" ClipToBounds="True">
-                            <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.06" />
-                            <Viewbox Height="63" VerticalAlignment="Bottom" Stretch="Fill" IsHitTestVisible="False">
-                                <Canvas Width="176" Height="63">
-                                    <Path Data="{x:Static local:MountainHeaderArtwork.Dots}" Opacity="0.33"
-                                          Fill="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                    <Path Data="{x:Static local:MountainHeaderArtwork.Ridges}"
-                                          Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" StrokeThickness="0.65">
-                                        <Path.OpacityMask>
-                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
-                                                <GradientStop Color="White" Offset="0" />
-                                                <GradientStop Color="#BFFFFFFF" Offset="0.58" />
-                                                <GradientStop Color="Transparent" Offset="1" />
-                                            </LinearGradientBrush>
-                                        </Path.OpacityMask>
-                                    </Path>
-                                </Canvas>
-                            </Viewbox>
-                            <TextBlock Text="Mountain range" FontSize="16" FontWeight="SemiBold" Margin="12,11,12,0"
-                                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                        </Grid>
-                        <StackPanel Margin="12,14,12,15">
-                            <TextBlock Text="Type" Style="{StaticResource MountainPickerLabel}" />
-                            <ComboBox Style="{StaticResource MountainPicker}" SelectedValue="{Binding MountainRangeType}"
-                                      SelectedValuePath="Tag" Margin="0,0,0,11" AutomationProperties.Name="Type">
-                                <ComboBoxItem Content="Mountains" Tag="{x:Static ops:MountainRangeType.Mountains}" />
-                                <ComboBoxItem Content="Hills" Tag="{x:Static ops:MountainRangeType.Hills}" />
-                                <ComboBoxItem Content="Highland" Tag="{x:Static ops:MountainRangeType.Highland}" />
-                            </ComboBox>
-                            <TextBlock Text="Foothills" Style="{StaticResource MountainPickerLabel}" />
-                            <ComboBox Style="{StaticResource MountainPicker}" SelectedValue="{Binding MountainRangeFoothills}"
-                                      SelectedValuePath="Tag" AutomationProperties.Name="Foothills">
-                                <ComboBoxItem Content="Gentle" Tag="{x:Static ops:MountainRangeFoothills.Gentle}" />
-                                <ComboBoxItem Content="Steep" Tag="{x:Static ops:MountainRangeFoothills.Steep}" />
-                                <ComboBoxItem Content="Rock steps" Tag="{x:Static ops:MountainRangeFoothills.RockSteps}" />
-                                <ComboBoxItem Content="Mixed" Tag="{x:Static ops:MountainRangeFoothills.Mixed}" />
-                            </ComboBox>
-                        </StackPanel>
-                        <Border Style="{StaticResource MountainSection}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                    <Path Data="{x:Static local:Icons.MountainRange}" Style="{StaticResource MountainIcon}" />
-                                    <TextBlock Text="Shape" Style="{StaticResource MountainHeading}" />
-                                </StackPanel>
-                                <DockPanel Style="{StaticResource MountainSliderRow}">
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource MountainValue}"
-                                                Content="{Binding MountainRangeHeight}" ContentStringFormat="{}{0} m" />
-                                    <TextBlock Text="Height" Style="{StaticResource MountainSliderLabel}" />
-                                </DockPanel>
-                                <Grid>
-                                    <!-- Zero is 200/450 of the way between the thumb's end positions.
-                                         Draw it behind the thumb and keep snapping at 1 m steps. -->
-                                    <Grid Margin="9,0" IsHitTestVisible="False" Opacity="{Binding Opacity, ElementName=MountainHeightSlider}">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="4*" />
-                                            <ColumnDefinition Width="5*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Grid.Column="1" Width="1" Height="9" HorizontalAlignment="Left"
-                                            Background="{DynamicResource TextFillColorPrimaryBrush}" />
-                                    </Grid>
-                                    <Slider x:Name="MountainHeightSlider" Style="{StaticResource MountainSlider}"
-                                            Minimum="-200" Maximum="250" Value="{Binding MountainRangeHeight}"
-                                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Height" />
-                                </Grid>
-                                <DockPanel Style="{StaticResource MountainSliderRow}">
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource MountainValue}"
-                                                Content="{Binding MountainRangeSlopeWidth}" ContentStringFormat="{}{0} m" />
-                                    <TextBlock Text="Slope width" Style="{StaticResource MountainSliderLabel}" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource MountainSlider}" Minimum="50" Maximum="1000" Value="{Binding MountainRangeSlopeWidth}"
-                                        TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Slope width" />
-                                <DockPanel Style="{StaticResource MountainSliderRow}">
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource MountainValue}"
-                                                Content="{Binding MountainRangeRidgeSpacing}" ContentStringFormat="{}{0} m" />
-                                    <TextBlock Text="Ridge spacing" Style="{StaticResource MountainSliderLabel}" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource MountainSlider}" Minimum="100" Maximum="2000" Value="{Binding MountainRangeRidgeSpacing}"
-                                        TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Ridge spacing" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource MountainSection}">
-                            <StackPanel>
-                                <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
-                                    <Path Data="{x:Static local:Icons.Layers}" Style="{StaticResource MountainIcon}" />
-                                    <TextBlock Text="Surface" Style="{StaticResource MountainHeading}" />
-                                </StackPanel>
-                                <DockPanel Style="{StaticResource MountainSliderRow}">
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource MountainValue}"
-                                                Content="{Binding MountainRangeRoughness}" ContentStringFormat="{}{0}%" />
-                                    <TextBlock Text="Roughness" Style="{StaticResource MountainSliderLabel}" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource MountainSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeRoughness}"
-                                        TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Roughness" />
-                                <DockPanel Style="{StaticResource MountainSliderRow}">
-                                    <ContentControl DockPanel.Dock="Right" Style="{StaticResource MountainValue}"
-                                                Content="{Binding MountainRangeCraggyPeaks}" ContentStringFormat="{}{0}%" />
-                                    <TextBlock Text="Craggy peaks" Style="{StaticResource MountainSliderLabel}" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource MountainSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeCraggyPeaks}"
-                                        TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Craggy peaks" />
-                            </StackPanel>
-                        </Border>
-                        <Border Style="{StaticResource MountainSection}">
-                            <StackPanel>
-                                <DockPanel Margin="0,0,0,8">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource MountainReroll}"
-                                            AutomationProperties.Name="Re-roll" Click="MountainRangeReroll_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
-                                                  Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="Re-roll" />
-                                        </StackPanel>
-                                    </Button>
-                                    <StackPanel Orientation="Horizontal">
-                                        <Path Data="{x:Static local:Icons.Hash}" Style="{StaticResource MountainIcon}" />
-                                        <TextBlock Text="Seed" Style="{StaticResource MountainHeading}" />
-                                    </StackPanel>
-                                </DockPanel>
-                                <TextBox x:Name="MountainRangeSeedBox" Style="{StaticResource DefaultTextBoxBaseStyle}"
-                                         Validation.ErrorTemplate="{DynamicResource DefaultTextBoxInvalidationStyle}"
-                                         MinWidth="0" MinHeight="32" FontSize="13" VerticalContentAlignment="Center"
-                                         Text="{Binding MountainRangeSeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seed" />
-                            </StackPanel>
-                        </Border>
-                    </StackPanel>
-                </ScrollViewer>
-            </DockPanel>
         </Border>
 
         <!-- Side panel: the prefab browser, validation issues and world info. -->
@@ -4365,6 +3948,572 @@
             </Grid>
         </Border>
 
+        <!-- The tool panel (#773): the settings of the terrain brushes and Mountain range, on the map's side of the side bar.
+             A later tool adds its header artwork (ToolHeaderArtwork), its sections and its card text. -->
+        <Border x:Name="ToolPanel" Width="{x:Static local:MainViewModel.ToolPanelWidth}" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Visibility="{Binding ToolPanelVisible, Converter={StaticResource BoolToVisibility}}">
+            <Border.Style>
+                <Style TargetType="Border">
+                    <Setter Property="DockPanel.Dock" Value="Left" />
+                    <Setter Property="BorderThickness" Value="0,0,1,0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding ToolPanelOnRight}" Value="True">
+                            <Setter Property="DockPanel.Dock" Value="Right" />
+                            <Setter Property="BorderThickness" Value="1,0,0,0" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+            </Border.Style>
+            <Border.Resources>
+                <Style x:Key="ToolPanelIcon" TargetType="Path" BasedOn="{StaticResource IconPath}">
+                    <Setter Property="Width" Value="16" />
+                    <Setter Property="Height" Value="16" />
+                    <Setter Property="Stroke" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <Setter Property="Margin" Value="0,0,8,0" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Stroke" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="ToolPanelHeading" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="14" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                </Style>
+                <Style x:Key="ToolPanelPickerLabel" TargetType="TextBlock">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="Margin" Value="0,0,0,5" />
+                </Style>
+                <Style x:Key="ToolPanelPicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="MinHeight" Value="32" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+                </Style>
+                <!-- An item's own value stays its content, for text search and automation. Fluent shows a picker's closed box
+                     with the item's container template, or with ItemTemplate for pickers that have ItemsSource. -->
+                <DataTemplate x:Key="ToolPanelPickerItem">
+                    <DockPanel>
+                        <Path x:Name="ItemIcon" DockPanel.Dock="Left" Style="{StaticResource ToolPanelIcon}" />
+                        <TextBlock Text="{Binding}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                    </DockPanel>
+                    <DataTemplate.Triggers>
+                        <DataTrigger Binding="{Binding}" Value="Mountains">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.MountainRange}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Hills">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Hills}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Highland">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Highland}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Gentle">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.GentleSlope}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Steep">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.SteepSlope}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Rock steps">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.RockSteps}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Mixed">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.MixedSlopes}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Circle">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Circle}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Square">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Square}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Smooth">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.GentleSlope}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Linear">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.LinearSlope}" />
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding}" Value="Hard">
+                            <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.SteepSlope}" />
+                        </DataTrigger>
+                        <Trigger SourceName="ItemIcon" Property="Data" Value="{x:Null}">
+                            <Setter TargetName="ItemIcon" Property="Visibility" Value="Collapsed" />
+                        </Trigger>
+                    </DataTemplate.Triggers>
+                </DataTemplate>
+                <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
+                    <Setter Property="ContentTemplate" Value="{StaticResource ToolPanelPickerItem}" />
+                </Style>
+                <Style x:Key="ToolPanelSection" TargetType="Border">
+                    <Setter Property="Margin" Value="12,0" />
+                    <Setter Property="Padding" Value="0,14,0,12" />
+                    <Setter Property="BorderThickness" Value="0,1,0,0" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                            <Setter Property="Margin" Value="7,0,7,8" />
+                            <Setter Property="Padding" Value="8,10,8,12" />
+                            <Setter Property="BorderThickness" Value="1" />
+                            <Setter Property="CornerRadius" Value="8" />
+                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="ToolPanelSliderRow" TargetType="DockPanel">
+                    <Setter Property="Margin" Value="0,10,0,3" />
+                </Style>
+                <Style x:Key="ToolPanelSliderLabel" TargetType="TextBlock">
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="TextWrapping" Value="Wrap" />
+                    <Setter Property="Margin" Value="0,0,3,0" />
+                </Style>
+                <Style x:Key="ToolPanelValue" TargetType="ContentControl">
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <Setter Property="VerticalAlignment" Value="Center" />
+                    <Setter Property="Focusable" Value="False" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="ContentControl">
+                                <Grid>
+                                    <Border x:Name="Pill" CornerRadius="5" Opacity="0.18" Visibility="Collapsed"
+                                            Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                                    <ContentPresenter x:Name="ValueText" VerticalAlignment="Center" />
+                                </Grid>
+                                <ControlTemplate.Triggers>
+                                    <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                        <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                        <Setter TargetName="ValueText" Property="Margin" Value="5,1" />
+                                    </DataTrigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+                <ControlTemplate x:Key="ToolPanelTrackButton" TargetType="RepeatButton">
+                    <Border Background="Transparent">
+                        <Border x:Name="Bar" Height="3" CornerRadius="1.5"
+                                Background="{DynamicResource ControlStrongFillColorDefaultBrush}" />
+                    </Border>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="Command" Value="{x:Static Slider.DecreaseLarge}">
+                            <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+                <Style x:Key="ToolPanelSlider" TargetType="Slider">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+                    <Setter Property="Height" Value="22" />
+                    <Setter Property="Template">
+                        <Setter.Value>
+                            <ControlTemplate TargetType="Slider">
+                                <!-- Fluent's RepeatButton alignment would leave the bar at its desired width of zero. -->
+                                <Track x:Name="PART_Track" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"
+                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                      Template="{StaticResource ToolPanelTrackButton}" />
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"
+                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                                      Template="{StaticResource ToolPanelTrackButton}" />
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Width="18" Height="22" Focusable="False">
+                                            <Thumb.Template>
+                                                <ControlTemplate TargetType="Thumb">
+                                                    <Grid Background="Transparent">
+                                                        <Ellipse x:Name="ThumbCircle" Width="14" Height="14" StrokeThickness="1"
+                                                                 Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                                                 Stroke="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+                                                    </Grid>
+                                                    <ControlTemplate.Triggers>
+                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Slider}}" Value="True">
+                                                            <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
+                                                            <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
+                                                            <Setter TargetName="ThumbCircle" Property="StrokeThickness" Value="2" />
+                                                            <Setter TargetName="ThumbCircle" Property="Stroke" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
+                                                        </Trigger>
+                                                        <Trigger Property="IsDragging" Value="True">
+                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorTertiaryBrush}" />
+                                                        </Trigger>
+                                                    </ControlTemplate.Triggers>
+                                                </ControlTemplate>
+                                            </Thumb.Template>
+                                        </Thumb>
+                                    </Track.Thumb>
+                                </Track>
+                            </ControlTemplate>
+                        </Setter.Value>
+                    </Setter>
+                    <Style.Triggers>
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter Property="Opacity" Value="0.45" />
+                        </Trigger>
+                    </Style.Triggers>
+                </Style>
+                <Style x:Key="ToolPanelKeyCap" TargetType="Border">
+                    <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="3" />
+                    <Setter Property="Padding" Value="4,1" />
+                    <Setter Property="Margin" Value="0,0,5,0" />
+                </Style>
+                <Style x:Key="ToolPanelReroll" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <Setter Property="FontWeight" Value="SemiBold" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="Padding" Value="2,3" />
+                </Style>
+                <Style x:Key="ToolPanelCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                    <Setter Property="FontSize" Value="13" />
+                    <Setter Property="MinWidth" Value="0" />
+                    <Setter Property="Margin" Value="0,6,0,0" />
+                    <!-- The content stays a string, for the automation name; long labels wrap. -->
+                    <Setter Property="ContentTemplate">
+                        <Setter.Value>
+                            <DataTemplate>
+                                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                            </DataTemplate>
+                        </Setter.Value>
+                    </Setter>
+                </Style>
+            </Border.Resources>
+            <DockPanel>
+                <Border DockPanel.Dock="Bottom" Padding="10,14"
+                        Visibility="{Binding IsMountainRangeTool, Converter={StaticResource BoolToVisibility}}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                    <Setter Property="BorderThickness" Value="0" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <Grid TextElement.FontSize="11" TextElement.Foreground="{DynamicResource TextFillColorSecondaryBrush}">
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Left">
+                            <Border Style="{StaticResource ToolPanelKeyCap}">
+                                <TextBlock Text="Enter" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="Build" VerticalAlignment="Center" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                            <Border Style="{StaticResource ToolPanelKeyCap}">
+                                <TextBlock Text="Esc" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Border>
+                            <TextBlock Text="Cancel" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Grid>
+                </Border>
+                <ScrollViewer x:Name="ToolPanelScroll" Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                    <ScrollViewer.Style>
+                        <Style TargetType="ScrollViewer">
+                            <Style.Triggers>
+                                <!-- Only Mountain range is off while the editor is busy; the brushes' settings stay usable. -->
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsBusy}" Value="True" />
+                                        <Condition Binding="{Binding IsMountainRangeTool}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="IsEnabled" Value="False" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ScrollViewer.Style>
+                    <StackPanel>
+                        <Grid Height="100" ClipToBounds="True">
+                            <Grid.ToolTip>
+                                <TextBlock Text="{Binding CurrentTool.Hint}" MaxWidth="280" TextWrapping="Wrap" />
+                            </Grid.ToolTip>
+                            <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.06" />
+                            <Viewbox Height="63" VerticalAlignment="Bottom" Stretch="Fill" IsHitTestVisible="False">
+                                <Canvas Width="176" Height="63">
+                                    <Path Data="{x:Static local:ToolHeaderArtwork.Dots}" Opacity="0.33"
+                                          Fill="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                    <Path Data="{Binding HeaderArtwork}"
+                                          Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" StrokeThickness="0.65">
+                                        <Path.OpacityMask>
+                                            <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                <GradientStop Color="White" Offset="0" />
+                                                <GradientStop Color="#BFFFFFFF" Offset="0.58" />
+                                                <GradientStop Color="Transparent" Offset="1" />
+                                            </LinearGradientBrush>
+                                        </Path.OpacityMask>
+                                    </Path>
+                                </Canvas>
+                            </Viewbox>
+                            <TextBlock Text="{Binding CurrentTool.Label}" AutomationProperties.HelpText="{Binding CurrentTool.Hint}" FontSize="16" FontWeight="SemiBold" Margin="12,11,12,0"
+                                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                        <!-- Mountain range. -->
+                        <StackPanel Visibility="{Binding IsMountainRangeTool, Converter={StaticResource BoolToVisibility}}">
+                            <StackPanel Margin="12,14,12,15">
+                                <TextBlock Text="Type" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" SelectedValue="{Binding MountainRangeType}"
+                                          SelectedValuePath="Tag" Margin="0,0,0,11" AutomationProperties.Name="Type">
+                                    <ComboBoxItem Content="Mountains" Tag="{x:Static ops:MountainRangeType.Mountains}" />
+                                    <ComboBoxItem Content="Hills" Tag="{x:Static ops:MountainRangeType.Hills}" />
+                                    <ComboBoxItem Content="Highland" Tag="{x:Static ops:MountainRangeType.Highland}" />
+                                </ComboBox>
+                                <TextBlock Text="Foothills" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" SelectedValue="{Binding MountainRangeFoothills}"
+                                          SelectedValuePath="Tag" AutomationProperties.Name="Foothills">
+                                    <ComboBoxItem Content="Gentle" Tag="{x:Static ops:MountainRangeFoothills.Gentle}" />
+                                    <ComboBoxItem Content="Steep" Tag="{x:Static ops:MountainRangeFoothills.Steep}" />
+                                    <ComboBoxItem Content="Rock steps" Tag="{x:Static ops:MountainRangeFoothills.RockSteps}" />
+                                    <ComboBoxItem Content="Mixed" Tag="{x:Static ops:MountainRangeFoothills.Mixed}" />
+                                </ComboBox>
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.MountainRange}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Shape" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeHeight}" ContentStringFormat="{}{0} m" />
+                                        <TextBlock Text="Height" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Grid>
+                                        <!-- Zero is 200/450 of the way between the thumb's end positions.
+                                             Draw it behind the thumb and keep snapping at 1 m steps. -->
+                                        <Grid Margin="9,0" IsHitTestVisible="False" Opacity="{Binding Opacity, ElementName=MountainHeightSlider}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="4*" />
+                                                <ColumnDefinition Width="5*" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="1" Width="1" Height="9" HorizontalAlignment="Left"
+                                                Background="{DynamicResource TextFillColorPrimaryBrush}" />
+                                        </Grid>
+                                        <Slider x:Name="MountainHeightSlider" Style="{StaticResource ToolPanelSlider}"
+                                                Minimum="-200" Maximum="250" Value="{Binding MountainRangeHeight}"
+                                                TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Height" />
+                                    </Grid>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeSlopeWidth}" ContentStringFormat="{}{0} m" />
+                                        <TextBlock Text="Slope width" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="50" Maximum="1000" Value="{Binding MountainRangeSlopeWidth}"
+                                            TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Slope width" />
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeRidgeSpacing}" ContentStringFormat="{}{0} m" />
+                                        <TextBlock Text="Ridge spacing" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="100" Maximum="2000" Value="{Binding MountainRangeRidgeSpacing}"
+                                            TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Ridge spacing" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Layers}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Surface" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeRoughness}" ContentStringFormat="{}{0}%" />
+                                        <TextBlock Text="Roughness" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeRoughness}"
+                                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Roughness" />
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeCraggyPeaks}" ContentStringFormat="{}{0}%" />
+                                        <TextBlock Text="Craggy peaks" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeCraggyPeaks}"
+                                            TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Craggy peaks" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}"
+                                                AutomationProperties.Name="Re-roll" Click="MountainRangeReroll_Click">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
+                                                      Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="Re-roll" />
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{x:Static local:Icons.Hash}" Style="{StaticResource ToolPanelIcon}" />
+                                            <TextBlock Text="Seed" Style="{StaticResource ToolPanelHeading}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <TextBox x:Name="MountainRangeSeedBox" Style="{StaticResource DefaultTextBoxBaseStyle}"
+                                             Validation.ErrorTemplate="{DynamicResource DefaultTextBoxInvalidationStyle}"
+                                             MinWidth="0" MinHeight="32" FontSize="13" VerticalContentAlignment="Center"
+                                             Text="{Binding MountainRangeSeed, UpdateSourceTrigger=PropertyChanged}" AutomationProperties.Name="Seed" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                        <!-- The terrain brushes and Stamp: Brush, Shape, then the tool's own section. -->
+                        <StackPanel>
+                            <StackPanel.Style>
+                                <Style TargetType="StackPanel">
+                                    <Setter Property="Margin" Value="0,9,0,8" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding IsMountainRangeTool}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </StackPanel.Style>
+                            <StackPanel Margin="12,14,12,6" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
+                                <TextBlock Text="Stamp" Style="{StaticResource ToolPanelPickerLabel}" />
+                                <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding StampNames}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding SelectedStamp}"
+                                          ToolTip="{Binding SelectedStamp}" AutomationProperties.Name="Stamp" />
+                            </StackPanel>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Brush}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Brush" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent" ToolTip="Size ([ and ])">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding SizeText}" />
+                                            <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
+                                                AutomationProperties.Name="Brush size" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent" ToolTip="Strength">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding StrengthText}" />
+                                            <TextBlock Text="Strength" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}"
+                                                AutomationProperties.Name="Brush strength" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsBrushTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Path Data="{x:Static local:Icons.Shapes}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Shape" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushShapes}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushShape}"
+                                              AutomationProperties.Name="Brush shape" />
+                                    <StackPanel Visibility="{Binding IsSquareBrush, Converter={StaticResource BoolToVisibility}}">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding BrushRotation}" ContentStringFormat="{}{0:0}&#176;" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="Rotation" Style="{StaticResource ToolPanelSliderLabel}" Margin="0,0,6,0" />
+                                                <Border Style="{StaticResource ToolPanelKeyCap}">
+                                                    <TextBlock Text="Q" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                </Border>
+                                                <Border Style="{StaticResource ToolPanelKeyCap}">
+                                                    <TextBlock Text="E" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                                </Border>
+                                            </StackPanel>
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding BrushRotation}" AutomationProperties.Name="Brush rotation" />
+                                    </StackPanel>
+                                    <TextBlock Text="Edge" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />
+                                    <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushFalloffs}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushFalloff}"
+                                              AutomationProperties.Name="Brush edge" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsFlattenTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Path Data="{x:Static local:Icons.Flatten}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Height" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Target height (m)" Style="{StaticResource ToolPanelPickerLabel}" />
+                                    <TextBox Style="{StaticResource DefaultTextBoxBaseStyle}" MinWidth="0" MinHeight="32" FontSize="13" VerticalContentAlignment="Center"
+                                             Text="{Binding FlattenHeight, UpdateSourceTrigger=PropertyChanged, StringFormat=0.0}" AutomationProperties.Name="Target height" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Lock height" IsChecked="{Binding FlattenLocked}"
+                                              ToolTip="Otherwise the height is picked where each stroke starts" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Whole metres" IsChecked="{Binding FlattenWholeMetres}"
+                                              ToolTip="Round the height picked from the map to a whole metre, the height prefabs and levelled roads sit at" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsNoiseTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Roughen}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Detail" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <StackPanel Background="Transparent">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                            Content="{Binding NoiseScale}" ContentStringFormat="{}{0:0} m" />
+                                            <TextBlock Text="Feature size" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="4" Maximum="400" Value="{Binding NoiseScale}"
+                                                AutomationProperties.Name="Feature size" />
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsErodeTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Erode}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Erosion" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Water" IsChecked="{Binding ErodeWater}" ToolTip="Cut gullies and move sediment downhill" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Weather" IsChecked="{Binding ErodeWeather}" ToolTip="Move soil down steep slopes" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}" Visibility="{Binding IsStampTool, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Stamp}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Placement" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                        Content="{Binding StampRotation}" ContentStringFormat="{}{0:0}&#176;" />
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="Rotation" Style="{StaticResource ToolPanelSliderLabel}" Margin="0,0,6,0" />
+                                            <Border Style="{StaticResource ToolPanelKeyCap}">
+                                                <TextBlock Text="Q" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            </Border>
+                                            <Border Style="{StaticResource ToolPanelKeyCap}">
+                                                <TextBlock Text="E" FontSize="11" FontWeight="SemiBold" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                            </Border>
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding StampRotation}" AutomationProperties.Name="Stamp rotation" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Additive" IsChecked="{Binding StampAdditive}" ToolTip="Add height instead of blending" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Fill water" IsChecked="{Binding StampWater}"
+                                              Visibility="{Binding ShowStampWaterOption, Converter={StaticResource BoolToVisibility}}"
+                                              ToolTip="Fill the stamp's low ground with water (lake, river and water stamps always do)" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+            </DockPanel>
+        </Border>
+
         <!-- Messages panel (#225): every status message of this session, under the map. It docks after the rail and the
              side panel, so they keep their full height. -->
         <Border x:Name="MessagesPanel" DockPanel.Dock="Bottom" Height="{Binding MessagesHeight}" BorderThickness="0,1,0,0"
@@ -4462,96 +4611,105 @@
             <map:PinMarkerOverlay x:Name="PinOverlay" IsHitTestVisible="False" ClipToBounds="True" />
             <map:PlayerMarkerOverlay x:Name="PlayerOverlay" IsHitTestVisible="False" ClipToBounds="True" />
 
-            <!-- Modern theme (#63): the tool's changing help, over the map so the map never moves. Clicks pass through it. -->
-            <Border HorizontalAlignment="Center" VerticalAlignment="Top" Margin="12" MaxWidth="640" Padding="12,8" CornerRadius="6" BorderThickness="1"
-                    IsHitTestVisible="False" Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
-                    BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
-                <Border.Style>
-                    <Style TargetType="Border">
-                        <Style.Triggers>
-                            <DataTrigger Binding="{Binding HintCardText}" Value="">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                            <DataTrigger Binding="{Binding IsModernTheme}" Value="False">
-                                <Setter Property="Visibility" Value="Collapsed" />
-                            </DataTrigger>
-                        </Style.Triggers>
-                    </Style>
-                </Border.Style>
-                <TextBlock Text="{Binding HintCardText}" Style="{StaticResource HintText}" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-            </Border>
-
-            <!-- Info card for the prefab selected on the map, or the trader the Trader tool places. -->
-            <Border Width="300" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="12" CornerRadius="8" BorderThickness="1"
-                    Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
-                    Visibility="{Binding ShowPrefabCard, Converter={StaticResource BoolToVisibility}}">
-                <ScrollViewer VerticalScrollBarVisibility="Auto">
-                    <StackPanel>
-                        <TextBlock Text="{Binding CardHeading}" Style="{StaticResource HintText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"
-                                   Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}" />
-                        <DockPanel>
-                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="✕" Padding="6,0"
+            <!-- The left column: the prefab info card above the map card, so the info card shrinks and scrolls. -->
+            <Grid HorizontalAlignment="Left">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*" />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <!-- Info card for the prefab selected on the map, or the trader the Trader tool places. -->
+                <Border Width="300" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="12" CornerRadius="8" BorderThickness="1"
+                        Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+                        Visibility="{Binding ShowPrefabCard, Converter={StaticResource BoolToVisibility}}">
+                    <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <StackPanel>
+                            <TextBlock Text="{Binding CardHeading}" Style="{StaticResource HintText}" TextTrimming="CharacterEllipsis" Margin="0,0,0,2"
+                                       Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}" />
+                            <DockPanel>
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="✕" Padding="6,0"
+                                        Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Deselect" AutomationProperties.Name="Deselect" Click="PrefabCardClose_Click" />
+                                <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="4,0" Click="CardFavourite_Click"
+                                        Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}"
+                                        ToolTip="Favourite (find it under Favourites in the prefab list)" AutomationProperties.Name="Favourite">
+                                    <TextBlock Style="{StaticResource FavouriteStarMark}">
+                                        <TextBlock.Text>
+                                            <MultiBinding Converter="{StaticResource FavouriteStar}">
+                                                <Binding Path="CardName" />
+                                                <Binding Path="Favourites" />
+                                            </MultiBinding>
+                                        </TextBlock.Text>
+                                    </TextBlock>
+                                </Button>
+                                <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1" Margin="6,0,4,0" VerticalAlignment="Center"
+                                        Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                        Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}">
+                                    <TextBlock Text="{Binding CardTierText}" FontSize="11" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
+                                </Border>
+                                <TextBlock Text="{Binding CardTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                           ToolTip="{Binding CardName}" />
+                            </DockPanel>
+                            <TextBlock Text="{Binding CardName}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                       Foreground="{DynamicResource TextFillColorSecondaryBrush}"
+                                       Visibility="{Binding ShowCardFileName, Converter={StaticResource BoolToVisibility}}" />
+                            <ContentControl Content="{Binding CardPrefab}" Style="{StaticResource PrefabPreview}"
+                                            MaxHeight="200" Margin="0,6,0,0" />
+                            <TextBlock Text="{Binding CardText}" Style="{StaticResource HintText}" Margin="0,6,0,0"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            <UniformGrid Columns="4" Margin="0,8,0,0"
+                                         Visibility="{Binding ShowCardButtons, Converter={StaticResource BoolToVisibility}}">
+                                <Button Content="↺ Q" ToolTip="Turn a quarter counter-clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnLeft_Click" />
+                                <Button Content="↻ E" ToolTip="Turn a quarter clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnRight_Click" />
+                                <Button Content="▲ PgUp" IsEnabled="{Binding CardHasActions}" ToolTip="Raise one block (the ground stays)" Margin="0,0,3,0" Padding="2,4" Click="PrefabRaise_Click" />
+                                <Button Content="▼ PgDn" IsEnabled="{Binding CardHasActions}" ToolTip="Lower one block (the ground stays)" Padding="2,4" Click="PrefabLower_Click" />
+                            </UniformGrid>
+                            <Button x:Name="ReplacePrefabTarget" Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
                                     Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Deselect" AutomationProperties.Name="Deselect" Click="PrefabCardClose_Click" />
-                            <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="4,0" Click="CardFavourite_Click"
-                                    Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}"
-                                    ToolTip="Favourite (find it under Favourites in the prefab list)" AutomationProperties.Name="Favourite">
-                                <TextBlock Style="{StaticResource FavouriteStarMark}">
-                                    <TextBlock.Text>
-                                        <MultiBinding Converter="{StaticResource FavouriteStar}">
-                                            <Binding Path="CardName" />
-                                            <Binding Path="Favourites" />
-                                        </MultiBinding>
-                                    </TextBlock.Text>
+                                    ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
+                                <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
+                            </Button>
+                            <Button Content="Delete  (Del)" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="PrefabDelete_Click"
+                                    Visibility="{Binding CardHasActions, Converter={StaticResource BoolToVisibility}}" />
+                            <Button Style="{StaticResource FlatButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Padding="4,2" Click="PrefabCardBack_Click"
+                                    Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Cancel the replacement and show the prefab on the map again (Esc)" AutomationProperties.Name="Back to the map prefab">
+                                <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
+                                    ← Back to <Run Text="{Binding SelectedMapPrefabName, Mode=OneWay}" />
                                 </TextBlock>
                             </Button>
-                            <Border DockPanel.Dock="Right" CornerRadius="4" Padding="6,1" Margin="6,0,4,0" VerticalAlignment="Center"
-                                    Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                    Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock Text="{Binding CardTierText}" FontSize="11" FontWeight="SemiBold"
-                                           Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
-                            </Border>
-                            <TextBlock Text="{Binding CardTitle}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
-                                       ToolTip="{Binding CardName}" />
-                        </DockPanel>
-                        <TextBlock Text="{Binding CardName}" FontSize="11" TextTrimming="CharacterEllipsis"
-                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}"
-                                   Visibility="{Binding ShowCardFileName, Converter={StaticResource BoolToVisibility}}" />
-                        <ContentControl Content="{Binding CardPrefab}" Style="{StaticResource PrefabPreview}"
-                                        MaxHeight="200" Margin="0,6,0,0" />
-                        <TextBlock Text="{Binding CardText}" Style="{StaticResource HintText}" Margin="0,6,0,0"
-                                   Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                        <UniformGrid Columns="4" Margin="0,8,0,0"
-                                     Visibility="{Binding ShowCardButtons, Converter={StaticResource BoolToVisibility}}">
-                            <Button Content="↺ Q" ToolTip="Turn a quarter counter-clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnLeft_Click" />
-                            <Button Content="↻ E" ToolTip="Turn a quarter clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnRight_Click" />
-                            <Button Content="▲ PgUp" IsEnabled="{Binding CardHasActions}" ToolTip="Raise one block (the ground stays)" Margin="0,0,3,0" Padding="2,4" Click="PrefabRaise_Click" />
-                            <Button Content="▼ PgDn" IsEnabled="{Binding CardHasActions}" ToolTip="Lower one block (the ground stays)" Padding="2,4" Click="PrefabLower_Click" />
-                        </UniformGrid>
-                        <Button x:Name="ReplacePrefabTarget" Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
-                                Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
-                                ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
-                            <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
-                        </Button>
-                        <Button Content="Delete  (Del)" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="PrefabDelete_Click"
-                                Visibility="{Binding CardHasActions, Converter={StaticResource BoolToVisibility}}" />
-                        <Button Style="{StaticResource FlatButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Padding="4,2" Click="PrefabCardBack_Click"
-                                Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}"
-                                ToolTip="Cancel the replacement and show the prefab on the map again (Esc)" AutomationProperties.Name="Back to the map prefab">
-                            <TextBlock TextTrimming="CharacterEllipsis" Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}">
-                                ← Back to <Run Text="{Binding SelectedMapPrefabName, Mode=OneWay}" />
-                            </TextBlock>
-                        </Button>
+                        </StackPanel>
+                    </ScrollViewer>
+                </Border>
+
+                <!-- The map card (#773): what to do now, then the facts. Clicks pass through it. UpdateMapCard places it. -->
+                <Border x:Name="MapCard" Grid.Row="1" HorizontalAlignment="Left" Margin="12" Padding="12,10" BorderThickness="1"
+                        IsHitTestVisible="False" Visibility="Collapsed" Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
+                        BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
+                    <Border.Style>
+                        <Style TargetType="Border">
+                            <Setter Property="CornerRadius" Value="4" />
+                            <Style.Triggers>
+                                <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                    <Setter Property="CornerRadius" Value="8" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <StackPanel x:Name="MapCardText" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
+                        <TextBlock x:Name="MapCardInstruction" Text="{Binding CardInstruction}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                        <Border x:Name="MapCardLine" Height="1" Margin="0,8" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                        <TextBlock x:Name="MapCardFacts" Text="{Binding CardFacts}" TextWrapping="Wrap" />
                     </StackPanel>
-                </ScrollViewer>
-            </Border>
+                </Border>
+            </Grid>
 
             <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
                     <RowDefinition Height="Auto" />
                 </Grid.RowDefinitions>
-                <StackPanel HorizontalAlignment="Right">
+                <StackPanel x:Name="PlayerButtons" HorizontalAlignment="Right">
                     <StackPanel.Style>
                         <Style TargetType="StackPanel">
                             <Setter Property="Margin" Value="12" />

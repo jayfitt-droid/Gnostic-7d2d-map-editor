@@ -85,6 +85,9 @@ public sealed class AppSettings
     /// <summary>In the Modern theme, whether the side bar is on the right of the map. The Flat theme always has it there.</summary>
     public bool SideBarOnRight { get; set; }
 
+    /// <summary>Whether the tool panel is on the right of the map (#773).</summary>
+    public bool ToolPanelOnRight { get; set; }
+
     /// <summary>Whether View > Mini Map is on.</summary>
     public bool ShowMiniMap { get; set; } = true;
 
