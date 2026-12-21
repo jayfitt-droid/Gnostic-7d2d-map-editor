@@ -820,13 +820,13 @@ The editor has eleven built-in presets. Each preset starts from the game's setti
 | Big cities | Half the game's town count. Each town can have up to 2.5 times the street tiles. |
 | Many cities | 2.5 times the game's town count. Uses the game's street tile limits. |
 | Many small towns | 150% of the game's towns and roadside stops. The maximum street tile count for each town is 60% of the game's limit, or the minimum if it is higher. |
-| Road trip | Two times the roadside stops. Highways have more bends. Two highways can connect the same towns. Bridges connect land that water divides. Other bridges can give a shorter route. |
+| Road trip | Two times the roadside stops. Highways have more bends. Two highways can connect the same towns. Shortcut bridges give a shorter route between islands. |
 | Frontier | Half the towns and 150% of the roadside stops. More wilderness POIs with higher difficulty. Gravel roads up to 1.5 km. |
 | Easy start | Easier wilderness POIs. Each town gets a trader. At least 20 spawns across all biomes, near roads and within 1.2 km of a trader. |
 | Hardcore | 70% of the game's town count. More wilderness POIs with higher difficulty. Two times the craters. |
 | Rugged | Plains 1, hills 3, mountains 6. Lakes on mountains. Three times the canyons. |
 | Flatlands | Plains 7, hills 3, no mountains. Half the canyons. |
-| Waterways | Long rivers of up to 12 stamps. Two times the lakes and rivers. Causeways up to 100 m. Bridges connect land that water divides. |
+| Waterways | Long rivers of up to 12 stamps. Two times the lakes and rivers. Causeways up to 100 m. |
 
 ### Common buttons
 
@@ -1044,7 +1044,7 @@ The ground next to a street tile keeps its height at the tile edge when the stag
 **Connections** has these settings.
 
 - **Join every town**: after the game's rules, the editor connects a group of towns that has no road to the other towns.
-- **Bridge islands** (with **Join every town**): the editor connects towns on different islands with bridges. It uses the game's bridge sections, `rwg_bridge_tile_01` and `rwg_bridge_end_01`. Each bridge goes straight north–south or east–west. A highway goes from each town to the bridge.
+- **Bridge islands** (with **Join every town**): the editor connects towns on different islands with bridges. It uses the game's bridge sections, `rwg_bridge_tile_01` and `rwg_bridge_end_01`. Each bridge goes straight north–south or east–west. A highway goes from each town to the bridge. On by default.
 
 These settings show when **Bridge islands** is on.
 
