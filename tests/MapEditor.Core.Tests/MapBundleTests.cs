@@ -263,6 +263,21 @@ public sealed class MapBundleTests : IDisposable
     }
 
     [Fact]
+    public void Cancel_after_the_last_file_keeps_the_existing_zip()
+    {
+        string zip = Path.Combine(_dir, "existing.zip");
+        File.WriteAllText(zip, "old zip");
+        using var cancel = new CancellationTokenSource();
+
+        Assert.Throws<OperationCanceledException>(() =>
+            MapBundle.Write(zip, Info(), [_world], Plan(), null,
+                progress => { if (progress.BytesDone == progress.BytesTotal) cancel.Cancel(); }, cancel.Token));
+
+        Assert.Equal("old zip", File.ReadAllText(zip));
+        Assert.False(File.Exists(zip + ".partial"));
+    }
+
+    [Fact]
     public void Cancel_leaves_no_zip_and_keeps_an_old_one()
     {
         var plan = Plan();

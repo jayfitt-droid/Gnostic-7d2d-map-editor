@@ -145,10 +145,10 @@ public static class MapBundle
             vanillaSeen.Count, [.. groups]);
     }
 
-    private static string? FullFolder(string? path)
+    internal static string? FullFolder(string? path)
     {
         if (string.IsNullOrWhiteSpace(path)) return null;
-        try { return Path.TrimEndingDirectorySeparator(Path.GetFullPath(path)); }
+        try { return WorldFiles.NormalizeFolder(path); }
         catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
     }
 
@@ -277,6 +277,7 @@ public static class MapBundle
                     }
                 }
             }
+            cancel.ThrowIfCancellationRequested();
             File.Move(temp, zipPath, overwrite: true);
         }
         catch

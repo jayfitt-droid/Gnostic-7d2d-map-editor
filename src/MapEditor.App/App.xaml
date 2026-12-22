@@ -6,6 +6,10 @@
              ThemeMode="System">
     <!-- ThemeMode="System": WPF's Fluent theme, following the Windows light/dark setting and accent colour. -->
     <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary Source="DialogStyles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
         <BooleanToVisibilityConverter x:Key="BoolToVisibility" />
         <local:RgbToBrushConverter x:Key="RgbToBrush" />
         <local:BackdropOpacityConverter x:Key="BackdropOpacity" />
@@ -48,19 +52,6 @@
                     <Setter Property="Foreground" Value="{DynamicResource SystemFillColorCautionBrush}" />
                 </Trigger>
             </Style.Triggers>
-        </Style>
-
-        <!-- A line icon from Icons.cs, drawn in the text colour of the control it sits in. -->
-        <Style x:Key="IconPath" TargetType="Path">
-            <Setter Property="Width" Value="20" />
-            <Setter Property="Height" Value="20" />
-            <Setter Property="Stretch" Value="Uniform" />
-            <Setter Property="StrokeThickness" Value="1.5" />
-            <Setter Property="StrokeLineJoin" Value="Round" />
-            <Setter Property="StrokeStartLineCap" Value="Round" />
-            <Setter Property="StrokeEndLineCap" Value="Round" />
-            <Setter Property="Stroke" Value="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Control}}" />
-            <Setter Property="SnapsToDevicePixels" Value="False" />
         </Style>
 
         <!-- Small grey label under each ribbon group, as in Paint. -->
@@ -362,5 +353,6 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        </ResourceDictionary>
     </Application.Resources>
 </Application>

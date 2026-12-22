@@ -53,6 +53,7 @@ public static class Icons
     public static Geometry Save { get; } = Make("M3,3 H17 L21,7 V21 H3 Z M7,3 V9 H16 V3 M7,21 V14 H17 V21");
     public static Geometry Undo { get; } = Make("M8,4 L3,9 L8,14 M3,9 H15 A6,6 0 0,1 15,21 H9");
     public static Geometry Redo { get; } = Make("M16,4 L21,9 L16,14 M21,9 H9 A6,6 0 0,0 9,21 H15");
+    public static Geometry Map { get; } = Make("M3,5 L9,3 15,6 21,4 V19 L15,21 9,18 3,20 Z M9,3 V18 M15,6 V21");
     public static Geometry Layers { get; } = Make("M12,3 L22,8 L12,13 L2,8 Z M2,12 L12,17 L22,12 M2,16 L12,21 L22,16");
     public static Geometry FoldedMap { get; } = Make("M3,6 L9,3 L15,6 L21,3 V18 L15,21 L9,18 L3,21 Z M9,3 V18 M15,6 V21");
     public static Geometry Validate { get; } = Make("M12,2 L20,5 V11 C20,16 16,20 12,22 C8,20 4,16 4,11 V5 Z M8,12 L11,15 L16,9");
