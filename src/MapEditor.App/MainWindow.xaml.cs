@@ -692,7 +692,7 @@ public partial class MainWindow : Window
                 "Package maps", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
-        var dialog = new PackageDialog(_install, _vm.Prefabs) { Owner = this };
+        var dialog = new PackageDialog(_install, _vm.Prefabs, _vm.IsModernTheme) { Owner = this };
         dialog.Packaged += (_, file) => RecordHistoryEvent($"Package: {file}");
         dialog.ShowDialog();
     }
