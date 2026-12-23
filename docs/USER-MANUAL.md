@@ -1277,7 +1277,7 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 1. Press **Ctrl+E**, or click **Export**.
 2. If the **Missing POIs** dialog opens, select one of the options below.
 3. To play the world, click **Use the game's GeneratedWorlds folder**. The editor selects the folder for the current install.
-4. Review the validation results under **Show the issues**. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
+4. Under **Validation**, select **Show issues** to review any errors or warnings. The list opens automatically if the world has errors. Double-click an issue to close the dialog and go to the issue on the map.
 
 The editor suggests the location of the last export or the world you opened. If that location is in another known game's `GeneratedWorlds` folder, the editor suggests the selected game's `GeneratedWorlds` folder. If the games share that location, the editor keeps it. Custom locations stay the same. The suggested world name stays the same when you change the game folder.
 
@@ -1297,14 +1297,14 @@ If the export folder already has a readable `main.ttw` with a world ID and the s
 
 If you export a world from game 3.x to a different folder for game 2.x, the editor checks the world's `main.ttw`. If the file is too new, the editor replaces it. It keeps the export folder's ID when the folder has a matching `main.ttw`. Otherwise, it gives the world a new ID. For game 2.x, the editor uses a compatible template from `GeneratedWorlds` when available. If there is no template, the editor writes a new `main.ttw`.
 
-Under **After export**, select **Do nothing**, **Start a new playtest save in the game**, **Open the playtest save in the game**, or **Rebuild the changed chunks in the open save**. The editor keeps your selection for the next export.
+Under **After export**, select **Do nothing**, **Start a new playtest save in the game**, **Open the playtest save in the game**, or **Rebuild changed chunks in the open save**. The editor keeps your selection for the next export.
 
 #### Open the world in the game
 
 The playtest save is a save named `<world> Playtest`. **Export World** has two options for it:
 
 - **Start a new playtest save in the game**: the game makes a new playtest save from the exported world. All of the world is new, also trees, POIs and enemy spawn points. The playtest player starts new: you lose the inventory, skills, quests, day and buildings of the old playtest save.
-- **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild the changed chunks in the open save](#rebuild-the-changed-chunks-in-the-open-save). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
+- **Open the playtest save in the game**: the game continues the playtest save. The game keeps the chunks that it already made in this save, so map changes do not show in those chunks. To update them, use [Rebuild changed chunks in the open save](#rebuild-changed-chunks-in-the-open-save). This option is unavailable until a playtest save exists. Put the pointer on the option to see why it is unavailable.
 
 Set the game folder in **Edit > Game Folder** to use these options. In **Export World**, click **Use the game's GeneratedWorlds folder**, or select another world folder that the game uses. The editor disables the options for other folders.
 
@@ -1314,7 +1314,7 @@ Before **Start a new playtest save in the game** opens the game, the editor make
 
 While the status bar shows "Backing up the playtest save", press **Shift-Esc** to cancel. The game then does not open the playtest save. If the editor did not start to delete the old playtest save, the old save and its old backups do not change. If you close the editor during this step, the editor first completes the step. If the world has changes that are not saved, the editor then asks if you want to save them. If you start to close the editor before the game opens the playtest save, the game does not open it, also if you then click **Cancel**.
 
-To keep a save that you play, play it with a different name. Then use **Rebuild the changed chunks in the open save** to update it. **Start a new playtest save in the game** changes only the `<world> Playtest` save. It does not change other saves.
+To keep a save that you play, play it with a different name. Then use **Rebuild changed chunks in the open save** to update it. **Start a new playtest save in the game** changes only the `<world> Playtest` save. It does not change other saves.
 
 - If the game does not run, the editor starts it and opens the playtest save.
 - If the game is at the main menu with Gnostic Game Link, the editor writes the world and opens the playtest save.
@@ -1328,9 +1328,9 @@ With Game Link, the game moves the player to the centre of the map view at the t
 
 If the game cannot open an old playtest save, the editor shows a message. To make a new playtest save, export again with **Start a new playtest save in the game**.
 
-#### Rebuild the changed chunks in the open save
+#### Rebuild changed chunks in the open save
 
-Start the game with Gnostic Game Link. Open a save that uses the world you export to. Play alone in this save. Select **Rebuild the changed chunks in the open save** in **Export World**. The editor shows the save name. Put the pointer on the option to see why you cannot select it.
+Start the game with Gnostic Game Link. Open a save that uses the world you export to. Play alone in this save. Select **Rebuild changed chunks in the open save** in **Export World**. The editor shows the save name. Put the pointer on the option to see why you cannot select it.
 
 The game rebuilds only the chunks that your map changes touch. A chunk is a square of 16 m by 16 m. The changes can be anywhere on the map. You do not have to go to them first. The editor compares the export with the world files that are already in the export folder. It finds changes to ground height, paint, water, biomes, radiation and POIs. For a POI that you add, move, turn or remove, it uses the old position and the new position. The game also rebuilds all of each POI on these chunks, so it does not cut a POI in half. Chunks that did not change keep their buildings, loot, bedrolls and land claims.
 
