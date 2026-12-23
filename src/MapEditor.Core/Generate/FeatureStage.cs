@@ -307,7 +307,7 @@ public static class FeatureStage
         var gone = features.Where(f => !f.ByHand && f.Drawn).ToList();
         var groups = alreadyLifted ?? GroupGroundEdit.Find(world, library, changed: gone.Select(f => f.Reach(world.Size)));
         if (alreadyLifted is null) groups.Lift(session, []);
-        TakeOut(world, gone, stamps, session, groups.StandingSites);
+        TakeOut(world, gone, stamps, session, groups.StandingSites, library);
         int removed = gone.Count;
         features.RemoveAll(f => !f.ByHand);
 
@@ -414,14 +414,15 @@ public static class FeatureStage
         return features.Where(f => selected.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain)).ToList();
     }
 
+    /// <param name="wilderness">The generated POIs that stay in the world: their ground records follow the ground.</param>
     internal static void Remove(World world, List<Feature> features, List<Feature> gone, StampLibrary stamps,
-        EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
+        EditSession session, PrefabLibrary library, PlacedGroupSites? sites, List<WildernessPoi>? wilderness = null)
     {
         if (gone.Count == 0) return;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var drawn = gone.Where(f => f.Drawn).ToList();
         if (sites is null) TakeOut(world, drawn, stamps, session, library);
-        else TakeOut(world, drawn, stamps, session, sites);
+        else TakeOut(world, drawn, stamps, session, sites, library, wilderness);
         features.RemoveAll(gone.Contains);
     }
 
@@ -445,8 +446,8 @@ public static class FeatureStage
     {
         if (hit.Count == 0) return 0;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        if (sites is null) TakeOut(world, hit, stamps, session, library);
-        else TakeOut(world, hit, stamps, session, sites);
+        if (sites is null) TakeOut(world, hit, stamps, session, library, comeBack: true);
+        else TakeOut(world, hit, stamps, session, sites, library, comeBack: true);
         foreach (var f in hit) f.Drawn = false;
         features.RemoveAll(f => !f.ByHand && !f.Drawn);
         return hit.Count;
@@ -880,23 +881,32 @@ public static class FeatureStage
     }
 
     /// <summary>Takes a drawn feature out: puts back the ground it lowered and clears the water it filled, if still its.</summary>
-    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PrefabLibrary library)
+    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PrefabLibrary library,
+        bool comeBack = false)
     {
         if (features.Count == 0) return;
         var groups = GroupGroundEdit.Find(world, library, changed: features.Select(f => f.Reach(world.Size)));
         groups.Lift(session, []);
-        TakeOut(world, features, stamps, session, groups.StandingSites);
+        TakeOut(world, features, stamps, session, groups.StandingSites, library, comeBack: comeBack);
         groups.LevelAgain(session);
     }
 
-    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PlacedGroupSites sites)
+    // Loose prefabs that stay keep their level ground, so take out the ones that go before this. With comeBack, the features
+    // placed by hand are drawn again later: all their ground goes back, so drawing them levels it under the prefabs again.
+    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PlacedGroupSites sites,
+        PrefabLibrary library, List<WildernessPoi>? wilderness = null, bool comeBack = false)
     {
-        foreach (var f in features)
-        {
-            session.Touch(world.Height, f.Reach(world.Size));
-            Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
-            ClearWater(world, f, session, sites);
-        }
+        if (features.Count == 0) return;
+        foreach (var f in features) session.Touch(world.Height, f.Reach(world.Size));
+        var gone = features.Where(f => !comeBack || !f.ByHand).ToList();
+        if (gone.Count > 0)
+            FeatureGround.PutBack(world, library, wilderness, [.. gone.Select(f => f.Reach(world.Size))], session, () =>
+            {
+                foreach (var f in gone) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
+            });
+        // Last, as a prefab's ground must still be level when the others go.
+        foreach (var f in features.Except(gone)) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
+        foreach (var f in features) ClearWater(world, f, session, sites);
     }
 
     private static void ClearWater(World world, Feature f, EditSession session, PlacedGroupSites? sites = null)

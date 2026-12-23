@@ -9,7 +9,7 @@ namespace MapEditor.Core.Generate;
 /// <summary>The ground a road or prefab replaced, stored as compressed row runs.</summary>
 internal static class GroundRecord
 {
-    private const int Block = 64;
+    internal const int Block = 64;
 
     /// <summary>
     /// Copies a record so it no longer puts back any heights: each height entry's before and after become the cell's
@@ -46,6 +46,50 @@ internal static class GroundRecord
             }
             return run with { Values = values };
         }));
+
+    /// <summary>A cell's height as a record left it, and the height it has there now. Not known where something else changed the cell.
+    /// <paramref name="Moved"/> is whether a record already puts the cell back at its moved height.</summary>
+    internal readonly record struct MovedCell(int Was, int Now, bool Known = true, bool Moved = false);
+
+    /// <summary>
+    /// Copies a record made on ground that has moved since (#814). <paramref name="change"/> gives a cell's height before the
+    /// move, its height now, and its height after the move without the records' items: what the record puts back moves by the
+    /// difference between the last and the first. Call it for the newest record first. <paramref name="under"/> carries each cell
+    /// (x + z * <paramref name="size"/>) on to the next older record. Cells changed after the record was made stay as recorded.
+    /// </summary>
+    internal static byte[] MoveHeights(byte[] ground, int size, Dictionary<int, MovedCell> under,
+        Func<int, int, (ushort Before, ushort Now, ushort Without)> change)
+    {
+        if (ground.Length == 0) return ground;
+        bool any = false;
+        var runs = ReadRuns(ground).Select(run =>
+        {
+            if (!IsHeight(run.Kind)) return run;
+            var values = run.Values;
+            for (int i = 0; i < run.Count; i++)
+            {
+                int x = run.X0 + i, key = x + run.Z * size;
+                var (was, now, without) = change(x, run.Z);
+                if (was == now && was == without) continue;
+                if (!under.TryGetValue(key, out var cell)) cell = new(was, now);
+                if (!cell.Known) continue;
+                if (run.Kind == 4 && values[2 * i + 1] != cell.Was)
+                {
+                    under[key] = cell with { Known = false };
+                    continue;
+                }
+                int before = run.Kind == 4 ? values[2 * i] : cell.Was + values[i];
+                int moved = Math.Clamp(before + without - was, 0, ushort.MaxValue);
+                if (run.Kind == 4) (values[2 * i], values[2 * i + 1]) = (moved, cell.Now);
+                else values[i] = moved - cell.Now;
+                under[key] = new(before, moved, Moved: true);
+                any = true;
+            }
+            // Kind 1 holds short changes only.
+            return run.Kind == 1 && values.Any(v => v is < short.MinValue or > short.MaxValue) ? run with { Kind = 3 } : run;
+        }).ToList();
+        return any ? WriteRuns(runs) : ground;
+    }
 
     /// <summary>Prevents later removal of placed items from restoring ground replaced by a heightmap import.</summary>
     internal static void ForgetPlacedHeights(World world, GeneratorSettings? generator, List<PlacedBridge>? bridges, EditSession session, GridRect fullWorld)
@@ -529,7 +573,7 @@ internal static class GroundRecord
     /// <summary>Adds water entries to a record.</summary>
     internal static byte[] AddWater(byte[] ground, IEnumerable<GroundRun> water) => WriteRuns([.. ReadRuns(ground), .. water]);
 
-    /// <summary>Adds height entries to a record for cells it doesn't have yet, given row by row.</summary>
+    /// <summary>Adds height entries to a record, given row by row. They come first, so a cell the record already has goes back in two steps.</summary>
     internal static byte[] AddHeights(byte[] ground, IReadOnlyList<EasedCell> cells)
     {
         var added = new List<GroundRun>();

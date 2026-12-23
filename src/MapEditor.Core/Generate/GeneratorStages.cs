@@ -78,7 +78,6 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
                 taken.Remove(b);
                 bridgesDown++;
             }
-        int features = FeatureStage.TakeDown(world, settings.PlacedFeatures, oldFeatures, data.Stamps, session, data.Prefabs, sitesStillLevel);
         // An area run takes down the towns in the area and its blend band and drops their sites with the planned ones
         // there: the editor plans no town on the new ground by itself (#348). The question before the run uses the same
         // list.
@@ -89,6 +88,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
+        // After the towns and prefabs: a loose prefab still in the world keeps its ground (#814).
+        int features = FeatureStage.TakeDown(world, settings.PlacedFeatures, oldFeatures, data.Stamps, session, data.Prefabs, sitesStillLevel);
         var mode = settings.BiomeMode;
         bool byHeight = mode == TerrainBiomeMode.ByHeight;
         BiomeLayoutSettings? replan = null;
@@ -267,11 +268,12 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var groups = LiftForTakeDown(GeneratorStage.Highways, session, takeBridges: true, FeatureAreas(gone));
         var protection = groups.StandingSites;
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session, protection);
-        // Stage 3 sits on the towns' ground, so its generated features come out next. Features placed by hand stay.
+        // The towns go before the features, or their prefabs would keep the ground under them (#814).
+        int towns = TakeDownTowns(settings.Sites, null, session);
+        // Features placed by hand stay.
         int features = RemoveFeatures(session, gone, protection);
         // New towns make a features run out of date, also one that placed nothing.
         if (!settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
-        int towns = TakeDownTowns(settings.Sites, null, session);
         groups.LevelAgain(session);
         changes = RestoreBridges(taken, session, changes with { Towns = towns, Features = features });
         // Plan on the ground as it is now, with the bridges back and without the towns that came down.
@@ -590,7 +592,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     private int RemoveFeatures(EditSession session, List<Feature> gone, PlacedGroupSites sites)
     {
         int removed = gone.Count(f => f.Drawn);
-        FeatureStage.Remove(world, settings.PlacedFeatures, gone, data.Stamps, session, data.Prefabs, sites);
+        FeatureStage.Remove(world, settings.PlacedFeatures, gone, data.Stamps, session, data.Prefabs, sites, settings.PlacedWilderness);
         if (removed > 0) ClearRoadPlan(session);
         return removed;
     }

@@ -719,4 +719,452 @@ public sealed class FeatureStageTests : IDisposable
         }
         Assert.True(features.Last(f => f.Kind == FeatureKind.River).WaterLevel < features[0].WaterLevel);
     }
+
+    // ---- Loose prefabs on a feature that comes out (#814) ----
+
+    private static readonly PrefabLibrary Loose = PrefabLibrary.Of(
+    [
+        new PrefabInfo("shop", "", new Int3(30, 12, 24), -2, 0, 0, [], null),
+        new PrefabInfo("part_shed", "", new Int3(6, 4, 6), 0, 0, 0, [], null),
+        new PrefabInfo("rwg_tile_downtown_cap", "", new Int3(150, 20, 150), 0, 0, 0, [], null),
+    ]);
+
+    private sealed record Site(World World, GeneratorSettings Settings, GeneratorStages Stages, UndoStack Undo, EditRunner Edits, ushort[] Ground);
+
+    private Site OnUnevenGround(Func<int, int, float>? ground = null)
+    {
+        var world = WorldWithGround(ground ?? ((x, z) => 70 + x * 0.01f + 2 * MathF.Sin(z / 60f)), 1024);
+        world.Biomes = TestWorlds.SplitBiomes(world.Size / 4, world.Size / 4, [BiomeLayout.ForestColor]);
+        var settings = new GeneratorSettings();
+        var undo = new UndoStack();
+        return new(world, settings, new GeneratorStages(world, settings, new(_stamps, Mixer, Loose, BiomeTable.Vanilla)), undo,
+            new EditRunner(undo), (ushort[])world.Height.Data.Clone());
+    }
+
+    /// <summary>Presses in a feature about 540 m wide.</summary>
+    private Feature Press(Site s, FeatureKind kind, int x = 500, int z = 500, float baseHeight = 40)
+    {
+        var options = new FeatureOptions { Rows = [new FeatureRow { Kind = kind, Count = 1, ScaleMin = 3, ScaleMax = 3 }] };
+        Assert.True(s.Edits.Run(s.World, "Place feature", session => FeatureStage.PlaceByHand(s.World, kind, x, z, options,
+            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, baseHeight, 1, session)));
+        return s.Settings.PlacedFeatures[^1];
+    }
+
+    private static PrefabInstance Stand(Site s, int x, int z, string name = "shop", bool flatten = true)
+    {
+        var info = Loose.Find(name)!;
+        PrefabInstance? placed = null;
+        Assert.True(s.Edits.Run(s.World, "Place prefab", session => placed = Stand(s, info, x, z, session, flatten)));
+        return placed!;
+    }
+
+    private static PrefabInstance Stand(Site s, PrefabInfo info, int x, int z, EditSession session, bool flatten = true)
+    {
+        int gx = s.World.GridToWorld(x), gz = s.World.GridToWorld(z);
+        int ground = PrefabPlacer.MedianGround(s.World, PrefabPlacer.Footprint(s.World, info, gx, gz, 0));
+        return PrefabPlacer.Place(s.World, info, new PrefabSpot(gx, PrefabPlacer.PrefabY(info, ground), gz, 0), flatten, session, library: Loose);
+    }
+
+    private static void Drop(Site s, params Feature[] which) =>
+        Assert.True(s.Edits.Run(s.World, "Drop", session => s.Stages.DropFeatures(session, which)));
+
+    private static float Metres(Site s, int x, int z) => World.HeightToMetres(s.World.Height[x, z]);
+
+    private static void AssertLevel(Site s, PrefabInstance prefab)
+    {
+        int level = PrefabPlacer.GroundUnder(Loose.Find(prefab.Name)!, prefab.Position.Y);
+        ushort raw = World.MetresToHeight(level);
+        var f = PrefabPlacer.Footprint(s.World, prefab, Loose);
+        for (int z = f.Z0; z < f.Z1; z++)
+            for (int x = f.X0; x < f.X1; x++) Assert.Equal(raw, s.World.Height[x, z]);
+    }
+
+    /// <summary>No two neighbouring cells within 200 m of the prefab differ by more than <paramref name="most"/> metres.</summary>
+    private static void AssertNoStep(Site s, PrefabInstance prefab, float most = 0.75f)
+    {
+        var f = PrefabPlacer.Footprint(s.World, prefab, Loose);
+        var area = new GridRect(f.X0 - 200, f.Z0 - 200, f.X1 + 200, f.Z1 + 200).Clamp(s.World.Size - 1, s.World.Size - 1);
+        float worst = 0;
+        for (int z = area.Z0; z < area.Z1; z++)
+            for (int x = area.X0; x < area.X1; x++)
+                worst = Math.Max(worst, Math.Max(Math.Abs(Metres(s, x, z) - Metres(s, x + 1, z)), Math.Abs(Metres(s, x, z) - Metres(s, x, z + 1))));
+        Assert.InRange(worst, 0, most);
+    }
+
+    private static int DifferentCells(Site s, GridRect? outside = null)
+    {
+        int count = 0;
+        for (int i = 0; i < s.Ground.Length; i++)
+            if (s.Ground[i] != s.World.Height.Data[i] && outside?.Contains(i % s.World.Size, i / s.World.Size) != true) count++;
+        return count;
+    }
+
+    /// <summary>Metres east of the prefab where the ground is as it was before the feature.</summary>
+    private static int SlopeWidth(Site s, PrefabInstance prefab)
+    {
+        var f = PrefabPlacer.Footprint(s.World, prefab, Loose);
+        int z = (f.Z0 + f.Z1) / 2, x = s.World.Size - 1;
+        while (x >= f.X1 && s.World.Height[x, z] == s.Ground[x + z * s.World.Size]) x--;
+        return x - f.X1 + 1;
+    }
+
+    [Theory]
+    [InlineData(FeatureKind.Lake)]
+    [InlineData(FeatureKind.Crater)]
+    public void A_poi_on_a_removed_feature_keeps_its_level_ground_with_a_slope_around_it(FeatureKind kind)
+    {
+        var s = OnUnevenGround();
+        var feature = Press(s, kind);
+        var shop = Stand(s, 485, 488);
+        var position = shop.Position;
+        var before = (ushort[])s.World.Height.Data.Clone();
+        var water = (byte[])s.World.Water!.Data.Clone();
+
+        Drop(s, feature);
+
+        Assert.Equal(position, Assert.Single(s.World.Prefabs).Position);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        Assert.Equal(0, Wet(s.World));
+        Assert.InRange(SlopeWidth(s, shop), 60, 90);
+        Assert.Equal(0, DifferentCells(s, new GridRect(380, 380, 620, 620)));
+
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Equal(before, s.World.Height.Data);
+        Assert.Equal(water, s.World.Water.Data);
+        Assert.Single(s.Settings.PlacedFeatures);
+    }
+
+    [Fact]
+    public void The_slope_is_wider_for_a_larger_height_difference_and_no_shorter_than_the_normal_blend()
+    {
+        int Width(float baseHeight)
+        {
+            var s = OnUnevenGround((_, _) => 70);
+            var feature = Press(s, FeatureKind.Lake, baseHeight: baseHeight);
+            var shop = Stand(s, 485, 488);
+            Drop(s, feature);
+            AssertLevel(s, shop);
+            return SlopeWidth(s, shop);
+        }
+
+        // The lake stamp digs half its base height in the middle.
+        int shallow = Width(4), middle = Width(20), deep = Width(40);
+        Assert.InRange(shallow, 12, PrefabPlacer.PoiBlend);
+        Assert.InRange(middle, 32, 42);
+        Assert.InRange(deep, 70, 82);
+    }
+
+    [Fact]
+    public void Pieces_of_an_ungrouped_group_keep_their_ground_when_the_feature_goes()
+    {
+        var s = OnUnevenGround();
+        var feature = Press(s, FeatureKind.Crater);
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test",
+            [new("shop", new Int3(0, 41, 0), 0), new("shop", new Int3(45, 41, 0), 0)]), Loose);
+        Assert.True(s.Edits.Run(s.World, "Group", session => new PoiGroupPlacer(s.World, Loose).Place(group, 500, 500, 0, session)));
+        Assert.True(s.Edits.Run(s.World, "Ungroup", session =>
+            new PrefabGroup(s.World, Loose, [s.World.Prefabs[0]], []).Ungroup(session)));
+        Assert.All(s.World.Prefabs, p => Assert.Null(p.Group));
+        var levels = s.World.Prefabs.Select(p => s.World.Height[s.World.WorldToGrid(p.Position.X) + 5, s.World.WorldToGrid(p.Position.Z) + 5]).ToArray();
+
+        Drop(s, feature);
+
+        Assert.Equal(2, s.World.Prefabs.Count);
+        for (int i = 0; i < 2; i++)
+        {
+            var f = PrefabPlacer.Footprint(s.World, s.World.Prefabs[i], Loose);
+            for (int z = f.Z0; z < f.Z1; z++)
+                for (int x = f.X0; x < f.X1; x++) Assert.Equal(levels[i], s.World.Height[x, z]);
+            AssertNoStep(s, s.World.Prefabs[i]);
+        }
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_feature_placed_on_top_of_a_poi_comes_out_exactly(bool flatten)
+    {
+        var s = OnUnevenGround();
+        Stand(s, 485, 488, flatten: flatten);
+        Stand(s, 740, 480, flatten: flatten); // Partly outside the crater.
+        var ground = (ushort[])s.World.Height.Data.Clone();
+        var feature = Press(s, FeatureKind.Crater);
+        Assert.NotEqual(ground, s.World.Height.Data);
+
+        Drop(s, feature);
+
+        Assert.Equal(ground, s.World.Height.Data);
+    }
+
+    [Fact]
+    public void Features_without_a_poi_come_out_exactly()
+    {
+        var s = OnUnevenGround();
+        var lake = Press(s, FeatureKind.Lake);
+        var crater = Press(s, FeatureKind.Crater, 620, 560);
+        Stand(s, 900, 900, flatten: false);
+
+        Drop(s, lake, crater);
+
+        Assert.Equal(s.Ground, s.World.Height.Data);
+    }
+
+    [Theory]
+    [InlineData(15)]
+    [InlineData(120)]
+    public void A_poi_at_the_edge_of_a_feature_keeps_its_ground_without_a_step_or_a_ditch(int inside)
+    {
+        var s = OnUnevenGround((_, _) => 70);
+        var feature = Press(s, FeatureKind.Crater);
+        int rim = Enumerable.Range(500, 400).First(x => s.World.Height[x, 500] == s.Ground[x + 500 * s.World.Size]);
+        var shop = Stand(s, rim - inside, 488);
+        int level = PrefabPlacer.GroundUnder(Loose.Find("shop")!, shop.Position.Y);
+        Drop(s, feature);
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        // Nothing of the crater is left as a ditch beside the POI.
+        for (int x = 400; x < rim - inside; x++) Assert.InRange(Metres(s, x, 500), level - 0.05f, 70.5f);
+    }
+
+    [Fact]
+    public void A_poi_on_two_overlapping_features_keeps_its_ground_when_both_go()
+    {
+        var s = OnUnevenGround();
+        var lake = Press(s, FeatureKind.Lake, 460, 500);
+        var crater = Press(s, FeatureKind.Crater, 560, 500);
+        var shop = Stand(s, 495, 488);
+
+        Drop(s, lake, crater);
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        Assert.Equal(0, DifferentCells(s, new GridRect(330, 330, 690, 680)));
+    }
+
+    [Fact]
+    public void Two_pois_close_together_both_keep_their_ground()
+    {
+        var s = OnUnevenGround();
+        var lake = Press(s, FeatureKind.Lake);
+        var a = Stand(s, 440, 488);
+        var b = Stand(s, 530, 488);
+
+        Drop(s, lake);
+
+        AssertLevel(s, a);
+        AssertLevel(s, b);
+        AssertNoStep(s, a);
+    }
+
+    /// <summary>Stands a shop that belongs to the wilderness stage, with a record of the kind asked for.</summary>
+    private static WildernessPoi StandWilderness(Site s, int x, int z, int order, byte kind)
+    {
+        var info = Loose.Find("shop")!;
+        var poi = new WildernessPoi { Name = "shop", X = s.World.GridToWorld(x), Z = s.World.GridToWorld(z), Drawn = true, Order = order };
+        Assert.True(s.Edits.Run(s.World, "Wilderness", session =>
+        {
+            var before = s.World.Height.Clone();
+            var area = new GridRect(x - 25, z - 25, x + 60, z + 60);
+            PrefabInstance? made = null;
+            poi.Ground = GroundRecord.Capture(s.World, [area], () => made = Stand(s, info, x, z, session));
+            if (kind != 4) poi.Ground = LegacyRecord(kind, before, s.World.Height, area);
+            poi.Prefabs = [PlacedPrefab.Of(made!)];
+            session.TouchList(s.Settings.PlacedWilderness, p => p.Clone(), GridRect.Empty);
+            s.Settings.PlacedWilderness.Add(poi);
+        }));
+        return poi;
+    }
+
+    private static byte[] LegacyRecord(byte kind, Grid<ushort> before, Grid<ushort> after, GridRect area)
+    {
+        using var bytes = new MemoryStream();
+        using (var writer = new BinaryWriter(new System.IO.Compression.DeflateStream(bytes, System.IO.Compression.CompressionLevel.Optimal, leaveOpen: true)))
+        {
+            for (int z = area.Z0; z < area.Z1; z++)
+            {
+                writer.Write(kind);
+                writer.Write(z);
+                writer.Write(area.X0);
+                writer.Write(area.X1 - area.X0);
+                for (int x = area.X0; x < area.X1; x++)
+                    if (kind == 1) writer.Write((short)(before[x, z] - after[x, z]));
+                    else writer.Write(before[x, z] - after[x, z]);
+            }
+            writer.Write((byte)0);
+        }
+        return bytes.ToArray();
+    }
+
+    [Theory]
+    [InlineData((byte)4)]
+    [InlineData((byte)1)]
+    [InlineData((byte)3)]
+    public void Removing_wilderness_pois_after_the_feature_leaves_the_ground_from_before_it(byte kind)
+    {
+        var s = OnUnevenGround();
+        var lake = Press(s, FeatureKind.Lake);
+        // Their level grounds and slopes meet.
+        StandWilderness(s, 440, 488, 0, kind);
+        StandWilderness(s, 492, 488, 1, kind);
+        var before = (ushort[])s.World.Height.Data.Clone();
+        var records = s.Settings.PlacedWilderness.Select(p => p.Ground).ToArray();
+
+        Drop(s, lake);
+
+        // The second POI's blend can reach the first one's cells, so only the second is wholly level.
+        AssertLevel(s, s.World.Prefabs[1]);
+        var after = (ushort[])s.World.Height.Data.Clone();
+        Assert.True(s.Edits.Run(s.World, "Remove POIs", session => s.Stages.Remove(GeneratorStage.Wilderness, session)));
+        Assert.Empty(s.World.Prefabs);
+        Assert.Equal(s.Ground, s.World.Height.Data);
+
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Equal(after, s.World.Height.Data);
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Equal(before, s.World.Height.Data);
+        Assert.Equal(records, s.Settings.PlacedWilderness.Select(p => p.Ground));
+    }
+
+    [Fact]
+    public void Removing_a_wilderness_poi_leaves_the_ground_of_a_poi_placed_by_hand_beside_it()
+    {
+        var s = OnUnevenGround();
+        var lake = Press(s, FeatureKind.Lake);
+        var shop = Stand(s, 440, 488);
+        StandWilderness(s, 510, 488, 0, 4);
+
+        Drop(s, lake);
+        Assert.True(s.Edits.Run(s.World, "Remove POIs", session => s.Stages.Remove(GeneratorStage.Wilderness, session)));
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        Assert.InRange(SlopeWidth(s, shop), 60, 90);
+    }
+
+    [Fact]
+    public void A_wilderness_poi_under_a_feature_keeps_its_record()
+    {
+        var s = OnUnevenGround();
+        var poi = StandWilderness(s, 485, 488, 0, 4);
+        var crater = Press(s, FeatureKind.Crater);
+
+        Drop(s, crater);
+        Assert.True(s.Edits.Run(s.World, "Remove POIs", session => s.Stages.Remove(GeneratorStage.Wilderness, session)));
+
+        Assert.Equal(s.Ground, s.World.Height.Data);
+    }
+
+    [Fact]
+    public void Planning_the_towns_again_leaves_no_pit_where_a_town_stood_on_a_feature()
+    {
+        var s = OnUnevenGround();
+        var crater = Press(s, FeatureKind.Crater);
+        crater.ByHand = false;
+        Stand(s, 450, 450, "rwg_tile_downtown_cap");
+        s.Settings.Sites.Add(new TownSite { Township = "town", Cells = [[3, 3]], Built = true });
+        Assert.True(s.Edits.Run(s.World, "Replan", session => s.Stages.ReplanTowns(session, TestContext.Current.CancellationToken)));
+
+        Assert.Empty(s.World.Prefabs);
+        Assert.Empty(s.Settings.PlacedFeatures);
+        // The levelled ground came back by the crater's whole depth: nothing in the middle is still at the crater's level.
+        for (int z = 460; z < 590; z++)
+            for (int x = 460; x < 590; x++) Assert.True(Metres(s, x, z) > 68, $"{Metres(s, x, z)} m at {x}, {z}");
+    }
+
+    [Fact]
+    public void A_terrain_run_leaves_no_pit_outside_its_area_where_a_prefab_was_taken_down()
+    {
+        var s = OnUnevenGround();
+        var crater = Press(s, FeatureKind.Crater);
+        crater.ByHand = false;
+        int edge = TerrainStage.RunRegion(new GridRect(0, 0, 1, 1), s.World.Size).X1;
+        Stand(s, edge - 10, 350);
+        var carved = (ushort[])s.World.Height.Data.Clone();
+        Assert.True(Metres(s, edge + 30, 360) < 68);
+
+        Assert.True(s.Edits.Run(s.World, "Terrain", session =>
+            s.Stages.Terrain(session, area: new GridRect(0, 0, 1, 1), cancel: TestContext.Current.CancellationToken)));
+
+        Assert.Empty(s.World.Prefabs);
+        // Past the prefab's own blend the ground is as it was before the crater.
+        for (int z = 0; z < s.World.Size; z++)
+            for (int x = edge + 40; x < s.World.Size; x++) Assert.Equal(s.Ground[x + z * s.World.Size], s.World.Height[x, z]);
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Equal(carved, s.World.Height.Data);
+    }
+
+    [Fact]
+    public void A_poi_is_level_again_when_a_feature_placed_by_hand_comes_back_after_an_area_terrain_run()
+    {
+        var s = OnUnevenGround();
+        Press(s, FeatureKind.Crater);
+        int edge = TerrainStage.RunRegion(new GridRect(0, 0, 1, 1), s.World.Size).X1;
+        var shop = Stand(s, edge + 60, 488);
+
+        Assert.True(s.Edits.Run(s.World, "Terrain", session =>
+            s.Stages.Terrain(session, area: new GridRect(0, 0, 1, 1), cancel: TestContext.Current.CancellationToken)));
+        Assert.False(Assert.Single(s.Settings.PlacedFeatures).Drawn);
+        Assert.Contains(shop, s.World.Prefabs);
+        s.Settings.Features.Rows = [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 0 })];
+        Assert.True(s.Edits.Run(s.World, "Features", session =>
+            s.Stages.Features(session, cancel: TestContext.Current.CancellationToken)));
+
+        Assert.True(Assert.Single(s.Settings.PlacedFeatures).Drawn);
+        AssertLevel(s, shop);
+    }
+
+    [Fact]
+    public void Dropping_overlapping_features_one_at_a_time_keeps_the_slope_gentle()
+    {
+        var s = OnUnevenGround((_, _) => 90);
+        var first = Press(s, FeatureKind.Lake, 480, 500);
+        var second = Press(s, FeatureKind.Lake, 520, 500);
+        var shop = Stand(s, 485, 488);
+
+        Drop(s, first);
+        Drop(s, second);
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop, 0.55f);
+        Assert.InRange(SlopeWidth(s, shop), 120, 165);
+    }
+
+    [Fact]
+    public void A_poi_on_a_generated_and_a_hand_placed_feature_is_level_after_an_area_terrain_run_and_a_features_run()
+    {
+        var s = OnUnevenGround();
+        Press(s, FeatureKind.Crater);
+        Press(s, FeatureKind.Lake, 520, 500).ByHand = false;
+        int edge = TerrainStage.RunRegion(new GridRect(0, 0, 1, 1), s.World.Size).X1;
+        var shop = Stand(s, edge + 60, 488);
+
+        Assert.True(s.Edits.Run(s.World, "Terrain", session =>
+            s.Stages.Terrain(session, area: new GridRect(0, 0, 1, 1), cancel: TestContext.Current.CancellationToken)));
+        s.Settings.Features.Rows = [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 0 })];
+        Assert.True(s.Edits.Run(s.World, "Features", session =>
+            s.Stages.Features(session, cancel: TestContext.Current.CancellationToken)));
+
+        Assert.True(Assert.Single(s.Settings.PlacedFeatures).Drawn);
+        AssertLevel(s, shop);
+    }
+
+    [Fact]
+    public void Removing_a_wilderness_poi_beside_a_later_prefab_leaves_no_step_after_its_features_go_one_at_a_time()
+    {
+        var s = OnUnevenGround((_, _) => 90);
+        var first = Press(s, FeatureKind.Lake, 480, 500);
+        var second = Press(s, FeatureKind.Lake, 520, 500);
+        StandWilderness(s, 510, 488, 0, 4);
+        // Its blend changes ground the wilderness POI's blend changed before.
+        var shop = Stand(s, 455, 488);
+
+        Drop(s, first);
+        Drop(s, second);
+        Assert.True(s.Edits.Run(s.World, "Remove POIs", session => s.Stages.Remove(GeneratorStage.Wilderness, session)));
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop, 0.55f);
+    }
 }
