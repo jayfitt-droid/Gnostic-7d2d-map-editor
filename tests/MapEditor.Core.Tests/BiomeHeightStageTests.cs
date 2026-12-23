@@ -195,10 +195,60 @@ public sealed class BiomeHeightStageTests
     }
 
     [Fact]
-    public void Cancelling_partway_restores_the_biome_layer_and_leaves_no_undo_step()
+    public void Repaint_under_towns_matches_height_bands_without_towns_and_keeps_skipped_cells()
+    {
+        var world = WorldWithGround(x => x < 200 ? 25 : x < 600 ? 140 : 81);
+        var expected = world.Clone();
+        var settings = new GeneratorSettings { BiomeBlendWidth = 128 };
+        settings.BiomeBands.OnlyBandsThatAreOn = true;
+        settings.BiomeBands.Bands =
+        [
+            new("Skip", BiomeLayout.ForestColor, 0, Enabled: false),
+            new("Snow", BiomeLayout.SnowColor, 75),
+        ];
+        Paint(expected, settings);
+        settings.RepaintUnderTowns = true;
+        settings.Sites = [new() { Built = true, Cells = [[1, 1], [2, 1], [3, 1], [4, 1]] }];
+
+        var result = Paint(world, settings);
+
+        Assert.Equal(expected.Biomes!.Palette, world.Biomes!.Palette);
+        Assert.Equal(expected.Biomes.Indices.Data, world.Biomes.Indices.Data);
+        Assert.Equal(Existing, BiomeAt(world, 180, 220));
+        Assert.Equal(Existing, BiomeAt(world, 670, 220));
+        Assert.Equal(BiomeLayout.SnowColor, BiomeAt(world, 250, 220));
+        Assert.Equal(1, result.TownsChanged);
+    }
+
+    [Fact]
+    public void Repaint_keeps_the_old_dominant_colour_in_a_tie()
+    {
+        var world = WorldWithGround(x => x < 224 ? 25 : 140);
+        var settings = new GeneratorSettings
+        {
+            RepaintUnderTowns = true,
+            Sites = [new() { Built = true, Cells = [[1, 1]] }],
+        };
+
+        var result = Paint(world, settings);
+
+        Assert.Equal(Existing, BiomeAt(world, 220, 220));
+        Assert.Equal(BiomeLayout.SnowColor, BiomeAt(world, 228, 220));
+        Assert.Equal(0, result.TownsChanged);
+        Assert.Null(result.TownSummary);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Cancelling_partway_restores_the_biome_layer_and_leaves_no_undo_step(bool repaintUnderTowns)
     {
         var world = WorldWithGround(_ => 140);
-        var settings = new GeneratorSettings { BiomeMode = TerrainBiomeMode.ByHeight };
+        var settings = new GeneratorSettings
+        {
+            BiomeMode = TerrainBiomeMode.ByHeight, RepaintUnderTowns = repaintUnderTowns,
+            Sites = [new() { Built = true, Cells = [[1, 1]] }],
+        };
         var undo = new UndoStack();
         var edits = new EditRunner(undo);
         using var cancel = CancellationTokenSource.CreateLinkedTokenSource(Cancel);
@@ -294,6 +344,32 @@ public sealed class BiomeHeightStageTests
         Assert.Equal(BiomeLayout.ForestColor, BiomeAt(world, 639, 639));
         Assert.Equal(Existing, BiomeAt(world, 127, 256));
         Assert.Equal(Existing, BiomeAt(world, 640, 639));
+    }
+
+    [Fact]
+    public void Selected_area_terrain_by_height_keeps_a_nearby_towns_biome_with_repaint_under_towns_on()
+    {
+        var world = WorldWithGround(_ => 50);
+        var area = new GridRect(2, 1, 3, 2);
+        int edge = TerrainStage.RunRegion(area, world.Size).X0;
+        world.Prefabs.Add(new()
+        {
+            Name = "rwg_tile_residential_straight_01",
+            Position = new(world.GridToWorld(edge - TownSiteStage.Cell - 8), 50, world.GridToWorld(300)),
+        });
+        var expected = world.Clone();
+        var settings = new GeneratorSettings { Terrain = { BaseHeight = 50 }, BiomeMode = TerrainBiomeMode.ByHeight };
+        var baseline = GenerateTerrain(expected, settings.Clone(), Data, new UndoStack(), area);
+        settings.RepaintUnderTowns = true;
+
+        var result = GenerateTerrain(world, settings, Data, new UndoStack(), area);
+
+        Assert.Equal(1, baseline.BiomeBands?.TownsKept);
+        Assert.Equal(baseline.BiomeBands, result.BiomeBands);
+        Assert.Equal(Existing, BiomeAt(world, edge + 4, 360));
+        Assert.Equal(BiomeLayout.ForestColor, BiomeAt(world, edge + 20, 360));
+        Assert.Equal(expected.Biomes!.Indices.Data, world.Biomes!.Indices.Data);
+        Assert.Single(world.Prefabs);
     }
 
     [Fact]

@@ -377,6 +377,98 @@ public sealed class TerrainBiomeModeTests : IDisposable
     }
 
     [Fact]
+    public void Repaint_under_towns_counts_built_and_hand_placed_towns_once_and_undo_restores_the_biomes()
+    {
+        var world = NewWorld();
+        var settings = Settings(null);
+        settings.RepaintUnderTowns = true;
+        var site = new TownSite { Built = true, Cells = [[1, 1]] };
+        settings.Sites = [site];
+        foreach (var (name, x) in new[] { ("rwg_tile_residential_straight_01", 150),
+            ("rwg_tile_residential_straight_01", 600), ("trader_joel", 630), ("house", 660) })
+            world.Prefabs.Add(new() { Name = name, Position = new(world.GridToWorld(x), 31, world.GridToWorld(150)) });
+        var prefabs = world.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)).ToArray();
+        var undo = new UndoStack();
+
+        var result = Repaint(world, settings, undo);
+
+        Assert.Equal(0, result.TownsKept);
+        Assert.Equal(2, result.TownsChanged);
+        Assert.Equal("2 towns now stand on a different biome.", result.TownSummary);
+        Assert.All(Colours(world), color => Assert.Equal(SingleBiome, color));
+        Assert.Equal(prefabs, world.Prefabs.Select(p => (p.Name, p.Position, p.Rotation)));
+        Assert.Same(site, Assert.Single(settings.Sites));
+        Assert.True(site.Built);
+        Assert.Equal((1, 1), Assert.Single(site.AllCells));
+        Assert.NotNull(undo.Undo());
+        Assert.False(undo.CanUndo);
+        Assert.All(Colours(world), color => Assert.Equal(HandPainted, color));
+    }
+
+    [Fact]
+    public void Repaint_under_a_town_already_on_the_target_colour_does_not_count_it()
+    {
+        var world = NewWorld();
+        var layer = world.Biomes!;
+        layer.Palette.Add(SingleBiome);
+        layer.Palette.Add(SingleBiome);
+        Array.Fill(layer.Indices.Data, (byte)2);
+        var settings = Settings(null);
+        settings.RepaintUnderTowns = true;
+        settings.Sites = [new() { Built = true, Cells = [[1, 1]] }];
+
+        var result = Repaint(world, settings, new UndoStack());
+
+        Assert.True(result.CellsChanged > 0);
+        Assert.Equal(0, result.TownsChanged);
+        Assert.Null(result.TownSummary);
+        Assert.Equal($"Changed {result.CellsChanged:N0} biome cells.", result.Summary);
+    }
+
+    [Theory]
+    [InlineData(BiomeLayoutKind.Line, LandShapeKind.Edges)]
+    [InlineData(BiomeLayoutKind.PerIsland, LandShapeKind.Archipelago)]
+    public void Repaint_under_towns_matches_the_blended_layout_without_a_town(BiomeLayoutKind layout, LandShapeKind shape)
+    {
+        var world = NewWorld();
+        var expected = world.Clone();
+        var settings = Settings(layout, new LandShape { Kind = shape });
+        settings.BiomeBlendWidth = 128;
+        Repaint(expected, settings.Clone(), new UndoStack());
+        settings.RepaintUnderTowns = true;
+        settings.Sites = [new() { Built = true, Cells = [[1, 1]] }];
+
+        var result = Repaint(world, settings, new UndoStack());
+
+        Assert.Equal(Colours(expected), Colours(world));
+        Assert.NotEqual(HandPainted, BiomeAt(world, 225, 225));
+        Assert.Equal(1, result.TownsChanged);
+        Assert.Equal($"Changed {result.CellsChanged:N0} biome cells. 1 town now stands on a different biome.", result.Summary);
+    }
+
+    [Fact]
+    public void Repaint_under_towns_is_saved_with_the_world_and_left_alone_by_presets()
+    {
+        var settings = Settings(null);
+        string oldPath = Save(NewWorld(), settings);
+        using (var zip = ZipFile.OpenRead(oldPath))
+        using (var manifest = zip.GetEntry("project.json")!.Open())
+            Assert.Null(JsonNode.Parse(manifest)!["Settings"]!["Generator"]!["RepaintUnderTowns"]);
+        ProjectStore.Load(oldPath, out var oldProject);
+        Assert.False(oldProject.Generator!.RepaintUnderTowns);
+
+        var preset = settings.ToPreset("Biome test");
+        settings.RepaintUnderTowns = true;
+        var clone = settings.Clone();
+        Assert.True(clone.RepaintUnderTowns);
+        ProjectStore.Load(Save(NewWorld(), clone), out var project);
+        Assert.True(project.Generator!.RepaintUnderTowns);
+        project.Generator.Apply(preset);
+        Assert.True(project.Generator.RepaintUnderTowns);
+        Assert.DoesNotContain("RepaintUnderTowns", JsonSerializer.Serialize(settings.ToPreset("Biome test")));
+    }
+
+    [Fact]
     public void Repainting_with_blend_keeps_every_cell_under_the_built_town()
     {
         var sharp = NewWorld();

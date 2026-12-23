@@ -68,6 +68,9 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public int BiomeBlendWidth { get; set; }
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool RepaintUnderTowns { get; set; }
+
     private TerrainBiomeMode _biomeMode;
 
     public TerrainBiomeMode BiomeMode
@@ -324,6 +327,7 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         Biomes = Biomes?.Clone(),
         BiomeBands = BiomeBands.Clone(),
         BiomeBlendWidth = BiomeBlendWidth,
+        RepaintUnderTowns = RepaintUnderTowns,
         BiomeMode = BiomeMode,
         OneBiomeColor = OneBiomeColor,
         PaintedTerrain = PaintedTerrain is null ? null : [.. PaintedTerrain],

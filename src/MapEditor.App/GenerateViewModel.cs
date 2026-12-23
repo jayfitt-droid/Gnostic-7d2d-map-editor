@@ -298,6 +298,17 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(BiomeLayout));
     }
 
+    public bool RepaintUnderTowns
+    {
+        get => _settings.RepaintUnderTowns;
+        set
+        {
+            if (value == RepaintUnderTowns) return;
+            _settings.RepaintUnderTowns = value;
+            Changed();
+        }
+    }
+
     public bool OnlyEnabledBiomeBands
     {
         get => _settings.BiomeBands.OnlyBandsThatAreOn;
