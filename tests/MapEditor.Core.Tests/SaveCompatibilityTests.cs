@@ -45,21 +45,24 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Equal((90, 22), (loaded.CameraPath.Height, loaded.CameraPath.Speed));
     }
 
-    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>
-    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
     /// <summary>Samples made with Land mode data and an empty stage mark, from v2.6.0 on.</summary>
-    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
     /// <summary>Samples made with the generated land and erosion on, from v2.7.0-rc.1 on.</summary>
-    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
     /// <summary>Samples with game details, a Land draft and a road plan. The sample tool adds them from v2.8.0 on.</summary>
-    private static readonly HashSet<string> ProjectDataSamples = ["v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    private static readonly HashSet<string> ProjectDataSamples = ["v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
-    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1"];
+    /// <summary>Samples with placed POI groups, a planned group site and a group request, from v2.9.0 on.</summary>
+    private static readonly HashSet<string> GroupSamples = ["v2.9.0-rc.1"];
+
+    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1"];
 
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
     private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
@@ -189,6 +192,9 @@ public sealed class SaveCompatibilityTests : IDisposable
             Assert.Equal(("store_book_01", true, (int?)null), (book.Name, book.GroundLevel, book.GroundLevelOffset));
         }
 
+        if (GroupSamples.Contains(release)) AssertSampleGroups(world, settings);
+        else Assert.All(world.Prefabs, p => Assert.Null(p.Group));
+
         Assert.Equal(2, world.Spawns.Count);
         Assert.Equal((1.5f, 40f, -7f, 90f), (world.Spawns[0].X, world.Spawns[0].Y, world.Spawns[0].Z, world.Spawns[0].RotationY));
         Assert.Equal((-20.25f, 41f, 33f, 270f), (world.Spawns[1].X, world.Spawns[1].Y, world.Spawns[1].Z, world.Spawns[1].RotationY));
@@ -212,6 +218,25 @@ public sealed class SaveCompatibilityTests : IDisposable
             if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
             else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
         }
+    }
+
+    private static void AssertSampleGroups(World world, ProjectStore.ProjectSettings settings)
+    {
+        Assert.Equal(6, world.Prefabs.Count);
+        var mall = Assert.IsType<PlacedPoiGroup>(world.Prefabs[3].Group);
+        Assert.Same(mall, world.Prefabs[4].Group);
+        Assert.Equal((new Guid("0c9b7a52-4d1e-4f38-a6b5-7e8d9c0b1a2f"), "Mall", 38, 24, 5L), (mall.Id, mall.Name, mall.Ground, mall.Blend, mall.Order));
+        Assert.Equal<byte>([1, 2, 3], mall.GroundRecord);
+        Assert.Null(mall.Stage);
+        var (name, facts) = Assert.Single(Assert.IsAssignableFrom<IReadOnlyDictionary<string, StoredPrefabInfo>>(mall.Facts));
+        Assert.Equal(("mall_01", "mall_01", new Int3(40, 20, 30), -3, 2, 4), (name, facts.Name, facts.Size, facts.YOffset, facts.RotationToFaceNorth, facts.DifficultyTier));
+
+        var airport = Assert.IsType<PlacedPoiGroup>(world.Prefabs[5].Group);
+        Assert.Equal(("Airport", 41, new PoiGroupOrigin("rwg_group_airport.xml|TestMod", 3)), (airport.Name, airport.Ground, airport.Stage));
+
+        var generator = Assert.IsType<GeneratorSettings>(settings.Generator);
+        Assert.Equal(new PoiGroupRequest("rwg_group_airport.xml|TestMod", "Airport", "TestMod", 2), Assert.Single(generator.Towns.Groups));
+        Assert.Equal(new GroupSite("rwg_group_airport.xml|TestMod", "Airport", 120, 130, 1, 60, 40), Assert.Single(generator.GroupSites));
     }
 
     private static void AssertSampleProjectData(ProjectStore.ProjectSettings settings)
