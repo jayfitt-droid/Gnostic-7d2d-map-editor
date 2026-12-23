@@ -60,7 +60,8 @@ public sealed partial class ToolItem(EditorTool tool, string label, string short
         EditorTool.Prefab => "Prefabs",
         EditorTool.Spawn => "Spawns",
         EditorTool.MultiSelect => "Multi",
-        EditorTool.MountainRange => "Mountain\nrange",
+        EditorTool.CameraPath => "Camera",
+        EditorTool.MountainRange => "Mountain",
         _ => Label,
     };
 
