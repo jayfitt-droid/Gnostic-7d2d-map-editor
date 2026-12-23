@@ -615,7 +615,9 @@ You can paste into a different project or editor window. The editor skips prefab
 
 Click **☆** next to a prefab to make it a favourite. **Favourites** in the category list shows your favourites.
 
-The prefab list has a section for **LocalPrefabs**, one for each mod, and one for **Game**. The heading of a mod section is the name of the mod. The list of POI groups has no sections. Each heading shows the number of prefabs that match the current filters and search. Sections with no matches are hidden. Click a heading to open or close its section. You can also press **Tab** to go to a heading, then press **Space**. Press **Down** to go to the prefabs below it. Closing a section keeps the current prefab selected.
+The prefab list has a section for **LocalPrefabs**, one for each mod, and one for **Game**. Each mod section uses the name of the mod. The list of POI groups has no sections. Only **Game** starts open. Each heading shows the number of prefabs that match the filters and search. The editor hides sections with no matches. When you change the search words, the editor opens all sections with matches. When you clear the search, the editor restores the open and closed sections from before the search. Changing a filter by itself does not open a section.
+
+Click a heading to open or close its section. You can also press **Tab** to go to a heading, then press **Space**. Press **Down** to go to the prefabs below it. Closing a section keeps the current prefab selected.
 
 If the same prefab name occurs in more than one source, it appears only in the section for the file the editor uses. `LocalPrefabs` has priority over mods, and mods have priority over the game. If two mods have the same prefab name, the mod that the game loads last has priority. If you turn off a source in **Edit > Settings... > Prefabs**, its section is hidden. A game prefab that a mod replaces is then in the **Game** section.
 
