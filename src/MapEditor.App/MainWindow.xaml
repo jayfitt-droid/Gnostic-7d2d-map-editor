@@ -585,7 +585,6 @@
                             BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
                         <StackPanel>
                             <CheckBox Content="Side bar on the right" IsChecked="{Binding SideBarOnRight}" Margin="0,3" />
-                            <CheckBox Content="Tool panel" IsChecked="{Binding ShowToolOptions}" Margin="0,3" />
                             <CheckBox Content="Tool panel on the right" IsChecked="{Binding ToolPanelOnRight}" Margin="0,3" />
                             <CheckBox Content="Mini map" IsChecked="{Binding ShowMiniMap}" Margin="0,3" />
                             <Separator Margin="0,6" />
@@ -651,7 +650,6 @@
                         <MenuItem Header="_Compact" IsCheckable="True" IsChecked="{Binding RibbonCompact}"
                                   ToolTip="One row of icons; hover a tool for its name and how to use it" />
                     </MenuItem>
-                    <MenuItem Header="_Tool Panel" IsCheckable="True" IsChecked="{Binding ShowToolOptions}" />
                     <MenuItem Header="_Mini Map" IsCheckable="True" IsChecked="{Binding ShowMiniMap}" />
                     <MenuItem Header="_Side Panel" IsCheckable="True" IsChecked="{Binding ShowSidePanel}" />
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />
@@ -781,11 +779,6 @@
                 </Style>
             </Border.Style>
             <DockPanel x:Name="RibbonDock">
-                <ToggleButton x:Name="ToolOptionsToggle" DockPanel.Dock="Right" VerticalAlignment="Bottom" Style="{StaticResource FlatButton}" Padding="4"
-                              IsChecked="{Binding ShowToolOptions}" ToolTip="Show or hide the tool panel"
-                              AutomationProperties.Name="Tool panel">
-                    <Path Data="{x:Static local:Icons.ChevronDown}" Style="{StaticResource IconPath}" Width="12" Height="12" />
-                </ToggleButton>
                 <StackPanel x:Name="RibbonTools" Orientation="Horizontal">
                     <StackPanel>
                         <ListBox x:Name="NavigateGroup" Style="{StaticResource ToolGroup}" ItemsSource="{Binding NavigateTools}" SelectedValue="{Binding SelectedTool}"

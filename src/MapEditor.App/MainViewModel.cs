@@ -963,8 +963,8 @@ public sealed partial class MainViewModel : ObservableObject
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.PropertyName is nameof(SelectedTool) or nameof(HasWorld) or nameof(IsLandMode) or nameof(ShowToolOptions)
-            or nameof(TownInstruction) or nameof(TownFacts) or nameof(TownWarning) or nameof(BridgeInstruction) or nameof(BridgeFacts)
+        if (e.PropertyName is nameof(SelectedTool) or nameof(HasWorld) or nameof(IsLandMode)
+            or nameof(TownInstruction) or nameof(TownFacts) or nameof(BridgeInstruction) or nameof(BridgeFacts)
             or nameof(PlacementText) or nameof(SelectedPrefabInfo) or nameof(SelectedTrader) or nameof(Traders) or nameof(PickingReplacement)
             or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts))
         {
@@ -1080,9 +1080,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (!WorldToolsVisible) return [];
             if (SelectedGroup is { } group && GroupPlan is { } groupPlan) return ToolCardText.GroupFacts(group.Group, groupPlan);
             if (IsBridgeTool) return BridgeFacts;
-            // With the tool panel hidden, the card is the only place left for Town's warning.
-            if (IsTownTool)
-                return ToolPanelVisible || TownWarning.Length == 0 ? TownFacts : [.. TownFacts, [new($"Warning: {TownWarning}")]];
+            if (IsTownTool) return TownFacts;
             string text = IsPrefabTool ? PlacementText : IsCameraPathTool ? CameraPathFacts : ShowSelectionText ? SelectionText : "";
             return text.Length == 0 ? [] : [[new(text)]];
         }
@@ -1116,9 +1114,6 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ToolNamesShown), nameof(ActionTextShown),
     ];
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ToolPanelVisible),
-        nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
-    private bool _showToolOptions = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(SideBarOuterWidth), nameof(SidePanelVisible), nameof(SideBarVisible))]
     private bool _showSidePanel;
@@ -1129,7 +1124,7 @@ public sealed partial class MainViewModel : ObservableObject
     private bool _hasWorld;
 
     public bool WorldToolsVisible => HasWorld && IsWorldMode;
-    public bool ToolPanelVisible => WorldToolsVisible && ShowToolOptions && HasToolPanel;
+    public bool ToolPanelVisible => WorldToolsVisible && HasToolPanel;
     public bool WorldMiniMapVisible => WorldToolsVisible && ShowMiniMap;
     public bool SidePanelVisible => HasWorld && (IsLandMode || ShowSidePanel);
     public bool SideBarVisible => HasWorld && (IsModernTheme || SidePanelVisible);

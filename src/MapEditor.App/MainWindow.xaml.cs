@@ -1145,10 +1145,8 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.FollowPlayer):
                 KeepPlayerInView(centre: true);
                 break;
-            case nameof(MainViewModel.ShowToolOptions) or nameof(MainViewModel.ToolPanelOnRight):
+            case nameof(MainViewModel.ToolPanelOnRight):
                 if (_vm.IsWorldMode) Map.PreservePositionOnNextLayout();
-                // The toggle would keep Enter, which builds the town or bridge that is planned.
-                if (ToolOptionsToggle.IsKeyboardFocused) Map.Focus();
                 break;
             case nameof(MainViewModel.TownWarning):
                 AnnounceTownWarning();
