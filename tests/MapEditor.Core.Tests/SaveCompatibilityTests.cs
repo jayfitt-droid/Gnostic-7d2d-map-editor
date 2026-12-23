@@ -105,6 +105,9 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.7.0-rc.2"] = ["$.Format"],
         ["v2.7.0"] = ["$.Format"],
         ["v2.7.1"] = ["$.Format"],
+        ["v2.8.0-rc.1"] = ["$.Format"],
+        ["v2.8.0"] = ["$.Format"],
+        ["v2.8.1"] = ["$.Format"],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -304,14 +307,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_eleven()
+    public void New_project_declares_format_twelve()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(11, ProjectStore.FormatVersion);
-        Assert.Equal(11, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(12, ProjectStore.FormatVersion);
+        Assert.Equal(12, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]
@@ -713,6 +716,59 @@ public sealed class SaveCompatibilityTests : IDisposable
     // ---- JSON comparison ----
 
     private static readonly JsonSerializerOptions Contract = new() { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+
+    [Theory]
+    [InlineData("intact")]
+    [InlineData("missing-list")]
+    [InlineData("unknown-index")]
+    [InlineData("format-eleven")]
+    public void Group_snapshot_round_trip_and_invalid_references(string variant)
+    {
+        var world = TestWorlds.Flat(256);
+        var identity = new PlacedPoiGroup(Guid.NewGuid(), "Test", 40, [1, 2, 3]);
+        world.Prefabs.AddRange([
+            new PrefabInstance { Name = "shop", Position = new(-1, 40, 0), Group = identity },
+            new PrefabInstance { Name = "car", Position = new(1, 44, 0), Group = identity },
+            new PrefabInstance { Name = "loose", Position = new(4, 41, 3) },
+        ]);
+        using var snapshot = WorldSnapshot.Take(world);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Ungroup", session => PlacedGroupSites.Ungroup(world, identity, session)));
+        string path = Path.Combine(_dir, "group.7dmap");
+        ProjectStore.Save(snapshot, path);
+        if (variant != "intact")
+        {
+            using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
+            var entry = zip.GetEntry("project.json")!;
+            System.Text.Json.Nodes.JsonObject manifest;
+            using (var input = entry.Open())
+                manifest = System.Text.Json.Nodes.JsonNode.Parse(input)!.AsObject();
+            if (variant == "missing-list") manifest.Remove("Groups");
+            if (variant == "unknown-index") manifest["Prefabs"]![0]!["Group"] = 999;
+            if (variant == "format-eleven") manifest["Format"] = 11;
+            entry.Delete();
+            using var output = zip.CreateEntry("project.json").Open();
+            JsonSerializer.Serialize(output, manifest);
+        }
+        var saved = ProjectStore.Load(path, out _);
+        Assert.Null(saved.Prefabs[2].Group);
+        if (variant == "intact")
+        {
+            var group = Assert.IsType<PlacedPoiGroup>(saved.Prefabs[0].Group);
+            Assert.Equal(identity.Id, group.Id);
+            Assert.Equal(identity.Name, group.Name);
+            Assert.Equal(identity.Ground, group.Ground);
+            Assert.Equal(identity.GroundRecord, group.GroundRecord);
+            Assert.Same(group, saved.Prefabs[1].Group);
+            Assert.Contains("POI groups", ProjectStore.FolderSaveContent(new(), world: saved).Keys);
+        }
+        else
+        {
+            Assert.Null(saved.Prefabs[0].Group);
+            if (variant == "unknown-index") Assert.NotNull(saved.Prefabs[1].Group);
+            else Assert.Null(saved.Prefabs[1].Group);
+        }
+    }
 
     private static JsonDocument ReadManifest(string path)
     {

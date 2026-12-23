@@ -82,7 +82,8 @@ public static class WorldQuery
     }
 
     /// <summary>The prefab whose footprint covers world point (wx, wz), preferring the smallest.</summary>
-    public static PrefabInstance? PrefabAt(World world, int wx, int wz, PrefabLibrary prefabs, Func<PrefabInfo?, bool>? accept = null)
+    public static PrefabInstance? PrefabAt(World world, int wx, int wz, PrefabLibrary prefabs, Func<PrefabInfo?, bool>? accept = null,
+        bool includeGroupParts = false)
     {
         PrefabInstance? best = null;
         long bestArea = long.MaxValue;
@@ -90,8 +91,9 @@ public static class WorldQuery
         foreach (var p in world.ShownPrefabs)
         {
             var info = prefabs.Find(p.Name);
-            if (accept is not null && !accept(info)) continue;
-            var (sx, sz) = info?.Footprint(p.Rotation) ?? (MissingPrefabSize, MissingPrefabSize);
+            if (accept is not null && !(includeGroupParts && p.Group is not null) && !accept(info)) continue;
+            var (sx, sz) = info?.Footprint(p.Rotation) ?? p.Group?.Facts?.GetValueOrDefault(p.Name)?.Footprint(p.Rotation)
+                ?? (MissingPrefabSize, MissingPrefabSize);
             if (wx < p.Position.X || wz < p.Position.Z || wx >= (long)p.Position.X + sx || wz >= (long)p.Position.Z + sz) continue;
             long area = (long)sx * sz;
             if (area < bestArea) { best = p; bestArea = area; }

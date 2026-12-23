@@ -47,6 +47,24 @@ public sealed class DistantWaterTests
         return world;
     }
 
+    [Fact]
+    public void The_fix_explains_when_the_hollow_belongs_to_a_group()
+    {
+        var world = ChannelAndHollow();
+        var post = Post with { Size = new(3, 2, 6) };
+        var library = PrefabLibrary.Of([post, Trader]);
+        var definition = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Group",
+            [new(post.Name, new(0, 37, 0), 0), new(post.Name, new(9, 37, 0), 0)]), library);
+        var edits = new EditRunner(new UndoStack());
+        Assert.True(edits.Run(world, "Place", s => new PoiGroupPlacer(world, library).Place(definition, 505, 506, 0, s)));
+        // A later paint edit adds water back in this chunk. The dry gap is inside the closed site, between the pieces.
+        SetWater(world, 498, 506, 48);
+        Assert.True(PlacedGroupSites.Read(world, library).Contains(505, 506));
+        var edit = new EditSession("Fix", world);
+        Assert.Contains("placed POI group", DistantWater.Raise(world, library, 505, 506, edit));
+        Assert.False(edit.HasChanges);
+    }
+
     private static bool DistantWaterIssue(ValidationIssue issue) => issue.Fix?.Kind == FixKind.RaiseGround;
 
     [Fact]

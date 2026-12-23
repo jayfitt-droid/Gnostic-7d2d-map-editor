@@ -74,7 +74,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             var at = e.MapPoint;
             var spawn = SpawnHelper.Near(world, (float)at.X, (float)(world.Size - at.Y), (float)Math.Max(4, 8 / map.Scale));
             var prefab = spawn is null ? WorldQuery.PrefabAt(world, world.GridToWorld((int)Math.Floor(at.X)),
-                world.GridToWorld((int)Math.Floor(world.Size - at.Y)), vm.Prefabs, info => info is not { IsPart: true }) : null;
+                world.GridToWorld((int)Math.Floor(world.Size - at.Y)), vm.Prefabs, info => info is not { IsPart: true }, includeGroupParts: true) : null;
             if (prefab is not null && bridges().ToolOwner(prefab) is not null) prefab = null;
             bool shift = e.Modifiers.HasFlag(ModifierKeys.Shift);
             bool moving = !shift && (spawn is not null && _spawns.Contains(spawn) || prefab is not null && _prefabs.Contains(prefab));
@@ -123,7 +123,12 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         if (!gesture.Moving)
         {
             if (!gesture.Shift) ClearSelection();
-            if (gesture.Prefab is { } p && !_prefabs.Add(p)) _prefabs.Remove(p);
+            if (gesture.Prefab is { } p)
+            {
+                var members = p.Group is { } group ? world.ShownPrefabs.Where(m => m.Group == group) : [p];
+                if (_prefabs.Contains(p)) _prefabs.ExceptWith(members);
+                else _prefabs.UnionWith(members);
+            }
             if (gesture.Spawn is { } s && !_spawns.Add(s)) _spawns.Remove(s);
         }
         EndGesture();
@@ -131,7 +136,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     }
 
     private PrefabGroup Capture(World world) =>
-        new(world, vm.Prefabs, _prefabs, _spawns, bridges().IsBridgePiece);
+        new(world, vm.Prefabs, _prefabs, _spawns, bridges().IsBridgePiece, bridges(), vm.Generate.Settings.PlacedWilderness);
 
     private (int X, int Z) DragDelta()
     {
@@ -164,7 +169,12 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             edits.Step(session, s => problem = group.Apply(dx, dz, turns, vm.PrefabFlatten, replaceCovered: true, s, SnapDistance(map))))
         {
             if (problem is not null) vm.Status = problem;
-            else if (edits.Commit(session)) Redraw(session);
+            else if (edits.Commit(session))
+            {
+                Redraw(session);
+                if (group.MovingPrefabs.Any(p => p.Group is not null))
+                    vm.Status = $"Moved selection. Replaced {group.ReplacedCount} prefab{(group.ReplacedCount == 1 ? "" : "s")}.";
+            }
         }
         ShowSelection(world);
     }
@@ -178,7 +188,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             PreviewMove(world);
             return;
         }
-        Run("Rotate selection", (group, session) => group.Apply(0, 0, step, vm.PrefabFlatten, replaceCovered: false, session));
+        Run("Rotate selection", (group, session) => group.Apply(0, 0, step, vm.PrefabFlatten, replaceCovered: false, session), "Turned selection.");
     }
 
     /// <summary>Raises or lowers the selected prefabs and their riders.</summary>
@@ -186,9 +196,9 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         Run(blocks > 0 ? "Raise selection" : "Lower selection", (group, session) => group.NudgeHeight(blocks, session));
 
     /// <summary>Deletes the selected group as one edit.</summary>
-    public void Delete() => Run("Delete selection", (group, session) => group.Delete(session));
+    public void Delete() => Run("Delete selection", (group, session) => group.Delete(session), "Deleted selection.");
 
-    private void Run(string name, Func<PrefabGroup, EditSession, string?> change)
+    private void Run(string name, Func<PrefabGroup, EditSession, string?> change, string? groupSuccess = null)
     {
         if (IsDragging || World is not { } world || _prefabs.Count + _spawns.Count == 0) return;
         var group = Capture(world);
@@ -196,7 +206,11 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         if (!edits.Run(world, name, session =>
             {
                 status = change(group, session);
-                if (session.HasChanges) Redraw(session);
+                if (session.HasChanges)
+                {
+                    Redraw(session);
+                    if (status is null && group.MovingPrefabs.Any(p => p.Group is not null)) status = groupSuccess;
+                }
             })) return;
         if (status is not null) vm.Status = status;
     }
@@ -263,8 +277,9 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             .Select(t =>
             {
                 var info = vm.Prefabs.Find(t.Prefab.Name);
-                var (sx, sz) = info?.Footprint(t.Spot.Rotation) ?? (1, 1);
-                return (map.FootprintMapRect(t.Spot.X, t.Spot.Z, sx, sz), info?.FrontDirection(t.Spot.Rotation) ?? -1);
+                var (sx, sz) = info?.Footprint(t.Spot.Rotation) ??
+                    t.Prefab.Group?.Facts?.GetValueOrDefault(t.Prefab.Name)?.Footprint(t.Spot.Rotation) ?? (1, 1);
+                return (map.FootprintMapRect(t.Spot.X, t.Spot.Z, sx, sz), t.Prefab.Group is null ? info?.FrontDirection(t.Spot.Rotation) ?? -1 : -1);
             }).ToArray(),
             spawns.Select(s => (new Point(s.X + half, world.Size - (s.Z + half)), s.Rotation)).ToArray());
     }

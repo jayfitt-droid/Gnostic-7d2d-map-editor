@@ -249,7 +249,8 @@ public static class TownGenerator
         }
 
         // Cells a town may use: wholly selected, dry, and free of prefabs unless they are to be replaced.
-        var footprints = world.Prefabs.Select(p => (Prefab: p, Rect: PrefabPlacer.Footprint(world, p, library))).ToList();
+        var footprints = world.Prefabs.Select(p => (Prefab: p, Rect: PlacedGroupSites.Footprint(world, p, library))).ToList();
+        var groupSites = PlacedGroupSites.Read(world, library);
         var bridgeAreas = options.Bridges?.Areas(world, library).Select(r => r.Clamp(world.Size, world.Size))
             .Where(r => !r.IsEmpty).ToArray() ?? [];
         var streetTiles = footprints.Where(f => Overlaps(clamped, TownBuffer(f.Rect))
@@ -259,6 +260,7 @@ public static class TownGenerator
         foreach (var cell in CellsIn(world, selection))
         {
             var rect = CellRect(cell);
+            if (groupSites.Overlaps(rect)) { taken++; continue; }
             if (bridgeAreas.Any(b => Overlaps(b, rect))) { bridges++; continue; }
             if (WetGround.InTile(world, rect)) { wet++; continue; }
             if (!options.ReplacePrefabs && footprints.Any(f => Overlaps(f.Rect, rect))) { taken++; continue; }
@@ -303,7 +305,7 @@ public static class TownGenerator
         if (options.ReplacePrefabs)
         {
             var area = plan.Tiles.Select(t => t.Cells).ToList();
-            plan.Removed.AddRange(footprints.Where(f => area.Any(a => Overlaps(a, f.Rect))).Select(f => f.Prefab));
+            plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && area.Any(a => Overlaps(a, f.Rect))).Select(f => f.Prefab));
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
         var removed = plan.Removed.ToHashSet();
@@ -313,7 +315,7 @@ public static class TownGenerator
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         if (options.ConnectRoads)
             PlanLinks(world, library, plan, town, township, options, roads,
-                footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).ToList());
+                footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).ToList());
         return plan;
     }
 
@@ -1455,6 +1457,10 @@ public static class TownGenerator
     public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session)
     {
         if (plan.Tiles.Count == 0) return GridRect.Empty;
+        var sites = PlacedGroupSites.Read(world, library);
+        if (plan.Tiles.Any(t => sites.Overlaps(t.Cells)))
+            throw new InvalidOperationException("The town plan overlaps a placed POI group. Plan the town again.");
+
         var bounds = plan.Bounds;
         var changed = new GridRect(bounds.X0 - plan.Blend - 1, bounds.Z0 - plan.Blend - 1, bounds.X1 + plan.Blend + 1, bounds.Z1 + plan.Blend + 1)
             .Clamp(world.Size, world.Size);
@@ -1462,7 +1468,7 @@ public static class TownGenerator
         var removed = plan.Removed.ToHashSet();
         var prefabArea = plan.Removed.Aggregate(bounds, (r, p) => r.Union(PrefabPlacer.Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), prefabArea.Clamp(world.Size, world.Size));
-        world.Prefabs.RemoveAll(removed.Contains);
+        world.Prefabs.RemoveAll(p => p.Group is null && removed.Contains(p));
 
         // RWG leaves splat3 empty under towns (the tiles carry their own streets), so old roads there go.
         if (world.Roads is { } roads)

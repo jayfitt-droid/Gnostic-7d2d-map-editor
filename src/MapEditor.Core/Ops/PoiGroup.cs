@@ -95,39 +95,12 @@ public sealed class PoiGroup
     {
         if (members.Length == 0) return Enumerable.Repeat(new PoiGroupLayout(0, 0, [], []), 4).ToArray();
 
-        // Padding holds the dilation outside the bounding box and one row of unmarked cells for erosion.
-        const int pad = GapRadius + 1;
-        int stride = checked(Width + 2 * pad), rows = checked(Depth + 2 * pad);
-        var mask = new byte[checked(stride * rows)];
-        foreach (var m in members)
-            for (int z = m.Bounds.Z0; z < m.Bounds.Z1; z++)
-                mask.AsSpan((z + pad) * stride + m.Bounds.X0 + pad, m.Bounds.X1 - m.Bounds.X0).Fill(1);
-        var distance = SiteDistance.Measure(mask, stride, rows, 1);
-        for (int i = 0; i < mask.Length; i++) mask[i] = distance[i] <= GapRadius * GapRadius ? (byte)1 : (byte)0;
-        SiteDistance.Measure(mask, stride, rows, 0, distance);
-
-        var site = new byte[Width * Depth];
-        for (int z = 0; z < Depth; z++)
-            for (int x = 0; x < Width; x++)
-                if (distance[(z + pad) * stride + x + pad] > GapRadius * GapRadius) site[z * Width + x] = 1;
-
+        var site = CloseSite(Width, Depth, members.Select(m => m.Bounds));
         int width = Width, depth = Depth;
         var layouts = new PoiGroupLayout[4];
         for (int turn = 0; turn < layouts.Length; turn++)
         {
-            var runs = new List<SiteRun>();
-            for (int z = 0; z < depth; z++)
-            {
-                int x = 0;
-                while (x < width)
-                {
-                    if (site[z * width + x] == 0) { x++; continue; }
-                    int start = x++;
-                    while (x < width && site[z * width + x] != 0) x++;
-                    runs.Add(new(z, start, x));
-                }
-            }
-            layouts[turn] = new(width, depth, members, runs.ToArray());
+            layouts[turn] = new(width, depth, members, ReadRuns(site, width, depth));
             if (turn == 3) break;
             var rotated = new byte[site.Length];
             for (int z = 0; z < depth; z++)
@@ -142,6 +115,43 @@ public sealed class PoiGroup
             (width, depth) = (depth, width);
         }
         return layouts;
+    }
+
+    internal static byte[] CloseSite(int width, int depth, IEnumerable<GridRect> footprints)
+    {
+        // Padding holds the dilation outside the bounding box and one row of unmarked cells for erosion.
+        const int pad = GapRadius + 1;
+        int stride = checked(width + 2 * pad), rows = checked(depth + 2 * pad);
+        var mask = new byte[checked(stride * rows)];
+        foreach (var r in footprints)
+            for (int z = r.Z0; z < r.Z1; z++)
+                mask.AsSpan((z + pad) * stride + r.X0 + pad, r.X1 - r.X0).Fill(1);
+        var distance = SiteDistance.Measure(mask, stride, rows, 1);
+        for (int i = 0; i < mask.Length; i++) mask[i] = distance[i] <= GapRadius * GapRadius ? (byte)1 : (byte)0;
+        SiteDistance.Measure(mask, stride, rows, 0, distance);
+
+        var site = new byte[width * depth];
+        for (int z = 0; z < depth; z++)
+            for (int x = 0; x < width; x++)
+                if (distance[(z + pad) * stride + x + pad] > GapRadius * GapRadius) site[z * width + x] = 1;
+        return site;
+    }
+
+    internal static SiteRun[] ReadRuns(byte[] site, int width, int depth)
+    {
+        var runs = new List<SiteRun>();
+        for (int z = 0; z < depth; z++)
+        {
+            int x = 0;
+            while (x < width)
+            {
+                if (site[z * width + x] == 0) { x++; continue; }
+                int start = x++;
+                while (x < width && site[z * width + x] != 0) x++;
+                runs.Add(new(z, start, x));
+            }
+        }
+        return runs.ToArray();
     }
 
     /// <summary>Composes a small north-up image without allocating a metre-resolution group bitmap.</summary>

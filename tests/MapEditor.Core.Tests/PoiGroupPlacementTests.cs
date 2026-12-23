@@ -217,6 +217,7 @@ public sealed class PoiGroupPlacementTests
             WorldXml.WritePrefabs(path, result.Placed, Library);
             var fromFile = WorldXml.ReadPrefabs(path);
             Assert.All(fromFile, p => Assert.True(p.GroundLevel));
+            Assert.All(fromFile, p => Assert.Null(p.Group));
             var reopened = TestWorlds.Flat(256);
             reopened.Prefabs.AddRange(fromFile);
             GroundLevel.Resolve(reopened, Library);
@@ -290,7 +291,9 @@ public sealed class PoiGroupPlacementTests
         Assert.True(edits.Run(world, "Take down", s => WildernessStage.TakeDown(world, wilderness, s)));
 
         Assert.Equal(40, World.HeightToMetres(world.Height[128, 128]));
-        Assert.Equal(45, World.HeightToMetres(world.Height[outside.X0, 128])); // still put back outside the site
+        Assert.InRange(World.HeightToMetres(world.Height[outside.X0, 128]), 40.1f, 44.9f); // fresh blend on the restored ground
+        Assert.True(edits.Run(world, "Delete", s => Assert.Null(new PrefabGroup(world, Library, world.Prefabs, []).Delete(s))));
+        Assert.Equal(45, World.HeightToMetres(world.Height[outside.X0, 128]));
     }
 
     [Fact]

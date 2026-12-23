@@ -45,6 +45,9 @@ public sealed class PlacedBridge
     /// <summary>What each part changed, compressed (see <see cref="GroundRecord"/>): footings first, then each ramp.</summary>
     public List<byte[]> Grounds { get; set; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long GroundOrder { get; set; }
+
     /// <summary>Length of the road at the start, in metres. Zero means no ramp; null means an older record.</summary>
     public float? StartRampLength { get; set; }
 
@@ -61,7 +64,7 @@ public sealed class PlacedBridge
     public PlacedBridge Clone() => new()
     {
         AlongZ = AlongZ, Line = Line, Start = Start, Pieces = Pieces, Y = Y,
-        Grounds = [.. Grounds],
+        Grounds = [.. Grounds], GroundOrder = GroundOrder,
         StartRampLength = StartRampLength, EndRampLength = EndRampLength,
         Prefabs = [.. Prefabs.Select(p => p.Clone())],
     };
@@ -249,7 +252,7 @@ public static class BridgeTool
         var bridge = new PlacedBridge
         {
             AlongZ = line.AlongZ, Line = line.Line, Start = line.Start, Pieces = line.Pieces, Y = y,
-            Grounds = [built.Ground],
+            Grounds = [built.Ground], GroundOrder = built.GroundOrder,
             Prefabs = built.Prefabs,
             StartRampLength = 0,
             EndRampLength = 0,
@@ -451,9 +454,10 @@ public static class BridgeTool
     public static void TakeDown(World world, PlacedBridge bridge, EditSession session) => TakeDown(world, bridge, session, null);
 
     /// <summary>As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are.</summary>
-    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep)
+    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep, PlacedGroupSites? sites = null)
     {
-        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep);
+        Func<int, int, bool>? protect = sites is null ? null : sites.Contains;
+        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep, protect);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
@@ -474,14 +478,26 @@ public static class BridgeTool
 
     /// <summary>
     /// Takes a bridge down and removes it from <paramref name="bridges"/>. Ground a newer bridge was built on is handed
-    /// on to it (<see cref="HandOn"/>), so it stays until that bridge comes down too.
+    /// on to it (<see cref="HandOn"/>), so it stays until that bridge comes down too. <paramref name="stages"/> holds the
+    /// generated roads and POIs, which may stand on the ground of a placed group.
     /// </summary>
-    public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session)
+    public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session,
+        PrefabLibrary? library = null, GeneratorSettings? stages = null)
     {
+        library ??= PrefabLibrary.Empty;
         if (!bridges.Contains(bridge)) throw new ArgumentException("The bridge isn't in the list.", nameof(bridge));
+        var groups = AffectedGroups(world, library, [bridge]);
+        groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
-        TakeDown(world, bridge, session, HandOn(world, bridges, bridge));
+        TakeDown(world, bridge, session, HandOn(world, bridges, bridge), groups.StandingSites);
         bridges.Remove(bridge);
+        groups.LevelAgain(session);
+    }
+
+    private static GroupGroundEdit AffectedGroups(World world, PrefabLibrary library, IReadOnlyList<PlacedBridge> bridges)
+    {
+        var leaving = PlacedPrefab.FindMatches(world.Prefabs, bridges.SelectMany(b => b.Prefabs)).Select(p => p.Prefab).ToHashSet();
+        return GroupGroundEdit.Find(world, library, leaving: leaving, records: bridges.SelectMany(b => b.Grounds));
     }
 
     /// <summary>
@@ -508,8 +524,11 @@ public static class BridgeTool
     {
         if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
-        TakeDown(world, old, session, HandOn(world, bridges, old));
+        var groups = AffectedGroups(world, kit.Library ?? PrefabLibrary.Empty, [old]);
+        groups.Lift(session, GroupGroundEdit.AllLayers(world, kit.Library ?? PrefabLibrary.Empty, generator, bridges));
+        TakeDown(world, old, session, HandOn(world, bridges, old), groups.StandingSites);
         bridges.Remove(old);
+        groups.LevelAgain(session);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
         bridges.Add(made);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
@@ -524,7 +543,7 @@ public static class BridgeTool
     public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges,
         EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
     {
-        var taken = TakeDownAll(world, bridges, session);
+        var taken = TakeDownAll(world, bridges, session, kit?.Library, generator);
         int dropped = RebuildAll(world, kit, bridges, taken, session, wrecks);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return (taken.Count - dropped, dropped);
@@ -548,13 +567,25 @@ public static class BridgeTool
     /// Takes every bridge in <paramref name="bridges"/> down (putting its ground back) before a stage changes the ground, in
     /// the stage's own edit. The records stay in the list, to be replaced by <see cref="RebuildAll"/>; returns them.
     /// </summary>
-    public static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session)
+    public static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session,
+        PrefabLibrary? library = null, GeneratorSettings? stages = null)
+    {
+        library ??= PrefabLibrary.Empty;
+        if (bridges.Count == 0) return [];
+        var groups = AffectedGroups(world, library, bridges);
+        groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
+        var taken = TakeDownAll(world, bridges, session, groups.StandingSites);
+        groups.LevelAgain(session);
+        return taken;
+    }
+
+    internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PlacedGroupSites sites)
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var taken = bridges.ToList();
         // Newest first, so each puts back the ground it found.
-        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session);
+        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, null, sites);
         return taken;
     }
 
@@ -574,7 +605,7 @@ public static class BridgeTool
             int index = bridges.IndexOf(old);
             if (index < 0) continue;
             var line = old.Where;
-            if (kit is null || !Fits(line, world.Size))
+            if (kit is null || !Fits(line, world.Size) || PlacedGroupSites.Read(world, kit.Library).Overlaps(line.Rect))
             {
                 bridges.RemoveAt(index);
                 dropped++;
@@ -604,14 +635,14 @@ public static class BridgeTool
 
     /// <summary>The tool's bridge a prefab is a piece of, if any (so a click on a piece can pick the whole bridge).</summary>
     public static PlacedBridge? Owner(IEnumerable<PlacedBridge> bridges, PrefabInstance piece) =>
-        bridges.FirstOrDefault(b => b.Prefabs.Any(w => w.Matches(piece)));
+        piece.Group is null ? bridges.FirstOrDefault(b => b.Prefabs.Any(w => w.Matches(piece))) : null;
 
     /// <summary>
     /// The Highways stage's bridge <paramref name="piece"/> belongs to, if any. Its pieces are locked: the stage takes
     /// them down by its record, so one moved or deleted by hand would be left behind or missed.
     /// </summary>
     public static HighwayRoad? StageOwner(IEnumerable<HighwayRoad>? roads, PrefabInstance piece) =>
-        roads?.FirstOrDefault(r => r.Kind == HighwayKind.Bridge && r.Prefabs.Any(w => w.Matches(piece)));
+        piece.Group is null ? roads?.FirstOrDefault(r => r.Kind == HighwayKind.Bridge && r.Prefabs.Any(w => w.Matches(piece))) : null;
 
     /// <summary>The bridge whose deck or outline covers <paramref name="grid"/> (grid metres); the last one in the list wins.</summary>
     public static PlacedBridge? Find(IEnumerable<PlacedBridge> bridges, Vector2 grid) =>

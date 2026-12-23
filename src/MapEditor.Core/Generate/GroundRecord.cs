@@ -48,6 +48,17 @@ internal static class GroundRecord
     /// <summary>Prevents later removal of placed items from restoring ground replaced by a heightmap import.</summary>
     internal static void ForgetPlacedHeights(World world, GeneratorSettings? generator, List<PlacedBridge>? bridges, EditSession session, GridRect fullWorld)
     {
+        var grouped = world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!).ToArray();
+        if (grouped.Length > 0)
+        {
+            session.TouchList(world.Prefabs, p => p.Clone(), fullWorld);
+            foreach (var group in grouped)
+            {
+                var neutral = group.Key with { GroundRecord = [] };
+                foreach (var member in group) member.Group = neutral;
+            }
+        }
+
         if (generator?.PlacedRoads is { Count: > 0 } roads)
         {
             session.TouchList(roads, road => road.Clone(), fullWorld);
@@ -92,18 +103,69 @@ internal static class GroundRecord
     }
 
     /// <summary>As the road version, for whatever <paramref name="draw"/> changes inside <paramref name="areas"/> (grid metres).</summary>
-    internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw) =>
-        SnapshotBeforeAfter(world, areas, draw).Compress();
+    internal static byte[] Capture(World world, IEnumerable<GridRect> areas, Action draw, bool heightsOnly = false) =>
+        SnapshotBeforeAfter(world, areas, draw, heightsOnly).Compress(heightsOnly);
+
+    /// <summary>
+    /// The ground and water a placed group changes. <paramref name="spared"/> lists the road cells its blend left alone, kept
+    /// as entries without a change, so <see cref="RestoreGroup"/> can tell them from roads drawn after the group.
+    /// </summary>
+    internal static byte[] CaptureGroup(World world, GridRect area, Action<Grid<byte>?> draw, IReadOnlyList<GroundRun> spared)
+    {
+        var water = world.Water;
+        if (water is null || !HasWater(water))
+            return SnapshotBeforeAfter(world, [area], () => draw(null), heightsOnly: true).Compress(heightsOnly: true, spared);
+        int width = area.X1 - area.X0;
+        var before = new byte[width * (area.Z1 - area.Z0)];
+        for (int z = area.Z0; z < area.Z1; z++)
+            water.Row(z)[area.X0..area.X1].CopyTo(before.AsSpan((z - area.Z0) * width));
+        var snapshot = SnapshotBeforeAfter(world, [area], () => draw(water), heightsOnly: true);
+        return snapshot.Compress(heightsOnly: true, spared.Concat(WaterChanges()));
+
+        bool HasWater(Grid<byte> grid)
+        {
+            for (int z = area.Z0; z < area.Z1; z++)
+                if (grid.Row(z)[area.X0..area.X1].ContainsAnyExcept((byte)0)) return true;
+            return false;
+        }
+
+        IEnumerable<GroundRun> WaterChanges()
+        {
+            for (int z = area.Z0; z < area.Z1; z++)
+            {
+                int rowStart = (z - area.Z0) * width - area.X0;
+                int x = area.X0;
+                while (x < area.X1)
+                {
+                    while (x < area.X1 && before[rowStart + x] == water[x, z]) x++;
+                    int start = x;
+                    while (x < area.X1 && before[rowStart + x] != water[x, z]) x++;
+                    if (x == start) break;
+                    var values = new int[2 * (x - start)];
+                    for (int i = start; i < x; i++)
+                    {
+                        int j = 2 * (i - start);
+                        values[j] = before[rowStart + i];
+                        values[j + 1] = water[i, z];
+                    }
+                    yield return new GroundRun(6, z, start, x - start, values);
+                }
+            }
+        }
+    }
 
     internal readonly record struct Snapshot(GridRect[] Rects, ushort[][] HeightBefore, byte[][] RoadBefore,
         ushort[][] HeightAfter, byte[][] RoadAfter)
     {
-        internal byte[] Compress() => Encode(Rects, HeightBefore, RoadBefore, HeightAfter, RoadAfter);
+        internal byte[] Compress(bool heightsOnly = false) => Compress(heightsOnly, []);
+
+        internal byte[] Compress(bool heightsOnly, IEnumerable<GroundRun> extra) =>
+            Encode(Rects, HeightBefore, RoadBefore, HeightAfter, RoadAfter, heightsOnly, extra);
     }
 
-    internal static Snapshot SnapshotBeforeAfter(World world, IEnumerable<GridRect> areas, Action draw)
+    internal static Snapshot SnapshotBeforeAfter(World world, IEnumerable<GridRect> areas, Action draw, bool heightsOnly = false)
     {
-        world.Roads ??= new Grid<byte>(world.Size, world.Size);
+        var roads = heightsOnly ? null : world.Roads ??= new Grid<byte>(world.Size, world.Size);
         int size = world.Size, across = (size + Block - 1) / Block;
         var blocks = new SortedSet<int>();
         foreach (var a in areas)
@@ -127,12 +189,12 @@ internal static class GroundRecord
             rects[bi] = r;
             int width = r.X1 - r.X0, height = r.Z1 - r.Z0;
             var hb = new ushort[width * height];
-            var rb = new byte[hb.Length];
+            var rb = heightsOnly ? [] : new byte[hb.Length];
             for (int z = r.Z0; z < r.Z1; z++)
             {
                 int dst = (z - r.Z0) * width;
                 world.Height.Row(z)[r.X0..r.X1].CopyTo(hb.AsSpan(dst));
-                world.Roads.Row(z)[r.X0..r.X1].CopyTo(rb.AsSpan(dst));
+                if (roads is not null) roads.Row(z)[r.X0..r.X1].CopyTo(rb.AsSpan(dst));
             }
             heightBefore[bi] = hb;
             roadBefore[bi] = rb;
@@ -148,12 +210,12 @@ internal static class GroundRecord
             var r = rects[idx];
             int width = r.X1 - r.X0, height = r.Z1 - r.Z0;
             var ha = new ushort[width * height];
-            var ra = new byte[ha.Length];
+            var ra = heightsOnly ? [] : new byte[ha.Length];
             for (int z = r.Z0; z < r.Z1; z++)
             {
                 int dst = (z - r.Z0) * width;
                 world.Height.Row(z)[r.X0..r.X1].CopyTo(ha.AsSpan(dst));
-                world.Roads.Row(z)[r.X0..r.X1].CopyTo(ra.AsSpan(dst));
+                if (roads is not null) roads.Row(z)[r.X0..r.X1].CopyTo(ra.AsSpan(dst));
             }
             heightAfter[idx] = ha;
             roadAfter[idx] = ra;
@@ -161,14 +223,15 @@ internal static class GroundRecord
         return new Snapshot(rects, heightBefore, roadBefore, heightAfter, roadAfter);
     }
 
-    private static byte[] Encode(GridRect[] rects, ushort[][] heightBefore, byte[][] roadBefore, ushort[][] heightAfter, byte[][] roadAfter)
+    private static byte[] Encode(GridRect[] rects, ushort[][] heightBefore, byte[][] roadBefore, ushort[][] heightAfter, byte[][] roadAfter,
+        bool heightsOnly, IEnumerable<GroundRun> extra)
     {
         int blockCount = rects.Length;
         using var ms = new MemoryStream(Math.Max(256, blockCount * 128));
         using (var deflate = new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true))
-        using (var w = new BinaryWriter(deflate))
+        using (var w = new BinaryWriter(heightsOnly ? new BufferedStream(deflate) : deflate))
         {
-            for (int pass = 0; pass < 2; pass++)
+            for (int pass = 0; pass < (heightsOnly ? 1 : 2); pass++)
             {
                 bool heights = pass == 0;
                 byte kind = heights ? (byte)4 : (byte)5;
@@ -184,8 +247,8 @@ internal static class GroundRecord
                     {
                         int rowStart = (z - r.Z0) * width;
                         var hNow = ha.AsSpan(rowStart, width);
-                        var rNow = ra.AsSpan(rowStart, width);
-                        var rbRow = rb.AsSpan(rowStart, width);
+                        var rNow = heightsOnly ? Span<byte>.Empty : ra.AsSpan(rowStart, width);
+                        var rbRow = heightsOnly ? Span<byte>.Empty : rb.AsSpan(rowStart, width);
                         bool roadSame = rNow.SequenceEqual(rbRow);
                         if (!heights)
                         {
@@ -211,9 +274,9 @@ internal static class GroundRecord
                             int x = 0;
                             while (x < width)
                             {
-                                if (rNow[x] == rbRow[x] && hNow[x] == hbRow[x]) { x++; continue; }
+                                if ((roadSame || rNow[x] == rbRow[x]) && hNow[x] == hbRow[x]) { x++; continue; }
                                 int x0 = x;
-                                while (x < width && (rNow[x] != rbRow[x] || hNow[x] != hbRow[x])) x++;
+                                while (x < width && (hNow[x] != hbRow[x] || !roadSame && rNow[x] != rbRow[x])) x++;
                                 WriteHeader(w, kind, z, r.X0 + x0, x - x0);
                                 for (int i = x0; i < x; i++)
                                 {
@@ -225,6 +288,11 @@ internal static class GroundRecord
                     }
                 }
             }
+            foreach (var run in extra)
+            {
+                WriteHeader(w, run.Kind, run.Z, run.X0, run.Count);
+                foreach (int value in run.Values) WriteValue(w, run.Kind, value);
+            }
             w.Write((byte)0);
         }
         return ms.ToArray();
@@ -235,7 +303,7 @@ internal static class GroundRecord
     {
         var runs = new List<(int Z, int X0, int Count)>();
         if (ground.Length == 0) return runs;
-        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        using var r = new BinaryReader(new BufferedStream(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress)));
         while (ReadHeader(r) is { } header)
         {
             var (kind, z, x0, n) = header;
@@ -254,11 +322,17 @@ internal static class GroundRecord
     /// Restores cells that still match the recorded values, except the cells in <paramref name="keep"/> (x + z * size),
     /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.
     /// </summary>
-    internal static void Restore(World world, byte[] ground, EditSession session, IReadOnlySet<int>? keep = null)
+    internal static void Restore(World world, byte[] ground, EditSession session, IReadOnlySet<int>? keep = null,
+        Func<int, int, bool>? protectedCell = null)
     {
         if (ground.Length == 0) return;
-        world.Roads ??= new Grid<byte>(world.Size, world.Size);
-        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        if (protectedCell is null)
+        {
+            var sites = PlacedGroupSites.Read(world);
+            if (!sites.IsEmpty) protectedCell = sites.Contains;
+        }
+        bool Keep(int x, int z) => protectedCell?.Invoke(x, z) == true || keep?.Contains(x + z * world.Size) == true;
+        using var r = new BinaryReader(new BufferedStream(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress)));
         HashSet<int>? changedHeights = null;
         while (ReadHeader(r) is { } header)
         {
@@ -273,21 +347,36 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
-                        if (keep?.Contains(x + z * world.Size) == true) continue;
+                        if (Keep(x, z)) continue;
                         if (row[x] == after) row[x] = (ushort)before;
                         else (changedHeights ??= []).Add(x + z * world.Size);
                     }
                 }
                 else
                 {
-                    for (int i = 0; i < n; i++)
-                        row[x0 + i] = (ushort)Math.Clamp(row[x0 + i] + ReadValue(r, kind), 0, ushort.MaxValue);
+                    for (int x = x0; x < rect.X1; x++)
+                    {
+                        int delta = ReadValue(r, kind);
+                        if (!Keep(x, z)) row[x] = (ushort)Math.Clamp(row[x] + delta, 0, ushort.MaxValue);
+                    }
+                }
+            }
+            else if (kind == 6)
+            {
+                var water = world.Water;
+                if (water is not null) session.Touch(water, rect);
+                for (int x = x0; x < rect.X1; x++)
+                {
+                    byte before = r.ReadByte(), after = r.ReadByte();
+                    if (water is not null && water[x, z] == after && protectedCell?.Invoke(x, z) != true)
+                        water[x, z] = before;
                 }
             }
             else
             {
-                session.Touch(world.Roads, rect);
-                var row = world.Roads.Row(z);
+                var roads = world.Roads ??= new Grid<byte>(world.Size, world.Size);
+                session.Touch(roads, rect);
+                var row = roads.Row(z);
                 if (kind == 5)
                 {
                     for (int x = x0; x < rect.X1; x++)
@@ -295,15 +384,163 @@ internal static class GroundRecord
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
                         int key = x + z * world.Size;
                         // A later road can regrade a cell while leaving the same paint on it.
-                        if (row[x] == after && changedHeights?.Contains(key) != true && keep?.Contains(key) != true) row[x] = (byte)before;
+                        if (row[x] == after && changedHeights?.Contains(key) != true && !Keep(x, z)) row[x] = (byte)before;
                     }
                 }
                 else
                 {
-                    for (int i = 0; i < n; i++) row[x0 + i] = (byte)ReadValue(r, kind);
+                    for (int x = x0; x < rect.X1; x++)
+                    {
+                        byte before = (byte)ReadValue(r, kind);
+                        if (!Keep(x, z)) row[x] = before;
+                    }
                 }
             }
         }
+    }
+
+    /// <summary>What <see cref="HandOn"/> found on a group's ground: cells handed to a newer record (by its place in the
+    /// list), and cells a newer record changed after some other edit.</summary>
+    internal sealed class NewerCells
+    {
+        internal Dictionary<int, int> HandedTo { get; } = [];
+        internal HashSet<int> Covered { get; } = [];
+        /// <summary>Cells <see cref="RestoreGroup"/> left standing, or eased towards standing ground.</summary>
+        internal HashSet<int> Held { get; } = [];
+    }
+
+    /// <summary>A cell eased towards ground that stays, with the height it has without that ground.</summary>
+    internal readonly record struct EasedCell(int X, int Z, ushort Before, ushort After);
+
+    /// <summary>
+    /// Puts back the ground under a placed group, in <paramref name="heights"/> (whose first cell is
+    /// <paramref name="origin"/>). Later edits by hand move up or down with the ground below them, so they leave no step.
+    /// Ground that has to stay (under a prefab, or handed on to a newer record) gets an eased edge over
+    /// <paramref name="ease"/> metres. The easing beside handed-on ground is returned per layer, for that layer's record,
+    /// so it goes when the layer does. <paramref name="sparedRoads"/> receives the road cells the group had left alone.
+    /// </summary>
+    internal static Dictionary<int, List<EasedCell>> RestoreGroup(int size, Grid<ushort> heights, GridRect origin, byte[] ground, int ease,
+        Func<int, int, bool> keep, NewerCells newer, HashSet<int>? sparedRoads = null)
+    {
+        var moved = new List<GroundRun>();
+        var bounds = GridRect.Empty;
+        List<(int X, int Z)> standing = [], handed = [];
+        foreach (var run in ReadRuns(ground))
+        {
+            if (run.Kind != 4) continue;
+            bool changes = false;
+            for (int i = 0; i < run.Count; i++)
+            {
+                int x = run.X0 + i, key = x + run.Z * size;
+                if (run.Values[2 * i] == run.Values[2 * i + 1])
+                {
+                    sparedRoads?.Add(key);
+                    continue;
+                }
+                bool isHanded = newer.HandedTo.ContainsKey(key);
+                if (isHanded) handed.Add((x, run.Z));
+                else if (newer.Covered.Contains(key) || keep(x, run.Z)) standing.Add((x, run.Z));
+                else
+                {
+                    changes = true;
+                    continue;
+                }
+                newer.Held.Add(key);
+                run.Values[2 * i] = run.Values[2 * i + 1]; // Stays as it is.
+            }
+            if (!changes) continue;
+            moved.Add(run);
+            bounds = bounds.Union(new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1));
+        }
+
+        var eased = new Dictionary<int, List<EasedCell>>();
+        if (moved.Count == 0) return eased;
+        var area = new GridRect(bounds.X0 - ease, bounds.Z0 - ease, bounds.X1 + ease, bounds.Z1 + ease);
+        var toStanding = NearestCells.Find(area, standing);
+        var toHanded = NearestCells.Find(area, handed);
+        foreach (var run in moved)
+        {
+            var row = heights.Row(run.Z - origin.Z0);
+            for (int i = 0; i < run.Count; i++)
+            {
+                int delta = run.Values[2 * i] - run.Values[2 * i + 1];
+                if (delta == 0) continue;
+                int x = run.X0 + i, column = x - origin.X0;
+                int now = row[column];
+                float left = toStanding?.Fraction(x, run.Z, ease) ?? 1;
+                ushort value = At(left);
+                row[column] = value;
+                if (left < 1) newer.Held.Add(x + run.Z * size);
+                if (toHanded is null) continue;
+                float beside = toHanded.Fraction(x, run.Z, ease);
+                if (beside >= left) continue;
+                ushort final = At(beside);
+                if (final == value) continue;
+                row[column] = final;
+                var nearest = toHanded.At(x, run.Z);
+                int layer = newer.HandedTo[nearest.X + nearest.Z * size];
+                if (!eased.TryGetValue(layer, out var cells)) eased[layer] = cells = [];
+                cells.Add(new(x, run.Z, value, final));
+                newer.Held.Add(x + run.Z * size);
+                newer.HandedTo.TryAdd(x + run.Z * size, layer);
+
+                ushort At(float share) => (ushort)Math.Clamp(now + (int)MathF.Round(delta * share), 0, ushort.MaxValue);
+            }
+        }
+        return eased;
+    }
+
+    /// <summary>
+    /// Puts back the water a placed group cleared, where nothing has changed it since. Ground that stays above the water
+    /// (<see cref="NewerCells.Held"/>) stays dry. Returns the dry cells per newer layer, for that layer's record, so the water
+    /// comes back when the layer comes down.
+    /// </summary>
+    internal static Dictionary<int, List<GroundRun>> RestoreGroupWater(World world, byte[] ground, EditSession session,
+        Func<int, int, bool> keep, NewerCells newer)
+    {
+        var dry = new Dictionary<int, List<GroundRun>>();
+        if (world.Water is not { } water) return dry;
+        foreach (var run in ReadRuns(ground))
+        {
+            if (run.Kind != 6) continue;
+            session.Touch(water, new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1));
+            for (int i = 0; i < run.Count; i++)
+            {
+                int x = run.X0 + i, key = x + run.Z * world.Size;
+                int before = run.Values[2 * i], after = run.Values[2 * i + 1];
+                if (water[x, run.Z] != after) continue;
+                bool stays = keep(x, run.Z);
+                if (!stays && !(newer.Held.Contains(key) && World.HeightToMetres(world.Height[x, run.Z]) - 0.5f > before))
+                    water[x, run.Z] = (byte)before;
+                else if (newer.HandedTo.TryGetValue(key, out int layer))
+                {
+                    if (!dry.TryGetValue(layer, out var runs)) dry[layer] = runs = [];
+                    if (runs.Count > 0 && runs[^1] is var last && last.Z == run.Z && last.X0 + last.Count == x)
+                        runs[^1] = last with { Count = last.Count + 1, Values = [.. last.Values, before, after] };
+                    else runs.Add(new GroundRun(6, run.Z, x, 1, [before, after]));
+                }
+            }
+        }
+        return dry;
+    }
+
+    /// <summary>Adds water entries to a record.</summary>
+    internal static byte[] AddWater(byte[] ground, IEnumerable<GroundRun> water) => WriteRuns([.. ReadRuns(ground), .. water]);
+
+    /// <summary>Adds height entries to a record for cells it doesn't have yet, given row by row.</summary>
+    internal static byte[] AddHeights(byte[] ground, IReadOnlyList<EasedCell> cells)
+    {
+        var added = new List<GroundRun>();
+        for (int i = 0; i < cells.Count;)
+        {
+            int start = i++;
+            while (i < cells.Count && cells[i].Z == cells[start].Z && cells[i].X == cells[i - 1].X + 1) i++;
+            var values = new int[2 * (i - start)];
+            for (int k = start; k < i; k++) (values[2 * (k - start)], values[2 * (k - start) + 1]) = (cells[k].Before, cells[k].After);
+            added.Add(new GroundRun(4, cells[start].Z, cells[start].X, i - start, values));
+        }
+        // Height runs stay ahead of road runs: Restore reads the heights first.
+        return WriteRuns([.. added, .. ReadRuns(ground)]);
     }
 
     /// <summary>
@@ -314,9 +551,11 @@ internal static class GroundRecord
     /// its record, if the cell still holds the older value. Rewritten records are new arrays in the lists, so copies of the
     /// lists (for undo) keep the old records. Returns the cells (x + z * size) the older records must leave as they are.
     /// </summary>
-    internal static HashSet<int> HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer)
+    internal static HashSet<int> HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer,
+        IReadOnlyList<IReadOnlyList<GridRect>>? footprints = null, Func<int, int, ushort>? heightNow = null, NewerCells? found = null)
     {
         int size = world.Size;
+        heightNow ??= (x, z) => world.Height[x, z];
         // Per cell, what the older records changed: the value before the first entry and after the last.
         var heights = new Dictionary<int, (int Before, int After)>();
         var roads = new Dictionary<int, (int Before, int After)>();
@@ -336,9 +575,10 @@ internal static class GroundRecord
         var keep = new HashSet<int>();
         var open = new HashSet<int>(heights.Keys);
         open.UnionWith(roads.Keys);
-        foreach (var grounds in newer)
+        for (int layerIndex = 0; layerIndex < newer.Count && open.Count > 0; layerIndex++)
         {
-            if (open.Count == 0) break;
+            var grounds = newer[layerIndex];
+            var standing = footprints?[layerIndex];
             var records = grounds.Select(ground => ReadRuns(ground).ToList()).ToList();
             // Each cell's first entry in this set, per layer: later entries in the set start from the set's own values.
             var firstHeight = new Dictionary<int, (int Record, GroundRun Run, int I)>();
@@ -348,7 +588,7 @@ internal static class GroundRecord
                     if (run.Kind is 4 or 5)
                         for (int i = 0; i < run.Count; i++)
                             (run.Kind == 4 ? firstHeight : firstRoad).TryAdd(run.X0 + i + run.Z * size, (k, run, i));
-            if (firstHeight.Count == 0 && firstRoad.Count == 0) continue;
+            if (records.Count == 0 || firstHeight.Count == 0 && firstRoad.Count == 0 && standing is not { Count: > 0 }) continue;
 
             var rewritten = new HashSet<int>();
             var added = new List<(int Record, GroundRun Run)>();
@@ -358,13 +598,21 @@ internal static class GroundRecord
                 bool heightFound = firstHeight.TryGetValue(key, out var heightEntry), roadFound = firstRoad.TryGetValue(key, out var roadEntry);
                 bool onHeight = hasHeight && heightFound && heightEntry.Run.Values[2 * heightEntry.I] == height.After;
                 bool onRoad = hasRoad && roadFound && roadEntry.Run.Values[2 * roadEntry.I] == road.After;
-                if (!onHeight && !onRoad) continue;
+                int x = key % size, z = key / size;
+                // A deck or POI may stand on part of the older ground without having changed it.
+                bool unchangedUnderPrefab = hasHeight && !heightFound && standing is { Count: > 0 }
+                    && heightNow(x, z) == height.After && standing.Any(rect => rect.Contains(x, z));
+                if (!onHeight && !onRoad && !unchangedUnderPrefab)
+                {
+                    if (heightFound) found?.Covered.Add(key);
+                    continue;
+                }
 
                 int target = onHeight && onRoad ? Math.Min(heightEntry.Record, roadEntry.Record) : onHeight ? heightEntry.Record : roadEntry.Record;
-                int x = key % size, z = key / size;
-                if (hasHeight) HandCell(4, heightFound, heightEntry, height, world.Height[x, z]);
+                if (hasHeight) HandCell(4, heightFound, heightEntry, height, heightNow(x, z));
                 if (hasRoad) HandCell(5, roadFound, roadEntry, road, world.Roads is { } painted ? painted[x, z] : 0);
                 keep.Add(key);
+                found?.HandedTo.TryAdd(key, layerIndex);
                 open.Remove(key);
 
                 void HandCell(byte kind, bool found, (int Record, GroundRun Run, int I) entry, (int Before, int After) cell, int now)
@@ -401,13 +649,28 @@ internal static class GroundRecord
         return keep;
     }
 
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], RecordArea> Areas = new();
+    private sealed record RecordArea(GridRect Bounds);
+
+    internal static GridRect BoundsOf(byte[] record) => Areas.GetValue(record, static bytes =>
+    {
+        var bounds = GridRect.Empty;
+        foreach (var run in ReadRuns(bytes))
+            bounds = bounds.Union(new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1));
+        return new RecordArea(bounds);
+    }).Bounds;
+
+    internal static bool Touches(byte[] record, PlacedGroupSites.Site site, int blend) =>
+        site.BandOverlaps(BoundsOf(record), blend) && ReadRuns(record).Any(run =>
+            site.BandOverlaps(new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1), blend));
+
     /// <summary>One run of a ground record, read whole: kinds 4 and 5 hold each cell's before and after in turn, the legacy kinds one value.</summary>
-    private sealed record GroundRun(byte Kind, int Z, int X0, int Count, int[] Values);
+    internal sealed record GroundRun(byte Kind, int Z, int X0, int Count, int[] Values);
 
     private static IEnumerable<GroundRun> ReadRuns(byte[] ground)
     {
         if (ground.Length == 0) yield break;
-        using var r = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+        using var r = new BinaryReader(new BufferedStream(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress)));
         while (ReadHeader(r) is { } header)
         {
             var (kind, z, x0, n) = header;
@@ -453,7 +716,7 @@ internal static class GroundRecord
     /// <summary>Road runs: kind 2 holds the legacy value, kind 5 each cell's before and after.</summary>
     private static bool IsRoad(byte kind) => kind is 2 or 5;
 
-    private static bool HasAfter(byte kind) => kind is 4 or 5;
+    private static bool HasAfter(byte kind) => kind is 4 or 5 or 6;
 
     private static int ReadValue(BinaryReader reader, byte kind) => kind switch
     {

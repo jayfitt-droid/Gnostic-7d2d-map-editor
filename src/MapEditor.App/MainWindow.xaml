@@ -5093,7 +5093,7 @@
                                        Visibility="{Binding ShowCardHeading, Converter={StaticResource BoolToVisibility}}" />
                             <DockPanel>
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Content="✕" Padding="6,0"
-                                        Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
+                                        Visibility="{Binding CardCanDeselect, Converter={StaticResource BoolToVisibility}}"
                                         ToolTip="Deselect" AutomationProperties.Name="Deselect" Click="PrefabCardClose_Click" />
                                 <Button DockPanel.Dock="Right" Style="{StaticResource FlatButton}" Padding="4,0" Click="CardFavourite_Click"
                                         Visibility="{Binding ShowCardTier, Converter={StaticResource BoolToVisibility}}"
@@ -5127,14 +5127,17 @@
                                          Visibility="{Binding ShowCardButtons, Converter={StaticResource BoolToVisibility}}">
                                 <Button Content="↺ Q" ToolTip="Turn a quarter counter-clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnLeft_Click" />
                                 <Button Content="↻ E" ToolTip="Turn a quarter clockwise" Margin="0,0,3,0" Padding="2,4" Click="PrefabTurnRight_Click" />
-                                <Button Content="▲ PgUp" IsEnabled="{Binding CardHasActions}" ToolTip="Raise one block (the ground stays)" Margin="0,0,3,0" Padding="2,4" Click="PrefabRaise_Click" />
-                                <Button Content="▼ PgDn" IsEnabled="{Binding CardHasActions}" ToolTip="Lower one block (the ground stays)" Padding="2,4" Click="PrefabLower_Click" />
+                                <Button Content="▲ PgUp" IsEnabled="{Binding CardHasActions}" ToolTip="{Binding CardRaiseTip}" Margin="0,0,3,0" Padding="2,4" Click="PrefabRaise_Click" />
+                                <Button Content="▼ PgDn" IsEnabled="{Binding CardHasActions}" ToolTip="{Binding CardLowerTip}" Padding="2,4" Click="PrefabLower_Click" />
                             </UniformGrid>
                             <Button x:Name="ReplacePrefabTarget" Margin="0,4,0,0" HorizontalAlignment="Stretch" IsEnabled="{Binding CanReplace}" Click="PrefabReplace_Click"
                                     Visibility="{Binding CardHasReplace, Converter={StaticResource BoolToVisibility}}"
                                     ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
                                 <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
                             </Button>
+                            <Button Content="Ungroup" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="Ungroup_Click"
+                                    Visibility="{Binding HasPlacedGroup, Converter={StaticResource BoolToVisibility}}"
+                                    ToolTip="Keep the pieces and ground and make each piece a separate prefab" AutomationProperties.Name="Ungroup" />
                             <Button Content="Delete  (Del)" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="PrefabDelete_Click"
                                     Visibility="{Binding CardHasActions, Converter={StaticResource BoolToVisibility}}" />
                             <Button Style="{StaticResource FlatButton}" Margin="0,4,0,0" HorizontalAlignment="Left" Padding="4,2" Click="PrefabCardBack_Click"

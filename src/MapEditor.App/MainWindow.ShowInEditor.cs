@@ -68,11 +68,11 @@ public partial class MainWindow
         finally { _centeringOnPlayer = false; }
 
         if (!_vm.IsLandMode &&
-            GameLinkWorld.PoiAt(world, (int)Math.Floor(request.X), (int)Math.Floor(request.Z), _vm.Prefabs) is { } prefab)
+            GameLinkWorld.PoiAt(world, (int)Math.Floor(request.X), (int)Math.Floor(request.Z), _vm.Prefabs, includeGroupParts: true) is { } prefab)
         {
             if (!_vm.IsPrefabTool && !_vm.IsSelectTool) _vm.SelectedTool = EditorTool.Select;
             _prefabTools.SelectPlaced(prefab);
-            _vm.Status = $"Showing your place in the game: {GameNames.Current.Poi(prefab.Name)}.";
+            _vm.Status = $"Showing your place in the game: {(prefab.Group?.Name ?? GameNames.Current.Poi(prefab.Name))}.";
         }
         else
         {

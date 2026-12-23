@@ -16,6 +16,10 @@ public sealed record MissingPoi(string Name, int Count, StoredPrefabInfo? Origin
 
 public static class PoiCompatibility
 {
+    internal static StoredPrefabInfo FactsFor(PrefabInfo info) =>
+        new(info.Name, info.Size, info.YOffset, info.RotationToFaceNorth, [.. info.Zoning],
+            info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsBridge, info.IsTrader);
+
     public static List<StoredPrefabInfo> Capture(World world, PrefabLibrary library, IEnumerable<StoredPrefabInfo> previous)
     {
         var old = Index(previous);
@@ -23,8 +27,7 @@ public static class PoiCompatibility
         foreach (string name in world.Prefabs.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase))
         {
             if (library.Find(name) is { } info)
-                result.Add(new(name, info.Size, info.YOffset, info.RotationToFaceNorth, [.. info.Zoning],
-                    info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsBridge, info.IsTrader));
+                result.Add(FactsFor(info) with { Name = name });
             else if (old.TryGetValue(name, out var saved))
                 result.Add(saved);
         }
@@ -88,6 +91,7 @@ public static class PoiCompatibility
         // An unresolved instance already holds ground Y. A resolved instance remembers the offset applied to it.
         int groundY = instance.NeedsGroundLevelOffset ? position.Y : position.Y - (instance.GroundLevelOffset ?? original.YOffset);
         var result = instance.CloneAsNew();
+        result.Group = instance.Group;
         result.Name = replacement.Name;
         result.Rotation = rotation;
         result.Position = new(position.X + (oldX - newX) / 2, groundY + replacement.YOffset, position.Z + (oldZ - newZ) / 2);
@@ -102,6 +106,7 @@ public static class PoiCompatibility
         return edits.Run(world, "Replace missing POIs", session =>
         {
             var parts = new HashSet<PrefabInstance>();
+            var changedGroups = new HashSet<PlacedPoiGroup>();
             for (int i = 0; i < world.Prefabs.Count; i++)
             {
                 var instance = world.Prefabs[i];
@@ -112,13 +117,24 @@ public static class PoiCompatibility
                 var bounds = new GridRect(x, z, x + width, z + depth);
                 foreach (var part in PrefabPlacer.Contents(world, library, instance, bounds, isStreetTile: false))
                 {
-                    parts.Add(part);
+                    if (part.Group is null) parts.Add(part);
                     bounds = bounds.Union(PrefabPlacer.Footprint(world, part, library));
                 }
                 session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
+                if (instance.Group is { } group) changedGroups.Add(group);
                 world.Prefabs[i] = BuildReplacement(instance, original, poi.Replacement!);
             }
             world.Prefabs.RemoveAll(parts.Contains);
+            foreach (var group in changedGroups)
+            {
+                var members = world.Prefabs.Where(p => p.Group == group).ToArray();
+                var facts = new Dictionary<string, StoredPrefabInfo>(group.Facts ?? new Dictionary<string, StoredPrefabInfo>(),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var member in members)
+                    if (library.Find(member.Name) is { } info) facts[info.Name] = FactsFor(info);
+                var updated = group with { Facts = facts };
+                foreach (var member in members) member.Group = updated;
+            }
         });
     }
 }

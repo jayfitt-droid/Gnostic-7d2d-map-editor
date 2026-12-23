@@ -15,9 +15,12 @@ internal sealed class RoadLayer(World world, PrefabLibrary library, EditSession 
     private readonly Func<int, bool> _nearExit = RoadSteps.NearStreetExit(world, library);
     private readonly PrefabPlacer.StreetTileIndex _streetTiles = streetTiles ?? new(world, library);
 
+    private readonly bool _hasGroups = world.Prefabs.Any(p => p.Group is not null);
+
     internal void Lay(HighwayRoad road, RoadPath path, List<Vector2> line, float[] profile,
         Func<int, (bool Paint, bool Grade)>? cellEdits = null)
     {
+        if (_hasGroups) road.GroundOrder = GroupGroundEdit.NextOrder(world);
         captures.Add(world, path, line, () =>
         {
             RoadOp.Draw(world, path, line, profile, session, library, cellEdits, _prefabIndex);

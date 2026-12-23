@@ -4,7 +4,7 @@ namespace MapEditor.Core.Generate;
 
 /// <summary>What new terrain would clear. AreaSites is null for a whole-map run.</summary>
 public sealed record TerrainRunQuestionInput(string Action, int BuiltTowns, bool PlannedToClear,
-    IReadOnlyList<TownSite>? AreaSites, bool HasFeatures, bool HasRoads, bool HasWild, bool SpawnsLater, bool HasOther);
+    IReadOnlyList<TownSite>? AreaSites, bool HasFeatures, bool HasRoads, bool HasWild, bool SpawnsLater, bool HasOther, bool HasGroups = false);
 
 /// <summary>Wording for the confirmation before replacing terrain.</summary>
 public static class TerrainRunQuestion
@@ -26,10 +26,12 @@ public static class TerrainRunQuestion
             input.HasRoads ? "every highway will be taken out" : null,
             input.HasWild ? "every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)" : null,
             input.AreaSites is not null && input.SpawnsLater ? "every spawn point from the Spawn points stage, on the whole map, will be taken down" : null,
-            input.HasOther ? "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
+            input.HasOther ? input.HasGroups
+                ? "loose POIs, street tiles, bridges, roads and spawn points will be taken down"
+                : "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
         }.Where(t => t is not null));
         return later.Length == 0 ? null
-            : $"New ground clears everything built on it: {(input.AreaSites is null ? "" : "in or near the area, ")}{later}.\n\n{input.Action}?";
+            : $"{(input.HasGroups ? "Placed groups and prefabs on them will stay. New ground clears other work" : "New ground clears everything built on it")}: {(input.AreaSites is null ? "" : "in or near the area, ")}{later}.\n\n{input.Action}?";
     }
 
     /// <summary>

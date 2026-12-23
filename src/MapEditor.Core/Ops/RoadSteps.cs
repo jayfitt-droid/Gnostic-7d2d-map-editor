@@ -101,9 +101,11 @@ public static class RoadSteps
                 for (int bx = f.X0 / bucket; bx <= (f.X1 - 1) / bucket; bx++)
                     (footprints[bx + bz * across] ??= []).Add(f);
         }
+        var sites = PlacedGroupSites.Read(world, library);
         return i =>
         {
             int x = i % size, z = i / size;
+            if (!sites.IsEmpty && sites.Contains(x, z)) return true;
             var list = footprints[x / bucket + z / bucket * across];
             if (list is null) return false;
             for (int k = 0; k < list.Count; k++)

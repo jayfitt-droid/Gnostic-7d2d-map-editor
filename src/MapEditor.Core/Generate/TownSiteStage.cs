@@ -141,6 +141,7 @@ public sealed class TownCells
                     taken[cx + cz * width] = true;
         }
 
+        var groupSites = PlacedGroupSites.Read(world, library);
         var b = world.Biomes;
         int bs = b is null ? 1 : Math.Max(1, world.Size / b.Indices.Width);
         string? Tag(byte index) =>
@@ -152,6 +153,7 @@ public sealed class TownCells
                 int i = cx + cz * width;
                 int x0 = cx * TownSiteStage.Cell, z0 = cz * TownSiteStage.Cell;
                 var rect = new GridRect(x0, z0, x0 + TownSiteStage.Cell, z0 + TownSiteStage.Cell);
+                if (groupSites.Overlaps(rect)) continue;
                 if (b is not null)
                 {
                     // One biome under the whole cell.
@@ -522,11 +524,12 @@ public static class TownSiteStage
         if (down.Count == 0) return 0;
         // Every town prefab stands on a street tile. A cell the town skipped has none (towns built before #700 still
         // list such cells), so the prefabs placed by hand there stay.
-        var tiles = world.Prefabs.Where(p => p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
+        var tiles = world.Prefabs.Where(p => p.Group is null && p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
             .Select(p => CellOf(world, p, library)).ToHashSet();
         var cells = down.SelectMany(s => s.AllCells).Where(tiles.Contains).ToHashSet();
         session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
-        world.Prefabs.RemoveAll(p => cells.Contains(CellOf(world, p, library)));
+        var riders = PlacedGroupSites.Riders(world, library);
+        world.Prefabs.RemoveAll(p => p.Group is null && !riders.Contains(p) && cells.Contains(CellOf(world, p, library)));
         foreach (var s in down) s.Built = false;
         return down.Count;
     }
@@ -573,7 +576,7 @@ public static class TownSiteStage
     /// </summary>
     public static void MarkBuilt(World world, PrefabLibrary library, IEnumerable<TownSite> sites)
     {
-        var tiles = world.Prefabs.Where(p => p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
+        var tiles = world.Prefabs.Where(p => p.Group is null && p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
             .Select(p => CellOf(world, p, library)).ToHashSet();
         foreach (var s in sites) s.Built = s.Core.Any(tiles.Contains);
     }

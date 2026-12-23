@@ -478,6 +478,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>The prefab selected on the map, for the info card; null if it is not in the game folder.</summary>
     [ObservableProperty] private PrefabInfo? _selectedMapPrefab;
     [ObservableProperty] private string _selectedMapPrefabName = "";
+    [ObservableProperty] private string? _selectedMapGroupName;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(ShowPrefabCard), nameof(ShowSelectionText), nameof(StatusSelectionText), nameof(PlacingPrefab))]
@@ -512,11 +513,11 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool ShowingPick => TakesReplacement && SelectedPrefabInfo is not null;
 
-    public PrefabInfo? CardPrefab => IsTraderTool ? SelectedTrader : ShowingPick ? SelectedPrefabInfo : SelectedMapPrefab;
-    public string CardName => IsTraderTool ? SelectedTrader?.Name ?? "" : ShowingPick ? SelectedPrefabInfo!.Name : SelectedMapPrefabName;
+    public PrefabInfo? CardPrefab => HasPlacedGroup ? null : IsTraderTool ? SelectedTrader : ShowingPick ? SelectedPrefabInfo : SelectedMapPrefab;
+    public string CardName => HasPlacedGroup ? SelectedMapGroupName! : IsTraderTool ? SelectedTrader?.Name ?? "" : ShowingPick ? SelectedPrefabInfo!.Name : SelectedMapPrefabName;
     /// <summary>The name over the card: the game's name for the prefab, with the file name under it.</summary>
-    public string CardTitle => CardName.Length == 0 ? "" : GameNames.Current.Poi(CardName);
-    public bool ShowCardFileName => CardName.Length > 0;
+    public string CardTitle => HasPlacedGroup ? CardName : CardName.Length == 0 ? "" : GameNames.Current.Poi(CardName);
+    public bool ShowCardFileName => !HasPlacedGroup && CardName.Length > 0;
     public string CardText => IsTraderTool ? SelectedTrader is { } trader ? Summary(trader) : ""
         : ShowingPick ? Summary(SelectedPrefabInfo!) : SelectionText;
 
@@ -538,7 +539,11 @@ public sealed partial class MainViewModel : ObservableObject
     public bool ShowCardButtons => !ShowingPick;
 
     /// <summary>Replace swaps the map prefab for the pick; the trader card has no map prefab.</summary>
-    public bool CardHasReplace => !IsTraderTool;
+    public bool HasPlacedGroup => !IsTraderTool && SelectedMapGroupName is not null;
+    public bool CardHasReplace => !IsTraderTool && !HasPlacedGroup;
+    public bool CardCanDeselect => !IsTraderTool;
+    public string CardRaiseTip => HasPlacedGroup ? "Raise the group and its ground one block" : "Raise one block (the ground stays)";
+    public string CardLowerTip => HasPlacedGroup ? "Lower the group and its ground one block" : "Lower one block (the ground stays)";
 
     /// <summary>Size, tags and zoning of a prefab that isn't placed yet.</summary>
     private static string Summary(PrefabInfo p) =>
@@ -978,7 +983,7 @@ public sealed partial class MainViewModel : ObservableObject
                 base.OnPropertyChanged(nameof(StrengthValue));
                 base.OnPropertyChanged(nameof(StrengthText));
                 break;
-            case nameof(SelectedTrader) or nameof(SelectedMapPrefab) or nameof(SelectedMapPrefabName) or nameof(SelectedPrefabInfo)
+            case nameof(SelectedTrader) or nameof(SelectedMapPrefab) or nameof(SelectedMapPrefabName) or nameof(SelectedMapGroupName) or nameof(SelectedPrefabInfo)
                 or nameof(PickingReplacement) or nameof(HasPrefabSelection) or nameof(SelectedTool) or nameof(SelectionText) or nameof(PlacementText) or nameof(Favourites):
                 foreach (string card in CardProperties) base.OnPropertyChanged(card);
                 break;
@@ -996,7 +1001,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         nameof(ShowPrefabCard), nameof(CardPrefab), nameof(CardName), nameof(CardTitle), nameof(ShowCardFileName), nameof(CardText), nameof(CardHeading), nameof(ShowCardHeading),
         nameof(CardTierText), nameof(ShowCardTier), nameof(CardHasActions), nameof(CardHasReplace), nameof(ShowCardButtons), nameof(CardIsFavourite),
-        nameof(CanReplace), nameof(ReplaceLabel),
+        nameof(CanReplace), nameof(ReplaceLabel), nameof(HasPlacedGroup), nameof(CardCanDeselect), nameof(CardRaiseTip), nameof(CardLowerTip),
     ];
 
     // ---- view ----------------------------------------------------------------

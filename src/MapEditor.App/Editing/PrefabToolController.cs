@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
+using MapEditor.Core.Generate;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -26,6 +27,10 @@ public sealed class PrefabToolController
     private PrefabInstance? _dragging;
     /// <summary>Quarter turns given with Q/E while dragging; they turn the ghost and are applied on the drop (one undo step).</summary>
     private int _dragTurns;
+    private Point _groupStart;
+    private PrefabGroup? _groupDrag;
+    private EditSession? _groupEdit;
+    private (int X, int Z) _groupDelta;
     /// <summary>Where the cursor last was in a drag, so Q/E can redraw the ghost without a mouse move.</summary>
     private Point _dragAt;
     private Vector _grab;
@@ -69,6 +74,8 @@ public sealed class PrefabToolController
     /// <summary>The project's bridges now. The Bridge tool's are picked whole; the Highways stage's can't be changed by hand.</summary>
     public Func<BridgeOwners>? Bridges { get; set; }
 
+    internal List<WildernessPoi>? Wilderness => _vm.Generate.Settings.PlacedWilderness;
+
     /// <summary>The Bridge tool's bridge at a map point, including its ramps, for Select when there is no prefab there.</summary>
     public Func<Point, PlacedBridge?>? BridgeAt { get; set; }
 
@@ -96,6 +103,13 @@ public sealed class PrefabToolController
     {
         if (Bridges?.Invoke() is not { } bridges || !covered.Any(bridges.IsBridgePiece)) return false;
         _vm.Status = "That would replace part of a bridge. Move it somewhere else, or delete the bridge first.";
+        return true;
+    }
+
+    private bool CoversGroup(IEnumerable<PrefabInstance> covered)
+    {
+        if (covered.FirstOrDefault(p => p.Group is not null)?.Group is not { } group) return false;
+        _vm.Status = PrefabPlacer.GroupBlocked(group);
         return true;
     }
 
@@ -156,6 +170,13 @@ public sealed class PrefabToolController
         if (Redirect(under)) return;
         Select(under);
         if (Locked(under)) return; // selected to look at, but not picked up
+        if (under?.Group is not null)
+        {
+            _dragging = under;
+            _groupStart = _dragAt = grid;
+            _dragTurns = 0;
+            return;
+        }
         if (under is null || Library.Find(under.Name) is not { } info) return;
         var (sx, sz) = info.Footprint(under.Rotation);
         var centre = new Point(world.WorldToGrid(under.Position.X) + sx / 2.0, world.WorldToGrid(under.Position.Z) + sz / 2.0);
@@ -183,7 +204,7 @@ public sealed class PrefabToolController
     /// <summary>What the Select tool picks at a point: POIs, traders and street tiles (the smallest under it), not parts.</summary>
     private PrefabInstance? PickAt(World world, Point grid) =>
         WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library,
-            info => info is not { IsPart: true });
+            info => info is not { IsPart: true }, includeGroupParts: true);
 
     private SpawnPoint? SpawnNear(World world, Point grid) =>
         SpawnHelper.Near(world, (float)grid.X, (float)grid.Y, (float)Math.Max(4, 8 / _map.Scale));
@@ -252,7 +273,7 @@ public sealed class PrefabToolController
             _vm.Status = InTheWay(clash);
             return;
         }
-        if (CoversBridge(covered)) return;
+        if (CoversGroup(covered) || CoversBridge(covered)) return;
         var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: inLot);
         PrefabInstance placed = null!;
         int parts = 0;
@@ -332,7 +353,13 @@ public sealed class PrefabToolController
     /// </summary>
     public void NudgeHeight(int blocks)
     {
-        if (IsDragging || World is not { } world || _selected is not { } p || Library.Find(p.Name) is null) return;
+        if (IsDragging || World is not { } world || _selected is not { } p) return;
+        if (p.Group is { } group)
+        {
+            EditGroup(world, p, (blocks > 0 ? "Raise " : "Lower ") + group.Name, (group, session) => group.NudgeHeight(blocks, session));
+            return;
+        }
+        if (Library.Find(p.Name) is null) return;
         if (Locked(p)) return;
         var spot = new PrefabSpot(p.Position.X, p.Position.Y + blocks, p.Position.Z, p.Rotation);
         // The ground stays as it is; the game copies the prefab's own terrain in on load.
@@ -346,6 +373,19 @@ public sealed class PrefabToolController
     private void DragTo(World world, Point grid)
     {
         var p = _dragging!;
+        if (p.Group is { } group)
+        {
+            _groupDrag ??= CaptureGroup(world, p);
+            _groupEdit ??= _edits.Begin(world, "Move " + group.Name);
+            _dragAt = grid;
+            _groupDelta = ((int)Math.Round(grid.X - _groupStart.X), (int)Math.Round(grid.Y - _groupStart.Y));
+            var layout = _groupDrag.Layout(_groupDelta.X, _groupDelta.Z, _dragTurns);
+            var preview = _groupDrag.Preview(_groupDelta.X, _groupDelta.Z, _dragTurns);
+            _map.HiddenPrefabs = _groupDrag.MovingPrefabs;
+            ShowGroup(world, layout, preview.Replaced.Values);
+            _vm.Status = preview.Problem ?? $"Moving {group.Name}.";
+            return;
+        }
         if (Library.Find(p.Name) is not { } info) return;
         _dragAt = grid;
         var centre = grid - _grab;
@@ -370,6 +410,27 @@ public sealed class PrefabToolController
     private void EndDrag(World world)
     {
         var p = _dragging!;
+        if (p.Group is not null)
+        {
+            var drag = _groupDrag;
+            var edit = _groupEdit;
+            var (dx, dz) = _groupDelta;
+            int turns = _dragTurns;
+            DropDrag();
+            string? problem = null;
+            if (drag is not null && edit is not null &&
+                _edits.Step(edit, s => problem = drag.Apply(dx, dz, turns, _vm.PrefabFlatten, replaceCovered: true, s)))
+            {
+                if (problem is not null) _vm.Status = problem;
+                else if (Commit(edit))
+                {
+                    PrefabMoved?.Invoke(this, EventArgs.Empty);
+                    _vm.Status = $"Moved {p.Group!.Name}. Replaced {drag.ReplacedCount} prefab{(drag.ReplacedCount == 1 ? "" : "s")}.";
+                }
+            }
+            Select(world.Prefabs.Contains(p) ? p : null);
+            return;
+        }
         _dragging = null;
         _dragTurns = 0;
         _map.PrefabGhost = null;
@@ -395,7 +456,7 @@ public sealed class PrefabToolController
     private void MoveTo(World world, PrefabInstance p, PrefabSpot spot, bool inLot, string label,
         List<PrefabInstance>? covered = null, EventHandler? onCommitted = null)
     {
-        if (Locked(p) || CoversBridge(covered ?? [])) return;
+        if (Locked(p) || CoversGroup(covered ?? []) || CoversBridge(covered ?? [])) return;
         if (!Run(world, label, session =>
             {
                 foreach (var old in covered ?? []) PrefabPlacer.Delete(world, Library, old, session);
@@ -454,6 +515,11 @@ public sealed class PrefabToolController
     private void Delete(World world, PrefabInstance p)
     {
         if (Locked(p)) return;
+        if (p.Group is { } group)
+        {
+            EditGroup(world, p, "Delete " + group.Name, (selection, session) => selection.Delete(session), $"Deleted {group.Name}.");
+            return;
+        }
         int removed = 0;
         if (!Run(world, "Delete " + p.Name, session => removed = PrefabPlacer.Delete(world, Library, p, session, StoredFor(p)))) return;
         if (ReferenceEquals(_selected, p) || !world.ShownPrefabs.Contains(_selected!)) Select(null);
@@ -474,10 +540,16 @@ public sealed class PrefabToolController
         if (_dragging is not null)
         {
             _dragTurns = (_dragTurns + quarterTurns) & 3;
-            if (_dropSpot is not null) DragTo(world, _dragAt);
+            if (_dropSpot is not null || _dragging.Group is not null) DragTo(world, _dragAt);
             return;
         }
         if (Locked(_selected)) return;
+        if (_selected is { Group: { } group } member)
+        {
+            EditGroup(world, member, "Rotate " + group.Name,
+                (selection, session) => selection.Apply(0, 0, quarterTurns, _vm.PrefabFlatten, replaceCovered: false, session), $"Turned {group.Name}.");
+            return;
+        }
         if (_selected is not { } p || Library.Find(p.Name) is not { } info)
         {
             if (_selected is not null) _vm.Status = $"{_selected.Name} is not in the game folder's prefabs, so it can't be turned.";
@@ -552,6 +624,8 @@ public sealed class PrefabToolController
     private void DropDrag()
     {
         _dragging = null;
+        _groupDrag = null;
+        _groupEdit = null;
         _dragTurns = 0;
         _dropSpot = null;
         _dropCovered = [];
@@ -562,6 +636,12 @@ public sealed class PrefabToolController
     /// <summary>Esc: finishes a drag, ends the wait for a replacement, stops placing, or clears the selection.</summary>
     public bool Cancel()
     {
+        if (_dragging is { Group: not null } groupMember)
+        {
+            DropDrag();
+            Select(groupMember);
+            return true;
+        }
         if (FinishDrag()) return true;
         // The card waits for a replacement or shows one: drop the pick, back to the map prefab.
         if (_vm.PickingReplacement && _selected is not null && !_vm.IsTraderTool)
@@ -676,18 +756,71 @@ public sealed class PrefabToolController
 
     // ---- selection and display ----------------------------------------------
 
+    public void Ungroup()
+    {
+        if (IsDragging || World is not { } world || _selected is not { Group: { } group } member) return;
+        if (Run(world, "Ungroup " + group.Name, session => PlacedGroupSites.Ungroup(world, group, session)))
+        {
+            Select(member);
+            _vm.Status = $"Ungrouped {group.Name}.";
+        }
+    }
+
+    private PrefabGroup CaptureGroup(World world, PrefabInstance member, bool shown = false)
+    {
+        var bridges = Bridges?.Invoke();
+        return new(world, Library, [member], [], bridges is null ? null : bridges.IsBridgePiece, bridges, Wilderness, shown);
+    }
+
+    private void EditGroup(World world, PrefabInstance member, string label, Func<PrefabGroup, EditSession, string?> change, string? success = null)
+    {
+        var group = CaptureGroup(world, member);
+        string? status = null;
+        bool changed = false;
+        if (Run(world, label, session =>
+            {
+                status = change(group, session);
+                changed = session.HasChanges;
+            }))
+            Select(world.Prefabs.Contains(member) ? member : null);
+        if ((status ?? (changed ? success : null)) is { } message) _vm.Status = message;
+    }
+
+    private void ShowGroup(World world, GroupLayout layout, IEnumerable<GridRect> replaced)
+    {
+        Rect MapRect(GridRect r) => new(r.X0, world.Size - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0);
+        _map.GroupSelection = new(null, layout.Prefabs.Select(t =>
+        {
+            var (width, depth) = Library.Find(t.Prefab.Name)?.Footprint(t.Spot.Rotation) ??
+                t.Prefab.Group?.Facts?.GetValueOrDefault(t.Prefab.Name)?.Footprint(t.Spot.Rotation) ?? (1, 1);
+            return (_map.FootprintMapRect(t.Spot.X, t.Spot.Z, width, depth), -1);
+        }).ToArray(), [], replaced.Select(MapRect).ToArray());
+    }
+
     private void Select(PrefabInstance? p)
     {
         // A different prefab on the map, or none: the card shows it and waits for no replacement.
         if (p is null || !ReferenceEquals(_selected, p)) _vm.EndReplacement();
         _selected = p;
-        _map.SelectedPrefab = p;
+        _map.SelectedPrefab = p?.Group is null ? p : null;
+        _map.GroupSelection = null;
+        _vm.SelectedMapGroupName = p?.Group?.Name;
         _vm.SelectedMapPrefab = p is null ? null : Library.Find(p.Name);
         _vm.SelectedMapPrefabName = p?.Name ?? "";
         _vm.HasPrefabSelection = p is not null;
         if (p is null)
         {
             _vm.SelectionText = "";
+            return;
+        }
+        if (p.Group is { } group && World is { } groupWorld)
+        {
+            var members = groupWorld.ShownPrefabs.Where(m => m.Group == group).ToArray();
+            var bounds = members.Aggregate(GridRect.Empty, (r, m) => r.Union(PlacedGroupSites.Footprint(groupWorld, m, Library)));
+            var layout = CaptureGroup(groupWorld, p, shown: true).Layout(0, 0, 0);
+            ShowGroup(groupWorld, layout with { Prefabs = layout.Prefabs.Where(t => t.Prefab.Group == group).ToArray() }, []);
+            _vm.SelectionText = ToolCardText.PlacedGroup(members.Length, bounds.X1 - bounds.X0, bounds.Z1 - bounds.Z0,
+                group.Ground, layout.Prefabs.Count - members.Length);
             return;
         }
         var info = Library.Find(p.Name);
@@ -759,7 +892,9 @@ public sealed class PrefabToolController
         Rect? lotRect = lot is null ? null : _map.FootprintMapRect(lot.LotX, lot.LotZ, lot.Lot.Size.X, lot.Lot.Size.Z);
         var replaces = covered.Select(p =>
         {
-            var (px, pz) = Library.Find(p.Name)!.Footprint(p.Rotation);
+            var (px, pz) = Library.Find(p.Name)?.Footprint(p.Rotation) ??
+                StoredFor(p)?.Footprint(p.Rotation) ?? p.Group?.Facts?.GetValueOrDefault(p.Name)?.Footprint(p.Rotation) ??
+                (WorldQuery.MissingPrefabSize, WorldQuery.MissingPrefabSize);
             return _map.FootprintMapRect(p.Position.X, p.Position.Z, px, pz);
         }).ToList();
         return new PrefabGhost(_map.FootprintMapRect(spot.X, spot.Z, sx, sz), info.FrontDirection(spot.Rotation), warning,
@@ -788,6 +923,8 @@ public sealed class PrefabToolController
     public void Refresh(EditSession? rolledBack = null)
     {
         _dragging = null;
+        _groupDrag = null;
+        _groupEdit = null;
         _dragTurns = 0;
         _dropSpot = null;
         _dropCovered = [];
@@ -806,6 +943,8 @@ public sealed class PrefabToolController
         if (World is null || _selectedSpawn is not null && !World.Spawns.Contains(_selectedSpawn)) _selectedSpawn = null;
         // Each tool shows only its own selection.
         _map.SelectedPrefab = null;
+        _map.GroupSelection = null;
+        _vm.SelectedMapGroupName = null;
         _map.SelectedSpawn = null;
         _vm.SelectionText = "";
         _vm.HasPrefabSelection = false;

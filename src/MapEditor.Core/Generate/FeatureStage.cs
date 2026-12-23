@@ -90,6 +90,10 @@ public sealed class Feature
     /// <summary>Height adjustments as [x, z, raw amount]: clipping at the terrain floor and negative long-river channel cuts.</summary>
     public List<int[]> Clipped { get; set; } = [];
 
+    /// <summary>Placed group cells spared when this stamp was drawn, as row runs [z, x0, x1).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int[]>? SparedGround { get; set; }
+
     public Feature Clone() => new()
     {
         Kind = Kind,
@@ -106,6 +110,7 @@ public sealed class Feature
         Cells = [.. Cells.Select(c => (int[])c.Clone())],
         Water = [.. Water.Select(r => (int[])r.Clone())],
         Clipped = [.. Clipped.Select(r => (int[])r.Clone())],
+        SparedGround = SparedGround?.Select(r => (int[])r.Clone()).ToList(),
     };
 
     public StampPlacement Placement => new(X, Z, Size, Rotation, 1, Additive: true, HeightOffset: -BaseHeight);
@@ -156,6 +161,9 @@ internal sealed class FeatureCells
                 for (int cx = Math.Max(0, f.X0 / FeatureStage.Cell); cx <= Math.Min(width - 1, (f.X1 - 1) / FeatureStage.Cell); cx++)
                     Set(cx, cz, Blocked);
         }
+        foreach (var area in PlacedGroupSites.Read(world, library).Areas)
+            for (int cx = area.X0 / FeatureStage.Cell; cx <= (area.X1 - 1) / FeatureStage.Cell; cx++)
+                Set(cx, area.Z0 / FeatureStage.Cell, Blocked);
         foreach (var feature in standing)
             foreach (var c in feature.Cells) Set(c[0], c[1], Taken);
 
@@ -285,18 +293,22 @@ public static class FeatureStage
     public static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
         PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight, EditSession session,
         IProgress<double>? progress = null, CancellationToken cancel = default,
-        int groundOffset = 0)
+        int groundOffset = 0) =>
+        Run(world, options, features, stamps, mixer, library, sites, terrainPlan, baseHeight, session, progress, cancel, groundOffset, null);
+
+    internal static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
+        PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight, EditSession session,
+        IProgress<double>? progress, CancellationToken cancel, int groundOffset, GroupGroundEdit? alreadyLifted)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(features, f => f.Clone(), all);
 
         // Out with the last run's features; features placed by hand stay where they are.
-        int removed = 0;
-        foreach (var f in features.Where(f => !f.ByHand && f.Drawn).ToList())
-        {
-            TakeOut(world, f, stamps, session);
-            removed++;
-        }
+        var gone = features.Where(f => !f.ByHand && f.Drawn).ToList();
+        var groups = alreadyLifted ?? GroupGroundEdit.Find(world, library, changed: gone.Select(f => f.Reach(world.Size)));
+        if (alreadyLifted is null) groups.Lift(session, []);
+        TakeOut(world, gone, stamps, session, groups.StandingSites);
+        int removed = gone.Count;
         features.RemoveAll(f => !f.ByHand);
 
         var cells = FeatureCells.Build(world, library, sites, terrainPlan, features);
@@ -332,13 +344,17 @@ public static class FeatureStage
         }
 
         // Features placed by hand that a terrain run took out come back too, filling to the new ground's level.
-        var back = features.Where(f => !f.Drawn).ToList();
+        var sitesOnGround = PlacedGroupSites.Read(world, library);
+        var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
+            .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
         foreach (var f in back.Where(f => f.Chain == 0))
             f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn), LakeLevel(groundOffset));
         foreach (var chain in back.Where(f => f.Chain != 0).GroupBy(f => f.Chain))
             ChainLevels(world, chain, stamps);
         var toDraw = back.Concat(added).ToList();
-        Draw(world, toDraw, stamps, session, progress, cancel, groundOffset);
+        groups = groups.LiftMore(session, toDraw.Select(f => f.Reach(world.Size)));
+        Draw(world, toDraw, stamps, session, progress, cancel, groundOffset, library);
+        groups.LevelAgain(session, cancel: cancel);
         features.AddRange(added);
         return new FeatureResult(added, shortfalls, removed);
     }
@@ -346,10 +362,11 @@ public static class FeatureStage
     /// <summary>
     /// Places one feature by hand at (<paramref name="x"/>, <paramref name="z"/>) and presses it in. With long
     /// rivers on, a river runs downhill from there. Nothing is checked: hand placement may go anywhere.
+    /// <paramref name="stages"/> and <paramref name="bridges"/> hold what may stand on the ground of a placed POI group.
     /// </summary>
     public static List<Feature> PlaceByHand(World world, FeatureKind kind, float x, float z, FeatureOptions options, List<Feature> features,
         StampLibrary stamps, RwgMixer mixer, PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight,
-        int seed, EditSession session, int groundOffset = 0)
+        int seed, EditSession session, int groundOffset = 0, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null)
     {
         var names = stamps.WithPrefix(StampPrefix(kind));
         if (names.Count == 0) throw new InvalidOperationException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps.");
@@ -371,23 +388,40 @@ public static class FeatureStage
             f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, [], LakeLevel(groundOffset));
             made = [f];
         }
+        var groupSites = PlacedGroupSites.Read(world, library);
         if (made.Count == 0) return made;
+        if (made.Any(f => groupSites.Overlaps(f.Reach(world.Size))))
+            throw new InvalidOperationException("The feature would overlap a placed POI group.");
 
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
         foreach (var f in made) f.ByHand = true;
-        Draw(world, made, stamps, session, null, default, groundOffset);
+        var groups = GroupGroundEdit.Find(world, library, changed: made.Select(f => f.Reach(world.Size)));
+        groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
+        Draw(world, made, stamps, session, null, default, groundOffset, library);
+        groups.LevelAgain(session);
         features.AddRange(made);
         return made;
     }
 
     /// <summary>Takes features out of the world and the list; a long river goes as a whole.</summary>
-    public static void Remove(World world, List<Feature> features, IEnumerable<Feature> which, StampLibrary stamps, EditSession session)
+    public static void Remove(World world, List<Feature> features, IEnumerable<Feature> which, StampLibrary stamps, EditSession session,
+        PrefabLibrary? library = null) => Remove(world, features, WithChains(features, which), stamps, session, library ?? PrefabLibrary.Empty, null);
+
+    internal static List<Feature> WithChains(List<Feature> features, IEnumerable<Feature> which)
     {
-        var chains = which.Where(f => f.Chain != 0).Select(f => f.Chain).ToHashSet();
-        var gone = features.Where(f => which.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain)).ToList();
+        var selected = which.ToHashSet();
+        var chains = selected.Where(f => f.Chain != 0).Select(f => f.Chain).ToHashSet();
+        return features.Where(f => selected.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain)).ToList();
+    }
+
+    internal static void Remove(World world, List<Feature> features, List<Feature> gone, StampLibrary stamps,
+        EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
+    {
         if (gone.Count == 0) return;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        foreach (var f in gone.Where(f => f.Drawn)) TakeOut(world, f, stamps, session);
+        var drawn = gone.Where(f => f.Drawn).ToList();
+        if (sites is null) TakeOut(world, drawn, stamps, session, library);
+        else TakeOut(world, drawn, stamps, session, sites);
         features.RemoveAll(gone.Contains);
     }
 
@@ -395,19 +429,25 @@ public static class FeatureStage
     /// Takes out every drawn feature reaching <paramref name="area"/> (world metres; null for all), for a terrain run.
     /// Features placed by hand stay in the list, ready to draw again; the rest are dropped. Returns how many came out.
     /// </summary>
-    public static int TakeDown(World world, List<Feature> features, GridRect? area, StampLibrary stamps, EditSession session)
+    public static int TakeDown(World world, List<Feature> features, GridRect? area, StampLibrary stamps, EditSession session, PrefabLibrary? library = null) =>
+        TakeDown(world, features, UnderArea(world, features, area), stamps, session, library ?? PrefabLibrary.Empty, null);
+
+    internal static List<Feature> UnderArea(World world, List<Feature> features, GridRect? area)
     {
-        var hit = features.Where(f => f.Drawn && (area is not { } a || Overlaps(f.Reach(world.Size), a))).ToList();
-        if (hit.Count == 0) return 0;
+        var hit = features.Where(f => f.Drawn && (area is not { } a || Overlaps(f.Reach(world.Size), a))).ToHashSet();
         // A long river comes out whole, so none of it is left half drawn.
         var chains = hit.Where(f => f.Chain != 0).Select(f => f.Chain).ToHashSet();
-        hit = features.Where(f => f.Drawn && (hit.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain))).ToList();
+        return features.Where(f => f.Drawn && (hit.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain))).ToList();
+    }
+
+    internal static int TakeDown(World world, List<Feature> features, List<Feature> hit, StampLibrary stamps,
+        EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
+    {
+        if (hit.Count == 0) return 0;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        foreach (var f in hit)
-        {
-            TakeOut(world, f, stamps, session);
-            f.Drawn = false;
-        }
+        if (sites is null) TakeOut(world, hit, stamps, session, library);
+        else TakeOut(world, hit, stamps, session, sites);
+        foreach (var f in hit) f.Drawn = false;
         features.RemoveAll(f => !f.ByHand && !f.Drawn);
         return hit.Count;
     }
@@ -421,6 +461,7 @@ public static class FeatureStage
         {
             ClearWater(world, f, session);
             f.Clipped = [];
+            f.SparedGround = null;
             f.Drawn = false;
         }
         features.RemoveAll(f => !f.ByHand);
@@ -598,29 +639,34 @@ public static class FeatureStage
     /// before its water layer, so one feature's ground can't strand another's water.
     /// </summary>
     private static void Draw(World world, List<Feature> features, StampLibrary stamps, EditSession session, IProgress<double>? progress,
-        CancellationToken cancel, int groundOffset)
+        CancellationToken cancel, int groundOffset, PrefabLibrary library)
     {
+        var sites = PlacedGroupSites.Read(world, library);
         ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
         for (int i = 0; i < features.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var f = features[i];
             var stamp = stamps.Get(f.Stamp);
-            session.Touch(world.Height, f.Reach(world.Size));
-            f.Clipped = Carve(world.Height, f, stamp, floor);
+            var reach = f.Reach(world.Size);
+            if (sites.Overlaps(reach))
+                f.SparedGround = sites.Areas.Where(r => GroupGroundEdit.Overlaps(r, reach))
+                    .Select(r => new[] { r.Z0, Math.Max(r.X0, reach.X0), Math.Min(r.X1, reach.X1) }).ToList();
+            session.Touch(world.Height, reach);
+            f.Clipped = Carve(world.Height, f, stamp, floor, sites);
             progress?.Report((i + 1) / (2.0 * Math.Max(1, features.Count)));
         }
         foreach (var f in features)
         {
             cancel.ThrowIfCancellationRequested();
             if (f.Kind == FeatureKind.River && f.Chain != 0 && f.WaterLevel > 0)
-                f.Clipped.AddRange(CutChannel(world.Height, f, stamps.Get(f.Stamp), floor));
+                f.Clipped.AddRange(CutChannel(world.Height, f, stamps.Get(f.Stamp), floor, sites));
         }
         for (int i = 0; i < features.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
             var f = features[i];
-            f.Water = f.WaterLevel > 0 ? Fill(world, f, stamps.Get(f.Stamp), session) : [];
+            f.Water = f.WaterLevel > 0 ? Fill(world, f, stamps.Get(f.Stamp), session, sites) : [];
             f.Drawn = true;
             progress?.Report(0.5 + (i + 1) / (2.0 * Math.Max(1, features.Count)));
         }
@@ -630,7 +676,7 @@ public static class FeatureStage
     /// Fills the feature's water mask (its alpha for stamps without one, as RWG's DrawWaterStamp) wherever the ground
     /// is at or under its surface and no water is there yet. Returns the cells it filled.
     /// </summary>
-    private static List<int[]> Fill(World world, Feature f, StampImage stamp, EditSession session)
+    private static List<int[]> Fill(World world, Feature f, StampImage stamp, EditSession session, PlacedGroupSites sites)
     {
         var rect = f.Reach(world.Size);
         if (rect.IsEmpty) return [];
@@ -650,7 +696,7 @@ public static class FeatureStage
             for (int x = rect.X0; x <= rect.X1; x++)
             {
                 bool wet = false;
-                if (x < rect.X1 && w[x] == 0 && h[x] / 257f - 0.5f <= level)
+                if (x < rect.X1 && (sites.IsEmpty || !sites.Contains(x, z)) && w[x] == 0 && h[x] / 257f - 0.5f <= level)
                     wet = InWaterMask(stamp, coordinates.At(x - f.X, dz));
                 if (wet)
                 {
@@ -675,7 +721,7 @@ public static class FeatureStage
     private const int ChannelBank = 10;
 
     /// <summary>Lowers exposed ground in a river's water mask and blends the banks. Records the cuts in raw height units.</summary>
-    private static List<int[]> CutChannel(Grid<ushort> height, Feature f, StampImage stamp, ushort floor)
+    private static List<int[]> CutChannel(Grid<ushort> height, Feature f, StampImage stamp, ushort floor, PlacedGroupSites sites)
     {
         var rect = f.Reach(height.Width);
         if (rect.IsEmpty) return [];
@@ -717,7 +763,7 @@ public static class FeatureStage
             {
                 int i = z * width + x, worldX = rect.X0 + x;
                 float d = distances[i];
-                if (d > ChannelBank) continue;
+                if (d > ChannelBank || !sites.IsEmpty && sites.Contains(worldX, worldZ)) continue;
 
                 int h = row[worldX];
                 float limit = bed + d / ChannelBank * (h - bed);
@@ -761,12 +807,13 @@ public static class FeatureStage
     /// Lowers the ground by what the stamp takes off RWG's base (its height minus the base, times its alpha), keeping
     /// it above the terrain floor. Returns the cells the floor held up and by how much, so it can be taken out exactly.
     /// </summary>
-    private static List<int[]> Carve(Grid<ushort> height, Feature f, StampImage stamp, ushort minHeight)
+    private static List<int[]> Carve(Grid<ushort> height, Feature f, StampImage stamp, ushort minHeight, PlacedGroupSites sites)
     {
         var rect = f.Reach(height.Width);
         var clipped = new List<int[]>[Math.Max(0, rect.Z1 - rect.Z0)];
         Walk(height, f, stamp, (z, row, x, delta) =>
         {
+            if (!sites.IsEmpty && sites.Contains(x, z)) return;
             int now = row[x], want = now + delta;
             int floor = Math.Min(now, minHeight);
             int set = Math.Clamp(want, floor, ushort.MaxValue);
@@ -777,12 +824,18 @@ public static class FeatureStage
     }
 
     /// <summary>Puts back what the stamp and any channel cut took off.</summary>
-    private static void Uncarve(Grid<ushort> height, Feature f, StampImage stamp)
+    private static void Uncarve(Grid<ushort> height, Feature f, StampImage stamp, PlacedGroupSites sites)
     {
         // In the reverse order of the draw, so no step goes under 0: the channel cut first, then the stamp, then the floor.
-        foreach (var c in f.Clipped.Where(c => c[2] < 0)) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
-        Walk(height, f, stamp, (_, row, x, delta) => row[x] = (ushort)Math.Clamp(row[x] - delta, 0, ushort.MaxValue));
-        foreach (var c in f.Clipped.Where(c => c[2] > 0)) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
+        foreach (var c in f.Clipped.Where(c => c[2] < 0 && (sites.IsEmpty || !sites.Contains(c[0], c[1])))) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
+        var spared = f.SparedGround?.ToLookup(r => r[0]);
+        Walk(height, f, stamp, (z, row, x, delta) =>
+        {
+            if (!sites.Contains(x, z) && spared?[z].Any(r => x >= r[1] && x < r[2]) != true)
+                row[x] = (ushort)Math.Clamp(row[x] - delta, 0, ushort.MaxValue);
+        });
+        f.SparedGround = null;
+        foreach (var c in f.Clipped.Where(c => c[2] > 0 && (sites.IsEmpty || !sites.Contains(c[0], c[1])))) height[c[0], c[1]] = (ushort)Math.Clamp(height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
         f.Clipped = [];
     }
 
@@ -827,24 +880,36 @@ public static class FeatureStage
     }
 
     /// <summary>Takes a drawn feature out: puts back the ground it lowered and clears the water it filled, if still its.</summary>
-    private static void TakeOut(World world, Feature f, StampLibrary stamps, EditSession session)
+    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PrefabLibrary library)
     {
-        var rect = f.Reach(world.Size);
-        session.Touch(world.Height, rect);
-        Uncarve(world.Height, f, stamps.Get(f.Stamp));
-        ClearWater(world, f, session);
+        if (features.Count == 0) return;
+        var groups = GroupGroundEdit.Find(world, library, changed: features.Select(f => f.Reach(world.Size)));
+        groups.Lift(session, []);
+        TakeOut(world, features, stamps, session, groups.StandingSites);
+        groups.LevelAgain(session);
     }
 
-    private static void ClearWater(World world, Feature f, EditSession session)
+    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PlacedGroupSites sites)
+    {
+        foreach (var f in features)
+        {
+            session.Touch(world.Height, f.Reach(world.Size));
+            Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
+            ClearWater(world, f, session, sites);
+        }
+    }
+
+    private static void ClearWater(World world, Feature f, EditSession session, PlacedGroupSites? sites = null)
     {
         if (world.Water is { } water && f.Water.Count > 0)
         {
             session.Touch(water, f.Reach(world.Size));
+            sites ??= PlacedGroupSites.Read(world);
             foreach (var run in f.Water)
             {
                 var row = water.Row(run[0]);
                 for (int x = run[1]; x < run[2]; x++)
-                    if (row[x] == f.WaterLevel) row[x] = 0;
+                    if (row[x] == f.WaterLevel && (sites.IsEmpty || !sites.Contains(x, run[0]))) row[x] = 0;
             }
         }
         f.Water = [];

@@ -35,6 +35,8 @@ public static class ProjectStore
     /// 9 (v2.7.0): the drawing open in Land mode, <see cref="ProjectSettings.LandDraft"/> (#506). Older projects have none.
     /// 10: the Terrain card's biome choice and single-biome colour (#539).
     /// 11: the last terrain runs' mountain biome mask (#702). Older projects load without a mask.
+    /// 12: placed POI groups with water in their ground records, edit order for groups and overlapping stage records,
+    /// and an optional group index on each prefab (#800).
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -49,7 +51,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 11;
+    public const int FormatVersion = 12;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -65,16 +67,21 @@ public static class ProjectStore
     private static readonly JsonSerializerOptions HistoryJson = new() { IgnoreReadOnlyProperties = true };
 
     internal static Dictionary<string, string> FolderSaveContent(ProjectSettings settings,
-        IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins = null) => new()
+        IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins = null, World? world = null) => new()
     {
         ["camera path"] = ContentHash(settings.CameraPath),
         ["Generate settings and plans"] = ContentHash(settings.Generator),
         ["pins"] = FolderSavePinContent(settings.Pins, queuedPins),
+        ["POI groups"] = FolderSaveGroups(world),
         ["bridges"] = ContentHash(settings.Bridges),
         // The project writes the guide image separately from its settings.
         ["land guide"] = ContentHash(settings.LandGuide) + Convert.ToHexString(SHA256.HashData(settings.LandGuide?.Image ?? [])),
         ["land draft"] = ContentHash(settings.LandDraft),
     };
+
+    private static string FolderSaveGroups(World? world) =>
+        ContentHash(world?.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
+            .Select(g => new { Group = g.Key, Members = g.Select(p => new { p.Name, p.Position, p.Rotation }) }).ToArray() ?? []);
 
     private static string FolderSavePinContent(List<GameLinkPin> pins, IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins)
     {
@@ -181,7 +188,7 @@ public static class ProjectStore
     private sealed record Size2(int Width, int Height);
 
     private sealed record PrefabDto(string Name, string Type, int X, int Y, int Z, int Rotation, List<string[]>? Extra,
-        bool GroundLevel = false, int? GroundLevelOffset = null);
+        bool GroundLevel = false, int? GroundLevelOffset = null, int? Group = null);
 
     private sealed record SpawnDto(float X, float Y, float Z, float RotationY);
 
@@ -198,6 +205,7 @@ public static class ProjectStore
         public bool Roads { get; set; }
         public bool Water { get; set; }
         public Size2? Radiation { get; set; }
+        public List<PlacedPoiGroup?>? Groups { get; set; }
         public List<PrefabDto> Prefabs { get; set; } = [];
         public List<SpawnDto> Spawns { get; set; } = [];
         public List<PassthroughDto> Passthrough { get; set; } = [];
@@ -229,6 +237,8 @@ public static class ProjectStore
         bool hasDrawnShape = settings?.Generator is { } gen &&
             (gen.Terrain.Shape.Kind == Ops.LandShapeKind.Drawn || gen.Biomes?.PlannedFor.Kind == Ops.LandShapeKind.Drawn
                 || gen.GeneratedLand?.Kind == Ops.LandShapeKind.Drawn);
+        var groups = world.Prefabs.Select(p => p.Group).OfType<PlacedPoiGroup>().Distinct().ToArray();
+        var groupIndices = groups.Select((g, i) => (g, i)).ToDictionary(t => t.g, t => t.i);
         var manifest = new Manifest
         {
             Format = FormatVersion,
@@ -240,9 +250,10 @@ public static class ProjectStore
             Roads = world.Roads is not null,
             Water = world.Water is not null,
             Radiation = world.Radiation is { } r ? new Size2(r.Width, r.Height) : null,
+            Groups = groups.Length == 0 ? null : [.. groups],
             Prefabs = world.Prefabs.Select(p => new PrefabDto(p.Name, p.Type, p.Position.X, p.Position.Y, p.Position.Z, p.Rotation,
                 p.ExtraAttributes.Count == 0 ? null : p.ExtraAttributes.Select(a => new[] { a.Key, a.Value }).ToList(),
-                p.GroundLevel, p.GroundLevelOffset)).ToList(),
+                p.GroundLevel, p.GroundLevelOffset, p.Group is { } group ? groupIndices[group] : null)).ToList(),
             Spawns = world.Spawns.Select(s => new SpawnDto(s.X, s.Y, s.Z, s.RotationY)).ToList(),
             ExtraFiles = world.ExtraFiles.Keys.ToList(),
             Settings = hasDrawnShape ? null : settings ?? new ProjectSettings(),
@@ -361,6 +372,8 @@ public static class ProjectStore
             var prefab = new PrefabInstance
             {
                 Name = p.Name, Type = p.Type ?? "model", Position = new Int3(p.X, p.Y, p.Z), Rotation = p.Rotation,
+                Group = manifest.Format >= 12 && manifest.Groups is { } groups && p.Group is int index &&
+                    (uint)index < groups.Count ? groups[index] : null,
                 GroundLevel = p.GroundLevel, GroundLevelOffset = p.GroundLevel ? p.GroundLevelOffset : null,
             };
             foreach (var pair in p.Extra ?? [])

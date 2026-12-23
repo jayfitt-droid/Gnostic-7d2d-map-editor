@@ -395,6 +395,10 @@ public static class RoadOp
             }
         }
 
+        var groupSites = PlacedGroupSites.Read(world, library);
+        if (groupSites.Overlaps(Expand(footprintSearch, (int)maximum)))
+            foreach (var area in groupSites.Areas) AddFootprint(area, bridge: true, streetTile: true);
+
         void AddFootprint(GridRect rect, bool bridge, bool streetTile)
         {
             foreach (int tile in TilesIn(Intersect(searchBounds, rect)))

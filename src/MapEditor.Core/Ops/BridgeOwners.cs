@@ -8,6 +8,11 @@ namespace MapEditor.Core.Ops;
 /// <summary>The bridges recorded by the Bridge tool and the Highways stage.</summary>
 public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<HighwayRoad>? roads)
 {
+    internal IEnumerable<GroupGroundEdit.Layer> RoadLayers(World world, PrefabLibrary library) =>
+        roads is List<HighwayRoad> list ? GroupGroundEdit.RoadLayers(list, world, library) : [];
+    internal IEnumerable<GroupGroundEdit.Layer> ToolLayers(World world, PrefabLibrary library) =>
+        bridges is List<PlacedBridge> list ? GroupGroundEdit.BridgeLayers(list, world, library) : [];
+
     public PlacedBridge? ToolOwner(PrefabInstance piece) => BridgeTool.Owner(bridges, piece);
 
     public bool IsStagePiece(PrefabInstance piece) => BridgeTool.StageOwner(roads, piece) is not null;
