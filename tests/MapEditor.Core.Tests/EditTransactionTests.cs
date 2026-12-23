@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Rendering;
@@ -408,5 +409,150 @@ public sealed class EditTransactionTests
         Assert.NotSame(original, undo.Position);
         undo.Redo();
         Assert.NotSame(exported, undo.Position);
+    }
+
+    [Fact]
+    public void Large_feature_snapshots_drop_old_steps_but_keep_the_newest()
+    {
+        var world = TestWorlds.Flat(16);
+        var features = new List<Feature>
+        {
+            new() { Clipped = Enumerable.Range(0, 200).Select(i => new[] { i % 16, i / 16, 10 }).ToList() }
+        };
+        var undo = new UndoStack(maxBytes: 9000);
+        var runner = new EditRunner(undo);
+
+        for (int x = 1; x <= 3; x++)
+        {
+            Assert.True(runner.Run(world, $"Move to {x}", s =>
+            {
+                s.TouchList(features, f => f.Clone(), GridRect.Empty);
+                features[0].X = x;
+            }));
+        }
+
+        Assert.True(undo.Bytes > 9000);
+        Assert.Equal("Move to 3", undo.Undo()?.Name);
+        Assert.Equal(2f, Assert.Single(features).X);
+        Assert.Equal(200, features[0].Clipped.Count);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
+    public void Shared_road_ground_counts_until_the_last_step_holding_it_is_dropped()
+    {
+        var world = TestWorlds.Flat(16);
+        var ground = new byte[1024];
+        var roads = new List<HighwayRoad> { new() { Ground = ground }, new() { Ground = ground } };
+        var undo = new UndoStack(maxBytes: 1600);
+        var runner = new EditRunner(undo);
+
+        void EditRoads(string name, Action change) => Assert.True(runner.Run(world, name, s =>
+        {
+            s.TouchList(roads, r => r.Clone(), GridRect.Empty);
+            change();
+        }));
+
+        EditRoads("First", () => roads[0].Radius = 1);
+        long oneStep = undo.Bytes;
+        Assert.InRange(oneStep, ground.Length + 1L, 1300L);
+        EditRoads("Second", () => roads[0].Radius = 2);
+        long twoSteps = undo.Bytes;
+        Assert.Equal(2 * oneStep - ground.Length, twoSteps);
+        EditRoads("Remove", roads.Clear);
+        Assert.Equal(twoSteps, undo.Bytes);
+        Assert.Equal("Remove", undo.Undo()?.Name);
+        Assert.Equal("Second", undo.Undo()?.Name);
+        Assert.False(undo.CanUndo);
+        undo.Redo();
+        undo.Redo();
+
+        Dab(runner, world, 1);
+        Assert.Equal(16 * 16 * sizeof(ushort), undo.Bytes);
+        Assert.Equal("Dab", undo.Undo()?.Name);
+        Assert.False(undo.CanUndo);
+    }
+
+    [Fact]
+    public void The_first_road_layer_counts_only_while_held_for_redo()
+    {
+        var world = TestWorlds.Flat(16, water: true);
+        var water = world.Water;
+        var undo = new UndoStack(maxBytes: 128);
+        var runner = new EditRunner(undo);
+        var roads = new Grid<byte>(16, 16);
+
+        Assert.True(runner.Run(world, "Add roads", _ => world.Roads = roads));
+        long afterCommit = undo.Bytes;
+        Assert.InRange(afterCommit, 1L, 128L);
+
+        Assert.NotNull(undo.Undo());
+        Assert.Null(world.Roads);
+        Assert.Same(water, world.Water);
+        Assert.Equal(afterCommit + roads.Data.Length, undo.Bytes);
+        Assert.NotNull(undo.Redo());
+        Assert.Same(roads, world.Roads);
+        Assert.Same(water, world.Water);
+        Assert.Equal(afterCommit, undo.Bytes);
+    }
+
+    [Fact]
+    public void List_swaps_and_discarded_redo_keep_the_history_bytes_consistent()
+    {
+        var world = TestWorlds.Flat(16);
+        var roads = new List<HighwayRoad>();
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+
+        Dab(runner, world, 1);
+        long heightBytes = undo.Bytes;
+        Assert.True(runner.Run(world, "Add road record", s =>
+        {
+            s.TouchList(roads, r => r.Clone(), GridRect.Empty);
+            roads.Add(new HighwayRoad { Ground = new byte[100] });
+        }));
+        long afterCommit = undo.Bytes;
+
+        undo.Undo();
+        Assert.Empty(roads);
+        Assert.True(undo.Bytes > afterCommit + 100);
+        undo.Redo();
+        Assert.Single(roads);
+        Assert.Equal(afterCommit, undo.Bytes);
+        undo.Undo();
+        Dab(runner, world, 2);
+        Assert.False(undo.CanRedo);
+        Assert.Equal(2 * heightBytes, undo.Bytes);
+        undo.Clear();
+        Assert.Equal(0, undo.Bytes);
+    }
+
+    [Fact]
+    public void Every_kind_of_saved_ground_counts_once_and_again_after_Clear()
+    {
+        var world = TestWorlds.Flat(16);
+        var ground = new byte[4096];
+        var pois = new List<WildernessPoi> { new() { Ground = ground, Road = new HighwayRoad { Ground = ground } } };
+        var roadOnly = new List<WildernessPoi> { new() { Road = new HighwayRoad { Ground = ground } } };
+        var bridges = new List<PlacedBridge> { new() { Grounds = [ground] } };
+        world.Prefabs.Add(new PrefabInstance { Name = "a", Group = new PlacedPoiGroup(Guid.NewGuid(), "a", 0, ground) });
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+
+        void Edit<T>(List<T> list, Func<T, T> clone) where T : class
+        {
+            Assert.True(runner.Run(world, "Edit", s => s.TouchList(list, clone, GridRect.Empty)));
+            Assert.InRange(undo.Bytes, ground.Length, ground.Length + 2000);
+        }
+
+        // Clear must forget the shared ground too, or the next history would not count it.
+        Edit(pois, p => p.Clone());
+        undo.Clear();
+        Edit(roadOnly, p => p.Clone());
+        undo.Clear();
+        Edit(bridges, b => b.Clone());
+        undo.Clear();
+        Edit(world.Prefabs, p => p.Clone());
+        Edit(pois, p => p.Clone());
     }
 }
