@@ -727,7 +727,9 @@ Use **Ctrl+C** and **Ctrl+V** to copy and paste the group. The pieces keep their
 
 Save a project (**.7dmap**) to keep the group. If you open a world folder, its prefabs are separate. Groups placed in earlier versions of the editor also open as separate prefabs.
 
-The Highways stage uses a placed group as one town (see [Stage 4: Highways](#stage-4-highways)). The **Town** tool and Generate stages keep clear of placed group sites. When you generate new terrain, the group keeps its position and height. The editor blends the new ground into its site.
+The Highways stage uses a placed group as one town (see [Stage 4: Highways](#stage-4-highways)). The **Town** tool and Generate stages keep clear of placed group sites. When you generate new terrain, a group that you placed keeps its position and height. The editor blends the new ground into its site.
+
+The Town sites stage can find sites for groups and place them for you (see [POI groups in the town plan](#poi-groups-in-the-town-plan)).
 
 ### Towns
 
@@ -764,7 +766,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 
 The terrain stage uses the whole map. The town stage plans and builds towns in two undo steps. If you already have a town plan, the editor builds it. If you have a road plan, the editor builds that plan with your changes. If an earlier stage must run again, that stage clears the road plan, and the editor plans new roads.
 
-If some stages are complete, click **Generate remaining** to run the stages that still need to run. This includes stages that an earlier stage made out of date. A stage that ran and placed nothing counts as complete. The editor skips town sites and features if all their counts are zero. It skips wilderness POIs if the percentage next to **Game count** is zero.
+If some stages are complete, click **Generate remaining** to run the stages that still need to run. This includes stages that an earlier stage made out of date. A stage that ran and placed nothing counts as complete. The editor skips town sites if all the counts of towns and POI groups are zero. It skips features if all their counts are zero. It skips wilderness POIs if the percentage next to **Game count** is zero.
 
 The status bar shows the current stage. Click **Cancel** to stop the run. Completed steps stay in the world. Press **Ctrl+Z** to undo one step. Click **Re-roll** on a stage to run it again with a new seed.
 
@@ -897,11 +899,11 @@ On an island or a peninsula, sea tiles get no plains, hills or mountains.
 
 Click **Generate terrain** to make the terrain.
 
-New terrain removes towns, separate POIs, bridges, roads and spawn points on the new ground. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. [Placed POI groups](#poi-groups) and the prefabs that stand on them stay at the same height. The editor blends the new land into their sites. For **Selected area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
+New terrain removes towns, separate POIs, bridges, roads and spawn points on the new ground. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. [POI groups](#poi-groups) that you placed, and the prefabs that stand on them, stay at the same height. The editor blends the new land into their sites. POI groups that stage 2 placed come down with the towns. For **Selected area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
-New terrain for the whole map also clears every planned town. Undo puts the plans back.
+New terrain for the whole map also clears every planned town and planned POI group. Undo puts the plans back.
 
-New terrain for **Selected area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. Before it starts, the editor tells you how many towns it removes and their town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. Towns far from the area stay. Undo puts the towns back.
+New terrain for **Selected area** removes the towns of stage 2 in the area and near it. It removes the built towns and the planned towns. It does the same with the POI groups of stage 2. Before it starts, the editor tells you how many towns and groups it removes, and the town types. The editor does not plan towns there again. To put a town there, use the **Town** tool. To put a group there, use the **Prefabs** tab. Towns and groups far from the area stay. Undo puts the towns back.
 
 #### Biomes
 
@@ -938,11 +940,11 @@ Towns have a gap of at least one 150 m cell between them.
 
 - The editor adds 12 starter presets. For 6K, 8K and 10K maps, there are three presets: **Many towns** (the counts the game uses when you set Towns to Many), **Countryside** (more villages, fewer cities) and **Cities** (more and bigger cities). There are also **12K Large**, **16K Huge** and **Sparse (any size)**, which has few towns. You can replace or delete these presets.
 - To save the current town settings, open **Town preset actions** (**...**) and select **Save as new preset...**. Type a new name and click **Save**.
-- Select a preset in the **Town preset** list and click **Use**. The editor restores the town table, trader setting, biome border setting, edge margin, spacing, and biome list. The town seed and the other stages stay the same.
+- Select a preset in the **Town preset** list and click **Use**. The editor restores the town table, trader setting, biome border setting, edge margin, spacing, and biome list. The town seed, the **POI groups** list and the other stages stay the same.
 - Save a preset for each map size. The editor uses the saved values at any map size.
 - If your game has different town types, the editor skips types it does not know. For types missing from the preset, it keeps the current values or uses the game's values.
 - To replace or remove a preset, select it in the list. Use **Replace saved preset** or **Delete preset** in **Town preset actions**. The editor keeps town presets in its settings so you can use them in other worlds.
-- Click **Reset to game values** to put back the game's values for your world size.
+- Click **Reset to game values** to put back the game's values for your world size. The **POI groups** list does not change.
 
 **Settings:**
 
@@ -960,8 +962,9 @@ Towns have a gap of at least one 150 m cell between them.
   - On: each town gets one trader.
 - **Let towns cross biome borders**:
   - Off: the game's rules. All street tiles of a town are in one biome.
-  - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it.
-- At the bottom of the settings, the estimate shows the number of towns you requested, their approximate tile count, and their approximate area.
+  - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it. A POI group can have up to half of its site in a different biome.
+- **POI groups**: the POI groups from your installed mods. See [POI groups in the town plan](#poi-groups-in-the-town-plan).
+- At the bottom of the settings, the estimate shows the number of towns and POI groups you requested. It also shows the approximate tile count and area of the towns.
 
 **Plan, then build:**
 
@@ -975,27 +978,62 @@ If you save a project before you build the towns, the same planned sites show wh
 
 To put a town in a specific position, use the **Town** tool on the ribbon (G).
 
-After you build the towns, you can still click **Plan towns** or **Re-roll**. If there are built towns, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
+After you build the towns, you can still click **Plan towns** or **Re-roll**. If there are built towns, or POI groups that this stage placed, the editor asks before it takes them down. It also removes generated lakes, rivers, canyons and craters, and the highways, wilderness POIs and spawns from Generate. Features you placed by hand stay. Then the editor plans new towns. **Re-roll** also asks and removes later stages when there are no built towns to remove. Press **Ctrl+Z** to put everything back.
 
 If building a town skips a cell with a POI you placed by hand, the POI stays when the editor takes down that town.
 
-**File > Import Heightmap** takes down the towns that Generate built. It keeps their sites. Click **Build towns** to build them on the imported ground.
+**File > Import Heightmap** takes down the towns and POI groups that Generate built. It keeps their sites. Click **Build towns** to build them on the imported ground.
 
 16-bit PNGs keep their full height precision, including images with colour or an alpha channel. The editor reads heights from the red channel of a colour image and ignores alpha. An 8-bit PNG has steps of 1 metre.
 
 You can also import greyscale and indexed PNGs with 1, 2 or 4 bits per pixel. Fewer bits give larger height steps in a greyscale PNG.
 
-**More actions > Clear plan** removes all planned towns. Built towns stay.
+**More actions > Clear plan** removes all planned towns and planned POI groups. Built towns and groups stay.
 
 All towns use the world's 150 m street-tile grid. The towns align with each other, and street tiles fit between them. To see the grid on the map, click **Layers** and select **World grid**. The grid shows when you zoom in.
 
 The stage does not make roads between the towns. Stage 4 makes them.
 
+#### POI groups in the town plan
+
+Some mods have large [POI groups](#poi-groups), for example an airport or a shopping mall. This stage can find a site for each group and place it.
+
+1. Open **POI groups** below the town table. The list shows the groups from your installed mods. A group that you opened with **Load group from file...** is not in the list.
+2. Set **Count** to the number of times you want the group in the world, from 0 to 20. 0 is off.
+3. Click **Plan towns**. The map shows the outline of each planned group.
+4. Click **Build towns**. The editor places the groups and builds the towns in one undo step.
+
+You can set all the town counts to 0 to place only groups.
+
+**How the editor selects a site:**
+
+- The groups get their sites before the towns. The editor selects one of the flattest free sites and the turn of the group. **Re-roll** can select other sites.
+- A group is never on water, mountains or radiation. It stays inside the edge margin. It also stays off prefabs, bridges, and features that you placed by hand.
+- There is at least one free 150 m cell between a group and a town or a different group.
+- Each group goes into its own biome. The list shows the biome after the size of the group. The editor finds the biome in this order:
+  1. The name of the group, for example **Mall snow**.
+  2. The trader in the group. The game gives each trader one biome, for example Trader Rekt is in the forest.
+  3. The biomes in the file of the mod. If the mod gives no biomes, the group can be in all biomes.
+- With **Let towns cross biome borders** off, the full site of the group must be in its biome. With it on, up to half of the site can be in other biomes. The editor does this only if no level site is fully in the biome.
+- Some mods tell the game how far a group must be from other prefabs. The editor obeys this rule. If you change the biomes after you plan, **Build towns** skips a group that is no longer in its biome. The status line gives the reason.
+- If every free site needs more than 30 m of cut or fill, the editor does not place the group. The status line gives the reason.
+- With **One trader per town** off, the traders in the groups count toward the number of traders for each biome.
+
+**Groups with missing files:**
+
+- If the mod of a group is not installed, the group shows **Not installed**. The editor keeps the count, but does not plan the group. When you install the mod again, the group works again.
+- If some prefabs of a group are missing, the list shows a warning. The editor places the group without them.
+
+**After you build:**
+
+- You can move, turn, raise or lower a group that this stage placed. **Plan towns** and **Re-roll** still take it down with the towns, and the ground goes back.
+- The groups that you placed from the **Prefabs** tab stay. If you click **Ungroup** on a group, or paste a copy of it, the pieces or the copy are yours and also stay.
+
 ### Stage 3: Water & landforms (lakes, rivers, canyons, craters)
 
 This stage presses lakes, rivers, canyons and craters into the ground. It uses the game's counts for your world size.
 
-**File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. The import also takes down the towns and removes the spawn points that Generate placed. It adjusts the height of the other spawn points to fit the new ground. **Undo** restores the previous ground, features, water, towns and spawn points.
+**File > Import Heightmap** clears the features and the water they added. Features you placed by hand stay ready for **Generate** to draw on the new ground. The import also takes down the towns and POI groups of stage 2 and removes the spawn points that Generate placed. It adjusts the height of the other spawn points to fit the new ground. **Undo** restores the previous ground, features, water, towns and spawn points.
 
 Highways, wilderness POIs and bridges stay in place. If you remove them later, the imported ground stays.
 
@@ -1031,10 +1069,10 @@ This stage connects the towns with asphalt highways. It uses the towns that are 
 
 Click **Plan roads** to show the routes in red.
 
-If a planned town is not built, the editor asks what to do when you plan, re-roll, or build roads.
+If a planned town or POI group is not built, the editor asks what to do when you plan, re-roll, or build roads.
 
-- Click **Build towns, then plan roads** to build the towns and plan the roads. If you started with **Re-roll**, the editor uses a new seed. Building the towns clears any road plan. It also takes down the highways, wilderness POIs and spawn points that Generate placed. Check the new plan before you click **Build roads**.
-- Click **Plan roads anyway** to plan routes for the built towns only.
+- Click **Build towns, then plan roads** to build the towns and groups and plan the roads. If you started with **Re-roll**, the editor uses a new seed. Building the towns clears any road plan. It also takes down the highways, wilderness POIs and spawn points that Generate placed. Check the new plan before you click **Build roads**.
+- Click **Plan roads anyway** to plan routes for the built towns and groups only.
 - Click **Build roads anyway** to build the current road plan.
 - Click **Cancel** to stop the action.
 
