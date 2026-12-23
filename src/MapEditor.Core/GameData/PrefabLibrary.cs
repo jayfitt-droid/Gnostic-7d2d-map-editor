@@ -143,6 +143,15 @@ public enum PrefabSources
     All = Game | Mods | Local,
 }
 
+/// <summary>A section of the prefab browser. Mods with the same name share one, whatever the case.</summary>
+public readonly record struct PrefabSection(PrefabSources Source, string Title)
+{
+    public bool Equals(PrefabSection other) =>
+        Source == other.Source && string.Equals(Title, other.Title, StringComparison.OrdinalIgnoreCase);
+
+    public override int GetHashCode() => HashCode.Combine(Source, StringComparer.OrdinalIgnoreCase.GetHashCode(Title ?? ""));
+}
+
 /// <summary>
 /// All prefabs available to a game install: vanilla Data/Prefabs, prefabs from installed mods, and LocalPrefabs
 /// in the install's user data folder.
@@ -153,13 +162,16 @@ public sealed class PrefabLibrary
 
     private readonly Dictionary<string, PrefabSources>? _sources;
     private readonly Dictionary<string, PrefabInfo>? _candidates;
+    /// <summary>The mod whose file is used, by prefab name.</summary>
+    private readonly Dictionary<string, string>? _mods;
 
     private PrefabLibrary(Dictionary<string, PrefabInfo> byName, Dictionary<string, PrefabSources>? sources = null,
-        Dictionary<string, PrefabInfo>? candidates = null)
+        Dictionary<string, PrefabInfo>? candidates = null, Dictionary<string, string>? mods = null)
     {
         _byName = byName;
         _sources = sources;
         _candidates = candidates;
+        _mods = mods;
     }
 
     public static PrefabLibrary Empty { get; } = new(new(StringComparer.OrdinalIgnoreCase));
@@ -176,6 +188,41 @@ public sealed class PrefabLibrary
 
     public PrefabSources SourcesFor(string name) =>
         _sources is not null ? _sources.GetValueOrDefault(name) : _byName.ContainsKey(name) ? PrefabSources.Game : 0;
+
+    /// <summary>The sources that are turned on. A game prefab that a mod overrides counts as the game's while mods are off.</summary>
+    private PrefabSources Allowed { get; init; } = PrefabSources.All;
+
+    /// <summary>The source a prefab is listed under: of the sources that are turned on, the one the game loads last.</summary>
+    public PrefabSources SourceInUse(string name)
+    {
+        var sources = SourcesFor(name) & Allowed;
+        if (sources.HasFlag(PrefabSources.Local)) return PrefabSources.Local;
+        if (sources.HasFlag(PrefabSources.Mods)) return PrefabSources.Mods;
+        return sources;
+    }
+
+    /// <summary>The browser section that lists a prefab: LocalPrefabs, its mod, or the game.</summary>
+    public PrefabSection SectionFor(string name) => SourceInUse(name) switch
+    {
+        PrefabSources.Local => new(PrefabSources.Local, "LocalPrefabs"),
+        PrefabSources.Mods => new(PrefabSources.Mods, _mods?.GetValueOrDefault(name) ?? "Mods"),
+        _ => new(PrefabSources.Game, "Game"),
+    };
+
+    /// <summary>Matching prefabs in browser order: LocalPrefabs, each mod by name, then the game; by name within each section.</summary>
+    public List<PrefabInfo> BrowserResults(Func<PrefabInfo, bool> matches) =>
+        All.Where(matches)
+            .Select(p => (Prefab: p, Section: SectionFor(p.Name)))
+            .OrderBy(row => row.Section.Source switch
+            {
+                PrefabSources.Local => 0,
+                PrefabSources.Mods => 1,
+                _ => 2,
+            })
+            .ThenBy(row => row.Section.Title, StringComparer.OrdinalIgnoreCase)
+            .ThenBy(row => row.Prefab.Name, StringComparer.OrdinalIgnoreCase)
+            .Select(row => row.Prefab)
+            .ToList();
 
     /// <summary>Counts names from each optional source that are absent from the base game.</summary>
     public (int Mods, int Local) OptionalSourceCounts()
@@ -197,7 +244,7 @@ public sealed class PrefabLibrary
         if (_candidates is null && allowed == PrefabSources.All) return this;
         var candidates = _byName.Values.Where(p => (SourcesFor(p.Name) & allowed) != 0)
             .ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
-        return new PrefabLibrary(_byName, _sources, candidates) { Skipped = Skipped };
+        return new PrefabLibrary(_byName, _sources, candidates, _mods) { Skipped = Skipped, Allowed = allowed };
     }
 
     internal PrefabInfo? FindCandidate(string name) => (_candidates ?? _byName).GetValueOrDefault(name);
@@ -213,18 +260,18 @@ public sealed class PrefabLibrary
     public static IReadOnlyList<string> SearchRoots(GameInstall install, string? userModsDir = null, string? localPrefabsDir = null)
         => SourceRoots(install, userModsDir, localPrefabsDir).Select(root => root.Path).ToArray();
 
-    private static IEnumerable<(string Path, PrefabSources Source)> SourceRoots(GameInstall install,
+    private static IEnumerable<(string Path, PrefabSources Source, string? Mod)> SourceRoots(GameInstall install,
         string? userModsDir, string? localPrefabsDir)
     {
-        yield return (install.PrefabsDir, PrefabSources.Game);
+        yield return (install.PrefabsDir, PrefabSources.Game, null);
         foreach (string mod in install.ModFolders(userModsDir))
         {
             string prefabs = Path.Combine(mod, "Prefabs");
-            if (Directory.Exists(prefabs)) yield return (prefabs, PrefabSources.Mods);
+            if (Directory.Exists(prefabs)) yield return (prefabs, PrefabSources.Mods, PoiGroupFile.ModName(mod));
         }
         // The user's own prefabs go last so they win, as in the game.
         string local = localPrefabsDir ?? install.UserData.LocalPrefabsDir;
-        if (Directory.Exists(local)) yield return (local, PrefabSources.Local);
+        if (Directory.Exists(local)) yield return (local, PrefabSources.Local, null);
     }
 
     /// <summary>
@@ -239,16 +286,17 @@ public sealed class PrefabLibrary
     /// can't stop the rest of the library loading (#17).
     /// </summary>
     public static PrefabLibrary Load(IEnumerable<string> roots) =>
-        Load(roots.Select(path => (path, PrefabSources.Game)));
+        Load(roots.Select(path => (path, PrefabSources.Game, (string?)null)));
 
-    private static PrefabLibrary Load(IEnumerable<(string Path, PrefabSources Source)> roots)
+    private static PrefabLibrary Load(IEnumerable<(string Path, PrefabSources Source, string? Mod)> roots)
     {
         var result = new Dictionary<string, PrefabInfo>(StringComparer.OrdinalIgnoreCase);
         var sources = new Dictionary<string, PrefabSources>(StringComparer.OrdinalIgnoreCase);
+        var mods = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         int skipped = 0;
         // Folders that can't be entered are left out rather than ending the scan.
         var options = new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true };
-        foreach (var (root, source) in roots)
+        foreach (var (root, source, mod) in roots)
         {
             var found = new ConcurrentBag<PrefabInfo>();
             IEnumerable<string> files;
@@ -287,9 +335,10 @@ public sealed class PrefabLibrary
             {
                 result[info.Name] = info;
                 sources[info.Name] = sources.GetValueOrDefault(info.Name) | source;
+                if (mod is not null) mods[info.Name] = mod;
             }
         }
-        return new PrefabLibrary(result, sources) { Skipped = skipped };
+        return new PrefabLibrary(result, sources, mods: mods) { Skipped = skipped };
     }
 
     public static PrefabInfo? TryRead(string file)

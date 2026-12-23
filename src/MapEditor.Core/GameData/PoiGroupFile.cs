@@ -76,7 +76,8 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
     public static bool IsReadError(Exception ex) =>
         ex is IOException or InvalidDataException or UnauthorizedAccessException or XmlException or ArgumentException or NotSupportedException;
 
-    private static string ModName(string folder)
+    /// <summary>The mod's name from its ModInfo.xml, or the folder name.</summary>
+    internal static string ModName(string folder)
     {
         try
         {
