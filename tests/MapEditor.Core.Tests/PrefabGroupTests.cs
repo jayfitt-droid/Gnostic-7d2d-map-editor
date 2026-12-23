@@ -38,6 +38,179 @@ public sealed class PrefabGroupTests
     }
 
     [Fact]
+    public void Box_selects_a_loose_part_only_when_it_is_wholly_inside()
+    {
+        var world = TestWorlds.Flat(1024);
+        var loose = Add(world, Part, 10, 10);
+        Add(world, Part, 49, 10); // Crosses the east side of the box.
+        Add(world, Part, 80, 10);
+        var bridgePiece = Add(world, Part, 20, 10);
+
+        Assert.Equal([loose], Box(world, 0, 0, 50, 50, p => p == bridgePiece));
+    }
+
+    [Fact]
+    public void Box_selects_a_part_that_straddles_two_tiles()
+    {
+        var world = TestWorlds.Flat(1024);
+        var first = Add(world, Tile, 0, 0);
+        var second = Add(world, Tile, 150, 0);
+        var straddling = Add(world, Part, 149, 20);
+
+        Assert.Equal([first, second, straddling], Box(world, 0, 0, 300, 150));
+    }
+
+    [Fact]
+    public void Box_leaves_out_parts_that_belong_to_another_prefab()
+    {
+        var world = TestWorlds.Flat(1024);
+        Add(world, Tile, 0, 0);
+        Add(world, Part, 20, 20);
+        Add(world, Poi, 200, 20);
+        Add(world, Part, 202, 22);
+
+        Assert.Empty(Box(world, 10, 10, 205, 30));
+    }
+
+    [Fact]
+    public void A_part_on_a_boxed_tile_moves_with_it_once()
+    {
+        var world = TestWorlds.Flat(1024);
+        var tile = Add(world, Tile, -300, 0, y: 29);
+        var part = Add(world, Part, -280, 20);
+        var hits = Box(world, -300, 0, -150, 150);
+
+        Assert.Equal([tile], hits);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Move selection", s =>
+            Assert.Null(new PrefabGroup(world, Library, hits, []).Apply(200, 30, 0, true, true, s))));
+
+        Assert.Equal([tile, part], world.Prefabs);
+        Assert.Equal((-80, 50), (part.Position.X, part.Position.Z));
+    }
+
+    [Fact]
+    public void Box_leaves_out_a_part_on_a_placed_group_piece_outside_the_box()
+    {
+        var world = TestWorlds.Flat(1024);
+        var identity = new PlacedPoiGroup(Guid.NewGuid(), "Test", 40, []);
+        Add(world, Poi, 0, 0).Group = identity;
+        Add(world, Poi, 40, 0).Group = identity;
+        Add(world, Part, 2, 2);
+
+        Assert.Empty(Box(world, 1, 1, 8, 8));
+    }
+
+    [Theory]
+    [InlineData("copy")]
+    [InlineData("move")]
+    [InlineData("delete")]
+    public void A_boxed_loose_part_follows_each_group_edit_and_one_undo_restores_it(string edit)
+    {
+        var world = TestWorlds.Flat(1024);
+        Add(world, Tile, -350, 0, y: 29);
+        Add(world, Tile, -200, 0, y: 29);
+        Add(world, Part, -201, 20, y: 43); // Straddles both tiles, 3 blocks above the ground.
+        Add(world, Part, -30, 20);
+        // Uneven ground, so a part that takes its height before the tiles level the ground ends up wrong.
+        SetGround(world, 0, 0, 150, 150, 60);
+        SetGround(world, 150, 0, 150, 150, 100);
+        SetGround(world, 145, 0, 10, 150, 70);
+        var before = world.Prefabs.Select(p => (p.Name, p.Position)).ToArray();
+        var heights = world.Height.Data.ToArray();
+        var hits = Box(world, -350, 0, 0, 150);
+        Assert.Equal(4, hits.Length);
+        var undo = new UndoStack();
+
+        if (edit == "copy")
+        {
+            var group = RoundTrip(world, hits, []).PreparePaste(world, Library, _ => false, out _);
+            var (left, bottom) = (group.Layout(0, 0, 0).Prefabs.Min(t => t.Spot.X), group.Layout(0, 0, 0).Prefabs.Min(t => t.Spot.Z));
+            var pasted = Paste(world, group, -left, -bottom, flatten: true, undo: undo);
+            Assert.Null(pasted.Problem);
+            Assert.Equal(8, world.Prefabs.Count);
+            AssertLanded(pasted.Prefabs);
+        }
+        else if (edit == "move")
+        {
+            Assert.True(new EditRunner(undo).Run(world, "Move selection", s =>
+                Assert.Null(new PrefabGroup(world, Library, hits, []).Apply(350, 0, 0, true, true, s))));
+            Assert.Equal(4, world.Prefabs.Count);
+            AssertLanded(world.Prefabs);
+        }
+        else
+        {
+            Assert.True(new EditRunner(undo).Run(world, "Delete selection", s =>
+                Assert.Null(new PrefabGroup(world, Library, hits, []).Delete(s))));
+            Assert.Empty(world.Prefabs);
+        }
+
+        Assert.NotNull(undo.Undo());
+        Assert.False(undo.CanUndo);
+        Assert.Equal(before, world.Prefabs.Select(p => (p.Name, p.Position)));
+        Assert.Equal(heights, world.Height.Data);
+
+        static void AssertLanded(IReadOnlyList<PrefabInstance> prefabs)
+        {
+            Assert.Equal(new Int3(0, 69, 0), prefabs[0].Position);
+            Assert.Equal(new Int3(150, 69, 0), prefabs[1].Position);
+            Assert.Equal(new Int3(149, 83, 20), prefabs[2].Position);
+            Assert.Equal(new Int3(320, 64, 20), prefabs[3].Position); // On the slope that blends the tiles into the ground.
+        }
+    }
+
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void A_loose_part_keeps_its_height_above_the_ground_it_lands_on(bool flatten, bool paste)
+    {
+        var world = TestWorlds.Flat(1024);
+        var tile = Add(world, Tile, -350, 0, y: 29);
+        var beside = Add(world, Part, -195, 20, y: 43); // 5 m from the tile, where the blend raises the ground.
+        var poi = Add(world, Poi, -100, 20);
+        var across = Add(world, Part, -91, 25, y: 43); // Lies across the POI's east side.
+        SetGround(world, 0, 0, 150, 150, 60);
+        SetGround(world, 250, 20, 10, 20, 60);
+        PrefabInstance[] all = [tile, beside, poi, across];
+        IReadOnlyList<PrefabInstance> landed = all;
+
+        if (paste)
+        {
+            var group = RoundTrip(world, all, []).PreparePaste(world, Library, _ => false, out _);
+            var spots = group.Layout(0, 0, 0).Prefabs;
+            var pasted = Paste(world, group, -spots.Min(t => t.Spot.X), -spots.Min(t => t.Spot.Z), flatten: flatten);
+            Assert.Null(pasted.Problem);
+            landed = pasted.Prefabs;
+        }
+        else
+            Assert.True(new EditRunner(new UndoStack()).Run(world, "Move selection", s =>
+                Assert.Null(new PrefabGroup(world, Library, all, []).Apply(350, 0, 0, flatten, true, s))));
+
+        Assert.Equal((155, 20), (landed[1].Position.X, landed[1].Position.Z));
+        foreach (var part in new[] { landed[1], landed[3] })
+            Assert.Equal(PrefabPlacer.MedianGround(world, PrefabPlacer.Footprint(world, part, Library)) + 3, part.Position.Y);
+        if (flatten) Assert.True(landed[1].Position.Y > 50);
+    }
+
+    [Fact]
+    public void Turning_a_loose_part_on_a_tile_edge_back_restores_its_height_without_flatten()
+    {
+        var world = TestWorlds.Flat(1024);
+        var tile = Add(world, Tile, 0, 0, y: 69);
+        var part = Add(world, Part, 149, 20, y: 43);
+        SetGround(world, 0, 0, 140, 150, 80);
+        var before = part.Position;
+        var edits = new EditRunner(new UndoStack());
+
+        foreach (int step in new[] { 1, -1 })
+            Assert.True(edits.Run(world, "Rotate selection", s =>
+                Assert.Null(new PrefabGroup(world, Library, [tile, part], []).Apply(0, 0, step, false, false, s))));
+
+        Assert.Equal(before, part.Position);
+    }
+
+    [Fact]
     public void Move_carries_each_rider_once_levels_the_tiles_and_undoes_everything_together()
     {
         var world = TestWorlds.Flat(1024);
@@ -784,6 +957,11 @@ public sealed class PrefabGroupTests
         Assert.Contains("overlap a bridge", pasted.Problem);
         Assert.Same(existing, Assert.Single(target.Prefabs));
     }
+
+    /// <summary>The prefabs a box picks, with its corners in world metres.</summary>
+    private static PrefabInstance[] Box(World world, int x0, int z0, int x1, int z1, Func<PrefabInstance, bool>? exclude = null) =>
+        PrefabGroup.InBox(world, Library, world.WorldToGrid(x0), world.WorldToGrid(z0),
+            world.WorldToGrid(x1), world.WorldToGrid(z1), exclude).Prefabs.ToArray();
 
     private static PrefabClipboard RoundTrip(World world, PrefabInstance[] prefabs, SpawnPoint[] spawns)
     {

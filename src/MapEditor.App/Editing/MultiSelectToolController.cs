@@ -73,8 +73,12 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         {
             var at = e.MapPoint;
             var spawn = SpawnHelper.Near(world, (float)at.X, (float)(world.Size - at.Y), (float)Math.Max(4, 8 / map.Scale));
-            var prefab = spawn is null ? WorldQuery.PrefabAt(world, world.GridToWorld((int)Math.Floor(at.X)),
-                world.GridToWorld((int)Math.Floor(world.Size - at.Y)), vm.Prefabs, info => info is not { IsPart: true }, includeGroupParts: true) : null;
+            int wx = world.GridToWorld((int)Math.Floor(at.X)), wz = world.GridToWorld((int)Math.Floor(world.Size - at.Y));
+            var prefab = spawn is null ? WorldQuery.PrefabAt(world, wx, wz, vm.Prefabs, info => info is not { IsPart: true }, includeGroupParts: true) : null;
+            // A click doesn't pick a loose part, but one that a box selected can be dragged or removed like the rest.
+            // A part wholly on the prefab under the pointer belongs to that prefab.
+            if (spawn is null && SelectedPartAt(world, wx, wz) is { } part && (prefab is null || !LiesOn(world, part, prefab)))
+                prefab = part;
             if (prefab is not null && bridges().ToolOwner(prefab) is not null) prefab = null;
             bool shift = e.Modifiers.HasFlag(ModifierKeys.Shift);
             bool moving = !shift && (spawn is not null && _spawns.Contains(spawn) || prefab is not null && _prefabs.Contains(prefab));
@@ -111,7 +115,9 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             }
             if (!gesture.Shift) ClearSelection();
             var hits = PrefabGroup.InBox(world, vm.Prefabs, box.Left, world.Size - box.Bottom,
-                box.Right, world.Size - box.Top, p => bridges().ToolOwner(p) is not null);
+                box.Right, world.Size - box.Top, p => bridges().ToolOwner(p) is not null ||
+                    // A wreck across two sections of a highway bridge belongs to the bridge.
+                    vm.Prefabs.Find(p.Name) is { IsPart: true } && bridges().IsBridgePiece(p));
             _prefabs.UnionWith(hits.Prefabs);
             _spawns.UnionWith(hits.Spawns);
             EndGesture();
@@ -133,6 +139,20 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         }
         EndGesture();
         ShowSelection(world);
+    }
+
+    private PrefabInstance? SelectedPartAt(World world, int wx, int wz) => _prefabs.FirstOrDefault(p =>
+    {
+        if (p.Group is not null || vm.Prefabs.Find(p.Name) is not { IsPart: true }) return false;
+        var cells = PlacedGroupSites.Footprint(world, p, vm.Prefabs);
+        return cells.Contains(world.WorldToGrid(wx), world.WorldToGrid(wz));
+    });
+
+    private bool LiesOn(World world, PrefabInstance part, PrefabInstance prefab)
+    {
+        var r = PlacedGroupSites.Footprint(world, part, vm.Prefabs);
+        var on = PlacedGroupSites.Footprint(world, prefab, vm.Prefabs);
+        return r.X0 >= on.X0 && r.Z0 >= on.Z0 && r.X1 <= on.X1 && r.Z1 <= on.Z1;
     }
 
     private PrefabGroup Capture(World world) =>
