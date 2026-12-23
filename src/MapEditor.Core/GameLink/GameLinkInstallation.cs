@@ -8,7 +8,19 @@ public readonly record struct GameLinkInstallation(bool Installed, string? Wrong
 {
     private const string Name = "GnosticGameLink";
     internal const string PackageVersion = "1.6.0";
-    public const string DownloadPage = UserManual.Repository + "/releases/latest";
+    private const string LatestReleasePage = UserManual.Repository + "/releases/latest";
+
+    /// <summary>
+    /// The release page with the mod for this editor. GitHub's latest release is never a pre-release, so a beta or
+    /// release candidate opens its own page: the latest one can have an older mod (#784).
+    /// </summary>
+    public static string DownloadPage(string editorVersion)
+    {
+        string version = editorVersion.Split('+', 2)[0].Trim();
+        return version.Contains('-') && !version.Contains("-dev", StringComparison.OrdinalIgnoreCase)
+            ? $"{UserManual.Repository}/releases/tag/v{version}"
+            : LatestReleasePage;
+    }
 
     /// <summary>The installed mod's version, or null if it is not installed or can't be read (#777).</summary>
     public Version? ModVersion { get; init; }

@@ -15,7 +15,7 @@ public partial class MainWindow
     }
 
     internal void OpenGameLinkDownloadPage(Window owner) =>
-        OpenBrowser(owner, GameLinkInstallation.DownloadPage, "Game Link");
+        OpenBrowser(owner, GameLinkInstallation.DownloadPage(Updates.Version), "Game Link");
 
     private static void OpenBrowser(Window owner, string url, string title)
     {

@@ -333,10 +333,16 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.Equal(expected, mod.NeedsSettingsUpdate(running));
     }
 
-    [Fact]
-    public void Game_Link_download_page_is_the_latest_editor_release()
+    [Theory]
+    [InlineData("2.9.0", "/releases/latest")]
+    [InlineData("2.9.0+b2c461c7", "/releases/latest")]
+    [InlineData("2.0.0-dev", "/releases/latest")]
+    [InlineData("", "/releases/latest")]
+    [InlineData("2.9.0-rc.1", "/releases/tag/v2.9.0-rc.1")]
+    [InlineData("2.9.0-beta.2+b2c461c7", "/releases/tag/v2.9.0-beta.2")]
+    public void Game_Link_download_page_has_the_mod_for_this_editor(string version, string page)
     {
-        Assert.Equal(UserManual.Repository + "/releases/latest", GameLinkInstallation.DownloadPage);
+        Assert.Equal(UserManual.Repository + page, GameLinkInstallation.DownloadPage(version));
     }
 
     [Theory]
