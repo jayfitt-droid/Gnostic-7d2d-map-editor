@@ -733,7 +733,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         ]);
         using var snapshot = WorldSnapshot.Take(world);
         var edits = new EditRunner(new UndoStack());
-        Assert.True(edits.Run(world, "Ungroup", session => PlacedGroupSites.Ungroup(world, identity, session)));
+        Assert.True(edits.Run(world, "Ungroup", session => PlacedGroupSites.Ungroup(world, PrefabLibrary.Empty, identity, session, null, null)));
         string path = Path.Combine(_dir, "group.7dmap");
         ProjectStore.Save(snapshot, path);
         if (variant != "intact")

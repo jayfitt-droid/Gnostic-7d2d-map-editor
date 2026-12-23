@@ -479,6 +479,13 @@ public sealed class PrefabGroup
         return $"{action} {target} {distance} block{(distance == 1 ? "" : "s")}.";
     }
 
+    /// <summary>Turns the placed groups in the selection into normal prefabs.</summary>
+    public void Ungroup(EditSession session)
+    {
+        foreach (var group in _prefabs.Select(p => p.Group).OfType<PlacedPoiGroup>().Distinct().ToArray())
+            PlacedGroupSites.Ungroup(_world, _library, group, session, _bridges, _wilderness);
+    }
+
     /// <summary>Removes the selected prefabs, their riders and the selected spawn points.</summary>
     public string? Delete(EditSession session)
     {
