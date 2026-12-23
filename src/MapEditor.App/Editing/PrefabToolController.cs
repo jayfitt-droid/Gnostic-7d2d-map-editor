@@ -759,7 +759,7 @@ public sealed class PrefabToolController
     public void Ungroup()
     {
         if (IsDragging || World is not { } world || _selected is not { Group: { } group } member) return;
-        if (Run(world, "Ungroup " + group.Name, session => PlacedGroupSites.Ungroup(world, group, session)))
+        if (Run(world, "Ungroup " + group.Name, CaptureGroup(world, member).Ungroup))
         {
             Select(member);
             _vm.Status = $"Ungrouped {group.Name}.";

@@ -27,19 +27,21 @@ internal static class GroundRecord
         }));
 
     /// <summary>
-    /// Copies a record so it puts back no heights in the cells <paramref name="pinned"/> picks (x, z): their before and
-    /// after become the height now, and a legacy height change becomes none. The other cells, and roads, stay as recorded.
+    /// Copies a record so it puts back no heights or water in the cells <paramref name="pinned"/> picks (x, z): a height's
+    /// before and after become the height now, and a legacy height change or a water change becomes none. The other cells,
+    /// and roads, stay as recorded.
     /// </summary>
     internal static byte[] PinHeights(World world, byte[] ground, Func<int, int, bool> pinned) =>
         ground.Length == 0 ? ground : WriteRuns(ReadRuns(ground).Select(run =>
         {
-            if (!IsHeight(run.Kind)) return run;
+            if (!IsHeight(run.Kind) && run.Kind != 6) return run;
             var row = world.Height.Row(run.Z);
             var values = (int[])run.Values.Clone();
             for (int i = 0; i < run.Count; i++)
             {
                 if (!pinned(run.X0 + i, run.Z)) continue;
                 if (run.Kind == 4) values[2 * i] = values[2 * i + 1] = row[run.X0 + i];
+                else if (run.Kind == 6) values[2 * i] = values[2 * i + 1];
                 else values[i] = 0;
             }
             return run with { Values = values };

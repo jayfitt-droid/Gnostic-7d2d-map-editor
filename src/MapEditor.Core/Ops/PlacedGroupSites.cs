@@ -110,10 +110,19 @@ public sealed class PlacedGroupSites
 
     internal static void Remember(PlacedPoiGroup group, Site site) => Cache.Add(group, site);
 
-    public static void Ungroup(World world, PlacedPoiGroup group, EditSession session)
+    /// <summary>
+    /// Turns a group into normal prefabs. Its site stays level: what the generated POIs, roads and tool bridges replaced
+    /// there no longer comes back when they are taken down, as nothing protects the site after this.
+    /// </summary>
+    public static void Ungroup(World world, PrefabLibrary library, PlacedPoiGroup group, EditSession session,
+        BridgeOwners? bridges, List<WildernessPoi>? wilderness)
     {
         var members = world.Prefabs.Where(p => p.Group == group).ToArray();
         if (members.Length == 0) return;
+        var site = For(world, library, group, members);
+        foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).ToArray())
+            if (layer.Grounds.Any(ground => GroundRecord.Touches(ground, site, 0)))
+                layer.Replace([.. layer.Grounds.Select(ground => GroundRecord.PinHeights(world, ground, site.Contains))], session);
         session.TouchList(world.Prefabs, p => p.Clone(), GridRect.Empty);
         foreach (var member in members) member.Group = null;
     }

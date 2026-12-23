@@ -83,7 +83,7 @@ public sealed class PlacedPoiGroupTests
         Assert.True(edits.Run(world, "Blocked", s => Assert.Contains("outside", Select(world).Apply(-300, 0, 0, false, true, s))));
         Assert.Equal(startingHeights, world.Height.Data);
 
-        Assert.True(edits.Run(world, "Ungroup", s => PlacedGroupSites.Ungroup(world, world.Prefabs[0].Group!, s)));
+        Assert.True(edits.Run(world, "Ungroup", s => Select(world).Ungroup(s)));
         Assert.All(world.Prefabs, p => Assert.Null(p.Group));
         Assert.Equal(startingHeights, world.Height.Data);
         Assert.NotNull(undo.Undo());
@@ -958,6 +958,76 @@ public sealed class PlacedPoiGroupTests
             [world.Prefabs[0]], [], bridges: new BridgeOwners(bridges, null)).Delete(s))));
         Assert.True(edits.Run(world, "Delete bridge", s => BridgeTool.Remove(world, bridges, bridge, s, Library)));
         Assert.True(original.AsSpan().SequenceEqual(world.Height.Data));
+    }
+
+    [Theory]
+    [InlineData("POI")]
+    [InlineData("POI road")]
+    [InlineData("highway")]
+    [InlineData("bridge")]
+    public void Ungrouped_site_stays_level_and_dry_when_what_was_under_it_comes_down(string under)
+    {
+        // The old item levelled dry land out of a lake, at the height the group levels to as well.
+        var world = TestWorlds.Flat(512, 38, roads: true, water: true);
+        world.Water!.Data.AsSpan().Fill(39);
+        var edits = new EditRunner(new UndoStack());
+        var area = new GridRect(150, 150, 360, 360);
+        byte[] ground = [];
+        Assert.True(edits.Run(world, "Level", s =>
+        {
+            s.Touch(world.Height, area);
+            s.Touch(world.Water, area);
+            ground = GroundRecord.Capture(world, [area], () =>
+            {
+                for (int z = area.Z0; z < area.Z1; z++) world.Height.Row(z)[area.X0..area.X1].Fill(World.MetresToHeight(40));
+            });
+            for (int z = area.Z0; z < area.Z1; z++) world.Water.Row(z)[area.X0..area.X1].Clear();
+            ground = GroundRecord.AddWater(ground, Enumerable.Range(area.Z0, area.Z1 - area.Z0).Select(z => new GroundRecord.GroundRun(6, z,
+                area.X0, area.X1 - area.X0, [.. Enumerable.Range(0, 2 * (area.X1 - area.X0)).Select(i => i % 2 == 0 ? 39 : 0)])));
+        }));
+        List<WildernessPoi> pois = [];
+        List<HighwayRoad> roads = [];
+        List<PlacedBridge> bridges = [];
+        if (under == "POI") pois.Add(new() { Drawn = true, Ground = ground });
+        else if (under == "POI road") pois.Add(new() { Drawn = true, Road = new() { Ground = ground } });
+        else if (under == "highway") roads.Add(new() { Ground = ground });
+        else bridges.Add(new() { Start = 20, Line = 20, Pieces = 2, Grounds = [ground] });
+        byte[] Record() => pois is [var poi] ? poi.Road?.Ground ?? poi.Ground : roads is [var road] ? road.Ground : bridges[0].Grounds[0];
+        var owners = new BridgeOwners(bridges, roads);
+        PoiGroupPlacement placed = null!;
+        Assert.True(edits.Run(world, "Place", s => placed = new PoiGroupPlacer(world, Library, bridges: owners, standingWilderness: pois)
+            .Place(Definition(), 256, 256, 0, s)));
+        Assert.Equal(40, placed.Ground);
+        var site = PlacedGroupSites.Read(world, Library).Areas.ToArray();
+        var before = Record();
+
+        var history = new UndoStack();
+        var runner = new EditRunner(history);
+        void Ungroup() => Assert.True(runner.Run(world, "Ungroup", s => new PrefabGroup(world, Library, [world.Prefabs[0]], [],
+            bridges: owners, wilderness: pois).Ungroup(s)));
+        Ungroup();
+        Assert.NotEqual(before, Record());
+        Assert.NotNull(history.Undo());
+        Assert.Equal(before, Record());
+        Assert.All(world.Prefabs, p => Assert.NotNull(p.Group));
+        Assert.NotNull(history.Redo());
+        Assert.All(world.Prefabs, p => Assert.Null(p.Group));
+
+        Assert.True(runner.Run(world, "Take down", s =>
+        {
+            if (pois.Count > 0) WildernessStage.TakeDown(world, pois, s);
+            else if (roads.Count > 0) HighwayStage.TakeDown(world, roads, s, Library);
+            else BridgeTool.Remove(world, bridges, bridges[0], s, Library);
+        }));
+        foreach (var row in site)
+            for (int x = row.X0; x < row.X1; x++)
+            {
+                Assert.Equal(40 * 257, world.Height[x, row.Z0]);
+                Assert.Equal(0, world.Water[x, row.Z0]);
+            }
+        // Away from the site the old ground and water come back.
+        Assert.Equal(38 * 257, world.Height[area.X0, area.Z0]);
+        Assert.Equal(39, world.Water[area.X0, area.Z0]);
     }
 
     private static World Ramp(int size, int rise)
