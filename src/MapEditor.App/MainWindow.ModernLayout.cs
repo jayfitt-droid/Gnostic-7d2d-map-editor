@@ -36,12 +36,7 @@ public partial class MainWindow
         System.Windows.Controls.DockPanel.SetDock(actions, System.Windows.Controls.Dock.Right);
         actions.Children.Add(LayersGroup);
         actions.Children.Add(WorldGroup);
-        RibbonDock.Children.Insert(1, actions);
-        // The options toggle lines up with the buttons, with a gap after Package.
-        ToolOptionsToggle.VerticalAlignment = VerticalAlignment.Center;
-        ToolOptionsToggle.Margin = new Thickness(8, 0, 0, 0);
-        ToolOptionsToggle.Width = 30;
-        ToolOptionsToggle.Height = 30;
+        RibbonDock.Children.Insert(0, actions);
         var action = (Style)FindResource("ModernAction");
         UseModernAction(LayersButton, action, Icons.Layers, "Layers", dropDown: true);
         UseModernAction(GenerateAction, action, Icons.Generate, "Generate");
