@@ -921,7 +921,9 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 
 With **Whole map**, click **Generate terrain** to apply the selected biome choice and make the terrain. A new layout replaces biomes that you painted by hand. Undo puts them back. With **Selected area**, the editor keeps the existing layout unless you select **By height**. When you use a layout, mountain stamps can change the biomes they cover.
 
-Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. The editor keeps the biome under each built town. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
+Click **Repaint biomes** to apply the selected choice to the whole map. The ground stays the same. By default, the editor keeps the biomes under built towns and street tiles. It plans unbuilt towns again. **Repaint biomes** is available for every choice except **Current layout**.
+
+Select **Also repaint under towns** to paint under built towns and street tiles, including towns you placed by hand. **Repaint biomes** and **Re-roll** use this setting. POIs, streets and traders stay in place. The repaint can put them in a different biome. **Blend borders** also applies under towns. A town can then stand on more than one biome, even with **Let towns cross biome borders** off. The status line shows how many towns now have a different main biome. **Generate terrain** ignores this setting.
 
 With **All biomes**, **One biome per island**, **By height**, or **Current layout**, set **Blend borders** to mix patches of nearby biomes. The value sets how far the mix can reach on each side of a border. Set it to **0 m** for sharp borders. **Generate terrain** and **Repaint biomes** use this setting. With **Current layout**, **Generate terrain** mixes the edges of new mountain biome paint. With **Selected area**, all modes except **By height** mix the edges of new mountain biome paint inside the selection. **By height** also mixes the bands where the new ground fades into the old ground.
 
@@ -963,7 +965,7 @@ Towns have a gap of at least one 150 m cell between them.
   - Off: the game's rules. Each biome gets its own trader, 2 to 4 times, in the biggest towns of that biome.
   - On: each town gets one trader.
 - **Let towns cross biome borders**:
-  - Off: the game's rules. All street tiles of a town are in one biome.
+  - Off: the game's rules. The editor plans all street tiles of a town in one biome.
   - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it. A POI group can have up to half of its site in a different biome.
 - **POI groups**: the POI groups from your installed mods. See [POI groups in the town plan](#poi-groups-in-the-town-plan).
 - At the bottom of the settings, the estimate shows the number of towns and POI groups you requested. It also shows the approximate tile count and area of the towns.
