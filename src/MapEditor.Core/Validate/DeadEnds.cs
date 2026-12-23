@@ -24,14 +24,16 @@ public static class DeadEnds
         foreach (var (prefab, tile) in tiles.Values)
             for (int dir = 0; dir < 4; dir++)
             {
-                if ((tile.Exits & (1 << dir)) == 0) continue;
+                // An exit into the tile's own placed group is part of the group's layout.
+                if ((tile.Exits & (1 << dir)) == 0 || !tile.LeavesGroup(dir)) continue;
 
                 PrefabInstance? blocker = null;
                 if (HighwayStage.AdjacentStreetTile(tile.Rect, dir, hasTile) is { } neighbour)
                 {
                     var (neighbourPrefab, neighbourTile) = tiles[neighbour];
                     int facing = (dir + 2) & 3;
-                    if ((neighbourTile.Exits & (1 << facing)) != 0) continue;
+                    // A tile whose street shape isn't known has no closed side to report.
+                    if (neighbourTile.Exits == 0 || (neighbourTile.Exits & (1 << facing)) != 0) continue;
                     blocker = neighbourPrefab;
                 }
 

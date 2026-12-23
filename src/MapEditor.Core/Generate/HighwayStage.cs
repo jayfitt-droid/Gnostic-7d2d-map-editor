@@ -143,7 +143,27 @@ public static partial class HighwayStage
         public GridRect Rect { get; } = rect;
         public int Exits { get; } = exits;
         public bool Gateway { get; } = gateway;
+        /// <summary>The town it is in. Not set in a placed group that no road can leave, nor on a loose tile without a street.</summary>
         public Town Town { get; set; } = null!;
+
+        /// <summary>The placed group the tile is part of, and the group's closed site.</summary>
+        internal PlacedPoiGroup? Group { get; init; }
+        internal PlacedGroupSites.Site? Site { get; init; }
+
+        /// <summary>
+        /// Whether a road can leave the tile's group on this side: the straight lead stays outside the group's site.
+        /// Always true for a tile without a group.
+        /// </summary>
+        internal bool LeavesGroup(int dir)
+        {
+            if (Site is null) return true;
+            for (int ahead = 1; ahead <= Lead; ahead++)
+            {
+                var p = ExitPoint(dir) + Outward(dir) * ahead;
+                if (Site.Contains((int)p.X, (int)p.Y)) return false;
+            }
+            return true;
+        }
 
         public Vector2 ExitPoint(int dir) => dir switch
         {
@@ -172,6 +192,9 @@ public static partial class HighwayStage
         public bool Big { get; set; }
         public Vector2 Centre { get; set; }
         public Dictionary<Town, int> Links { get; } = [];
+
+        /// <summary>The towns its streets run straight into: a placed group and what stands against it.</summary>
+        internal HashSet<Town> Touching { get; } = [];
         public IEnumerable<Tile> Gateways => Tiles.Where(t => t.Gateway);
     }
 
@@ -206,25 +229,50 @@ public static partial class HighwayStage
         return -1;
     }
 
-    /// <summary>Reads the street tiles and their real exits, keyed by the corner of each footprint.</summary>
+    /// <summary>
+    /// The street shape roads can use, or -1. Airport tiles, runways and taxiways have a shape word in their name,
+    /// but no street (#813).
+    /// </summary>
+    internal static int StreetShapeOf(PrefabInfo tile)
+    {
+        if (string.Equals(tile.District, "airport", StringComparison.OrdinalIgnoreCase)) return -1;
+        foreach (string part in tile.Name.Split('_'))
+            if (part.TrimEnd("0123456789".ToCharArray()).ToLowerInvariant() is "runway" or "taxiway") return -1;
+        return ShapeOf(tile.Name);
+    }
+
+    /// <summary>
+    /// Reads the street tiles and their real exits, keyed by the corner of each footprint. A tile whose street shape
+    /// isn't known has no exits.
+    /// </summary>
     internal static Dictionary<(int X, int Z), (PrefabInstance Prefab, Tile Tile)> ReadStreetTiles(World world, PrefabLibrary library)
     {
         var tiles = new Dictionary<(int, int), (PrefabInstance, Tile)>();
+        var sites = world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
+            .ToDictionary(g => g.Key, g => PlacedGroupSites.For(world, library, g));
         foreach (var p in world.Prefabs)
         {
             if (library.Find(p.Name) is not { IsStreetTile: true } info) continue;
-            int shape = ShapeOf(info.Name);
-            if (shape < 0) continue;
+            int shape = StreetShapeOf(info);
             int rotations = 0;
             for (int r = 0; r < 4; r++)
                 if (TownGenerator.TileRotation(info, r) == (p.Rotation & 3)) { rotations = r; break; }
             var rect = PrefabPlacer.Footprint(world, p, library);
-            tiles[(rect.X0, rect.Z0)] = (p, new Tile(rect, TownGenerator.ShapeExitsAt(shape, rotations), info.District == "gateway"));
+            var tile = new Tile(rect, shape < 0 ? 0 : TownGenerator.ShapeExitsAt(shape, rotations), info.District == "gateway")
+            {
+                Group = p.Group,
+                Site = p.Group is { } group ? sites[group] : null,
+            };
+            if (shape < 0) tiles.TryAdd((rect.X0, rect.Z0), (p, tile));
+            else tiles[(rect.X0, rect.Z0)] = (p, tile);
         }
         return tiles;
     }
 
-    /// <summary>Groups the world's street tiles into towns (tiles touching edge to edge) and finds their open exits.</summary>
+    /// <summary>
+    /// Groups the world's street tiles into towns (tiles touching edge to edge) and finds their open exits. Each placed
+    /// group is one town of its own (#801), or none if no road can leave it. Other tiles of unknown shape belong to no town.
+    /// </summary>
     public static List<Town> ReadTowns(World world, PrefabLibrary library, RwgMixer mixer, IEnumerable<TownSite> sites)
     {
         var tiles = ReadStreetTiles(world, library);
@@ -238,22 +286,28 @@ public static partial class HighwayStage
 
         var towns = new List<Town>();
         var seen = new HashSet<Tile>();
+        var groupTiles = tiles.Values.Select(entry => entry.Tile).Where(t => t.Group is not null).ToLookup(t => t.Group!);
         foreach (var start in tiles.Values.Select(entry => entry.Tile).OrderBy(t => t.Rect.Z0).ThenBy(t => t.Rect.X0))
         {
-            if (!seen.Add(start)) continue;
+            if (start.Exits == 0 && start.Group is null || !seen.Add(start)) continue;
             var town = new Town { Id = towns.Count };
+            if (start.Group is { } group)
+            {
+                AddGroup(town, groupTiles[group]);
+                continue;
+            }
             var queue = new Queue<Tile>([start]);
             while (queue.TryDequeue(out var t))
             {
                 t.Town = town;
                 town.Tiles.Add(t);
                 for (int dir = 0; dir < 4; dir++)
-                    if (Neighbour(t, dir) is { } n && seen.Add(n)) queue.Enqueue(n);
+                    if (Neighbour(t, dir) is { Group: null, Exits: not 0 } n && seen.Add(n)) queue.Enqueue(n);
             }
             foreach (var t in town.Tiles)
                 for (int dir = 0; dir < 4; dir++)
                     if ((t.Exits & (1 << dir)) != 0 && Neighbour(t, dir) is null) town.Exits.Add(new Exit(t, dir));
-            town.Centre = new Vector2((float)town.Tiles.Average(t => (t.Rect.X0 + t.Rect.X1) / 2.0), (float)town.Tiles.Average(t => (t.Rect.Z0 + t.Rect.Z1) / 2.0));
+            town.Centre = CentreOf(town.Tiles);
 
             // The township it was planned as, if the town sites stage made it; otherwise read it from the tiles.
             var site = town.Tiles.Select(t => ((t.Rect.X0 + 75) / TownSiteStage.Cell, (t.Rect.Z0 + 75) / TownSiteStage.Cell))
@@ -266,7 +320,7 @@ public static partial class HighwayStage
             else
             {
                 town.SpawnGateway = town.Gateways.Any();
-                town.Big = town.Tiles.Count >= 60;
+                town.Big = town.Tiles.Count >= BigTown;
             }
             towns.Add(town);
         }
@@ -284,7 +338,65 @@ public static partial class HighwayStage
                         best = (t, dir);
             if (best is { } b) town.Exits.Add(new Exit(b.Tile, b.Dir));
         }
+
+        foreach (var town in towns.Where(t => t.Tiles[0].Group is not null))
+            foreach (var t in town.Tiles)
+                foreach (var n in StreetsMetOutside(t, tiles))
+                {
+                    // A group left out above has no town.
+                    if (n.Town is null) continue;
+                    town.Touching.Add(n.Town);
+                    n.Town.Touching.Add(town);
+                }
         return towns;
+
+        // Roads join a group at the gateways on its outer edge, or at its other streets there if it has no such gateway.
+        void AddGroup(Town town, IEnumerable<Tile> members)
+        {
+            town.Tiles.AddRange(members);
+            seen.UnionWith(town.Tiles);
+            var open = (from t in town.Tiles
+                        from dir in Enumerable.Range(0, 4)
+                        where (t.Exits & (1 << dir)) != 0 && Neighbour(t, dir) is null && t.LeavesGroup(dir)
+                        select new Exit(t, dir)).ToList();
+            if (open.Count == 0) return;
+            foreach (var t in town.Tiles) t.Town = town;
+            town.SpawnGateway = open.Any(e => e.Tile.Gateway);
+            town.Exits.AddRange(open.Where(e => e.Tile.Gateway == town.SpawnGateway));
+            town.Big = town.Tiles.Count >= BigTown;
+            town.Centre = CentreOf(town.Tiles);
+            towns.Add(town);
+        }
+    }
+
+    /// <summary>The tiles outside a group's tile's own group whose street meets its street.</summary>
+    private static IEnumerable<Tile> StreetsMetOutside(Tile tile, Dictionary<(int X, int Z), (PrefabInstance Prefab, Tile Tile)> tiles)
+    {
+        for (int dir = 0; dir < 4; dir++)
+            if ((tile.Exits & (1 << dir)) != 0 && AdjacentStreetTile(tile.Rect, dir, tiles.ContainsKey) is { } pos
+                && tiles[pos].Tile is var n && n.Group != tile.Group && (n.Exits & (1 << ((dir + 2) & 3))) != 0)
+                yield return n;
+    }
+
+    /// <summary>How many tiles make a town big, when no town site gives its type.</summary>
+    private const int BigTown = 60;
+
+    private static Vector2 CentreOf(List<Tile> tiles) => new((float)tiles.Average(t => (t.Rect.X0 + t.Rect.X1) / 2.0),
+        (float)tiles.Average(t => (t.Rect.Z0 + t.Rect.Z1) / 2.0));
+
+    /// <summary>
+    /// Notes the placed groups with street tiles that <see cref="ReadTowns"/> left out, but not one whose street runs
+    /// into a town beside it.
+    /// </summary>
+    private static void NoteGroupsWithoutExit(World world, PrefabLibrary library, List<Town> towns, List<string> notes)
+    {
+        if (!world.Prefabs.Any(p => p.Group is not null)) return;
+        var joined = towns.Select(t => t.Tiles[0].Group).OfType<PlacedPoiGroup>().ToHashSet();
+        var tiles = ReadStreetTiles(world, library);
+        int left = tiles.Values.Select(entry => entry.Tile).Where(t => t.Group is { } g && !joined.Contains(g))
+            .GroupBy(t => t.Group).Count(g => !g.Any(t => StreetsMetOutside(t, tiles).Any(n => n.Group is null || joined.Contains(n.Group))));
+        if (left > 0)
+            notes.Add($"{left} placed POI group{(left == 1 ? " has" : "s have")} no street exit on the outer edge, so no road goes there.");
     }
 
     // ---- the pathing grid and RWG's A* ----
@@ -984,6 +1096,13 @@ public static partial class HighwayStage
                 b.Links[a] = b.Links.GetValueOrDefault(a) + 1;
             }
         }
+        // Towns whose streets already meet need no road between them.
+        foreach (var town in towns)
+            foreach (var other in town.Touching)
+            {
+                groups.Join(town.Id, other.Id);
+                town.Links[other] = 1;
+            }
         foreach (var road in fixedRoads) Commit(road, fixedRoute: true);
 
         // RWG: gateway towns, largest first.
@@ -1040,7 +1159,9 @@ public static partial class HighwayStage
             // RWG: a big city's gateways joined in a ring, each to the next clockwise.
             if (town.Big)
             {
-                var ring = town.Gateways.OrderBy(g => -MathF.Atan2(g.Rect.Z0 + 75 - town.Centre.Y, g.Rect.X0 + 75 - town.Centre.X)).ToList();
+                // A gateway inside a placed group has no exit for the ring.
+                var ring = town.Gateways.Where(g => g.Group is null || town.Exits.Any(e => e.Tile == g))
+                    .OrderBy(g => -MathF.Atan2(g.Rect.Z0 + 75 - town.Centre.Y, g.Rect.X0 + 75 - town.Centre.X)).ToList();
                 for (int i = 0; i < ring.Count && ring.Count > 2; i++)
                 {
                     var a = town.Exits.Where(e => e.Tile == ring[i]).ToList();
@@ -1330,6 +1451,7 @@ public static partial class HighwayStage
         var towns = ReadTowns(world, library, mixer, sites);
         var exits = ExitsByPoint(towns);
         var pinned = KeepPinnedRoads(previous, exits, notes);
+        NoteGroupsWithoutExit(world, library, towns, notes);
         if (towns.Count == 0)
         {
             notes.Add("There are no towns to join: build towns first.");
