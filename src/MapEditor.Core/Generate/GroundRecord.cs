@@ -47,18 +47,20 @@ internal static class GroundRecord
             return run with { Values = values };
         }));
 
-    /// <summary>A cell's height as a record left it, and the height it has there now. Not known where something else changed the cell.
-    /// <paramref name="Moved"/> is whether a record already puts the cell back at its moved height.</summary>
-    internal readonly record struct MovedCell(int Was, int Now, bool Known = true, bool Moved = false);
+    /// <summary>A cell's height as a record left it, and the height it has there now. Not known where something else changed the cell.</summary>
+    internal readonly record struct MovedCell(int Was, int Now, bool Known = true);
 
     /// <summary>
-    /// Copies a record made on ground that has moved since (#814). <paramref name="change"/> gives a cell's height before the
-    /// move, its height now, and its height after the move without the records' items: what the record puts back moves by the
-    /// difference between the last and the first. Call it for the newest record first. <paramref name="under"/> carries each cell
-    /// (x + z * <paramref name="size"/>) on to the next older record. Cells changed after the record was made stay as recorded.
+    /// Copies a record made on ground that has moved since (#814, #811). <paramref name="change"/> gives a cell's height before the
+    /// move, its height now, and its height after the move without the record's item and newer ones, or null if the cell didn't
+    /// move: what the record puts back moves by the difference between the last and the first. Call it for the newest record
+    /// first. <paramref name="under"/> carries each cell (x + z * <paramref name="size"/>) on to the next older record.
+    /// <paramref name="moved"/> receives the cells that moved. Cells changed after the record was made stay as recorded. What a
+    /// record puts back stops at 0, so it always stays in step with the ground, and <paramref name="tooLow"/> receives how far
+    /// below <paramref name="floor"/> the lowest one of each cell would have gone (or below its height before, if that was lower).
     /// </summary>
     internal static byte[] MoveHeights(byte[] ground, int size, Dictionary<int, MovedCell> under,
-        Func<int, int, (ushort Before, ushort Now, ushort Without)> change)
+        Func<int, int, (ushort Before, ushort Now, ushort Without)?> change, HashSet<int>? moved = null, Dictionary<int, int>? tooLow = null, int floor = 0)
     {
         if (ground.Length == 0) return ground;
         bool any = false;
@@ -69,8 +71,7 @@ internal static class GroundRecord
             for (int i = 0; i < run.Count; i++)
             {
                 int x = run.X0 + i, key = x + run.Z * size;
-                var (was, now, without) = change(x, run.Z);
-                if (was == now && was == without) continue;
+                if (change(x, run.Z) is not var (was, now, without)) continue;
                 if (!under.TryGetValue(key, out var cell)) cell = new(was, now);
                 if (!cell.Known) continue;
                 if (run.Kind == 4 && values[2 * i + 1] != cell.Was)
@@ -79,10 +80,14 @@ internal static class GroundRecord
                     continue;
                 }
                 int before = run.Kind == 4 ? values[2 * i] : cell.Was + values[i];
-                int moved = Math.Clamp(before + without - was, 0, ushort.MaxValue);
-                if (run.Kind == 4) (values[2 * i], values[2 * i + 1]) = (moved, cell.Now);
-                else values[i] = moved - cell.Now;
-                under[key] = new(before, moved, Moved: true);
+                int after = before + without - was;
+                int missing = Math.Min(before, floor) - after;
+                if (missing > 0 && tooLow is not null) tooLow[key] = Math.Max(tooLow.GetValueOrDefault(key), missing);
+                after = Math.Clamp(after, 0, ushort.MaxValue);
+                if (run.Kind == 4) (values[2 * i], values[2 * i + 1]) = (after, cell.Now);
+                else values[i] = after - cell.Now;
+                under[key] = new(before, after);
+                moved?.Add(key);
                 any = true;
             }
             // Kind 1 holds short changes only.
