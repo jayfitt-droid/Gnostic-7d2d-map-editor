@@ -59,14 +59,21 @@ public static partial class WorldRestore
     /// <summary>Reads a small preview from the backup itself.</summary>
     public static MemoryStream? ReadThumbnail(RestoreZip backup, CancellationToken cancel)
     {
-        using var zip = ZipFile.OpenRead(backup.Path);
-        var entry = zip.Entries.FirstOrDefault(entry => string.Equals(entry.FullName,
-            $"{WorldBackup.WorldsEntry}/{backup.World}/{WorldFiles.Biomes}", StringComparison.OrdinalIgnoreCase));
+        if (!backup.HasWorld) return null;
+        using var stream = WorldThumbnail.OpenRead(backup.Path);
+        using var zip = new ZipArchive(stream, ZipArchiveMode.Read);
+        var entry = FindWorldEntry(zip, backup.World, WorldFiles.Biomes);
         if (entry is null || entry.Length > 16 * 1024 * 1024) return null;
         var image = new MemoryStream((int)entry.Length);
         CopyChecked(entry, image, new byte[64 * 1024], cancel, null);
         image.Position = 0;
         return image;
+    }
+
+    internal static ZipArchiveEntry? FindWorldEntry(ZipArchive zip, string world, string file)
+    {
+        string path = $"{WorldBackup.WorldsEntry}/{world}/{file}";
+        return zip.Entries.FirstOrDefault(entry => string.Equals(entry.FullName, path, StringComparison.OrdinalIgnoreCase));
     }
 
     public static RestoreResult Restore(RestoreZip backup, string worldsDir, string savesDir, string backupFolder,

@@ -16,14 +16,15 @@ public static class HeightRaw
         return new Grid<ushort>(size, size, data);
     }
 
-    internal static int ReadSize(string path)
+    internal static int ReadSize(string path) => ReadSize(new FileInfo(path).Length, Path.GetFileName(path));
+
+    internal static int ReadSize(long length, string name)
     {
-        long length = new FileInfo(path).Length;
         if (length == 0 || length > 2L * ProjectStore.MaxWorldSize * ProjectStore.MaxWorldSize)
-            throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes; a heightmap is 1 to {ProjectStore.MaxWorldSize} metres square.");
+            throw new InvalidDataException($"{name} is {length} bytes; a heightmap is 1 to {ProjectStore.MaxWorldSize} metres square.");
         int size = (int)Math.Sqrt(length / 2);
         if ((long)size * size * 2 != length)
-            throw new InvalidDataException($"{Path.GetFileName(path)} is {length} bytes, which is not a square uint16 heightmap.");
+            throw new InvalidDataException($"{name} is {length} bytes, which is not a square uint16 heightmap.");
 
         return size;
     }

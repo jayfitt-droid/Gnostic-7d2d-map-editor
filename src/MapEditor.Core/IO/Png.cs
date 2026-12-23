@@ -62,13 +62,22 @@ public static class Png
     public static void ReadRows(string path, PngPixelFormat format, Action<PngInfo>? onHeader, RowAction onRow)
     {
         using var stream = new BufferedStream(File.OpenRead(path), 1 << 20);
+        ReadRows(stream, stream.Length, format, info => { onHeader?.Invoke(info); return true; }, onRow);
+    }
+
+    /// <summary>Decodes rows from a stream positioned at the start of a PNG of the given length.
+    /// The header callback can return false to skip decoding.</summary>
+    public static void ReadRows(Stream stream, long length, PngPixelFormat format, Func<PngInfo, bool>? acceptHeader,
+        RowAction onRow, CancellationToken cancel = default)
+    {
+        cancel.ThrowIfCancellationRequested();
         var info = ReadHeader(stream);
+        if (acceptHeader?.Invoke(info) == false) return;
         ValidateSupported(info, format);
-        onHeader?.Invoke(info);
 
         byte[]? palette = null;
         byte[]? paletteAlpha = null;
-        using var idat = new IdatStream(stream, (type, data) =>
+        using var idat = new IdatStream(stream, length - 33, cancel, (type, data) =>
         {
             if (type == "PLTE") palette = data;
             else if (type == "tRNS") paletteAlpha = data;
@@ -86,6 +95,7 @@ public static class Png
 
         for (int y = 0; y < info.Height; y++)
         {
+            cancel.ThrowIfCancellationRequested();
             int filter = z.ReadByte();
             if (filter < 0) throw new InvalidDataException("PNG data ended early.");
             z.ReadExactly(cur);
@@ -171,10 +181,12 @@ public static class Png
         Span<byte> sig = stackalloc byte[8];
         stream.ReadExactly(sig);
         if (!sig.SequenceEqual(Signature)) throw new InvalidDataException("Not a PNG file.");
-        var (type, data) = ReadChunk(stream);
-        if (type != "IHDR" || data.Length < 13) throw new InvalidDataException("PNG is missing IHDR.");
+        var (type, length) = ReadChunkHeader(stream, 25);
+        if (type != "IHDR" || length != 13) throw new InvalidDataException("PNG is missing IHDR.");
+        Span<byte> data = stackalloc byte[17];
+        stream.ReadExactly(data); // IHDR and its CRC.
         int width = BinaryPrimitives.ReadInt32BigEndian(data);
-        int height = BinaryPrimitives.ReadInt32BigEndian(data.AsSpan(4));
+        int height = BinaryPrimitives.ReadInt32BigEndian(data[4..]);
         // Nothing this editor reads is bigger than the largest world, and bigger sizes would overflow the buffers.
         if (!SupportsDimensions(width, height))
             throw new InvalidDataException($"PNG is {width} x {height}; images up to {MaxSide} x {MaxSide} are supported.");
@@ -303,45 +315,61 @@ public static class Png
         }
     }
 
-    private static (string Type, byte[] Data) ReadChunk(Stream stream)
+    private static (string Type, int Length) ReadChunkHeader(Stream stream, long remaining)
     {
         Span<byte> head = stackalloc byte[8];
         stream.ReadExactly(head);
         int length = BinaryPrimitives.ReadInt32BigEndian(head);
-        if (length < 0) throw new InvalidDataException("Bad PNG chunk length.");
-        // A chunk can't be longer than what is left of the file, so a bad length can't make us allocate gigabytes.
-        if (stream.CanSeek && length > stream.Length - stream.Position)
+        if (length < 0 || length > remaining - 12)
             throw new InvalidDataException("PNG chunk runs past the end of the file.");
-        string type = Encoding.ASCII.GetString(head[4..]);
-        var data = new byte[length];
-        stream.ReadExactly(data);
-        Span<byte> crc = stackalloc byte[4];
-        stream.ReadExactly(crc);
-        return (type, data);
+        return (Encoding.ASCII.GetString(head[4..]), length);
     }
 
     /// <summary>Presents the concatenated IDAT payloads as one stream; other chunks go to a callback.</summary>
-    private sealed class IdatStream(Stream source, Action<string, byte[]> onOtherChunk) : Stream
+    private sealed class IdatStream(Stream source, long remaining, CancellationToken cancel,
+        Action<string, byte[]> onPaletteChunk) : Stream
     {
-        private byte[] _chunk = [];
-        private int _pos;
+        private int _pending;
+        private bool _readCrc;
         private bool _done;
 
         public override int Read(byte[] buffer, int offset, int count) => Read(buffer.AsSpan(offset, count));
 
         public override int Read(Span<byte> buffer)
         {
-            while (_pos >= _chunk.Length)
+            if (buffer.IsEmpty) return 0;
+            Span<byte> scratch = stackalloc byte[4096];
+            while (_pending == 0)
             {
                 if (_done) return 0;
-                var (type, data) = ReadChunk(source);
-                if (type == "IDAT") { _chunk = data; _pos = 0; }
+                cancel.ThrowIfCancellationRequested();
+                if (_readCrc) source.ReadExactly(scratch[..4]);
+                var (type, length) = ReadChunkHeader(source, remaining);
+                remaining -= length + 12L;
+                _readCrc = true;
+                if (type == "IDAT") _pending = length;
                 else if (type == "IEND") _done = true;
-                else onOtherChunk(type, data);
+                else
+                {
+                    int kept = Math.Min(length, type == "PLTE" ? 768 : type == "tRNS" ? 256 : 0);
+                    if (kept > 0)
+                    {
+                        var data = new byte[kept];
+                        source.ReadExactly(data);
+                        onPaletteChunk(type, data);
+                    }
+                    for (int left = length - kept; left > 0;)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        int count = Math.Min(left, scratch.Length);
+                        source.ReadExactly(scratch[..count]);
+                        left -= count;
+                    }
+                }
             }
-            int n = Math.Min(buffer.Length, _chunk.Length - _pos);
-            _chunk.AsSpan(_pos, n).CopyTo(buffer);
-            _pos += n;
+            int n = Math.Min(buffer.Length, _pending);
+            source.ReadExactly(buffer[..n]);
+            _pending -= n;
             return n;
         }
 

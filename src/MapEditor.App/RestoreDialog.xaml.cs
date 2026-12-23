@@ -163,6 +163,7 @@ public sealed partial class RestoreDialog : Window
         CancelButton.IsEnabled = true;
         CancelButton.Focus();
         ShowProgress(new(RestorePhase.Checking));
+        RestoreRow? safetyRow = null;
         try
         {
             var sinceReport = Stopwatch.StartNew();
@@ -182,8 +183,7 @@ public sealed partial class RestoreDialog : Window
             {
                 try
                 {
-                    var row = AddOrUpdate(await Task.Run(() => WorldRestore.Read(safetyZip)));
-                    await WorldPickerRow.LoadThumbnailsAsync([row], Dispatcher, _load.Token);
+                    safetyRow = AddOrUpdate(await Task.Run(() => WorldRestore.Read(safetyZip)));
                 }
                 catch (Exception error) when (IsFileError(error)) { }
             }
@@ -210,6 +210,8 @@ public sealed partial class RestoreDialog : Window
             Refresh();
             CloseButton.Focus();
         }
+        if (safetyRow is not null)
+            await WorldPickerRow.LoadThumbnailsAsync([safetyRow], Dispatcher, _load.Token);
     }
 
     private void ShowProgress(RestoreProgress progress)
@@ -248,7 +250,9 @@ internal sealed class RestoreRow : WorldPickerRow
         (_, Saves, Mark) = summary;
     }
 
-    protected override BitmapImage? LoadThumbnail(CancellationToken cancel)
+    protected override WorldThumbnail? ThumbnailSource() => Zip.HasWorld ? new WorldThumbnail(Zip) : null;
+
+    protected override BitmapImage? LoadBiomeThumbnail(CancellationToken cancel)
     {
         try
         {
