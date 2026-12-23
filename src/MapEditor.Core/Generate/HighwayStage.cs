@@ -615,6 +615,32 @@ public static partial class HighwayStage
             _frozenWater?.Dispose();
             _frozenGround = null;
             _frozenWater = null;
+            lock (_spareBuffers)
+            {
+                _disposed = true;
+                _spareBuffers.Clear();
+            }
+        }
+
+        // Kept by the grid, not by the thread, so they go when the grid does (#715).
+        private readonly Stack<SearchBuffers> _spareBuffers = [];
+        private bool _disposed;
+
+        /// <summary>The buffers no search is using now, for tests.</summary>
+        internal IReadOnlyCollection<SearchBuffers> SpareBuffers => _spareBuffers;
+
+        internal SearchBuffers RentBuffers()
+        {
+            lock (_spareBuffers)
+                if (_spareBuffers.TryPop(out var spare)) return spare;
+            return new SearchBuffers(Width * Width);
+        }
+
+        /// <summary>Keeps the buffers for the next search. A disposed grid drops them, so a search may end after it.</summary>
+        internal void ReturnBuffers(SearchBuffers buffers)
+        {
+            lock (_spareBuffers)
+                if (!_disposed) _spareBuffers.Push(buffers);
         }
 
         private float ReadGround(int x, int z) =>
@@ -779,7 +805,11 @@ public static partial class HighwayStage
 
     private static readonly (int X, int Z)[] Neighbours8 = [(0, 1), (1, 1), (1, 0), (1, -1), (0, -1), (-1, -1), (-1, 0), (-1, 1)];
 
-    private sealed class Scratch(int cells)
+    /// <summary>
+    /// A route search's working memory. Cells whose <see cref="Seen"/> or <see cref="Closed"/> isn't the current
+    /// <see cref="Stamp"/> are left from an earlier search, so nothing is cleared between searches.
+    /// </summary>
+    internal sealed class SearchBuffers(int cells)
     {
         public readonly float[] G = new float[cells];
         public readonly int[] Parent = new int[cells];
@@ -788,8 +818,6 @@ public static partial class HighwayStage
         public readonly PriorityQueue<int, float> Open = new();
         public int Stamp;
     }
-
-    private static readonly ThreadLocal<Scratch?> Scratches = new();
 
     /// <summary>
     /// RWG's A* from <paramref name="start"/> to any of <paramref name="goals"/>: 8-way on the 10 m grid, no step
@@ -831,14 +859,27 @@ public static partial class HighwayStage
         bool shareRoads, Climb? climb, out bool exhausted)
     {
         exhausted = false;
-        int goalCount = goals.Count;
-        if (goalCount == 0) return null;
+        if (goals.Count == 0) return null;
         byte clearance = !clearStreets ? (byte)0 : country ? PathGrid.CountryClearance : PathGrid.HighwayClearance;
+        if ((grid.Flags[start] & clearance) != 0) return null;
+        var buffers = grid.RentBuffers();
+        try
+        {
+            return Search(grid, buffers, start, goals, country, clearance, shareRoads, climb, out exhausted);
+        }
+        finally
+        {
+            grid.ReturnBuffers(buffers);
+        }
+    }
+
+    private static List<int>? Search(PathGrid grid, SearchBuffers s, int start, IReadOnlyList<int> goals, bool country, byte clearance,
+        bool shareRoads, Climb? climb, out bool exhausted)
+    {
+        exhausted = false;
+        int goalCount = goals.Count;
         var flags = grid.Flags;
-        if ((flags[start] & clearance) != 0) return null;
         int w = grid.Width;
-        var s = Scratches.Value;
-        if (s is null || s.G.Length != w * w) Scratches.Value = s = new Scratch(w * w);
         int stamp = ++s.Stamp;
 
         Span<int> goalCells = goalCount <= 16 ? stackalloc int[goalCount] : new int[goalCount];

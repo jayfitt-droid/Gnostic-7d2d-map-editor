@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
@@ -925,6 +926,96 @@ public sealed class HighwayStageTests
         var approach = RoadOp.Centreline([exit.Point, new(205, 185)], 0);
 
         Assert.Null(HighwayStage.TrimRoadPiece(grid, approach, exit, null, country: false, joinsStart: false, joinsEnd: true));
+    }
+
+    /// <summary>A grid with a wall at x cell 60, open at its south end, and a walled-in cell at (100, 100).</summary>
+    private static HighwayStage.PathGrid WalledGrid()
+    {
+        const int size = 1280;
+        var world = new World { Name = "Walls", Size = size, Height = new Grid<ushort>(size, size) };
+        Array.Fill(world.Height.Data, World.MetresToHeight(40));
+        var grid = new HighwayStage.PathGrid(world, Library, new HighwayOptions());
+        for (int z = 20; z < grid.Width; z++) grid.Flags[60 + z * grid.Width] |= HighwayStage.PathGrid.Blocked;
+        for (int z = 99; z <= 101; z++)
+            for (int x = 99; x <= 101; x++)
+                if ((x, z) != (100, 100)) grid.Flags[x + z * grid.Width] |= HighwayStage.PathGrid.Blocked;
+        return grid;
+    }
+
+    private static List<int>? Search(HighwayStage.PathGrid grid, (int X, int Z) from, params (int X, int Z)[] to) =>
+        HighwayStage.FindPath(grid, from.X + from.Z * grid.Width, [.. to.Select(c => c.X + c.Z * grid.Width)], country: false);
+
+    [Fact]
+    public void Route_search_buffers_are_released_with_their_grid()
+    {
+        var buffers = SearchAndDropGrid();
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+
+        Assert.False(buffers.IsAlive);
+
+        // Not inlined, so no local of this test keeps the grid.
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        static WeakReference SearchAndDropGrid()
+        {
+            var grid = WalledGrid();
+            Assert.NotNull(Search(grid, (20, 60), (90, 60)));
+            return new WeakReference(Assert.Single(grid.SpareBuffers));
+        }
+    }
+
+    [Fact]
+    public void Route_searches_on_one_grid_reuse_the_buffers_and_find_the_same_paths_as_on_a_new_grid()
+    {
+        var grid = WalledGrid();
+        Assert.NotNull(Search(grid, (90, 90), (20, 30)));
+        var buffers = Assert.Single(grid.SpareBuffers);
+        Assert.Null(Search(grid, (20, 60), (100, 100)));
+        Assert.NotNull(Search(grid, (90, 60), (30, 110), (20, 10)));
+
+        var route = Search(grid, (20, 60), (90, 60));
+
+        Assert.NotNull(route);
+        Assert.Equal(Search(WalledGrid(), (20, 60), (90, 60)), route);
+        Assert.Same(buffers, Assert.Single(grid.SpareBuffers));
+    }
+
+    [Fact]
+    public void A_failed_route_search_gives_its_buffers_back()
+    {
+        var grid = WalledGrid();
+
+        Assert.Throws<IndexOutOfRangeException>(() => HighwayStage.FindPath(grid, 20 + 60 * grid.Width, new BadGoals(), country: false));
+
+        Assert.Single(grid.SpareBuffers);
+    }
+
+    /// <summary>Goals that can't be read, so a search fails after it has taken its buffers.</summary>
+    private sealed class BadGoals : IReadOnlyList<int>
+    {
+        public int Count => 1;
+        public int this[int index] => throw new IndexOutOfRangeException();
+        public IEnumerator<int> GetEnumerator() => throw new IndexOutOfRangeException();
+        System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator() => GetEnumerator();
+    }
+
+    [Fact]
+    public void A_disposed_grid_drops_its_route_search_buffers_and_can_still_finish_a_search()
+    {
+        var grid = WalledGrid();
+        var before = Search(grid, (20, 60), (90, 60));
+        var inUse = grid.RentBuffers();
+        Assert.NotNull(Search(grid, (20, 60), (90, 60)));
+        Assert.Single(grid.SpareBuffers);
+
+        grid.Dispose();
+        Assert.Empty(grid.SpareBuffers);
+        grid.ReturnBuffers(inUse);
+
+        Assert.Empty(grid.SpareBuffers);
+        Assert.Equal(before, Search(grid, (20, 60), (90, 60)));
+        Assert.Empty(grid.SpareBuffers);
     }
 
     private static (HighwayStage.PathGrid Grid, HighwayStage.Exit Exit) JunctionGrid()
