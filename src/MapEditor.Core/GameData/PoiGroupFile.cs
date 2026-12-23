@@ -9,11 +9,15 @@ namespace MapEditor.Core.GameData;
 
 public sealed record PoiGroupPiece(string Name, Int3 Position, int Rotation);
 
-/// <summary>A group from a mod or a file picked by the user. Y is always the bottom of the prefab box.</summary>
+/// <summary>A group from a mod or the saved groups folder. Y is always the bottom of the prefab box.</summary>
 public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGroupPiece> Pieces)
 {
     public string FileName => System.IO.Path.GetFileNameWithoutExtension(Path);
-    public string Name => NameOf(FileName);
+    internal const string Prefix = "rwg_group_";
+    public bool IsSaved { get; init; }
+    public string Name => NameOf(FileName, IsSaved);
+    internal int? SiteGround { get; init; }
+    internal const string GroundComment = "Gnostic group ground: ";
 
     /// <summary>What the mod asks of the group's site, or null when its files don't say.</summary>
     public PoiGroupRules? Rules { get; init; }
@@ -22,8 +26,11 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
     public string Key => $"{FileName}|{Mod}";
 
     /// <summary>The name shown for a group file's name.</summary>
-    internal static string NameOf(string fileName) => DisplayName(fileName.StartsWith("rwg_group_", StringComparison.OrdinalIgnoreCase)
-        ? fileName["rwg_group_".Length..] : fileName);
+    internal static string NameOf(string fileName, bool saved = false)
+    {
+        string name = fileName.StartsWith(Prefix, StringComparison.OrdinalIgnoreCase) ? fileName[Prefix.Length..] : fileName;
+        return saved ? name : DisplayName(name);
+    }
 
     internal static string DisplayName(string name)
     {
@@ -36,7 +43,12 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
     public static PoiGroupFile Read(string path, string mod = "From file")
     {
         path = NormalizePath(path);
-        var root = XDocument.Load(path).Root;
+        return Parse(path, mod, XDocument.Load(path));
+    }
+
+    internal static PoiGroupFile Parse(string path, string mod, XDocument document)
+    {
+        var root = document.Root;
         if (root?.Name.LocalName is not ("prefabs" or "group" or "decorations"))
             throw new InvalidDataException("The file does not contain a prefab group.");
 
@@ -49,7 +61,13 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
             int.TryParse((string?)e.Attribute("rotation"), NumberStyles.Integer, CultureInfo.InvariantCulture, out int rotation);
             pieces.Add(new(name, position, rotation & 3));
         }
-        return new(path, mod, pieces);
+        string? ground = document.Nodes().OfType<XComment>().Select(c => c.Value)
+            .FirstOrDefault(c => c.StartsWith(GroundComment, StringComparison.Ordinal));
+        return new(path, mod, pieces)
+        {
+            SiteGround = ground is not null && int.TryParse(ground.AsSpan(GroundComment.Length),
+                NumberStyles.Integer, CultureInfo.InvariantCulture, out int level) ? level : null,
+        };
     }
 
     /// <summary>The groups in installed mods; none when prefabs from Mods are turned off.</summary>

@@ -1464,6 +1464,9 @@
                                             <ListBox.ItemContainerStyle>
                                                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
                                                     <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                                    <EventSetter Event="PreviewMouseRightButtonDown" Handler="GroupRow_RightDown" />
+                                                    <EventSetter Event="PreviewMouseRightButtonUp" Handler="GroupRow_RightClick" />
+                                                    <EventSetter Event="PreviewKeyDown" Handler="GroupRow_KeyDown" />
                                                 </Style>
                                             </ListBox.ItemContainerStyle>
                                             <ListBox.ItemTemplate>
@@ -3177,9 +3180,9 @@
                                             <Expander Style="{StaticResource SettingsGroupExpander}" Header="POI groups"
                                                       Tag="{Binding Generate.PoiGroupsSummary}" Margin="0,16,0,0">
                                                 <StackPanel IsEnabled="{Binding Generate.CanEdit}" Margin="0,0,0,8">
-                                                    <TextBlock Text="Large groups from mods, such as an airport. Each group gets its own site before the towns. 0 is off."
+                                                    <TextBlock Text="Saved groups and groups from mods. Each group gets its own site before the towns. 0 is off."
                                                                Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
-                                                    <TextBlock Text="No installed mod has POI groups, or prefabs from mods are off in Settings." Style="{StaticResource SettingsHint}" Margin="0,8,0,0"
+                                                    <TextBlock Text="No saved or installed POI groups are available." Style="{StaticResource SettingsHint}" Margin="0,8,0,0"
                                                                Visibility="{Binding Generate.HasNoGroupRows, Converter={StaticResource BoolToVisibility}}" />
                                                     <ItemsControl ItemsSource="{Binding Generate.GroupRows}" Focusable="False" Margin="0,4,0,0">
                                                         <ItemsControl.ItemTemplate>
@@ -5191,6 +5194,8 @@
                                     ToolTip="Swap this prefab for one you pick in the Prefabs tab, facing the same way">
                                 <TextBlock Text="{Binding ReplaceLabel}" TextTrimming="CharacterEllipsis" />
                             </Button>
+                            <Button Content="Save as group..." Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="SaveGroup_Click"
+                                    Visibility="{Binding HasPlacedGroup, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Save as group" />
                             <Button Content="Ungroup" Margin="0,4,0,0" HorizontalAlignment="Stretch" Click="Ungroup_Click"
                                     Visibility="{Binding HasPlacedGroup, Converter={StaticResource BoolToVisibility}}"
                                     ToolTip="Keep the pieces and ground and make each piece a separate prefab" AutomationProperties.Name="Ungroup" />
@@ -5205,6 +5210,17 @@
                             </Button>
                         </StackPanel>
                     </ScrollViewer>
+                </Border>
+
+                <Border Width="300" Margin="12" HorizontalAlignment="Left" VerticalAlignment="Top" Padding="12" CornerRadius="8" BorderThickness="1"
+                        Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}"
+                        Visibility="{Binding ShowSaveSelectionCard, Converter={StaticResource BoolToVisibility}}"
+                        AutomationProperties.Name="Prefab selection">
+                    <StackPanel>
+                        <TextBlock Text="{Binding SelectedPrefabCount, StringFormat={}{0:N0} prefabs selected}" FontWeight="SemiBold" />
+                        <Button Content="Save as group..." HorizontalAlignment="Stretch" Margin="0,4,0,0"
+                                Click="SaveGroup_Click" AutomationProperties.Name="Save as group" />
+                    </StackPanel>
                 </Border>
 
                 <!-- The map card (#773): what to do now, then the facts. Clicks pass through it. UpdateMapCard places it. -->

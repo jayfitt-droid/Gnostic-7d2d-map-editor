@@ -52,6 +52,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         if (!vm.IsMultiSelectTool || World is not { } world)
         {
             ClearSelection();
+            vm.SelectedPrefabCount = 0;
             map.MultiSelection = null;
             return;
         }
@@ -251,6 +252,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
         }
         if (_prefabs.Count + _spawns.Count == 0) return false;
         ClearSelection();
+        vm.SelectedPrefabCount = 0;
         map.MultiSelection = null;
         return true;
     }
@@ -279,6 +281,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
 
     private void ShowSelection(World world, Rect? box = null, GroupLayout? layout = null)
     {
+        vm.SelectedPrefabCount = _prefabs.Count;
         if (layout is null && box is null && _prefabs.Count + _spawns.Count == 0)
         {
             map.MultiSelection = null;

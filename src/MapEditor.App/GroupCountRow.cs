@@ -16,7 +16,7 @@ public sealed class GroupCountRow(PoiGroupRequest request, PoiGroupRow? group, b
     public string Size => Group?.Size is { } size ? $"{size} m, {biomes}" : "";
     public string Warning => Group?.Missing ?? (scanned ? "Not installed" : "");
     public string? WarningDetail => Group is null
-        ? "The mod is not installed, or prefabs from mods are off in Settings. The count stays saved."
+        ? "The saved group was renamed or removed, the mod is missing, or prefabs from mods are off in Settings. The count stays saved."
         : Group.MissingNames is { Length: > 0 } names ? names : null;
 
     public int Count

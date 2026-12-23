@@ -89,7 +89,7 @@ public sealed class PoiGroup
         long[] levels = local.Where(m => m.Info.IsStreetTile).Select(Level).ToArray();
         if (levels.Length == 0) levels = local.Where(m => !m.Info.IsPart).Select(Level).ToArray();
         if (levels.Length == 0) levels = local.Select(Level).ToArray();
-        Ground = levels.GroupBy(y => y).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault();
+        Ground = file.SiteGround ?? CommonGround(levels);
         _layouts = new(() => BuildLayouts(local));
     }
 
@@ -108,6 +108,9 @@ public sealed class PoiGroup
     public (int Width, int Depth) Size(int turn) => (turn & 1) == 0 ? (Width, Depth) : (Depth, Width);
 
     private static long Level(PoiGroupMember m) => (long)m.Piece.Position.Y - m.Info.YOffset - 1;
+
+    internal static long CommonGround(IEnumerable<long> levels) =>
+        levels.GroupBy(y => y).OrderByDescending(g => g.Count()).ThenBy(g => g.Key).Select(g => g.Key).FirstOrDefault();
 
     internal static GridRect Offset(GridRect r, long x, long z) =>
         new(checked((int)(r.X0 + x)), checked((int)(r.Z0 + z)), checked((int)(r.X1 + x)), checked((int)(r.Z1 + z)));

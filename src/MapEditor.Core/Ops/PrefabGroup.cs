@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -533,18 +534,18 @@ public sealed class PrefabGroup
         box.X0 <= item.X0 && box.X1 >= item.X1 && box.Z0 <= item.Z0 && box.Z1 >= item.Z1;
 
     /// <summary>The ground a prefab lands on, as a copy measures it: the road beside it, else the median ground.</summary>
-    private int SurfaceGround(PrefabInfo info, GridRect cells) =>
+    internal int SurfaceGround(PrefabInfo info, GridRect cells) =>
         (info.IsPart ? null : PrefabPlacer.RoadGround(_world, cells)) ?? PrefabPlacer.MedianGround(_world, cells);
 
     /// <summary>
     /// How far a root stands above or below its ground: the clipboard's offset for a paste, or, for a move, the
     /// offset at its place before the move. Street tiles in a move stay level with each other.
     /// </summary>
-    private int HeightOffset(PrefabInstance prefab, PrefabInfo info)
+    internal int HeightOffset(PrefabInstance prefab, PrefabInfo info)
     {
         if (_prefabHeightOffsets is not null) return _prefabHeightOffsets.GetValueOrDefault(prefab);
         if (info.IsStreetTile) return 0;
-        return PrefabPlacer.GroundUnder(info, prefab.Position.Y) -
+        return PrefabPlacer.GroundUnder(info, GroundLevel.ForComparison(prefab, _library).Y) -
                SurfaceGround(info, PrefabPlacer.Footprint(_world, prefab, _library));
     }
 
