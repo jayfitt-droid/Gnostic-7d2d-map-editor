@@ -51,9 +51,12 @@ public partial class MainWindow
             : "Not run yet. Generate replaces the whole map's ground, or an area's.";
         TownSiteStage.MarkBuilt(world, _vm.Prefabs, settings.Sites);
         int built = settings.Sites.Count(s => s.Built);
-        g.TownStatus = settings.Sites.Count == 0 && RanEmpty(GeneratorStage.TownSites) ? nothingPlaced
-            : settings.Sites.Count == 0 ? "Not run yet. Plan towns picks the sites; nothing is built until Build."
-            : built > 0 ? $"{built} town{(built == 1 ? "" : "s")} built." : "Towns planned, not built yet.";
+        int builtGroups = TownOutput.Groups(world).Count;
+        bool noTowns = built + builtGroups == 0 && !TownOutput.HasPlanned(settings);
+        g.TownStatus = noTowns && RanEmpty(GeneratorStage.TownSites) ? nothingPlaced
+            : noTowns ? "Not run yet. Plan towns picks the sites; nothing is built until Build."
+            : built + builtGroups > 0 ? $"{GenerateSettingsText.TownsAndGroups(built, builtGroups)} built."
+            : settings.Sites.Count > 0 ? "Towns planned, not built yet." : "POI groups planned, not built yet.";
         g.RefreshFeatureRows(_vm.Mixer);
         int features = StagePlacementCounts.DrawnFeatureStamps(settings.PlacedFeatures);
         g.FeatureStatus = features > 0 ? $"{features} feature stamp{(features == 1 ? "" : "s")} in the world."
@@ -135,7 +138,8 @@ public partial class MainWindow
     };
 
     private GeneratorStages StagesFor(World world, GeneratorSettings settings) =>
-        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.GeneratorPrefabs, _vm.Biomes, _projectSettings.PrefabFacts),
+        new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.GeneratorPrefabs, _vm.Biomes, _projectSettings.PrefabFacts)
+                { Groups = _vm.Generate.InstalledGroups },
             _projectSettings.Bridges, _vm.BridgeWrecks);
 
     private async void RepaintBiomes_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync();
@@ -183,7 +187,7 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownsKept > 0 ? result.TownSummary : null);
         ShowRunStatus(result.Summary);
         // Town types follow the biome, so planned sites are planned again on the new biomes.
-        if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync();
+        if (TownOutput.HasPlanned(gen)) await ReplanTownsAsync();
     }
 
     private ErosionSettings _lastErosionSettings = new();
@@ -263,7 +267,7 @@ public partial class MainWindow
         _genTools.Refresh();
         _townTools.Refresh();
         ShowRunStatus($"Features done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all out again." + BridgeNote(run.Changes));
-        if (gen.Sites.Any(s => !s.Built)) await ReplanTownsAsync(batch);
+        if (TownOutput.HasPlanned(gen)) await ReplanTownsAsync(batch);
         return true;
     }
 
@@ -762,12 +766,17 @@ public partial class MainWindow
         bool hasOther = TerrainStage.HasBuilt(world, library, region)
                         || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
         bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built) == true;
+        // The stage's own groups come down with the towns; groups placed by hand stay.
+        List<PlacedPoiGroup> groupsDown = gen is null ? [] : TownOutput.GroupsUnder(world, library, area is null ? null : region);
+        int groupSites = gen is null ? 0 : area is null ? gen.GroupSites.Count : StagesFor(world, gen).GroupSitesUnder(region).Count;
         // The same sites as the run takes down or drops (#321).
         var areaSites = area is null ? null : gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region);
         // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
         bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
         string? question = TerrainRunQuestion.Build(new(action, builtTowns, plannedToClear, areaSites,
-            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther, !PlacedGroupSites.Read(world, library).IsEmpty));
+            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther,
+            world.Prefabs.Any(p => p.Group is { } placed && !groupsDown.Contains(placed)))
+            { BuiltGroups = groupsDown.Count, PlannedGroups = groupSites });
         if (question is not null && ThemedMessageBox.Show(this, question,
                 action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return false;
@@ -826,18 +835,20 @@ public partial class MainWindow
         g.LastPlan = result.Plan;
         if (recordBiomeChoice is null) g.ShapeChanged();
         _townCells = null;
-        if (takenDown > 0 || sitesCleared > 0 || sitesUnusable > 0)
+        int groupsTakenDown = run.Changes.Groups, groupsCleared = run.Result.GroupSitesCleared;
+        if (takenDown > 0 || sitesCleared > 0 || sitesUnusable > 0 || groupsTakenDown > 0 || groupsCleared > 0)
         {
             string dropped = sitesUnusable > 0
                 ? $" {sitesUnusable} planned town{(sitesUnusable == 1 ? " was" : "s were")} dropped because {(sitesUnusable == 1 ? "its" : "their")} ground is now water, mountains or radiation."
                 : "";
-            string down = takenDown > 0 ? $"{takenDown} town{(takenDown == 1 ? " was" : "s were")} taken down for the new ground. " : "";
+            string down = takenDown + groupsTakenDown > 0
+                ? GenerateSettingsText.TownsDown(takenDown, groupsTakenDown, "taken down") + " for the new ground. " : "";
             SetStageStatus(GeneratorStage.TownSites, area is null
                 ? down + "Town plan cleared for the new ground; Plan towns picks new sites." + dropped
-                : (AreaTownsDown(takenDown, sitesCleared) + dropped).Trim());
+                : (AreaTownsDown(takenDown, sitesCleared, groupsTakenDown, groupsCleared) + dropped).Trim());
         }
         // The planned outlines show only the sites left: none, and Build is off, when no unbuilt site is left (#250).
-        if (gen?.Sites.Any(s => !s.Built) != true) g.Planned = [];
+        if (gen is null || !TownOutput.HasPlanned(gen)) g.HidePlan();
         string where = area is null ? "the whole map" : "the area";
         string biomesNote = run.Result.BiomeBands is { } bands ? $" {bands.Summary}"
             : result.BiomesPlanned ? " The biomes were planned again for the land." : "";
@@ -857,7 +868,7 @@ public partial class MainWindow
         ShowRunStatus($"Generated the terrain for {where} in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote} Undo (Ctrl+Z) puts the old ground back."
                       + BuiltNote(built)
                       + BridgeNote(run.Changes));
-        if (gen?.Sites.Any(s => !s.Built) == true) await ReplanTownsAsync(batch);
+        if (gen is not null && TownOutput.HasPlanned(gen)) await ReplanTownsAsync(batch);
         return true;
     }
 
@@ -872,13 +883,13 @@ public partial class MainWindow
     }
 
     /// <summary>The Towns status after an area terrain run that took towns down or dropped planned ones (#348).</summary>
-    private static string AreaTownsDown(int takenDown, int plannedDropped)
+    private static string AreaTownsDown(int takenDown, int plannedDropped, int groupsDown, int groupsDropped)
     {
-        string down = takenDown > 0 ? $"{takenDown} town{(takenDown == 1 ? " was" : "s were")} taken down" : "";
-        string planned = plannedDropped > 0
-            ? $"{plannedDropped} planned town{(plannedDropped == 1 ? " was" : "s were")} dropped" : "";
+        string down = GenerateSettingsText.TownsDown(takenDown, groupsDown, "taken down");
+        string planned = GenerateSettingsText.TownsDown(plannedDropped, groupsDropped, "dropped", "planned");
         string both = down.Length > 0 && planned.Length > 0 ? $"{down} and {planned}" : down + planned;
-        return both.Length == 0 ? "" : $"{both} for the new ground. To put a town there, use the Town tool.";
+        return both.Length == 0 ? "" : $"{both} for the new ground." + (takenDown + plannedDropped > 0 ? " To put a town there, use the Town tool." : "")
+            + (groupsDown + groupsDropped > 0 ? " To put a POI group there, use the Prefabs tab." : "");
     }
 
     /// <summary>The status note for what else a terrain run took down: other POIs, bridges, spawn points and roads (#302).</summary>

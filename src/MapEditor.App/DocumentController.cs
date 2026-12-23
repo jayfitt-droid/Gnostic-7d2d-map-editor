@@ -295,7 +295,7 @@ internal sealed class DocumentController
         }
         if (!recovered && !Document.IsDirty) QueueRecentThumbnail(path);
         _host.TourWorldReady(offerTour: false);
-        if (Document.Settings.Generator?.Sites.Any(s => !s.Built) == true) await _host.ReplanTownsAsync();
+        if (Document.Settings.Generator is { } gen && TownOutput.HasPlanned(gen)) await _host.ReplanTownsAsync();
     }
 
     private async Task<string?> SelectProjectGameFolderAsync(ProjectStore.ProjectSettings settings)

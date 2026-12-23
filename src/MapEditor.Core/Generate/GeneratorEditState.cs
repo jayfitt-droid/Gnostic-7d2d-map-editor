@@ -34,7 +34,7 @@ public static class GeneratorEditState
     {
         session.TouchState(settings, () => new State([.. settings.Done], [.. settings.RanEmpty],
             (TerrainType[]?)settings.TerrainPlan?.Clone(), settings.GeneratedLand?.Clone(), settings.Biomes,
-            settings.Biomes?.PlannedFor.Clone(), settings.RoadPlan, settings.BiomeMask, GeneratorSeeds.Of(settings)), value =>
+            settings.Biomes?.PlannedFor.Clone(), settings.RoadPlan, settings.BiomeMask, [.. settings.GroupSites], GeneratorSeeds.Of(settings)), value =>
         {
             var state = (State)value!;
             settings.Done = [.. state.Done];
@@ -43,6 +43,7 @@ public static class GeneratorEditState
             settings.BiomeMask = state.BiomeMask;
             settings.GeneratedLand = state.GeneratedLand?.Clone();
             settings.RoadPlan = state.RoadPlan;
+            settings.GroupSites = [.. state.GroupSites];
             // Keep the same layout object so later share edits survive. A layout made after a step that had none
             // also stays, so All biomes always has one.
             bool keepNewLayout = coast?.SwapChoice(settings) == false;
@@ -61,6 +62,7 @@ public static class GeneratorEditState
             return old.Seeds == current.Seeds
                 && (!trackCompletion || old.Done.SetEquals(current.Done) && old.RanEmpty.SetEquals(current.RanEmpty))
                 && ReferenceEquals(old.RoadPlan, current.RoadPlan)
+                && old.GroupSites.SequenceEqual(current.GroupSites)
                 && ReferenceEquals(old.BiomeMask, current.BiomeMask)
                 && ReferenceEquals(old.Biomes, current.Biomes)
                 && (old.GeneratedLand is { } land ? land.SameLand(current.GeneratedLand) : current.GeneratedLand is null)
@@ -70,7 +72,7 @@ public static class GeneratorEditState
 
     private sealed record State(HashSet<GeneratorStage> Done, HashSet<GeneratorStage> RanEmpty, TerrainType[]? Plan,
         LandShape? GeneratedLand, BiomeLayoutSettings? Biomes, LandShape? PlannedFor, RoadPlan? RoadPlan,
-        BiomeMaskRecord? BiomeMask, GeneratorSeeds Seeds);
+        BiomeMaskRecord? BiomeMask, GroupSite[] GroupSites, GeneratorSeeds Seeds);
 
     private sealed record BiomeChoice(TerrainBiomeMode Mode, BiomeLayoutSettings? Biomes, BiomeLayoutKind? Layout)
     {

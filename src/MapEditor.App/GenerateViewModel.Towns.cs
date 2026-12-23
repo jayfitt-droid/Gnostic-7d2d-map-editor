@@ -1,6 +1,9 @@
 using System.Collections.ObjectModel;
 using CommunityToolkit.Mvvm.ComponentModel;
+using MapEditor.App.Map;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
 
@@ -69,6 +72,7 @@ public sealed partial class GenerateViewModel
             vm.Edited += (_, _) => NoteEdit();
             TownRows.Add(vm);
         }
+        RefreshGroupRows();
         RefreshTownEstimate();
         RefreshGenerateAll();
     }
@@ -87,7 +91,49 @@ public sealed partial class GenerateViewModel
 
     private void RefreshTownEstimate()
     {
-        (TownRequestCount, TownRequestArea) = GenerateSettingsText.TownEstimate(_settings.Towns.Rows);
+        (TownRequestCount, TownRequestArea) = GenerateSettingsText.TownEstimate(_settings.Towns.Rows, _settings.Towns.Groups);
+        OnPropertyChanged(nameof(PoiGroupsSummary));
+    }
+
+    /// <summary>The groups from installed mods; null until the first scan ends.</summary>
+    private IReadOnlyList<PoiGroupRow>? _installedGroups;
+
+    /// <summary>The groups the town sites stage can place.</summary>
+    internal IReadOnlyList<PoiGroup> InstalledGroups => _installedGroups is null ? [] : [.. _installedGroups.Select(r => r.Group)];
+
+    internal PoiGroupRow? InstalledGroup(string key) =>
+        _installedGroups is { } rows && PoiGroupRequest.Find(key, [.. rows.Select(r => r.Group.File.Key)]) is >= 0 and var i ? rows[i] : null;
+
+    public string PoiGroupsSummary => GenerateSettingsText.PoiGroupList(_settings.Towns.Groups);
+
+    /// <summary>The POI groups list: the installed groups, and saved ones whose mod is missing.</summary>
+    public ObservableCollection<GroupCountRow> GroupRows { get; } = [];
+
+    public bool HasNoGroupRows => GroupRows.Count == 0;
+
+    internal void SetInstalledGroups(IReadOnlyList<PoiGroupRow> groups)
+    {
+        _installedGroups = groups;
+        RefreshGroupRows();
+    }
+
+    private void RefreshGroupRows()
+    {
+        GroupRows.Clear();
+        foreach (var (request, installed) in PoiGroupRequest.Rows(_settings.Towns.Groups, [.. InstalledGroups.Select(g => g.File)]))
+        {
+            var row = new GroupCountRow(request, installed < 0 ? null : _installedGroups![installed], scanned: _installedGroups is not null,
+                installed < 0 ? "" : GenerateSettingsText.GroupBiomeList(GroupBiomes.Of(_installedGroups![installed].Group, Mixer ?? RwgMixer.Empty)));
+            row.Edited += (_, _) =>
+            {
+                _settings.Towns.Groups = PoiGroupRequest.Save(GroupRows.Select(r => r.Request));
+                RefreshTownEstimate();
+                NoteEdit();
+            };
+            GroupRows.Add(row);
+        }
+        OnPropertyChanged(nameof(HasNoGroupRows));
+        OnPropertyChanged(nameof(PoiGroupsSummary));
     }
 
     /// <summary>The towns planned and not yet built, as the map shows them.</summary>
@@ -95,12 +141,28 @@ public sealed partial class GenerateViewModel
     [NotifyPropertyChangedFor(nameof(HasPlan), nameof(PlanText))]
     private IReadOnlyList<PlannedTown> _planned = [];
 
-    public bool HasPlan => Planned.Count > 0;
+    /// <summary>The POI groups planned and not yet built, as the map shows them.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(PlanText))]
+    private IReadOnlyList<GroupSite> _plannedGroups = [];
 
-    public string PlanText => Planned.Count == 0
-        ? "No towns planned."
-        : $"{Planned.Count} town{(Planned.Count == 1 ? "" : "s")} planned: {Planned.Sum(t => t.Plan.Tiles.Count)} street tiles, "
-          + $"{Planned.Sum(t => t.Plan.PoiCount)} POIs, {Planned.Sum(t => t.Plan.TraderCount)} traders.";
+    /// <summary>Shows a town plan with the saved sites of its groups.</summary>
+    internal void ShowPlan(IReadOnlyList<PlannedTown> towns)
+    {
+        Planned = towns;
+        PlannedGroups = [.. _settings.GroupSites];
+    }
+
+    internal void HidePlan()
+    {
+        Planned = [];
+        PlannedGroups = [];
+    }
+
+    public bool HasPlan => Planned.Count > 0 || PlannedGroups.Count > 0;
+
+    public string PlanText => GenerateSettingsText.TownPlan(Planned.Count, Planned.Sum(t => t.Plan.Tiles.Count),
+        Planned.Sum(t => t.Plan.PoiCount), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);
 
     /// <summary>What the town sites stage did last.</summary>
     [ObservableProperty] private string _townStatus = "Not run yet.";

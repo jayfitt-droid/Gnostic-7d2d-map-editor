@@ -37,6 +37,8 @@ public partial class MainWindow
         });
         if (revision != _groupLibraryRevision) return;
         _vm.SetGroupRows(rows, modsOff);
+        _vm.Generate.SetInstalledGroups([.. rows.Where(r => !r.FromFile)]);
+        _genTools.Refresh();
         if (skipped > 0)
             _vm.Report($"{skipped:N0} group {(skipped == 1 ? "file was" : "files were")} left out because they couldn't be read.", MessageKind.Warning);
     }

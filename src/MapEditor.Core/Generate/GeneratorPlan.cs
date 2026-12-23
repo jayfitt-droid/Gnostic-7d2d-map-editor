@@ -10,7 +10,8 @@ public static class GeneratorPlan
 {
     public static bool IsOff(GeneratorSettings settings, RwgMixer mixer, GeneratorStage stage) => stage switch
     {
-        GeneratorStage.TownSites => settings.Towns.Rows.All(row => row.Count == 0),
+        GeneratorStage.TownSites => settings.Towns.Rows.All(row => row.Count == 0)
+            && settings.Towns.Groups.All(group => group.Count == 0),
         GeneratorStage.Features => FeatureStage.RowsFor(settings.Features, mixer).All(row => row.Count == 0),
         GeneratorStage.Wilderness => settings.Wilderness.CountScale <= 0,
         _ => false,
@@ -24,11 +25,11 @@ public static class GeneratorPlan
 
     /// <summary>
     /// Whether a stage counts as done: it has its tick or its last run placed nothing. Town sites with planned towns
-    /// not built yet are not done, so the run builds them.
+    /// or POI groups not built yet are not done, so the run builds them.
     /// </summary>
     public static bool IsComplete(GeneratorSettings settings, GeneratorStage stage) =>
         Mark(settings, stage) != StageMark.NotRun
-        && !(stage == GeneratorStage.TownSites && settings.Sites.Any(s => !s.Built));
+        && !(stage == GeneratorStage.TownSites && TownOutput.HasPlanned(settings));
 
     public static List<GeneratorStage> Remaining(GeneratorSettings settings, RwgMixer mixer) =>
         [.. GeneratorRunner.Order.Where(stage => !IsComplete(settings, stage) && !IsOff(settings, mixer, stage))];

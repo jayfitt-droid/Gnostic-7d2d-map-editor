@@ -141,8 +141,8 @@ public partial class MainWindow
 
     private async Task<bool> PlanAndBuildTownsAsync(GeneratorSettings gen, GenerationBatch batch)
     {
-        if (!gen.Sites.Any(site => !site.Built) && !await PlanTownSitesAsync(batch: batch)) return false;
-        if (!gen.Sites.Any(site => !site.Built)) return true;
+        if (!TownOutput.HasPlanned(gen) && !await PlanTownSitesAsync(batch: batch)) return false;
+        if (!TownOutput.HasPlanned(gen)) return true;
         return !batch.Cancel.IsCancellationRequested && await BuildTownsAsync(batch);
     }
 }

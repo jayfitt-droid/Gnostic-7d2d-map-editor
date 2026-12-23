@@ -32,10 +32,10 @@ public partial class MainWindow
 
     private MessageBoxResult AskAboutUnbuiltTowns(World world, GeneratorSettings gen, bool buildPlan, bool keepsPlanEdits = false)
     {
-        if (!gen.Sites.Any(site => !site.Built)) return MessageBoxResult.No;
+        if (!TownOutput.HasPlanned(gen)) return MessageBoxResult.No;
         bool hasBuiltTowns = StagesFor(world, gen).ReadRoadTowns().Count > 0;
         if (RoadTownQuestion.Build(gen.Sites, hasBuiltTowns, buildPlan,
-                GeneratorStages.RoadPlanNeedsTakeDown(gen), keepsPlanEdits) is not { } question) return MessageBoxResult.No;
+                GeneratorStages.RoadPlanNeedsTakeDown(gen), keepsPlanEdits, gen.GroupSites.Count) is not { } question) return MessageBoxResult.No;
 
         const string buildFirst = "Build towns, then plan roads";
         if (question.AnywayLabel is { } anywayLabel)

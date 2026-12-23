@@ -1206,7 +1206,8 @@ public sealed partial class MapView : FrameworkElement
         var towns = _townPreview is { } one ? _townPreviews.Append(one).ToList() : _townPreviews;
         if (towns.Count == 0) return;
         var visible = VisibleMapRect;
-        towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
+        towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible))
+            || t.Groups.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
         // One overlay for every town, so many planned towns cost one image.
         _townOverlay.Begin(ActualWidth, ActualHeight, PixelsPerDip);
         foreach (var town in towns) FillTown(town);
@@ -1447,9 +1448,28 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
+    private void DrawGroupPreview(DrawingContext dc, GroupPreview group)
+    {
+        var screen = new Rect(MapToScreen(group.MapRect.TopLeft), MapToScreen(group.MapRect.BottomRight));
+        double scale = screen.Width / group.MapRect.Width;
+        if (group.Picture is { } picture)
+        {
+            dc.PushOpacity(GhostPictureOpacity);
+            dc.DrawImage(picture, screen);
+            dc.Pop();
+        }
+        dc.PushTransform(new MatrixTransform(scale, 0, 0, scale, screen.X, screen.Y));
+        // The transform also scales the pen, so its width is given in map metres.
+        var pen = GhostPen.Clone();
+        pen.Thickness /= scale;
+        dc.DrawGeometry(group.Picture is null ? GhostFill : null, pen, group.Outline);
+        dc.Pop();
+    }
+
     private void DrawTownLines(DrawingContext dc, TownPreview town)
     {
         Rect Screen(Rect map) => new(MapToScreen(map.TopLeft), MapToScreen(map.BottomRight));
+        foreach (var group in town.Groups) DrawGroupPreview(dc, group);
         // Streets from each tile's middle to its exits, so the layout reads at a glance.
         foreach (var t in town.Tiles)
         {

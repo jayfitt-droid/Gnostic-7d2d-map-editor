@@ -3165,10 +3165,61 @@
                                                 <CheckBox Content="One trader per town" Margin="0,16,0,0" IsChecked="{Binding Generate.OneTraderPerTown}"
                                                           ToolTip="Off: the game's way, each biome's own trader, 2 to 4 of each in that biome's biggest towns. On: every town gets one trader." />
                                                 <CheckBox Margin="0,8,0,0" IsChecked="{Binding Generate.TownsCrossBorders}"
-                                                          ToolTip="Off: the game's way, every street tile in one biome, so towns stop short of borders. On: a town can straddle a border; each lot still gets POIs and traders for the biome under it.">
+                                                          ToolTip="Off: the game's way, every street tile in one biome, so towns stop short of borders. On: a town can straddle a border; each lot still gets POIs and traders for the biome under it. A POI group made for one biome can have up to half of its site in others.">
                                                     <TextBlock Text="Let towns cross biome borders" TextWrapping="Wrap" />
                                                 </CheckBox>
                                             </StackPanel>
+                                            <Expander Style="{StaticResource SettingsGroupExpander}" Header="POI groups"
+                                                      Tag="{Binding Generate.PoiGroupsSummary}" Margin="0,16,0,0">
+                                                <StackPanel IsEnabled="{Binding Generate.CanEdit}" Margin="0,0,0,8">
+                                                    <TextBlock Text="Large groups from mods, such as an airport. Each group gets its own site before the towns. 0 is off."
+                                                               Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
+                                                    <TextBlock Text="No installed mod has POI groups, or prefabs from mods are off in Settings." Style="{StaticResource SettingsHint}" Margin="0,8,0,0"
+                                                               Visibility="{Binding Generate.HasNoGroupRows, Converter={StaticResource BoolToVisibility}}" />
+                                                    <ItemsControl ItemsSource="{Binding Generate.GroupRows}" Focusable="False" Margin="0,4,0,0">
+                                                        <ItemsControl.ItemTemplate>
+                                                            <DataTemplate>
+                                                                <DockPanel Margin="0,4">
+                                                                    <Border DockPanel.Dock="Left" Width="48" Height="40" Margin="0,0,8,0" CornerRadius="3"
+                                                                            Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                                                        <Image DataContext="{Binding Group}" Source="{Binding Thumbnail}" Stretch="Uniform" Margin="2"
+                                                                               Loaded="GroupThumbnail_Loaded" DataContextChanged="GroupThumbnail_DataContextChanged" />
+                                                                    </Border>
+                                                                    <TextBox DockPanel.Dock="Right" Width="44" Text="{Binding Count, UpdateSourceTrigger=LostFocus}" Style="{StaticResource DenseSettingsBox}"
+                                                                             VerticalAlignment="Center" Margin="8,0,0,0"
+                                                                             AutomationProperties.Name="{Binding Name, StringFormat={}{0} count}" ToolTip="How many of this group, in all (0 = off)" />
+                                                                    <StackPanel VerticalAlignment="Center">
+                                                                        <TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}" />
+                                                                        <TextBlock Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Mod}" Text="{Binding Mod}" />
+                                                                        <TextBlock Text="{Binding Size}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SidebarSecondary}">
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding Size}" Value="">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                        <TextBlock Text="{Binding Warning}" Foreground="{DynamicResource SystemFillColorCautionBrush}" ToolTip="{Binding WarningDetail}">
+                                                                            <TextBlock.Style>
+                                                                                <Style TargetType="TextBlock" BasedOn="{StaticResource SidebarSecondary}">
+                                                                                    <Style.Triggers>
+                                                                                        <DataTrigger Binding="{Binding Warning}" Value="">
+                                                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                                                        </DataTrigger>
+                                                                                    </Style.Triggers>
+                                                                                </Style>
+                                                                            </TextBlock.Style>
+                                                                        </TextBlock>
+                                                                    </StackPanel>
+                                                                </DockPanel>
+                                                            </DataTemplate>
+                                                        </ItemsControl.ItemTemplate>
+                                                    </ItemsControl>
+                                                </StackPanel>
+                                            </Expander>
                                             <StackPanel Margin="0,16,0,8">
                                                 <TextBlock Text="{Binding Generate.TownRequestCount}" Style="{StaticResource SettingsHeading}" />
                                                 <TextBlock Text="{Binding Generate.TownRequestArea}">

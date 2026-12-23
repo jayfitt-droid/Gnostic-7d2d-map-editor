@@ -1497,7 +1497,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     public void Town_reroll_checks_for_output_that_would_come_out(GeneratorStage? output)
     {
         var settings = NewSettings();
-        Assert.False(GeneratorStages.TownRerollNeedsTakeDown(settings));
+        Assert.False(GeneratorStages.TownRerollNeedsTakeDown(settings, TestWorlds.Flat(64)));
         settings.Done.UnionWith(GeneratorRunner.Order);
         settings.Sites.Add(new TownSite());
         settings.PlacedFeatures.Add(new Feature { Drawn = true, ByHand = true });
@@ -1512,7 +1512,7 @@ public sealed class GeneratorRunnerTests : IDisposable
             case GeneratorStage.Spawns: settings.PlacedSpawns.Add(new PlacedSpawn()); break;
         }
 
-        Assert.Equal(output is not null, GeneratorStages.TownRerollNeedsTakeDown(settings));
+        Assert.Equal(output is not null, GeneratorStages.TownRerollNeedsTakeDown(settings, TestWorlds.Flat(64)));
     }
 
     [Fact]

@@ -365,6 +365,10 @@ public static class ProjectStore
         if (manifest.Radiation is { } rs) world.Radiation = ReadGrid<byte>(zip, RadiationEntry, rs.Width, rs.Height, "radiation");
         KeepUnfittingLayers(world);
 
+        // A stage group without its key can't belong to the stage, so it is the user's.
+        if (manifest.Groups is { } saved)
+            for (int i = 0; i < saved.Count; i++)
+                if (saved[i] is { Stage: { } stage } group && string.IsNullOrWhiteSpace(stage.Key)) saved[i] = group with { Stage = null };
         foreach (var p in manifest.Prefabs ?? [])
         {
             if (p is null) continue;
@@ -581,6 +585,7 @@ public static class ProjectStore
         g.Towns ??= new();
         g.Towns.Rows ??= [];
         g.Towns.Rows.RemoveAll(r => r is null);
+        g.Towns.Groups = PoiGroupRequest.Normalize(g.Towns.Groups);
         g.Features ??= new();
         g.Features.Rows ??= [];
         g.Features.Rows.RemoveAll(r => r is null);
@@ -591,6 +596,7 @@ public static class ProjectStore
         g.Spawns.Biomes.RemoveAll(b => b is null);
         g.Sites ??= [];
         g.Sites.RemoveAll(s => s is null);
+        g.GroupSites = GroupSite.Normalize(g.GroupSites, size);
         g.PlacedFeatures ??= [];
         g.PlacedFeatures.RemoveAll(f => f is null);
         g.PlacedRoads ??= [];

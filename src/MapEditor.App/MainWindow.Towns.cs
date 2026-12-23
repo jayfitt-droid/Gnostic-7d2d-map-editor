@@ -44,10 +44,15 @@ public partial class MainWindow
     {
         if (_world is not { } world || _projectSettings.Generator is not { } gen || (batch is null && _vm.IsBusy)) return;
         var g = _vm.Generate;
+        if (gen.GroupSites.Count > 0 && !_groupRowsLoad.IsCompleted)
+        {
+            await _groupRowsLoad;
+            if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return;
+        }
         var sites = gen.Sites.Where(s => !s.Built).ToList();
         if (sites.Count == 0)
         {
-            g.Planned = [];
+            g.ShowPlan([]);
             _genTools.Refresh();
             return;
         }
@@ -58,13 +63,13 @@ public partial class MainWindow
                 var stages = StagesFor(world, gen);
                 var cells = TownCellsNow(world);
                 var traders = gen.Towns.Traders;
-                g.Planned = await Task.Run(() => stages.PlanTowns(cells, sites, traders, cancel));
+                g.ShowPlan(await Task.Run(() => stages.PlanTowns(cells, sites, traders, cancel)));
                 return true;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
             {
                 // The outlines were planned for the ground before the run; Build plans the towns again.
-                g.Planned = [];
+                g.HidePlan();
                 _genTools.Refresh();
                 return false;
             }
@@ -72,7 +77,7 @@ public partial class MainWindow
             {
                 // Often run without waiting for it, so a failure must be shown here or nobody sees it.
                 App.LogError(ex);
-                g.Planned = [];
+                g.HidePlan();
                 g.TownStatusShort = "Planning failed";
                 _vm.Report($"Couldn't plan the towns: {ex.Message}. The world hasn't changed.", MessageKind.Error);
                 _genTools.Refresh();
@@ -99,9 +104,10 @@ public partial class MainWindow
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         await _gameDataLoad;
+        await _groupRowsLoad;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         if (!TownsReady()) return false;
-        if (newSeed is null ? gen.Sites.Any(s => s.Built) : GeneratorStages.TownRerollNeedsTakeDown(gen))
+        if (newSeed is null ? TownOutput.HasBuilt(gen, world) : GeneratorStages.TownRerollNeedsTakeDown(gen, world))
         {
             return await TakeDownAndReplanAsync(world, gen, newSeed, batch);
         }
@@ -143,23 +149,27 @@ public partial class MainWindow
             stages.ApplyTownPlan(session, result, options.Seed);
         }))
             return false;
-        g.Planned = towns;
+        g.ShowPlan(towns);
         g.Refresh();
-        int planned = towns.Count;
+        string planned = GenerateSettingsText.TownsAndGroups(towns.Count, result.GroupSites.Count);
         SetStageStatus(GeneratorStage.TownSites,
-            $"Planned {planned} town{(planned == 1 ? "" : "s")} with seed {options.Seed} in {sw.Elapsed.TotalSeconds:0.0} s."
-            + (result.Shortfalls.Count > 0 ? " No room for all of: " + string.Join("; ", result.Shortfalls) + "." : ""),
-            $"Planned {planned} town{(planned == 1 ? "" : "s")}, not built yet" + (result.Shortfalls.Count > 0 ? "; some didn't fit" : ""));
+            $"Planned {planned} with seed {options.Seed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
+            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""));
         ShowRunStatus("Towns planned. Check them on the map, then Build. Nothing has changed in the world yet.");
         _genTools.Refresh();
         return true;
     }
 
+    private static bool HasPlanNotes(TownSiteResult result) => result.Shortfalls.Count + result.GroupNotes.Count > 0;
+
+    private static string PlanNotes(TownSiteResult result) =>
+        (result.Shortfalls.Count > 0 ? " No room for all of: " + string.Join("; ", result.Shortfalls) + "." : "")
+        + string.Concat(result.GroupNotes.Select(note => " " + note));
+
     /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task<bool> TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed, GenerationBatch? batch)
     {
-        int builtTowns = gen.Sites.Count(s => s.Built);
-        string townsDown = builtTowns > 0 ? $"The editor will take down {builtTowns} built town{(builtTowns == 1 ? "" : "s")}. " : "";
+        string townsDown = GenerateSettingsText.TakeDownForPlan(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count);
         if (ThemedMessageBox.Show(this,
                 townsDown + "The editor will remove generated lakes, rivers, canyons and craters. Features you placed by hand stay. "
                 + "It will also remove any highways, wilderness POIs and spawns placed by Generate.\n\n"
@@ -189,7 +199,7 @@ public partial class MainWindow
         var (result, towns) = run.Result;
         int takenDown = run.Changes.Towns;
         int featuresOut = run.Changes.Features;
-        g.Planned = towns;
+        g.ShowPlan(towns);
         g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
         if (featuresOut > 0)
@@ -199,14 +209,14 @@ public partial class MainWindow
         _prefabTools.Refresh();
         _townTools.Refresh();
         _genTools.Refresh();
-        int planned = towns.Count;
-        string planStatus = takenDown > 0
-            ? $"Took {takenDown} built town{(takenDown == 1 ? "" : "s")} down and planned {planned} new"
+        string planned = GenerateSettingsText.TownsAndGroups(towns.Count, result.GroupSites.Count);
+        string planStatus = takenDown + run.Changes.Groups > 0
+            ? $"Took {GenerateSettingsText.TownsAndGroups(takenDown, run.Changes.Groups, "built")} down and planned "
+              + GenerateSettingsText.TownsAndGroups(towns.Count, result.GroupSites.Count, "new")
             : $"Planned {planned}";
         SetStageStatus(GeneratorStage.TownSites,
-            $"{planStatus} town{(planned == 1 ? "" : "s")} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s."
-            + (result.Shortfalls.Count > 0 ? " No room for all of: " + string.Join("; ", result.Shortfalls) + "." : ""),
-            $"Planned {planned} town{(planned == 1 ? "" : "s")}, not built yet" + (result.Shortfalls.Count > 0 ? "; some didn't fit" : ""));
+            $"{planStatus} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
+            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""));
         g.RefreshDone();
         ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts everything back." + BridgeNote(run.Changes));
         return true;
@@ -223,7 +233,7 @@ public partial class MainWindow
     private void TownsClear_Click(object sender, RoutedEventArgs e)
     {
         if (_world is not { } world || _projectSettings.Generator is not { } gen || _vm.IsBusy) return;
-        if (gen.Sites.Any(s => !s.Built))
+        if (TownOutput.HasPlanned(gen))
         {
             var stages = StagesFor(world, gen);
             if (!_edits.Run(world, "Clear town plan", session =>
@@ -232,7 +242,7 @@ public partial class MainWindow
                 stages.ClearTownPlan(session);
             })) return;
         }
-        _vm.Generate.Planned = [];
+        _vm.Generate.HidePlan();
         SetStageStatus(GeneratorStage.TownSites, "Plan cleared.");
         ShowRunStatus("Town plan cleared. Undo (Ctrl+Z) brings it back.");
         _genTools.Refresh();
@@ -245,7 +255,12 @@ public partial class MainWindow
     {
         if (_world is not { } world || (batch is null && RefuseWhileBusy()) || _projectSettings.Generator is not { } gen) return false;
         if (batch is not null && !CanResumeWorldWork(world, ownsBusyState: true)) return false;
-        if (!gen.Sites.Any(s => !s.Built)) return false;
+        if (!TownOutput.HasPlanned(gen)) return false;
+        if (gen.GroupSites.Count > 0 && !_groupRowsLoad.IsCompleted)
+        {
+            await _groupRowsLoad;
+            if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
+        }
         if (batch is null && !TownsReady()) return false;
         var g = _vm.Generate;
         var library = _vm.Prefabs;
@@ -261,25 +276,28 @@ public partial class MainWindow
         }
         var (run, ran, sw) = outcome;
         var (towns, featuresOut) = run.Result;
-        g.Planned = [];
+        g.HidePlan();
         Map.InvalidateRegion(ran.Bounds);
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _townTools.Refresh();
         _genTools.Refresh();
+        int groups = run.Result.Groups;
+        string builtText = groups == 0 ? $"{towns.Count} towns" : GenerateSettingsText.TownsAndGroups(towns.Count, groups);
         int pois = towns.Sum(t => t.Plan.PoiCount), traders = towns.Sum(t => t.Plan.TraderCount);
         var byName = towns.SelectMany(t => t.Plan.Prefabs).Where(p => library.Find(p.Name) is { IsTrader: true, IsPart: false })
             .GroupBy(p => p.Name.StartsWith("trader_", StringComparison.OrdinalIgnoreCase) ? p.Name[7..] : p.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => $"{x.Key} {x.Count()}").ToList();
         SetStageStatus(GeneratorStage.TownSites,
-            $"Built {towns.Count} towns: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}, in {sw.Elapsed.TotalSeconds:0.0} s."
-            + (featuresOut > 0 ? $" {featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} in the way and came out." : ""),
-            $"Built {towns.Count} towns, {pois:N0} POIs, {traders} traders");
+            $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}, in {sw.Elapsed.TotalSeconds:0.0} s."
+            + (featuresOut > 0 ? $" {featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} in the way and came out." : "")
+            + string.Concat(run.Result.GroupNotes.Select(note => " " + note)),
+            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + (run.Result.GroupNotes.Count > 0 ? "; some groups were skipped" : ""));
         g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
-        ShowRunStatus($"Built {towns.Count} towns in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));
+        ShowRunStatus($"Built {builtText} in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));
         _vm.SelectedTool = EditorTool.Select;
         // Generate all treats an empty town stage as complete.
-        return batch is not null || towns.Count > 0;
+        return batch is not null || towns.Count + groups > 0;
     }
 }

@@ -13,8 +13,17 @@ public sealed record PoiGroupPiece(string Name, Int3 Position, int Rotation);
 public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGroupPiece> Pieces)
 {
     public string FileName => System.IO.Path.GetFileNameWithoutExtension(Path);
-    public string Name => DisplayName(FileName.StartsWith("rwg_group_", StringComparison.OrdinalIgnoreCase)
-        ? FileName["rwg_group_".Length..] : FileName);
+    public string Name => NameOf(FileName);
+
+    /// <summary>What the mod asks of the group's site, or null when its files don't say.</summary>
+    public PoiGroupRules? Rules { get; init; }
+
+    /// <summary>Names the group in a project: no path, because mod folders get new names and projects move between PCs.</summary>
+    public string Key => $"{FileName}|{Mod}";
+
+    /// <summary>The name shown for a group file's name.</summary>
+    internal static string NameOf(string fileName) => DisplayName(fileName.StartsWith("rwg_group_", StringComparison.OrdinalIgnoreCase)
+        ? fileName["rwg_group_".Length..] : fileName);
 
     internal static string DisplayName(string name)
     {
@@ -48,6 +57,7 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
     {
         if (!enabled.HasFlag(PrefabSources.Mods)) return ([], 0);
         var files = new List<PoiGroupFile>();
+        var rules = new Dictionary<string, IReadOnlyDictionary<string, PoiGroupRules>>(StringComparer.OrdinalIgnoreCase);
         var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         int skipped = 0;
         try
@@ -62,7 +72,13 @@ public sealed record PoiGroupFile(string Path, string Mod, IReadOnlyList<PoiGrou
                             AttributesToSkip = FileAttributes.ReparsePoint, MatchCasing = MatchCasing.CaseInsensitive }))
                     {
                         if (!seen.Add(NormalizePath(path))) continue;
-                        try { files.Add(Read(path, mod)); }
+                        try
+                        {
+                            var file = Read(path, mod);
+                            string beside = System.IO.Path.GetDirectoryName(file.Path)!;
+                            if (!rules.TryGetValue(beside, out var known)) rules[beside] = known = PoiGroupRules.ReadFolder(beside);
+                            files.Add(file with { Rules = known.GetValueOrDefault(file.FileName) });
+                        }
                         catch (Exception ex) when (IsReadError(ex)) { skipped++; }
                     }
                 }

@@ -127,6 +127,9 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
     /// <summary>The planned and built towns.</summary>
     public List<TownSite> Sites { get; set; } = [];
 
+    /// <summary>Where the planned POI groups go. Built groups are in the world's prefab list and no longer here.</summary>
+    public List<GroupSite> GroupSites { get; set; } = [];
+
     public FeatureOptions Features { get; set; } = new();
 
     /// <summary>
@@ -244,7 +247,7 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         Terrain = Terrain.Clone(),
         BiomeBands = new() { Bands = [.. BiomeBands.Bands], OnlyBandsThatAreOn = BiomeBands.OnlyBandsThatAreOn },
         BiomeBlendWidth = BiomeBlendWidth,
-        Towns = Towns.Clone(),
+        Towns = WithGroups(Towns, []),
         Features = Features.Clone(),
         Highways = Highways.Clone(),
         Wilderness = Wilderness.Clone(),
@@ -286,8 +289,9 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         BiomeBands.ByHeight = BiomeMode == TerrainBiomeMode.ByHeight;
         BiomeBlendWidth = preset.BiomeBlendWidth;
         // A preset from before town sites, or the game's defaults, leaves the rows to come from rwgmixer.
+        // The POI groups depend on this PC's mods, so they stay with the world.
         int townSeed = Towns.Seed;
-        Towns = preset.Towns.Clone();
+        Towns = WithGroups(preset.Towns, Towns.Groups);
         Towns.Seed = townSeed;
         int featureSeed = Features.Seed;
         Features = preset.Features.Clone();
@@ -301,6 +305,13 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         int spawnSeed = Spawns.Seed;
         Spawns = (preset.Spawns ?? new()).Clone();
         Spawns.Seed = spawnSeed;
+    }
+
+    private static TownSiteOptions WithGroups(TownSiteOptions options, List<PoiGroupRequest> groups)
+    {
+        var copy = options.Clone();
+        copy.Groups = [.. groups];
+        return copy;
     }
 
     public GeneratorSettings Clone() => new()
@@ -320,6 +331,7 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         BiomeMask = BiomeMask?.Clone(),
         Towns = Towns.Clone(),
         Sites = [.. Sites.Select(t => t.Clone())],
+        GroupSites = [.. GroupSites],
         Features = Features.Clone(),
         PlacedFeatures = [.. PlacedFeatures.Select(f => f.Clone())],
         Highways = Highways.Clone(),

@@ -15,6 +15,27 @@ public sealed class PoiGroupLayout(int width, int depth, IReadOnlyList<PoiGroupM
     /// <summary>The site's cells, by row and then from west to east.</summary>
     public IReadOnlyList<SiteRun> Runs { get; } = runs;
 
+    /// <summary>The site as rectangles, for work that would be slow run by run.</summary>
+    public IReadOnlyList<GridRect> Rectangles() => Merge(Runs);
+
+    /// <summary>Joins equal runs in rows above each other.</summary>
+    internal static List<GridRect> Merge(IEnumerable<SiteRun> runs)
+    {
+        var done = new List<GridRect>();
+        // By its west and east end: the last rectangle with these ends.
+        var last = new Dictionary<(int, int), int>();
+        foreach (var run in runs)
+        {
+            if (last.TryGetValue((run.X0, run.X1), out int i) && done[i].Z1 == run.Z) done[i] = done[i] with { Z1 = run.Z + 1 };
+            else
+            {
+                last[(run.X0, run.X1)] = done.Count;
+                done.Add(new(run.X0, run.Z, run.X1, run.Z + 1));
+            }
+        }
+        return done;
+    }
+
     /// <summary>Whether the site has the cell.</summary>
     public bool Covers(int x, int z)
     {
