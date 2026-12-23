@@ -553,6 +553,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnPrefabSearchChanged(string value)
     {
+        _prefabSectionStates.SetSearch(value);
         if (BrowsingGroups) RefreshGroupResults();
         else RefreshPrefabResults();
     }
@@ -572,7 +573,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private void RefreshPrefabResults()
     {
-        string[] words = PrefabSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = _prefabSectionStates.SearchWords;
         int tier = PrefabTiers.ToList().IndexOf(PrefabTier) - 1;
         int sizeIndex = PrefabSizes.ToList().IndexOf(PrefabSize);
         int[] limits = [0, 25, 42, 60, 100];
@@ -602,7 +603,7 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>Every search word must match the name, a tag or a zoning entry.</summary>
-    private static bool MatchesWords(string name, PrefabInfo? p, string[] words) =>
+    private static bool MatchesWords(string name, PrefabInfo? p, IReadOnlyList<string> words) =>
         words.All(w => GameNames.Current.PoiMatches(name, w)
                        || p is not null && (p.Tags.Any(t => t.Contains(w, StringComparison.OrdinalIgnoreCase))
                                             || p.Zoning.Any(z => z.Contains(w, StringComparison.OrdinalIgnoreCase))));

@@ -10,29 +10,34 @@ public partial class MainViewModel
 {
     [ObservableProperty] private ListCollectionView _prefabResults = new(Array.Empty<PrefabInfo>());
 
-    /// <summary>One heading per section, kept for the session so a closed section stays closed when the list refreshes.</summary>
-    private readonly Dictionary<PrefabSection, PrefabSectionHeading> _prefabSections = [];
+    private readonly PrefabSectionStates _prefabSectionStates = new();
 
     private ListCollectionView CreatePrefabResultsView(Func<PrefabInfo, bool> matches)
     {
         var library = _generatorPrefabs;
+        var headings = new Dictionary<PrefabSection, PrefabSectionHeading>();
+        PrefabSectionHeading HeadingFor(string name)
+        {
+            var section = library.SectionFor(name);
+            if (!headings.TryGetValue(section, out var heading))
+                headings[section] = heading = new PrefabSectionHeading(section, _prefabSectionStates);
+            return heading;
+        }
+
         var view = new ListCollectionView(library.BrowserResults(matches));
-        view.GroupDescriptions.Add(new PrefabSectionGrouping(name => HeadingFor(library.SectionFor(name))));
+        view.GroupDescriptions.Add(new PrefabSectionGrouping(HeadingFor));
         return view;
     }
 
-    private PrefabSectionHeading HeadingFor(PrefabSection section)
-    {
-        if (!_prefabSections.TryGetValue(section, out var heading))
-            _prefabSections[section] = heading = new PrefabSectionHeading(section);
-        return heading;
-    }
-
-    private sealed partial class PrefabSectionHeading(PrefabSection section) : ObservableObject
+    private sealed class PrefabSectionHeading(PrefabSection section, PrefabSectionStates states) : ObservableObject
     {
         public PrefabSection Section { get; } = section;
 
-        [ObservableProperty] private bool _isExpanded = true;
+        public bool IsExpanded
+        {
+            get => states.IsExpanded(Section);
+            set => SetProperty(IsExpanded, value, expanded => states.SetExpanded(Section, expanded));
+        }
     }
 
     private sealed class PrefabSectionGrouping(Func<string, PrefabSectionHeading> headingFor) : GroupDescription
