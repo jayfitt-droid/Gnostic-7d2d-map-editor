@@ -1356,10 +1356,10 @@ To make a backup:
 
 1. To include saves, close the game.
 2. Click **File > Back Up World...**.
-3. Select one or more worlds. The list shows the size of each world, the number and size of its saves, and its date.
-4. To include the saves, select **Include the saves of these worlds**. You cannot select it while the game runs.
-5. Click **Back up**.
-6. When the backup is complete, click **Open folder** to see the zip files.
+3. In **Worlds in GeneratedWorlds**, select one or more worlds. The list shows the world size, the number and size of its saves, and when it was last modified.
+4. To include the saves, select **Include game saves**. You cannot select it while the game runs.
+5. Check the **Backup folder** and the size before compression. Click **Back up**.
+6. When the backup is complete, click **Open folder** to see the ZIP files.
 
 The editor makes sure that the disk has enough free space before it starts. Click **Cancel** to stop the backup. A cancelled or failed backup does not leave an incomplete zip. If you select more than one world, the zip files that are already complete stay. The window tells you which worlds have a complete backup.
 
