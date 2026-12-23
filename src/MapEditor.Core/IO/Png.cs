@@ -47,14 +47,18 @@ public static class Png
         ReadRows(path, PngPixelFormat.Rgba8, (info) =>
         {
             w = info.Width;
-            pixels = new byte[(long)info.Width * info.Height * 4 <= int.MaxValue
-                ? info.Width * info.Height * 4
-                : throw new NotSupportedException("Image too large to decode into one buffer.")];
+            pixels = NewRgbaBuffer(info.Width, info.Height);
         }, (y, row) => row.CopyTo(pixels.AsSpan(y * w * 4)));
         width = w;
         height = pixels!.Length / (w * 4);
         return pixels;
     }
+
+    /// <summary>An empty RGBA8 buffer for a whole image.</summary>
+    internal static byte[] NewRgbaBuffer(int width, int height) =>
+        new byte[(long)width * height * 4 <= int.MaxValue
+            ? width * height * 4
+            : throw new NotSupportedException("Image too large to decode into one buffer.")];
 
     /// <summary>
     /// Streams decoded rows (top-down) in the requested format without buffering the whole image.

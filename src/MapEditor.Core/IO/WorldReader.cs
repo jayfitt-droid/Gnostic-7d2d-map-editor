@@ -51,12 +51,11 @@ public static class WorldReader
 
         if (File.Exists(P(WorldFiles.Roads)))
         {
-            var rgba = Png.ReadRgba(P(WorldFiles.Roads), out int w, out int h);
-            RequireWorldSized(world, WorldFiles.Roads, w, h);
-            world.Roads = LayerImages.DecodeRoads(rgba, w, h, out bool canonical);
-            if (!canonical)
+            world.Roads = LayerImages.ReadRoads(P(WorldFiles.Roads),
+                info => RequireWorldSized(world, WorldFiles.Roads, info.Width, info.Height), out var original);
+            if (original is not null)
             {
-                world.PassthroughImages[WorldFiles.Roads] = new RgbaImage(w, h, rgba);
+                world.PassthroughImages[WorldFiles.Roads] = original;
                 world.Warnings.Add("splat3.png uses colours beyond RWG's road set; the original is kept until roads are edited.");
             }
         }
@@ -64,12 +63,11 @@ public static class WorldReader
 
         if (File.Exists(P(WorldFiles.Water)))
         {
-            var rgba = Png.ReadRgba(P(WorldFiles.Water), out int w, out int h);
-            RequireWorldSized(world, WorldFiles.Water, w, h);
-            world.Water = LayerImages.DecodeWater(rgba, w, h, out bool canonical);
-            if (!canonical)
+            world.Water = LayerImages.ReadWater(P(WorldFiles.Water),
+                info => RequireWorldSized(world, WorldFiles.Water, info.Width, info.Height), out var original);
+            if (original is not null)
             {
-                world.PassthroughImages[WorldFiles.Water] = new RgbaImage(w, h, rgba);
+                world.PassthroughImages[WorldFiles.Water] = original;
                 world.Warnings.Add("splat4.png has data outside the blue channel; the original is kept until water is edited.");
             }
         }

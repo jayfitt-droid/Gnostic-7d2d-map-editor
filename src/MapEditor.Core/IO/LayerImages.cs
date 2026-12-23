@@ -14,32 +14,79 @@ public static class LayerImages
     private const uint Splat3Asphalt = 0xFF0000FF;
     private const uint Splat3Water = 0x0000FFFF;
 
-    /// <summary>Decodes splat3. <paramref name="canonical"/> is false if it holds colours RWG never writes.</summary>
-    public static Grid<byte> DecodeRoads(byte[] rgba, int width, int height, out bool canonical)
+    /// <summary>Decodes one image row into a layer row. Returns false if the encoder wouldn't write the same pixels.</summary>
+    private delegate bool RowDecoder(ReadOnlySpan<byte> rgba, Span<byte> row);
+
+    private delegate void RowEncoder(Grid<byte> layer, int y, Span<byte> dst);
+
+    /// <summary>
+    /// Reads splat3 row by row. <paramref name="original"/> holds its pixels if it has colours RWG never writes, else null.
+    /// </summary>
+    internal static Grid<byte> ReadRoads(string path, Action<PngInfo> onHeader, out RgbaImage? original) =>
+        Read(path, onHeader, DecodeRoadsRow, EncodeRoadsRow, out original);
+
+    /// <summary>
+    /// Reads splat4 row by row. <paramref name="original"/> holds its pixels if it has data outside blue, else null.
+    /// </summary>
+    internal static Grid<byte> ReadWater(string path, Action<PngInfo> onHeader, out RgbaImage? original) =>
+        Read(path, onHeader, DecodeWaterRow, EncodeWaterRow, out original);
+
+    private static Grid<byte> Read(string path, Action<PngInfo> onHeader, RowDecoder decode, RowEncoder encode, out RgbaImage? original)
+    {
+        Grid<byte>? grid = null;
+        byte[]? kept = null;
+        Png.ReadRows(path, PngPixelFormat.Rgba8, info =>
+        {
+            onHeader(info);
+            grid = new Grid<byte>(info.Width, info.Height);
+        }, (y, rgba) =>
+        {
+            bool canonical = decode(rgba, grid!.Row(grid.Height - 1 - y));
+            if (kept is null)
+            {
+                if (canonical) return;
+                // The rows above are all canonical, so encoding them gives back their exact pixels.
+                kept = Png.NewRgbaBuffer(grid.Width, grid.Height);
+                for (int above = 0; above < y; above++) encode(grid, above, kept.AsSpan(above * rgba.Length, rgba.Length));
+            }
+            rgba.CopyTo(kept.AsSpan(y * rgba.Length));
+        });
+        original = kept is null ? null : new RgbaImage(grid!.Width, grid.Height, kept);
+        return grid!;
+    }
+
+    private static Grid<byte> Decode(byte[] rgba, int width, int height, RowDecoder decode, out bool canonical)
     {
         var grid = new Grid<byte>(width, height);
         canonical = true;
         for (int y = 0; y < height; y++)
+            canonical &= decode(rgba.AsSpan(y * width * 4, width * 4), grid.Row(height - 1 - y));
+        return grid;
+    }
+
+    /// <summary>Decodes splat3. <paramref name="canonical"/> is false if it holds colours RWG never writes.</summary>
+    public static Grid<byte> DecodeRoads(byte[] rgba, int width, int height, out bool canonical) =>
+        Decode(rgba, width, height, DecodeRoadsRow, out canonical);
+
+    private static bool DecodeRoadsRow(ReadOnlySpan<byte> rgba, Span<byte> row)
+    {
+        bool canonical = true;
+        for (int x = 0, o = 0; x < row.Length; x++, o += 4)
         {
-            var row = grid.Row(height - 1 - y);
-            int o = y * width * 4;
-            for (int x = 0; x < width; x++, o += 4)
+            uint c = (uint)(rgba[o] << 24 | rgba[o + 1] << 16 | rgba[o + 2] << 8 | rgba[o + 3]);
+            switch (c)
             {
-                uint c = (uint)(rgba[o] << 24 | rgba[o + 1] << 16 | rgba[o + 2] << 8 | rgba[o + 3]);
-                switch (c)
-                {
-                    case Splat3None: row[x] = (byte)RoadType.None; break;
-                    case Splat3Gravel: row[x] = (byte)RoadType.Gravel; break;
-                    case Splat3Asphalt: row[x] = (byte)RoadType.Asphalt; break;
-                    case Splat3Water: row[x] = (byte)RoadType.Water; break;
-                    default:
-                        canonical = false;
-                        row[x] = RoadAt(rgba[o], rgba[o + 1], rgba[o + 2]);
-                        break;
-                }
+                case Splat3None: row[x] = (byte)RoadType.None; break;
+                case Splat3Gravel: row[x] = (byte)RoadType.Gravel; break;
+                case Splat3Asphalt: row[x] = (byte)RoadType.Asphalt; break;
+                case Splat3Water: row[x] = (byte)RoadType.Water; break;
+                default:
+                    canonical = false;
+                    row[x] = RoadAt(rgba[o], rgba[o + 1], rgba[o + 2]);
+                    break;
             }
         }
-        return grid;
+        return canonical;
     }
 
     /// <summary>
@@ -72,21 +119,18 @@ public static class LayerImages
     }
 
     /// <summary>Decodes splat4 (water surface height in B, everything else 0).</summary>
-    public static Grid<byte> DecodeWater(byte[] rgba, int width, int height, out bool canonical)
+    public static Grid<byte> DecodeWater(byte[] rgba, int width, int height, out bool canonical) =>
+        Decode(rgba, width, height, DecodeWaterRow, out canonical);
+
+    private static bool DecodeWaterRow(ReadOnlySpan<byte> rgba, Span<byte> row)
     {
-        var grid = new Grid<byte>(width, height);
-        canonical = true;
-        for (int y = 0; y < height; y++)
+        bool canonical = true;
+        for (int x = 0, o = 0; x < row.Length; x++, o += 4)
         {
-            var row = grid.Row(height - 1 - y);
-            int o = y * width * 4;
-            for (int x = 0; x < width; x++, o += 4)
-            {
-                row[x] = rgba[o + 2];
-                if ((rgba[o] | rgba[o + 1] | rgba[o + 3]) != 0) canonical = false;
-            }
+            row[x] = rgba[o + 2];
+            if ((rgba[o] | rgba[o + 1] | rgba[o + 3]) != 0) canonical = false;
         }
-        return grid;
+        return canonical;
     }
 
     public static void EncodeWaterRow(Grid<byte> water, int y, Span<byte> dst)
