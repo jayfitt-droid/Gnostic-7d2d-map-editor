@@ -1370,12 +1370,13 @@ The default backup folder is `Gnostic World Backups` in your Documents folder. T
 To restore a backup:
 
 1. Close the game.
-2. Open the user data folder shown on the **World** tab. With Undead Legacy, open its `UndeadLegacy` folder.
-3. If the `GeneratedWorlds\<world>` folder exists, move it to a folder outside `GeneratedWorlds`. A renamed copy in `GeneratedWorlds` shows as a world in the game.
-4. If the backup has saves and the `Saves\<world>` folder exists, move it to a folder outside `Saves`.
-5. Extract the zip into the folder that you opened. If you use **Extract All...** in Windows, remove the name of the zip from the end of the folder path. The world must be in `GeneratedWorlds\<world>` after you extract it.
-6. Start the game, and make sure that the world and its saves are correct.
-7. Delete the folders that you moved.
+2. Click **File > Back Up World...**, then **Restore...**.
+3. Select a backup. Click **Browse...** to select a backup zip from a different folder.
+4. To replace all current saves of the world with the saves from the backup, select **Also restore the saves**. If the backup has only saves, Restore selects this option for you.
+5. Click **Restore**. Read which files the backup replaces, then confirm with **Restore**.
+6. If the world was open in the editor, open it again to see the restored version.
+
+Keep the game closed until the restore is complete. Before it replaces any files, the editor puts the current files in a new zip in the backup folder. The name contains **before restore**. To undo the replacement, select that zip in **Restore...** and restore the world or saves that it contains. If your `Saves` or `GeneratedWorlds` folder is a link to a different drive, Restore cannot replace the files in it.
 
 ### Export a picture of the map
 
