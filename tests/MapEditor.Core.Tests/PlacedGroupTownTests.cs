@@ -227,6 +227,48 @@ public sealed class PlacedGroupTownTests
         Assert.DoesNotContain(DeadEnds.Find(world, Library), e => e.Tile.Name == AirportGateway);
     }
 
+    [Theory]
+    [InlineData(false, 0, "Make a new road plan, or move the group.")]
+    [InlineData(true, 0, "Move the group, or select the road and move or remove it.")]
+    [InlineData(false, 70, "Make a new road plan, or move the group.")]
+    [InlineData(false, 78, null)]
+    [InlineData(false, 200, null)]
+    public void A_group_put_on_a_planned_road_stops_the_build(bool pinned, int offset, string? advice)
+    {
+        var world = TestWorlds.Flat(Size);
+        Loose(world, Gateway, 150, 900, 1);
+        Loose(world, Gateway, 1750, 900, 1);
+        var plan = Plan(world);
+        var road = Assert.Single(plan.Roads);
+        Assert.All(road.Line, p => Assert.Equal(road.Line[0].Z, p.Z, 1f));
+        if (pinned) plan = plan with { Roads = [road with { Pinned = true }] };
+        // A tile 150 m deep, its middle this far north of the road.
+        Place(world, 1000, (int)road.Line[0].Z + offset, 0, Piece(Block, 0, 0));
+
+        var before = (ushort[])world.Height.Data.Clone();
+        var roads = new List<HighwayRoad>();
+        string? error = null;
+        var edits = new EditRunner(new UndoStack());
+        edits.Failed += (_, e) => error = e.Error.Message;
+        bool built = edits.Run(world, "Build", s => HighwayStage.Build(world, plan, roads, Library, RwgMixer.Empty, [], s, cancel: Cancel));
+
+        Assert.Equal(advice is null, built);
+        if (advice is null)
+        {
+            Assert.Null(error);
+            Assert.Single(roads);
+            return;
+        }
+        Assert.Contains("crosses a placed POI group", error);
+        Assert.EndsWith(advice, error);
+        Assert.Empty(roads);
+        Assert.Equal(before, world.Height.Data);
+        Assert.True(world.Roads is null || world.Roads.Data.All(r => r == 0));
+        // A plan made now goes round the group.
+        if (!pinned)
+            Assert.True(edits.Run(world, "Build", s => HighwayStage.Build(world, Plan(world), roads, Library, RwgMixer.Empty, [], s, cancel: Cancel)));
+    }
+
     [Fact]
     public void Only_a_groups_outer_exits_are_dead_ends()
     {
