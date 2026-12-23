@@ -39,7 +39,7 @@ public partial class MainWindow
                 var target = IssueFixer.FindTarget(world, fix);
                 if (target is null) return;
                 done = IssueFixer.Apply(world, _vm.Prefabs, target, session);
-                if (done is not null)
+                if (done is not null && session.HasChanges)
                     _fixedIssues.Record(FixedIssue.Of(world, issue with { Fix = target }, done), session);
                 reached = session.Bounds;
             }))

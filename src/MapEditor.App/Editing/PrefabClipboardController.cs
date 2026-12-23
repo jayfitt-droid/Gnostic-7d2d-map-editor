@@ -99,7 +99,7 @@ internal sealed class PrefabClipboardController
             _vm.Status = "Nothing to paste.";
             return;
         }
-        var group = copy.PreparePaste(world, _vm.Prefabs, IsBridgePiece, out int skipped);
+        var group = copy.PreparePaste(world, _vm.Prefabs, IsBridgePiece, out int skipped, _select.Bridges?.Invoke(), _select.Wilderness);
         Cancel();
         _skipped = skipped;
         if (copy.Count == skipped)
@@ -169,8 +169,9 @@ internal sealed class PrefabClipboardController
 
         Cancel();
         int count = pasted.Prefabs.Count + pasted.Spawns.Count;
-        _vm.SelectedTool = count == 1 ? EditorTool.Select : EditorTool.MultiSelect;
-        if (count == 1) _select.SelectPasted(pasted.Prefabs.SingleOrDefault(), pasted.Spawns.SingleOrDefault());
+        bool single = count == 1 || pasted.GroupSelection is not null;
+        _vm.SelectedTool = single ? EditorTool.Select : EditorTool.MultiSelect;
+        if (single) _select.SelectPasted(pasted.GroupSelection ?? pasted.Prefabs.SingleOrDefault(), pasted.Spawns.SingleOrDefault());
         else _multiSelect.SelectPasted(pasted);
         _vm.Status = "Pasted " + ItemCount(count) + (_skipped == 0 ? "" : "; " + SkippedPrefabs());
         return true;

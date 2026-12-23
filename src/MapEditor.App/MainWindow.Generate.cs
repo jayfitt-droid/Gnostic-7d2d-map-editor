@@ -347,7 +347,7 @@ public partial class MainWindow
             {
                 NoteGeneratorState(session);
                 made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, gen.Sites,
-                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset);
+                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset, gen, _projectSettings.Bridges);
                 if (made.Any(f => f.Drawn)) GeneratorStages.ClearRoadPlan(gen, session);
             }))
             return;
@@ -767,7 +767,7 @@ public partial class MainWindow
         // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
         bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
         string? question = TerrainRunQuestion.Build(new(action, builtTowns, plannedToClear, areaSites,
-            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther));
+            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther, !PlacedGroupSites.Read(world, library).IsEmpty));
         if (question is not null && ThemedMessageBox.Show(this, question,
                 action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return false;

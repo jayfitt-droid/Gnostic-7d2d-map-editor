@@ -19,6 +19,7 @@ internal sealed class PoiGroupToolController
     private readonly Func<List<WildernessPoi>?> _wilderness;
     private PoiGroupRow? _ready;
     private World? _world;
+    private PoiGroupPlacer? _placer;
     private int _turn;
     private string? _status;
     private string? _previousStatus;
@@ -53,6 +54,7 @@ internal sealed class PoiGroupToolController
         if (ReferenceEquals(_world, world)) return;
         Cancel();
         _world = world;
+        _placer = null;
     }
 
     public bool Cancel()
@@ -117,6 +119,7 @@ internal sealed class PoiGroupToolController
 
     public void InvalidatePlan()
     {
+        _placer = null;
         if (_vm.SelectedGroup is null || _placing) return;
         _vm.GroupPlan = null;
         Refresh();
@@ -212,7 +215,7 @@ internal sealed class PoiGroupToolController
         return true;
     }
 
-    private PoiGroupPlacer Placer(World world) => new(world, _vm.Prefabs, _stored(), _bridges());
+    private PoiGroupPlacer Placer(World world) => _placer ??= new(world, _vm.Prefabs, _stored(), _bridges(), _wilderness());
 
     private static (int X, int Z) GridPoint(World world, Point p) =>
         ((int)Math.Floor(p.X), world.Size - 1 - (int)Math.Floor(p.Y));

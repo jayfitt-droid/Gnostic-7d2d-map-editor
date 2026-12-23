@@ -81,6 +81,9 @@ public sealed class HighwayRoad
     /// <summary>The cells it changed and what they held before, compressed (see <see cref="GroundRecord"/>).</summary>
     public byte[] Ground { get; set; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long GroundOrder { get; set; }
+
     /// <summary>A bridge's pieces, taken out with it.</summary>
     public List<PlacedPrefab> Prefabs { get; set; } = [];
 
@@ -90,7 +93,7 @@ public sealed class HighwayRoad
         Type = Type,
         Radius = Radius,
         Points = [.. Points.Select(p => (float[])p.Clone())],
-        Ground = Ground,
+        Ground = Ground, GroundOrder = GroundOrder,
         Prefabs = [.. Prefabs.Select(p => p.Clone())],
     };
 
@@ -422,6 +425,10 @@ public static partial class HighwayStage
                         weightedGround[i] += weight * ground;
                     }
             }
+            foreach (var area in PlacedGroupSites.Read(world, library).Areas)
+                for (int cz = Math.Max(0, area.Z0 / Step); cz <= Math.Min(w - 1, (area.Z1 - 1) / Step); cz++)
+                    for (int cx = Math.Max(0, area.X0 / Step); cx <= Math.Min(w - 1, (area.X1 - 1) / Step); cx++)
+                        Flags[cx + cz * w] |= Blocked | Prefab;
             for (int i = 0; i < weightSum.Length; i++)
                 if (weightSum[i] > 0 && !insideAny[i]) Hold[i] = weightedGround[i] / weightSum[i];
 
@@ -1304,7 +1311,7 @@ public static partial class HighwayStage
         IReadOnlyList<GridRect>? keepClear = null, byte seaLevel = StampOp.DefaultWaterLevel)
     {
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        int removed = TakeDown(world, roads, session);
+        int removed = TakeDown(world, roads, session, library);
         var plan = Plan(world, options, library, mixer, sites, progress, cancel, keepClear, seaLevel, null, out var grid);
         return Build(world, plan, roads, library, mixer, sites, session, progress, cancel, grid) with { Removed = removed };
     }
@@ -1374,9 +1381,12 @@ public static partial class HighwayStage
         }
         var added = new List<HighwayRoad>();
         // Bridges first, so the roads to them are drawn up to their decks.
+        var groupSites = PlacedGroupSites.Read(world, library);
         var bridges = planned.Where(p => p.Bridge is not null).ToList();
         if (bridges.Count > 0)
         {
+            if (bridges.Any(p => p.Bridge is { } b && groupSites.Overlaps(BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))))
+                throw new InvalidOperationException("A bridge in this road plan crosses a placed POI group. Make a new road plan.");
             var kit = BridgeKit.From(library) ?? throw new InvalidOperationException("The game's bridge prefabs are needed to build this plan.");
             foreach (var p in bridges)
             {
@@ -1435,12 +1445,25 @@ public static partial class HighwayStage
     /// Takes out every road in <paramref name="roads"/>, newest first, putting back the ground and road pixels each
     /// replaced. Returns how many came out.
     /// </summary>
-    public static int TakeDown(World world, List<HighwayRoad> roads, EditSession session)
+    public static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PrefabLibrary? library = null)
+    {
+        if (roads.Count == 0) return 0;
+        var layers = GroupGroundEdit.RoadLayers(roads, world, library ?? PrefabLibrary.Empty);
+        var leaving = PlacedPrefab.FindMatches(world.Prefabs, roads.SelectMany(r => r.Prefabs)).Select(p => p.Prefab).ToHashSet();
+        var groups = GroupGroundEdit.Find(world, library ?? PrefabLibrary.Empty, leaving: leaving, records: layers.SelectMany(l => l.Grounds));
+        groups.Lift(session, layers);
+        int count = TakeDown(world, roads, session, groups.StandingSites);
+        groups.LevelAgain(session);
+        return count;
+    }
+
+    internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PlacedGroupSites sites)
     {
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int n = roads.Count;
-        for (int i = roads.Count - 1; i >= 0; i--) GroundRecord.Restore(world, roads[i].Ground, session);
+        for (int i = roads.Count - 1; i >= 0; i--)
+            GroundRecord.Restore(world, roads[i].Ground, session, protectedCell: sites.Contains);
 
         // A bridge's pieces: each takes out one prefab that matches it exactly.
         var wanted = roads.SelectMany(r => r.Prefabs).ToList();

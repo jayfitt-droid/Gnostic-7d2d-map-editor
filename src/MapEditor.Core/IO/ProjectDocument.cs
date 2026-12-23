@@ -262,7 +262,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
         return added;
     }
 
-    private Dictionary<string, string> FolderSaveContent() => ProjectStore.FolderSaveContent(Settings, _queuedPins);
+    private Dictionary<string, string> FolderSaveContent() => ProjectStore.FolderSaveContent(Settings, _queuedPins, World);
 
     /// <summary>Lists project-only work that changed since the folder was opened or saved.</summary>
     public IReadOnlyList<string> FolderSaveChanges()

@@ -32,7 +32,7 @@ public sealed class ToolInputEventArgs(ToolPhase phase, Point mapPoint, Modifier
 
 /// <summary>The Multi-select tool's box and selected items, in map coordinates.</summary>
 public sealed record MultiSelectionOverlay(Rect? Box,
-    IReadOnlyList<(Rect Bounds, int Front)> Prefabs, IReadOnlyList<(Point Centre, float Rotation)> Spawns);
+    IReadOnlyList<(Rect Bounds, int Front)> Prefabs, IReadOnlyList<(Point Centre, float Rotation)> Spawns, IReadOnlyList<Rect>? Replaced = null);
 
 /// <summary>A Land mode outline in map coordinates.</summary>
 public sealed record LandTrace(List<Point> Points, bool CutsWater, bool Closed = true);

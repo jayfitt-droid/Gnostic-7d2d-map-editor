@@ -79,13 +79,15 @@ public static class PrefabPlacer
     /// street tiles keep their ground and the blend eases in beside them. Returns the cells changed.
     /// </summary>
     /// <summary>Spatial index of street tiles for repeated terrain edits.</summary>
+    public static string GroupBlocked(PlacedPoiGroup group) => $"Ungroup or delete {group.Name} first.";
+
     internal sealed class StreetTileIndex
     {
         private const int Bucket = 128;
         private readonly int _size, _across;
         private readonly List<(PrefabInstance? Prefab, GridRect Cells)>?[] _buckets;
 
-        public StreetTileIndex(World world, PrefabLibrary library, IReadOnlyList<GridRect>? protectedAreas = null)
+        public StreetTileIndex(World world, PrefabLibrary library, IReadOnlyList<GridRect>? protectedAreas = null, bool protectGroups = true)
         {
             _size = world.Size;
             _across = (_size + Bucket - 1) / Bucket;
@@ -95,6 +97,8 @@ public static class PrefabPlacer
                 if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
                 Add(prefab, Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation).Clamp(_size, _size));
             }
+            if (protectGroups)
+                foreach (var area in PlacedGroupSites.Read(world, library).Areas) Add(null, area.Clamp(_size, _size));
             if (protectedAreas is not null)
                 foreach (var area in protectedAreas)
                     Add(null, area.Clamp(_size, _size));
@@ -166,7 +170,9 @@ public static class PrefabPlacer
         ushort flat = World.MetresToHeight(height);
         var roadDistance = spareRoads && blend > 0 ? RoadDistance(world, area, RoadClearance) : null;
         var tileDistance = streetTiles is not null ? streetTiles.DistanceTo(area, ownTile)
-            : library is null ? null : StreetTileDistance(world, area, library, ownTile);
+            : world.Prefabs.Any(p => p.Group is not null)
+                ? new StreetTileIndex(world, library ?? PrefabLibrary.Empty).DistanceTo(area, ownTile)
+                : library is null ? null : StreetTileDistance(world, area, library, ownTile);
         int width = area.X1 - area.X0;
         for (int z = area.Z0; z < area.Z1; z++)
         {
@@ -242,13 +248,13 @@ public static class PrefabPlacer
     /// The distance (in metres, up to <paramref name="reach"/>) from each cell of <paramref name="area"/> to the
     /// nearest road pixel, row by row; null when there are no roads near.
     /// </summary>
-    internal static float[]? RoadDistance(World world, GridRect area, int reach)
+    internal static float[]? RoadDistance(World world, GridRect area, int reach, Func<int, int, bool>? counts = null)
     {
         int w = area.X1 - area.X0, d = area.Z1 - area.Z0;
         float[]? result = null;
         foreach (var (x, z, paint) in RoadCells.Near(world, area, reach))
         {
-            if (!RoadPaint.IsRoad(paint)) continue;
+            if (!RoadPaint.IsRoad(paint) || counts?.Invoke(x, z) == false) continue;
             if (result is null)
             {
                 result = new float[w * d];
@@ -390,8 +396,11 @@ public static class PrefabPlacer
     {
         foreach (var p in world.Prefabs)
         {
-            if (ignore?.Contains(p) == true || library.Find(p.Name) is not { IsPart: false } other || other.IsStreetTile != tiles) continue;
-            yield return (p, Footprint(world, p, library));
+            if (ignore?.Contains(p) == true) continue;
+            var info = library.Find(p.Name);
+            var facts = p.Group?.Facts?.GetValueOrDefault(p.Name);
+            if ((info?.IsPart ?? facts?.IsPart) != false || (info?.IsStreetTile ?? facts?.IsStreetTile) != tiles) continue;
+            yield return (p, PlacedGroupSites.Footprint(world, p, library));
         }
     }
 
@@ -632,7 +641,7 @@ public static class PrefabPlacer
         var result = new List<PrefabInstance>();
         foreach (var p in world.Prefabs)
         {
-            if (ReferenceEquals(p, prefab) || library.Find(p.Name) is not { IsStreetTile: false } other) continue;
+            if (ReferenceEquals(p, prefab) || p.Group is not null || library.Find(p.Name) is not { IsStreetTile: false } other) continue;
             if (!isStreetTile && !other.IsPart) continue;
             var r = Footprint(world, p, library);
             if (r.X0 >= bounds.X0 && r.Z0 >= bounds.Z0 && r.X1 <= bounds.X1 && r.Z1 <= bounds.Z1) result.Add(p);
@@ -647,6 +656,7 @@ public static class PrefabPlacer
     public static void Move(World world, PrefabLibrary library, PrefabInstance prefab, PrefabSpot spot, bool flatten,
         EditSession session, bool snappedToLot = false)
     {
+        if (prefab.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
         if (library.Find(prefab.Name) is not { } info) return;
         var contents = Contents(world, library, prefab);
         var before = Footprint(world, prefab, library);
@@ -696,6 +706,7 @@ public static class PrefabPlacer
     public static int Delete(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session,
         StoredPrefabInfo? stored = null)
     {
+        if (prefab.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
         if (!world.Prefabs.Contains(prefab)) throw new ArgumentException("The prefab isn't in the list.", nameof(prefab));
         var doomed = Contents(world, library, prefab, stored);
         doomed.Add(prefab);
@@ -713,6 +724,7 @@ public static class PrefabPlacer
     public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
         PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null)
     {
+        if (old.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
         int index = world.Prefabs.IndexOf(old);
         if (index < 0) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);

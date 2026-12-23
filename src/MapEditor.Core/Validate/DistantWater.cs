@@ -3,6 +3,8 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 
+using MapEditor.Core.Ops;
+
 namespace MapEditor.Core.Validate;
 
 /// <summary>Finds and raises dry ground that the game's distant water surface covers (#525).</summary>
@@ -71,6 +73,8 @@ public static class DistantWater
         if (LowDepth(world, chunks.At(x, z), null, x, z) <= 0) return null;
 
         int size = world.Size;
+        var sites = PlacedGroupSites.Read(world, library);
+        if (sites.Contains(x, z)) return "The dry ground is on a placed POI group. Move or ungroup the group before raising the ground.";
         var covered = world.ShownPrefabs.Count == 0 ? null : IssueFixer.CoveredCells(world, library, 0, 0, size - 1, size - 1);
         if (covered?[z * size + x] == true) return null;
 
@@ -117,7 +121,7 @@ public static class DistantWater
             for (int ax = rect.X0; ax < rect.X1; ax++)
             {
                 int i = LocalIndex(ax, az);
-                if (edits[i] == 0) continue;
+                if (edits[i] == 0 || sites.Contains(ax, az)) { edits[i] = 0; continue; }
                 ushort current = world.Height[ax, az];
                 if (!inArea[az * size + ax])
                 {
@@ -138,7 +142,8 @@ public static class DistantWater
         session.Touch(world.Height, changed);
         for (int az = changed.Z0; az < changed.Z1; az++)
             for (int ax = changed.X0; ax < changed.X1; ax++)
-                if (edits[LocalIndex(ax, az)] is > 0 and var height) world.Height[ax, az] = height;
+                if (edits[LocalIndex(ax, az)] is > 0 and var height)
+                    world.Height[ax, az] = height;
 
         return $"Raised the dry ground at {world.GridToWorld(x)}, {world.GridToWorld(z)} above the water's distant surface.";
     }

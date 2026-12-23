@@ -35,6 +35,40 @@ public sealed class FeatureStageTests : IDisposable
         _stamps = StampLibrary.Load(_dir);
     }
 
+    [Theory]
+    [InlineData(FeatureKind.Lake)]
+    [InlineData(FeatureKind.Crater)]
+    [InlineData(FeatureKind.River)]
+    public void Removing_a_feature_made_before_a_group_restores_the_original_ground_after_deletion(FeatureKind kind)
+    {
+        var world = WorldWithGround((x, z) => 32 + x * 0.025f + z * 0.013f, 1024);
+        world.Roads = new Grid<byte>(world.Size, world.Size);
+        var heights = world.Height.Data.ToArray();
+        var water = world.Water!.Data.ToArray();
+        var roads = world.Roads.Data.ToArray();
+        var edits = new EditRunner(new UndoStack());
+        var features = new List<Feature>();
+        Assert.True(edits.Run(world, "Lake", session => FeatureStage.PlaceByHand(world,
+            kind, 512, 512, new FeatureOptions { LongRivers = false }, features, _stamps, Mixer, PrefabLibrary.Empty,
+            [], null, 40, 8, session)));
+        Assert.Single(features);
+        var info = new PrefabInfo("shop", "", new Int3(20, 12, 20), 0, 0, 0, [], null);
+        var library = PrefabLibrary.Of([info]);
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_lakeside.xml", "Test",
+            [new("shop", new Int3(0, 41, 0), 0), new("shop", new Int3(30, 41, 0), 0)]), library);
+        Assert.True(edits.Run(world, "Group", session => new PoiGroupPlacer(world, library).Place(group, 512, 512, 0, session)));
+        ushort original = world.Height[512, 512];
+        Assert.True(edits.Run(world, "Remove lake", session => FeatureStage.Remove(world, features, features, _stamps, session)));
+        Assert.Empty(features);
+        Assert.Equal(original, world.Height[512, 512]);
+        Assert.Equal(2, world.Prefabs.Count);
+        var selected = new PrefabGroup(world, library, [world.Prefabs[0]], []);
+        Assert.True(edits.Run(world, "Delete group", session => Assert.Null(selected.Delete(session))));
+        Assert.True(heights.AsSpan().SequenceEqual(world.Height.Data));
+        Assert.True(water.AsSpan().SequenceEqual(world.Water.Data));
+        Assert.True(roads.AsSpan().SequenceEqual(world.Roads.Data));
+    }
+
     public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     private void WriteStamp(string name, int size, Func<float, (float H, float A, float W)> byDistance) =>

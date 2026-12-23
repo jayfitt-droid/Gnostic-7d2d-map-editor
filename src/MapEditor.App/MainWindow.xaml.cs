@@ -1421,6 +1421,8 @@ public partial class MainWindow : Window
             if (!BridgeDeckBox.IsKeyboardFocused) BridgeDeckBox.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
         });
 
+    private void Ungroup_Click(object sender, RoutedEventArgs e) => WithMapFocus(_prefabTools.Ungroup);
+
     private void PrefabCardClose_Click(object sender, RoutedEventArgs e) => _prefabTools.Deselect();
     private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.EndReplacement();
 

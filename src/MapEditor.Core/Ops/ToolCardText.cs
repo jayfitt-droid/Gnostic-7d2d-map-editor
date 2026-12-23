@@ -35,6 +35,12 @@ public static class ToolCardText
         return lines;
     }
 
+    public static string PlacedGroup(int pieces, int width, int depth, int ground, int riders)
+    {
+        string text = $"{Count(pieces, "piece")}{Separator}{width} × {depth} m\nGround {ground} m";
+        return riders == 0 ? text : text + $"\n{Count(riders, "prefab")} on the group.";
+    }
+
     private static string Volume(double value)
     {
         double unit = Math.Pow(10, Math.Floor(Math.Log10(value)) - 2);

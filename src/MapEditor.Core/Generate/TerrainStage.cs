@@ -172,16 +172,22 @@ public static class TerrainStage
     /// spawn point. <see cref="TakeDownBuilt"/> takes these down.
     /// </summary>
     public static bool HasBuilt(World world, PrefabLibrary library, GridRect region) =>
-        world.Prefabs.Any(p => Overlaps(PrefabPlacer.Footprint(world, p, library), region))
+        OtherBuiltPrefabs(world, library).Any(p => Overlaps(PrefabPlacer.Footprint(world, p, library), region))
         || world.Spawns.Any(s => InRegion(world, s, region))
         || world.Roads is { } roads && RoadBlocks(roads, region).Any();
 
+    private static IEnumerable<PrefabInstance> OtherBuiltPrefabs(World world, PrefabLibrary library)
+    {
+        var riders = PlacedGroupSites.Riders(world, library);
+        return world.Prefabs.Where(p => p.Group is null && !riders.Contains(p));
+    }
+
     /// <summary>
-    /// Takes down everything built in <paramref name="region"/> for new ground, as part of <paramref name="session"/>:
+    /// Takes down loose prefabs, roads and spawns in <paramref name="region"/> for new ground, as part of <paramref name="session"/>:
     /// every prefab whose footprint overlaps it with what lies on it (<see cref="PrefabPlacer.Contents"/>, also outside
     /// the region), every spawn point in it and every road pixel in it. Nothing built there
     /// would sit right on the new ground. The Generate stages and the Bridge tool's bridges are taken down first, so this
-    /// takes what is left.
+    /// takes what is left. Placed groups and the prefabs on their members stay.
     /// </summary>
     public static BuiltTakenDown TakeDownBuilt(World world, PrefabLibrary library, GridRect region, EditSession session)
     {
@@ -191,7 +197,8 @@ public static class TerrainStage
         var doomed = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
         var bounds = GridRect.Empty;
         var reaching = new List<PrefabInstance>();
-        foreach (var p in world.Prefabs)
+        var loose = OtherBuiltPrefabs(world, library).ToHashSet();
+        foreach (var p in loose)
         {
             var r = PrefabPlacer.Footprint(world, p, library);
             if (!Overlaps(r, region)) continue;
@@ -203,7 +210,7 @@ public static class TerrainStage
         // wholly inside is inside too.
         foreach (var p in reaching)
             foreach (var on in PrefabPlacer.Contents(world, library, p))
-                if (doomed.Add(on)) bounds = bounds.Union(PrefabPlacer.Footprint(world, on, library));
+                if (loose.Contains(on) && doomed.Add(on)) bounds = bounds.Union(PrefabPlacer.Footprint(world, on, library));
         if (doomed.Count > 0)
         {
             session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
@@ -265,7 +272,15 @@ public static class TerrainStage
         IProgress<double>? progress = null, CancellationToken cancel = default, BiomeLayoutSettings? replanBiomes = null,
         bool biomesByHeight = false, uint? oneBiome = null, TerrainBiomeMode biomeMode = TerrainBiomeMode.CurrentLayout,
         byte seaLevel = StampOp.DefaultWaterLevel, int groundOffset = 0, PrefabLibrary? prefabs = null,
-        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null) =>
+        Run(world, options, stamps, mixer, area, previousMask, session, progress, cancel, replanBiomes,
+            biomesByHeight, oneBiome, biomeMode, seaLevel, groundOffset, prefabs, storedPrefabs, null);
+
+    internal static TerrainResult Run(World world, TerrainOptions options, StampLibrary stamps, RwgMixer mixer,
+        GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
+        IProgress<double>? progress, CancellationToken cancel, BiomeLayoutSettings? replanBiomes,
+        bool biomesByHeight, uint? oneBiome, TerrainBiomeMode biomeMode, byte seaLevel, int groundOffset, PrefabLibrary? prefabs,
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs, GroupGroundEdit? alreadyLifted)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -281,6 +296,9 @@ public static class TerrainStage
 
         var region = area is null ? new GridRect(0, 0, world.Size, world.Size)
             : BlendRegion(areaMetres, world.Size);
+        var library = prefabs ?? PrefabLibrary.Empty;
+        var groupGround = alreadyLifted ?? GroupGroundEdit.Find(world, library, changed: [region]);
+        if (alreadyLifted is null) groupGround.Lift(session, []);
         var land = LandShapes.Build(world.Size, options.Shape);
         bool biomesPlanned = false;
         // A copy, so a run that fails leaves the caller's record as it was.
@@ -465,6 +483,7 @@ public static class TerrainStage
             progress?.Report(1);
         }
         cancel.ThrowIfCancellationRequested();
+        groupGround.LevelAgain(session, terrain: region, cancel: cancel, stored: storedPrefabs);
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
     }
 

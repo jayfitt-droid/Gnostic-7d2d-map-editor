@@ -315,7 +315,7 @@ public sealed class BridgeToolController
     public bool DeleteSelected()
     {
         if (World is not { } world || _selected is not { } bridge) return false;
-        if (RunEdit(world, "Delete bridge", s => BridgeTool.Remove(world, List, bridge, s)))
+        if (RunEdit(world, "Delete bridge", s => BridgeTool.Remove(world, List, bridge, s, _vm.Prefabs, _vm.Generate.Settings)))
         {
             _selected = null;
             _vm.Status = "Took the bridge down and put back the ground under it.";

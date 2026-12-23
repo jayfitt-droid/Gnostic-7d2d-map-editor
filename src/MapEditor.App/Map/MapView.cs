@@ -542,6 +542,13 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
+    private MultiSelectionOverlay? _groupSelection;
+    internal MultiSelectionOverlay? GroupSelection
+    {
+        get => _groupSelection;
+        set { _groupSelection = value; InvalidateVisual(); }
+    }
+
     private MultiSelectionOverlay? _multiSelection;
 
     public MultiSelectionOverlay? MultiSelection
@@ -885,7 +892,8 @@ public sealed partial class MapView : FrameworkElement
         DrawSpawnGhost(dc);
         DrawRoadPreview(dc);
         DrawBridgePreviews(dc);
-        DrawMultiSelection(dc, visible);
+        DrawMultiSelection(dc, visible, _groupSelection);
+        DrawMultiSelection(dc, visible, _multiSelection);
         DrawBrushCursor(dc, _brushCursor);
         DrawRuler(dc);
         DrawCameraPath(dc);
@@ -1966,9 +1974,9 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
-    private void DrawMultiSelection(DrawingContext dc, Rect visible)
+    private void DrawMultiSelection(DrawingContext dc, Rect visible, MultiSelectionOverlay? selection)
     {
-        if (_multiSelection is not { } selection) return;
+        if (selection is null) return;
         Rect Screen(Rect r) => new(MapToScreen(r.TopLeft), MapToScreen(r.BottomRight));
         foreach (var (bounds, front) in selection.Prefabs)
         {
@@ -1977,6 +1985,9 @@ public sealed partial class MapView : FrameworkElement
             dc.DrawRectangle(SelectedFill, SelectedPen, screen);
             if (front >= 0) DrawFrontArrow(dc, screen, front, SelectedPen);
         }
+        if (selection.Replaced is { } replaced)
+            foreach (var bounds in replaced)
+                if (bounds.IntersectsWith(visible)) dc.DrawRectangle(GhostReplaceFill, GhostReplacePen, Screen(bounds));
         foreach (var (centre, rotation) in selection.Spawns)
             if (visible.Contains(centre)) DrawSpawn(dc, MapToScreen(centre), rotation, selected: true);
         if (selection.Box is { } box)

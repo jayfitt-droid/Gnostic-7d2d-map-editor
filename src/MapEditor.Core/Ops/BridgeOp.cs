@@ -136,6 +136,8 @@ public static class BridgeOp
     /// </summary>
     public static HighwayRoad Build(World world, BridgePlan plan, EditSession session)
     {
+        var sites = PlacedGroupSites.Read(world, plan.Kit.Library);
+        if (sites.Overlaps(plan.Rect)) throw new InvalidOperationException("The bridge would overlap a placed POI group.");
         const int Skirt = 6;
         var piers = plan.Piers().ToList();
         var ground = GroundRecord.Capture(world, piers.Select(r => new GridRect(r.X0 - Skirt - 1, r.Z0 - Skirt - 1, r.X1 + Skirt + 1, r.Z1 + Skirt + 1)), () =>
@@ -151,6 +153,7 @@ public static class BridgeOp
                     int dz = z < pier.Z0 ? pier.Z0 - z : z >= pier.Z1 ? z - pier.Z1 + 1 : 0;
                     for (int x = area.X0; x < area.X1; x++)
                     {
+                        if (!sites.IsEmpty && sites.Contains(x, z)) continue;
                         int dx = x < pier.X0 ? pier.X0 - x : x >= pier.X1 ? x - pier.X1 + 1 : 0;
                         // Up to the pillars' feet, sloping away steeply, so each row of pillars stands on its own footing.
                         float top = plan.Y - 2 * MathF.Max(dx, dz);
@@ -177,6 +180,7 @@ public static class BridgeOp
             Radius = Width / 2f,
             Points = [[plan.At(plan.Start).X, plan.At(plan.Start).Y], [plan.At(plan.End).X, plan.At(plan.End).Y]],
             Ground = ground,
+            GroundOrder = world.Prefabs.Any(p => p.Group is not null) ? GroupGroundEdit.NextOrder(world) : 0,
             Prefabs = [.. made.Select(PlacedPrefab.Of)],
         };
     }

@@ -88,9 +88,9 @@ public static class GameLinkWorld
     }
 
     /// <summary>The POI at the clicked world coordinates, using the same footprint as the map.</summary>
-    public static PrefabInstance? PoiAt(World world, int x, int z, PrefabLibrary prefabs) =>
+    public static PrefabInstance? PoiAt(World world, int x, int z, PrefabLibrary prefabs, bool includeGroupParts = false) =>
         WorldQuery.PrefabAt(world, x, z, prefabs,
-            info => info is { IsStreetTile: false, IsPart: false, IsInternal: false });
+            info => info is { IsStreetTile: false, IsPart: false, IsInternal: false }, includeGroupParts);
 
     /// <summary>The POI and the centre to send to the game for a temporary waypoint.</summary>
     public static GameLinkWaypoint? WaypointAt(World world, int x, int z, PrefabLibrary prefabs)

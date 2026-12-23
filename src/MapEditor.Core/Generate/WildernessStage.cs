@@ -55,7 +55,7 @@ public sealed class PlacedPrefab
 
     private static MatchKey KeyOf(PrefabInstance p) => new(p.Position, p.Rotation & 3, p.Name);
 
-    public bool Matches(PrefabInstance p) => Key.Equals(KeyOf(p));
+    public bool Matches(PrefabInstance p) => p.Group is null && Key.Equals(KeyOf(p));
 
     /// <summary>Remove the first unused matching prefab for each record, in world list order.</summary>
     internal static void RemoveMatches(List<PrefabInstance> prefabs, IReadOnlyCollection<PlacedPrefab> wanted)
@@ -74,7 +74,7 @@ public sealed class PlacedPrefab
         foreach (var record in records)
             if (!lookup.ContainsKey(record.Key)) lookup.Add(record.Key, new());
         foreach (var p in prefabs)
-            if (lookup.TryGetValue(KeyOf(p), out var matches)) matches.Enqueue(p);
+            if (p.Group is null && lookup.TryGetValue(KeyOf(p), out var matches)) matches.Enqueue(p);
 
         var used = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
         foreach (var record in records)
@@ -120,6 +120,9 @@ public sealed class WildernessPoi
     /// <summary>The ground its flattening changed (see <see cref="GroundRecord.Capture(World, IEnumerable{GridRect}, Action)"/>).</summary>
     public byte[] Ground { get; set; } = [];
 
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public long GroundOrder { get; set; }
+
     /// <summary>When it was drawn, among the stage's POIs and roads; taken out newest first.</summary>
     public int Order { get; set; }
 
@@ -130,7 +133,7 @@ public sealed class WildernessPoi
     public WildernessPoi Clone() => new()
     {
         Name = Name, X = X, Z = Z, Rotation = Rotation, Seed = Seed, ByHand = ByHand, Drawn = Drawn,
-        Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground, Order = Order, Road = Road?.Clone(), RoadOrder = RoadOrder,
+        Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground, GroundOrder = GroundOrder, Order = Order, Road = Road?.Clone(), RoadOrder = RoadOrder,
     };
 }
 
@@ -348,6 +351,7 @@ public static class WildernessStage
         public required WildernessOptions Options { get; init; }
         public required Picker Picker { get; init; }
         public required EditSession Session { get; init; }
+        public required PlacedGroupSites GroupSites { get; init; }
         public required PrefabPlacer.StreetTileIndex StreetTiles { get; init; }
 
         /// <summary>Spatial grid of non-part prefab footprints (grid metres) for fast overlap checks in <see cref="Fits"/>.</summary>
@@ -395,6 +399,7 @@ public static class WildernessStage
         {
             World = world, Library = library, Biomes = biomes, Options = options, Session = session, Captures = captures,
             Picker = new Picker(world, library, mixer, options), KeepClear = keepClear ?? [],
+            GroupSites = PlacedGroupSites.Read(world, library),
             StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
             OccupiedAcross = across,
             OccupiedBuckets = new List<(GridRect, bool, int)>?[across * across],
@@ -428,7 +433,7 @@ public static class WildernessStage
         session.TouchList(pois, p => p.Clone(), all);
         session.TouchList(world.Prefabs, p => p.Clone(), all);
         int removed = pois.Count(p => !p.ByHand && p.Drawn);
-        TakeDown(world, pois, session);
+        TakeDown(world, pois, session, library, null);
         var notes = new List<string>();
         var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, keepClear);
         // Draw kept POIs even if no candidates remain for new placement.
@@ -554,6 +559,7 @@ public static class WildernessStage
     private static bool Fits(Context ctx, GridRect rect, out int median)
     {
         median = 0;
+        if (ctx.GroupSites.Overlaps(rect)) return false;
         var world = ctx.World;
         int gap = Math.Max(0, ctx.Options.Gap);
         int across = ctx.OccupiedAcross;
@@ -647,6 +653,7 @@ public static class WildernessStage
             () => PrefabPlacer.Flatten(world, rect, ground, blend, ctx.Session, true, ctx.Library, null, ctx.StreetTiles),
             bytes => poi.Ground = bytes);
         poi.Order = ctx.NextOrder++;
+        poi.GroundOrder = ctx.GroupSites.IsEmpty ? 0 : GroupGroundEdit.NextOrder(world);
 
         var made = new List<PrefabInstance> { new() { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation } };
         ctx.Picker.Register(made[0]);
@@ -687,17 +694,23 @@ public static class WildernessStage
     {
         if (ctx.Library.Find(poi.Name) is not { } info) return;
         poi.Road = null;
+        if (ctx.GroupSites.Overlaps(PrefabPlacer.Footprint(ctx.World, info, poi.X, poi.Z, poi.Rotation))) return;
         Draw(ctx, poi, info);
     }
 
     /// <summary>Takes POIs (with their prefabs and roads) out of the world and the list.</summary>
-    public static int Remove(World world, List<WildernessPoi> pois, IEnumerable<WildernessPoi> which, EditSession session)
+    public static int Remove(World world, List<WildernessPoi> pois, IEnumerable<WildernessPoi> which, EditSession session,
+        PrefabLibrary? library = null) => Remove(world, pois, which, session, library ?? PrefabLibrary.Empty, null);
+
+    internal static int Remove(World world, List<WildernessPoi> pois, IEnumerable<WildernessPoi> which, EditSession session,
+        PrefabLibrary library, PlacedGroupSites? sites)
     {
         var gone = which.Where(pois.Contains).ToList();
         if (gone.Count == 0) return 0;
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
-        TakeOut(world, gone, session);
+        if (sites is null) TakeOutWithGroups(world, library, pois, gone, session);
+        else TakeOut(world, gone, session, sites);
         pois.RemoveAll(gone.Contains);
         return gone.Count;
     }
@@ -707,22 +720,26 @@ public static class WildernessStage
     /// earlier stage's run. Keeps hand-placed POIs from older projects in the list so they can be drawn again.
     /// Returns how many came out.
     /// </summary>
-    public static int TakeDown(World world, List<WildernessPoi> pois, EditSession session)
+    public static int TakeDown(World world, List<WildernessPoi> pois, EditSession session) =>
+        TakeDown(world, pois, session, PrefabLibrary.Empty, null);
+
+    internal static int TakeDown(World world, List<WildernessPoi> pois, EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
     {
         var drawn = pois.Where(p => p.Drawn).ToList();
         if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        TakeOut(world, drawn, session);
+        if (sites is null) TakeOutWithGroups(world, library, pois, drawn, session);
+        else TakeOut(world, drawn, session, sites);
         pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
     }
 
     /// <summary>
-    /// Detaches replaced prefabs from the stage, so a later take-down can't remove identical new instances. Their POIs'
-    /// ground records no longer put back the old height in the cells <paramref name="levelled"/> picks.
+    /// Detaches replaced prefabs from the stage, so a later take-down can't remove identical new instances.
+    /// Their ground records remain available for take-down beneath a temporarily lifted group.
     /// </summary>
     internal static void ForgetReplacedPrefabs(World world, List<WildernessPoi> pois,
-        IReadOnlyDictionary<PrefabInstance, GridRect> replaced, Func<int, int, bool> levelled, GridRect bounds, EditSession session)
+        IReadOnlyDictionary<PrefabInstance, GridRect> replaced, GridRect bounds, EditSession session)
     {
         if (replaced.Count == 0 || pois.Count == 0) return;
         var records = PlacedPrefab.FindMatches(world.Prefabs, pois.Where(p => p.Drawn).SelectMany(p => p.Prefabs))
@@ -730,14 +747,23 @@ public static class WildernessStage
         if (records.Count == 0) return;
         session.TouchList(pois, p => p.Clone(), bounds);
         foreach (var poi in pois.Where(p => p.Drawn))
-        {
-            if (poi.Prefabs.RemoveAll(records.Contains) == 0) continue;
-            poi.Ground = GroundRecord.PinHeights(world, poi.Ground, levelled);
-            if (poi.Road is { } road) road.Ground = GroundRecord.PinHeights(world, road.Ground, levelled);
-        }
+            poi.Prefabs.RemoveAll(records.Contains);
     }
 
-    private static void TakeOut(World world, List<WildernessPoi> which, EditSession session)
+    private static void TakeOutWithGroups(World world, PrefabLibrary library, List<WildernessPoi> pois,
+        List<WildernessPoi> which, EditSession session)
+    {
+        var drawn = which.Where(p => p.Drawn).ToArray();
+        var leaving = PlacedPrefab.FindMatches(world.Prefabs, drawn.SelectMany(p => p.Prefabs))
+            .Select(p => p.Prefab).ToHashSet();
+        var records = drawn.SelectMany(p => p.Road is { } road ? new[] { p.Ground, road.Ground } : [p.Ground]);
+        var groups = GroupGroundEdit.Find(world, library, leaving: leaving, records: records);
+        groups.Lift(session, GroupGroundEdit.WildernessLayers(pois, world, library));
+        TakeOut(world, which, session, groups.StandingSites);
+        groups.LevelAgain(session);
+    }
+
+    private static void TakeOut(World world, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites)
     {
         if (which.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -747,7 +773,8 @@ public static class WildernessStage
             pieces.Add((p.Order, p.Ground));
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
-        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order)) GroundRecord.Restore(world, ground, session);
+        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
+            GroundRecord.Restore(world, ground, session, protectedCell: sites.Contains);
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();

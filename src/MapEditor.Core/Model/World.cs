@@ -36,6 +36,8 @@ public sealed class PrefabInstance
     public Int3 Position { get; set; }
     public int Rotation { get; set; }
     public string Type { get; set; } = "model";
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public PlacedPoiGroup? Group { get; set; }
     /// <summary>Attributes we do not interpret, kept so they survive a save.</summary>
     public List<KeyValuePair<string, string>> ExtraAttributes { get; } = [];
 
@@ -59,6 +61,7 @@ public sealed class PrefabInstance
     {
         var copy = CloneAsNew();
         copy.Identity = Identity;
+        copy.Group = Group;
         return copy;
     }
 

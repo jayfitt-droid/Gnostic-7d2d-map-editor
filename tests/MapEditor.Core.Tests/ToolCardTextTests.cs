@@ -10,6 +10,13 @@ public class ToolCardTextTests
     private static string Facts(TownFactValues town) => ToolCardText.Plain(ToolCardText.TownFacts(town));
 
     [Fact]
+    public void Placed_group_card_shows_dimensions_ground_and_riders()
+    {
+        Assert.Equal("181 pieces · 788 × 569 m\nGround 48 m\n1 prefab on the group.",
+            ToolCardText.PlacedGroup(181, 788, 569, 48, 1));
+    }
+
+    [Fact]
     public void Town_facts_tell_the_whole_plan() =>
         Assert.Equal("18 tiles · 42 POIs (1 trader) · 310 parts\nGround 41 m · Replaces 7 prefabs (red)\n3 link roads, 1 turned off",
             Facts(Town));
