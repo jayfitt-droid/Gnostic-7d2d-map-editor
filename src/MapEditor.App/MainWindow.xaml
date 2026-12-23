@@ -50,6 +50,53 @@
             <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
             <Setter Property="BorderThickness" Value="0,0,0,1" />
         </Style>
+        <!-- No animation, and the heading keeps the name HeaderSite: the list's virtualization measures that part, and
+             without it rows go missing after a section is closed or filtered. -->
+        <Style x:Key="PrefabSectionExpander" TargetType="Expander">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Expander">
+                        <StackPanel>
+                            <ToggleButton x:Name="HeaderSite" HorizontalAlignment="Stretch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                          Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}"
+                                          AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                          FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
+                                <ToggleButton.Template>
+                                    <ControlTemplate TargetType="ToggleButton">
+                                        <Border x:Name="Heading" Padding="8,7" BorderThickness="0,0,0,1"
+                                                Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                            <DockPanel>
+                                                <Path x:Name="Arrow" DockPanel.Dock="Right" Style="{StaticResource IconPath}" Width="10" Height="10"
+                                                      Data="{x:Static local:Icons.ChevronRight}" Margin="8,0,4,0" VerticalAlignment="Center" />
+                                                <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                                           FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                            </DockPanel>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsChecked" Value="True">
+                                                <Setter TargetName="Arrow" Property="Data" Value="{x:Static local:Icons.ChevronDown}" />
+                                            </Trigger>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="Heading" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </ToggleButton.Template>
+                            </ToggleButton>
+                            <ContentPresenter x:Name="Rows" KeyboardNavigation.TabNavigation="None" Visibility="Collapsed" />
+                        </StackPanel>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsExpanded" Value="True">
+                                <Setter TargetName="Rows" Property="Visibility" Value="Visible" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <Style x:Key="SidebarSecondary" TargetType="TextBlock">
             <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -1339,10 +1386,41 @@
                                     <TextBlock Text="Prefabs" FontWeight="SemiBold" />
                                 </DockPanel>
                                     <ListBox Style="{StaticResource SidebarList}" ItemsSource="{Binding PrefabResults}" SelectedItem="{Binding SelectedPrefabInfo}" AutomationProperties.Name="Prefabs"
+                                             IsSynchronizedWithCurrentItem="False" KeyboardNavigation.TabNavigation="Continue" ScrollViewer.CanContentScroll="True"
                                              PreviewMouseLeftButtonUp="PrefabRow_Click" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                             VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
+                                             VirtualizingPanel.VirtualizationMode="Recycling">
+                                        <ListBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.ContainerStyle>
+                                                    <Style TargetType="GroupItem">
+                                                        <!-- UI Automation reads the group item, not the Expander inside it. -->
+                                                        <Setter Property="AutomationProperties.Name">
+                                                            <Setter.Value>
+                                                                <MultiBinding StringFormat="{}{0} ({1:N0})">
+                                                                    <Binding Path="Name.Section.Title" />
+                                                                    <Binding Path="ItemCount" />
+                                                                </MultiBinding>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="GroupItem">
+                                                                    <Expander Style="{StaticResource PrefabSectionExpander}" IsExpanded="{Binding Name.IsExpanded, Mode=TwoWay}"
+                                                                              Header="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=GroupItem}}">
+                                                                        <ItemsPresenter />
+                                                                    </Expander>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Style>
+                                                </GroupStyle.ContainerStyle>
+                                            </GroupStyle>
+                                        </ListBox.GroupStyle>
                                         <ListBox.ItemContainerStyle>
-                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}" />
+                                            <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
+                                                <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                            </Style>
                                         </ListBox.ItemContainerStyle>
                                         <ListBox.ItemTemplate>
                                             <DataTemplate>

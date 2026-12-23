@@ -167,7 +167,7 @@ public sealed class WildernessStageTests
     {
         private readonly string _root = Directory.CreateTempSubdirectory("mapeditor-prefab-sources-").FullName;
 
-        public SourceInstall()
+        public SourceInstall(bool includeLocalOverride = false, bool secondMod = false)
         {
             string game = Path.Combine(_root, "game");
             string profile = Path.Combine(_root, "profile");
@@ -181,6 +181,16 @@ public sealed class WildernessStageTests
             WritePrefab(Path.Combine(mod, "Prefabs"), "override_poi", 30);
             WritePrefab(Path.Combine(mod, "Prefabs"), "mod_poi", 30);
             WritePrefab(Path.Combine(profile, "LocalPrefabs"), "local_poi", 30);
+            // Loads after ExampleMod, so its shared_poi is the one in use, but its name sorts first.
+            string second = Path.Combine(game, "Mods", "SecondMod");
+            if (secondMod)
+            {
+                Write(Path.Combine(second, "ModInfo.xml"), "<xml><Name value=\"second\" /><DisplayName value=\"Another_Mod\" /></xml>");
+                WritePrefab(Path.Combine(mod, "Prefabs"), "shared_poi", 30);
+                WritePrefab(Path.Combine(second, "Prefabs"), "shared_poi", 40);
+            }
+            if (includeLocalOverride)
+                WritePrefab(Path.Combine(profile, "LocalPrefabs"), "override_poi", 40);
             Library = PrefabLibrary.Load(GameInstall.Open(game, profile));
         }
 
@@ -224,6 +234,51 @@ public sealed class WildernessStageTests
         foreach (var prefab in library.All)
             Assert.Same(prefab, filtered.Find(prefab.Name));
         Assert.Same(library, library.ForGenerator(PrefabSources.All));
+    }
+
+    [Fact]
+    public void Browser_lists_each_prefab_under_its_winning_source()
+    {
+        using var install = new SourceInstall(includeLocalOverride: true);
+        var library = install.Library;
+
+        Assert.Equal(PrefabSources.All, library.SourcesFor("override_poi"));
+        Assert.Equal(40, library.Find("override_poi")!.Size.X);
+        Assert.Equal(PrefabSources.Local, library.SourceInUse("OVERRIDE_POI"));
+        Assert.Equal(PrefabSources.Mods, library.SourceInUse("mod_poi"));
+        Assert.Equal(PrefabSources.Game, library.SourceInUse("game_poi"));
+        Assert.Equal((PrefabSources)0, library.SourceInUse("missing_poi"));
+        Assert.Equal(["local_poi", "override_poi", "mod_poi", "game_poi"],
+            library.BrowserResults(_ => true).Select(p => p.Name));
+        Assert.Equal(["local_poi", "mod_poi", "game_poi"],
+            library.BrowserResults(p => p.Size.X == 30).Select(p => p.Name));
+
+        var filtered = library.ForGenerator(PrefabSources.Game);
+        Assert.Equal(PrefabSources.Game, filtered.SourceInUse("override_poi"));
+        Assert.Equal("Game", filtered.SectionFor("override_poi").Title);
+        Assert.Equal("ExampleMod", library.ForGenerator(PrefabSources.Game | PrefabSources.Mods).SectionFor("override_poi").Title);
+        Assert.Equal(["game_poi", "override_poi"], filtered.BrowserResults(_ => true).Select(p => p.Name));
+
+        using var withoutLocalOverride = new SourceInstall();
+        Assert.Equal(PrefabSources.Mods, withoutLocalOverride.Library.SourceInUse("override_poi"));
+        Assert.Equal(PrefabSources.Game, PrefabLibrary.Of([library.Find("game_poi")!]).SourceInUse("GAME_POI"));
+    }
+
+    [Fact]
+    public void Browser_gives_each_mod_its_own_section()
+    {
+        using var install = new SourceInstall(includeLocalOverride: true, secondMod: true);
+        var library = install.Library;
+
+        Assert.Equal(["local_poi", "override_poi", "shared_poi", "mod_poi", "game_poi"],
+            library.BrowserResults(_ => true).Select(p => p.Name));
+        Assert.Equal(["LocalPrefabs", "Another Mod", "ExampleMod", "Game"],
+            library.BrowserResults(_ => true).Select(p => library.SectionFor(p.Name).Title).Distinct());
+        Assert.Equal(40, library.Find("shared_poi")!.Size.X);
+        Assert.Equal(new PrefabSection(PrefabSources.Mods, "ExampleMod"),
+            library.ForGenerator(PrefabSources.Mods).SectionFor("MOD_POI"));
+        // Mod names that differ only in case share a section, as the browser's order expects.
+        Assert.Single(new HashSet<PrefabSection> { new(PrefabSources.Mods, "ExampleMod"), new(PrefabSources.Mods, "examplemod") });
     }
 
     [Fact]

@@ -456,7 +456,6 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _prefabCategory = "POIs";
     [ObservableProperty] private string _prefabTier = "Any tier";
     [ObservableProperty] private string _prefabSize = "Any size";
-    [ObservableProperty] private IReadOnlyList<PrefabInfo> _prefabResults = [];
     [ObservableProperty] private string _prefabResultsText = "";
 
     /// <summary>The prefab chosen in the browser; while set, clicks on the map place it.</summary>
@@ -588,7 +587,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (sizeIndex == 5 && big <= 100) return false;
             return MatchesWords(p.Name, p, words);
         }
-        PrefabResults = _generatorPrefabs.All.Where(Matches).OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).ToList();
+        PrefabResults = CreatePrefabResultsView(Matches);
         PrefabResultsText = _prefabs.Count == 0
             ? "No prefabs loaded. Set the game folder under Edit > Game Folder."
             : PrefabCategory == "Favourites" && Favourites.Count == 0
