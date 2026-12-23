@@ -1368,6 +1368,8 @@ To restore a backup:
 
 The backup copies the files on the disk. It does not include changes in the editor that you did not export.
 
+Back Up World and Restore can show biome colours while the editor makes shaded map thumbnails.
+
 To make a backup:
 
 1. To include saves, close the game.
@@ -1414,6 +1416,8 @@ Use **Package** to share your maps with other players. The editor puts one or mo
 8. Click **Save as...**. If the editor shows a prefab warning, review the list before you continue. Select where to save the zip.
 
 The editor remembers the author and the website.
+
+Package can show biome colours while the editor makes shaded map thumbnails.
 
 Share other authors' prefabs only if they give you permission. The editor cannot tell if someone copied a mod prefab into `LocalPrefabs`.
 
