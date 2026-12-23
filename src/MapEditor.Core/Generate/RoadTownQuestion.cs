@@ -4,13 +4,13 @@ namespace MapEditor.Core.Generate;
 public sealed record RoadTownQuestion(string Text, string? AnywayLabel)
 {
     public static RoadTownQuestion? Build(IReadOnlyList<TownSite> sites, bool hasBuiltTowns, bool buildPlan,
-        bool takesDown = false, bool keepsPlanEdits = false)
+        bool takesDown = false, bool keepsPlanEdits = false, int plannedGroups = 0)
     {
         int unbuilt = sites.Count(site => !site.Built);
-        if (unbuilt == 0) return null;
+        if (unbuilt + plannedGroups == 0) return null;
 
-        string text = unbuilt == 1 ? "1 planned town is not built yet." : $"{unbuilt} planned towns are not built yet.";
-        text += " Roads join only built towns.";
+        string text = $"{GenerateSettingsText.TownsAndGroups(unbuilt, plannedGroups, "planned")} {(unbuilt + plannedGroups == 1 ? "is" : "are")} not built yet.";
+        text += plannedGroups == 0 ? " Roads join only built towns." : " Roads join only built towns and POI groups.";
         bool clearsPlan = buildPlan || keepsPlanEdits;
         if (buildPlan) text += "\n\nBuilding the towns clears the road plan. Then the editor plans the roads again.";
         else if (keepsPlanEdits)

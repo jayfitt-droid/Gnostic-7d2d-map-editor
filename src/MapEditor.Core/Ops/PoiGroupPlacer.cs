@@ -17,6 +17,10 @@ public sealed record PoiGroupPlacement(PoiGroupFile Group, int Ground, IReadOnly
 public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnlyList<StoredPrefabInfo>? stored = null,
     BridgeOwners? bridges = null, List<WildernessPoi>? standingWilderness = null)
 {
+    /// <summary>The lowest height for the bottom of a piece, in metres.</summary>
+    internal const int LowestPiece = 2;
+    internal const string TooLow = "The group would put a prefab under 2 m.";
+
     private readonly Dictionary<string, StoredPrefabInfo>? _stored = stored is { Count: > 0 } ? PoiCompatibility.Index(stored) : null;
 
     private PlacedPoiGroup[] _previewGroups = [];
@@ -101,8 +105,8 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
         var stats = Measure(site.Runs, site.Bounds.X0, site.Bounds.Z0, restored);
         int level = keepGround ?? stats.Level;
         long delta = (long)level - originalGround;
-        if (heights.Any(y => y + delta < 2))
-            return plan with { Blocked = "The group would put a prefab under 2 m." };
+        if (heights.Any(y => y + delta < LowestPiece))
+            return plan with { Blocked = TooLow };
         if (heights.Any(y => y + delta > int.MaxValue))
             return plan with { Blocked = "The group would put a prefab too high." };
 
@@ -173,7 +177,7 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
     }
 
     public PoiGroupPlacement Place(PoiGroup group, int x, int z, int turn, EditSession session,
-        List<WildernessPoi>? wilderness = null)
+        List<WildernessPoi>? wilderness = null, PoiGroupOrigin? stage = null)
     {
         var layout = group.Layout(turn);
         int left = x - layout.Width / 2, bottom = z - layout.Depth / 2;
@@ -201,7 +205,7 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
         long order = GroupGroundEdit.NextOrder(world);
         var ground = Level(site, plan.Ground, leaving, session);
         var identity = new PlacedPoiGroup(Guid.NewGuid(), group.File.Name, plan.Ground, ground,
-            PlacedGroupSites.Facts(layout.Members.Select(m => m.Info)), Order: order);
+            PlacedGroupSites.Facts(layout.Members.Select(m => m.Info)), Order: order) { Stage = stage };
         PlacedGroupSites.Remember(identity, site);
         foreach (var prefab in placed) prefab.Group = identity;
         var changed = plan.Replaced.Values.Aggregate(plan.Bounds, (bounds, r) => bounds.Union(r)).Clamp(world.Size, world.Size);

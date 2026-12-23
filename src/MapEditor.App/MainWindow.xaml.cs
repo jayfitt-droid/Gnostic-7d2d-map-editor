@@ -875,8 +875,8 @@ public partial class MainWindow : Window
                 SetStageStatus(GeneratorStage.Features, $"{featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} taken out for the imported ground; Generate presses them in again.");
             else if (featuresRan)
                 SetStageStatus(GeneratorStage.Features, "Not run on the imported ground yet.");
-            if (result.TownsTakenDown > 0)
-                SetStageStatus(GeneratorStage.TownSites, $"{result.TownsTakenDown} town{(result.TownsTakenDown == 1 ? " was" : "s were")} taken down for the imported ground. Generate builds them again.");
+            if (result.TownsTakenDown + result.GroupsTakenDown > 0)
+                SetStageStatus(GeneratorStage.TownSites, $"{GenerateSettingsText.TownsDown(result.TownsTakenDown, result.GroupsTakenDown, "taken down")} for the imported ground. Generate builds them again.");
             else if (townsRan)
                 SetStageStatus(GeneratorStage.TownSites, "Not run on the imported ground yet.");
             if (result.SpawnsRemoved > 0)

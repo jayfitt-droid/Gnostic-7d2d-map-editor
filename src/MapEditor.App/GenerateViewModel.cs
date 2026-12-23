@@ -64,7 +64,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         LastPlan = settings.TerrainPlan;
         Area = null;
         WholeMap = true;
-        Planned = [];
+        HidePlan();
         SelectedFeature = null;
         RefreshTownRows();
         ShapeChanged();
@@ -417,6 +417,8 @@ public sealed partial class GenerateViewModel : ObservableObject
         set
         {
             _mixer = value;
+            // The game's rules tie traders to biomes, and so the groups with a trader.
+            RefreshGroupRows();
             RefreshGenerateAll();
             RefreshWildernessRequest();
         }

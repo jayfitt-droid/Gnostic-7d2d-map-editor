@@ -46,8 +46,12 @@ public sealed class TownSiteOptions
     /// </summary>
     public bool CrossBorders { get; set; }
 
+    /// <summary>The POI groups from mods the stage places, and how many of each.</summary>
+    public List<PoiGroupRequest> Groups { get; set; } = [];
+
     public TownSiteOptions Clone() => new()
     {
+        Groups = [.. Groups],
         Seed = Seed, Rows = [.. Rows.Select(r => r.Clone())], EdgeMargin = EdgeMargin, Traders = Traders, CrossBorders = CrossBorders,
     };
 }
@@ -102,6 +106,33 @@ public sealed class TownCells
 {
     private readonly bool[] _valid;
     private readonly string?[] _biome;
+
+    /// <summary>
+    /// These cells with the areas and the cells round them unusable, so towns keep their gap from POI groups. The
+    /// panel keeps one set of cells between plans, so this makes a copy.
+    /// </summary>
+    internal TownCells KeepClear(IReadOnlyCollection<(IEnumerable<GridRect> Areas, int Gap)> sites)
+    {
+        if (sites.Count == 0) return this;
+        var valid = (bool[])_valid.Clone();
+        foreach (var (areas, gap) in sites)
+            foreach (var (cx, cz) in Touched(areas))
+                for (int z = Math.Max(0, cz - gap); z <= Math.Min(Width - 1, cz + gap); z++)
+                    for (int x = Math.Max(0, cx - gap); x <= Math.Min(Width - 1, cx + gap); x++)
+                        valid[x + z * Width] = false;
+        return new(Width, valid, _biome);
+    }
+
+    /// <summary>The cells the areas reach into.</summary>
+    internal static HashSet<(int Cx, int Cz)> Touched(IEnumerable<GridRect> areas)
+    {
+        var cells = new HashSet<(int, int)>();
+        foreach (var r in areas)
+            for (int cz = Math.Max(0, r.Z0) / TownSiteStage.Cell; cz <= (r.Z1 - 1) / TownSiteStage.Cell; cz++)
+                for (int cx = Math.Max(0, r.X0) / TownSiteStage.Cell; cx <= (r.X1 - 1) / TownSiteStage.Cell; cx++)
+                    cells.Add((cx, cz));
+        return cells;
+    }
 
     public int Width { get; }
 
@@ -183,7 +214,7 @@ public sealed class TownCells
         return new TownCells(width, valid, biome);
     }
 
-    private static bool HasRadiation(World world, GridRect rect)
+    internal static bool HasRadiation(World world, GridRect rect)
     {
         if (world.Radiation is not { } rad) return false;
         int rs = Math.Max(1, world.Size / rad.Width);
@@ -193,7 +224,7 @@ public sealed class TownCells
         return false;
     }
 
-    private static bool Steep(World world, int x, int z)
+    internal static bool Steep(World world, int x, int z)
     {
         float mid = World.HeightToMetres(world.Height[x, z]);
         for (int dz = -75; dz <= 75; dz += 75)
@@ -210,7 +241,13 @@ public sealed class TownCells
 public sealed record PlannedTown(TownSite Site, TownPlan Plan);
 
 /// <summary>What a planning run made and what it couldn't fit.</summary>
-public sealed record TownSiteResult(List<TownSite> Sites, List<string> Shortfalls);
+public sealed record TownSiteResult(List<TownSite> Sites, List<string> Shortfalls)
+{
+    public List<GroupSite> GroupSites { get; init; } = [];
+
+    /// <summary>Whole sentences on the POI groups that got no site.</summary>
+    public List<string> GroupNotes { get; init; } = [];
+}
 
 /// <summary>
 /// RWG's town planning (TownPlanner.Plan) on the world's 150 m grid: for each township, largest first, the biome with
@@ -407,11 +444,12 @@ public static class TownSiteStage
     /// Plans the towns on the sites, one after another, so each counts the street tiles and POIs of those before it.
     /// </summary>
     public static List<PlannedTown> PlanTowns(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownCells cells,
-        IReadOnlyList<TownSite> sites, CancellationToken cancel = default, TraderMode traders = TraderMode.RwgCaps)
+        IReadOnlyList<TownSite> sites, CancellationToken cancel = default, TraderMode traders = TraderMode.RwgCaps,
+        IReadOnlyList<PrefabInstance>? plannedGroups = null)
     {
         var types = mixer.Townships.ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
-        var quotas = traders == TraderMode.RwgCaps ? TraderQuotas(world, library, mixer, cells, sites.Where(s => !s.Built && types.ContainsKey(s.Township))) : null;
-        var planned = new List<PrefabInstance>();
+        var quotas = traders == TraderMode.RwgCaps ? TraderQuotas(world, library, mixer, cells, sites.Where(s => !s.Built && types.ContainsKey(s.Township)), plannedGroups) : null;
+        var planned = new List<PrefabInstance>(plannedGroups ?? []);
         var result = new List<PlannedTown>();
         var earlier = new HashSet<(int, int)>();
         for (int i = 0; i < sites.Count; i++)
@@ -458,10 +496,11 @@ public static class TownSiteStage
     /// How many trader lots each town keeps under RWG's caps: per biome, its trader's rule (rwgmixer
     /// prefab_spawn_adjust naming a trader prefab and the biome) allows max_count less those already in the world;
     /// the biggest towns of the biome get one each, and a second each, biggest first, while the biome is under
-    /// min_count. Null (one per town) when rwgmixer ties no trader to a biome.
+    /// min_count. Null (one per town) when rwgmixer ties no trader to a biome. Traders in <paramref name="plannedGroups"/>
+    /// count as built.
     /// </summary>
     internal static Dictionary<TownSite, int>? TraderQuotas(World world, PrefabLibrary library, RwgMixer mixer, TownCells cells,
-        IEnumerable<TownSite> sites)
+        IEnumerable<TownSite> sites, IReadOnlyList<PrefabInstance>? plannedGroups = null)
     {
         var traderNames = library.All.Where(p => p.IsTrader && !p.IsPart && !p.IsStreetTile).Select(p => p.Name).ToList();
         var rules = new Dictionary<string, SpawnAdjust>(StringComparer.OrdinalIgnoreCase);
@@ -482,7 +521,7 @@ public static class TownSiteStage
         foreach (var group in byBiome)
         {
             var rule = rules[group.Key];
-            int existing = world.Prefabs.Count(p => p.Name.Contains(rule.PartialName, StringComparison.OrdinalIgnoreCase));
+            int existing = world.Prefabs.Concat(plannedGroups ?? []).Count(p => p.Name.Contains(rule.PartialName, StringComparison.OrdinalIgnoreCase));
             int left = Math.Max(0, rule.MaxCount - existing), need = Math.Max(0, rule.MinCount - existing);
             var towns = group.Select(e => e.Site).OrderByDescending(s => s.Cells.Count).ToList();
             int given = 0;

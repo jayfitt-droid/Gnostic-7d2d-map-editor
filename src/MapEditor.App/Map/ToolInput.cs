@@ -137,7 +137,16 @@ public sealed record TownPreview(
     public bool TooSmall { get; init; }
     public IReadOnlyList<IReadOnlyList<Point>> OffRoads { get; init; } = [];
     public bool Handles { get; init; }
+
+    /// <summary>Planned POI groups, drawn in their real shape.</summary>
+    public IReadOnlyList<GroupPreview> Groups { get; init; } = [];
 }
+
+/// <summary>
+/// A planned POI group: its box in map coordinates, the outline of its site from the box's north-west corner in metres, and
+/// the group seen from above once that picture is ready.
+/// </summary>
+public sealed record GroupPreview(Rect MapRect, Geometry Outline, ImageSource? Picture);
 
 /// <summary>
 /// The Generate panel's area to generate, or the one being dragged, in map coordinates.

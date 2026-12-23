@@ -371,6 +371,8 @@ public sealed class PrefabGroup
                 GroundRecord = record,
                 Order = order,
                 Blend = BlendOf(landing),
+                // A copy is the user's own, so taking down the towns leaves it.
+                Stage = paste ? null : landing.Group.Stage is { } stage ? stage with { Turn = stage.Turn + steps & 3 } : null,
                 Facts = PlacedGroupSites.Facts(targets.Where(t => t.Prefab.Group == landing.Group).Select(t => t.Info)),
             };
             identities.Add(landing.Group, identity);

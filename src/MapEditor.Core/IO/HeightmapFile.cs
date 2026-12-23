@@ -6,7 +6,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.IO;
 
-public readonly record struct HeightmapImportResult(int TownsTakenDown, int SpawnsRemoved);
+public readonly record struct HeightmapImportResult(int TownsTakenDown, int SpawnsRemoved, int GroupsTakenDown = 0);
 
 /// <summary>Heightmap import/export for use with other tools (World Machine, Gaea, image editors).</summary>
 public static class HeightmapFile
@@ -106,7 +106,7 @@ public static class HeightmapFile
     private static HeightmapImportResult UpdateTownsAndSpawns(World world, GeneratorSettings? generator,
         PrefabLibrary library, EditSession session)
     {
-        int towns = 0, spawns = 0;
+        int towns = 0, spawns = 0, groups = 0;
         if (generator is not null)
         {
             if (generator.Sites.Any(s => s.Built))
@@ -114,6 +114,7 @@ public static class HeightmapFile
                 session.TouchList(generator.Sites, s => s.Clone(), GridRect.Empty);
                 towns = TownSiteStage.TakeDown(world, library, generator.Sites, area: null, session);
             }
+            groups = TownOutput.ForgetGroups(world, library, generator, session);
             generator.Done.Remove(GeneratorStage.TownSites);
             generator.RanEmpty.Remove(GeneratorStage.TownSites);
 
@@ -133,6 +134,6 @@ public static class HeightmapFile
             }
         }
 
-        return new(towns, spawns);
+        return new(towns, spawns, groups);
     }
 }

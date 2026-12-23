@@ -8,7 +8,11 @@ namespace MapEditor.Core.Generate;
 
 /// <summary>The game data the Generate stages read.</summary>
 public sealed record GeneratorData(StampLibrary Stamps, RwgMixer Mixer, PrefabLibrary Prefabs, BiomeTable Biomes,
-    IReadOnlyList<StoredPrefabInfo>? StoredPrefabs = null);
+    IReadOnlyList<StoredPrefabInfo>? StoredPrefabs = null)
+{
+    /// <summary>The POI groups from installed mods, for the town sites stage.</summary>
+    public IReadOnlyList<PoiGroup> Groups { get; init; } = [];
+}
 
 /// <summary>What one stage did, in a line, and how long it took.</summary>
 public sealed record StageReport(GeneratorStage Stage, string Summary, TimeSpan Time)
@@ -129,7 +133,7 @@ public static class GeneratorRunner
                     GeneratorStage.Terrain => Summarize(RunTerrain(generator, session, stageProgress, cancel),
                         run => Terrain(run.Result.Terrain, settings.Terrain.Seed)
                             + (run.Result.BiomeBands is { } bands ? $" {bands.Summary}" : "")),
-                    GeneratorStage.TownSites => Summarize(RunTowns(generator, settings, session, runAgain, seed, cancel),
+                    GeneratorStage.TownSites => Summarize(RunTowns(generator, settings, world, session, runAgain, seed, cancel),
                         run => Towns(run, settings.Towns.Seed)),
                     GeneratorStage.Features => Summarize(generator.Features(session, stageProgress, cancel),
                         run => Features(run.Result, settings.Features.Seed)),
@@ -172,19 +176,20 @@ public static class GeneratorRunner
     }
 
     private static StageRun<TownBuildResult> RunTowns(GeneratorStages generator, GeneratorSettings settings,
-        EditSession session, bool runAgain, int? seed, CancellationToken cancel)
+        World world, EditSession session, bool runAgain, int? seed, CancellationToken cancel)
     {
-        if (!runAgain || (seed is null && settings.Sites.Any(s => !s.Built) && !settings.Sites.Any(s => s.Built)))
+        if (!runAgain || (seed is null && TownOutput.HasPlanned(settings) && !TownOutput.HasBuilt(settings, world)))
             return generator.Towns(session, cancel: cancel);
 
         var plan = generator.ReplanTowns(session, cancel);
         // As Generate all does: no new site to build leaves the stage marked as run with nothing placed.
-        if (!settings.Sites.Any(s => !s.Built))
-            return new(new([], 0), plan.Changes, 0, plan.Notes);
+        if (!TownOutput.HasPlanned(settings))
+            return new(new([], 0) { GroupNotes = plan.Result.SitePlan.GroupNotes }, plan.Changes, 0, plan.Notes);
         var build = generator.Towns(session, cancel: cancel);
         var changes = build.Changes with
         {
             Towns = plan.Changes.Towns + build.Changes.Towns,
+            Groups = plan.Changes.Groups + build.Changes.Groups,
             Features = plan.Changes.Features + build.Changes.Features,
             Highways = plan.Changes.Highways + build.Changes.Highways,
             Wilderness = plan.Changes.Wilderness + build.Changes.Wilderness,
@@ -192,7 +197,11 @@ public static class GeneratorRunner
             // Build tries the surviving bridges again. Count each bridge by its final outcome.
             BridgesDropped = plan.Changes.BridgesDropped + build.Changes.BridgesDropped,
         };
-        return build with { Changes = changes, Notes = [.. plan.Notes, .. build.Notes] };
+        return build with
+        {
+            Result = build.Result with { GroupNotes = [.. plan.Result.SitePlan.GroupNotes, .. build.Result.GroupNotes] },
+            Changes = changes, Notes = [.. plan.Notes, .. build.Notes],
+        };
     }
 
     /// <summary>A stage's name as the Generate panel shows it, in lower case.</summary>
@@ -213,8 +222,10 @@ public static class GeneratorRunner
     {
         var towns = run.Result.Towns;
         int pois = towns.Sum(t => t.Plan.PoiCount), traders = towns.Sum(t => t.Plan.TraderCount);
-        return $"{towns.Count} towns, {pois:N0} POIs, {traders} traders (seed {seed})"
-               + (run.Notes.Count > 0 ? ". No room for all of: " + string.Join("; ", run.Notes) : "");
+        int groups = run.Result.Groups;
+        return $"{towns.Count} towns, {(groups > 0 ? GenerateSettingsText.PoiGroups(groups) + ", " : "")}{pois:N0} POIs, {traders} traders (seed {seed})"
+               + (run.Notes.Count > 0 ? ". No room for all of: " + string.Join("; ", run.Notes) : "")
+               + (run.Result.GroupNotes.Count > 0 ? ". " + string.Join(" ", run.Result.GroupNotes) : "");
     }
 
     private static string Features(FeatureResult result, int seed)

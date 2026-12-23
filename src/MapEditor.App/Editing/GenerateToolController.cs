@@ -1,9 +1,11 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Media;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.App.Editing;
 
@@ -112,6 +114,13 @@ public sealed class GenerateToolController
                     || _vm.SelectedTool is EditorTool.GenerateArea or EditorTool.Features;
         var previews = G.Planned.Select(t => TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, t.Plan,
             t.Plan.Tiles.Where(tile => tile.District is not null), Rect.Empty)).ToList();
+        if (G.PlannedGroups.Count == 0)
+        {
+            _groupOutlines.Clear();
+            _groupPictures.Clear();
+        }
+        else
+            previews.Add(new TownPreview(Rect.Empty, [], [], [], [], []) { Groups = [.. G.PlannedGroups.Select(s => Preview(world, s))] });
         if (show)
         {
             Rect? area = !G.WholeMap && G.Area is { } a ? MapRect(world, a) : null;
@@ -126,5 +135,38 @@ public sealed class GenerateToolController
         }
         else _map.TerrainTiles = null;
         _map.TownPreviews = previews;
+    }
+
+    private readonly Dictionary<(PoiGroup Group, int Turn), Geometry> _groupOutlines = [];
+    private readonly HashSet<PoiGroupRow> _groupPictures = [];
+
+    private GroupPreview Preview(World world, GroupSite site)
+    {
+        // Pieces can be turned on or off after the plan, and then the group's size is no longer the saved one.
+        var row = G.InstalledGroup(site.Key) is { Group.Width: > 0 } installed ? installed : null;
+        var (width, depth) = row?.Group.Size(site.Turn) ?? (site.Width, site.Depth);
+        int left = site.X - width / 2, bottom = site.Z - depth / 2;
+        var rect = new Rect(left, world.Size - bottom - depth, width, depth);
+        if (row is null) return new(rect, new RectangleGeometry(new Rect(0, 0, width, depth)), null);
+        if (_groupPictures.Add(row)) _ = LoadPicture(row);
+        return new(rect, Outline(row.Group, site.Turn), row.Picture(site.Turn));
+    }
+
+    private async Task LoadPicture(PoiGroupRow row)
+    {
+        await row.LoadPreview();
+        if (row.Picture(0) is not null) Refresh();
+    }
+
+    private Geometry Outline(PoiGroup group, int turn)
+    {
+        if (_groupOutlines.TryGetValue((group, turn), out var known)) return known;
+        var layout = group.Layout(turn);
+        var shape = new GeometryGroup { FillRule = FillRule.Nonzero };
+        foreach (var r in layout.Rectangles())
+            shape.Children.Add(new RectangleGeometry(new Rect(r.X0, layout.Depth - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0)));
+        var outline = shape.GetOutlinedPathGeometry();
+        outline.Freeze();
+        return _groupOutlines[(group, turn)] = outline;
     }
 }

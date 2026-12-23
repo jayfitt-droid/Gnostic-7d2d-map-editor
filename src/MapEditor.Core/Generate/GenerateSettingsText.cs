@@ -83,8 +83,76 @@ public static class GenerateSettingsText
         return (title, string.Join(" ", details));
     }
 
-    public static (string Count, string Area) TownEstimate(IEnumerable<TownRow> rows)
+    /// <summary>The number of POI groups with the right word, for the summaries and status lines.</summary>
+    public static string PoiGroups(int count) => count == 1 ? "1 POI group" : $"{count:N0} POI groups";
+
+    /// <summary>The closed header of the POI groups list.</summary>
+    public static string PoiGroupList(IEnumerable<PoiGroupRequest> groups) => groups.Sum(g => g.Count) switch
     {
+        0 => "Off",
+        1 => "1 group",
+        var count => $"{count:N0} groups",
+    };
+
+    /// <summary>Towns and POI groups in a sentence: only what there is, and towns when there is neither.</summary>
+    public static string TownsAndGroups(int towns, int groups, string kind = "")
+    {
+        string words = kind.Length == 0 ? "" : kind + " ";
+        string townText = $"{towns} {words}town{(towns == 1 ? "" : "s")}";
+        string groupText = $"{groups} {words}POI group{(groups == 1 ? "" : "s")}";
+        return groups == 0 ? townText : towns == 0 ? groupText : $"{townText} and {groupText}";
+    }
+
+    /// <summary>The town plan's line in the panel. The totals are those of the towns.</summary>
+    public static string TownPlan(int towns, int tiles, int pois, int traders, IReadOnlyCollection<GroupSite> groups)
+    {
+        if (towns == 0 && groups.Count == 0) return "No towns planned.";
+        if (towns == 0) return $"{PoiGroups(groups.Count)} planned: "
+            + string.Join(", ", groups.GroupBy(g => g.Name).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}")) + ".";
+        return $"{TownsAndGroups(towns, groups.Count)} planned: {tiles} street tiles, {pois} POIs, {traders} traders"
+            + (groups.Count > 0 ? " in the towns." : ".");
+    }
+
+    /// <summary>What the question before a new town plan says about the built towns and groups; empty for none.</summary>
+    public static string TakeDownForPlan(int towns, int groups) => towns + groups == 0 ? ""
+        : $"The editor will take down {TownsAndGroups(towns, groups, "built")}. "
+          + (groups > 0 ? "POI groups you placed by hand stay. " : "");
+
+    /// <summary>"2 towns and 1 POI group were taken down", or empty for none.</summary>
+    public static string TownsDown(int towns, int groups, string did, string kind = "") => towns + groups == 0 ? ""
+        : $"{TownsAndGroups(towns, groups, kind)} {(towns + groups == 1 ? "was" : "were")} {did}";
+
+    public static string BiomeName(string tag) => tag == "burntforest" ? "burnt forest" : tag;
+
+    /// <summary>Why a group has no place on the map, to end a sentence.</summary>
+    public static string NoLandInBiomes(IReadOnlyList<string> biomes, bool canCross) =>
+        $"no land in its biome{(biomes.Count == 1 ? "" : "s")} ({string.Join(", ", biomes.Select(BiomeName))}) is big enough, without water, mountains and radiation."
+        + (canCross ? CrossHint : "");
+
+    /// <summary>Why a group has no place left beside what is on the map, to end a sentence.</summary>
+    public static string NoFreeSite(GroupBiomes home, bool canCross) =>
+        home.IsHome ? $"no free site is left in its biome ({BiomeName(home.Tags![0])})." + (canCross ? CrossHint : "") : "no free site is left.";
+
+    private const string CrossHint = " \"Let towns cross biome borders\" lets part of it stand in another biome.";
+
+    /// <summary>The biomes in a row of the POI groups list.</summary>
+    public static string GroupBiomeList(GroupBiomes biomes) =>
+        biomes.Tags is null || TownSiteStage.BiomeTags.All(biomes.Allows) ? "any biome" : string.Join(", ", biomes.Tags.Select(BiomeName));
+
+    public static string GroupNotInstalled(string name) => $"{name} is not installed, so it was skipped.";
+
+    public static string GroupPiecesMissing(string name) => $"{name} was skipped: none of its prefabs are available.";
+
+    /// <summary>A planned group that Build left out. <paramref name="reason"/> ends the sentence.</summary>
+    public static string GroupSkipped(string name, string reason) => $"{name} was skipped: {reason}";
+
+    /// <summary>A group that got no site. <paramref name="reason"/> ends the sentence.</summary>
+    public static string GroupShortfall(string name, int missing, int wanted, string reason) =>
+        missing == wanted ? $"No room for {name}: {reason}" : $"No room for {missing} of {wanted} {name}: {reason}";
+
+    public static (string Count, string Area) TownEstimate(IEnumerable<TownRow> rows, IEnumerable<PoiGroupRequest>? groups = null)
+    {
+        int groupCount = groups?.Sum(g => g.Count) ?? 0;
         long count = 0;
         decimal tiles = 0;
         foreach (var row in rows)
@@ -93,8 +161,8 @@ public static class GenerateSettingsText
             tiles += row.Count * (row.MinTiles + (decimal)row.MaxTiles) / 2;
         }
 
-        if (count == 0) return ("No towns requested.", "");
-        string towns = count == 1 ? "1 town requested" : $"{count:N0} towns requested";
+        if (count == 0) return (groupCount == 0 ? "No towns requested." : $"{PoiGroups(groupCount)} requested", "");
+        string towns = (count == 1 ? "1 town" : $"{count:N0} towns") + (groupCount == 0 ? "" : $" and {PoiGroups(groupCount)}") + " requested";
         return (towns, $"≈ {tiles:N0} tiles · {tiles * 0.0225m:N1} km²");
     }
 }
