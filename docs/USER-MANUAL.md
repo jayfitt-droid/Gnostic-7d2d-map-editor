@@ -1015,6 +1015,8 @@ Open **Lakes & rivers** to change these settings.
 
 Under **Place by hand**, click **Place on the map** to start the tool. Select a feature in **Place**, then click empty ground. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
 
+A POI on level ground in the feature keeps its height and its level ground. The ground around the POI slopes to the restored ground, and a larger height difference makes a wider slope.
+
 Features you place by hand stay when you click **Generate features** or **Re-roll**. **More actions > Remove all, including placed by hand** removes them too.
 
 If a terrain run removes a long river that you placed by hand, the next Features run puts it back. Its water level follows the new ground.
