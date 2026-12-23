@@ -11,16 +11,19 @@ public readonly record struct HeightmapImportResult(int TownsTakenDown, int Spaw
 /// <summary>Heightmap import/export for use with other tools (World Machine, Gaea, image editors).</summary>
 public static class HeightmapFile
 {
+    private const int ProgressRows = 256;
+
     /// <summary>
     /// Writes the heightmap. ".raw" uses the game's dtm format (uint16 = metres * 257, rows from the south);
     /// ".png" writes a north-up 16-bit greyscale image with the same values.
     /// </summary>
-    public static void Export(Grid<ushort> height, string path)
+    public static void Export(Grid<ushort> height, string path, IProgress<double>? progress = null)
     {
         if (path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
         {
             Png.WriteRows(path, height.Width, height.Height, PngPixelFormat.Gray16, (y, row) =>
             {
+                if (y % ProgressRows == 0) progress?.Report((double)y / height.Height);
                 var src = height.Row(height.Height - 1 - y);
                 for (int x = 0; x < src.Length; x++)
                 {
@@ -28,6 +31,7 @@ public static class HeightmapFile
                     row[x * 2 + 1] = (byte)(src[x] >> 8);
                 }
             });
+            progress?.Report(1);
         }
         else
         {
@@ -39,7 +43,7 @@ public static class HeightmapFile
     /// Reads a heightmap of exactly <paramref name="size"/> square. 16-bit PNGs and .raw files use the game's
     /// units (metres * 257); 8-bit PNGs are read as 1 metre per step; 1-, 2- and 4-bit greyscale is first scaled to 0-255. PNG heights use grey or red and ignore alpha.
     /// </summary>
-    public static Grid<ushort> Import(string path, int size)
+    public static Grid<ushort> Import(string path, int size, IProgress<double>? progress = null)
     {
         Grid<ushort> grid;
         if (path.EndsWith(".png", StringComparison.OrdinalIgnoreCase))
@@ -52,6 +56,7 @@ public static class HeightmapFile
             {
                 Png.ReadRows(path, PngPixelFormat.Gray16, null, (y, row) =>
                 {
+                    if (y % ProgressRows == 0) progress?.Report((double)y / size);
                     var dst = grid.Row(size - 1 - y);
                     for (int x = 0; x < size; x++) dst[x] = (ushort)(row[x * 2] | row[x * 2 + 1] << 8);
                 });
@@ -60,10 +65,12 @@ public static class HeightmapFile
             {
                 Png.ReadRows(path, PngPixelFormat.Rgba8, null, (y, row) =>
                 {
+                    if (y % ProgressRows == 0) progress?.Report((double)y / size);
                     var dst = grid.Row(size - 1 - y);
                     for (int x = 0; x < size; x++) dst[x] = (ushort)(row[x * 4] * 257);
                 });
             }
+            progress?.Report(1);
         }
         else
         {
@@ -72,6 +79,23 @@ public static class HeightmapFile
                 throw new InvalidDataException($"The heightmap is {grid.Width}x{grid.Height}; this world needs {size}x{size}.");
         }
         return grid;
+    }
+
+    /// <summary>Applies the heightmap as one background edit. Returns null if the edit fails and rolls back.</summary>
+    public static async Task<HeightmapImportResult?> ApplyImportedAsync(EditRunner edits, World world,
+        Grid<ushort> imported, GeneratorSettings? generator, PrefabLibrary library, List<PlacedBridge>? bridges = null,
+        Action<EditSession>? prepare = null)
+    {
+        HeightmapImportResult result = default;
+        bool ok = await edits.RunInBackgroundAsync(world, "Import Heightmap", session =>
+        {
+            result = ApplyImported(world, imported, generator, library, session, bridges);
+        }, prepare: session =>
+        {
+            if (generator is not null) GeneratorEditState.Touch(session, generator, trackCompletion: true);
+            prepare?.Invoke(session);
+        });
+        return ok ? result : null;
     }
 
     /// <summary>
