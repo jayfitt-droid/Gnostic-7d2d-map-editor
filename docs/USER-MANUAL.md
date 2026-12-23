@@ -145,7 +145,6 @@ The tools with settings have a tool panel. These are the terrain brushes, **Stam
 
 The buttons that build or remove are at the bottom of the panel. A button is grey when it cannot do anything.
 
-- To show or hide the panel, click **∨** at the right of the ribbon, or click **View > Tool Panel**.
 - To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
 - To read the full hint of the tool, point at the name of the tool at the top of the panel.
 
