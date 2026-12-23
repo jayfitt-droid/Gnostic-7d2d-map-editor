@@ -220,10 +220,15 @@ public static partial class HighwayStage
             // A group with no open end is a whole road, for example a ring road between two exits of one city.
             if (reachesBuiltRoad || reachedTowns.Count > 1 || !hasOpenEnd) connected.UnionWith(reachedTowns);
         }
+        connected.UnionWith(towns.Where(t => t.Exits.Any(e => BuiltRoadAt(world, e.Point + Outward(e.Dir)))));
+        // A town also has a road if its streets run into a town that has one.
+        var reached = new Queue<Town>(connected);
+        while (reached.TryDequeue(out var town))
+            foreach (var other in town.Touching)
+                if (connected.Add(other)) reached.Enqueue(other);
         return plan with
         {
-            Unconnected = [.. towns.Where(t => !connected.Contains(t)
-                    && !t.Exits.Any(e => BuiltRoadAt(world, e.Point + Outward(e.Dir))))
+            Unconnected = [.. towns.Where(t => !connected.Contains(t))
                 .Select(t => new RoadPlanPoint(t.Centre))],
         };
     }
