@@ -646,8 +646,8 @@ public partial class MainWindow : Window
 
     /// <summary>
     /// True (and says so) while the editor is busy: a save, export or load, a validation, a Generate stage, town
-    /// planning, a map image export or an update download. Most of these read or write the live world on another
-    /// thread, so nothing may edit it until they finish.
+    /// planning, a heightmap import or export, a map image export or an update download. Most of these read or write
+    /// the live world on another thread, so nothing may edit it until they finish.
     /// </summary>
     private bool RefuseWhileBusy()
     {
@@ -848,27 +848,48 @@ public partial class MainWindow : Window
 
     // ---- heightmap import/export -------------------------------------------
 
-    private void ImportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void ImportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (_world is not { } world || RefuseWhileBusy()) return;
+        if (RefuseWhileBusy() || _world is not { } world) return;
         var dialog = new OpenFileDialog { Title = "Import heightmap", Filter = "Heightmaps (*.png;*.raw)|*.png;*.raw" };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) != true || !CanResumeWorldWork(world)) return;
+
+        string path = dialog.FileName;
+        int size = world.Size;
+        var gen = _projectSettings.Generator;
+        var prefabs = _vm.GeneratorPrefabs;
+        var bridges = _projectSettings.Bridges;
+        var panel = _vm.Generate;
+        bool reading = true;
+        _vm.IsBusy = true;
         try
         {
-            var imported = HeightmapFile.Import(dialog.FileName, world.Size);
-            var gen = _projectSettings.Generator;
+            _vm.Report("Reading the heightmap...", MessageKind.Progress);
+            var progress = new Progress<double>(f =>
+            {
+                // Progress posts to the dispatcher and can arrive after the read has finished.
+                if (reading) _vm.Report($"Reading the heightmap... {f:P0}", MessageKind.Progress);
+            });
+            var imported = await Task.Run(() => HeightmapFile.Import(path, size, progress));
+            reading = false;
+            // The window was asked to close during the read: don't change a world that is on its way out.
+            if (!CanResumeWorldWork(world, ownsBusyState: true))
+            {
+                _vm.Status = "Heightmap import stopped; nothing was changed.";
+                return;
+            }
+
             // The import takes the features out of the world and clears the Features mark (#704).
             int featuresOut = gen is null ? 0 : StagePlacementCounts.DrawnFeatureStamps(gen.PlacedFeatures);
             bool featuresRan = gen is not null && GeneratorPlan.IsComplete(gen, GeneratorStage.Features);
             bool townsRan = gen is not null && GeneratorPlan.Mark(gen, GeneratorStage.TownSites) != StageMark.NotRun;
             bool spawnsRan = gen is not null && GeneratorPlan.IsComplete(gen, GeneratorStage.Spawns);
-            HeightmapImportResult result = default;
-            if (!_edits.Run(world, "Import Heightmap", session =>
-                {
-                    result = HeightmapFile.ApplyImported(world, imported, gen, _vm.GeneratorPrefabs, session, _projectSettings.Bridges);
-                    // Restore the card text after undo restores the generator's completion marks.
-                    if (gen is not null) GeneratorUndoState.TouchPanel(session, _vm.Generate);
-                }))
+            // Generate's settings controls use IsRunning, including the seeds captured for undo.
+            panel.IsRunning = true;
+            _vm.Report("Applying the heightmap...", MessageKind.Progress);
+            // Restore the card text after undo restores the generator's completion marks.
+            if (await HeightmapFile.ApplyImportedAsync(_edits, world, imported, gen, prefabs, bridges,
+                    prepare: gen is null ? null : session => GeneratorUndoState.TouchPanel(session, panel)) is not { } result)
                 return;
             _vm.Generate.RefreshFeatures();
             if (featuresOut > 0)
@@ -888,37 +909,64 @@ public partial class MainWindow : Window
             Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
             _prefabTools.Refresh();
             _townTools.Refresh();
-            if (gen is not null)
-                _ = ReplanTownsAsync();
-            else
+            if (gen is null)
                 _genTools.Refresh();
-            _vm.Status = "Imported " + Path.GetFileName(dialog.FileName);
+            _vm.Status = "Imported " + Path.GetFileName(path);
         }
-        catch (Exception ex) when (IsBadInput(ex))
+        catch (Exception ex) when (IsBadInput(ex) || ex is OutOfMemoryException)
         {
+            reading = false;
+            _vm.Report("Heightmap import failed", MessageKind.Error);
             ThemedMessageBox.Show(this, ex.Message, "Import Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
+            return;
         }
+        finally
+        {
+            reading = false;
+            panel.IsRunning = false;
+            _vm.IsBusy = false;
+        }
+
+        // Planning is skipped while the editor is busy, so it starts only now.
+        if (gen is not null) _ = ReplanTownsAsync();
     }
 
-    private void ExportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
+    private async void ExportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
     {
-        if (_world is not { } world) return;
+        if (RefuseWhileBusy() || _world is not { } world) return;
         var dialog = new SaveFileDialog
         {
             Title = "Export heightmap",
             Filter = "16-bit PNG (*.png)|*.png|Game RAW (*.raw)|*.raw",
             FileName = world.Name + "_height",
         };
-        if (dialog.ShowDialog(this) != true) return;
+        if (dialog.ShowDialog(this) != true || !CanResumeWorldWork(world)) return;
+
+        string path = dialog.FileName;
+        var height = world.Height;
+        bool exporting = true;
+        _vm.IsBusy = true;
         try
         {
-            HeightmapFile.Export(world.Height, dialog.FileName);
-            _vm.Status = "Exported " + Path.GetFileName(dialog.FileName);
+            _vm.Report("Exporting the heightmap...", MessageKind.Progress);
+            var progress = new Progress<double>(f =>
+            {
+                if (exporting) _vm.Report($"Exporting the heightmap... {f:P0}", MessageKind.Progress);
+            });
+            await Task.Run(() => HeightmapFile.Export(height, path, progress));
+            exporting = false;
+            _vm.Status = "Exported " + Path.GetFileName(path);
         }
-        catch (Exception ex) when (IsWriteError(ex))
+        catch (Exception ex) when (IsWriteError(ex) || ex is OutOfMemoryException)
         {
+            exporting = false;
             _vm.Report("Heightmap export failed", MessageKind.Error);
             ThemedMessageBox.Show(this, ex.Message, "Export Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+        finally
+        {
+            exporting = false;
+            _vm.IsBusy = false;
         }
     }
 
