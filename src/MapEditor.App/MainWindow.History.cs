@@ -150,6 +150,7 @@ public partial class MainWindow
         Map.InvalidateRegion(bounds);
         Map.InvalidateVisual();
         foreach (var tool in _mapTools!) tool.Restore?.Invoke(rolledBack);
+        _poiGroupTools.InvalidatePlan();
         _clipboard.Cancel();
         UpdateLandOutline();
         QueueWorldStats();
@@ -161,6 +162,7 @@ public partial class MainWindow
 
     private void OnWorldEdited()
     {
+        _poiGroupTools.InvalidatePlan();
         _bridgeTools.Refresh();
         _mountainRangeTools.Cancel();
         _clipboard.Cancel();

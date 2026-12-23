@@ -89,6 +89,28 @@ public sealed class GroundRecordTests
     }
 
     [Fact]
+    public void PinHeights_stops_picked_cells_from_restoring_old_and_current_height_runs()
+    {
+        using var bytes = new MemoryStream();
+        using (var deflate = new DeflateStream(bytes, CompressionLevel.Optimal, leaveOpen: true))
+        {
+            deflate.Write(Convert.FromHexString(
+                "01020000000A000000020000000A000A00"            // Legacy short height deltas, 10 each
+                + "03030000000A000000020000001400000014000000"  // Legacy int height deltas, 20 each
+                + "04040000000A00000002000000F401E803F401E803"  // Current heights, 500 before and 1000 after
+                + "00"));
+        }
+        var world = TestWorlds.Blank(Size);
+        for (int z = 2; z <= 4; z++) world.Height.Row(z)[10..12].Fill(1000);
+
+        var pinned = GroundRecord.PinHeights(world, bytes.ToArray(), (x, _) => x == 10);
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Restore", session => GroundRecord.Restore(world, pinned, session)));
+
+        Assert.Equal([1000, 1000, 1000], new[] { 2, 3, 4 }.Select(z => (int)world.Height[10, z]));
+        Assert.Equal([1010, 1020, 500], new[] { 2, 3, 4 }.Select(z => (int)world.Height[11, z]));
+    }
+
+    [Fact]
     public void Restoring_a_record_without_heights_keeps_the_new_ground_and_a_later_road_that_regraded_a_cell()
     {
         var world = TestWorlds.Flat(Size, metres: 0, roads: true, name: "Ground record");

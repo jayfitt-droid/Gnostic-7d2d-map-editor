@@ -425,6 +425,13 @@ public sealed partial class MapView : FrameworkElement
 
     private PrefabGhost? _prefabGhost;
 
+    private PrefabGhost? _groupGhost;
+    public PrefabGhost? GroupGhost
+    {
+        get => _groupGhost;
+        set { _groupGhost = value; InvalidateVisual(); }
+    }
+
     /// <summary>The prefab the Prefabs tool is about to place or drop.</summary>
     public PrefabGhost? PrefabGhost
     {
@@ -1814,16 +1821,20 @@ public sealed partial class MapView : FrameworkElement
 
     private void DrawPrefabGhost(DrawingContext dc)
     {
-        if (_prefabGhost is not { } ghost) return;
-        foreach (var r in ghost.Replaces)
-            dc.DrawRectangle(GhostReplaceFill, GhostReplacePen, new Rect(MapToScreen(r.TopLeft), MapToScreen(r.BottomRight)));
+        if ((_groupGhost ?? _prefabGhost) is not { } ghost) return;
+        void DrawReplacements()
+        {
+            foreach (var r in ghost.Replaces)
+                dc.DrawRectangle(GhostReplaceFill, GhostReplacePen, new Rect(MapToScreen(r.TopLeft), MapToScreen(r.BottomRight)));
+        }
+        if (_groupGhost is null) DrawReplacements();
         if (ghost.Lot is { } lot)
             dc.DrawRectangle(null, ghost.LotFits ? LotPen : GhostWarnPen, new Rect(MapToScreen(lot.TopLeft), MapToScreen(lot.BottomRight)));
         var screen = new Rect(MapToScreen(ghost.MapRect.TopLeft), MapToScreen(ghost.MapRect.BottomRight));
         var pen = ghost.Warning ? GhostWarnPen : GhostPen;
         // The prefab seen from above, see-through so the map under it still shows, for lining it up with roads.
         // Until its picture is built (Built redraws) the plain tint stands in.
-        if (ghost.Info is { } info && _detail.Get(info, ghost.Rotation) is { } picture)
+        if ((ghost.Picture ?? (ghost.Info is { } info ? _detail.Get(info, ghost.Rotation) : null)) is { } picture)
         {
             dc.PushOpacity(GhostPictureOpacity);
             dc.DrawImage(picture, screen);
@@ -1831,6 +1842,7 @@ public sealed partial class MapView : FrameworkElement
             dc.DrawRectangle(ghost.Warning ? GhostWarnFill : null, pen, screen);
         }
         else dc.DrawRectangle(ghost.Warning ? GhostWarnFill : GhostFill, pen, screen);
+        if (_groupGhost is not null) DrawReplacements();
         if (ghost.Front >= 0) DrawFrontArrow(dc, screen, ghost.Front, pen);
     }
 

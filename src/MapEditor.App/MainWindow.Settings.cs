@@ -68,6 +68,7 @@ public partial class MainWindow
         PrefabSourceSettings.SetForFolder(_settings.PrefabSourcesByGameFolder, folder, enabled);
         if (!_settings.Save()) _vm.Report("Couldn't save the prefab source settings. Details are in crash.log.", MessageKind.Warning);
         UpdateGeneratorPrefabs();
+        _groupRowsLoad = InstallGroupRows(_install, _vm.GeneratorPrefabs);
     }
 
     internal async Task SetPrefabSourcesAsync(PrefabSources enabled)

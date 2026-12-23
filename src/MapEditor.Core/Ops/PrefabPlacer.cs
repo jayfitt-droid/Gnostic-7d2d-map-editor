@@ -185,14 +185,9 @@ public static class PrefabPlacer
                 if (blend == 0) continue;
                 float t = MathF.Sqrt(dx * dx + dz * dz) / blend;
                 if (t >= 1) continue;
-                float s = t * t * (3 - 2 * t);
                 float r = Math.Min((roadDistance?[i] ?? float.MaxValue) / RoadClearance, tile / StreetTileClearance);
                 if (r <= 0) continue;
-                if (roadDistance is not null || r < 1)
-                {
-                    r = Math.Min(r, 1);
-                    s = 1 - (1 - s) * r * r * (3 - 2 * r);
-                }
+                float s = BlendFraction(t, r, roadDistance is not null);
                 ushort raw = world.Height[x, z];
                 if (raw == flat) continue;
                 float current = World.HeightToMetres(raw);
@@ -200,6 +195,14 @@ public static class PrefabPlacer
             }
         }
         return area;
+    }
+
+    internal static float BlendFraction(float t, float clearance, bool hasRoads)
+    {
+        float s = t * t * (3 - 2 * t);
+        if (!hasRoads && clearance >= 1) return s;
+        float r = Math.Min(clearance, 1);
+        return 1 - (1 - s) * r * r * (3 - 2 * r);
     }
 
     /// <summary>The distance to the nearest protected street tile, zero inside its footprint.</summary>
@@ -239,7 +242,7 @@ public static class PrefabPlacer
     /// The distance (in metres, up to <paramref name="reach"/>) from each cell of <paramref name="area"/> to the
     /// nearest road pixel, row by row; null when there are no roads near.
     /// </summary>
-    private static float[]? RoadDistance(World world, GridRect area, int reach)
+    internal static float[]? RoadDistance(World world, GridRect area, int reach)
     {
         int w = area.X1 - area.X0, d = area.Z1 - area.Z0;
         float[]? result = null;
@@ -615,7 +618,7 @@ public static class PrefabPlacer
     }
 
     /// <summary>The same, with the saved size of a prefab the library doesn't have.</summary>
-    private static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab, StoredPrefabInfo? stored)
+    internal static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab, StoredPrefabInfo? stored)
     {
         if (stored is not { IsPart: false } || library.Find(prefab.Name) is not null) return Contents(world, library, prefab);
         var (sx, sz) = stored.Footprint(prefab.Rotation);

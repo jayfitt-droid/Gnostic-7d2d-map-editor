@@ -290,6 +290,7 @@ public sealed class PrefabToolController
     public void StartReplace()
     {
         if (_selected is not { } old || Locked(old) || _vm.IsTraderTool) return;
+        _vm.SelectedGroup = null;
         _vm.SelectedPrefabInfo = null;
         _vm.PickingReplacement = true;
         _vm.Status = $"Pick the replacement for {old.Name} in the Prefabs tab.";
@@ -527,6 +528,7 @@ public sealed class PrefabToolController
     {
         if (World is not { } world || !world.ShownPrefabs.Contains(p)) return;
         if (Redirect(p)) return;
+        _vm.SelectedGroup = null;
         SelectSpawn(null);
         Select(p);
     }

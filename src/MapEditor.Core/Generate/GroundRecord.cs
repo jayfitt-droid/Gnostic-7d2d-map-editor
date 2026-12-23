@@ -26,6 +26,25 @@ internal static class GroundRecord
             return run with { Values = values };
         }));
 
+    /// <summary>
+    /// Copies a record so it puts back no heights in the cells <paramref name="pinned"/> picks (x, z): their before and
+    /// after become the height now, and a legacy height change becomes none. The other cells, and roads, stay as recorded.
+    /// </summary>
+    internal static byte[] PinHeights(World world, byte[] ground, Func<int, int, bool> pinned) =>
+        ground.Length == 0 ? ground : WriteRuns(ReadRuns(ground).Select(run =>
+        {
+            if (!IsHeight(run.Kind)) return run;
+            var row = world.Height.Row(run.Z);
+            var values = (int[])run.Values.Clone();
+            for (int i = 0; i < run.Count; i++)
+            {
+                if (!pinned(run.X0 + i, run.Z)) continue;
+                if (run.Kind == 4) values[2 * i] = values[2 * i + 1] = row[run.X0 + i];
+                else values[i] = 0;
+            }
+            return run with { Values = values };
+        }));
+
     /// <summary>Prevents later removal of placed items from restoring ground replaced by a heightmap import.</summary>
     internal static void ForgetPlacedHeights(World world, GeneratorSettings? generator, List<PlacedBridge>? bridges, EditSession session, GridRect fullWorld)
     {

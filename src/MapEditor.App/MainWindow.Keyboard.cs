@@ -240,6 +240,7 @@ public partial class MainWindow
     private void Escape()
     {
         _tools.EndStroke();
+        if (_poiGroupTools.Cancel()) { _vm.Status = "Group placement canceled."; return; }
         if (_clipboard.Cancel()) { _vm.Status = "Paste canceled."; return; }
         if (_vm.IsMountainRangeTool && _mountainRangeTools.Cancel(showStatus: true))
         {
@@ -300,6 +301,7 @@ public partial class MainWindow
     {
         // Prefabs turn a quarter at a time; positive quarter turns are counter-clockwise, so Q (-) gives +1.
         if (_clipboard.Rotate(degrees < 0 ? 1 : -1)) return;
+        if (_poiGroupTools.Rotate(degrees < 0 ? 1 : -1)) return;
         if (_vm.IsPrefabTool) _prefabTools.Rotate(degrees < 0 ? 1 : -1);
         else if (_vm.IsSpawnTool) _prefabTools.RotateSpawn(degrees < 0 ? -45 : 45);
         else if (_vm.IsSelectTool && _prefabTools.HasSpawnSelected) _prefabTools.RotateSpawn(degrees < 0 ? -45 : 45);

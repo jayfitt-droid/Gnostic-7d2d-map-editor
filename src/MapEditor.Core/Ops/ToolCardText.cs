@@ -13,6 +13,35 @@ public static class ToolCardText
     /// <summary>Between two facts on a line; the card breaks a line here before it breaks a fact.</summary>
     public const string Separator = " · ";
 
+    public const string GroupPlace = "Click to place it. Q and E turn it.";
+    public const string GroupBlocked = "Can't place it here.";
+
+    public static IReadOnlyList<IReadOnlyList<FactRun>> GroupFacts(PoiGroup group, PoiGroupPlan plan)
+    {
+        var lines = new List<IReadOnlyList<FactRun>>();
+        if (plan.Blocked is { } problem)
+            lines.Add([new(problem)]);
+        else
+        {
+            lines.Add([new(Count(group.File.Pieces.Count - group.MissingCount, "piece"), true), new(Separator),
+                new($"{plan.Bounds.X1 - plan.Bounds.X0} × {plan.Bounds.Z1 - plan.Bounds.Z0} m")]);
+            lines.Add([new("Ground "), new($"{plan.Ground} m", true)]);
+            if (plan.Cut > 0) lines.Add([new("Cut "), new($"{Volume(plan.Cut)} m³", true), new($", up to {plan.DeepestCut:0.#} m deep")]);
+            if (plan.Fill > 0) lines.Add([new("Fill "), new($"{Volume(plan.Fill)} m³", true), new($", up to {plan.HighestFill:0.#} m high")]);
+            if (plan.Replaced.Count > 0) lines.Add([new($"Replaces {Count(plan.Replaced.Count, "prefab")} (red)")]);
+            if (plan.WetPercent > 0) lines.Add([new($"{plan.WetPercent}% under water")]);
+        }
+        if (group.MissingCount > 0) lines.Add([new($"{Count(group.MissingCount, "missing piece")} left out")]);
+        return lines;
+    }
+
+    private static string Volume(double value)
+    {
+        double unit = Math.Pow(10, Math.Floor(Math.Log10(value)) - 2);
+        int decimals = Math.Max(0, (int)-Math.Log10(unit));
+        return (Math.Round(value / unit) * unit).ToString("#,0." + new string('#', decimals));
+    }
+
     public const string TownStart = "Drag a rectangle from one corner of the town. Hold Alt to start it anywhere.";
     public const string TownResize = "Drag the box's edges or corners to resize it.";
     public const string TownRoadClick = " Click a link road to turn it off or on.";

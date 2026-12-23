@@ -237,7 +237,7 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(HasToolPanel), nameof(HasPaintSections), nameof(ToolPanelVisible), nameof(HeaderArtwork), nameof(IsCameraPathTool),
         nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
-        nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(CurrentTool),
+        nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(ShowPrefabAddParts), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(CurrentTool),
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText),
         nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText), nameof(SizeToolTip),
         nameof(HasStrength), nameof(IsLayerBrush), nameof(HasBrushSection),
@@ -445,7 +445,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- prefab browser ----------------------------------------------------
 
-    public IReadOnlyList<string> PrefabCategories { get; } = ["POIs", "Street tiles", "Parts", "Favourites", "All"];
+    public IReadOnlyList<string> PrefabCategories { get; } = ["POIs", "Street tiles", "Parts", "Groups", "Favourites", "All"];
     public IReadOnlyList<string> PrefabTiers { get; } = ["Any tier", "Tier 0", "Tier 1", "Tier 2", "Tier 3", "Tier 4", "Tier 5"];
 
     /// <summary>Footprint limits matching RWG's lot sizes (Marker.MarkerSizes), so a POI can be picked for a lot.</summary>
@@ -547,8 +547,22 @@ public sealed partial class MainViewModel : ObservableObject
         + (p.Tags.Count > 0 ? "\nTags: " + string.Join(", ", p.Tags) : "")
         + (p.Zoning.Count > 0 ? "\nZoning: " + string.Join(", ", p.Zoning) : "");
 
-    partial void OnPrefabSearchChanged(string value) => RefreshPrefabResults();
-    partial void OnPrefabCategoryChanged(string value) => RefreshPrefabResults();
+    partial void OnPrefabSearchChanged(string value)
+    {
+        if (BrowsingGroups) RefreshGroupResults();
+        else RefreshPrefabResults();
+    }
+
+    partial void OnPrefabCategoryChanged(string value)
+    {
+        SelectedGroup = null;
+        if (BrowsingGroups) SelectedPrefabInfo = null;
+        OnPropertyChanged(nameof(BrowsingGroups));
+        OnPropertyChanged(nameof(BrowsingPrefabs));
+        OnPropertyChanged(nameof(PrefabSearchHint));
+        RefreshGroupResults();
+        RefreshPrefabResults();
+    }
     partial void OnPrefabTierChanged(string value) => RefreshPrefabResults();
     partial void OnPrefabSizeChanged(string value) => RefreshPrefabResults();
 
@@ -759,7 +773,11 @@ public sealed partial class MainViewModel : ObservableObject
     partial void OnSelectedPrefabInfoChanged(PrefabInfo? value)
     {
         // Start a new pick facing north, the way RWG lines POIs up with their street.
-        if (value is not null) PrefabRotation = value.RotationToFaceNorth & 3;
+        if (value is not null)
+        {
+            SelectedGroup = null;
+            PrefabRotation = value.RotationToFaceNorth & 3;
+        }
         PlacePick();
     }
 
@@ -777,7 +795,11 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     /// <summary>A different tool ends the wait for a replacement, and drops the pick made for it.</summary>
-    partial void OnSelectedToolChanged(EditorTool value) => EndReplacement();
+    partial void OnSelectedToolChanged(EditorTool value)
+    {
+        EndReplacement();
+        if (value != EditorTool.Prefab) SelectedGroup = null;
+    }
 
     // ---- trader tool ---------------------------------------------------------
 
@@ -1040,6 +1062,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private string PlacementInstruction =>
         IsTraderTool ? Traders.Count == 0 ? "No trader prefabs found. Set the game folder under Edit > Game Folder." : CurrentTool.Hint
+        : SelectedGroup is not null ? GroupPlan?.Blocked is not null ? ToolCardText.GroupBlocked : ToolCardText.GroupPlace
         : PickingReplacement ? "Pick the replacement in the Prefabs tab, then click Replace on the card."
         : SelectedPrefabInfo is null ? "Pick a prefab in the Prefabs tab to place it, or click one on the map to select it."
         : "Click to place it. Q and E turn it.";
@@ -1050,6 +1073,7 @@ public sealed partial class MainViewModel : ObservableObject
         get
         {
             if (!WorldToolsVisible) return [];
+            if (SelectedGroup is { } group && GroupPlan is { } groupPlan) return ToolCardText.GroupFacts(group.Group, groupPlan);
             if (IsBridgeTool) return BridgeFacts;
             // With the tool panel hidden, the card is the only place left for Town's warning.
             if (IsTownTool)

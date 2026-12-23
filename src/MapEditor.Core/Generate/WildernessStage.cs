@@ -61,21 +61,32 @@ public sealed class PlacedPrefab
     internal static void RemoveMatches(List<PrefabInstance> prefabs, IReadOnlyCollection<PlacedPrefab> wanted)
     {
         if (wanted.Count == 0) return;
+        var gone = FindMatches(prefabs, wanted).Select(pair => pair.Prefab).ToHashSet();
+        prefabs.RemoveAll(gone.Contains);
+    }
 
+    /// <summary>Matches records to instances in list order. Identical instances are matched only once each.</summary>
+    internal static IEnumerable<(PlacedPrefab Record, PrefabInstance Prefab)> FindMatches(
+        IReadOnlyList<PrefabInstance> prefabs, IEnumerable<PlacedPrefab> wanted)
+    {
+        var records = wanted.ToArray();
         var lookup = new Dictionary<MatchKey, Queue<PrefabInstance>>();
-        foreach (var record in wanted)
+        foreach (var record in records)
             if (!lookup.ContainsKey(record.Key)) lookup.Add(record.Key, new());
         foreach (var p in prefabs)
             if (lookup.TryGetValue(KeyOf(p), out var matches)) matches.Enqueue(p);
 
-        var gone = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
-        foreach (var record in wanted)
+        var used = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
+        foreach (var record in records)
         {
             var matches = lookup[record.Key];
             while (matches.TryDequeue(out var hit))
-                if (gone.Add(hit)) break;
+                if (used.Add(hit))
+                {
+                    yield return (record, hit);
+                    break;
+                }
         }
-        prefabs.RemoveAll(gone.Contains);
     }
 
     public static PlacedPrefab Of(PrefabInstance p) => new() { Name = p.Name, X = p.Position.X, Y = p.Position.Y, Z = p.Position.Z, Rotation = p.Rotation };
@@ -704,6 +715,26 @@ public static class WildernessStage
         TakeOut(world, drawn, session);
         pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
+    }
+
+    /// <summary>
+    /// Detaches replaced prefabs from the stage, so a later take-down can't remove identical new instances. Their POIs'
+    /// ground records no longer put back the old height in the cells <paramref name="levelled"/> picks.
+    /// </summary>
+    internal static void ForgetReplacedPrefabs(World world, List<WildernessPoi> pois,
+        IReadOnlyDictionary<PrefabInstance, GridRect> replaced, Func<int, int, bool> levelled, GridRect bounds, EditSession session)
+    {
+        if (replaced.Count == 0 || pois.Count == 0) return;
+        var records = PlacedPrefab.FindMatches(world.Prefabs, pois.Where(p => p.Drawn).SelectMany(p => p.Prefabs))
+            .Where(pair => replaced.ContainsKey(pair.Prefab)).Select(pair => pair.Record).ToHashSet();
+        if (records.Count == 0) return;
+        session.TouchList(pois, p => p.Clone(), bounds);
+        foreach (var poi in pois.Where(p => p.Drawn))
+        {
+            if (poi.Prefabs.RemoveAll(records.Contains) == 0) continue;
+            poi.Ground = GroundRecord.PinHeights(world, poi.Ground, levelled);
+            if (poi.Road is { } road) road.Ground = GroundRecord.PinHeights(world, road.Ground, levelled);
+        }
     }
 
     private static void TakeOut(World world, List<WildernessPoi> which, EditSession session)
