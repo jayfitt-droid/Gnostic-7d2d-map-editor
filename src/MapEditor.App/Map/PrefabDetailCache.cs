@@ -95,7 +95,7 @@ public sealed class PrefabDetailCache
         else Interlocked.Decrement(ref _workers);
     }
 
-    private static PrefabTopView? Load(PrefabInfo info)
+    internal static PrefabTopView? Load(PrefabInfo info)
     {
         string tts = Path.Combine(info.Folder, info.Name + ".tts");
         string? cached = null;
@@ -142,9 +142,13 @@ public sealed class PrefabDetailCache
             var source = BitmapSource.Create(view.Width, view.Height, 96, 96, PixelFormats.Pbgra32, null, view.Pixels, view.Width * 4);
             var encoder = new PngBitmapEncoder();
             encoder.Frames.Add(BitmapFrame.Create(source));
-            string temp = path + ".tmp";
-            using (var stream = File.Create(temp)) encoder.Save(stream);
-            File.Move(temp, path, overwrite: true);
+            string temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                using (var stream = File.Create(temp)) encoder.Save(stream);
+                File.Move(temp, path, overwrite: true);
+            }
+            finally { File.Delete(temp); }
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or NotSupportedException
                                        or System.Runtime.InteropServices.COMException)

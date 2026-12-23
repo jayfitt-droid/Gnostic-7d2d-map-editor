@@ -55,6 +55,7 @@ public partial class MainWindow : Window
     private readonly EditRunner _edits;
     private readonly TerrainToolController _tools;
     private readonly PrefabToolController _prefabTools;
+    private readonly PoiGroupToolController _poiGroupTools;
     private readonly MultiSelectToolController _multiSelect;
     private readonly PrefabClipboardController _clipboard;
     private readonly TownToolController _townTools;
@@ -171,6 +172,8 @@ public partial class MainWindow : Window
         _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges);
         Map.ToolInput += _multiSelect.OnToolInput;
         _clipboard = new PrefabClipboardController(Map, _vm, _edits, _prefabTools, _multiSelect);
+        _poiGroupTools = new PoiGroupToolController(Map, _vm, _edits, () => _projectSettings.PrefabFacts, CurrentBridges,
+            () => _projectSettings.Generator?.PlacedWilderness, _prefabTools.Deselect);
         _prefabTools.BridgePicked += (_, bridge) =>
         {
             _vm.SelectedTool = EditorTool.Bridge;
@@ -301,6 +304,7 @@ public partial class MainWindow : Window
     /// </summary>
     private async Task<bool> LoadGameDataAsync(bool rememberFolder = false)
     {
+        _poiGroupTools.Cancel();
         if (_settings.GameFolder is not { } folder || !GameInstall.IsValid(folder))
         {
             _vm.NeedsGameFolder = true;
@@ -361,6 +365,8 @@ public partial class MainWindow : Window
         if (rememberFolder || !_settings.RecentGameFolders.Any(path => GameInstall.IsValid(path) && WorldFiles.SameFolder(install.Root, path)))
             _settings.RememberGameFolder(install.Root);
         UpdateGeneratorPrefabs();
+        _groupRowsLoad = InstallGroupRows(install, _vm.GeneratorPrefabs);
+        await _groupRowsLoad;
         OfferPrefabSources(install.Root, prefabs);
         _settingsDialog?.RefreshGameFolders();
         return true;
@@ -404,6 +410,7 @@ public partial class MainWindow : Window
         _vm.Prefabs = PrefabLibrary.Empty;
         _prefabGameFolder = null;
         UpdateGeneratorPrefabs();
+        _groupRowsLoad = InstallGroupRows(null, PrefabLibrary.Empty);
         _vm.Stamps = StampLibrary.Empty;
         _vm.StampNames.Clear();
         _vm.SelectedStamp = null;
@@ -609,6 +616,7 @@ public partial class MainWindow : Window
 
     private void ShowWorld(World world, bool keepView)
     {
+        _poiGroupTools.SetWorld(world);
         var renderer = new MapRenderer(world, _vm.Biomes);
         Map.Prefabs = _vm.Prefabs;
         Map.Renderer = renderer;
@@ -717,6 +725,7 @@ public partial class MainWindow : Window
     /// <summary>Goes back to the start screen with no world open: the document is cleared, and every tool and panel with it.</summary>
     private void ClearWorld()
     {
+        _poiGroupTools.SetWorld(null);
         if (_vm.IsLandMode) ExitLandMode();
         EndTour();
         // Terrain ends any old stroke while the old document is still attached.
@@ -1059,6 +1068,7 @@ public partial class MainWindow : Window
         {
             case nameof(MainViewModel.IsLandMode):
                 _cameraPathTools?.ResetSelection();
+                if (_vm.IsLandMode) _poiGroupTools.Cancel();
                 break;
             case nameof(MainViewModel.IsBusy):
                 _cameraPathTools?.ResetSelection();
@@ -1291,7 +1301,8 @@ public partial class MainWindow : Window
         }
         var info = WorldQuery.At(world, x, z, _vm.Biomes, _vm.Prefabs);
         _vm.CursorText = info is null ? "" : MainViewModel.FormatPoint(info);
-        Map.HoverPrefab = _vm.ShowPrefabs && (_vm.SelectedTool == EditorTool.Select || _vm.IsPrefabTool && _vm.PlacingPrefab is null)
+        Map.HoverPrefab = _vm.ShowPrefabs && (_vm.SelectedTool == EditorTool.Select ||
+            _vm.IsPrefabTool && _vm.PlacingPrefab is null && _vm.SelectedGroup is null)
             ? info?.Prefab : null;
     }
 

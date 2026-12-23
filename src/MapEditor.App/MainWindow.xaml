@@ -1179,14 +1179,19 @@
                                 <StackPanel>
                                     <HeaderedContentControl Style="{StaticResource SidebarHero}" Header="Prefab library"
                                                             Tag="{x:Static local:Icons.Package}">
-                                        <TextBlock Text="{Binding PrefabResultsText}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding PrefabResultsText}" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                                       Visibility="{Binding BrowsingPrefabs, Converter={StaticResource BoolToVisibility}}" />
+                                            <TextBlock Text="{Binding GroupResultsText}" Style="{StaticResource HintText}" TextWrapping="Wrap"
+                                                       Visibility="{Binding BrowsingGroups, Converter={StaticResource BoolToVisibility}}" />
+                                        </StackPanel>
                                     </HeaderedContentControl>
                                     <Grid>
                                         <TextBox x:Name="PrefabSearchBox" Text="{Binding PrefabSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}"
-                                                                             ToolTip="Search by name, tag or zone (Ctrl+F)" AutomationProperties.Name="Search prefabs" Padding="30,4,54,4" />
+                                                                             ToolTip="{Binding PrefabSearchHint}" AutomationProperties.Name="Search prefabs and groups" Padding="30,4,54,4" />
                                         <Path Style="{StaticResource IconPath}" Data="{x:Static local:Icons.Search}" Width="14" Height="14"
                                               HorizontalAlignment="Left" Margin="9,0,0,0" IsHitTestVisible="False" />
-                                        <TextBlock Text="Search by name, tag or zone" Margin="30,0,54,0" VerticalAlignment="Center"
+                                        <TextBlock Text="{Binding PrefabSearchHint}" Margin="30,0,54,0" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
@@ -1234,7 +1239,8 @@
                                             </ComboBox.Style>
                                         </ComboBox>
                                         <ComboBox ItemsSource="{Binding PrefabTiers}" SelectedItem="{Binding PrefabTier}"
-                                                  HorizontalAlignment="Stretch" MinWidth="0" AutomationProperties.Name="Tier">
+                                                  HorizontalAlignment="Stretch" MinWidth="0" AutomationProperties.Name="Tier"
+                                                  Visibility="{Binding BrowsingPrefabs, Converter={StaticResource BoolToVisibility}}">
                                             <ComboBox.Style>
                                                 <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                                                     <Setter Property="Grid.Column" Value="2" />
@@ -1252,7 +1258,8 @@
                                             </ComboBox.Style>
                                         </ComboBox>
                                         <ComboBox ItemsSource="{Binding PrefabSizes}" SelectedItem="{Binding PrefabSize}"
-                                                  HorizontalAlignment="Stretch" MinWidth="0" AutomationProperties.Name="Size">
+                                                  HorizontalAlignment="Stretch" MinWidth="0" AutomationProperties.Name="Size"
+                                                  Visibility="{Binding BrowsingPrefabs, Converter={StaticResource BoolToVisibility}}">
                                             <ComboBox.Style>
                                                 <Style TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
                                                     <Setter Property="Grid.Column" Value="4" />
@@ -1268,12 +1275,64 @@
                                                 </Style>
                                             </ComboBox.Style>
                                         </ComboBox>
+                                        <Button Content="Load group from file..." Click="LoadGroup_Click" HorizontalAlignment="Stretch"
+                                                AutomationProperties.Name="Load group from file"
+                                                ToolTip="Open a group XML file from any folder"
+                                                Visibility="{Binding BrowsingGroups, Converter={StaticResource BoolToVisibility}}">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
+                                                    <Setter Property="Grid.Column" Value="2" />
+                                                    <Setter Property="Grid.ColumnSpan" Value="4" />
+                                                    <Setter Property="Margin" Value="3,0,0,0" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CompactPrefabFilters}" Value="True">
+                                                            <Setter Property="Grid.Row" Value="1" />
+                                                            <Setter Property="Grid.Column" Value="0" />
+                                                            <Setter Property="Grid.ColumnSpan" Value="6" />
+                                                            <Setter Property="Margin" Value="0" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
                                     </Grid>
                                 </StackPanel>
                             </Border>
                             <ContentControl DockPanel.Dock="Bottom" Content="{Binding SelectedPrefabInfo}" Style="{StaticResource PrefabPreview}"
                                             MaxHeight="170" Margin="0,8,0,0" />
-                            <Border Style="{StaticResource SidebarFrame}">
+                            <ContentControl DockPanel.Dock="Bottom" Content="{Binding SelectedGroup}"
+                                            AutomationProperties.Name="Selected group preview"
+                                            Visibility="{Binding ShowGroupPreview, Converter={StaticResource BoolToVisibility}}">
+                                <ContentControl.ContentTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource SidebarSection}" Margin="0,8,0,0">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="4*" />
+                                                    <ColumnDefinition Width="5*" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Height="124" MaxWidth="170" Background="{DynamicResource ControlFillColorSecondaryBrush}" CornerRadius="3">
+                                                    <Image Source="{Binding Preview}" Stretch="Uniform" Margin="3"
+                                                           AutomationProperties.Name="{Binding Name, StringFormat={}{0} layout}" />
+                                                </Border>
+                                                <ScrollViewer Grid.Column="1" MaxHeight="155" Margin="10,0,0,0" VerticalScrollBarVisibility="Auto"
+                                                              AutomationProperties.Name="Group details">
+                                                    <StackPanel>
+                                                        <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding FileName}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Mod}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding Size, StringFormat={}{0} m}" Style="{StaticResource SidebarSecondary}" />
+                                                        <TextBlock Text="{Binding Details}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
+                                                        <TextBlock Text="{Binding MissingNames}" TextWrapping="Wrap" Foreground="{DynamicResource SystemFillColorCautionBrush}" />
+                                                    </StackPanel>
+                                                </ScrollViewer>
+                                            </Grid>
+                                        </Border>
+                                    </DataTemplate>
+                                </ContentControl.ContentTemplate>
+                            </ContentControl>
+                            <Grid>
+                            <Border Style="{StaticResource SidebarFrame}" Visibility="{Binding BrowsingPrefabs, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
                                 <DockPanel DockPanel.Dock="Top" Margin="8,4,22,6">
                                     <TextBlock DockPanel.Dock="Right" Text="Footprint (m)" Style="{StaticResource SidebarSecondary}" />
@@ -1313,6 +1372,59 @@
                                     </ListBox>
                                 </DockPanel>
                             </Border>
+                            <Border Style="{StaticResource SidebarFrame}" Visibility="{Binding BrowsingGroups, Converter={StaticResource BoolToVisibility}}">
+                                <DockPanel>
+                                    <DockPanel DockPanel.Dock="Top" Margin="8,4,22,6">
+                                        <TextBlock DockPanel.Dock="Right" Text="Size (m)" Style="{StaticResource SidebarSecondary}" />
+                                        <TextBlock Text="Groups" FontWeight="SemiBold" />
+                                    </DockPanel>
+                                    <Grid>
+                                        <ListBox x:Name="GroupList" Style="{StaticResource SidebarList}" ItemsSource="{Binding GroupResults}"
+                                                 SelectedItem="{Binding SelectedGroup}" AutomationProperties.Name="Groups"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                                                 VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding Name}" />
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
+                                            <ListBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,3">
+                                                        <Border DockPanel.Dock="Left" Width="76" Height="58" Margin="0,0,10,0" CornerRadius="3"
+                                                                Background="{DynamicResource ControlFillColorSecondaryBrush}">
+                                                            <Image Source="{Binding Thumbnail}" Stretch="Uniform" Margin="2"
+                                                                   Loaded="GroupThumbnail_Loaded" DataContextChanged="GroupThumbnail_DataContextChanged"
+                                                                   AutomationProperties.Name="{Binding Name, StringFormat={}{0} layout}" />
+                                                        </Border>
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Margin="6,0,0,0"
+                                                                   VerticalAlignment="Top" Style="{StaticResource SidebarSecondary}" />
+                                                        <StackPanel VerticalAlignment="Center">
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Mod}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Details}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Missing}" Foreground="{DynamicResource SystemFillColorCautionBrush}">
+                                                                <TextBlock.Style>
+                                                                    <Style TargetType="TextBlock" BasedOn="{StaticResource SidebarSecondary}">
+                                                                        <Style.Triggers>
+                                                                            <DataTrigger Binding="{Binding Missing}" Value="">
+                                                                                <Setter Property="Visibility" Value="Collapsed" />
+                                                                            </DataTrigger>
+                                                                        </Style.Triggers>
+                                                                    </Style>
+                                                                </TextBlock.Style>
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ListBox.ItemTemplate>
+                                        </ListBox>
+                                        <TextBlock Text="{Binding GroupEmptyText}" Style="{StaticResource HintText}" Margin="8"
+                                                   VerticalAlignment="Top" TextWrapping="Wrap" IsHitTestVisible="False" />
+                                    </Grid>
+                                </DockPanel>
+                            </Border>
+                            </Grid>
                         </DockPanel>
                     </TabItem>
                     <TabItem Header="P_laced">
@@ -4537,9 +4649,10 @@
                                         <Path Data="{x:Static local:Icons.Prefab}" Style="{StaticResource ToolPanelIcon}" />
                                         <TextBlock Text="Placement" Style="{StaticResource ToolPanelHeading}" />
                                     </StackPanel>
-                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Flatten the ground under it" IsChecked="{Binding PrefabFlatten}" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Flatten the ground under it" IsChecked="{Binding PrefabFlatten}"
+                                              Visibility="{Binding ShowPrefabFlatten, Converter={StaticResource BoolToVisibility}}" />
                                     <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Add street furniture to street tiles" IsChecked="{Binding PrefabAddParts}"
-                                              Visibility="{Binding IsPrefabsTool, Converter={StaticResource BoolToVisibility}}" />
+                                              Visibility="{Binding ShowPrefabAddParts, Converter={StaticResource BoolToVisibility}}" />
                                     <Button Content="Prefab browser" Style="{StaticResource ToolPanelButton}" Margin="0,10,0,0" Click="ShowPrefabBrowser_Click"
                                             Visibility="{Binding IsPrefabsTool, Converter={StaticResource BoolToVisibility}}" />
                                 </StackPanel>

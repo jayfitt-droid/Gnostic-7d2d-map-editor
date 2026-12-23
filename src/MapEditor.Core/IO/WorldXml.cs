@@ -164,7 +164,7 @@ public static class WorldXml
         else root.Add(new XElement("property", new XAttribute("name", name), new XAttribute("value", value)));
     }
 
-    private static bool TryParseInt3(string text, out Int3 value)
+    internal static bool TryParseInt3(string? text, out Int3 value)
     {
         value = default;
         if (!TryParseFloats(text, 3, out var f)) return false;

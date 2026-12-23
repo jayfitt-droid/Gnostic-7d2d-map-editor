@@ -110,6 +110,7 @@ public sealed record BrushCursor(double SizeMetres, bool Square = false, double 
 public sealed record PrefabGhost(Rect MapRect, int Front, bool Warning, Rect? Lot = null, bool LotFits = true,
     PrefabInfo? Info = null, int Rotation = 0)
 {
+    public ImageSource? Picture { get; init; }
     public IReadOnlyList<Rect> Replaces { get; init; } = [];
 }
 
