@@ -17,8 +17,12 @@ public sealed partial class BackupDialog : Window
     private readonly GameUserData _userData;
     private readonly List<(CheckBox Box, BackupWorld World)> _worlds = [];
     private readonly CancellationTokenSource _load = new();
+    private CancellationTokenSource? _thumbnails;
+    private Task _thumbnailTask = Task.CompletedTask;
     private CancellationTokenSource? _cancel;
     private bool _syncingSelection;
+    private bool _openingRestore;
+    private bool _listStale;
     private int _loadVersion;
     private string _openFolder = "";
 
@@ -34,6 +38,7 @@ public sealed partial class BackupDialog : Window
         Closing += (_, e) => { if (_cancel is not null) e.Cancel = true; };
         Closed += (_, _) =>
         {
+            _thumbnails?.Cancel();
             _load.Cancel();
             _load.Dispose();
         };
@@ -58,8 +63,11 @@ public sealed partial class BackupDialog : Window
     private async Task LoadWorldsAsync()
     {
         int version = ++_loadVersion;
+        _listStale = true;
         string worldsDir = _userData.GeneratedWorldsDir, savesDir = _userData.SavesDir;
         var token = _load.Token;
+        await StopThumbnailsAsync();
+        if (token.IsCancellationRequested || version != _loadVersion) return;
         IReadOnlyList<BackupWorld> worlds;
         try
         {
@@ -81,6 +89,7 @@ public sealed partial class BackupDialog : Window
         if (token.IsCancellationRequested || version != _loadVersion) return;
 
         var selected = Selected().Select(world => world.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        _listStale = false;
         WorldRows.Children.Clear();
         _worlds.Clear();
         if (worlds.Count == 0)
@@ -92,7 +101,6 @@ public sealed partial class BackupDialog : Window
             return;
         }
 
-        var rows = new List<BackupWorldRow>(worlds.Count);
         foreach (var world in worlds)
         {
             var row = new BackupWorldRow(world);
@@ -106,14 +114,32 @@ public sealed partial class BackupDialog : Window
             box.Checked += WorldRow_Changed;
             box.Unchecked += WorldRow_Changed;
             _worlds.Add((box, world));
-            rows.Add(row);
             WorldRows.Children.Add(box);
         }
 
         WorldMessage.Visibility = Visibility.Collapsed;
         WorldTable.Visibility = Visibility.Visible;
         Refresh();
-        await WorldPickerRow.LoadThumbnailsAsync(rows, Dispatcher, token);
+        await StartThumbnailsAsync();
+    }
+
+    private async Task StartThumbnailsAsync()
+    {
+        using var cancel = new CancellationTokenSource();
+        _thumbnails = cancel;
+        _thumbnailTask = WorldPickerRow.LoadThumbnailsAsync(
+            _worlds.Select(item => (BackupWorldRow)item.Box.Content), Dispatcher, cancel.Token);
+        try { await _thumbnailTask; }
+        finally
+        {
+            if (_thumbnails == cancel) _thumbnails = null;
+        }
+    }
+
+    private Task StopThumbnailsAsync()
+    {
+        _thumbnails?.Cancel();
+        return _thumbnailTask;
     }
 
     private void WorldRow_Changed(object sender, RoutedEventArgs e)
@@ -164,17 +190,41 @@ public sealed partial class BackupDialog : Window
         IncludedSaves.Visibility = saves ? Visibility.Visible : Visibility.Collapsed;
         ZipCount.Text = summary.ZipCount;
         BackupSize.Text = BackupPickerText.Separator + summary.BeforeCompression;
-        BackupButton.IsEnabled = selected.Count > 0 && _cancel is null;
+        BackupButton.IsEnabled = selected.Count > 0 && _cancel is null && !_openingRestore;
     }
 
     private async void Backup_Click(object sender, RoutedEventArgs e) => await BackUpAsync();
 
     private async void Restore_Click(object sender, RoutedEventArgs e)
     {
-        if (_cancel is not null) return;
-        var dialog = new RestoreDialog(_main, _userData, DialogAppearance.GetIsModernTheme(this)) { Owner = this };
-        dialog.ShowDialog();
-        if (dialog.DidRestore) await LoadWorldsAsync();
+        if (_cancel is not null || _openingRestore) return;
+        _openingRestore = true;
+        var token = _load.Token;
+        ++_loadVersion;
+        RestoreButton.IsEnabled = false;
+        Refresh();
+        bool didRestore;
+        try
+        {
+            await StopThumbnailsAsync();
+            await WorldPickerRow.WaitForFolderThumbnailsAsync();
+            if (token.IsCancellationRequested) return;
+            var dialog = new RestoreDialog(_main, _userData, DialogAppearance.GetIsModernTheme(this)) { Owner = this };
+            dialog.ShowDialog();
+            didRestore = dialog.DidRestore;
+        }
+        finally
+        {
+            _openingRestore = false;
+            if (!token.IsCancellationRequested)
+            {
+                RestoreButton.IsEnabled = true;
+                Refresh();
+            }
+        }
+        if (token.IsCancellationRequested) return;
+        if (didRestore || _listStale) await LoadWorldsAsync();
+        else await StartThumbnailsAsync();
     }
 
     private void CancelWrite_Click(object sender, RoutedEventArgs e) => _cancel?.Cancel();
@@ -189,7 +239,7 @@ public sealed partial class BackupDialog : Window
 
     private async Task BackUpAsync()
     {
-        if (_cancel is not null) return;
+        if (_cancel is not null || _openingRestore) return;
         bool saves = IncludeSavesBox.IsChecked == true;
         CheckGame();
         if (saves && IncludeSavesBox.IsChecked != true)

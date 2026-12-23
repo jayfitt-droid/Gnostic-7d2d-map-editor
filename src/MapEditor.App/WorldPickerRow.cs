@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO;
 using System.Runtime.InteropServices;
+using System.Windows.Media;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -16,9 +17,12 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
     public string Date { get; } = modified.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
     public string Time { get; } = modified.ToString("HH:mm", CultureInfo.InvariantCulture);
 
-    private BitmapImage? _thumbnail;
+    private static readonly string CacheFolder = CacheFolders.WorldThumbnails(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));
+    private static readonly HashSet<Task> FolderLoads = [];
+    private BitmapSource? _thumbnail;
 
-    public BitmapImage? Thumbnail
+    public BitmapSource? Thumbnail
     {
         get => _thumbnail;
         private set => SetProperty(ref _thumbnail, value);
@@ -27,39 +31,74 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
     internal static async Task LoadThumbnailsAsync(IEnumerable<WorldPickerRow> rows, Dispatcher dispatcher, CancellationToken token)
     {
         var pending = rows.ToArray();
-        try
+        bool folders = pending.Any(row => row is not RestoreRow);
+        var load = Task.Run(async () =>
         {
-            await Task.Run(async () =>
+            var render = new List<(WorldPickerRow Row, WorldThumbnail Source)>();
+            foreach (var row in pending)
             {
-                foreach (var row in pending)
+                token.ThrowIfCancellationRequested();
+                if (row.ThumbnailSource() is not { } source) continue;
+                var ready = DecodeThumbnail(source.CurrentRecentPicture(DocumentController.RecentThumbnailsFolder))
+                    ?? DecodeThumbnail(source.CachedPicture(CacheFolder));
+                if (ready is null) render.Add((row, source));
+                var thumbnail = ready ?? row.LoadBiomeThumbnail(token);
+                if (thumbnail is not null)
+                    await dispatcher.InvokeAsync(() =>
+                    {
+                        if (ready is not null || row.Thumbnail is null) row.Thumbnail = thumbnail;
+                    }, DispatcherPriority.Background, token);
+            }
+
+            foreach (var (row, source) in render)
+            {
+                token.ThrowIfCancellationRequested();
+                try
                 {
-                    token.ThrowIfCancellationRequested();
-                    var thumbnail = row.LoadThumbnail(token);
-                    if (thumbnail is null) continue;
+                    byte[] pixels = source.RenderAndCache(CacheFolder, token);
+                    for (int i = 0; i < pixels.Length; i += 4)
+                        (pixels[i], pixels[i + 2]) = (pixels[i + 2], pixels[i]);
+                    int size = RecentThumbnail.Size;
+                    var thumbnail = BitmapSource.Create(size, size, 96, 96, PixelFormats.Bgra32, null, pixels, size * 4);
+                    thumbnail.Freeze();
                     await dispatcher.InvokeAsync(() => row.Thumbnail = thumbnail, DispatcherPriority.Background, token);
                 }
-            }, token);
+                catch (Exception e) when (IsThumbnailError(e)) { }
+            }
+        }, token);
+        if (folders) FolderLoads.Add(load);
+        try
+        {
+            await load;
         }
         catch (OperationCanceledException) when (token.IsCancellationRequested || dispatcher.HasShutdownStarted)
         {
             // The dialog or its UI thread closed before the remaining thumbnails could be applied.
         }
+        finally
+        {
+            if (folders) FolderLoads.Remove(load);
+        }
     }
 
-    protected virtual BitmapImage? LoadThumbnail(CancellationToken cancel)
+    internal static async Task WaitForFolderThumbnailsAsync()
     {
-        string? folder = NormalizeFolder(Folder);
-        if (folder is null) return null;
-
-        string recent = Path.Combine(DocumentController.RecentThumbnailsFolder, RecentThumbnail.FileName(folder));
-        return DecodeThumbnail(recent) ?? DecodeThumbnail(Path.Combine(folder, WorldFiles.Biomes));
+        try { await Task.WhenAll(FolderLoads); }
+        catch (OperationCanceledException) { }
     }
 
-    private static BitmapImage? DecodeThumbnail(string file)
+    protected virtual WorldThumbnail? ThumbnailSource() =>
+        NormalizeFolder(Folder) is { } folder ? new WorldThumbnail(folder) : null;
+
+    protected virtual BitmapImage? LoadBiomeThumbnail(CancellationToken cancel) =>
+        NormalizeFolder(Folder) is { } folder ? DecodeThumbnail(Path.Combine(folder, WorldFiles.Biomes)) : null;
+
+    private static BitmapImage? DecodeThumbnail(string? file)
     {
+        if (file is null) return null;
         try
         {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
+            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
             return DecodeThumbnail(stream);
         }
         catch (Exception e) when (IsThumbnailError(e))

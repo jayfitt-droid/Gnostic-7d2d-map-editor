@@ -136,18 +136,22 @@ public static class LayerImages
             int o = y * width * 4;
             for (int x = 0; x < width; x++, o += 4)
             {
-                uint rgb = (uint)(rgba[o] << 16 | rgba[o + 1] << 8 | rgba[o + 2]);
-                if (!lookup.TryGetValue(rgb, out byte index))
-                {
-                    if (palette.Count == 255) return null;
-                    index = (byte)palette.Count;
-                    palette.Add(rgb);
-                    lookup[rgb] = index;
-                }
-                row[x] = index;
+                if (!TryIndexBiome(rgba.AsSpan(o, 4), palette, lookup, out row[x])) return null;
             }
         }
         return new IndexedLayer(grid, palette);
+    }
+
+    internal static bool TryIndexBiome(ReadOnlySpan<byte> pixel, List<uint> palette,
+        Dictionary<uint, byte> lookup, out byte index)
+    {
+        uint rgb = (uint)(pixel[0] << 16 | pixel[1] << 8 | pixel[2]);
+        if (lookup.TryGetValue(rgb, out index)) return true;
+        if (palette.Count == 255) return false;
+        index = (byte)palette.Count;
+        palette.Add(rgb);
+        lookup[rgb] = index;
+        return true;
     }
 
     public static void EncodeBiomesRow(IndexedLayer biomes, int y, Span<byte> dst)

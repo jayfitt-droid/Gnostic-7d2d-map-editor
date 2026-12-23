@@ -29,6 +29,7 @@ public sealed class MapRenderer
     private readonly World _world;
     private readonly BiomeTable _biomeTable;
     private readonly WorldSnapshot? _snapshot;
+    private readonly int _metresPerCell;
     // Palette and display colours swapped in together, so a worker never pairs a new palette with old colours.
     private sealed record BiomeColours(ReadOnlyMemory<uint> Palette, uint[] Display);
     private volatile BiomeColours _biomeDisplay = new(ReadOnlyMemory<uint>.Empty, []);
@@ -44,10 +45,13 @@ public sealed class MapRenderer
         ["underwater"] = 0x2F5C8A,
     };
 
-    public MapRenderer(World world, BiomeTable biomeTable)
+    public MapRenderer(World world, BiomeTable biomeTable) : this(world, biomeTable, 1) { }
+
+    internal MapRenderer(World world, BiomeTable biomeTable, int metresPerCell)
     {
         _world = world;
         _biomeTable = biomeTable;
+        _metresPerCell = metresPerCell;
         Levels = LevelCount(world.Size);
     }
 
@@ -186,16 +190,16 @@ public sealed class MapRenderer
         preview is null ? ReadCell(height, frozen, x, z) : preview.ReadHeight(height, x, z);
 
     /// <summary>Lambert shading lit from the north-west, returning a brightness multiplier around 1.</summary>
-    private static float Hillshade(Grid<ushort> height, FrozenGrid<ushort>? frozen, MountainRange.HeightPatch? preview,
+    private float Hillshade(Grid<ushort> height, FrozenGrid<ushort>? frozen, MountainRange.HeightPatch? preview,
         int x, int z, int step, int size)
     {
         int x0 = Math.Max(x - step, 0), x1 = Math.Min(x + step, size - 1);
         int z0 = Math.Max(z - step, 0), z1 = Math.Min(z + step, size - 1);
         const float exaggeration = 2f;
         float dx = (ReadHeight(height, frozen, preview, x1, z) - ReadHeight(height, frozen, preview, x0, z))
-            / 257f / Math.Max(1, x1 - x0) * exaggeration;
+            / 257f / Math.Max(1, (x1 - x0) * _metresPerCell) * exaggeration;
         float dz = (ReadHeight(height, frozen, preview, x, z1) - ReadHeight(height, frozen, preview, x, z0))
-            / 257f / Math.Max(1, z1 - z0) * exaggeration;
+            / 257f / Math.Max(1, (z1 - z0) * _metresPerCell) * exaggeration;
         // Surface normal (-dx, -dz, 1); light from the north-west at 45 degrees.
         const float lx = -0.5f, lz = 0.5f, ly = 0.70710678f;
         float dot = (-dx * lx - dz * lz + ly) / MathF.Sqrt(dx * dx + dz * dz + 1f);
