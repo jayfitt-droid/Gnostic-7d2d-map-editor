@@ -6,7 +6,7 @@ using Footprint = MapEditor.Core.GameLink.GameLinkRebuildArea.Footprint;
 
 namespace MapEditor.Core.Tests;
 
-public class GameLinkRebuildTests
+public class GameLinkRebuildTests : IDisposable
 {
     private const string Id = "0123456789abcdef";
     private const string World = "Test World";
@@ -16,6 +16,9 @@ public class GameLinkRebuildTests
     {
         Save = Save,
     };
+    private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-gamelink-rebuild-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     [Fact]
     public void GrowKeepsPoisWholeAndDropsChunksOutsideTheWorld()
@@ -150,33 +153,22 @@ public class GameLinkRebuildTests
     [Fact]
     public void ExportAreaGrowsTheChangesByTheOnDiskAndEditedPrefabLists()
     {
-        string folder = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(folder);
-        string file = Path.Combine(folder, WorldFiles.Prefabs);
-        try
-        {
-            var world = new World { Name = World, Size = 128, Height = new Grid<ushort>(128, 128) };
-            world.Prefabs.Add(new() { Name = "poi", Position = new(31, 20, 4) });
-            var library = PrefabLibrary.Of([new("poi", "", new(20, 8, 10), 0, 0, 0, [], null)]);
-            var player = new GameLinkPlayer(0, 0, 0);
+        var world = new World { Name = World, Size = 128, Height = new Grid<ushort>(128, 128) };
+        world.Prefabs.Add(new() { Name = "poi", Position = new(31, 20, 4) });
+        var library = PrefabLibrary.Of([new("poi", "", new(20, 8, 10), 0, 0, 0, [], null)]);
+        var player = new GameLinkPlayer(0, 0, 0);
 
-            var firstExport = GameLinkRebuild.ExportArea(folder, world, library, player, [(0, 0), (40, 0)]);
-            Assert.True(firstExport.Chunks.SetEquals([(0, 0)]));
+        var firstExport = GameLinkRebuild.ExportArea(_dir, world, library, player, [(0, 0), (40, 0)]);
+        Assert.True(firstExport.Chunks.SetEquals([(0, 0)]));
 
-            WorldXml.WritePrefabs(file, [new() { Name = "poi", Position = new(12, 20, 4) }]);
-            var reexport = GameLinkRebuild.ExportArea(folder, world, library, player, [(0, 0)]);
-            Assert.True(reexport.Chunks.SetEquals([(0, 0), (1, 0), (2, 0), (3, 0)]));
-            Assert.Equal((4, 1, 0), (reexport.Summary.ChunkCount, reexport.Summary.AreaCount, reexport.Summary.FarthestMetres));
+        WorldXml.WritePrefabs(Path.Combine(_dir, WorldFiles.Prefabs), [new() { Name = "poi", Position = new(12, 20, 4) }]);
+        var reexport = GameLinkRebuild.ExportArea(_dir, world, library, player, [(0, 0)]);
+        Assert.True(reexport.Chunks.SetEquals([(0, 0), (1, 0), (2, 0), (3, 0)]));
+        Assert.Equal((4, 1, 0), (reexport.Summary.ChunkCount, reexport.Summary.AreaCount, reexport.Summary.FarthestMetres));
 
-            var kept = GameLinkRebuild.ExportArea(folder, world, library, player, [(-4, 0)],
-                [new() { Name = "poi", Position = new(-64, 20, 4) }]);
-            Assert.True(kept.Chunks.SetEquals([(-4, 0), (-3, 0)]));
-        }
-        finally
-        {
-            File.Delete(file);
-            Directory.Delete(folder);
-        }
+        var kept = GameLinkRebuild.ExportArea(_dir, world, library, player, [(-4, 0)],
+            [new() { Name = "poi", Position = new(-64, 20, 4) }]);
+        Assert.True(kept.Chunks.SetEquals([(-4, 0), (-3, 0)]));
     }
 
     [Theory]
@@ -207,30 +199,25 @@ public class GameLinkRebuildTests
     [InlineData(120, "expired")]
     public void TheRequestKeepsTheExactSavePositionAndChunksAndIsUsedOnce(int age, string? error)
     {
-        string folder = AppContext.BaseDirectory;
         string world = new string('\u754C', 140) + " Test World";
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         // A whole 10 km map, with one chunk missing in each row.
         var chunks = Enumerable.Range(-320, 640).SelectMany(z => Enumerable.Range(-320, 640)
             .Where(x => x != z).Select(x => (x, z))).ToHashSet();
-        string id = new GameLinkRebuildRequest(world, Save, -8.875f, 16.25f, chunks).Write(folder, now);
-        string path = GameLinkRebuildRequest.RequestPath(folder, id);
-        try
+        string id = new GameLinkRebuildRequest(world, Save, -8.875f, 16.25f, chunks).Write(_dir, now);
+        string path = GameLinkRebuildRequest.RequestPath(_dir, id);
+        Assert.True(new FileInfo(path).Length < 32 << 10);
+        Assert.Equal(error, GameLinkRebuildRequest.Take(_dir, id, now.AddSeconds(age), out var request));
+        if (error is null)
         {
-            Assert.True(new FileInfo(path).Length < 32 << 10);
-            Assert.Equal(error, GameLinkRebuildRequest.Take(folder, id, now.AddSeconds(age), out var request));
-            if (error is null)
-            {
-                Assert.NotNull(request);
-                Assert.Equal((world, Save, -8.875f, 16.25f), (request.World, request.Save, request.X, request.Z));
-                Assert.True(chunks.SetEquals(request.Chunks));
-            }
-            else
-                Assert.Null(request);
-            Assert.False(File.Exists(path));
-            Assert.Equal("bad_request", GameLinkRebuildRequest.Take(folder, id, now, out _));
+            Assert.NotNull(request);
+            Assert.Equal((world, Save, -8.875f, 16.25f), (request.World, request.Save, request.X, request.Z));
+            Assert.True(chunks.SetEquals(request.Chunks));
         }
-        finally { File.Delete(path); }
+        else
+            Assert.Null(request);
+        Assert.False(File.Exists(path));
+        Assert.Equal("bad_request", GameLinkRebuildRequest.Take(_dir, id, now, out _));
     }
 
     [Fact]
@@ -238,9 +225,9 @@ public class GameLinkRebuildTests
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         Assert.Throws<ArgumentException>(() =>
-            new GameLinkRebuildRequest(World, Save, 0, 0, []).Write(AppContext.BaseDirectory, now));
+            new GameLinkRebuildRequest(World, Save, 0, 0, []).Write(_dir, now));
         Assert.Throws<ArgumentException>(() =>
-            new GameLinkRebuildRequest(World, Save, 0, 0, [(0, 4097)]).Write(AppContext.BaseDirectory, now));
+            new GameLinkRebuildRequest(World, Save, 0, 0, [(0, 4097)]).Write(_dir, now));
     }
 
     [Theory]
@@ -255,16 +242,11 @@ public class GameLinkRebuildTests
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         string id = GameLinkProtocol.CreateOperationId();
-        string directory = AppContext.BaseDirectory;
-        string path = GameLinkRebuildRequest.RequestPath(directory, id);
+        string path = GameLinkRebuildRequest.RequestPath(_dir, id);
         File.WriteAllLines(path, ["1800000120", World, Save, position, count, .. rows.Length == 0 ? Array.Empty<string>() : [rows]]);
-        try
-        {
-            Assert.Equal("bad_request", GameLinkRebuildRequest.Take(directory, id, now, out var request));
-            Assert.Null(request);
-            Assert.False(File.Exists(path));
-        }
-        finally { File.Delete(path); }
+        Assert.Equal("bad_request", GameLinkRebuildRequest.Take(_dir, id, now, out var request));
+        Assert.Null(request);
+        Assert.False(File.Exists(path));
     }
 
     [Fact]
@@ -272,21 +254,16 @@ public class GameLinkRebuildTests
     {
         var now = DateTimeOffset.FromUnixTimeSeconds(1_800_000_000);
         string id = GameLinkProtocol.CreateOperationId();
-        string directory = AppContext.BaseDirectory;
-        string path = GameLinkRebuildRequest.RequestPath(directory, id);
+        string path = GameLinkRebuildRequest.RequestPath(_dir, id);
         var (count, rows) = TooManyChunks();
-        try
-        {
-            File.WriteAllText(path, string.Join("\n", "1800000120", World, Save, "1 1", count.ToString(), rows));
-            Assert.Equal("bad_request", GameLinkRebuildRequest.Take(directory, id, now, out var request));
-            Assert.Null(request);
+        File.WriteAllText(path, string.Join("\n", "1800000120", World, Save, "1 1", count.ToString(), rows));
+        Assert.Equal("bad_request", GameLinkRebuildRequest.Take(_dir, id, now, out var request));
+        Assert.Null(request);
 
-            // The chunk list of an expired request is not read.
-            File.WriteAllLines(path, ["1799999990", World, Save, "1 1", "1", "not a row"]);
-            Assert.Equal("expired", GameLinkRebuildRequest.Take(directory, id, now, out request));
-            Assert.Null(request);
-        }
-        finally { File.Delete(path); }
+        // The chunk list of an expired request is not read.
+        File.WriteAllLines(path, ["1799999990", World, Save, "1 1", "1", "not a row"]);
+        Assert.Equal("expired", GameLinkRebuildRequest.Take(_dir, id, now, out request));
+        Assert.Null(request);
     }
 
     [Fact]
@@ -310,47 +287,42 @@ public class GameLinkRebuildTests
     [Fact]
     public void RebuildRequiresAGameFolderAndReadyHostInTheExportedWorld()
     {
-        string root = Path.Combine(AppContext.BaseDirectory, Guid.NewGuid().ToString("N"));
-        string config = Path.Combine(root, "Data", "Config");
+        string config = Path.Combine(_dir, "Data", "Config");
         Directory.CreateDirectory(config);
-        try
-        {
-            File.WriteAllText(Path.Combine(config, "biomes.xml"), "");
-            File.WriteAllText(Path.Combine(config, "rwgmixer.xml"), "");
-            var install = GameInstall.Open(root);
-            string folder = Path.Combine(install.UserData.GeneratedWorldsDir, World);
-            Assert.StartsWith("Set the game folder", GameLinkRebuild.UnavailableReason(folder, null, Ready));
-            Assert.StartsWith("Export to a world folder", GameLinkRebuild.UnavailableReason(Path.Combine(root, World), install, Ready));
-            Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
-            Assert.StartsWith("Start the game with",
-                GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
+        File.WriteAllText(Path.Combine(config, "biomes.xml"), "");
+        File.WriteAllText(Path.Combine(config, "rwgmixer.xml"), "");
+        var install = GameInstall.Open(_dir);
+        string folder = Path.Combine(install.UserData.GeneratedWorldsDir, World);
+        Assert.StartsWith("Set the game folder", GameLinkRebuild.UnavailableReason(folder, null, Ready));
+        Assert.StartsWith("Export to a world folder", GameLinkRebuild.UnavailableReason(Path.Combine(_dir, World), install, Ready));
+        Assert.StartsWith("Start the game with", GameLinkRebuild.UnavailableReason(folder, install, null));
+        Assert.StartsWith("Start the game with",
+            GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.Unavailable));
         Assert.Contains("Install GnosticGameLink-1.6.0.zip",
-                GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
-            Assert.Contains("restart the game",
-                GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));
-            Assert.StartsWith("Enter a save", Reason(Ready with { State = GameLinkState.Menu, Player = null }));
-            Assert.StartsWith("Enter a save", Reason(Ready with { Save = "" }));
-            Assert.StartsWith("The current save uses a different world", Reason(Ready with { World = "Other World" }));
-            Assert.StartsWith("Host the save", Reason(Ready with { Hosting = false }));
-            Assert.StartsWith("Host the save", Reason(Ready with { State = GameLinkState.Remote, Hosting = false }));
-            Assert.StartsWith("All other players", Reason(Ready with { OtherPlayers = true }));
-            Assert.StartsWith("Wait for the current Game Link", Reason(Ready with { Operation = new(Id, "open", "opening", "") }));
-            Assert.Null(Reason(Ready));
-            Assert.StartsWith("There are no map changes",
-                GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: false));
-            Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: true));
-            Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: null));
-            Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready,
-                Path.Combine(install.WorldsDir, World), exportHasChanges: false));
-            // Earlier exports to the folder left chunks to rebuild (#311).
-            Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: false,
-                hasPending: f => WorldFiles.SameFolder(f, folder)));
-            Assert.StartsWith("There are no map changes", GameLinkRebuild.UnavailableReason(folder, install, Ready, folder,
-                exportHasChanges: false, hasPending: _ => false));
+            GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.UnsupportedProtocol));
+        Assert.Contains("restart the game",
+            GameLinkRebuild.UnavailableReason(folder, install, null, statusError: GameLinkError.InvalidToken));
+        Assert.StartsWith("Enter a save", Reason(Ready with { State = GameLinkState.Menu, Player = null }));
+        Assert.StartsWith("Enter a save", Reason(Ready with { Save = "" }));
+        Assert.StartsWith("The current save uses a different world", Reason(Ready with { World = "Other World" }));
+        Assert.StartsWith("Host the save", Reason(Ready with { Hosting = false }));
+        Assert.StartsWith("Host the save", Reason(Ready with { State = GameLinkState.Remote, Hosting = false }));
+        Assert.StartsWith("All other players", Reason(Ready with { OtherPlayers = true }));
+        Assert.StartsWith("Wait for the current Game Link", Reason(Ready with { Operation = new(Id, "open", "opening", "") }));
+        Assert.Null(Reason(Ready));
+        Assert.StartsWith("There are no map changes",
+            GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: false));
+        Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: true));
+        Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: null));
+        Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready,
+            Path.Combine(install.WorldsDir, World), exportHasChanges: false));
+        // Earlier exports to the folder left chunks to rebuild (#311).
+        Assert.Null(GameLinkRebuild.UnavailableReason(folder, install, Ready, folder, exportHasChanges: false,
+            hasPending: f => WorldFiles.SameFolder(f, folder)));
+        Assert.StartsWith("There are no map changes", GameLinkRebuild.UnavailableReason(folder, install, Ready, folder,
+            exportHasChanges: false, hasPending: _ => false));
 
-            string? Reason(GameLinkStatus status) => GameLinkRebuild.UnavailableReason(folder, install, status);
-        }
-        finally { Directory.Delete(root, recursive: true); }
+        string? Reason(GameLinkStatus status) => GameLinkRebuild.UnavailableReason(folder, install, status);
     }
 
     [Theory]

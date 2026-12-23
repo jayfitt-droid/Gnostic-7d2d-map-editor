@@ -11,11 +11,16 @@ public class GameLinkClientTests : IDisposable
 {
     private const string SessionToken = "0123456789abcdef0123456789abcdef";
     private const string Prefix = "GNOSTICLINK 2 " + SessionToken + " ";
-    private readonly string _tokenPath = Path.Combine(AppContext.BaseDirectory, $"game-link-{Guid.NewGuid():N}.token");
+    private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-gamelink-client-").FullName;
+    private readonly string _tokenPath;
 
-    public GameLinkClientTests() => File.WriteAllText(_tokenPath, SessionToken);
+    public GameLinkClientTests()
+    {
+        _tokenPath = Path.Combine(_dir, "game-link.token");
+        File.WriteAllText(_tokenPath, SessionToken);
+    }
 
-    public void Dispose() => File.Delete(_tokenPath);
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
 
     [Fact]
     public async Task ShowReadsTheQueuedPosition()
@@ -198,17 +203,16 @@ public class GameLinkClientTests : IDisposable
         Assert.StartsWith(start, line);
         string id = line[start.Length..];
         Assert.True(GameLinkProtocol.IsOperationId(id));
-        string directory = Path.GetDirectoryName(_tokenPath)!;
         if (rebuild)
         {
-            Assert.Null(GameLinkRebuildRequest.Take(directory, id, DateTimeOffset.UtcNow, out var request));
+            Assert.Null(GameLinkRebuildRequest.Take(_dir, id, DateTimeOffset.UtcNow, out var request));
             Assert.NotNull(request);
             Assert.Equal((world, save, -12.25f, 32.5f), (request.World, request.Save, request.X, request.Z));
             Assert.True(request.Chunks.ToHashSet().SetEquals([(-1, 2), (0, 2), (5, -3)]));
         }
         else
         {
-            Assert.Null(GameLinkOpenRequest.Take(directory, id, DateTimeOffset.UtcNow, out var request));
+            Assert.Null(GameLinkOpenRequest.Take(_dir, id, DateTimeOffset.UtcNow, out var request));
             Assert.NotNull(request);
             Assert.Equal((world, save, true), (request.World, request.Save, request.Create));
         }
@@ -238,7 +242,7 @@ public class GameLinkClientTests : IDisposable
         using var reader = new StreamReader(accepted.GetStream(), leaveOpen: true);
         string? line = await reader.ReadLineAsync(deadline.Token);
         string id = Path.GetFileNameWithoutExtension(Assert.Single(
-            Directory.GetFiles(Path.GetDirectoryName(_tokenPath)!, "rebuild-*.txt")))["rebuild-".Length..];
+            Directory.GetFiles(_dir, "rebuild-*.txt")))["rebuild-".Length..];
 
         Assert.Equal(Prefix + "REBUILD " + id + argument, line);
         await accepted.GetStream().WriteAsync("{\"ok\":false,\"error\":\"busy\"}\n"u8.ToArray(), deadline.Token);
