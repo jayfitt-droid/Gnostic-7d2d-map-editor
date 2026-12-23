@@ -29,11 +29,17 @@ public sealed class BiomeBandOptions
     };
 }
 
-public sealed record BiomeHeightResult(int CellsChanged, int TownsKept, long TownArea)
+public sealed record BiomeHeightResult(int CellsChanged, int TownsKept, long TownArea, int TownsChanged = 0)
 {
-    public string TownSummary => $"Kept the biome under {TownsKept} town{(TownsKept == 1 ? "" : "s")} ({TownArea / 1_000_000.0:0.###} km²).";
+    public string? TownSummary => TownsChanged switch
+    {
+        1 => "1 town now stands on a different biome.",
+        > 1 => $"{TownsChanged:N0} towns now stand on a different biome.",
+        _ when TownsKept > 0 => $"Kept the biome under {TownsKept} town{(TownsKept == 1 ? "" : "s")} ({TownArea / 1_000_000.0:0.###} km²).",
+        _ => null,
+    };
 
-    public string Summary => TownsKept > 0 ? $"Changed {CellsChanged:N0} biome cells. {TownSummary}" : $"Changed {CellsChanged:N0} biome cells.";
+    public string Summary => $"Changed {CellsChanged:N0} biome cells." + (TownSummary is { } towns ? $" {towns}" : "");
 }
 
 public static class BiomeHeightStage
@@ -43,14 +49,14 @@ public static class BiomeHeightStage
     public static BiomeHeightResult Run(World world, BiomeBandOptions options, StampLibrary stamps, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, EditSession session, int terrainSeed, GridRect? region = null,
         BiomeMaskRecord? mask = null, IProgress<double>? progress = null, CancellationToken cancel = default,
-        byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0)
+        byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0, bool protectTowns = true)
     {
         cancel.ThrowIfCancellationRequested();
         var layer = world.Biomes ?? throw new InvalidOperationException("This world has no editable biome map. Paint biomes first.");
         var grid = layer.Indices;
         int cell = Math.Max(1, world.Size / grid.Width);
         var cells = CellsIn(grid, cell, region);
-        var (protectedCells, towns, townArea) = ProtectTowns(world, prefabs, sites, grid, cell, cells);
+        var (protectedCells, towns, townArea) = protectTowns ? ProtectTowns(world, prefabs, sites, grid, cell, cells) : default;
         var bands = options.Bands.Where(band => options.OnlyBandsThatAreOn || band.Enabled)
             .OrderBy(band => band.Start).ThenBy(band => band.Enabled).ToArray();
         if (!bands.Any(band => band.Enabled))
@@ -59,6 +65,7 @@ public static class BiomeHeightStage
             return new(0, towns, townArea);
         }
 
+        var townBiomes = protectTowns ? [] : CaptureTownBiomes(world, prefabs, sites, layer, cell, cancel);
         bool blend = blendWidth >= cell;
         var before = blend ? (byte[])grid.Data.Clone() : null;
         double paintProgress = blend ? 0.8 : 1;
@@ -137,7 +144,7 @@ public static class BiomeHeightStage
             changed = TerrainBiomeStage.CountChanged(grid, before, cells);
         }
         progress?.Report(1);
-        return new(changed, towns, townArea);
+        return new(changed, towns, townArea, CountChangedTowns(layer, townBiomes, cancel));
 
         int Centre(int coordinate) => Math.Min(world.Size - 1, coordinate * cell + cell / 2);
 
@@ -164,40 +171,24 @@ public static class BiomeHeightStage
     internal static (BitArray? Cells, int Towns, long Area) ProtectTowns(World world, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, Grid<byte> grid, int cell, GridRect cells)
     {
-        var built = sites.Where(site => site.Built).Select(site => site.AllCells.Distinct().ToArray()).ToArray();
-        var builtCells = built.SelectMany(cells => cells).ToHashSet();
-        var footprints = world.Prefabs.Select(prefab => TownGroups.StreetTileFootprint(world, prefab, prefabs.Find(prefab.Name)))
-            .OfType<GridRect>();
-        var towns = TownGroups.Group(footprints);
-        if (built.Length == 0 && towns.Count == 0) return (null, 0, 0);
-
-        var mask = new BitArray(grid.Data.Length);
+        BitArray? mask = null;
         int covered = 0, count = 0;
-        foreach (var site in built)
+        foreach (var (ground, margin, duplicate) in TownGround(world, prefabs, sites))
         {
             bool overlaps = false;
-            foreach (var (x, z) in site)
-                overlaps |= Hold(new GridRect(x, z, x + 1, z + 1).Scale(TownSiteStage.Cell));
-            if (overlaps) count++;
-        }
-        foreach (var town in towns)
-        {
-            bool overlaps = false;
-            foreach (var tile in town)
-                overlaps |= Hold(new GridRect(tile.X0 - TownMargin, tile.Z0 - TownMargin, tile.X1 + TownMargin, tile.Z1 + TownMargin));
-            if (overlaps && !town.Any(tile => builtCells.Contains(((tile.X0 + tile.X1) / 2 / TownSiteStage.Cell,
-                    (tile.Z0 + tile.Z1) / 2 / TownSiteStage.Cell)))) count++;
+            foreach (var rect in ground)
+                overlaps |= Hold(new GridRect(rect.X0 - margin, rect.Z0 - margin, rect.X1 + margin, rect.Z1 + margin));
+            if (overlaps && !duplicate) count++;
         }
         return (mask, count, (long)covered * cell * cell);
 
         bool Hold(GridRect rect)
         {
-            rect = rect.Clamp(world.Size, world.Size);
-            if (rect.IsEmpty) return false;
-            var footprint = new GridRect(rect.X0 / cell, rect.Z0 / cell, (rect.X1 + cell - 1) / cell, (rect.Z1 + cell - 1) / cell);
+            var footprint = BiomeCells(rect, world.Size, cell);
             var overlap = new GridRect(Math.Max(cells.X0, footprint.X0), Math.Max(cells.Z0, footprint.Z0),
                 Math.Min(cells.X1, footprint.X1), Math.Min(cells.Z1, footprint.Z1));
             if (overlap.IsEmpty) return false;
+            mask ??= new BitArray(grid.Data.Length);
             for (int z = overlap.Z0; z < overlap.Z1; z++)
                 for (int x = overlap.X0; x < overlap.X1; x++)
                 {
@@ -208,5 +199,80 @@ public static class BiomeHeightStage
                 }
             return true;
         }
+    }
+
+    private static IEnumerable<(IEnumerable<GridRect> Ground, int Margin, bool Duplicate)> TownGround(
+        World world, PrefabLibrary prefabs, IEnumerable<TownSite> sites)
+    {
+        var built = sites.Where(site => site.Built).Select(site => site.AllCells.Distinct().ToArray()).ToArray();
+        var builtCells = built.SelectMany(cells => cells).ToHashSet();
+        foreach (var site in built)
+            yield return (site.Select(p => new GridRect(p.Cx, p.Cz, p.Cx + 1, p.Cz + 1).Scale(TownSiteStage.Cell)), 0, false);
+
+        var footprints = world.Prefabs.Select(prefab => TownGroups.StreetTileFootprint(world, prefab, prefabs.Find(prefab.Name)))
+            .OfType<GridRect>();
+        foreach (var town in TownGroups.Group(footprints))
+        {
+            bool duplicate = town.Any(tile => builtCells.Contains(((tile.X0 + tile.X1) / 2 / TownSiteStage.Cell,
+                (tile.Z0 + tile.Z1) / 2 / TownSiteStage.Cell)));
+            yield return (town, TownMargin, duplicate);
+        }
+    }
+
+    private static GridRect BiomeCells(GridRect rect, int worldSize, int cell)
+    {
+        rect = rect.Clamp(worldSize, worldSize);
+        return rect.IsEmpty ? GridRect.Empty
+            : new(rect.X0 / cell, rect.Z0 / cell, (rect.X1 + cell - 1) / cell, (rect.Z1 + cell - 1) / cell);
+    }
+
+    internal sealed record TownBiome(int[] Cells, uint Color);
+
+    internal static List<TownBiome> CaptureTownBiomes(World world, PrefabLibrary prefabs, IEnumerable<TownSite> sites,
+        IndexedLayer layer, int cell, CancellationToken cancel)
+    {
+        List<TownBiome> result = [];
+        var grid = layer.Indices;
+        foreach (var (ground, _, duplicate) in TownGround(world, prefabs, sites))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (duplicate) continue;
+            var indices = new HashSet<int>();
+            foreach (var rect in ground)
+            {
+                var cells = BiomeCells(rect, world.Size, cell).Clamp(grid.Width, grid.Height);
+                for (int z = cells.Z0; z < cells.Z1; z++)
+                    for (int x = cells.X0; x < cells.X1; x++)
+                        indices.Add(x + z * grid.Width);
+            }
+            if (indices.Count == 0) continue;
+            var colors = CountColors(layer, indices);
+            uint color = colors.OrderByDescending(pair => pair.Value).ThenBy(pair => pair.Key).First().Key;
+            result.Add(new([.. indices], color));
+        }
+        return result;
+    }
+
+    internal static int CountChangedTowns(IndexedLayer layer, List<TownBiome> towns, CancellationToken cancel)
+    {
+        int changed = 0;
+        foreach (var town in towns)
+        {
+            cancel.ThrowIfCancellationRequested();
+            var colors = CountColors(layer, town.Cells);
+            if (colors.GetValueOrDefault(town.Color) < colors.Values.Max()) changed++;
+        }
+        return changed;
+    }
+
+    private static Dictionary<uint, int> CountColors(IndexedLayer layer, IEnumerable<int> cells)
+    {
+        var colors = new Dictionary<uint, int>();
+        foreach (int i in cells)
+        {
+            uint color = layer.Palette[layer.Indices.Data[i]];
+            colors[color] = colors.GetValueOrDefault(color) + 1;
+        }
+        return colors;
     }
 }

@@ -2725,7 +2725,7 @@
                                     <StackPanel Style="{StaticResource RegroupedSettingsContent}">
                                         <StackPanel x:Name="TerrainStageHelp" Margin="0,0,0,8"
                                                     Visibility="{Binding IsChecked, ElementName=TerrainHelpToggle, Converter={StaticResource BoolToVisibility}}">
-                                            <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Selected area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground and keeps the biomes under built towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
+                                            <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Selected area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground. Select Also repaint under towns to paint the biomes under existing towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                             <TextBlock Text="By height uses the Plains, Hills and Mountains values. It paints the bands after making the ground. Band heights start at the project's sea level. With a layout, you can set a mix for each biome in Biome overrides." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
                                                     HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TerrainHeading}" Click="UserManual_Click" />
@@ -2864,7 +2864,7 @@
                                             <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.UsesBiomePattern, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock DockPanel.Dock="Left" Text="Biome seed" Style="{StaticResource GenLabel}" />
                                                 <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
-                                                        ToolTip="Use a new biome seed on the current ground." />
+                                                        ToolTip="Paint with a new biome seed on the current ground. Select Also repaint under towns to paint under existing towns." />
                                                 <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
                                                          Text="{Binding Generate.Seeds.Biome, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
                                             </DockPanel>
@@ -2896,9 +2896,14 @@
                                                         TickFrequency="8" SmallChange="8" LargeChange="32" VerticalAlignment="Center"
                                                         AutomationProperties.Name="Blend borders" ToolTip="Width of the mix on each side of a biome border. Set to 0 for sharp borders." />
                                             </DockPanel>
+                                            <CheckBox IsChecked="{Binding Generate.RepaintUnderTowns}" Margin="0,8,0,0"
+                                                      Visibility="{Binding Generate.CanRepaintBiomes, Converter={StaticResource BoolToVisibility}}"
+                                                      ToolTip="Repaint biomes and Re-roll can paint under built towns and street tiles. POIs, streets and traders stay in place.">
+                                                <TextBlock Text="Also repaint under towns" TextWrapping="Wrap" />
+                                            </CheckBox>
                                             <Button Content="Repaint biomes" Click="RepaintBiomes_Click" Margin="0,8,0,0" HorizontalAlignment="Left"
                                                     Visibility="{Binding Generate.CanRepaintBiomes, Converter={StaticResource BoolToVisibility}}"
-                                                    ToolTip="Paint the whole map on the current ground. Keeps the biome under built towns." />
+                                                    ToolTip="Paint the whole map on the current ground. Select Also repaint under towns to paint under existing towns." />
 
                                             <TextBlock Text="Generate on" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
                                             <UniformGrid Style="{StaticResource SettingsSegments}">

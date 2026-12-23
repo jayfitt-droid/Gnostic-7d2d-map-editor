@@ -215,15 +215,19 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (mode == TerrainBiomeMode.ByHeight)
             return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
                 session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel, seaLevel: settings.SeaLevel,
-                blendWidth: blendWidth);
+                blendWidth: blendWidth, protectTowns: !settings.RepaintUnderTowns);
 
         cancel.ThrowIfCancellationRequested();
         GeneratorEditState.Touch(session, settings);
         var layout = mode == TerrainBiomeMode.OneBiome ? null : settings.EnsureBiomeLayout(data.Biomes);
-        var grid = world.Biomes?.Indices ?? throw new InvalidOperationException("This world has no biome map. Paint biomes first.");
+        var layer = world.Biomes ?? throw new InvalidOperationException("This world has no biome map. Paint biomes first.");
+        var grid = layer.Indices;
         int cell = Math.Max(1, world.Size / grid.Width);
-        var (protectedCells, towns, townArea) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites,
-            grid, cell, BiomeHeightStage.CellsIn(grid, cell, null));
+        var cells = BiomeHeightStage.CellsIn(grid, cell, null);
+        var (protectedCells, towns, townArea) = settings.RepaintUnderTowns ? default
+            : BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites, grid, cell, cells);
+        var townBiomes = settings.RepaintUnderTowns
+            ? BiomeHeightStage.CaptureTownBiomes(world, data.Prefabs, settings.Sites, layer, cell, cancel) : [];
         var shape = settings.GeneratedLand ?? settings.Terrain.Shape;
         var plan = layout is null ? null : TerrainBiomeStage.PlanFor(layout, mode, shape.Kind);
         var land = plan is null ? null : LandShapes.Build(world.Size, shape);
@@ -236,10 +240,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         {
             BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, layout.Seed, session, protectedCells: protectedCells,
                 cellSize: cell, progress: progress is null ? null : new TerrainProgress(progress, 0.8, 0.2), cancel: cancel);
-            changed = TerrainBiomeStage.CountChanged(grid, before, BiomeHeightStage.CellsIn(grid, cell, null));
+            changed = TerrainBiomeStage.CountChanged(grid, before, cells);
         }
         if (layout is not null) layout.PlannedFor = shape.Clone();
-        return new(changed, towns, townArea);
+        return new(changed, towns, townArea, BiomeHeightStage.CountChangedTowns(layer, townBiomes, cancel));
     }
 
     /// <summary>

@@ -184,7 +184,7 @@ public partial class MainWindow
 
         _townCells = null;
         Map.InvalidateRegion(bounds);
-        SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownsKept > 0 ? result.TownSummary : null);
+        SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownSummary);
         ShowRunStatus(result.Summary);
         // Town types follow the biome, so planned sites are planned again on the new biomes.
         if (TownOutput.HasPlanned(gen)) await ReplanTownsAsync();
