@@ -29,6 +29,8 @@ public sealed class PrefabToolController
     private int _dragTurns;
     private Point _groupStart;
     private PrefabGroup? _groupDrag;
+    private string? _dragStatus;
+    private string? _statusBeforeDrag;
     private EditSession? _groupEdit;
     private (int X, int Z) _groupDelta;
     /// <summary>Where the cursor last was in a drag, so Q/E can redraw the ghost without a mouse move.</summary>
@@ -383,7 +385,7 @@ public sealed class PrefabToolController
             var preview = _groupDrag.Preview(_groupDelta.X, _groupDelta.Z, _dragTurns);
             _map.HiddenPrefabs = _groupDrag.MovingPrefabs;
             ShowGroup(world, layout, preview.Replaced.Values);
-            _vm.Status = preview.Problem ?? $"Moving {group.Name}.";
+            ShowDragStatus(preview.Problem ?? $"Moving {group.Name}.");
             return;
         }
         if (Library.Find(p.Name) is not { } info) return;
@@ -620,9 +622,24 @@ public sealed class PrefabToolController
         return true;
     }
 
+    /// <summary>Status bar text for a group drag. It changes on every mouse move, so it stays out of the Messages panel (#800).</summary>
+    private void ShowDragStatus(string text)
+    {
+        if (_dragStatus is null || _vm.Status != _dragStatus) _statusBeforeDrag = _vm.Status;
+        _vm.ShowStatusHint(_dragStatus = text);
+    }
+
+    private void ClearDragStatus()
+    {
+        if (_dragStatus is not null && _vm.Status == _dragStatus) _vm.ShowStatusHint(_statusBeforeDrag ?? "");
+        _dragStatus = null;
+        _statusBeforeDrag = null;
+    }
+
     /// <summary>Ends a prefab drag without the move: the prefab stays where it was.</summary>
     private void DropDrag()
     {
+        ClearDragStatus();
         _dragging = null;
         _groupDrag = null;
         _groupEdit = null;
@@ -922,6 +939,7 @@ public sealed class PrefabToolController
     /// <summary>Discards any unfinished drag and drops selections that are no longer in the world.</summary>
     public void Refresh(EditSession? rolledBack = null)
     {
+        ClearDragStatus();
         _dragging = null;
         _groupDrag = null;
         _groupEdit = null;
