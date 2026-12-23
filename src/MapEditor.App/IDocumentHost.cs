@@ -135,7 +135,7 @@ internal interface IDocumentHost
     void ShowIssue(ValidationIssue issue);
 
     /// <summary>
-    /// Checks the game and asks before "Rebuild the changed chunks in the open save". Null cancels the export.
+    /// Checks the game and asks before "Rebuild changed chunks in the open save". Null cancels the export.
     /// </summary>
     Task<RebuildExport?> PrepareRebuildExportAsync(string folder, World world, GameInstall install, GameLinkStatus initial);
 

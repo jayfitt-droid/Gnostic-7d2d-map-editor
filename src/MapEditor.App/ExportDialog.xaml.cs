@@ -1,7 +1,12 @@
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
@@ -28,7 +33,7 @@ public partial class ExportDialog : Window
     /// <param name="prefabNote">Shown above the issues, e.g. which prefabs keep RWG's heights; null for none.</param>
     /// <param name="hasPending">Whether earlier exports to a folder left chunks to rebuild (#311).</param>
     public ExportDialog(string name, string location, IReadOnlyList<ValidationIssue> issues, string? prefabNote,
-        GameInstall? install, AfterExportAction choice, GameLinkStatus? gameStatus,
+        GameInstall? install, AfterExportAction choice, GameLinkStatus? gameStatus, bool isModernTheme,
         string? previousExportFolder, bool? exportHasChanges, Func<string, bool>? hasPending = null,
         GameLinkError gameError = GameLinkError.None)
     {
@@ -39,6 +44,7 @@ public partial class ExportDialog : Window
         _exportHasChanges = exportHasChanges;
         _hasPending = hasPending;
         ActionPreference = choice;
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         if (prefabNote is not null)
         {
@@ -47,26 +53,56 @@ public partial class ExportDialog : Window
         }
         NameBox.Text = name;
         LocationBox.Text = location;
+        UpdateDestination();
         IssuesList.ItemsSource = issues;
 
         int errors = issues.Count(i => i.Severity == IssueSeverity.Error);
         int warnings = issues.Count(i => i.Severity == IssueSeverity.Warning);
         _hasErrors = errors > 0;
-        IssuesHeader.Text = issues.Count == 0
-            ? "✓ No problems found."
-            : $"{Plural(errors, "error")}, {Plural(warnings, "warning")}";
-        IssuesExpander.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
-        IssuesExpander.IsExpanded = _hasErrors;
-        if (_hasErrors) ExportButton.Content = "Export anyway";
+        var counts = ExportDialogText.ValidationCounts(errors, warnings);
+        ErrorCount.Text = issues.Count == 0 ? "No problems found." : counts.Errors;
+        WarningCount.Text = counts.Warnings;
+        Warnings.Visibility = IssuesToggle.Visibility = issues.Count == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (warnings > 0)
+            WarningCount.SetResourceReference(ForegroundProperty, "SystemFillColorCautionBrush");
+        if (_hasErrors)
+        {
+            ErrorIcon.Data = Icons.IssueError;
+            ErrorIcon.SetResourceReference(System.Windows.Shapes.Path.StrokeProperty, "SystemFillColorCriticalBrush");
+            ErrorCount.SetResourceReference(ForegroundProperty, "SystemFillColorCriticalBrush");
+            ExportLabel.Text = "Export anyway";
+            AutomationProperties.SetName(ExportButton, ExportLabel.Text);
+            IssuesToggle.IsChecked = true;
+        }
 
+        SourceInitialized += (_, _) => LimitToMonitor(Owner ?? this);
         Loaded += (_, _) =>
         {
+            LimitToMonitor(this);
+            FitToMonitor();
             NameBox.Focus();
             NameBox.SelectAll();
         };
+        IssuesToggle.Checked += (_, _) =>
+        {
+            LimitToMonitor(this);
+            Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
+        };
+        LocationChanged += (_, _) =>
+        {
+            if (IsLoaded) LimitToMonitor(this);
+        };
+        DpiChanged += (_, _) =>
+        {
+            LimitToMonitor(this);
+            Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
+        };
+        SizeChanged += (_, e) =>
+        {
+            if (IsLoaded && e.HeightChanged)
+                Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
+        };
     }
-
-    private static string Plural(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
 
     /// <summary>
     /// The issue double-clicked (or Enter) to find on the map: the dialog closes without exporting, and the window
@@ -125,23 +161,39 @@ public partial class ExportDialog : Window
     private void Input_Changed(object sender, TextChangedEventArgs e)
     {
         if (RebuildNote is null || ExportButton is null) return;
+        UpdateDestination();
+    }
+
+    private void UpdateDestination()
+    {
         var folder = CurrentFolder();
         UpdateActions(folder);
-        InfoText.ToolTip = folder;
-        if (folder is null)
-        {
-            InfoText.Text = "Enter a name that can be used as a folder name, and a location.";
-            return;
-        }
 
-        string name = Path.GetFileName(folder);
-        InfoText.Text = ExportFolder.Check(folder) switch
+        var message = ExportDialogText.Destination(folder, folder is null ? ExportFolderState.EmptyOrMissing : ExportFolder.Check(folder));
+        DestinationBar.ToolTip = folder;
+        DestinationBeforeName.Text = message.BeforeName;
+        DestinationName.Text = message.Name ?? "";
+        DestinationAfterName.Text = message.AfterName ?? "";
+        var (foreground, background, icon) = message.Kind switch
         {
-            ExportFolderState.HasWorld => $"A world named '{name}' already exists in this location. Exporting replaces it.",
-            ExportFolderState.HasOtherFiles => $"'{name}' already has files in it. The world files will be added alongside them.",
-            ExportFolderState.CannotRead => $"Cannot read the folder '{name}'. Choose another location or name.",
-            _ => $"Exports to {folder}",
+            ExportDialogText.DestinationKind.Warning => ("SystemFillColorCautionBrush", "SystemFillColorCautionBackgroundBrush", Icons.ActivityIssues),
+            ExportDialogText.DestinationKind.Error => ("SystemFillColorCriticalBrush", "SystemFillColorCriticalBackgroundBrush", Icons.IssueError),
+            _ => ("TextFillColorSecondaryBrush", null, null),
         };
+        InfoText.SetResourceReference(ForegroundProperty, foreground);
+        DestinationIcon.Data = icon;
+        DestinationIcon.Visibility = icon is null ? Visibility.Collapsed : Visibility.Visible;
+        DestinationBar.Padding = icon is null ? new Thickness(0) : new Thickness(13, 9, 13, 9);
+        if (background is null)
+        {
+            DestinationBar.ClearValue(Border.BackgroundProperty);
+            DestinationOutline.ClearValue(Border.BorderBrushProperty);
+        }
+        else
+        {
+            DestinationBar.SetResourceReference(Border.BackgroundProperty, background);
+            DestinationOutline.SetResourceReference(Border.BorderBrushProperty, foreground);
+        }
     }
 
     private void Action_Click(object sender, RoutedEventArgs e)
@@ -169,9 +221,10 @@ public partial class ExportDialog : Window
         NewPlaytestRadio.ToolTip = note;
         PlaytestRadio.ToolTip = note ?? (saveExists ? null
             : $"There is no playtest save '{save}' yet. Use Start a new playtest save in the game.");
-        ShowNote(NewPlaytestNote, !canPlaytest ? null : saveExists
-            ? $"Makes a backup of '{save}' and deletes it. The game then makes a new '{save}' from the exported world. The player starts new."
-            : $"The game makes '{save}' from the exported world.");
+        string? newPlaytestNote = canPlaytest ? ExportDialogText.NewPlaytestNote(save, saveExists) : null;
+        ShowNote(NewPlaytestNote, newPlaytestNote);
+        AutomationProperties.SetHelpText(NewPlaytestRadio, newPlaytestNote ?? note ?? "");
+        AutomationProperties.SetHelpText(PlaytestRadio, PlaytestRadio.ToolTip as string ?? "");
 
         string? rebuildReason = wrongBuild ?? GameLinkRebuild.UnavailableReason(folder, _install, _gameStatus,
             _previousExportFolder, _exportHasChanges, _gameError, _hasPending);
@@ -186,12 +239,13 @@ public partial class ExportDialog : Window
         else
             DoNothingRadio.IsChecked = true;
 
-        ShowNote(RebuildNote, RebuildRadio.IsEnabled
+        string? rebuildNote = RebuildRadio.IsEnabled
             ? $"Rebuilds the chunks that your map changes touch, in '{_gameStatus!.Save}'."
-            : null);
+            : null;
+        ShowNote(RebuildNote, rebuildNote);
+        AutomationProperties.SetHelpText(RebuildRadio, rebuildNote ?? rebuildReason ?? "");
         UnavailableActionHint.Visibility = PlaytestRadio.IsEnabled && RebuildRadio.IsEnabled
             ? Visibility.Collapsed : Visibility.Visible;
-        UnavailableActionHint.Text = "Point at an option that is not available to see why.";
         ExportButton.IsEnabled = folder is not null;
     }
 
@@ -200,6 +254,67 @@ public partial class ExportDialog : Window
         block.Text = note;
         block.Visibility = note is null ? Visibility.Collapsed : Visibility.Visible;
     }
+
+    private void Issues_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
+    {
+        if (FindScrollViewer(IssuesList) is { } inner)
+            DialogAppearance.ScrollOuterAtBoundary(inner, DialogScroll, e);
+    }
+
+    private static ScrollViewer? FindScrollViewer(DependencyObject element)
+    {
+        if (element is ScrollViewer viewer) return viewer;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(element); i++)
+        {
+            if (FindScrollViewer(VisualTreeHelper.GetChild(element, i)) is { } child) return child;
+        }
+        return null;
+    }
+
+    private void LimitToMonitor(Window window)
+    {
+        nint handle = new WindowInteropHelper(window).Handle;
+        if (handle == 0) return;
+        nint monitor = MonitorFromWindow(handle, 2); // MONITOR_DEFAULTTONEAREST
+        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
+        if (!GetMonitorInfo(monitor, ref info)) return;
+        _monitorWorkArea = info.WorkArea;
+        MaxHeight = (info.WorkArea.Bottom - info.WorkArea.Top) / VisualTreeHelper.GetDpi(this).DpiScaleY;
+    }
+
+    private void FitToMonitor()
+    {
+        if (!IsVisible) return;
+        var top = PointToScreen(new Point()).Y;
+        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
+        double height = Math.Min(ActualHeight, MaxHeight) * scale;
+        if (_monitorWorkArea is not { } area) return;
+        double fittedTop = Math.Clamp(top, area.Top, Math.Max(area.Top, area.Bottom - height));
+        if (Math.Abs(fittedTop - top) >= 1) Top += (fittedTop - top) / scale;
+    }
+
+    private MonitorRect? _monitorWorkArea;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorRect
+    {
+        public int Left, Top, Right, Bottom;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MonitorInfo
+    {
+        public int Size;
+        public MonitorRect MonitorArea, WorkArea;
+        public uint Flags;
+    }
+
+    [DllImport("user32.dll")]
+    private static extern nint MonitorFromWindow(nint window, uint flags);
+
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {

@@ -12,6 +12,8 @@ public partial class DialogBanner : UserControl
         DependencyProperty.Register(nameof(Heading), typeof(string), typeof(DialogBanner));
     public static readonly DependencyProperty SubtitleProperty =
         DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(DialogBanner));
+    public static readonly DependencyProperty SubtitleDetailProperty =
+        DependencyProperty.Register(nameof(SubtitleDetail), typeof(object), typeof(DialogBanner));
     public static readonly DependencyProperty ArtworkProperty =
         DependencyProperty.Register(nameof(Artwork), typeof(object), typeof(DialogBanner));
     public static readonly DependencyProperty CanCloseProperty =
@@ -19,6 +21,7 @@ public partial class DialogBanner : UserControl
 
     public string Heading { get => (string)GetValue(HeadingProperty); set => SetValue(HeadingProperty, value); }
     public string Subtitle { get => (string)GetValue(SubtitleProperty); set => SetValue(SubtitleProperty, value); }
+    public object? SubtitleDetail { get => GetValue(SubtitleDetailProperty); set => SetValue(SubtitleDetailProperty, value); }
     public object? Artwork { get => GetValue(ArtworkProperty); set => SetValue(ArtworkProperty, value); }
     public bool CanClose { get => (bool)GetValue(CanCloseProperty); set => SetValue(CanCloseProperty, value); }
 

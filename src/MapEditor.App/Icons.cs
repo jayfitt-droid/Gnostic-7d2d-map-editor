@@ -58,6 +58,9 @@ public static class Icons
     public static Geometry Archive { get; } = Make("M2,3 H22 V8 H2 Z M4,8 V21 H20 V8 M9,12 H15");
     public static Geometry Validate { get; } = Make("M12,2 L20,5 V11 C20,16 16,20 12,22 C8,20 4,16 4,11 V5 Z M8,12 L11,15 L16,9");
     public static Geometry Export { get; } = Make("M12,3 V15 M7,8 L12,3 L17,8 M4,13 V21 H20 V13");
+    public static Geometry Home { get; } = Make("M2,11 L12,3 L22,11 M5,9 V21 H10 V14 H14 V21 H19 V9");
+    public static Geometry PlayFromStart { get; } = Make("M3,4 V20 M9,4 L22,12 L9,20 Z");
+    public static Geometry Lock { get; } = Make("M5,10 H19 V22 H5 Z M8,10 V6 A4,4 0 0 1 16,6 V10 M12,14 V18");
     public static Geometry Package { get; } = Make("M3,8 L12,3 L21,8 V17 L12,22 L3,17 Z M3,8 L12,13 L21,8 M12,13 V22");
     public static Geometry Fit { get; } = Make("M3,8 V3 H8 M16,3 H21 V8 M21,16 V21 H16 M8,21 H3 V16 M8,8 H16 V16 H8 Z");
     public static Geometry Cursor { get; } = Make("M5,3 L5,19 L9,15 L12,21 L14.5,20 L11.5,14 L17,14 Z");
