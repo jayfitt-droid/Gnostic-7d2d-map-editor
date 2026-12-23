@@ -623,7 +623,7 @@ If the same prefab name occurs in more than one source, it appears only in the s
 
 Click **Multi-select** next to **Select**, or press **M**.
 
-- Drag a box around items on the map. The box must contain the whole item. For a placed POI group, the box must contain every piece.
+- Drag a box around items on the map. The box must contain the whole item. For a placed POI group, the box must contain every piece. The box also selects parts that stand on their own. A part on a street tile or POI moves with that tile or POI.
 - Hold **Shift** and drag to add items to the selection. Hold **Shift** and click an item to add or remove it. Click any piece of a placed POI group to pick the whole group. Click empty ground to clear the selection.
 - Drag a selected item to move the group. Street tiles stay level, and the POIs on them move with them. Each placed POI group keeps its shape and the heights of its pieces relative to one another. Its ground moves with it. Other POIs stay the same number of blocks above or below the ground, also after a turn. Spawn points sit on the ground at the new location.
 - Press **Q** or **E** to turn the group around its centre. Press the other key to put the items back where they were. Press **PgUp** or **PgDn** to move the selected prefabs one block higher or lower. The status bar shows the result. Press **Del** to remove the group.
