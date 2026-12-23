@@ -1543,8 +1543,9 @@ public static partial class HighwayStage
                     streetCells[x + z * size] = true;
         }
         var added = new List<HighwayRoad>();
-        // Bridges first, so the roads to them are drawn up to their decks.
         var groupSites = PlacedGroupSites.Read(world, library);
+        RefuseRoadsCutByGroups(planned, groupSites);
+        // Bridges first, so the roads to them are drawn up to their decks.
         var bridges = planned.Where(p => p.Bridge is not null).ToList();
         if (bridges.Count > 0)
         {

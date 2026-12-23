@@ -86,6 +86,47 @@ public static partial class HighwayStage
         return true;
     }
 
+    /// <summary>
+    /// Nothing is painted inside a placed group's site, so a group put on a planned road would cut the road in two (#836).
+    /// </summary>
+    private static void RefuseRoadsCutByGroups(IEnumerable<PlannedRoad> planned, PlacedGroupSites sites)
+    {
+        if (sites.IsEmpty) return;
+        var cut = planned.Where(r => r.Bridge is null && IsCutBy(r, sites)).ToList();
+        if (cut.Count == 0) return;
+        // A new plan keeps the pinned roads, so it doesn't help there.
+        throw new InvalidOperationException(cut.Any(r => r.Pinned)
+            ? "A road that you added or changed crosses a placed POI group. Move the group, or select the road and move or remove it."
+            : "A road in this road plan crosses a placed POI group. Make a new road plan, or move the group.");
+    }
+
+    /// <summary>
+    /// If the site covers the middle half of the road somewhere. A road that only brushes a site stays open, and one that
+    /// ends at a street of the group runs along the site's edge there.
+    /// </summary>
+    private static bool IsCutBy(PlannedRoad road, PlacedGroupSites sites)
+    {
+        float radius = road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius;
+        Vector2 first = road.Line[0].ToVector(), last = road.Line[^1].ToVector();
+        bool Inside(Vector2 p) => sites.Contains((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y));
+        for (int i = 1; i < road.Line.Length; i++)
+        {
+            Vector2 a = road.Line[i - 1].ToVector(), b = road.Line[i].ToVector();
+            float length = Vector2.Distance(a, b);
+            if (length == 0) continue;
+            var along = (b - a) / length;
+            var side = new Vector2(-along.Y, along.X) * (radius / 2);
+            for (float d = 0; d <= length; d++)
+            {
+                var p = a + along * d;
+                if ((road.StartsAtTown && Vector2.Distance(p, first) <= radius)
+                    || (road.EndsAtTown && Vector2.Distance(p, last) <= radius)) continue;
+                if (Inside(p) && Inside(p + side) && Inside(p - side)) return true;
+            }
+        }
+        return false;
+    }
+
     /// <summary>Ends of active planned roads that meet neither a town exit nor another road.</summary>
     public static ImmutableArray<(int RoadIndex, RoadPlanPoint End)> OpenRoadEnds(World world, RoadPlan plan)
     {
