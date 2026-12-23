@@ -70,6 +70,12 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// </summary>
     public bool? ExportHasChanges => !ReferenceEquals(_exportPosition, undo.Position) ? true : Settings.ExportHasChanges;
 
+    /// <summary>The folder on disk no longer holds this document's export.</summary>
+    public void WorldFolderReplaced(string folder)
+    {
+        if (WorldFiles.SameFolder(folder, ExportFolder)) Settings.ExportHasChanges = true;
+    }
+
     /// <summary>The world differs from what was last saved: a setting changed, or the history is not at the save point.</summary>
     public bool IsDirty => World is not null && (_dirty || !undo.AtSavePoint);
 

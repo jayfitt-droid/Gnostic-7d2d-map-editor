@@ -19,6 +19,7 @@ public sealed partial class BackupDialog : Window
     private readonly CancellationTokenSource _load = new();
     private CancellationTokenSource? _cancel;
     private bool _syncingSelection;
+    private int _loadVersion;
     private string _openFolder = "";
 
     internal BackupDialog(MainWindow main, GameUserData userData, bool isModernTheme)
@@ -56,6 +57,7 @@ public sealed partial class BackupDialog : Window
 
     private async Task LoadWorldsAsync()
     {
+        int version = ++_loadVersion;
         string worldsDir = _userData.GeneratedWorldsDir, savesDir = _userData.SavesDir;
         var token = _load.Token;
         IReadOnlyList<BackupWorld> worlds;
@@ -69,14 +71,24 @@ public sealed partial class BackupDialog : Window
         }
         catch (Exception e) when (IsFileError(e))
         {
-            if (!token.IsCancellationRequested) WorldMessage.Text = "Couldn't read the worlds: " + e.Message;
+            if (!token.IsCancellationRequested && version == _loadVersion)
+            {
+                WorldMessage.Text = "Couldn't read the worlds: " + e.Message;
+                WorldMessage.Visibility = Visibility.Visible;
+            }
             return;
         }
-        if (token.IsCancellationRequested) return;
+        if (token.IsCancellationRequested || version != _loadVersion) return;
 
+        var selected = Selected().Select(world => world.Path).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        WorldRows.Children.Clear();
+        _worlds.Clear();
         if (worlds.Count == 0)
         {
             WorldMessage.Text = "No worlds found in " + worldsDir;
+            WorldMessage.Visibility = Visibility.Visible;
+            WorldTable.Visibility = Visibility.Collapsed;
+            Refresh();
             return;
         }
 
@@ -88,6 +100,7 @@ public sealed partial class BackupDialog : Window
             {
                 Content = row, ContentTemplate = (DataTemplate)FindResource("BackupWorldRow"),
                 Style = (Style)FindResource("BackupRow"), ToolTip = world.Path,
+                IsChecked = selected.Contains(world.Path),
             };
             AutomationProperties.SetName(box, $"{row.Name}, {row.Size}, {row.Saves}, {row.Date} {row.Time}");
             box.Checked += WorldRow_Changed;
@@ -155,6 +168,14 @@ public sealed partial class BackupDialog : Window
     }
 
     private async void Backup_Click(object sender, RoutedEventArgs e) => await BackUpAsync();
+
+    private async void Restore_Click(object sender, RoutedEventArgs e)
+    {
+        if (_cancel is not null) return;
+        var dialog = new RestoreDialog(_main, _userData, DialogAppearance.GetIsModernTheme(this)) { Owner = this };
+        dialog.ShowDialog();
+        if (dialog.DidRestore) await LoadWorldsAsync();
+    }
 
     private void CancelWrite_Click(object sender, RoutedEventArgs e) => _cancel?.Cancel();
 
@@ -244,6 +265,8 @@ public sealed partial class BackupDialog : Window
         ChangeButton.IsEnabled = !busy;
         CloseButton.IsEnabled = Banner.CanClose = !busy;
         CancelWriteButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        RestoreButton.IsEnabled = !busy;
+        RestoreButton.Visibility = busy ? Visibility.Collapsed : Visibility.Visible;
         if (busy)
         {
             IncludeSavesBox.IsEnabled = false;

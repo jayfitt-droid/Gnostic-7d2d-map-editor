@@ -37,6 +37,24 @@ public sealed class ProjectDocumentTests : IDisposable
 
     private string In(string name) => Path.Combine(_dir, name);
 
+    [Fact]
+    public void ReplacingTheExportOnDiskMarksItOutOfDateWithoutChangingTheOpenDocument()
+    {
+        var world = OpenFolder();
+        string? source = _document.SourcePath, save = _document.SavePath;
+
+        _document.WorldFolderReplaced(In("Other"));
+        _document.WorldFolderReplaced("invalid\0folder");
+        Assert.False(_document.ExportHasChanges);
+        _document.WorldFolderReplaced(In("VALLEY") + Path.DirectorySeparatorChar);
+
+        Assert.True(_document.ExportHasChanges);
+        Assert.False(_document.IsDirty);
+        Assert.Same(world, _document.World);
+        Assert.Equal(source, _document.SourcePath);
+        Assert.Equal(save, _document.SavePath);
+    }
+
     /// <summary>New World: no file yet, and unsaved.</summary>
     private World NewWorld(string name = "Fresh")
     {

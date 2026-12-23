@@ -457,7 +457,7 @@ public static class Png
         public override void SetLength(long value) => throw new NotSupportedException();
     }
 
-    private static class Crc32
+    internal static class Crc32
     {
         private static readonly uint[] Table = BuildTable();
 

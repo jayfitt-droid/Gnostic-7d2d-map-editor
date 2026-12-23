@@ -20,8 +20,10 @@ public static class WorldBackup
 {
     public const string FolderName = "Gnostic World Backups";
 
-    private const string WorldsEntry = "GeneratedWorlds";
-    private const string SavesEntry = "Saves";
+    internal const string WorldsEntry = "GeneratedWorlds";
+    internal const string SavesEntry = "Saves";
+    internal const string StampFormat = "yyyy-MM-dd HHmmss";
+    internal const string BeforeRestore = " before restore";
     private const string PartialSuffix = ".partial";
     private const string GameRunningError = "The game is running. Close the game to include saves in a backup.";
 
@@ -98,7 +100,8 @@ public static class WorldBackup
 
     internal static void Write(IReadOnlyList<string> worlds, string worldsDir, string savesDir, string backupFolder,
         bool includeSaves, DateTime time, Func<bool> gameRunning, ICollection<BackupZip> completed,
-        Action<BackupProgress>? progress, CancellationToken cancel, Func<string, long?> freeSpace)
+        Action<BackupProgress>? progress, CancellationToken cancel, Func<string, long?> freeSpace,
+        bool beforeRestore = false, bool includeWorld = true)
     {
         if (FolderError(backupFolder, worldsDir, savesDir) is { } error) throw new ArgumentException(error, nameof(backupFolder));
         foreach (string world in worlds)
@@ -113,11 +116,15 @@ public static class WorldBackup
         List<Item> Scan(string world)
         {
             var items = new List<Item>();
-            var source = new DirectoryInfo(System.IO.Path.Combine(worldsDir, world));
-            if (!source.Exists) throw new DirectoryNotFoundException($"The world folder '{source.FullName}' does not exist.");
-            AddTree(items, source, $"{WorldsEntry}/{world}/", cancel);
-            var saves = new DirectoryInfo(System.IO.Path.Combine(savesDir, world));
-            if (includeSaves && saves.Exists) AddTree(items, saves, $"{SavesEntry}/{world}/", cancel);
+            string? worldPath = beforeRestore ? WorldFiles.FindWorldFolder(worldsDir, world) : System.IO.Path.Combine(worldsDir, world);
+            if (includeWorld && Directory.Exists(worldPath))
+                AddTree(items, new DirectoryInfo(worldPath!), $"{WorldsEntry}/{world}/", cancel);
+            else if (!beforeRestore)
+                throw new DirectoryNotFoundException($"The world folder '{worldPath}' does not exist.");
+            string? savesPath = beforeRestore ? WorldFiles.FindWorldFolder(savesDir, world) : System.IO.Path.Combine(savesDir, world);
+            if (includeSaves && Directory.Exists(savesPath))
+                AddTree(items, new DirectoryInfo(savesPath!), $"{SavesEntry}/{world}/", cancel);
+            if (beforeRestore && items.Count == 0) throw new IOException("The current files could not be found for backup.");
             return items;
         }
 
@@ -137,7 +144,7 @@ public static class WorldBackup
             // Read the folder again: it can have changed while the earlier worlds were written.
             var items = Scan(world);
             total += items.Sum(item => item.Length) - sizes[i];
-            string zipPath = FreeName(backupFolder, world, time);
+            string zipPath = FreeName(backupFolder, beforeRestore ? world + BeforeRestore : world, time);
             string partial = zipPath + PartialSuffix;
             bool made = false;
             try
@@ -188,7 +195,7 @@ public static class WorldBackup
 
     private static string FreeName(string folder, string world, DateTime time)
     {
-        string stem = world + " " + time.ToString("yyyy-MM-dd HHmmss", CultureInfo.InvariantCulture);
+        string stem = world + " " + time.ToString(StampFormat, CultureInfo.InvariantCulture);
         for (int number = 1; ; number++)
         {
             string path = System.IO.Path.Combine(folder, number == 1 ? stem + ".zip" : $"{stem} ({number}).zip");
@@ -211,7 +218,7 @@ public static class WorldBackup
         if (empty) items.Add(new Item(folder.FullName, entryRoot, 0, IsFolder: true));
     }
 
-    private static long Size(string folder, CancellationToken cancel)
+    internal static long Size(string folder, CancellationToken cancel)
     {
         var items = new List<Item>();
         AddTree(items, new DirectoryInfo(folder), "", cancel);
@@ -225,7 +232,7 @@ public static class WorldBackup
     }
 
     /// <summary>The free space on the folder's drive, or null if it is not known (for example on a network share).</summary>
-    private static long? FreeSpace(string folder)
+    internal static long? FreeSpace(string folder)
     {
         try
         {

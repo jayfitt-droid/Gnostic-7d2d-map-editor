@@ -26,7 +26,7 @@ public static class BackupPickerText
         return (zipCount, TotalSize(worldSizes.Concat(saveSizes)) + " before compression", included);
     }
 
-    private static string SaveCount(long count) => count == 1 ? "1 save" : $"{count} saves";
+    internal static string SaveCount(long count) => count == 1 ? "1 save" : $"{count} saves";
 
     private static string TotalSize(IEnumerable<long?> sizes) => Total(sizes, WorldBackup.SizeText);
 

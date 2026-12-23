@@ -135,6 +135,12 @@
         </Setter>
     </Style>
 
+    <Style x:Key="DialogPickerCell" TargetType="TextBlock" BasedOn="{StaticResource DialogSecondaryText}">
+        <Setter Property="VerticalAlignment" Value="Center" />
+        <Setter Property="TextAlignment" Value="Right" />
+        <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+    </Style>
+
     <DataTemplate x:Key="DialogPickerWorld">
         <Grid>
             <Grid.ColumnDefinitions>
