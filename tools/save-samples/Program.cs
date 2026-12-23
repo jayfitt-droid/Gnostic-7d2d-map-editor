@@ -5,6 +5,7 @@
 // NO_GENERATED_LAND marks v2.6.0 and older, before the saved generated land (format 10).
 // NO_PROJECT_DATA marks v2.7.1 and older: they have no saved game details, Land draft or road plan, or their sample was
 // made before the tool added them (and before StoredPrefabInfo.IsTrader).
+// NO_GROUPS marks v2.8.1 and older, before placed POI groups (format 12).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -48,6 +49,22 @@ world.Prefabs.Add(ground);
 #else
 world.Prefabs.Add(new PrefabInstance { Name = "store_gun_01", Position = new Int3(40, 2, -30), Rotation = 1, Type = "model", GroundLevel = true, GroundLevelOffset = -4 });
 world.Prefabs.Add(new PrefabInstance { Name = "store_book_01", Position = new Int3(60, 2, -60), Rotation = 2, Type = "model", GroundLevel = true });
+#endif
+#if !NO_GROUPS
+// Format 12: one group that the user placed, and one that the Town sites stage placed.
+var mall = new PlacedPoiGroup(new Guid("0c9b7a52-4d1e-4f38-a6b5-7e8d9c0b1a2f"), "Mall", 38, [1, 2, 3],
+    new Dictionary<string, StoredPrefabInfo>
+    {
+        ["mall_01"] = new("mall_01", new Int3(40, 20, 30), -3, 2, ["commercial"], 4,
+            HasDifficultyTier: true, IsPart: false, IsStreetTile: false),
+    }, Blend: 24, Order: 5);
+world.Prefabs.Add(new PrefabInstance { Name = "mall_01", Position = new Int3(-100, 35, -90), Rotation = 1, Group = mall });
+world.Prefabs.Add(new PrefabInstance { Name = "mall_02", Position = new Int3(-60, 36, -90), Rotation = 2, Group = mall });
+var airport = new PlacedPoiGroup(new Guid("6f2e1d0c-9b8a-4756-8342-1f0e9d8c7b6a"), "Airport", 41, [4, 5])
+{
+    Stage = new("rwg_group_airport.xml|TestMod", 3),
+};
+world.Prefabs.Add(new PrefabInstance { Name = "hangar_01", Position = new Int3(70, 41, 70), Rotation = 0, Group = airport });
 #endif
 world.Spawns.Add(new SpawnPoint { X = 1.5f, Y = 40, Z = -7, RotationY = 90 });
 world.Spawns.Add(new SpawnPoint { X = -20.25f, Y = 41, Z = 33, RotationY = 270 });
@@ -126,6 +143,10 @@ gen.RoadPlan = new RoadPlan(37, DeckWrecks: true,
     Unconnected: [new(144.5f, 180)],
     Notes: ["One town exit is unconnected."]);
 #endif
+#endif
+#if !NO_GROUPS
+gen.Towns.Groups = [new("rwg_group_airport.xml|TestMod", "Airport", "TestMod", 2)];
+gen.GroupSites = [new("rwg_group_airport.xml|TestMod", "Airport", 120, 130, 1, 60, 40)];
 #endif
 settings.Generator = gen;
 #endif
