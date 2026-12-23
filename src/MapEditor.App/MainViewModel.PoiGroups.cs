@@ -13,6 +13,12 @@ public partial class MainViewModel
     [ObservableProperty] private string _groupEmptyText = "";
     [ObservableProperty] private PoiGroupRow? _selectedGroup;
     [ObservableProperty] private PoiGroupPlan? _groupPlan;
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowSaveSelectionCard))]
+    private int _selectedPrefabCount;
+
+    public bool ShowSaveSelectionCard => SelectedPrefabCount >= 2;
+    internal IReadOnlyList<PoiGroupRow> GroupRows => _groupRows;
 
     public bool BrowsingGroups => PrefabCategory == "Groups";
     public bool BrowsingPrefabs => !BrowsingGroups;
@@ -31,12 +37,6 @@ public partial class MainViewModel
         RefreshGroupResults();
     }
 
-    public void AddGroupRow(PoiGroupRow row)
-    {
-        _groupRows = [.. _groupRows, row];
-        RefreshGroupResults();
-    }
-
     private void RefreshGroupResults()
     {
         var words = PrefabSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries);
@@ -46,17 +46,17 @@ public partial class MainViewModel
             .OrderBy(row => row.Name, StringComparer.OrdinalIgnoreCase).ToArray();
         if (SelectedGroup is not null && !GroupResults.Contains(SelectedGroup)) SelectedGroup = null;
 
-        int files = _groupRows.Count(row => row.FromFile);
-        int mods = _groupRows.Where(row => !row.FromFile).Select(row => row.Mod).Distinct(StringComparer.OrdinalIgnoreCase).Count();
+        int saved = _groupRows.Count(row => row.IsSaved);
+        int mods = _groupRows.Where(row => !row.IsSaved).Select(row => row.Mod).Distinct(StringComparer.OrdinalIgnoreCase).Count();
         var sources = new List<string>();
-        if (mods > 0) sources.Add($"{mods:N0} {(mods == 1 ? "mod" : "mods")}");
-        if (files > 0) sources.Add($"{files:N0} {(files == 1 ? "file" : "files")}");
+        if (mods > 0) sources.Add($"from {mods:N0} {(mods == 1 ? "mod" : "mods")}");
+        if (saved > 0) sources.Add($"{saved:N0} saved");
         string count = GroupResults.Count == _groupRows.Count ? $"{GroupResults.Count:N0}" : $"{GroupResults.Count:N0} of {_groupRows.Count:N0}";
         GroupResultsText = $"{count} {(_groupRows.Count == 1 ? "group" : "groups")}" +
-            (sources.Count > 0 ? " from " + string.Join(" and ", sources) : "");
+            (sources.Count > 0 ? " " + string.Join(" and ", sources) : "");
         GroupEmptyText = GroupResults.Count > 0 ? "" : _groupRows.Count == 0
-            ? (_modGroupsOff ? "Use prefabs from Mods is off in Settings, so groups from mods are hidden." : "No installed mod has groups.")
-              + " Use Load group from file... to open one."
+            ? (_modGroupsOff ? "No saved groups. Groups from mods are off in Settings." : "No saved or installed groups.")
+              + " Save a selection or use Load group from file..."
             : "No groups match the search.";
     }
 

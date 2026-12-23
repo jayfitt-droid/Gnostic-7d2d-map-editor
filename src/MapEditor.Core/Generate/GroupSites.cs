@@ -20,13 +20,17 @@ public sealed record PoiGroupRequest(string Key, string Name, string Mod, int Co
         var known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         return [.. (requests ?? []).Where(r => r is not null && !string.IsNullOrWhiteSpace(r.Key) && known.Add(r.Key)).Select(r => r with
         {
-            Name = string.IsNullOrWhiteSpace(r.Name) ? PoiGroupFile.NameOf(FileName(r.Key)) : r.Name,
+            Name = string.IsNullOrWhiteSpace(r.Name) ? NameFromKey(r.Key) : r.Name,
             Mod = r.Mod ?? "",
             Count = Math.Clamp(r.Count, 0, MaxCount),
         })];
     }
 
     internal static string FileName(string key) => key.Split('|', 2)[0];
+
+    private static bool IsSavedKey(string key) => key.EndsWith("|" + SavedPoiGroups.Source, StringComparison.OrdinalIgnoreCase);
+
+    internal static string NameFromKey(string key) => PoiGroupFile.NameOf(FileName(key), IsSavedKey(key));
 
     /// <summary>
     /// The installed group a saved key means, or -1. A mod can change its name in an update, so the file name alone
@@ -36,11 +40,12 @@ public sealed record PoiGroupRequest(string Key, string Name, string Mod, int Co
     {
         for (int i = 0; i < installed.Count; i++)
             if (installed[i].Equals(key, StringComparison.OrdinalIgnoreCase)) return i;
+        if (IsSavedKey(key)) return -1;
         string file = FileName(key);
         int found = -1;
         for (int i = 0; i < installed.Count; i++)
         {
-            if (!FileName(installed[i]).Equals(file, StringComparison.OrdinalIgnoreCase)) continue;
+            if (IsSavedKey(installed[i]) || !FileName(installed[i]).Equals(file, StringComparison.OrdinalIgnoreCase)) continue;
             if (found >= 0) return -1;
             found = i;
         }
@@ -103,10 +108,10 @@ public sealed record GroupSite(string Key, string Name, int X, int Z, int Turn, 
         [.. (sites ?? []).Where(s => s is not null && !string.IsNullOrWhiteSpace(s.Key) && s.Width > 0 && s.Depth > 0
                 && s.Width <= size && s.Depth <= size && (uint)s.X <= (uint)size && (uint)s.Z <= (uint)size
                 && s.Bounds == s.Bounds.Clamp(size, size))
-            .Select(s => s with { Turn = s.Turn & 3, Name = string.IsNullOrWhiteSpace(s.Name) ? PoiGroupFile.NameOf(PoiGroupRequest.FileName(s.Key)) : s.Name })];
+            .Select(s => s with { Turn = s.Turn & 3, Name = string.IsNullOrWhiteSpace(s.Name) ? PoiGroupRequest.NameFromKey(s.Key) : s.Name })];
 }
 
-/// <summary>What the Town sites stage has planned and built: towns, and POI groups from mods.</summary>
+/// <summary>What the Town sites stage has planned and built: towns and POI groups.</summary>
 public static class TownOutput
 {
     public static bool HasPlanned(GeneratorSettings settings) => settings.GroupSites.Count > 0 || settings.Sites.Any(s => !s.Built);
@@ -153,7 +158,7 @@ public static class TownOutput
         {
             var b = PlacedGroupSites.For(world, library, group).Bounds;
             int width = b.X1 - b.X0, depth = b.Z1 - b.Z0;
-            settings.GroupSites.Add(new(group.Key.Stage!.Key, PoiGroupFile.NameOf(group.Key.Name), b.X0 + width / 2, b.Z0 + depth / 2,
+            settings.GroupSites.Add(new(group.Key.Stage!.Key, group.Key.Name, b.X0 + width / 2, b.Z0 + depth / 2,
                 group.Key.Stage.Turn, width, depth));
         }
         var gone = groups.SelectMany(g => g).ToHashSet();

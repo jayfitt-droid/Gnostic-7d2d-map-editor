@@ -46,7 +46,7 @@ public sealed class TownSiteOptions
     /// </summary>
     public bool CrossBorders { get; set; }
 
-    /// <summary>The POI groups from mods the stage places, and how many of each.</summary>
+    /// <summary>The POI groups the stage places, and how many of each.</summary>
     public List<PoiGroupRequest> Groups { get; set; } = [];
 
     public TownSiteOptions Clone() => new()

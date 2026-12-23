@@ -6,7 +6,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.App.Map;
 
-public sealed partial class PoiGroupRow(PoiGroup group, bool fromFile) : ObservableObject
+public sealed partial class PoiGroupRow(PoiGroup group) : ObservableObject
 {
     private static readonly SemaphoreSlim Workers = new(2);
     private Task? _thumbnailWork;
@@ -14,7 +14,7 @@ public sealed partial class PoiGroupRow(PoiGroup group, bool fromFile) : Observa
     private ImageSource?[] _turned = new ImageSource?[4];
 
     public PoiGroup Group { get; } = group;
-    public bool FromFile { get; } = fromFile;
+    public bool IsSaved => Group.File.IsSaved;
     public string Name => Group.File.Name;
     public string FileName => Group.File.FileName;
     public string Mod => Group.File.Mod;

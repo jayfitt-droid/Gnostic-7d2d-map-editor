@@ -13,7 +13,7 @@ public sealed record GroupBiomes(IReadOnlyList<string>? Tags, bool IsHome)
 {
     public static GroupBiomes Of(PoiGroup group, RwgMixer mixer)
     {
-        string name = group.File.Name.ToLowerInvariant();
+        string name = PoiGroupFile.DisplayName(group.File.Name).ToLowerInvariant();
         // "Burnt forest" is one biome, not two.
         if (name.Contains("burnt")) name = name.Replace("forest", "");
         var words = name.Split([' ', '-', '.', '(', ')'], StringSplitOptions.RemoveEmptyEntries).Select(PoiGroupRules.BiomeTag);

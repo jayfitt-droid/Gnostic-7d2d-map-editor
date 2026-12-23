@@ -444,9 +444,10 @@ static int Generate(string project, string[] args)
     try
     {
         var data = LoadGenerationData(install, world.Size) with { StoredPrefabs = settings.PrefabFacts };
-        // Reading the mods' groups takes time, so only when the towns stage can use them.
+        // Read the groups only when the towns stage can use them.
         if (stages.Contains(GeneratorStage.TownSites) && (generator.GroupSites.Count > 0 || generator.Towns.Groups.Any(g => g.Count > 0)))
-            data = data with { Groups = [.. PoiGroupFile.Scan(install).Files.Select(f => new PoiGroup(f, data.Prefabs))] };
+            data = data with { Groups = [.. SavedPoiGroups.Default.ScanInstalled(install).Files
+                .Select(f => new PoiGroup(f, data.Prefabs))] };
         // As the app does when it opens a project: prefabs still at ground level as read get their box Y.
         GroundLevel.Resolve(world, data.Prefabs);
         if (seaLevel is { } level) generator.SeaLevel = level;
