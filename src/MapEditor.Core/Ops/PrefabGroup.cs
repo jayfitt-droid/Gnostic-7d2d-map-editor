@@ -80,7 +80,10 @@ public sealed class PrefabGroup
     /// <summary>The integer delta that puts the centre of the group under a point in world metres.</summary>
     public (int X, int Z) DeltaTo(double x, double z) => ((int)Math.Round(x - _centre.X), (int)Math.Round(z - _centre.Z));
 
-    /// <summary>Finds footprints and spawn positions wholly inside the box, in grid metres with Z north.</summary>
+    /// <summary>
+    /// Finds footprints and spawn positions wholly inside the box, in grid metres with Z north. A part that belongs to
+    /// another prefab is left out: it moves with that prefab.
+    /// </summary>
     public static (IEnumerable<PrefabInstance> Prefabs, IEnumerable<SpawnPoint> Spawns) InBox(
         World world, PrefabLibrary library, double x0, double z0, double x1, double z1,
         Func<PrefabInstance, bool>? exclude = null)
@@ -96,8 +99,16 @@ public sealed class PrefabGroup
         var prefabs = world.ShownPrefabs;
         var groups = prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
             .Where(g => g.All(Inside)).SelectMany(g => g);
+        var ungrouped = prefabs.Where(p => p.Group is null && Inside(p)).ToList();
+        bool IsPart(PrefabInstance p) => library.Find(p.Name) is { IsPart: true };
+        // Finding the riders reads every prefab in the world, so skip it when the box holds no parts.
+        if (ungrouped.Any(IsPart))
+        {
+            var riders = PlacedGroupSites.CaptureRiders(world, library, prefabs, prefabs);
+            ungrouped.RemoveAll(p => IsPart(p) && riders.ContainsKey(p));
+        }
         return (
-            groups.Concat(prefabs.Where(p => p.Group is null && library.Find(p.Name) is not { IsPart: true } && Inside(p))),
+            groups.Concat(ungrouped),
             world.ShownSpawns.Where(s => s.X + half >= left && s.Z + half >= bottom && s.X + half <= right && s.Z + half <= top));
     }
 
@@ -423,6 +434,14 @@ public sealed class PrefabGroup
             if (surfaces.Length > 1)
                 foreach (var t in surfaces.Where(t => !t.Info.IsStreetTile))
                     PrefabPlacer.Flatten(_world, t.Cells, ground[t.Prefab], 0, session, library: _library);
+            // A loose part has no ground of its own: the levels and blends above can change the ground under it.
+            for (int i = 0; i < targets.Length; i++)
+            {
+                var t = targets[i];
+                if (!t.Info.IsPart || !looseOffsets.TryGetValue(t.Prefab, out int offset)) continue;
+                var prefab = pastedPrefabs is null ? t.Prefab : pastedPrefabs[i];
+                prefab.Position = prefab.Position with { Y = PrefabPlacer.PrefabY(t.Info, SurfaceGround(t.Info, t.Cells)) + offset };
+            }
         }
 
         foreach (var (spawn, x, z, rotation) in spawns)

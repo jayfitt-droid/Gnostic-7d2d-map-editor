@@ -1257,7 +1257,10 @@ public partial class MainWindow : Window
                 batch: false);
             menu.Items.Add(picture);
 
-            if (_vm.IsMultiSelectTool && _multiSelect.SelectedPrefabs is { Count: > 0 } selected)
+            // A box also selects loose parts, such as billboards. They don't each need a picture.
+            var selected = _multiSelect.SelectedPrefabs
+                .Where(p => p.Group is not null || _vm.Prefabs.Find(p.Name) is not { IsPart: true }).ToArray();
+            if (_vm.IsMultiSelectTool && selected.Length > 0)
             {
                 var selectionPictures = new MenuItem { Header = "Take pictures of selection", IsEnabled = canAct };
                 selectionPictures.Click += async (_, _) => await TakeGameLinkPicturesAsync(world,
