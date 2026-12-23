@@ -623,9 +623,9 @@ If the same prefab name occurs in more than one source, it appears only in the s
 
 Click **Multi-select** next to **Select**, or press **M**.
 
-- Drag a box around items on the map. The box must contain the whole item.
-- Hold **Shift** and drag to add items to the selection. Hold **Shift** and click an item to add or remove it. Click empty ground to clear the selection.
-- Drag a selected item to move the group. Street tiles stay level, and the POIs on them move with them. Other POIs stay the same number of blocks above or below the ground, also after a turn. Spawn points sit on the ground at the new location.
+- Drag a box around items on the map. The box must contain the whole item. For a placed POI group, the box must contain every piece.
+- Hold **Shift** and drag to add items to the selection. Hold **Shift** and click an item to add or remove it. Click any piece of a placed POI group to pick the whole group. Click empty ground to clear the selection.
+- Drag a selected item to move the group. Street tiles stay level, and the POIs on them move with them. Each placed POI group keeps its shape and the heights of its pieces relative to one another. Its ground moves with it. Other POIs stay the same number of blocks above or below the ground, also after a turn. Spawn points sit on the ground at the new location.
 - Press **Q** or **E** to turn the group around its centre. Press the other key to put the items back where they were. Press **PgUp** or **PgDn** to move the selected prefabs one block higher or lower. The status bar shows the result. Press **Del** to remove the group.
 - The editor stops a move or turn if any part of a prefab would go outside the map. The editor also stops a turn if a prefab would overlap a POI outside the selection.
 - A drop replaces covered prefabs. The editor stops the drop if a selected street tile partly overlaps another street tile, or if the group overlaps a bridge. Bridges made with the Bridge tool or Highways stay in place.
@@ -718,6 +718,16 @@ An imported group stays in the list until you close the editor. If prefabs are m
 The editor levels the land under the group and closes small gaps between its pieces. It blends the edges into the land around the group. All pieces keep their heights relative to one another. Roads inside the site keep their paint.
 
 If the outline is red, read the reason on the map card or the status bar. The group must fit inside the map, clear of bridges. To replace an existing street tile, one of the group's street tiles must cover its center. The card also shows how much of the site is under water.
+
+Use **Select** and click any piece to select the whole group. Drag it to move it. Use **Q** and **E** to turn it, **PgUp** and **PgDn** to change its height, or **Del** to delete it. The editor also moves or removes the prefabs that stand on its pieces. A move puts back the old ground and water, then uses the ground height at the new site. A turn in place keeps the group at the same height. Land that you changed by hand beside the group, and the roads that you drew there, follow the ground when you move, raise, lower or delete the group. If a prefab or group is in the way, drag the group and press **Q** or **E** before you place it. Press **Esc** during a drag to cancel the move.
+
+The info card shows the group's name, size, ground height and number of pieces. Click **Ungroup** to edit the pieces one at a time. The land stays level. Use **Ctrl+Z** to put the group back.
+
+Use **Ctrl+C** and **Ctrl+V** to copy and paste the group. The pieces keep their heights relative to one another. A new group can replace a whole group. To replace one piece with a separate prefab, first ungroup or delete the group.
+
+Save a project (**.7dmap**) to keep the group. If you open a world folder, its prefabs are separate. Groups placed in earlier versions of the editor also open as separate prefabs.
+
+The **Town** tool and Generate stages keep clear of placed group sites. When you generate new terrain, the group keeps its position and height. The editor blends the new ground into its site.
 
 ### Towns
 
@@ -887,7 +897,7 @@ On an island or a peninsula, sea tiles get no plains, hills or mountains.
 
 Click **Generate terrain** to make the terrain.
 
-New terrain removes everything on the new ground: towns, POIs, bridges, roads and spawn points. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. For **Selected area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
+New terrain removes towns, separate POIs, bridges, roads and spawn points on the new ground. This includes the items that you put with the tools, for example a city from the **Town** tool or a bridge from the **Bridge** tool. These items cannot stay, because the ground under them changed. [Placed POI groups](#poi-groups) and the prefabs that stand on them stay at the same height. The editor blends the new land into their sites. For **Selected area**, the editor removes the items in the area and near it. When it removes a street tile or a POI, it also removes the POIs and parts (for example cars) on it, even if they are outside the area. New terrain also removes all the spawn points of stage 6, on the whole map. The editor asks before it starts. Undo puts everything back.
 
 New terrain for the whole map also clears every planned town. Undo puts the plans back.
 
