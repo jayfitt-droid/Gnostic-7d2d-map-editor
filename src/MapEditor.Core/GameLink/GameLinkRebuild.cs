@@ -59,7 +59,7 @@ public static class GameLinkRebuild
         legacyOpen == true ? AfterExportAction.Playtest : AfterExportAction.None;
 
     /// <summary>
-    /// Why "Rebuild the changed chunks in the open save" can't be used, or null if it can. With no new edit since the last
+    /// Why "Rebuild changed chunks in the open save" can't be used, or null if it can. With no new edit since the last
     /// export to <paramref name="folder"/>, it still can while <paramref name="hasPending"/> says that earlier exports
     /// to the folder left chunks to rebuild (#311).
     /// </summary>

@@ -31,6 +31,7 @@
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 <TextBlock Text="{Binding Subtitle, ElementName=Banner}" Margin="0,6,0,0" TextWrapping="Wrap"
                            Style="{StaticResource DialogSecondaryText}" />
+                <ContentPresenter Content="{Binding SubtitleDetail, ElementName=Banner}" />
             </StackPanel>
             <Button Style="{StaticResource DialogIconButton}" HorizontalAlignment="Right" VerticalAlignment="Top"
                     Margin="0,6,6,0" shell:WindowChrome.IsHitTestVisibleInChrome="True"

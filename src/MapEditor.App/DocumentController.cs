@@ -653,7 +653,7 @@ internal sealed class DocumentController
         (int X, int Z)? destination = null;
         bool movePlayer = true;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
-            _settings.AfterExport ?? AfterExportAction.None, gameStatus,
+            _settings.AfterExport ?? AfterExportAction.None, gameStatus, _vm.IsModernTheme,
             Document.ExportFolder, Document.ExportHasChanges, folder => !_host.RebuildPending.Read(folder).IsEmpty, gameError)
         {
             Owner = _window,
