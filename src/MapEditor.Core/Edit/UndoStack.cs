@@ -177,7 +177,23 @@ public sealed class UndoStep(string name, List<TileSnapshot> tiles, GridRect bou
     /// <summary>Whether the step is a Build World edit (see <see cref="EditSession.BuildsWorld"/>).</summary>
     public bool BuildsWorld { get; init; }
 
-    public long Bytes { get; } = tiles.Sum(t => t.Bytes);
+    /// <summary>Estimated bytes held by this step on its own, including its shared data once.</summary>
+    public long Bytes
+    {
+        get
+        {
+            var (bytes, shared) = Measure();
+            return bytes + shared.Sum(data => data.LongLength);
+        }
+    }
+
+    internal (long Bytes, HashSet<byte[]> Shared) Measure()
+    {
+        var shared = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        long bytes = 0;
+        foreach (var tile in tiles) bytes += tile.Measure(shared);
+        return (bytes, shared);
+    }
 
     public void Swap()
     {
@@ -189,6 +205,8 @@ public abstract class TileSnapshot
 {
     public abstract long Bytes { get; }
     public abstract void Swap();
+
+    internal virtual long Measure(HashSet<byte[]> shared) => Bytes;
 
     /// <summary>Whether the live data may differ from what was stored. Only a grid tile can tell for sure.</summary>
     public virtual bool Differs => true;
@@ -266,6 +284,20 @@ internal sealed class LayerSnapshot(World world) : TileSnapshot
 
     public override long Bytes => 64 + (_palette?.Count ?? 0) * 4L;
 
+    internal override long Measure(HashSet<byte[]> shared)
+    {
+        AddLayer(_biomes?.Indices, world.Biomes?.Indices);
+        AddLayer(_roads, world.Roads);
+        AddLayer(_water, world.Water);
+        AddLayer(_radiation, world.Radiation);
+        return Bytes;
+
+        void AddLayer(Grid<byte>? stored, Grid<byte>? live)
+        {
+            if (!ReferenceEquals(stored, live)) UndoMemory.AddShared(shared, stored?.Data);
+        }
+    }
+
     public override void Swap()
     {
         var biomes = world.Biomes;
@@ -300,7 +332,16 @@ internal sealed class ListSnapshot<T> : TileSnapshot where T : class
         _items = list.Select(clone).ToList();
     }
 
-    public override long Bytes => _items.Count * 64L;
+    public override long Bytes => MeasureItems(null);
+
+    internal override long Measure(HashSet<byte[]> shared) => MeasureItems(shared);
+
+    private long MeasureItems(HashSet<byte[]>? shared)
+    {
+        long bytes = 0;
+        foreach (var item in _items) bytes += UndoMemory.ItemBytes(item, shared);
+        return bytes;
+    }
 
     public override void Swap()
     {
@@ -312,12 +353,17 @@ internal sealed class ListSnapshot<T> : TileSnapshot where T : class
     }
 }
 
-/// <summary>Undo/redo history with a memory budget; the oldest steps are dropped first.</summary>
+/// <summary>
+/// Undo/redo history with a budget for tile copies, list snapshots, and shared ground records and saved layers.
+/// Shared data counts once across the history. Pushing a step drops the oldest steps first.
+/// </summary>
 public sealed class UndoStack(long maxBytes = 1L << 30)
 {
     private readonly LinkedList<UndoStep> _undo = new();
     private readonly Stack<UndoStep> _redo = new();
     private readonly Dictionary<object, HistoryAction> _actions = new();
+    private readonly Dictionary<UndoStep, (long Bytes, HashSet<byte[]> Shared)> _stepMemory = new();
+    private readonly Dictionary<byte[], int> _sharedCounts = new(ReferenceEqualityComparer.Instance);
     private long _bytes;
 
     private static readonly object Empty = new();
@@ -334,6 +380,7 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
     public void MarkSaved(object position) => _saved = position;
 
     public bool CanUndo => _undo.Count > 0;
+    internal long Bytes => _bytes;
     public bool CanRedo => _redo.Count > 0;
     public string? UndoName => _undo.Last?.Value.Name;
     public string? RedoName => _redo.TryPeek(out var s) ? s.Name : null;
@@ -351,10 +398,10 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
         var step = session.ToStep();
         _undo.AddLast(step);
         _actions.Add(step.Position, HistoryAction.Undo);
-        _bytes += step.Bytes;
+        AddMemory(step);
         foreach (var s in _redo)
         {
-            _bytes -= s.Bytes;
+            RemoveMemory(s);
             _actions.Remove(s.Position);
         }
         _redo.Clear();
@@ -363,7 +410,7 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
             var oldest = _undo.First!.Value;
             // The bottom of the history is now the state just after this step.
             _start = oldest.Position;
-            _bytes -= oldest.Bytes;
+            RemoveMemory(oldest);
             _undo.RemoveFirst();
             _actions.Remove(oldest.Position);
         }
@@ -376,7 +423,7 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
     {
         if (_undo.Last is not { } node) return null;
         _undo.RemoveLast();
-        node.Value.Swap();
+        Swap(node.Value);
         _redo.Push(node.Value);
         _actions[node.Value.Position] = HistoryAction.Redo;
         Changed?.Invoke(this, EventArgs.Empty);
@@ -386,11 +433,51 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
     public UndoStep? Redo()
     {
         if (!_redo.TryPop(out var step)) return null;
-        step.Swap();
+        Swap(step);
         _undo.AddLast(step);
         _actions[step.Position] = HistoryAction.Undo;
         Changed?.Invoke(this, EventArgs.Empty);
         return step;
+    }
+
+    private void Swap(UndoStep step)
+    {
+        RemoveMemory(step);
+        step.Swap();
+        AddMemory(step);
+    }
+
+    private void AddMemory(UndoStep step)
+    {
+        var memory = step.Measure();
+        _stepMemory.Add(step, memory);
+        _bytes += memory.Bytes;
+        foreach (var data in memory.Shared)
+        {
+            int count = _sharedCounts.GetValueOrDefault(data);
+            if (count == 0) _bytes += data.LongLength;
+            _sharedCounts[data] = count + 1;
+        }
+    }
+
+    private void RemoveMemory(UndoStep step)
+    {
+        // A stored layer may have become live since this step was counted.
+        _stepMemory.Remove(step, out var memory);
+        _bytes -= memory.Bytes;
+        foreach (var data in memory.Shared)
+        {
+            int count = _sharedCounts[data];
+            if (count == 1)
+            {
+                _sharedCounts.Remove(data);
+                _bytes -= data.LongLength;
+            }
+            else
+            {
+                _sharedCounts[data] = count - 1;
+            }
+        }
     }
 
     /// <summary>Empties the history. The world as it is now becomes the save point (a world just opened or closed).</summary>
@@ -399,6 +486,8 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
         _undo.Clear();
         _redo.Clear();
         _actions.Clear();
+        _stepMemory.Clear();
+        _sharedCounts.Clear();
         _bytes = 0;
         _saved = _start = new();
         Changed?.Invoke(this, EventArgs.Empty);

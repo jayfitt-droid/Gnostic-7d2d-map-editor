@@ -1,0 +1,46 @@
+using MapEditor.Core.Generate;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Edit;
+
+internal static class UndoMemory
+{
+    // Include the array and its reference in the list.
+    private const long PairBytes = 40;
+    private const long RunBytes = 48;
+    private const long PlacedPrefabBytes = 48;
+
+    internal static long ItemBytes(object? item, HashSet<byte[]>? shared)
+    {
+        switch (item)
+        {
+            case Feature feature:
+                return 144 + PairBytes * feature.Cells.Count
+                    + RunBytes * (feature.Water.Count + (long)feature.Clipped.Count + (feature.SparedGround?.Count ?? 0));
+            case HighwayRoad road:
+                AddShared(shared, road.Ground);
+                return 128 + PairBytes * road.Points.Count + PlacedPrefabBytes * road.Prefabs.Count;
+            case WildernessPoi poi:
+                AddShared(shared, poi.Ground);
+                return 128 + PlacedPrefabBytes * poi.Prefabs.Count
+                    + (poi.Road is null ? 0 : ItemBytes(poi.Road, shared));
+            case PlacedBridge bridge:
+                if (shared is not null)
+                    foreach (var ground in bridge.Grounds) AddShared(shared, ground);
+                return 144 + 8L * bridge.Grounds.Count + PlacedPrefabBytes * bridge.Prefabs.Count;
+            case PrefabInstance prefab:
+                AddShared(shared, prefab.Group?.GroundRecord);
+                return 128 + 16L * prefab.ExtraAttributes.Count;
+            case TownSite town:
+                return 104 + PairBytes * (town.Cells.Count + (long)town.Reserve.Count);
+            default:
+                return 64;
+        }
+    }
+
+    internal static void AddShared(HashSet<byte[]>? shared, byte[]? data)
+    {
+        if (data is { Length: > 0 }) shared?.Add(data);
+    }
+}
