@@ -6,8 +6,9 @@ using MapEditor.Core.Ops;
 namespace MapEditor.Core.Generate;
 
 /// <summary>
-/// The ground when features come out (#814). The loose prefabs placed on them keep the level they were given, and the
-/// ground around them slopes to what the features took off.
+/// The ground when features go in or come out. The loose prefabs placed on features that come out keep the level they were
+/// given, and the ground around them slopes to what the features took off (#814). The ground records of roads, POIs and bridges
+/// follow the ground both ways (#811).
 /// </summary>
 internal static class FeatureGround
 {
@@ -21,17 +22,100 @@ internal static class FeatureGround
     private sealed record Standing(GridRect Footprint, ushort Level, int Blend, List<(int X, int Z)> Cells, WildernessPoi? Poi);
 
     /// <summary>
+    /// A ground record of something that can stand on a feature. <paramref name="Poi"/> is set for a wilderness POI's own
+    /// ground, not for its road's.
+    /// </summary>
+    private sealed record Layer(Func<byte[]> Read, Action<byte[], EditSession> Write, WildernessPoi? Poi = null);
+
+    /// <summary>
+    /// Everything with a ground record, newest first, in the order the stages take it down: the tool bridges (built again at the
+    /// end of every stage run), the wilderness POIs and their roads, then the highways. Projects from before
+    /// <see cref="HighwayRoad.GroundOrder"/> have no order saved.
+    /// </summary>
+    private static List<Layer> LayersOf(GeneratorSettings? stages, List<PlacedBridge>? bridges)
+    {
+        var layers = new List<Layer>();
+        foreach (var bridge in Enumerable.Reverse(bridges ?? []))
+            for (int i = bridge.Grounds.Count - 1; i >= 0; i--)
+            {
+                int part = i;
+                layers.Add(new(() => bridge.Grounds[part], (ground, session) =>
+                {
+                    session.TouchList(bridges!, b => b.Clone(), GridRect.Empty);
+                    bridge.Grounds[part] = ground;
+                }));
+            }
+        if (stages is null) return layers;
+
+        var pois = stages.PlacedWilderness;
+        var drawn = pois.Where(p => p.Drawn).ToList();
+        layers.AddRange(drawn.Select(p => (p.Order, Layer: new Layer(() => p.Ground, (ground, session) =>
+            {
+                session.TouchList(pois, x => x.Clone(), GridRect.Empty);
+                p.Ground = ground;
+            }, p)))
+            .Concat(drawn.Where(p => p.Road is not null).Select(p => (Order: p.RoadOrder, Layer: new Layer(() => p.Road!.Ground, (ground, session) =>
+            {
+                session.TouchList(pois, x => x.Clone(), GridRect.Empty);
+                p.Road!.Ground = ground;
+            }))))
+            .OrderByDescending(l => l.Order).Select(l => l.Layer));
+
+        var roads = stages.PlacedRoads;
+        layers.AddRange(Enumerable.Reverse(roads).Select(road => new Layer(() => road.Ground, (ground, session) =>
+        {
+            session.TouchList(roads, r => r.Clone(), GridRect.Empty);
+            road.Ground = ground;
+        })));
+        return layers;
+    }
+
+    private static bool IsOn(byte[] ground, IReadOnlyList<GridRect> reaches) =>
+        ground.Length > 0 && reaches.Any(r => GroupGroundEdit.Overlaps(r, GroundRecord.BoundsOf(ground)));
+
+    /// <summary>
+    /// Runs <paramref name="draw"/>, which presses <paramref name="made"/> into the ground. The ground records of what stands
+    /// there follow, so taking it out later leaves the ground with only the features in it, not below <paramref name="floor"/> (#811).
+    /// </summary>
+    internal static void PressIn(World world, GeneratorSettings? stages, List<PlacedBridge>? bridges, IReadOnlyList<Feature> made,
+        ushort floor, EditSession session, Action draw)
+    {
+        GridRect[] reaches = [.. made.Select(f => f.Reach(world.Size))];
+        var layers = LayersOf(stages, bridges);
+        if (!layers.Any(l => IsOn(l.Read(), reaches)))
+        {
+            draw();
+            return;
+        }
+        var change = new Change(GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
+        var tooLow = new Dictionary<int, int>();
+        if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
+
+        // The ground under a bank would go below the floor, and below 0 it couldn't come back. The features dig less there.
+        foreach (var (key, missing) in tooLow.OrderBy(c => c.Key))
+        {
+            int x = key % world.Size, z = key / world.Size;
+            world.Height[x, z] += (ushort)missing;
+            // The parts of a long river come out in this order. The last one takes its share off again when the others have
+            // already put their ground back, so the cell can't go below 0 on the way.
+            int last = Array.FindLastIndex(reaches, r => x >= r.X0 && x < r.X1 && z >= r.Z0 && z < r.Z1);
+            made[last].Clipped.Add([x, z, missing]);
+        }
+        MoveRecords(world, change, layers, [], reaches, session);
+    }
+
+    /// <summary>
     /// Runs <paramref name="putBack"/>, which puts back all the ground the features took off inside
     /// <paramref name="reaches"/> (already touched for undo), then gives the standing prefabs their level again. The ground
-    /// records of the drawn <paramref name="pois"/> follow, so taking those out later leaves the ground without the features.
+    /// records of the roads, POIs and bridges that stay follow, so taking those out later leaves the ground without the features.
     /// </summary>
-    internal static void PutBack(World world, PrefabLibrary library, List<WildernessPoi>? pois, IReadOnlyList<GridRect> reaches,
-        EditSession session, Action putBack)
+    internal static void PutBack(World world, PrefabLibrary library, GeneratorSettings? stages, List<PlacedBridge>? bridges,
+        IReadOnlyList<GridRect> reaches, EditSession session, Action putBack)
     {
-        var drawn = pois?.Where(p => p.Drawn).ToList() ?? [];
+        var drawn = stages?.PlacedWilderness.Where(p => p.Drawn).ToList() ?? [];
         var standing = FindStanding(world, library, drawn, reaches);
-        bool onRecords = drawn.SelectMany(p => p.Road is { } road ? new[] { p.Ground, road.Ground } : [p.Ground])
-            .Any(OnFeatures);
+        var layers = LayersOf(stages, bridges);
+        bool onRecords = layers.Any(l => IsOn(l.Read(), reaches));
         if (standing.Count == 0 && !onRecords)
         {
             putBack();
@@ -43,9 +127,7 @@ internal static class FeatureGround
         // The cells a POI holds back, with the height they have without the POIs.
         var held = new Dictionary<int, (ushort Without, WildernessPoi Poi)>();
         foreach (var s in standing.Where(s => s.Poi is not null)) Hold(world, change, s, held);
-        if (onRecords || held.Count > 0) MoveRecords(world, change, pois!, drawn, held, session, OnFeatures);
-
-        bool OnFeatures(byte[] ground) => ground.Length > 0 && reaches.Any(r => GroupGroundEdit.Overlaps(r, GroundRecord.BoundsOf(ground)));
+        if (onRecords || held.Count > 0) MoveRecords(world, change, layers, held, reaches, session);
     }
 
     /// <summary>
@@ -148,37 +230,53 @@ internal static class FeatureGround
     }
 
     /// <summary>
-    /// The POIs' and their roads' records were made on the ground with the features in it. They now put back the ground
-    /// without the features. Cells held back outside a POI's record are added to it.
+    /// The records were made on the ground as it was before the features went in or came out. They now put back the ground as it
+    /// is since. A POI's slope over <paramref name="held"/> cells goes when the POI does: cells its own record doesn't have are
+    /// added to it, what was built on it later keeps the slope, and what is older gets the ground without it.
+    /// With <paramref name="tooLow"/>, nothing is written if a record would put back ground below <paramref name="floor"/>: it then has those cells and
+    /// how far below, and the result is false.
     /// </summary>
-    private static void MoveRecords(World world, Change change, List<WildernessPoi> pois, List<WildernessPoi> drawn,
-        Dictionary<int, (ushort Without, WildernessPoi Poi)> held, EditSession session, Func<byte[], bool> onFeatures)
+    private static bool MoveRecords(World world, Change change, List<Layer> layers,
+        Dictionary<int, (ushort Without, WildernessPoi Poi)> held, IReadOnlyList<GridRect> reaches, EditSession session,
+        Dictionary<int, int>? tooLow = null, int floor = 0)
     {
-        session.TouchList(pois, p => p.Clone(), GridRect.Empty);
-        var layers = drawn.Select(p => (p.Order, Poi: p, Road: false))
-            .Concat(drawn.Where(p => p.Road is not null).Select(p => (Order: p.RoadOrder, Poi: p, Road: true)))
-            .OrderByDescending(l => l.Order);
+        var updates = new List<(Layer Layer, byte[] Ground)>();
+        var slopes = held.ToLookup(c => c.Value.Poi, c => c.Key);
         var under = new Dictionary<int, GroundRecord.MovedCell>();
-        foreach (var (_, poi, isRoad) in layers)
+        var reached = new HashSet<WildernessPoi>();
+        foreach (var layer in layers)
         {
-            if (isRoad) poi.Road!.Ground = Move(poi.Road.Ground);
-            else poi.Ground = Move(poi.Ground);
-        }
-        foreach (var cells in held.Where(c => !under.TryGetValue(c.Key, out var moved) || !moved.Moved).GroupBy(c => c.Value.Poi))
-            cells.Key.Ground = GroundRecord.AddHeights(cells.Key.Ground, [.. cells.OrderBy(c => c.Key).Select(c =>
-            {
-                int x = c.Key % world.Size, z = c.Key / world.Size;
-                return new GroundRecord.EasedCell(x, z, c.Value.Without, world.Height[x, z]);
-            })]);
+            var ground = layer.Read();
+            var moved = layer.Poi is null ? null : new HashSet<int>();
+            if (layer.Poi is not null) reached.Add(layer.Poi);
+            var updated = IsOn(ground, reaches) ? GroundRecord.MoveHeights(ground, world.Size, under, HeightsAt, moved, tooLow, floor) : ground;
 
-        byte[] Move(byte[] ground) => !onFeatures(ground) ? ground : GroundRecord.MoveHeights(ground, world.Size, under, (x, z) =>
+            var added = new List<GroundRecord.EasedCell>();
+            foreach (int key in (layer.Poi is null ? [] : slopes[layer.Poi]).Where(key => !moved!.Contains(key)).Order())
+            {
+                int x = key % world.Size, z = key / world.Size;
+                ushort was = change.At(world, x, z).Before;
+                if (!under.TryGetValue(key, out var cell)) cell = new(was, world.Height[x, z]);
+                int without = Math.Clamp(cell.Was + held[key].Without - was, 0, ushort.MaxValue);
+                added.Add(new(x, z, (ushort)without, (ushort)cell.Now));
+                under[key] = cell with { Now = without };
+            }
+            if (added.Count > 0) updated = GroundRecord.AddHeights(updated, added);
+            if (!ReferenceEquals(updated, ground)) updates.Add((layer, updated));
+        }
+        if (tooLow is { Count: > 0 }) return false;
+        foreach (var (layer, ground) in updates) layer.Write(ground, session);
+        return true;
+
+        (ushort Before, ushort Now, ushort Without)? HeightsAt(int x, int z)
         {
-            ushort now = world.Height[x, z];
-            return (change.At(world, x, z).Before, now, held.TryGetValue(x + z * world.Size, out var cell) ? cell.Without : now);
-        });
+            ushort was = change.At(world, x, z).Before, now = world.Height[x, z];
+            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.Contains(cell.Poi) ? cell.Without : now);
+            return was == now ? null : (was, now, now);
+        }
     }
 
-    /// <summary>The heights before the features came out, and with all their ground put back.</summary>
+    /// <summary>The heights before the features went in or came out, and right after.</summary>
     private sealed class Change
     {
         private readonly GroundRecord.Snapshot _snapshot;

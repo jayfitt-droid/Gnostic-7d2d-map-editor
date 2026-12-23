@@ -1,3 +1,4 @@
+using System.Numerics;
 using System.Text.Json;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
@@ -727,9 +728,14 @@ public sealed class FeatureStageTests : IDisposable
         new PrefabInfo("shop", "", new Int3(30, 12, 24), -2, 0, 0, [], null),
         new PrefabInfo("part_shed", "", new Int3(6, 4, 6), 0, 0, 0, [], null),
         new PrefabInfo("rwg_tile_downtown_cap", "", new Int3(150, 20, 150), 0, 0, 0, [], null),
+        new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
+        new PrefabInfo(BridgeOp.End, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
     ]);
 
-    private sealed record Site(World World, GeneratorSettings Settings, GeneratorStages Stages, UndoStack Undo, EditRunner Edits, ushort[] Ground);
+    private sealed record Site(World World, GeneratorSettings Settings, GeneratorStages Stages, UndoStack Undo, EditRunner Edits, ushort[] Ground)
+    {
+        public List<PlacedBridge> Bridges { get; init; } = [];
+    }
 
     private Site OnUnevenGround(Func<int, int, float>? ground = null)
     {
@@ -737,8 +743,9 @@ public sealed class FeatureStageTests : IDisposable
         world.Biomes = TestWorlds.SplitBiomes(world.Size / 4, world.Size / 4, [BiomeLayout.ForestColor]);
         var settings = new GeneratorSettings();
         var undo = new UndoStack();
-        return new(world, settings, new GeneratorStages(world, settings, new(_stamps, Mixer, Loose, BiomeTable.Vanilla)), undo,
-            new EditRunner(undo), (ushort[])world.Height.Data.Clone());
+        var bridges = new List<PlacedBridge>();
+        return new(world, settings, new GeneratorStages(world, settings, new(_stamps, Mixer, Loose, BiomeTable.Vanilla), bridges), undo,
+            new EditRunner(undo), (ushort[])world.Height.Data.Clone()) { Bridges = bridges };
     }
 
     /// <summary>Presses in a feature about 540 m wide.</summary>
@@ -746,7 +753,7 @@ public sealed class FeatureStageTests : IDisposable
     {
         var options = new FeatureOptions { Rows = [new FeatureRow { Kind = kind, Count = 1, ScaleMin = 3, ScaleMax = 3 }] };
         Assert.True(s.Edits.Run(s.World, "Place feature", session => FeatureStage.PlaceByHand(s.World, kind, x, z, options,
-            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, baseHeight, 1, session)));
+            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, baseHeight, 1, session, stages: s.Settings, bridges: s.Bridges)));
         return s.Settings.PlacedFeatures[^1];
     }
 
@@ -1166,5 +1173,501 @@ public sealed class FeatureStageTests : IDisposable
 
         AssertLevel(s, shop);
         AssertNoStep(s, shop, 0.55f);
+    }
+
+    // ---- Roads and bridges under and on a feature placed by hand (#811) ----
+
+    /// <summary>The grids and everything with a ground record.</summary>
+    private sealed record Snapshot(ushort[] Height, byte[] Roads, byte[] Water, string Records);
+
+    private static Snapshot Take(Site s) => new((ushort[])s.World.Height.Data.Clone(), (byte[])s.World.Roads!.Data.Clone(),
+        (byte[])s.World.Water!.Data.Clone(), JsonSerializer.Serialize(new { s.Settings, s.Bridges }));
+
+    private static void AssertGrids(Snapshot expected, Site s)
+    {
+        Assert.Equal(expected.Height, s.World.Height.Data);
+        Assert.Equal(expected.Roads, s.World.Roads!.Data);
+        Assert.Equal(expected.Water, s.World.Water!.Data);
+    }
+
+    /// <summary>Low ground, so that a lake or river in it fills.</summary>
+    private Site OnLowGround()
+    {
+        var s = OnUnevenGround((x, z) => 45 + x * 0.004f + MathF.Sin(z / 60f));
+        s.World.Water = new Grid<byte>(s.World.Size, s.World.Size);
+        s.World.Roads = new Grid<byte>(s.World.Size, s.World.Size);
+        return s;
+    }
+
+    /// <summary>Runs the steps, then undoes them one by one: each undo puts back the grids and the records.</summary>
+    private static void RunAndUndo(Site s, params Action[] steps)
+    {
+        var before = new Stack<Snapshot>();
+        foreach (var step in steps)
+        {
+            before.Push(Take(s));
+            step();
+        }
+        while (before.TryPop(out var expected))
+        {
+            Assert.NotNull(s.Undo.Undo());
+            AssertGrids(expected, s);
+            Assert.Equal(expected.Records, Take(s).Records);
+        }
+    }
+
+    /// <summary>Lays a road on a low bank, as a stage does.</summary>
+    private static HighwayRoad Lay(Site s, EditSession session, Vector2 from, Vector2 to, RoadType type = RoadType.Asphalt, float bank = 3)
+    {
+        float radius = type == RoadType.Asphalt ? 7 : 3;
+        var road = new HighwayRoad { Type = type, Radius = radius, Points = [[from.X, from.Y], [to.X, to.Y]] };
+        var path = new RoadPath([from, to], type, radius);
+        var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(type));
+        float[] profile = [.. RoadOp.HeightProfile(s.World, line, type).Select(h => h + bank)];
+        return GroundCaptures.Run(captures =>
+        {
+            new RoadLayer(s.World, Loose, session, captures).Lay(road, path, line, profile);
+            return road;
+        });
+    }
+
+    private static void LayHighways(Site s, params (Vector2 From, Vector2 To)[] roads) => LayHighways(s, 3, roads);
+
+    private static void LayHighways(Site s, float bank, params (Vector2 From, Vector2 To)[] roads) =>
+        Assert.True(s.Edits.Run(s.World, "Highways", session =>
+        {
+            session.TouchList(s.Settings.PlacedRoads, r => r.Clone(), GridRect.Empty);
+            foreach (var (from, to) in roads) s.Settings.PlacedRoads.Add(Lay(s, session, from, to, bank: bank));
+        }));
+
+    /// <summary>Two highways that cross on the feature.</summary>
+    private static void LayCrossing(Site s) =>
+        LayHighways(s, (new(60, 470), new(960, 540)), (new(480, 60), new(560, 960)));
+
+    private static void RemoveStage(Site s, GeneratorStage stage) =>
+        Assert.True(s.Edits.Run(s.World, "Remove " + stage, session => s.Stages.Remove(stage, session)));
+
+    private static void DropAll(Site s) => Drop(s, [.. s.Settings.PlacedFeatures]);
+
+    public static TheoryData<FeatureKind, bool, bool> FeatureOrders()
+    {
+        var data = new TheoryData<FeatureKind, bool, bool>();
+        foreach (var kind in FeatureStage.Order)
+            foreach (bool roadsFirstIn in new[] { true, false })
+                foreach (bool roadsFirstOut in new[] { true, false }) data.Add(kind, roadsFirstIn, roadsFirstOut);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FeatureOrders))]
+    public void Crossing_highways_and_a_feature_come_out_exactly_in_either_order(FeatureKind kind, bool roadsFirstIn, bool roadsFirstOut)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        Action place = () => Press(s, kind), lay = () => LayCrossing(s), drop = () => DropAll(s), clear = () => RemoveStage(s, GeneratorStage.Highways);
+
+        RunAndUndo(s,
+            roadsFirstIn ? lay : place,
+            roadsFirstIn ? place : lay,
+            roadsFirstOut ? clear : drop,
+            () =>
+            {
+                (roadsFirstOut ? drop : clear)();
+                AssertGrids(start, s);
+            });
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(FeatureKind.Lake)]
+    [InlineData(FeatureKind.River)]
+    [InlineData(FeatureKind.Canyon)]
+    [InlineData(FeatureKind.Crater)]
+    public void Highways_that_go_from_under_a_feature_leave_the_feature_in_the_ground_from_before_them(FeatureKind kind)
+    {
+        var alone = OnLowGround();
+        Press(alone, kind);
+        var s = OnLowGround();
+        LayCrossing(s);
+        Press(s, kind);
+        RemoveStage(s, GeneratorStage.Highways);
+
+        Assert.Equal(alone.World.Height.Data, s.World.Height.Data);
+        Assert.DoesNotContain(s.World.Roads!.Data, cell => cell != 0);
+    }
+
+    [Theory]
+    [InlineData(140, true)]
+    [InlineData(140, false)]
+    [InlineData(50, true)]
+    [InlineData(50, false)]
+    public void A_highway_and_a_long_river_come_out_exactly_in_either_order(int west, bool roadsFirstOut)
+    {
+        // From 50 m the overlapping parts dig to the floor.
+        var s = OnUnevenGround((x, _) => west - x / 40f);
+        s.World.Water = new Grid<byte>(s.World.Size, s.World.Size);
+        s.World.Roads = new Grid<byte>(s.World.Size, s.World.Size);
+        var start = Take(s);
+        LayHighways(s, (new(400, 60), new(480, 960)));
+        var options = Options(lakes: 0);
+        options.LongRivers = true;
+        options.RiverSegments = 4;
+        Assert.True(s.Edits.Run(s.World, "River", session => FeatureStage.PlaceByHand(s.World, FeatureKind.River, 225, 525, options,
+            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, 38, 4, session, stages: s.Settings, bridges: s.Bridges)));
+        Assert.True(s.Settings.PlacedFeatures.Count > 1);
+        Assert.True(Wet(s.World) > 0);
+
+        if (roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+        Drop(s, s.Settings.PlacedFeatures[0]);
+        if (!roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+
+        Assert.Empty(s.Settings.PlacedFeatures);
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_highway_with_a_generated_bridge_and_a_crater_come_out_exactly(bool roadsFirstIn, bool roadsFirstOut)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        void Build() => Assert.True(s.Edits.Run(s.World, "Highways", session =>
+        {
+            session.TouchList(s.Settings.PlacedRoads, r => r.Clone(), GridRect.Empty);
+            var built = BridgeOp.Build(s.World, new BridgePlan(BridgeKit.From(Loose)!, false, 500, 455, 10, 45), session);
+            Assert.NotEmpty(built.Ground);
+            s.Settings.PlacedRoads.Add(new HighwayRoad
+            {
+                Kind = HighwayKind.Bridge, Type = RoadType.Asphalt, Points = [[455, 500], [545, 500]], Ground = built.Ground, Prefabs = built.Prefabs,
+            });
+            s.Settings.PlacedRoads.Add(Lay(s, session, new(60, 500), new(455, 500)));
+            s.Settings.PlacedRoads.Add(Lay(s, session, new(545, 500), new(960, 500)));
+        }));
+
+        if (roadsFirstIn) Build();
+        Press(s, FeatureKind.Crater);
+        if (!roadsFirstIn) Build();
+        if (roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+        DropAll(s);
+        if (!roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+
+        Assert.Empty(s.World.Prefabs);
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(true, true)]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(false, false)]
+    public void A_tool_bridge_over_a_highway_and_a_crater_come_out_exactly(bool bridgeFirstIn, bool bridgeFirstOut)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        LayHighways(s, (new(400, 60), new(400, 960)));
+        void Build() => Assert.True(s.Edits.Run(s.World, "Bridge", session =>
+        {
+            // The deck stands clear of the ground, so its ramps are long banks. One crosses the highway.
+            var line = new BridgeLine(false, 500, 455, 10);
+            BridgeTool.Add(s.World, BridgeKit.From(Loose)!, s.Bridges, line, BridgeTool.AutoY(s.World, line) + 5, session, generator: s.Settings);
+        }));
+        void Clear() => Assert.True(s.Edits.Run(s.World, "Remove bridge", session =>
+            BridgeTool.Remove(s.World, s.Bridges, Assert.Single(s.Bridges), session, Loose, s.Settings)));
+
+        RunAndUndo(s,
+            bridgeFirstIn ? Build : () => Press(s, FeatureKind.Crater),
+            bridgeFirstIn ? () => Press(s, FeatureKind.Crater) : Build,
+            bridgeFirstOut ? Clear : () => DropAll(s),
+            bridgeFirstOut ? () => DropAll(s) : Clear,
+            () =>
+            {
+                RemoveStage(s, GeneratorStage.Highways);
+                Assert.Empty(s.World.Prefabs);
+                AssertGrids(start, s);
+            });
+    }
+
+    /// <summary>A wilderness POI with a gravel road to the highway at x 800.</summary>
+    private static void BuildWilderness(Site s, int x)
+    {
+        var poi = StandWilderness(s, x, 488, 1, 4);
+        Assert.True(s.Edits.Run(s.World, "Gravel road", session =>
+        {
+            session.TouchList(s.Settings.PlacedWilderness, p => p.Clone(), GridRect.Empty);
+            poi = s.Settings.PlacedWilderness[^1];
+            poi.Road = Lay(s, session, new(x + 30, 500), new(800, 500), RoadType.Gravel, 1.5f);
+            poi.RoadOrder = 2;
+        }));
+    }
+
+    [Theory]
+    [InlineData(90, true)]
+    [InlineData(90, false)]
+    [InlineData(440, true)]
+    [InlineData(440, false)]
+    public void A_crater_over_a_gravel_road_and_a_highway_comes_out_exactly(int x, bool poiFirstOut)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        LayHighways(s, (new(700, 60), new(700, 960)));
+        BuildWilderness(s, x);
+        Press(s, FeatureKind.Crater);
+
+        if (poiFirstOut) RemoveStage(s, GeneratorStage.Wilderness);
+        DropAll(s);
+        if (!poiFirstOut) RemoveStage(s, GeneratorStage.Wilderness);
+        RemoveStage(s, GeneratorStage.Highways);
+
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Ground_edited_by_hand_on_a_highway_before_a_crater_is_kept(bool roadsFirstOut)
+    {
+        var s = OnLowGround();
+        LayCrossing(s);
+        var edited = new GridRect(498, 498, 508, 508);
+        ushort raised = TerrainBrush.ToRaw(60);
+        Assert.True(s.Edits.Run(s.World, "Edit", session =>
+        {
+            session.Touch(s.World.Height, edited);
+            for (int z = edited.Z0; z < edited.Z1; z++) s.World.Height.Row(z)[edited.X0..edited.X1].Fill(raised);
+        }));
+        Press(s, FeatureKind.Crater);
+
+        if (roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+        DropAll(s);
+        if (!roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+
+        for (int z = edited.Z0; z < edited.Z1; z++)
+            for (int x = edited.X0; x < edited.X1; x++) Assert.Equal(raised, s.World.Height[x, z]);
+        Assert.Equal(0, DifferentCells(s, edited));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void The_slope_a_wilderness_poi_holds_over_a_highway_goes_with_the_poi(bool withBridge)
+    {
+        Site Build(bool withPoi)
+        {
+            var s = OnLowGround();
+            var lake = Press(s, FeatureKind.Lake);
+            LayHighways(s, (new(555, 60), new(555, 960)));
+            if (withPoi) StandWilderness(s, 485, 488, 0, 4);
+            if (withBridge)
+                Assert.True(s.Edits.Run(s.World, "Bridge", session =>
+                {
+                    var line = new BridgeLine(true, 540, 560, 6);
+                    BridgeTool.Add(s.World, BridgeKit.From(Loose)!, s.Bridges, line, BridgeTool.AutoY(s.World, line) + 3, session, generator: s.Settings);
+                }));
+            Drop(s, lake);
+            if (withBridge)
+                Assert.True(s.Edits.Run(s.World, "Remove bridge", session =>
+                    BridgeTool.Remove(s.World, s.Bridges, s.Bridges[0], session, Loose, s.Settings)));
+            return s;
+        }
+
+        var without = Build(false);
+        var s = Build(true);
+        var start = OnLowGround();
+        // The slope reaches the highway, past the POI's own ground.
+        Assert.NotEqual(without.World.Height[555, 500], s.World.Height[555, 500]);
+        // It stays under the bridge's ramp when the bridge goes first.
+        for (int z = 505; z < 525; z++)
+            for (int x = 535; x < 545; x++) Assert.True(s.World.Height[x, z] < without.World.Height[x, z] - 257, $"No slope at {x}, {z}");
+
+        RemoveStage(s, GeneratorStage.Wilderness);
+        AssertGrids(Take(without), s);
+        RemoveStage(s, GeneratorStage.Highways);
+        AssertGrids(Take(start), s);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_crater_on_a_bank_taller_than_the_ground_it_leaves_comes_out_exactly(bool roadsFirstOut)
+    {
+        // The ground under the bank would go below the floor, and below 0, with the crater's full depth.
+        var s = OnUnevenGround((_, _) => 6);
+        s.World.Water = new Grid<byte>(s.World.Size, s.World.Size);
+        s.World.Roads = new Grid<byte>(s.World.Size, s.World.Size);
+        var start = Take(s);
+        Assert.True(s.Edits.Run(s.World, "Highways", session =>
+        {
+            session.TouchList(s.Settings.PlacedRoads, r => r.Clone(), GridRect.Empty);
+            s.Settings.PlacedRoads.Add(Lay(s, session, new(60, 500), new(960, 500), bank: 12));
+        }));
+        var crater = Press(s, FeatureKind.Crater);
+        Assert.Contains(crater.Clipped, c => s.World.Height[c[0], c[1]] > TerrainBrush.ToRaw(2));
+        crater = JsonSerializer.Deserialize<Feature>(JsonSerializer.Serialize(crater))!;
+        s.Settings.PlacedFeatures[0] = crater;
+
+        if (roadsFirstOut)
+        {
+            RemoveStage(s, GeneratorStage.Highways);
+            var alone = OnUnevenGround((_, _) => 6);
+            Press(alone, FeatureKind.Crater);
+            Assert.Equal(alone.World.Height.Data, s.World.Height.Data);
+        }
+        DropAll(s);
+        if (!roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+
+        AssertGrids(start, s);
+    }
+
+    public static TheoryData<int, string> BankOrders()
+    {
+        var data = new TheoryData<int, string>();
+        foreach (int bank in new[] { 2, 5 })
+            foreach (string order in new[] { "ABR", "ARB", "BAR", "BRA", "RAB", "RBA", "FR", "RF" }) data.Add(bank, order);
+        return data;
+    }
+
+    /// <summary>A and B are the canyons, F is both at once, R the roads.</summary>
+    [Theory]
+    [MemberData(nameof(BankOrders))]
+    public void Two_overlapping_canyons_on_a_highway_bank_come_out_exactly_in_every_order(int bank, string order)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        LayHighways(s, bank, (new(60, 470), new(960, 540)));
+        var a = Press(s, FeatureKind.Canyon);
+        var b = Press(s, FeatureKind.Canyon, 600);
+        Assert.Contains(s.World.Height.Data, h => h == TerrainBrush.ToRaw(2));
+
+        // Undo replaces the list, so the features are looked up by place.
+        Action Step(char step) => step switch
+        {
+            'A' => () => Drop(s, s.Settings.PlacedFeatures.Single(f => f.X == a.X)),
+            'B' => () => Drop(s, s.Settings.PlacedFeatures.Single(f => f.X == b.X)),
+            'F' => () => DropAll(s),
+            _ => () => RemoveStage(s, GeneratorStage.Highways),
+        };
+        RunAndUndo(s, [.. order[..^1].Select(Step), () =>
+        {
+            Step(order[^1])();
+            AssertGrids(start, s);
+        }]);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    [InlineData(7)]
+    [InlineData(8)]
+    public void Features_roads_a_poi_and_a_bridge_in_a_random_order_come_out_exactly(int seed)
+    {
+        var rand = new Random(seed);
+        var s = OnLowGround();
+        var start = Take(s);
+        var log = new List<string>();
+
+        // The stages build highways before POIs, and tool bridges stand on both. The features go in anywhere between.
+        var steps = new List<(string Name, Action Run)>
+        {
+            ("highways", () => LayHighways(s, 1 + rand.Next(7), (new(60, 400 + rand.Next(200)), new(960, 400 + rand.Next(200))),
+                (new(400 + rand.Next(200), 60), new(400 + rand.Next(200), 960)))),
+            ("poi", () => BuildWilderness(s, 200 + rand.Next(300))),
+            ("bridge", () => Assert.True(s.Edits.Run(s.World, "Bridge", session =>
+            {
+                var line = new BridgeLine(false, 420 + rand.Next(160), 440 + rand.Next(60), 10);
+                BridgeTool.Add(s.World, BridgeKit.From(Loose)!, s.Bridges, line, BridgeTool.AutoY(s.World, line) + 1 + rand.Next(5), session,
+                    generator: s.Settings);
+            }))),
+        };
+        int features = 2 + rand.Next(3);
+        for (int i = 0; i < features; i++)
+        {
+            var kind = FeatureStage.Order[rand.Next(FeatureStage.Order.Length)];
+            int x = 350 + rand.Next(300), z = 350 + rand.Next(300);
+            steps.Insert(rand.Next(steps.Count + 1), ($"{kind} {x},{z}", () => Press(s, kind, x, z)));
+        }
+        foreach (var (name, run) in steps)
+        {
+            log.Add(name);
+            run();
+        }
+
+        // Newest first for what the stages built, with the features going anywhere between.
+        var standing = new Queue<(string Name, Action Run)>(
+        [
+            ("bridge out", () => Assert.True(s.Edits.Run(s.World, "Remove bridge", session =>
+                BridgeTool.Remove(s.World, s.Bridges, Assert.Single(s.Bridges), session, Loose, s.Settings)))),
+            ("poi out", () => RemoveStage(s, GeneratorStage.Wilderness)),
+            ("highways out", () => RemoveStage(s, GeneratorStage.Highways)),
+        ]);
+        while (standing.Count + s.Settings.PlacedFeatures.Count > 0)
+        {
+            int pick = rand.Next(standing.Count + s.Settings.PlacedFeatures.Count);
+            if (pick < standing.Count)
+            {
+                var (name, run) = standing.Dequeue();
+                log.Add(name);
+                run();
+            }
+            else
+            {
+                var feature = s.Settings.PlacedFeatures[pick - standing.Count];
+                log.Add($"{feature.Kind} {feature.X},{feature.Z} out");
+                Drop(s, feature);
+            }
+        }
+
+        int heights = DifferentCells(s);
+        int paint = s.World.Roads!.Data.Zip(start.Roads).Count(c => c.First != c.Second);
+        int water = s.World.Water!.Data.Zip(start.Water).Count(c => c.First != c.Second);
+        Assert.True(heights + paint + water == 0, $"Left {heights} heights, {paint} paint, {water} water: {string.Join("; ", log)}");
+        Assert.Empty(s.World.Prefabs);
+    }
+
+    [Fact]
+    public void A_crater_an_older_version_placed_on_a_highway_still_comes_out_first_exactly()
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        LayCrossing(s);
+        // The older version left the roads' records as they were.
+        var options = new FeatureOptions { Rows = [new FeatureRow { Kind = FeatureKind.Crater, Count = 1, ScaleMin = 3, ScaleMax = 3 }] };
+        Assert.True(s.Edits.Run(s.World, "Place feature", session => FeatureStage.PlaceByHand(s.World, FeatureKind.Crater, 500, 500, options,
+            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, 40, 1, session)));
+
+        DropAll(s);
+        RemoveStage(s, GeneratorStage.Highways);
+
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_crater_over_a_highway_beside_a_placed_group_comes_out_exactly(bool roadsFirstOut)
+    {
+        var s = OnLowGround();
+        var start = Take(s);
+        LayHighways(s, (new(60, 540), new(960, 540)));
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test",
+            [new("shop", new Int3(0, 41, 0), 0), new("shop", new Int3(45, 41, 0), 0)]), Loose);
+        Assert.True(s.Edits.Run(s.World, "Group", session => new PoiGroupPlacer(s.World, Loose).Place(group, 110, 500, 0, session)));
+        var crater = Press(s, FeatureKind.Crater, 540);
+        Assert.True(crater.Reach(s.World.Size).X0 < PrefabPlacer.Footprint(s.World, s.World.Prefabs[1], Loose).X1 + PrefabPlacer.PoiBlend);
+
+        if (roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+        DropAll(s);
+        if (!roadsFirstOut) RemoveStage(s, GeneratorStage.Highways);
+        Assert.True(s.Edits.Run(s.World, "Delete group", session =>
+            new PrefabGroup(s.World, Loose, [s.World.Prefabs[0]], []).Delete(session)));
+
+        Assert.Empty(s.World.Prefabs);
+        AssertGrids(start, s);
     }
 }

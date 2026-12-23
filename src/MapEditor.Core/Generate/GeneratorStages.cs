@@ -584,15 +584,16 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (which.Count == 0) return 0;
         var gone = FeatureStage.WithChains(settings.PlacedFeatures, which);
         var groups = LiftForTakeDown(GeneratorStage.Spawns, session, takeBridges: false, FeatureAreas(gone));
-        int removed = RemoveFeatures(session, gone, groups.StandingSites);
+        int removed = RemoveFeatures(session, gone, groups.StandingSites, bridges);
         groups.LevelAgain(session);
         return removed;
     }
 
-    private int RemoveFeatures(EditSession session, List<Feature> gone, PlacedGroupSites sites)
+    // standing: the tool bridges, if they are not down for a stage.
+    private int RemoveFeatures(EditSession session, List<Feature> gone, PlacedGroupSites sites, List<PlacedBridge>? standing = null)
     {
         int removed = gone.Count(f => f.Drawn);
-        FeatureStage.Remove(world, settings.PlacedFeatures, gone, data.Stamps, session, data.Prefabs, sites, settings.PlacedWilderness);
+        FeatureStage.Remove(world, settings.PlacedFeatures, gone, data.Stamps, session, data.Prefabs, sites, settings, standing);
         if (removed > 0) ClearRoadPlan(session);
         return removed;
     }

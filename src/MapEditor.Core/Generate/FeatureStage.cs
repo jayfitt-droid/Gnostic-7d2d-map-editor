@@ -87,7 +87,10 @@ public sealed class Feature
     /// <summary>The water cells it filled, as runs [z, x0, x1) of one row each.</summary>
     public List<int[]> Water { get; set; } = [];
 
-    /// <summary>Height adjustments as [x, z, raw amount]: clipping at the terrain floor and negative long-river channel cuts.</summary>
+    /// <summary>
+    /// Height adjustments as [x, z, raw amount]: clipping at the terrain floor, ground kept up under a road or POI, and negative
+    /// long-river channel cuts. A cell can have several.
+    /// </summary>
     public List<int[]> Clipped { get; set; } = [];
 
     /// <summary>Placed group cells spared when this stamp was drawn, as row runs [z, x0, x1).</summary>
@@ -362,7 +365,8 @@ public static class FeatureStage
     /// <summary>
     /// Places one feature by hand at (<paramref name="x"/>, <paramref name="z"/>) and presses it in. With long
     /// rivers on, a river runs downhill from there. Nothing is checked: hand placement may go anywhere.
-    /// <paramref name="stages"/> and <paramref name="bridges"/> hold what may stand on the ground of a placed POI group.
+    /// <paramref name="stages"/> and <paramref name="bridges"/> hold what may stand on the feature's ground or on the
+    /// ground of a placed POI group: their ground records follow the ground.
     /// </summary>
     public static List<Feature> PlaceByHand(World world, FeatureKind kind, float x, float z, FeatureOptions options, List<Feature> features,
         StampLibrary stamps, RwgMixer mixer, PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight,
@@ -397,7 +401,8 @@ public static class FeatureStage
         foreach (var f in made) f.ByHand = true;
         var groups = GroupGroundEdit.Find(world, library, changed: made.Select(f => f.Reach(world.Size)));
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
-        Draw(world, made, stamps, session, null, default, groundOffset, library);
+        FeatureGround.PressIn(world, stages, bridges, made, FloorFor(groundOffset), session,
+            () => Draw(world, made, stamps, session, null, default, groundOffset, library));
         groups.LevelAgain(session);
         features.AddRange(made);
         return made;
@@ -414,15 +419,17 @@ public static class FeatureStage
         return features.Where(f => selected.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain)).ToList();
     }
 
-    /// <param name="wilderness">The generated POIs that stay in the world: their ground records follow the ground.</param>
+    /// <param name="stages">The generated roads and POIs that stay in the world: their ground records follow the ground.</param>
+    /// <param name="bridges">The tool bridges that stay in the world, for the same reason.</param>
     internal static void Remove(World world, List<Feature> features, List<Feature> gone, StampLibrary stamps,
-        EditSession session, PrefabLibrary library, PlacedGroupSites? sites, List<WildernessPoi>? wilderness = null)
+        EditSession session, PrefabLibrary library, PlacedGroupSites? sites,
+        GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null)
     {
         if (gone.Count == 0) return;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var drawn = gone.Where(f => f.Drawn).ToList();
         if (sites is null) TakeOut(world, drawn, stamps, session, library);
-        else TakeOut(world, drawn, stamps, session, sites, library, wilderness);
+        else TakeOut(world, drawn, stamps, session, sites, library, stages, bridges);
         features.RemoveAll(gone.Contains);
     }
 
@@ -549,6 +556,9 @@ public static class FeatureStage
     /// </summary>
     private static byte LakeLevel(int groundOffset) => (byte)Math.Clamp(StampOp.DefaultWaterLevel + groundOffset, 1, 255);
 
+    /// <summary>The lowest ground a feature digs down to.</summary>
+    private static ushort FloorFor(int groundOffset) => TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
+
     /// <summary>
     /// The water a feature fills to. Lakes and rivers: <see cref="LakeLevel"/>, or for mountain lakes as far under their own rim
     /// as RWG's lakes sit under its base. Canyons and craters: only if they touch water already there or placed
@@ -643,7 +653,7 @@ public static class FeatureStage
         CancellationToken cancel, int groundOffset, PrefabLibrary library)
     {
         var sites = PlacedGroupSites.Read(world, library);
-        ushort floor = TerrainBrush.ToRaw(Math.Max(2, 2 + groundOffset));
+        ushort floor = FloorFor(groundOffset);
         for (int i = 0; i < features.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -894,13 +904,13 @@ public static class FeatureStage
     // Loose prefabs that stay keep their level ground, so take out the ones that go before this. With comeBack, the features
     // placed by hand are drawn again later: all their ground goes back, so drawing them levels it under the prefabs again.
     private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PlacedGroupSites sites,
-        PrefabLibrary library, List<WildernessPoi>? wilderness = null, bool comeBack = false)
+        PrefabLibrary library, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null, bool comeBack = false)
     {
         if (features.Count == 0) return;
         foreach (var f in features) session.Touch(world.Height, f.Reach(world.Size));
         var gone = features.Where(f => !comeBack || !f.ByHand).ToList();
         if (gone.Count > 0)
-            FeatureGround.PutBack(world, library, wilderness, [.. gone.Select(f => f.Reach(world.Size))], session, () =>
+            FeatureGround.PutBack(world, library, stages, bridges, [.. gone.Select(f => f.Reach(world.Size))], session, () =>
             {
                 foreach (var f in gone) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
             });
