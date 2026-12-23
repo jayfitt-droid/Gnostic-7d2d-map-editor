@@ -5,95 +5,24 @@
         Title="Package maps" Width="716" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}" SizeToContent="Height" WindowStartupLocation="CenterOwner"
         Style="{StaticResource DialogWindow}">
     <Window.Resources>
-        <Style x:Key="PackageField" TargetType="TextBox" BasedOn="{StaticResource DefaultTextBoxBaseStyle}">
-            <Setter Property="MinWidth" Value="0" />
-            <Setter Property="MinHeight" Value="35" />
-            <Setter Property="VerticalContentAlignment" Value="Center" />
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-        </Style>
         <Style x:Key="MapCell" TargetType="TextBlock" BasedOn="{StaticResource DialogSecondaryText}">
             <Setter Property="VerticalAlignment" Value="Center" />
             <Setter Property="TextAlignment" Value="Right" />
         </Style>
-        <Style x:Key="MapRow" TargetType="CheckBox">
-            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="Template">
-                <Setter.Value>
-                    <ControlTemplate TargetType="CheckBox">
-                        <Grid>
-                            <Border x:Name="Row" Background="Transparent" BorderThickness="0,0,0,1"
-                                BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-                                <Grid Height="43" Margin="10,0,12,0">
-                                    <Grid.ColumnDefinitions>
-                                        <ColumnDefinition Width="36" />
-                                        <ColumnDefinition Width="*" />
-                                        <ColumnDefinition Width="75" />
-                                        <ColumnDefinition Width="126" />
-                                        <ColumnDefinition Width="46" />
-                                    </Grid.ColumnDefinitions>
-                                    <Border x:Name="Box" Width="18" Height="18" CornerRadius="3" BorderThickness="1"
-                                            HorizontalAlignment="Left" VerticalAlignment="Center"
-                                            BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
-                                        <Path x:Name="Tick" Data="M2,6 L5,9 11,2" StrokeThickness="1.6" Visibility="Collapsed"
-                                              Stroke="{DynamicResource TextOnAccentFillColorPrimaryBrush}"
-                                              HorizontalAlignment="Center" VerticalAlignment="Center" />
-                                    </Border>
-                                    <Grid Grid.Column="1" Margin="0,0,8,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="48" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <Border Height="30" CornerRadius="4" Background="{DynamicResource ControlFillColorDefaultBrush}">
-                                            <Grid>
-                                                <Path Style="{StaticResource DialogSectionIcon}" Data="{x:Static local:Icons.Map}"
-                                                      Width="14" Height="14" Margin="0" />
-                                                <Rectangle RadiusX="4" RadiusY="4">
-                                                    <Rectangle.Fill>
-                                                        <ImageBrush ImageSource="{Binding Thumbnail}" Stretch="UniformToFill" />
-                                                    </Rectangle.Fill>
-                                                </Rectangle>
-                                            </Grid>
-                                        </Border>
-                                        <TextBlock Grid.Column="1" Text="{Binding World.Name}" Margin="10,0,0,0"
-                                                   FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
-                                    </Grid>
-                                    <TextBlock Grid.Column="2" Text="{Binding Size}" Style="{StaticResource MapCell}" />
-                                    <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource MapCell}" />
-                                    <TextBlock Grid.Column="4" Text="{Binding Time}" Style="{StaticResource MapCell}" />
-                                </Grid>
-                            </Border>
-                            <Border x:Name="Focus" BorderThickness="1" CornerRadius="3" Visibility="Collapsed" IsHitTestVisible="False"
-                                    BorderBrush="{DynamicResource AccentFillColorDefaultBrush}" />
-                        </Grid>
-                        <ControlTemplate.Triggers>
-                            <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Box" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                <Setter TargetName="Box" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                                <Setter TargetName="Tick" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsMouseOver" Value="True">
-                                <Setter TargetName="Row" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
-                            </Trigger>
-                            <Trigger Property="IsKeyboardFocused" Value="True">
-                                <Setter TargetName="Focus" Property="Visibility" Value="Visible" />
-                            </Trigger>
-                            <Trigger Property="IsEnabled" Value="False">
-                                <Setter TargetName="Row" Property="Opacity" Value="0.5" />
-                            </Trigger>
-                        </ControlTemplate.Triggers>
-                    </ControlTemplate>
-                </Setter.Value>
-            </Setter>
-        </Style>
-        <Style x:Key="MapCount" TargetType="Border">
-            <Style.Triggers>
-                <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
-                    <Setter Property="Padding" Value="9,4" />
-                    <Setter Property="CornerRadius" Value="6" />
-                </Trigger>
-            </Style.Triggers>
-        </Style>
+        <DataTemplate x:Key="PackageMapRow">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="75" />
+                    <ColumnDefinition Width="126" />
+                    <ColumnDefinition Width="46" />
+                </Grid.ColumnDefinitions>
+                <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DialogPickerWorld}" Margin="0,0,8,0" Focusable="False" />
+                <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource MapCell}" />
+                <TextBlock Grid.Column="2" Text="{Binding Date}" Style="{StaticResource MapCell}" />
+                <TextBlock Grid.Column="3" Text="{Binding Time}" Style="{StaticResource MapCell}" />
+            </Grid>
+        </DataTemplate>
     </Window.Resources>
 
     <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
@@ -128,25 +57,7 @@
                 <Border Style="{StaticResource DialogSection}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,8">
-                            <Border DockPanel.Dock="Right" Style="{StaticResource MapCount}">
-                                <Grid>
-                                    <Border CornerRadius="6" Background="{DynamicResource AccentFillColorDefaultBrush}"
-                                            Opacity="0.16" Margin="-9,-4">
-                                        <Border.Style>
-                                            <Style TargetType="Border">
-                                                <Setter Property="Visibility" Value="Collapsed" />
-                                                <Style.Triggers>
-                                                    <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
-                                                        <Setter Property="Visibility" Value="Visible" />
-                                                    </Trigger>
-                                                </Style.Triggers>
-                                            </Style>
-                                        </Border.Style>
-                                    </Border>
-                                    <TextBlock x:Name="SelectionCountText" VerticalAlignment="Center" FontWeight="SemiBold"
-                                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                                </Grid>
-                            </Border>
+                            <ContentControl x:Name="SelectionCountText" DockPanel.Dock="Right" Style="{StaticResource DialogPickerCount}" />
                             <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Map}" Style="{StaticResource DialogSectionIcon}" />
                             <TextBlock Text="Maps in GeneratedWorlds" Style="{StaticResource DialogSectionTitle}" />
                         </DockPanel>
@@ -207,7 +118,7 @@
                             </Grid.ColumnDefinitions>
                             <StackPanel>
                                 <Label Content="_Display name" Target="{Binding ElementName=DisplayNameBox}" Style="{StaticResource DialogFieldLabel}" />
-                                <TextBox x:Name="DisplayNameBox" AutomationProperties.Name="Display name" Style="{StaticResource PackageField}" />
+                                <TextBox x:Name="DisplayNameBox" AutomationProperties.Name="Display name" Style="{StaticResource DialogPickerField}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <DockPanel>
@@ -220,7 +131,7 @@
                                     </DockPanel>
                                 </DockPanel>
                                 <Grid>
-                                    <TextBox x:Name="NameBox" AutomationProperties.Name="Name" Style="{StaticResource PackageField}" />
+                                    <TextBox x:Name="NameBox" AutomationProperties.Name="Name" Style="{StaticResource DialogPickerField}" />
                                     <TextBlock Text="From display name" IsHitTestVisible="False" VerticalAlignment="Center" Margin="10,0">
                                         <TextBlock.Style>
                                             <Style TargetType="TextBlock" BasedOn="{StaticResource DialogSecondaryText}">
@@ -242,7 +153,7 @@
                                 <TextBlock Style="{StaticResource DialogOptionalText}" />
                             </StackPanel>
                         </Label>
-                        <TextBox x:Name="DescriptionBox" AutomationProperties.Name="Description" Style="{StaticResource PackageField}" Margin="0,0,0,8" />
+                        <TextBox x:Name="DescriptionBox" AutomationProperties.Name="Description" Style="{StaticResource DialogPickerField}" Margin="0,0,0,8" />
                         <Grid Margin="0,0,0,8">
                             <Grid.ColumnDefinitions>
                                 <ColumnDefinition Width="2*" />
@@ -258,7 +169,7 @@
                                         <TextBlock Style="{StaticResource DialogOptionalText}" />
                                     </StackPanel>
                                 </Label>
-                                <TextBox x:Name="AuthorBox" AutomationProperties.Name="Author" Style="{StaticResource PackageField}" />
+                                <TextBox x:Name="AuthorBox" AutomationProperties.Name="Author" Style="{StaticResource DialogPickerField}" />
                             </StackPanel>
                             <StackPanel Grid.Column="2">
                                 <Label Target="{Binding ElementName=WebsiteBox}" Style="{StaticResource DialogFieldLabel}">
@@ -267,11 +178,11 @@
                                         <TextBlock Style="{StaticResource DialogOptionalText}" />
                                     </StackPanel>
                                 </Label>
-                                <TextBox x:Name="WebsiteBox" AutomationProperties.Name="Website" Style="{StaticResource PackageField}" />
+                                <TextBox x:Name="WebsiteBox" AutomationProperties.Name="Website" Style="{StaticResource DialogPickerField}" />
                             </StackPanel>
                             <StackPanel Grid.Column="4">
                                 <Label Content="_Version" Target="{Binding ElementName=VersionBox}" Style="{StaticResource DialogFieldLabel}" />
-                                <TextBox x:Name="VersionBox" Text="1.0.0" AutomationProperties.Name="Version" Style="{StaticResource PackageField}" />
+                                <TextBox x:Name="VersionBox" Text="1.0.0" AutomationProperties.Name="Version" Style="{StaticResource DialogPickerField}" />
                             </StackPanel>
                         </Grid>
                         <Label Target="{Binding ElementName=ConfigBox}" Style="{StaticResource DialogFieldLabel}">
@@ -285,7 +196,7 @@
                                 <ColumnDefinition Width="*" />
                                 <ColumnDefinition Width="Auto" />
                             </Grid.ColumnDefinitions>
-                            <TextBox x:Name="ConfigBox" AutomationProperties.Name="Config folder" Style="{StaticResource PackageField}" />
+                            <TextBox x:Name="ConfigBox" AutomationProperties.Name="Config folder" Style="{StaticResource DialogPickerField}" />
                             <Button Style="{StaticResource DialogButton}" Grid.Column="1" Margin="8,0,0,0" AutomationProperties.Name="Browse..." Click="Browse_Click" FontWeight="SemiBold">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{x:Static local:Icons.Folder}" Style="{StaticResource IconPath}" Width="17" Height="17" Margin="0,0,7,0" />

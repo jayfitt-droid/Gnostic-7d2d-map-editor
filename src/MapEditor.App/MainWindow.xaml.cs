@@ -698,7 +698,7 @@ public partial class MainWindow : Window
     }
 
     private void Backup_Executed(object sender, ExecutedRoutedEventArgs e) =>
-        new BackupDialog(this, UserData) { Owner = this }.ShowDialog();
+        new BackupDialog(this, UserData, _vm.IsModernTheme) { Owner = this }.ShowDialog();
 
     // ---- close -------------------------------------------------------------
 

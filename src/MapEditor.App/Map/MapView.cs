@@ -1282,7 +1282,7 @@ public sealed partial class MapView : FrameworkElement
         var built = ShowTownDistricts ? _builtLegendTiles : [];
         var districts = TownDistrictLegend.MergeRows(planned, built);
         var counts = TownDistrictLegend.Counts(TownDistrictLegend.Rows(active.Select(District)), districts);
-        var districtCard = MeasureLegend("Districts", Icons.FoldedMap, districts.Select(row =>
+        var districtCard = MeasureLegend("Districts", Icons.Map, districts.Select(row =>
             (row.Label, row.Colour, counts.TryGetValue(row, out int count) ? (int?)count : null)), dpi);
         var tierCard = ShowPoiTiers ? MeasureLegend("POI tiers", Icons.Layers, _builtTierRows.Select(row =>
             (row.Label, row.Colour, (int?)row.Count)), dpi, showBars: true) : null;

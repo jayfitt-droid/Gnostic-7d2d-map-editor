@@ -1,14 +1,9 @@
 using System.ComponentModel;
-using System.Globalization;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Media.Imaging;
-using System.Windows.Threading;
-using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
 using Microsoft.Win32;
@@ -19,7 +14,7 @@ namespace MapEditor.App;
 public sealed partial class PackageDialog : Window
 {
     private readonly PackageSettings _settings = PackageSettings.Load();
-    private readonly List<(CheckBox Box, PackageMapRow Row)> _worlds = [];
+    private readonly List<(CheckBox Box, WorldPickerRow Row)> _worlds = [];
     private readonly BundlePlanCache _plans;
     private readonly CancellationTokenSource _thumbnails = new();
     private CancellationTokenSource? _cancel;
@@ -47,8 +42,12 @@ public sealed partial class PackageDialog : Window
 
         foreach (var world in MapBundle.ListWorlds(install.UserData.GeneratedWorldsDir))
         {
-            var row = new PackageMapRow(world, FormatSize(world.Bytes));
-            var box = new CheckBox { DataContext = row, Style = (Style)FindResource("MapRow"), ToolTip = world.Name };
+            var row = new WorldPickerRow(world.Name, world.Path, world.Modified, FormatSize(world.Bytes));
+            var box = new CheckBox
+            {
+                Content = row, ContentTemplate = (DataTemplate)FindResource("PackageMapRow"),
+                Style = (Style)FindResource("DialogPickerRow"), Height = 44, ToolTip = world.Name,
+            };
             AutomationProperties.SetName(box, world.Name);
             box.Checked += MapRow_Changed;
             box.Unchecked += MapRow_Changed;
@@ -73,64 +72,7 @@ public sealed partial class PackageDialog : Window
     {
         ContentRendered -= Dialog_ContentRendered;
         DisplayNameBox.Focus();
-
-        var rows = _worlds.Select(item => item.Row).ToArray();
-        var dispatcher = Dispatcher;
-        var token = _thumbnails.Token;
-        try
-        {
-            await Task.Run(async () =>
-            {
-                foreach (var row in rows)
-                {
-                    token.ThrowIfCancellationRequested();
-                    var thumbnail = LoadThumbnail(row.World.Path);
-                    if (thumbnail is null) continue;
-                    await dispatcher.InvokeAsync(() => row.Thumbnail = thumbnail, DispatcherPriority.Background, token);
-                }
-            }, token);
-        }
-        catch (OperationCanceledException) when (token.IsCancellationRequested || dispatcher.HasShutdownStarted)
-        {
-            // The dialog or its UI thread closed before the remaining thumbnails could be applied.
-        }
-    }
-
-    private static BitmapImage? LoadThumbnail(string worldPath)
-    {
-        string? folder = NormalizeFolder(worldPath);
-        if (folder is null) return null;
-
-        string recent = Path.Combine(DocumentController.RecentThumbnailsFolder, RecentThumbnail.FileName(folder));
-        return DecodeThumbnail(recent) ?? DecodeThumbnail(Path.Combine(folder, WorldFiles.Biomes));
-    }
-
-    private static BitmapImage? DecodeThumbnail(string file)
-    {
-        try
-        {
-            using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.StreamSource = stream;
-            image.DecodePixelWidth = 96;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
-            image.Freeze();
-            return image;
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or FormatException or COMException)
-        {
-            return null;
-        }
-    }
-
-    private static string? NormalizeFolder(string? folder)
-    {
-        if (string.IsNullOrWhiteSpace(folder)) return null;
-        try { return WorldFiles.NormalizeFolder(folder); }
-        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException) { return null; }
+        await WorldPickerRow.LoadThumbnailsAsync(_worlds.Select(item => item.Row), Dispatcher, _thumbnails.Token);
     }
 
     private static string FormatSize(long bytes) =>
@@ -178,16 +120,11 @@ public sealed partial class PackageDialog : Window
         if (dialog.ShowDialog(this) == true) ConfigBox.Text = dialog.FolderName;
     }
 
-    private void InnerScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
-    {
-        var scroll = (ScrollViewer)sender;
-        if (e.Delta > 0 ? scroll.VerticalOffset > 0 : scroll.VerticalOffset < scroll.ScrollableHeight) return;
-        DialogScroll.ScrollToVerticalOffset(DialogScroll.VerticalOffset - e.Delta / 3.0);
-        e.Handled = true;
-    }
+    private void InnerScroll_PreviewMouseWheel(object sender, MouseWheelEventArgs e) =>
+        DialogAppearance.ScrollOuterAtBoundary((ScrollViewer)sender, DialogScroll, e);
 
     private List<string> SelectedWorlds() =>
-        [.. _worlds.Where(w => w.Box.IsChecked == true).Select(w => w.Row.World.Path)];
+        [.. _worlds.Where(w => w.Box.IsChecked == true).Select(w => w.Row.Folder)];
 
     // The game wants a DisplayName; with none typed, the Name stands in.
     private BundleInfo Info() => new(NameBox.Text, DisplayNameBox.Text.Trim() is { Length: > 0 } displayName ? displayName : NameBox.Text,
@@ -201,7 +138,7 @@ public sealed partial class PackageDialog : Window
         _syncingSelection = true;
         SelectAllBox.IsChecked = _selectedCount == 0 ? false : _selectedCount == _worlds.Count ? true : null;
         _syncingSelection = false;
-        SelectionCountText.Text = BundlePickerText.SelectionCount(_selectedCount, _worlds.Count);
+        SelectionCountText.Content = BundlePickerText.SelectionCount(_selectedCount, _worlds.Count);
         PrefabSummaryText.Text = BundlePickerText.PrefabSummary(_selectedCount, _plan);
         RefreshDetails();
     }
@@ -267,7 +204,7 @@ public sealed partial class PackageDialog : Window
                 "Package maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
         string? config = ConfigBox.Text.Trim() is { Length: > 0 } c ? c : null;
-        string? configFolder = NormalizeFolder(config);
+        string? configFolder = WorldPickerRow.NormalizeFolder(config);
         if (config is not null && !Directory.Exists(configFolder))
         {
             ThemedMessageBox.Show(this, "The Config folder doesn't exist.", "Package maps", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -335,21 +272,5 @@ public sealed partial class PackageDialog : Window
             CancelWriteButton.Focus();
         }
         RefreshDetails();
-    }
-}
-
-internal sealed class PackageMapRow(WorldFolder world, string size) : ObservableObject
-{
-    public WorldFolder World { get; } = world;
-    public string Size { get; } = size;
-    public string Date => World.Modified.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public string Time => World.Modified.ToString("HH:mm", CultureInfo.InvariantCulture);
-
-    private BitmapImage? _thumbnail;
-
-    public BitmapImage? Thumbnail
-    {
-        get => _thumbnail;
-        set => SetProperty(ref _thumbnail, value);
     }
 }
