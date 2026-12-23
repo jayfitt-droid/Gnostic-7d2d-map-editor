@@ -16,9 +16,18 @@ public static class WorldFiles
     public static string NormalizeFolder(string folder) => Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
 
     /// <summary>Compares world folder paths using Windows path casing, without requiring the folders to exist.</summary>
-    public static bool SameFolder(string folder, string? otherFolder) =>
-        !string.IsNullOrEmpty(otherFolder) && string.Equals(NormalizeFolder(folder), NormalizeFolder(otherFolder),
-            StringComparison.OrdinalIgnoreCase);
+    public static bool SameFolder(string folder, string? otherFolder)
+    {
+        if (string.IsNullOrWhiteSpace(folder) || string.IsNullOrWhiteSpace(otherFolder)) return false;
+        try
+        {
+            return string.Equals(NormalizeFolder(folder), NormalizeFolder(otherFolder), StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception e) when (e is ArgumentException or NotSupportedException or PathTooLongException)
+        {
+            return false;
+        }
+    }
 
     /// <summary>Whether the path is inside <paramref name="folder"/> (not the folder itself), using Windows path casing.</summary>
     public static bool IsInside(string path, string? folder) =>
@@ -72,12 +81,23 @@ public static class WorldFiles
     /// Names come from project files, which may have been made by someone else.
     /// </summary>
     public static bool IsSafeExtraName(string? name)
+        => IsPlainName(name) && name!.Length <= 200 && !DeviceNames.Contains(Path.GetFileNameWithoutExtension(name))
+            && !Modelled.Contains(name) && !IsExcludedFromExtras(name);
+
+    internal static bool IsSafePlainName(string? name)
     {
-        if (string.IsNullOrWhiteSpace(name) || name.Length > 200) return false;
-        if (name != Path.GetFileName(name) || Path.IsPathRooted(name)) return false;
-        if (name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || name.Contains(':')) return false;
-        if (name is "." or ".." || name.EndsWith('.') || name.EndsWith(' ')) return false;
-        if (DeviceNames.Contains(Path.GetFileNameWithoutExtension(name))) return false;
-        return !Modelled.Contains(name) && !IsExcludedFromExtras(name);
+        if (!IsPlainName(name) || name!.IndexOfAny(['<', '>', '"', '|', '?', '*', '/', '\\']) >= 0
+            || name.Any(char.IsControl)) return false;
+        string stem = name.Split('.', 2)[0].TrimEnd();
+        return !DeviceNames.Contains(stem.Replace('\u00b9', '1').Replace('\u00b2', '2').Replace('\u00b3', '3'));
     }
+
+    private static bool IsPlainName(string? name) =>
+        !string.IsNullOrWhiteSpace(name) && name == Path.GetFileName(name) && !Path.IsPathRooted(name)
+        && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0 && !name.Contains(':')
+        && name is not ("." or "..") && !name.EndsWith('.') && !name.EndsWith(' ');
+
+    internal static string? FindWorldFolder(string parent, string world) =>
+        Directory.Exists(parent) ? Directory.EnumerateDirectories(parent).FirstOrDefault(
+            path => string.Equals(Path.GetFileName(path), world, StringComparison.OrdinalIgnoreCase)) : null;
 }

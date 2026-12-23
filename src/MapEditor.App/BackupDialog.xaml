@@ -5,11 +5,6 @@
         Title="Back up worlds" Width="720" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
         SizeToContent="Height" WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
     <Window.Resources>
-        <Style x:Key="BackupCell" TargetType="TextBlock" BasedOn="{StaticResource DialogSecondaryText}">
-            <Setter Property="VerticalAlignment" Value="Center" />
-            <Setter Property="TextAlignment" Value="Right" />
-            <Setter Property="TextTrimming" Value="CharacterEllipsis" />
-        </Style>
         <Style x:Key="BackupRow" TargetType="CheckBox" BasedOn="{StaticResource DialogPickerRow}">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="local:DialogAppearance.HighlightCheckedRow" Value="True" />
@@ -25,10 +20,10 @@
                     <ColumnDefinition Width="48" />
                 </Grid.ColumnDefinitions>
                 <ContentControl Content="{Binding}" ContentTemplate="{StaticResource DialogPickerWorld}" Margin="0,0,8,0" Focusable="False" />
-                <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource BackupCell}" />
-                <TextBlock Grid.Column="2" Text="{Binding Saves}" Style="{StaticResource BackupCell}" />
-                <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource BackupCell}" />
-                <TextBlock Grid.Column="4" Text="{Binding Time}" Style="{StaticResource BackupCell}"
+                <TextBlock Grid.Column="1" Text="{Binding Size}" Style="{StaticResource DialogPickerCell}" />
+                <TextBlock Grid.Column="2" Text="{Binding Saves}" Style="{StaticResource DialogPickerCell}" />
+                <TextBlock Grid.Column="3" Text="{Binding Date}" Style="{StaticResource DialogPickerCell}" />
+                <TextBlock Grid.Column="4" Text="{Binding Time}" Style="{StaticResource DialogPickerCell}"
                            Foreground="{DynamicResource TextFillColorTertiaryBrush}" />
             </Grid>
         </DataTemplate>
@@ -90,10 +85,10 @@
                                     <CheckBox x:Name="SelectAllBox" IsThreeState="True" VerticalAlignment="Center" HorizontalAlignment="Left"
                                               Style="{StaticResource DialogPickerCheckBox}" AutomationProperties.Name="Select all worlds"
                                               Checked="SelectAll_Changed" Unchecked="SelectAll_Changed" Indeterminate="SelectAll_Changed" />
-                                    <TextBlock Grid.Column="1" Text="World" Style="{StaticResource BackupCell}" TextAlignment="Left" />
-                                    <TextBlock Grid.Column="2" Text="Size" Style="{StaticResource BackupCell}" />
-                                    <TextBlock Grid.Column="3" Text="Game saves" Style="{StaticResource BackupCell}" />
-                                    <TextBlock Grid.Column="4" Text="Last modified" Style="{StaticResource BackupCell}" />
+                                    <TextBlock Grid.Column="1" Text="World" Style="{StaticResource DialogPickerCell}" TextAlignment="Left" />
+                                    <TextBlock Grid.Column="2" Text="Size" Style="{StaticResource DialogPickerCell}" />
+                                    <TextBlock Grid.Column="3" Text="Game saves" Style="{StaticResource DialogPickerCell}" />
+                                    <TextBlock Grid.Column="4" Text="Last modified" Style="{StaticResource DialogPickerCell}" />
                                 </Grid>
                             </Border>
                             <ScrollViewer Grid.Row="1" MaxHeight="287" VerticalScrollBarVisibility="Auto" Focusable="False"
@@ -146,6 +141,8 @@
                             Visibility="Collapsed" Click="Open_Click" AutomationProperties.Name="Open folder" />
                     <Button x:Name="CancelWriteButton" Content="C_ancel" MinWidth="88" Height="36" Margin="0,0,8,0"
                             Visibility="Collapsed" Click="CancelWrite_Click" AutomationProperties.Name="Cancel" />
+                    <Button x:Name="RestoreButton" Content="_Restore..." MinWidth="98" Height="36" Margin="0,0,8,0"
+                            Click="Restore_Click" AutomationProperties.Name="Restore..." />
                     <Button x:Name="BackupButton" MinWidth="119" Height="36" Margin="0,0,8,0" FontWeight="SemiBold"
                             IsDefault="True" IsEnabled="False" Style="{StaticResource DialogAccentButton}" Click="Backup_Click"
                             AutomationProperties.Name="Back up">

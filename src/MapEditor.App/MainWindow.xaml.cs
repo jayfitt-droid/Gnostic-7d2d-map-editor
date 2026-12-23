@@ -700,6 +700,16 @@ public partial class MainWindow : Window
     private void Backup_Executed(object sender, ExecutedRoutedEventArgs e) =>
         new BackupDialog(this, UserData, _vm.IsModernTheme) { Owner = this }.ShowDialog();
 
+    internal bool IsWorldFolderOpen(string folder) =>
+        WorldFiles.SameFolder(folder, _document.SourcePath) || WorldFiles.SameFolder(folder, _document.SavePath)
+        || WorldFiles.SameFolder(folder, _document.ExportFolder);
+
+    internal Task WorldFolderRestoredAsync(string folder)
+    {
+        _document.WorldFolderReplaced(folder);
+        return _documentController.InvalidateRecentThumbnailAsync(folder);
+    }
+
     // ---- close -------------------------------------------------------------
 
     private async void CloseWorld_Executed(object sender, ExecutedRoutedEventArgs e) => await _documentController.CloseWorldAsync();

@@ -34,7 +34,7 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
                 foreach (var row in pending)
                 {
                     token.ThrowIfCancellationRequested();
-                    var thumbnail = LoadThumbnail(row.Folder);
+                    var thumbnail = row.LoadThumbnail(token);
                     if (thumbnail is null) continue;
                     await dispatcher.InvokeAsync(() => row.Thumbnail = thumbnail, DispatcherPriority.Background, token);
                 }
@@ -46,9 +46,9 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
         }
     }
 
-    private static BitmapImage? LoadThumbnail(string worldPath)
+    protected virtual BitmapImage? LoadThumbnail(CancellationToken cancel)
     {
-        string? folder = NormalizeFolder(worldPath);
+        string? folder = NormalizeFolder(Folder);
         if (folder is null) return null;
 
         string recent = Path.Combine(DocumentController.RecentThumbnailsFolder, RecentThumbnail.FileName(folder));
@@ -60,21 +60,28 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
         try
         {
             using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
-            var image = new BitmapImage();
-            image.BeginInit();
-            image.StreamSource = stream;
-            image.DecodePixelWidth = 96;
-            image.CacheOption = BitmapCacheOption.OnLoad;
-            image.EndInit();
-            image.Freeze();
-            return image;
+            return DecodeThumbnail(stream);
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException
-            or NotSupportedException or FormatException or COMException)
+        catch (Exception e) when (IsThumbnailError(e))
         {
             return null;
         }
     }
+
+    protected static BitmapImage DecodeThumbnail(Stream stream)
+    {
+        var image = new BitmapImage();
+        image.BeginInit();
+        image.StreamSource = stream;
+        image.DecodePixelWidth = 96;
+        image.CacheOption = BitmapCacheOption.OnLoad;
+        image.EndInit();
+        image.Freeze();
+        return image;
+    }
+
+    protected static bool IsThumbnailError(Exception e) => e is IOException or UnauthorizedAccessException or ArgumentException
+        or NotSupportedException or FormatException or COMException or InvalidDataException;
 
     internal static string? NormalizeFolder(string? folder)
     {

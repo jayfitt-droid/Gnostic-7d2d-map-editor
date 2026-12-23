@@ -533,13 +533,20 @@ internal sealed class DocumentController
         settings.PrefabFacts = [.. Document.Settings.PrefabFacts];
     }
 
-    private void QueueRecentThumbnail(string path)
+    internal Task InvalidateRecentThumbnailAsync(string path)
+    {
+        QueueRecentThumbnail(path, invalidate: true);
+        return _recentThumbnailWork;
+    }
+
+    private void QueueRecentThumbnail(string path, bool invalidate = false)
     {
         WorldSnapshot? snapshot = null;
         try
         {
             // Take the snapshot on the editing thread so later edits cannot change what the cache shows.
-            if (_host.CanRenderRecentThumbnail && Document.World is { } world) snapshot = WorldSnapshot.TakeForRendering(world);
+            if (!invalidate && _host.CanRenderRecentThumbnail && Document.World is { } world)
+                snapshot = WorldSnapshot.TakeForRendering(world);
         }
         catch (Exception)
         {
