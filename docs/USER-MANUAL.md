@@ -93,7 +93,7 @@ Select **Prefabs** in **Edit > Settings...**. Both switches are on by default.
 - Turn off **Use prefabs from Mods** to skip prefabs that only come from Mods.
 - Turn off **Use prefabs from LocalPrefabs** to skip prefabs that only come from LocalPrefabs.
 
-When you turn off a switch, the generator does not place those prefabs in towns or the wilderness. The prefab list and the trader list do not show them, so you cannot place them. Prefabs that also come with the game are always available. Prefabs on the map stay in place when you change these settings. The editor saves these settings for each game folder.
+When you turn off a switch, the generator does not place those prefabs in towns or the wilderness. The prefab list and the trader list do not show them, so you cannot place them. The **Groups** list does not show groups from Mods when **Use prefabs from Mods** is off. Prefabs that also come with the game are always available. Prefabs on the map stay in place when you change these settings. The editor saves these settings for each game folder.
 
 ### Set the game folder
 
@@ -698,6 +698,22 @@ On a hill, a flat building cannot meet a sloped road level. The editor shows a w
 - A POI in a street-tile lot faces the street. Press **Q** or **E** to turn it to another side, while you put it on the map or after you select it. It stays in the lot. If it does not fit the lot when it turns, the status bar tells you. When you drag a turned POI to a different lot, it keeps its turn. You can also press **Q** or **E** while you drag a POI. If it does not fit that lot with the turn, it faces the street.
 - To replace a POI, drag a new POI over it until the old POI becomes red. Then drop the new POI.
 - A prefab that you put next to a road gets the height of the road. The road does not change.
+
+### POI groups
+
+1. Open the **Prefabs** tab.
+2. Select **Groups** in the category list.
+3. Select a group from an installed mod. To open an XML group from a different folder, click **Load group from file...**.
+4. Move the pointer onto the map. The group is centered on the pointer.
+5. Press **Q** or **E** to turn the group.
+6. Check the ground height, cut and fill on the map card. Red boxes show the prefabs that placement will replace.
+7. Click to place the group. Press **Esc** to cancel before you place it. Press **Ctrl+Z** to undo the whole placement.
+
+An imported group stays in the list until you close the editor. If prefabs are missing or turned off in **Edit > Settings...**, their names are below the list. Placement leaves out those pieces. A group with no available pieces cannot be placed.
+
+The editor levels the land under the group and closes small gaps between its pieces. It blends the edges into the land around the group. All pieces keep their heights relative to one another. Roads inside the site keep their paint.
+
+If the outline is red, read the reason on the map card or the status bar. The group must fit inside the map, clear of bridges. To replace an existing street tile, one of the group's street tiles must cover its center. The card also shows how much of the site is under water.
 
 ### Towns
 
