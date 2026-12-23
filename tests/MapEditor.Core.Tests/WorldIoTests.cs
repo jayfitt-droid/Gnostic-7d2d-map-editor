@@ -273,6 +273,111 @@ public sealed class WorldIoTests : IDisposable
         Assert.Equal(pixels, Png.ReadRgba(Path.Combine(outDir, WorldFiles.Roads), out _, out _));
     }
 
+    /// <summary>Top-down splat pixels that hold every colour RWG writes (roads) or every water height, in every row.</summary>
+    private static byte[] CanonicalSplat(string file, int size)
+    {
+        byte[][] roads = [[0, 0, 0, 0], [0, 255, 0, 255], [255, 0, 0, 255], [0, 0, 255, 255]];
+        var pixels = new byte[size * size * 4];
+        for (int y = 0; y < size; y++)
+            for (int x = 0; x < size; x++)
+            {
+                byte[] pixel = file == WorldFiles.Roads ? roads[(x + y / 3) % 4] : [0, 0, (byte)(x + y * 7), 0];
+                pixel.CopyTo(pixels, (y * size + x) * 4);
+            }
+        return pixels;
+    }
+
+    private static Grid<byte> DecodeSplat(string file, byte[] pixels, int size, out bool canonical) => file == WorldFiles.Roads
+        ? LayerImages.DecodeRoads(pixels, size, size, out canonical)
+        : LayerImages.DecodeWater(pixels, size, size, out canonical);
+
+    [Theory]
+    [InlineData(WorldFiles.Roads)]
+    [InlineData(WorldFiles.Water)]
+    public void A_canonical_splat_is_read_without_keeping_the_image(string file)
+    {
+        WorldWriter.Write(MakeWorld(), _dir);
+        byte[] pixels = CanonicalSplat(file, Size);
+        Png.WriteRgba(Path.Combine(_dir, file), Size, Size, pixels);
+
+        var world = WorldReader.Read(_dir);
+
+        var layer = (file == WorldFiles.Roads ? world.Roads : world.Water)!;
+        Assert.Equal(DecodeSplat(file, pixels, Size, out bool canonical).Data, layer.Data);
+        Assert.True(canonical);
+        // Image row 0 is the north edge.
+        byte[] northWest = file == WorldFiles.Roads
+            ? [(byte)RoadType.None, (byte)RoadType.Gravel, (byte)RoadType.Asphalt, (byte)RoadType.Water]
+            : [0, 1, 2, 3];
+        Assert.Equal(northWest, layer.Row(Size - 1)[..4].ToArray());
+        Assert.Empty(world.PassthroughImages);
+        Assert.Empty(world.Warnings);
+    }
+
+    [Theory]
+    [InlineData(WorldFiles.Roads, 0)]
+    [InlineData(WorldFiles.Roads, Size / 2)]
+    [InlineData(WorldFiles.Roads, Size - 1)]
+    [InlineData(WorldFiles.Water, 0)]
+    [InlineData(WorldFiles.Water, Size / 2)]
+    [InlineData(WorldFiles.Water, Size - 1)]
+    public void A_splat_with_other_colours_from_any_row_on_is_kept_exactly(string file, int firstRow)
+    {
+        WorldWriter.Write(MakeWorld(), _dir);
+        byte[] pixels = CanonicalSplat(file, Size);
+        byte[] other = [10, 20, 30, 40];
+        other.CopyTo(pixels, (firstRow * Size + 5) * 4);
+        Png.WriteRgba(Path.Combine(_dir, file), Size, Size, pixels);
+
+        var world = WorldReader.Read(_dir);
+
+        var layer = (file == WorldFiles.Roads ? world.Roads : world.Water)!;
+        Assert.Equal(DecodeSplat(file, pixels, Size, out bool canonical).Data, layer.Data);
+        Assert.False(canonical);
+        var (keptFile, image) = Assert.Single(world.PassthroughImages);
+        Assert.Equal((file, Size, Size), (keptFile, image.Width, image.Height));
+        Assert.Equal(pixels, image.Pixels);
+        Assert.StartsWith(file, Assert.Single(world.Warnings));
+
+        string export = Path.Combine(_dir, "export");
+        WorldWriter.Write(world, export);
+        Assert.Equal(pixels, Png.ReadRgba(Path.Combine(export, file), out _, out _));
+    }
+
+    [Theory]
+    [InlineData(WorldFiles.Roads)]
+    [InlineData(WorldFiles.Water)]
+    public void A_splat_of_another_size_than_the_world_is_refused(string file)
+    {
+        WorldWriter.Write(MakeWorld(), _dir);
+        WriteImage(Path.Combine(_dir, file), Size, Size / 2, 0, 0, 255);
+
+        var error = Assert.Throws<InvalidDataException>(() => WorldReader.Read(_dir));
+
+        Assert.Equal($"{file} is {Size}x{Size / 2} but the heightmap is {Size}x{Size}.", error.Message);
+    }
+
+    [Theory]
+    [InlineData(WorldFiles.Roads)]
+    [InlineData(WorldFiles.Water)]
+    public void Opening_a_canonical_splat_does_not_allocate_its_rgba_pixels(string file)
+    {
+        const int size = 2048;
+        const long pixels = (long)size * size;
+        var source = TestWorlds.Flat(size, water: file == WorldFiles.Water, roads: file == WorldFiles.Roads);
+        TestWorlds.AddLevelFile(source);
+        WorldWriter.Write(source, _dir);
+        WorldReader.Read(_dir); // So that one-time allocations aren't counted.
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        var world = WorldReader.Read(_dir);
+        long allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+        Assert.Empty(world.PassthroughImages);
+        // The heightmap takes 2 bytes per pixel and the layer 1. The RGBA pixels would add 4; half of that is the margin.
+        Assert.True(allocated < pixels * (2 + 1 + 2), $"{allocated:N0} bytes allocated");
+    }
+
     /// <summary>A world written once, with a backup folder holding an "original" heightmap, as an export cut off part way leaves it (#72).</summary>
     private (World World, string Backup, byte[] Original) WorldWithUnfinishedBackup()
     {
