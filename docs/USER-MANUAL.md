@@ -186,7 +186,7 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 
 ### Layers
 
-Click **Layers** to choose what the map shows. Select **Dead ends** to mark street tile exits with no road or street tile in front of them. This also marks exits that face the closed side of the next street tile. The markers update after each edit. You can see them before you run **Validate**.
+Click **Layers** to choose what the map shows. Select **Dead ends** to mark street tile exits with no road or street tile in front of them. This also marks exits that face the closed side of the next street tile. It does not mark airport tiles, runways, taxiways, or exits that lead into their own placed POI group. The markers update after each edit. You can see them before you run **Validate**.
 
 Select **Town districts** to colour the street tiles in built towns by district. The **Districts** legend shows which districts are on the map. Districts with the same colour share one row. The editor uses grey for tiles with no known district. The layer is off by default. The editor remembers your selection.
 
@@ -727,7 +727,7 @@ Use **Ctrl+C** and **Ctrl+V** to copy and paste the group. The pieces keep their
 
 Save a project (**.7dmap**) to keep the group. If you open a world folder, its prefabs are separate. Groups placed in earlier versions of the editor also open as separate prefabs.
 
-The **Town** tool and Generate stages keep clear of placed group sites. When you generate new terrain, the group keeps its position and height. The editor blends the new ground into its site.
+The Highways stage uses a placed group as one town (see [Stage 4: Highways](#stage-4-highways)). The **Town** tool and Generate stages keep clear of placed group sites. When you generate new terrain, the group keeps its position and height. The editor blends the new ground into its site.
 
 ### Towns
 
@@ -1059,6 +1059,8 @@ If you plan again after a build, the editor asks before it removes the roads, wi
 
 The game's rules connect each town exit to the nearest of its three nearest towns. Big cities get ring roads. Towns that have no exits get gravel roads.
 
+Each placed [POI group](#poi-groups) with street tiles is one town. Roads meet it at the gateway tiles on its outer edge. If no gateway tile has an open exit there, roads use the other open street exits on the outer edge. If there are none, no road goes to the group. When you plan roads between other towns, the status line tells you. If a street of the group meets a street of a town next to it, the two are already connected, and no road is necessary between them. Roads do not go to airport tiles, runways or taxiways, also when they are not in a group. A gateway tile next to an airport is a normal street tile, so roads can go to it.
+
 A gravel road goes around a steep hill when it can. Where the road is still too steep, the stage cuts into the hill and fills the dips. Then the road rises no more than 1 m in 4 m (25%). If every route around the hill is too steep, the gravel road goes over the hill, so that the town keeps its road. The stage cuts and fills the ground on that road too. The status line tells you how many gravel roads go over steep hills. Near a town, a POI or another road, a gravel road must stay at their height, so there it can be steeper than 25%. Highways do not change: they keep the game's heights.
 
 A highway joins an existing road when both roads go the same way. The highway uses that part of the road.
@@ -1235,7 +1237,7 @@ Validate also checks:
 
 - **Prefabs that are not in the game folder**: the game skips them. Validate shows one warning for each copy. Double-click a warning to go to the prefab on the map. Click **Teleport** to go to its position in the game. To replace or delete the prefab, select it on the map.
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
-- **Dead ends**: a street tile exit with no road or street tile in front of it, or an exit that faces the closed side of the next street tile. In the game, the street stops at the exit. Double-click the warning to go to the exit.
+- **Dead ends**: a street tile exit with no road or street tile in front of it, or an exit that faces the closed side of the next street tile. The check skips airport tiles, runways, taxiways, and exits that lead into their own placed POI group. In the game, the street stops at the exit. Double-click the warning to go to the exit.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
 - **Steps across roads**: a difference in height of more than one block between two adjacent metres of road. Vehicles cannot drive over the step. Use the **Smooth** tool on it. Validate skips road under a prefab, because the game shows the prefab's ground there.
   Validate skips road near a prefab if the prefab library does not have its size. If the game folder is not set, Validate does not check road steps on a map with prefabs.
