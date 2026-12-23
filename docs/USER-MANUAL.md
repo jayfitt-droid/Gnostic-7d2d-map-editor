@@ -632,6 +632,7 @@ Click **Multi-select** next to **Select**, or press **M**.
 - The editor stops a move or turn if any part of a prefab would go outside the map. The editor also stops a turn if a prefab would overlap a POI outside the selection.
 - A drop replaces covered prefabs. The editor stops the drop if a selected street tile partly overlaps another street tile, or if the group overlaps a bridge. Bridges made with the Bridge tool or Highways stay in place.
 - Each group edit takes one undo step. The map shows the selection.
+- Select two or more prefabs and click **Save as group...** on the selection card. Enter a name and click **Save**. Find the group in **Prefabs > Groups** in any project. Saving does not change the map.
 - Press **Ctrl+C** to copy the group, then press **Ctrl+V** to paste it. The copy keeps the spacing, directions and height offsets of the items. The editor skips pieces of bridges made with the **Bridge** tool or the **Highways** stage.
 - Turn and put the group on the map as in **Select**. Hold **Alt** to put it on the map without snapping to street tiles. The same map edge and overlap rules apply as for a group move. A paste takes one undo step and selects the new items.
 
@@ -709,13 +710,13 @@ On a hill, a flat building cannot meet a sloped road level. The editor shows a w
 
 1. Open the **Prefabs** tab.
 2. Select **Groups** in the category list.
-3. Select a group from an installed mod. To open an XML group from a different folder, click **Load group from file...**.
+3. Select a saved group or a group from an installed mod. To load an XML group, click **Load group from file...**.
 4. Move the pointer onto the map. The group is centered on the pointer.
 5. Press **Q** or **E** to turn the group.
 6. Check the ground height, cut and fill on the map card. Red boxes show the prefabs that placement will replace.
 7. Click to place the group. Press **Esc** to cancel before you place it. Press **Ctrl+Z** to undo the whole placement.
 
-An imported group stays in the list until you close the editor. If prefabs are missing or turned off in **Edit > Settings...**, their names are below the list. Placement leaves out those pieces. A group with no available pieces cannot be placed.
+**Load group from file...** keeps a copy of the XML file in **Documents > Gnostic Groups**. If the group is already in the list, the editor selects it. If prefabs are missing or turned off in **Edit > Settings...**, their names are below the list. Placement leaves out those pieces. A group with no available pieces cannot be placed.
 
 The editor levels the land under the group and closes small gaps between its pieces. It blends the edges into the land around the group. All pieces keep their heights relative to one another. Roads inside the site keep their paint.
 
@@ -724,6 +725,10 @@ If the outline is red, read the reason on the map card or the status bar. The gr
 Use **Select** and click any piece to select the whole group. Drag it to move it. Use **Q** and **E** to turn it, **PgUp** and **PgDn** to change its height, or **Del** to delete it. The editor also moves or removes the prefabs that stand on its pieces. A move puts back the old ground and water, then uses the ground height at the new site. A turn in place keeps the group at the same height. Land that you changed by hand beside the group, and the roads that you drew there, follow the ground when you move, raise, lower or delete the group. If a prefab or group is in the way, drag the group and press **Q** or **E** before you place it. Press **Esc** during a drag to cancel the move.
 
 The info card shows the group's name, size, ground height and number of pieces. Click **Ungroup** to edit the pieces one at a time. The land stays level. Use **Ctrl+Z** to put the group back.
+
+To save a group from the map, select it and click **Save as group...** on the info card. You can also save prefabs with **Multi-select**. The editor leaves out bridge pieces, unknown prefabs and spawn points. It keeps the height of each loose POI relative to its ground. Parts on another prefab move with it. Street tiles stay level, and pieces in a placed group keep their heights relative to one another.
+
+Right-click a saved group in the list or focus it and press **Shift+F10**. Click **Rename...** to change its name. Click **Delete...** to move the file to the Recycle Bin. Copies on the map stay. To share the group, use **Show in folder** and send the XML file. The other user needs the same prefabs and can open the XML with **Load group from file...**.
 
 Use **Ctrl+C** and **Ctrl+V** to copy and paste the group. The pieces keep their heights relative to one another. A new group can replace a whole group. To replace one piece with a separate prefab, first ungroup or delete the group.
 
@@ -967,7 +972,7 @@ Towns have a gap of at least one 150 m cell between them.
 - **Let towns cross biome borders**:
   - Off: the game's rules. The editor plans all street tiles of a town in one biome.
   - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it. A POI group can have up to half of its site in a different biome.
-- **POI groups**: the POI groups from your installed mods. See [POI groups in the town plan](#poi-groups-in-the-town-plan).
+- **POI groups**: saved groups and groups from installed mods. See [POI groups in the town plan](#poi-groups-in-the-town-plan).
 - At the bottom of the settings, the estimate shows the number of towns and POI groups you requested. It also shows the approximate tile count and area of the towns.
 
 **Plan, then build:**
@@ -1002,7 +1007,7 @@ The stage does not make roads between the towns. Stage 4 makes them.
 
 Some mods have large [POI groups](#poi-groups), for example an airport or a shopping mall. This stage can find a site for each group and place it.
 
-1. Open **POI groups** below the town table. The list shows the groups from your installed mods. A group that you opened with **Load group from file...** is not in the list.
+1. Open **POI groups** below the town table. The list shows saved groups and groups from installed mods. If you rename or delete a saved group, existing requests for its old name show **Not installed**. The editor keeps those counts.
 2. Set **Count** to the number of times you want the group in the world, from 0 to 20. 0 is off.
 3. Click **Plan towns**. The map shows the outline of each planned group.
 4. Click **Build towns**. The editor places the groups and builds the towns in one undo step.
