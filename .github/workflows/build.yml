@@ -15,6 +15,9 @@ jobs:
           global-json-file: global.json
       - run: dotnet build MapEditor.slnx -c Release
       - run: dotnet test MapEditor.slnx -c Release --no-build
+        env:
+          # Compile the tests fully optimized from the start: they are heavy on calculations, so this is faster.
+          DOTNET_TieredCompilation: 0
       - name: Start the editor (smoke test)
         shell: pwsh
         run: ./build/smoke-test.ps1
