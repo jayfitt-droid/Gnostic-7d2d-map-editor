@@ -164,8 +164,7 @@ internal sealed class DocumentController
     {
         var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
         var preferences = _settings.NewWorld ?? new NewWorldPreferences();
-        var dialog = new NewWorldDialog(_vm.Biomes, preferences, presets) { Owner = _window };
-        DialogAppearance.SetIsModernTheme(dialog, DialogAppearance.GetIsModernTheme(_window));
+        var dialog = new NewWorldDialog(_vm.Biomes, preferences, presets, DialogAppearance.GetIsModernTheme(_window)) { Owner = _window };
         if (dialog.ShowDialog() != true) return null;
         _settings.NewWorld = dialog.Preferences;
         _settings.Save();
