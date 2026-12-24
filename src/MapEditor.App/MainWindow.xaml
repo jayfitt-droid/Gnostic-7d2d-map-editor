@@ -448,6 +448,59 @@
                 </Trigger>
             </ControlTemplate.Triggers>
         </ControlTemplate>
+        <!-- Flat theme: one side panel tab, an icon above its name (#865). The open tab is bold with an accent underline (#48). -->
+        <Style x:Key="FlatSideTab" TargetType="TabItem">
+            <Setter Property="FontSize" Value="11" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabItem">
+                        <Grid Height="45" Background="Transparent">
+                            <Border x:Name="Chrome" CornerRadius="4,4,0,0" Background="Transparent">
+                                <StackPanel VerticalAlignment="Center" Margin="0,0,0,3">
+                                    <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource IconPath}" Width="20" Height="20" />
+                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                </StackPanel>
+                            </Border>
+                            <Border x:Name="Underline" Height="3" CornerRadius="1.5" Margin="8,0" VerticalAlignment="Bottom"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" Visibility="Hidden" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsSelected" Value="True">
+                                <Setter TargetName="Underline" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <!-- Flat theme: the side panel's tabs in one row of equal cells, so picking a tab moves none of them (#865). -->
+        <Style x:Key="FlatSideTabs" TargetType="TabControl">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="ItemContainerStyle" Value="{StaticResource FlatSideTab}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="TabControl">
+                        <DockPanel>
+                            <UniformGrid DockPanel.Dock="Top" Rows="1" IsItemsHost="True"
+                                         KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle" />
+                            <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" />
+                        </DockPanel>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
         <!-- Modern theme (#63): one icon in the activity bar. The hidden header keeps the tab's Alt key working. -->
         <Style x:Key="ModernActivityItem" TargetType="TabItem">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
@@ -837,47 +890,6 @@
                     </StackPanel>
                     <Border x:Name="BuildDivider" Style="{StaticResource RibbonDivider}" />
 
-                    <!-- Palette: the current biome or road surface, then every biome and both road surfaces. -->
-                    <StackPanel x:Name="PaletteGroup">
-                        <StackPanel Orientation="Horizontal" Height="{Binding RibbonRowHeight}">
-                            <Grid Width="{Binding CurrentSwatchSize}" Height="{Binding CurrentSwatchSize}" Margin="2,0,8,0" VerticalAlignment="Top"
-                                  ToolTip="{Binding CurrentSwatch.Label}">
-                                <Ellipse Stroke="{DynamicResource AccentFillColorDefaultBrush}" StrokeThickness="2" />
-                                <Ellipse Margin="4" Fill="{Binding CurrentSwatch.Color, Converter={StaticResource RgbToBrush}}"
-                                         Stroke="{DynamicResource ControlStrokeColorSecondaryBrush}" />
-                            </Grid>
-                            <StackPanel Orientation="{Binding PaletteOrientation}">
-                                <ItemsControl ItemsSource="{Binding BiomeChoices}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource SwatchButton}" Background="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                                                    ToolTip="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}, StringFormat=Paint {0}}"
-                                                    AutomationProperties.Name="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}"
-                                                    Tag="{Binding}" Click="BiomeSwatch_Click" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                                <ItemsControl ItemsSource="{Binding RoadSwatches}" Focusable="False">
-                                    <ItemsControl.ItemsPanel>
-                                        <ItemsPanelTemplate><StackPanel Orientation="Horizontal" /></ItemsPanelTemplate>
-                                    </ItemsControl.ItemsPanel>
-                                    <ItemsControl.ItemTemplate>
-                                        <DataTemplate>
-                                            <Button Style="{StaticResource SwatchButton}" Background="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                                                    ToolTip="{Binding Label}" AutomationProperties.Name="{Binding Label}"
-                                                    Tag="{Binding}" Click="RoadSwatch_Click" />
-                                        </DataTemplate>
-                                    </ItemsControl.ItemTemplate>
-                                </ItemsControl>
-                            </StackPanel>
-                        </StackPanel>
-                        <TextBlock Text="Palette" Style="{StaticResource RibbonLabel}" />
-                    </StackPanel>
-                    <Border x:Name="PaletteDivider" Style="{StaticResource RibbonDivider}" />
-
                     <!-- Layers: a drop-down of what the map shows. -->
                     <StackPanel x:Name="LayersGroup">
                         <Grid Height="{Binding RibbonRowHeight}">
@@ -1228,8 +1240,8 @@
             <DockPanel Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">
                 <Button x:Name="SidePanelClose" DockPanel.Dock="Top" HorizontalAlignment="Right" Style="{StaticResource FlatButton}" Content="✕" Padding="8,2" Margin="0,4,4,0"
                         ToolTip="Close the side panel" AutomationProperties.Name="Close side panel" Click="CloseSidePanel_Click" />
-                <TabControl x:Name="SideTabs" SelectedIndex="{Binding SidePanelTab}" Margin="8,0,8,8" Background="Transparent" BorderThickness="0">
-                    <TabItem Header="_Prefabs">
+                <TabControl x:Name="SideTabs" Style="{StaticResource FlatSideTabs}" SelectedIndex="{Binding SidePanelTab}" Margin="8,0,8,8" Background="Transparent" BorderThickness="0">
+                    <TabItem Header="_Prefabs" Tag="{x:Static local:Icons.Prefab}" AutomationProperties.Name="Prefabs">
                         <DockPanel Margin="0,8,0,0">
                             <Border DockPanel.Dock="Top" Style="{StaticResource SidebarSection}">
                                 <StackPanel>
@@ -1517,7 +1529,7 @@
                             </Grid>
                         </DockPanel>
                     </TabItem>
-                    <TabItem Header="P_laced">
+                    <TabItem Header="P_laced" Tag="{x:Static local:Icons.ActivityPlaced}" AutomationProperties.Name="Placed">
                         <TabItem.Resources>
                             <CollectionViewSource x:Key="PlacedGroups" Source="{Binding PlacedResults}">
                                 <CollectionViewSource.GroupDescriptions>
@@ -1686,7 +1698,7 @@
                             </Border>
                         </DockPanel>
                     </TabItem>
-                    <TabItem Header="_Issues">
+                    <TabItem Header="_Issues" Tag="{x:Static local:Icons.ActivityIssues}" AutomationProperties.Name="Issues">
                         <TabItem.Resources>
                             <Style x:Key="IssueTeleportButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
                                 <Setter Property="ToolTipService.ShowOnDisabled" Value="True" />
@@ -1989,7 +2001,7 @@
                             </Grid>
                         </DockPanel>
                     </TabItem>
-                    <TabItem Header="Wo_rld" AutomationProperties.AutomationId="WorldView">
+                    <TabItem Header="Wo_rld" Tag="{x:Static local:Icons.ActivityWorld}" AutomationProperties.Name="World" AutomationProperties.AutomationId="WorldView">
                         <ScrollViewer VerticalScrollBarVisibility="Auto">
                             <ScrollViewer.Style>
                                 <Style TargetType="ScrollViewer" BasedOn="{StaticResource {x:Type ScrollViewer}}">
@@ -2004,7 +2016,7 @@
                             <local:WorldStatsPanel ChangeGameFolder="GameFolder_Click" />
                         </ScrollViewer>
                     </TabItem>
-                    <TabItem Header="_Generate">
+                    <TabItem Header="_Generate" Tag="{x:Static local:Icons.Generate}" AutomationProperties.Name="Generate">
                         <Grid x:Name="GeneratePanel" IsEnabled="{Binding Generate.HasWorld}" LayoutUpdated="GeneratePanel_LayoutUpdated">
                             <Grid.Resources>
                                 <Style x:Key="GenLabel" TargetType="TextBlock">
@@ -3817,7 +3829,7 @@
                             </Grid>
                         </Grid>
                     </TabItem>
-                    <TabItem Header="_History">
+                    <TabItem Header="_History" Tag="{x:Static local:Icons.ActivityHistory}" AutomationProperties.Name="History">
                         <TabItem.Resources>
                             <CollectionViewSource x:Key="SidebarHistory" Source="{Binding HistoryResults}">
                                 <!-- Newest first, also when an edit starts a new day's group. -->

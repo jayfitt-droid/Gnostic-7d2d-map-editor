@@ -17,11 +17,9 @@ public partial class MainWindow
         SidePanelEdge.Width = 9;
         SideBarOnRightItem.Header = "Side Bar on the Ri_ght";
 
-        // The ribbon becomes one row of named tools. Its palette goes: the tool panel has the lists.
+        // The ribbon becomes one row of named tools.
         var toolGroup = (Style)FindResource("ModernToolGroup");
         foreach (var group in new[] { NavigateGroup, TerrainGroup, PaintGroup, BuildGroup }) group.Style = toolGroup;
-        PaletteGroup.Visibility = Visibility.Collapsed;
-        PaletteDivider.Visibility = Visibility.Collapsed;
         BuildDivider.Visibility = Visibility.Collapsed;
         var divider = (Style)FindResource("ModernDivider");
         foreach (var line in RibbonTools.Children.OfType<System.Windows.Controls.Border>()) line.Style = divider;
@@ -45,14 +43,10 @@ public partial class MainWindow
         UseModernAction(ValidateAction, action, Icons.Validate, "Validate");
         UseModernAction(ExportAction, (Style)FindResource("ModernExportAction"), Icons.Export, "Export");
         UseModernAction(PackageAction, action, Icons.Package, "Package");
-        FitToolbarToWidth();
 
-        System.Windows.Media.Geometry[] icons = [Icons.Prefab, Icons.ActivityPlaced, Icons.ActivityIssues, Icons.ActivityWorld, Icons.Generate, Icons.ActivityHistory];
-        for (int i = 0; i < icons.Length; i++)
+        for (int i = 0; i < SideTabs.Items.Count; i++)
         {
             var item = (System.Windows.Controls.TabItem)SideTabs.Items[i];
-            string name = ((string)item.Header).Replace("_", "");
-            item.Tag = icons[i];
             if (i == MainViewModel.IssuesTab)
             {
                 item.Uid = "IssuesView";
@@ -60,8 +54,7 @@ public partial class MainWindow
             }
             // The Generate forms reserve their scroll bar room in their shared XAML.
             if (i != MainViewModel.GenerateTab) ReserveScrollBarRoom(item.Content);
-            item.ToolTip = name;
-            System.Windows.Automation.AutomationProperties.SetName(item, name);
+            item.ToolTip = System.Windows.Automation.AutomationProperties.GetName(item);
         }
 
         _vm.Issues.CollectionChanged += (_, _) => _vm.RefreshIssueCounts();

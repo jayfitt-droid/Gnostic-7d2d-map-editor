@@ -242,6 +242,7 @@ public partial class MainWindow : Window
         _chosenTheme = _settings.UsesModernTheme ? AppSettings.ModernTheme : AppSettings.FlatTheme;
         _vm.SideBarOnRight = _settings.UsesModernTheme ? _settings.SideBarOnRight : !_settings.FlatSidePanelOnLeft;
         if (_settings.UsesModernTheme) UseModernLayout();
+        FitToolbarToWidth();
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(MainViewModel.SideBarOnRight) or nameof(MainViewModel.SidePanelVisible)) PlaceSideBar();
@@ -1010,22 +1011,7 @@ public partial class MainWindow : Window
         }
     }
 
-    // ---- palette, panels and help --------------------------------------------
-
-    /// <summary>A biome swatch picks that biome and the biome brush, as clicking a colour in Paint picks it.</summary>
-    private void BiomeSwatch_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is not BiomeDefinition biome) return;
-        _vm.SelectedBiome = biome;
-        _vm.SelectedTool = EditorTool.Biome;
-    }
-
-    private void RoadSwatch_Click(object sender, RoutedEventArgs e)
-    {
-        if ((sender as FrameworkElement)?.Tag is not Swatch { Road: { } road }) return;
-        _vm.RoadType = road;
-        _vm.SelectedTool = EditorTool.Road;
-    }
+    // ---- panels and help -----------------------------------------------------
 
     private void LayersPopup_Closed(object? sender, EventArgs e) => LayersButton.IsChecked = false;
 

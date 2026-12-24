@@ -7,10 +7,10 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
-    /// <summary>The width each step of the Modern toolbar needs, or null until the toolbar is measured at this screen scale.</summary>
+    /// <summary>The width each step of the toolbar needs, or null until the toolbar is measured at this screen scale.</summary>
     private Dictionary<ToolbarStep, double>? _toolbarNeeds;
 
-    /// <summary>Keeps the Modern toolbar at the widest step that shows every tool whole. Flat never comes here.</summary>
+    /// <summary>Keeps the toolbar at the widest step that shows every tool whole.</summary>
     private void FitToolbarToWidth()
     {
         RibbonDock.SizeChanged += (_, e) =>
@@ -34,29 +34,38 @@ public partial class MainWindow
     private void FitToolbarSoon() => Dispatcher.BeginInvoke(() =>
     {
         // With no world open the toolbar is collapsed and can't be measured: it is fitted when it shows.
-        if (!RibbonDock.IsVisible || RibbonDock.ActualWidth == 0) return;
+        if (!RibbonDock.IsVisible || RibbonDock.ActualWidth == 0 || !_vm.IsCompactRibbon) return;
         _toolbarNeeds ??= MeasureToolbar();
         FitToolbar();
     }, DispatcherPriority.Loaded);
 
     private void FitToolbar()
     {
+        // The two-row Flat ribbon fits with its regular spacing. Measure Flat only in compact mode.
+        if (!_vm.IsCompactRibbon)
+        {
+            _vm.ToolbarStep = ToolbarStep.Icons;
+            return;
+        }
+
         if (_toolbarNeeds is null)
         {
             FitToolbarSoon();
             return;
         }
-        _vm.ToolbarStep = _vm.RibbonMode == RibbonMode.Full
+        bool modernAuto = _vm.IsModernTheme && _vm.RibbonAuto;
+        _vm.ToolbarStep = _vm.IsModernTheme && _vm.RibbonFull
             ? ToolbarStep.AllWords
             : ToolbarFit.Pick(RibbonDock.ActualWidth, _toolbarNeeds,
-                toolNames: _vm.RibbonAuto && !_vm.WindowIsShort, actionWords: _vm.RibbonAuto);
+                toolNames: modernAuto && !_vm.WindowIsShort, actionWords: modernAuto);
     }
 
     /// <summary>Puts the toolbar in each step in turn and measures its content with no width limit. The next layout pass undoes it.</summary>
     private Dictionary<ToolbarStep, double> MeasureToolbar()
     {
         var needs = new Dictionary<ToolbarStep, double>();
-        foreach (var step in Enum.GetValues<ToolbarStep>())
+        ToolbarStep[] steps = _vm.IsModernTheme ? Enum.GetValues<ToolbarStep>() : [ToolbarStep.Icons, ToolbarStep.TightIcons];
+        foreach (var step in steps)
         {
             _vm.ToolbarStep = step;
             // Measure skips a part that isn't marked, and a change deep inside doesn't mark the parts around it.

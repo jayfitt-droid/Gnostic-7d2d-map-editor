@@ -241,7 +241,7 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText),
         nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText), nameof(SizeToolTip),
         nameof(HasStrength), nameof(IsLayerBrush), nameof(HasBrushSection),
-        nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText), nameof(CurrentSwatch))]
+        nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText))]
     private EditorTool _selectedTool = EditorTool.Select;
 
     public bool IsBrushTool => SelectedTool is EditorTool.Raise or EditorTool.Lower or EditorTool.Flatten or EditorTool.Smooth or EditorTool.Noise or EditorTool.Erode;
@@ -947,18 +947,13 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string StrengthText => $"{StrengthValue * 100:0}%";
 
-    // ---- palette -------------------------------------------------------------
+    // ---- road surfaces -------------------------------------------------------
 
     public IReadOnlyList<Swatch> RoadSwatches { get; } =
     [
-        new("Asphalt road", 0x3A3A40, null, RoadType.Asphalt),
-        new("Gravel road", 0xB49A6A, null, RoadType.Gravel),
+        new("Asphalt road", 0x3A3A40, RoadType.Asphalt),
+        new("Gravel road", 0xB49A6A, RoadType.Gravel),
     ];
-
-    /// <summary>The large swatch at the start of the palette: the road surface or biome the next stroke paints.</summary>
-    public Swatch CurrentSwatch => IsRoadTool
-        ? RoadSwatches.First(r => r.Road == RoadType)
-        : SelectedBiome is { } b ? new Swatch(b.Name, b.Color, b, null) : new Swatch("None", 0x808080, null, null);
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
     {
@@ -991,9 +986,8 @@ public sealed partial class MainViewModel : ObservableObject
             case nameof(RibbonMode) or nameof(WindowIsShort) or nameof(ToolbarStep) or nameof(IsModernTheme):
                 foreach (string ribbon in RibbonProperties) base.OnPropertyChanged(ribbon);
                 break;
-            case nameof(SelectedBiome) or nameof(RoadType):
-                base.OnPropertyChanged(nameof(CurrentSwatch));
-                if (e.PropertyName == nameof(RoadType)) base.OnPropertyChanged(nameof(SelectedRoadPreset));
+            case nameof(RoadType):
+                base.OnPropertyChanged(nameof(SelectedRoadPreset));
                 break;
         }
     }
@@ -1013,7 +1007,7 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Set by the window: it is too short for the full ribbon.</summary>
     [ObservableProperty] private bool _windowIsShort;
 
-    /// <summary>Set by the window: how much the Modern toolbar shows, from its width and View > Ribbon.</summary>
+    /// <summary>Set by the window: how much the toolbar shows, from its width and View > Ribbon.</summary>
     [ObservableProperty] private ToolbarStep _toolbarStep;
 
     /// <summary>Whether the Modern toolbar's Layers, Generate, Validate, Export and Package buttons show their words.</summary>
@@ -1022,8 +1016,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Whether the Modern toolbar shows a name under each tool. View > Ribbon can force it on or off.</summary>
     public bool ToolNamesShown => IsModernTheme && ToolbarStep is ToolbarStep.AllWords or ToolbarStep.ToolNames;
 
-    /// <summary>Whether the Modern toolbar has less space around its icons.</summary>
-    public bool ToolbarIsTight => IsModernTheme && ToolbarStep == ToolbarStep.TightIcons;
+    /// <summary>Whether the toolbar has less space around its icons.</summary>
+    public bool ToolbarIsTight => ToolbarStep == ToolbarStep.TightIcons;
 
     // ---- map card (#773) -----------------------------------------------------
 
@@ -1085,16 +1079,11 @@ public sealed partial class MainViewModel : ObservableObject
     public int TerrainColumns => IsCompactRibbon ? TerrainTools.Count : 4;
     public int PaintColumns => IsCompactRibbon ? PaintTools.Count : 2;
     public int BuildColumns => IsCompactRibbon ? BuildTools.Count : 3;
-    public double CurrentSwatchSize => IsCompactRibbon ? 30 : 40;
-
-    /// <summary>The biome and road swatches: two rows, or one in the compact ribbon.</summary>
-    public System.Windows.Controls.Orientation PaletteOrientation =>
-        IsCompactRibbon ? System.Windows.Controls.Orientation.Horizontal : System.Windows.Controls.Orientation.Vertical;
 
     private static readonly string[] RibbonProperties =
     [
         nameof(IsCompactRibbon), nameof(RibbonAuto), nameof(RibbonFull), nameof(RibbonCompact), nameof(RibbonRowHeight), nameof(NavigateColumns),
-        nameof(TerrainColumns), nameof(PaintColumns), nameof(BuildColumns), nameof(CurrentSwatchSize), nameof(PaletteOrientation),
+        nameof(TerrainColumns), nameof(PaintColumns), nameof(BuildColumns),
         nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ToolbarIsTight),
     ];
 
@@ -1222,7 +1211,6 @@ public sealed partial class MainViewModel : ObservableObject
     }
 }
 
-/// <summary>A palette entry: a biome or a road surface.</summary>
 public sealed record RoadPreset(string Name, RoadType Type, double Width)
 {
     public override string ToString() => $"{Name}  ({Width:0.#} m)";
@@ -1236,4 +1224,5 @@ public enum RibbonMode
     Compact,
 }
 
-public sealed record Swatch(string Label, uint Color, BiomeDefinition? Biome, RoadType? Road);
+/// <summary>A road surface with its name and map colour, as the Road panel lists it.</summary>
+public sealed record Swatch(string Label, uint Color, RoadType Road);
