@@ -225,6 +225,20 @@ public sealed class EditTransactionTests
     }
 
     [Fact]
+    public void An_unexpected_InvalidOperationException_is_not_a_refusal()
+    {
+        var world = WorldWithHouse();
+        world.Prefabs.Clear();
+        var (runner, _, failures, _) = Runner();
+
+        Assert.False(runner.Run(world, "Broken", _ => world.Prefabs.Single()));
+
+        var error = Assert.Single(failures).Error;
+        Assert.IsAssignableFrom<InvalidOperationException>(error);
+        Assert.IsNotType<EditRefusedException>(error);
+    }
+
+    [Fact]
     public void A_stroke_failing_partway_rolls_back_its_earlier_dabs()
     {
         var world = WorldWithHouse();

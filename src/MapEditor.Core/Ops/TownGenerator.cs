@@ -1459,7 +1459,7 @@ public static class TownGenerator
         if (plan.Tiles.Count == 0) return GridRect.Empty;
         var sites = PlacedGroupSites.Read(world, library);
         if (plan.Tiles.Any(t => sites.Overlaps(t.Cells)))
-            throw new InvalidOperationException("The town plan overlaps a placed POI group. Plan the town again.");
+            throw new EditRefusedException("The town plan overlaps a placed POI group. Plan the town again.");
 
         var bounds = plan.Bounds;
         var changed = new GridRect(bounds.X0 - plan.Blend - 1, bounds.Z0 - plan.Blend - 1, bounds.X1 + plan.Blend + 1, bounds.Z1 + plan.Blend + 1)

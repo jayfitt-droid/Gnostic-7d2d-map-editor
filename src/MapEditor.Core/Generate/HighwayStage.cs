@@ -1549,9 +1549,12 @@ public static partial class HighwayStage
         var bridges = planned.Where(p => p.Bridge is not null).ToList();
         if (bridges.Count > 0)
         {
-            if (bridges.Any(p => p.Bridge is { } b && groupSites.Overlaps(BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))))
-                throw new InvalidOperationException("A bridge in this road plan crosses a placed POI group. Make a new road plan.");
-            var kit = BridgeKit.From(library) ?? throw new InvalidOperationException("The game's bridge prefabs are needed to build this plan.");
+            var blocked = bridges.Where(p => p.Bridge is { } b && groupSites.Overlaps(BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))).ToList();
+            if (blocked.Count > 0)
+                throw new EditRefusedException(blocked.Any(p => p.Pinned)
+                    ? "A bridge that you added or changed crosses a placed POI group. Move the group, or select the bridge and move or remove it."
+                    : "A bridge in this road plan crosses a placed POI group. Make a new road plan, or move the group.");
+            var kit = BridgeKit.From(library) ?? throw new EditRefusedException("The game's bridge prefabs are needed to build this plan. Check the game folder.");
             foreach (var p in bridges)
             {
                 cancel.ThrowIfCancellationRequested();

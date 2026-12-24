@@ -95,7 +95,7 @@ public static partial class HighwayStage
         var cut = planned.Where(r => r.Bridge is null && IsCutBy(r, sites)).ToList();
         if (cut.Count == 0) return;
         // A new plan keeps the pinned roads, so it doesn't help there.
-        throw new InvalidOperationException(cut.Any(r => r.Pinned)
+        throw new EditRefusedException(cut.Any(r => r.Pinned)
             ? "A road that you added or changed crosses a placed POI group. Move the group, or select the road and move or remove it."
             : "A road in this road plan crosses a placed POI group. Make a new road plan, or move the group.");
     }
@@ -211,7 +211,7 @@ public static partial class HighwayStage
             var points = road.Points.Select(p => p.ToVector()).ToList();
             if (road.Bridge is { } bridge)
             {
-                var plan = bridge.WithKit(kit ?? throw new InvalidOperationException("The game's bridge prefabs are needed to keep this bridge."));
+                var plan = bridge.WithKit(kit ?? throw new EditRefusedException("The game's bridge prefabs are needed to keep the bridges you added or changed. Check the game folder."));
                 HoldBridge(grid, plan);
                 var towns = CrossingTowns(crossings[road.Crossing], exits);
                 fixedRoads.Add(new Planned(road.Kind, points, towns[0], towns[1]) { Bridge = plan });

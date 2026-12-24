@@ -81,6 +81,12 @@ public static class PrefabPlacer
     /// <summary>Spatial index of street tiles for repeated terrain edits.</summary>
     public static string GroupBlocked(PlacedPoiGroup group) => $"Ungroup or delete {group.Name} first.";
 
+    private static void RefuseGrouped(PrefabInstance prefab)
+    {
+        if (prefab.Group is { } group)
+            throw new EditRefusedException($"{prefab.Name} is part of a placed POI group. {GroupBlocked(group)}");
+    }
+
     internal sealed class StreetTileIndex
     {
         private const int Bucket = 128;
@@ -656,7 +662,7 @@ public static class PrefabPlacer
     public static void Move(World world, PrefabLibrary library, PrefabInstance prefab, PrefabSpot spot, bool flatten,
         EditSession session, bool snappedToLot = false)
     {
-        if (prefab.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
+        RefuseGrouped(prefab);
         if (library.Find(prefab.Name) is not { } info) return;
         var contents = Contents(world, library, prefab);
         var before = Footprint(world, prefab, library);
@@ -706,7 +712,7 @@ public static class PrefabPlacer
     public static int Delete(World world, PrefabLibrary library, PrefabInstance prefab, EditSession session,
         StoredPrefabInfo? stored = null)
     {
-        if (prefab.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
+        RefuseGrouped(prefab);
         if (!world.Prefabs.Contains(prefab)) throw new ArgumentException("The prefab isn't in the list.", nameof(prefab));
         var doomed = Contents(world, library, prefab, stored);
         doomed.Add(prefab);
@@ -724,7 +730,7 @@ public static class PrefabPlacer
     public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
         PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null)
     {
-        if (old.Group is { } group) throw new InvalidOperationException(GroupBlocked(group));
+        RefuseGrouped(old);
         int index = world.Prefabs.IndexOf(old);
         if (index < 0) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);

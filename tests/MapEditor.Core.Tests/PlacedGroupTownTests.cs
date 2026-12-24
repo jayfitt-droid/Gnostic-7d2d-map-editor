@@ -247,9 +247,10 @@ public sealed class PlacedGroupTownTests
 
         var before = (ushort[])world.Height.Data.Clone();
         var roads = new List<HighwayRoad>();
-        string? error = null;
-        var edits = new EditRunner(new UndoStack());
-        edits.Failed += (_, e) => error = e.Error.Message;
+        Exception? error = null;
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        edits.Failed += (_, e) => error = e.Error;
         bool built = edits.Run(world, "Build", s => HighwayStage.Build(world, plan, roads, Library, RwgMixer.Empty, [], s, cancel: Cancel));
 
         Assert.Equal(advice is null, built);
@@ -259,8 +260,10 @@ public sealed class PlacedGroupTownTests
             Assert.Single(roads);
             return;
         }
-        Assert.Contains("crosses a placed POI group", error);
-        Assert.EndsWith(advice, error);
+        string reason = Assert.IsType<EditRefusedException>(error).Message;
+        Assert.Contains("crosses a placed POI group", reason);
+        Assert.EndsWith(advice, reason);
+        Assert.False(undo.CanUndo);
         Assert.Empty(roads);
         Assert.Equal(before, world.Height.Data);
         Assert.True(world.Roads is null || world.Roads.Data.All(r => r == 0));

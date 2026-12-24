@@ -137,7 +137,7 @@ public static class BridgeOp
     public static HighwayRoad Build(World world, BridgePlan plan, EditSession session)
     {
         var sites = PlacedGroupSites.Read(world, plan.Kit.Library);
-        if (sites.Overlaps(plan.Rect)) throw new InvalidOperationException("The bridge would overlap a placed POI group.");
+        if (sites.Overlaps(plan.Rect)) throw new EditRefusedException("The bridge would overlap a placed POI group. Place it somewhere else, or move the group.");
         const int Skirt = 6;
         var piers = plan.Piers().ToList();
         var ground = GroundRecord.Capture(world, piers.Select(r => new GridRect(r.X0 - Skirt - 1, r.Z0 - Skirt - 1, r.X1 + Skirt + 1, r.Z1 + Skirt + 1)), () =>

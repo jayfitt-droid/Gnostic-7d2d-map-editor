@@ -182,17 +182,17 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
         var layout = group.Layout(turn);
         int left = x - layout.Width / 2, bottom = z - layout.Depth / 2;
         var bounds = new GridRect(left, bottom, left + layout.Width, bottom + layout.Depth);
-        if (bounds.IsEmpty) throw new InvalidOperationException("The group has no available prefabs.");
+        if (bounds.IsEmpty) throw new EditRefusedException("The group has no available prefabs.");
         var site = new PlacedGroupSites.Site(bounds, layout.Runs);
         var plan = CheckSite(site, layout.Members.Where(m => m.Info.IsStreetTile)
             .Select(m => PoiGroup.Offset(m.Bounds, left, bottom)).ToArray());
-        if (plan.Blocked is { } reason) throw new InvalidOperationException(reason);
+        if (plan.Blocked is { } reason) throw new EditRefusedException(reason + " Place the group somewhere else.");
         var leaving = plan.Replaced.Keys.ToHashSet();
         var replacedGroups = leaving.Select(p => p.Group).OfType<PlacedPoiGroup>().ToHashSet();
         var edit = FindEdit(site, leaving);
         edit.Lift(session, Layers(wilderness ?? standingWilderness));
         plan = AtGround(plan, site, group.Ground, layout.Members.Select(m => m.Piece.Position.Y));
-        if (plan.Blocked is { } heightProblem) throw new InvalidOperationException(heightProblem);
+        if (plan.Blocked is { } heightProblem) throw new EditRefusedException(heightProblem + " Place the group somewhere else.");
         var placed = layout.Members.Select(m => new PrefabInstance
         {
             Name = m.Info.Name,

@@ -137,13 +137,13 @@ public sealed class GeneratorRunnerTests : IDisposable
         var cancel = TestContext.Current.CancellationToken;
         world.Biomes = null;
 
-        var noBiomes = Assert.Throws<InvalidOperationException>(() =>
+        var noBiomes = Assert.Throws<EditRefusedException>(() =>
             GeneratorRunner.RunAgain(world, settings, _data, [], [GeneratorStage.Terrain], cancel: cancel));
         Assert.Contains("no biome map", noBiomes.Message);
 
         world.Biomes = biomes;
         settings.Terrain.Shape.Kind = LandShapeKind.Drawn;
-        var noDrawing = Assert.Throws<InvalidOperationException>(() =>
+        var noDrawing = Assert.Throws<EditRefusedException>(() =>
             GeneratorRunner.RunAgain(world, settings, _data, [], [GeneratorStage.Terrain], cancel: cancel));
         Assert.Contains("no land drawing", noDrawing.Message);
     }
@@ -528,10 +528,10 @@ public sealed class GeneratorRunnerTests : IDisposable
         var cancel = TestContext.Current.CancellationToken;
         GeneratorRunner.Run(world, settings, _data, [GeneratorStage.Terrain, GeneratorStage.TownSites], cancel: cancel);
 
-        var again = Assert.Throws<InvalidOperationException>(() =>
+        var again = Assert.Throws<EditRefusedException>(() =>
             GeneratorRunner.Run(world, settings, _data, [GeneratorStage.TownSites], cancel: cancel));
         Assert.Contains("towns", again.Message);
-        Assert.Throws<InvalidOperationException>(() => GeneratorRunner.Run(world, settings, _data, [GeneratorStage.Terrain], cancel: cancel));
+        Assert.Throws<EditRefusedException>(() => GeneratorRunner.Run(world, settings, _data, [GeneratorStage.Terrain], cancel: cancel));
 
         // The next stage on carries on from there.
         var next = GeneratorRunner.Run(world, settings, _data, [GeneratorStage.Features], cancel: cancel);
@@ -564,7 +564,7 @@ public sealed class GeneratorRunnerTests : IDisposable
     {
         var world = Forest();
         world.Biomes = null;
-        Assert.Throws<InvalidOperationException>(() =>
+        Assert.Throws<EditRefusedException>(() =>
             GeneratorRunner.Run(world, NewSettings(), _data, [GeneratorStage.Terrain], cancel: TestContext.Current.CancellationToken));
     }
 
