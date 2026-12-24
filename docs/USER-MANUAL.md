@@ -359,31 +359,30 @@ When generation finishes, use **Validate** and **Export World...** as needed. Pr
 
 1. Click **New world...** on the start screen or press **Ctrl+N**.
 2. Type a name.
-3. Select a size.
-4. Select a **Land shape**.
+3. Select a **Size (metres)**.
+4. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
+5. Set the **Seed** or click **Re-roll** for a new seed.
+6. Select a **Land shape**.
    - **Land to the edges** puts land across the map.
    - **One island** makes one island with ocean on all sides.
    - **Several islands** makes a group of islands with ocean between them.
    - **Peninsula** makes land that touches one edge.
    - **Draw your own** lets you place land and water in Land mode.
-5. Select a **Biomes** option.
-   - **One biome** paints the whole map with the biome you select.
-   - **All biomes (generated layout)** lets you select where the biomes start. Select forest or wasteland in the middle, a ring, two rings, or a line.
-   - With **Land shape** set to **Several islands**, select **One biome per island** to give each island one biome. After you create the world, the Terrain stage also offers this choice when the land on the map is **Several islands**. In the Terrain stage, a hint tells you what **Generate terrain** and **Repaint biomes** paint.
-   - With a generated layout, set **Blend borders** to mix nearby biomes along their borders. Set it from 0 to 256 m. Use 0 m for sharp borders. This sets **Blend borders** in the Terrain stage to the same value.
+7. Select a **Biomes** option.
+   - With **One biome**, select a **Biome** to paint the whole map.
+   - With **All biomes (generated layout)**, select a **Layout**. Choose forest or wasteland in the middle, a ring, two rings, or a line.
+   - For **Several islands**, you can select **One biome per island** in **Layout**. The Terrain stage also offers this choice when the map has this land shape. A hint in the Terrain stage tells you what **Generate terrain** and **Repaint biomes** paint.
+   - For a generated layout, set **Blend borders** from 0 to 256 m. Use 0 m for sharp borders. The Terrain stage uses the same value.
    - **By height** starts the world with forest. Terrain paints biome bands when it generates the ground.
-6. Select a **Preset** for the generation stages. **Game defaults** uses the game's settings. The list also includes your saved Generate presets.
-7. Set the **Seed** or click **Re-roll** for a new seed.
 8. Open **Advanced** if you want to change more settings.
    - Set **Sea level (m)** from 10 to 150 m. The default is 30 m.
-   - Select **Keep ground where it is** to change the water level and keep the original ground heights.
    - Set **Ground height above sea level (m)** to change the starting height relative to the sea. The default is 5 m above the sea.
-   - With **Keep ground where it is** selected, set **Ground height (m)** to change the starting height above zero.
+   - Select **Keep ground where it is** to keep the ground at the same height when you change the sea level. Set **Ground height (m)** to change the starting height above zero.
    - Set **Edges** for **Land to the edges**.
    - Set **Land** and **Rough coast** for **One island**, **Several islands** or **Peninsula**.
    - Set **Islands** for **Several islands**.
    - Set **Joined to** for **Peninsula**.
-   - Set **Share of the map** for each biome in a generated layout. A share of 0 leaves that biome out.
+   - Use **Biome shares** to set the share of each biome in a generated layout. A share of 0 leaves that biome out. The bar shows the split. Click **Game defaults** to reset the layout and shares.
 9. Choose how to create the world.
    - Click **Create & Generate** or press **Enter** to create the world and run **Generate all**.
    - Click **Create blank** to create the world with the selected settings and start each stage yourself.
@@ -1219,8 +1218,8 @@ To stop the offer without starting the tour, select **Don't show again**, then c
 
 1. Click **New world...** on the start screen.
 2. Select the size.
-3. Select a biome layout.
-4. Select a **Preset**, or keep **Game defaults**.
+3. Select a **Preset**, or keep **Game defaults**.
+4. Select **All biomes (generated layout)** and choose a **Layout**.
 5. Click **Create & Generate**.
 6. Wait for the stages to finish.
 7. Press **F7** to validate.
