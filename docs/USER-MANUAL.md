@@ -834,7 +834,7 @@ The editor gives a message if a stage cannot run. For example, the Highways stag
 
 The seed controls the random choices. The same seeds always make the same world.
 
-- **World seed** is under **World settings** at the top of the panel. This section starts closed. Click **World settings** to open it. Change the seed or click **New** to get a new world seed. The seed of each stage comes from the world seed, so all the seed boxes change with it.
+- **World seed** is under **World settings** at the top of the panel. This section starts closed. Click **World settings** to open it. Change the seed or click **Re-roll** to get a new world seed. The seed of each stage comes from the world seed, so all the seed boxes change with it.
 - Each stage shows its own **Seed** next to its name and has a **Re-roll** button at the bottom. **Re-roll** runs that stage again with a new seed. It does not change the seeds of the other stages. If you cancel, the old seed stays. Undo restores the old seed even when the run places nothing.
 
 ### Presets
