@@ -1295,7 +1295,9 @@ If the world has no spawn points, the `new`, `export` and `generate --export` co
 
 ### Validate
 
-Press **F7**, or click **Validate**. The **Issues** tab groups issues by check. Each row shows the item with the problem and its value when there is one. For example, a road height mismatch shows the POI name and the largest gap.
+Press **F7**, or click **Validate**. The **Issues** tab groups issues by check. Each group has a heading with its name and the number of rows. Each row shows the item with the problem and its value when there is one. For example, a road height mismatch shows the POI name and the largest gap.
+
+Click a heading, or press **Space** on it, to open or close the group. A group with more than 100 rows is closed at first. The editor keeps the groups that you open or close when Validate runs again. It forgets them when you close the world or open a different world.
 
 Click an issue to see the full text and the **Fix** and **Teleport** buttons when available. Click the same row again to close it. Double-click an issue or press **Enter** to go to it on the map.
 
@@ -1330,13 +1332,13 @@ To save these rows as a teleport list, click **Teleport list...** before you cli
 
 ### Check the world in the game
 
-With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. In the **Issues** list, click a row to show its buttons. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
+With Gnostic Game Link installed, select a list in **Step through** on the **Issues** tab. Select **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs**, or **Towns**. In the **Issues** list, click a row to show its buttons. Click **Teleport** on a row to go to that stop in the game. The editor selects that row after you arrive. If the row is in a closed group, the editor opens the group. Double-click a row or press **Enter** on it to find the stop on the map. Click **Validate** to return to the **Issues** list.
 
 You can use **Teleport** and **Take pictures...** only while the game replies to Game Link and the player is in the world and alive.
 
 Issues with no place on the map have no **Teleport** button. The same applies to rows in the other lists.
 
-Select **Enable in-game shortcuts**. These shortcuts work while the game or the editor is in front. Press **Ctrl+Alt+Right** to go to the next stop. Press **Ctrl+Alt+Left** to go to the previous stop. The shortcuts skip rows without a teleport destination and rows at the same stop as the selected row. Click a different row to start from there. With no row selected, **Ctrl+Alt+Right** takes you to the first available stop. Clear the check box when you finish. The editor turns the shortcuts off when you close the world or open another one.
+Select **Enable in-game shortcuts**. These shortcuts work while the game or the editor is in front. Press **Ctrl+Alt+Right** to go to the next stop. Press **Ctrl+Alt+Left** to go to the previous stop. The shortcuts also go to rows in closed groups. They skip rows without a teleport destination and rows at the same stop as the selected row. Click a different row to start from there. With no row selected, **Ctrl+Alt+Right** takes you to the first available stop. Clear the check box when you finish. The editor turns the shortcuts off when you close the world or open another one.
 
 Select **Issues** to use **Teleport list...** or **Take pictures...**.
 
