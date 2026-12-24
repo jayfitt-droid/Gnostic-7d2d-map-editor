@@ -351,11 +351,16 @@ public partial class MainWindow : Window
         _vm.Prefabs = prefabs;
         _prefabGameFolder = install.Root;
         _vm.Stamps = stamps;
+        // Read these first: clearing the list also clears the picker's selection (#843).
+        var previousStamp = _vm.SelectedStamp;
+        bool fillWater = _vm.StampWater;
         _vm.StampNames.Clear();
         foreach (var name in stamps.Names) _vm.StampNames.Add(name);
         // Keep the stamp picked before only if this game folder has it too (#19).
-        if (_vm.SelectedStamp is not { } kept || !_vm.StampNames.Contains(kept))
-            _vm.SelectedStamp = _vm.StampNames.FirstOrDefault(n => n.StartsWith("mountains")) ?? _vm.StampNames.FirstOrDefault();
+        _vm.SelectedStamp = StampLibrary.ChooseSelection(_vm.StampNames, previousStamp);
+        // Selecting a stamp sets Fill water to its default. A kept stamp keeps the user's choice.
+        if (previousStamp is not null && previousStamp.Equals(_vm.SelectedStamp, StringComparison.OrdinalIgnoreCase))
+            _vm.StampWater = fillWater;
         UpdateToolState();
         Map.Prefabs = prefabs;
         LoadMixer();
