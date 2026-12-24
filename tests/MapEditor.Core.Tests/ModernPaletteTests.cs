@@ -82,6 +82,18 @@ public sealed class ModernPaletteTests
         Assert.Equal(0xFF442726u, Dark("SystemFillColorCriticalBackgroundBrush", 0xFF442726));
     }
 
+    [Fact]
+    public void A_light_button_is_nearly_white_and_darkens_when_hovered_and_pressed()
+    {
+        var c = ModernPalette.Light;
+        double OnBlack(uint colour) => ModernPalette.Contrast(colour, 0xFF000000);
+
+        Assert.True(OnBlack(c.Button) > OnBlack(c.Surface));
+        Assert.True(OnBlack(c.Button) > OnBlack(c.Divider));
+        Assert.True(OnBlack(c.ButtonHover) < OnBlack(c.Button));
+        Assert.True(OnBlack(c.ButtonPressed) < OnBlack(c.ButtonHover));
+    }
+
     [Theory]
     [MemberData(nameof(Modes))]
     public void Text_is_readable_on_every_surface(bool dark)

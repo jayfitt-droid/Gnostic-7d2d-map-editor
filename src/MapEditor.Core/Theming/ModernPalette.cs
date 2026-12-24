@@ -48,7 +48,7 @@ public static class ModernPalette
         Window = 0xFFFFFFFF, Surface = 0xFFF8F8F8, Popup = 0xFFFFFFFF,
         Divider = 0xFFE5E5E5, ControlBorder = 0xFFCECECE,
         Text = 0xFF3B3B3B, Strong = 0xFF1F1F1F, Muted = 0xFF6E6E6E, Faint = 0xFF707070,
-        Input = 0xFFFFFFFF, Button = 0xFFE5E5E5, ButtonHover = 0xFFDADADA, ButtonPressed = 0xFFCECECE,
+        Input = 0xFFFFFFFF, Button = 0xFFFBFBFB, ButtonHover = 0xFFF0F0F0, ButtonPressed = 0xFFE5E5E5,
         Accent = 0xFF005FB8, AccentHover = 0xFF0258A8, AccentPressed = 0xFF024F96, AccentText = 0xFF005FB8,
         RowSelected = 0xFFCCE4F7,
         Error = 0xFFC72E0F, Warning = 0xFF895503, Success = 0xFF2E7D32,
