@@ -358,7 +358,7 @@ public sealed class BridgeToolController
             _selectedPreview = null;
             _map.BridgePreviews = null;
             _vm.HasBridge = _vm.CanBuildBridge = _vm.CanCancelBridge = _vm.CanDeleteBridge = false;
-            _vm.BridgeInstruction = "";
+            _vm.BridgeCard = ToolCard.Empty;
             _vm.BridgeFacts = [];
             return;
         }
@@ -377,10 +377,10 @@ public sealed class BridgeToolController
         _vm.CanBuildBridge = _plan is not null;
         _vm.CanCancelBridge = IsDragging || _first is not null || _plan is not null || _selected is not null;
         _vm.CanDeleteBridge = _selected is not null;
-        _vm.BridgeInstruction = _plan is not null ? ToolCardText.BridgePlanned
-            : _first is not null ? ToolCardText.BridgeAim
-            : _selected is not null ? ToolCardText.BridgeSelected
-            : ToolCardText.BridgeStart;
+        _vm.BridgeCard = _plan is not null ? ToolCards.BridgePlanned
+            : _first is not null ? ToolCards.BridgeAim
+            : _selected is not null ? ToolCards.BridgeSelected
+            : ToolCards.BridgeStart;
         _vm.BridgeFacts = _plan is { } plan ? ToolCardText.BridgeFacts(plan, _planY + BridgeOp.Deck)
             : _selected is { } sel ? ToolCardText.BridgeFacts(sel.Where, sel.DeckLevel)
             : [];

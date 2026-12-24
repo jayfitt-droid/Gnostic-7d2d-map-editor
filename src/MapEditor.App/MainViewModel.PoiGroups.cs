@@ -79,7 +79,7 @@ public partial class MainViewModel
 
     private void UpdateGroupCard()
     {
-        OnPropertyChanged(nameof(CardInstruction));
+        OnPropertyChanged(nameof(MapCard));
         OnPropertyChanged(nameof(CardFactLines));
         OnPropertyChanged(nameof(CardFacts));
     }

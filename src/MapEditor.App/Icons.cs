@@ -89,6 +89,10 @@ public static class Icons
     public static Geometry ZoomIn { get; } = Make("M10,3 a7,7 0 1,0 0.01,0 Z M15,15 L21,21 M7,10 H13 M10,7 V13");
     public static Geometry ZoomOut { get; } = Make("M10,3 a7,7 0 1,0 0.01,0 Z M15,15 L21,21 M7,10 H13");
     public static Geometry ChevronDown { get; } = Make("M5,9 L12,16 L19,9");
+    public static Geometry ChevronUp { get; } = Make("M5,16 L12,9 L19,16");
+    // A mouse, and its right button to fill in.
+    public static Geometry Mouse { get; } = Make("M12,1 A7.5,7.5 0 0 1 19.5,8.5 V15.5 A7.5,7.5 0 0 1 4.5,15.5 V8.5 A7.5,7.5 0 0 1 12,1 Z M12,1 V11 M4.5,11 H19.5");
+    public static Geometry MouseRightButton { get; } = Make("M12,1 A7.5,7.5 0 0 1 19.5,8.5 V11 H12 Z");
     public static Geometry Size { get; } = Make("M4,20 L20,4 M4,14 L14,4 M10,20 L20,10");
     public static Geometry Generate { get; } = Make("M3,21 L15,9 M13,7 L17,11 M8,3 V7 M6,5 H10 M18,13 V17 M16,15 H20 M19,3 V6 M17.5,4.5 H20.5");
     public static Geometry Sparkle { get; } = Make("M12,2 L14.5,9.5 22,12 14.5,14.5 12,22 9.5,14.5 2,12 9.5,9.5 Z");

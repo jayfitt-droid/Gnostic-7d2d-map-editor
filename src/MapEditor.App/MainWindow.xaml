@@ -9,6 +9,7 @@
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:gen="clr-namespace:MapEditor.Core.Generate;assembly=MapEditor.Core"
         xmlns:ops="clr-namespace:MapEditor.Core.Ops;assembly=MapEditor.Core"
+        xmlns:layout="clr-namespace:MapEditor.Core.Layout;assembly=MapEditor.Core"
         xmlns:model="clr-namespace:MapEditor.Core.Model;assembly=MapEditor.Core"
         xmlns:validate="clr-namespace:MapEditor.Core.Validate;assembly=MapEditor.Core"
         xmlns:messages="clr-namespace:MapEditor.Core.Messages;assembly=MapEditor.Core"
@@ -6039,12 +6040,12 @@
                     </StackPanel>
                 </Border>
 
-                <!-- The map card (#773): what to do now, then the facts. Clicks pass through it. UpdateMapCard places it. -->
-                <Border x:Name="MapCard" Grid.Row="1" HorizontalAlignment="Left" Margin="12" Padding="12,10" BorderThickness="1"
-                        IsHitTestVisible="False" Visibility="Collapsed" Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
-                        BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}">
-                    <Border.Style>
-                        <Style TargetType="Border">
+                <!-- The map card (#773, #911): the tool, what to do now, its keys, then the facts. Clicks pass through all of it but
+                     the chevron. UpdateMapCard places it and fills it. -->
+                <Grid x:Name="MapCard" Grid.Row="1" HorizontalAlignment="Left" Margin="12" Visibility="Collapsed">
+                    <Grid.Resources>
+                        <Style x:Key="MapCardShape" TargetType="Border">
+                            <Setter Property="IsHitTestVisible" Value="False" />
                             <Setter Property="CornerRadius" Value="4" />
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
@@ -6052,13 +6053,130 @@
                                 </DataTrigger>
                             </Style.Triggers>
                         </Style>
-                    </Border.Style>
-                    <StackPanel x:Name="MapCardText" TextElement.FontSize="13" TextElement.Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                        <TextBlock x:Name="MapCardInstruction" Text="{Binding CardInstruction}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                        <Border x:Name="MapCardLine" Height="1" Margin="0,8" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                        <TextBlock x:Name="MapCardFacts" TextWrapping="Wrap" />
+                        <Style x:Key="MapCardSection" TargetType="Border">
+                            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+                            <Setter Property="BorderThickness" Value="0,1,0,0" />
+                            <Setter Property="Padding" Value="14,10" />
+                        </Style>
+                        <!-- A little softer than the strong words. The secondary text colour is too pale for instructions in Light. -->
+                        <SolidColorBrush x:Key="MapCardTextBrush" Color="{DynamicResource TextFillColorPrimary}" Opacity="0.8" />
+                        <Style x:Key="MapCardLabel" TargetType="TextBlock">
+                            <Setter Property="FontSize" Value="13" />
+                            <Setter Property="TextWrapping" Value="Wrap" />
+                            <Setter Property="VerticalAlignment" Value="Center" />
+                            <Setter Property="Foreground" Value="{DynamicResource MapCardTextBrush}" />
+                            <Style.Triggers>
+                                <!-- Modern's own text colour is already softer than white. -->
+                                <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </DataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                        <Style x:Key="MapCardKeyCap" TargetType="Border" BasedOn="{StaticResource ToolPanelKeyCap}">
+                            <Setter Property="BorderBrush" Value="{DynamicResource ControlStrongStrokeColorDisabledBrush}" />
+                            <Setter Property="Margin" Value="0" />
+                            <Setter Property="Padding" Value="5,0" />
+                            <Setter Property="MinWidth" Value="22" />
+                            <Setter Property="Height" Value="21" />
+                        </Style>
+                        <DataTemplate DataType="{x:Type ops:KeyCap}">
+                            <StackPanel Orientation="Horizontal">
+                                <TextBlock x:Name="KeyBefore" Text="{Binding Before}" Style="{StaticResource MapCardLabel}" Margin="6,0" />
+                                <Border Style="{StaticResource MapCardKeyCap}">
+                                    <TextBlock Text="{Binding Text}" FontSize="12" FontWeight="SemiBold" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                                </Border>
+                            </StackPanel>
+                            <DataTemplate.Triggers>
+                                <DataTrigger Binding="{Binding Before}" Value="">
+                                    <Setter TargetName="KeyBefore" Property="Margin" Value="5,0,0,0" />
+                                </DataTrigger>
+                            </DataTemplate.Triggers>
+                        </DataTemplate>
+                        <DataTemplate DataType="{x:Type ops:KeyRow}">
+                            <DockPanel Margin="0,3">
+                                <ItemsControl DockPanel.Dock="Right" ItemsSource="{Binding Keys}" Focusable="False" VerticalAlignment="Center">
+                                    <ItemsControl.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <StackPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ItemsControl.ItemsPanel>
+                                </ItemsControl>
+                                <TextBlock Text="{Binding Label}" Style="{StaticResource MapCardLabel}" />
+                            </DockPanel>
+                        </DataTemplate>
+                    </Grid.Resources>
+                    <Border Style="{StaticResource MapCardShape}" Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" />
+                    <StackPanel Margin="1" IsHitTestVisible="False">
+                        <!-- UpdateMapCard clips it to the card's round corners. -->
+                        <Grid x:Name="MapCardHeader" Height="{x:Static layout:MapCardLayout.HeaderHeight}">
+                            <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}">
+                                <Rectangle.Style>
+                                    <Style TargetType="Rectangle">
+                                        <Setter Property="Opacity" Value="0.12" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                                <Setter Property="Opacity" Value="0.2" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Rectangle.Style>
+                                <Rectangle.OpacityMask>
+                                    <LinearGradientBrush StartPoint="0,0" EndPoint="1,0">
+                                        <GradientStop Color="Black" Offset="0" />
+                                        <GradientStop Color="#30000000" Offset="1" />
+                                    </LinearGradientBrush>
+                                </Rectangle.OpacityMask>
+                            </Rectangle>
+                            <Grid Width="{x:Static local:MapCardArtwork.Width}" HorizontalAlignment="Right" ClipToBounds="True">
+                                <Path Data="{x:Static local:MapCardArtwork.Lines}" Stroke="{DynamicResource AccentFillColorDefaultBrush}"
+                                      StrokeThickness="0.8" Opacity="0.32">
+                                    <Path.OpacityMask>
+                                        <LinearGradientBrush MappingMode="Absolute" StartPoint="0,0" EndPoint="100,0">
+                                            <GradientStop Color="Transparent" Offset="0" />
+                                            <GradientStop Color="Black" Offset="1" />
+                                        </LinearGradientBrush>
+                                    </Path.OpacityMask>
+                                </Path>
+                            </Grid>
+                            <DockPanel Margin="15,0,38,0">
+                                <Path x:Name="MapCardIcon" Style="{StaticResource ToolPanelIcon}" Margin="0,0,10,0" />
+                                <TextBlock x:Name="MapCardTitle" FontSize="14" FontWeight="SemiBold" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"
+                                           Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                            </DockPanel>
+                        </Grid>
+                        <Border x:Name="MapCardText" Style="{StaticResource MapCardSection}" Padding="14,10,14,12">
+                            <StackPanel>
+                                <TextBlock x:Name="MapCardInstruction" Style="{StaticResource MapCardLabel}" LineHeight="19" />
+                                <ItemsControl x:Name="MapCardKeys" Margin="0,8,0,0" Focusable="False" />
+                            </StackPanel>
+                        </Border>
+                        <Border x:Name="MapCardFactsSection" Style="{StaticResource MapCardSection}">
+                            <TextBlock x:Name="MapCardFacts" FontSize="13" TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Border>
+                        <Border x:Name="MapCardFooter" Style="{StaticResource MapCardSection}" Padding="14,9">
+                            <StackPanel Orientation="Horizontal">
+                                <Viewbox Height="18" Margin="-2,0,6,0">
+                                    <Canvas Width="24" Height="24">
+                                        <Path Data="{x:Static local:Icons.MouseRightButton}" Fill="{DynamicResource TextFillColorSecondaryBrush}" />
+                                        <Path Data="{x:Static local:Icons.Mouse}" Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" StrokeThickness="1.8" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock Text="Right-drag to pan" Style="{StaticResource MapCardLabel}" />
+                            </StackPanel>
+                        </Border>
                     </StackPanel>
-                </Border>
+                    <!-- The outline goes over the header's tint. -->
+                    <Border Style="{StaticResource MapCardShape}" BorderThickness="1" Opacity="0.4"
+                            BorderBrush="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
+                    <Grid x:Name="MapCardChevron" Width="22" Height="22" Margin="0,9,10,0" HorizontalAlignment="Right" VerticalAlignment="Top">
+                        <Border Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}" CornerRadius="4" Opacity="0.75" IsHitTestVisible="False" />
+                        <Button x:Name="MapCardToggle" Style="{StaticResource DialogIconButton}" Width="22" Height="22" Click="MapCardToggle_Click"
+                                Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
+                            <Path x:Name="MapCardArrow" Style="{StaticResource IconPath}" Width="10" Height="10" />
+                        </Button>
+                    </Grid>
+                </Grid>
             </Grid>
 
             <Grid HorizontalAlignment="Right" VerticalAlignment="Bottom">

@@ -49,7 +49,7 @@ public partial class MainWindow : Window
     private readonly MainViewModel _vm = new();
     private readonly AppSettings _settings = AppSettings.Load();
     private (bool Autosave, bool ShowMiniMap, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers,
-        double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ToolPanelOnRight, bool ShowMessages, double MessagesHeight) _initialViewSettings;
+        double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ToolPanelOnRight, bool MapCardCollapsed, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
     /// <summary>Every edit goes through this: it commits as one undo step or rolls back if it fails.</summary>
     private readonly EditRunner _edits;
@@ -148,7 +148,7 @@ public partial class MainWindow : Window
         LandTools.DataContext = LandPanel.DataContext = _landTools;
         _landTools.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName == nameof(LandToolController.Instruction)) _vm.LandInstruction = _landTools.Instruction;
+            if (e.PropertyName == nameof(LandToolController.Card)) _vm.LandCard = _landTools.Card;
             if (e.PropertyName is nameof(LandToolController.Tool) or nameof(LandToolController.IsTracing)) LandPanelScroll.ScrollToTop();
         };
         Map.LandToolInput += _landTools.OnToolInput;
@@ -266,6 +266,7 @@ public partial class MainWindow : Window
             _vm.ShowPoiTiers = _settings.ShowPoiTiers;
             _vm.ShowSidePanel = _settings.ShowSidePanel;
             _vm.ToolPanelOnRight = _settings.ToolPanelOnRight;
+            _vm.MapCardCollapsed = _settings.MapCardCollapsed;
             if (_settings.SidePanelWidth > 0)
                 _vm.PreferredSidePanelWidth = Math.Clamp(_settings.SidePanelWidth, SidePanelWidth.Min, SidePanelWidth.Max);
             _vm.ShowMessages = _settings.ShowMessages;
@@ -274,7 +275,7 @@ public partial class MainWindow : Window
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
             _initialViewSettings = (_vm.Autosave, _vm.ShowMiniMap, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.ShowPoiTiers,
                 _vm.PreferredSidePanelWidth, _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ToolPanelOnRight,
-                _vm.ShowMessages, _vm.MessagesHeight);
+                _vm.MapCardCollapsed, _vm.ShowMessages, _vm.MessagesHeight);
             _initialPlacement = ReadWindowPlacement();
             if (_settings.WindowWidth == 0) _initialPlacement.Width = 0;
             if (_settings.WindowHeight == 0) _initialPlacement.Height = 0;
@@ -848,6 +849,7 @@ public partial class MainWindow : Window
             else _settings.FlatSidePanelOnLeft = !_vm.SideBarOnRight;
         }
         if (_vm.ToolPanelOnRight != _initialViewSettings.ToolPanelOnRight) _settings.ToolPanelOnRight = _vm.ToolPanelOnRight;
+        if (_vm.MapCardCollapsed != _initialViewSettings.MapCardCollapsed) _settings.MapCardCollapsed = _vm.MapCardCollapsed;
         if (_vm.ShowMessages != _initialViewSettings.ShowMessages) _settings.ShowMessages = _vm.ShowMessages;
         if (_vm.MessagesHeight != _initialViewSettings.MessagesHeight) _settings.MessagesHeight = _vm.MessagesHeight;
         SaveWindowPlacement();

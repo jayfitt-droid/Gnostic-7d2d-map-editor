@@ -109,6 +109,9 @@ public sealed class AppSettings
     /// <summary>Whether the tool panel is on the right of the map (#773).</summary>
     public bool ToolPanelOnRight { get; set; }
 
+    /// <summary>Whether the map card shows only its header and facts (#911).</summary>
+    public bool MapCardCollapsed { get; set; }
+
     /// <summary>Whether View > Mini Map is on.</summary>
     public bool ShowMiniMap { get; set; } = true;
 

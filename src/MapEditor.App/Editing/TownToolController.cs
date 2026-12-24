@@ -450,19 +450,19 @@ public sealed class TownToolController
     /// <summary>A finished box that has no township to plan it with.</summary>
     private bool NoTownship => _selection is not null && !IsDragging && _vm.SelectedTownship is null;
 
-    /// <summary>The map card's instruction and facts, and the warning over the Build button.</summary>
+    /// <summary>The map card's text and facts, and the warning over the Build button.</summary>
     private void ShowTexts()
     {
         if (_vm.SelectedTool != EditorTool.Town || World is null)
         {
-            _vm.TownInstruction = "";
+            _vm.TownCard = ToolCard.Empty;
             _vm.TownFacts = [];
             _vm.TownWarningCritical = false;
             _vm.TownWarning = "";
             return;
         }
         bool box = _plan is not null || _resize != Edges.None || _selection is not null && _dragStart is null;
-        _vm.TownInstruction = ToolCardText.TownInstruction(box, (_plan?.Roads.Count ?? 0) + _offRoads.Count > 0);
+        _vm.TownCard = ToolCards.Town(box, _vm.HasTownPlan, (_plan?.Roads.Count ?? 0) + _offRoads.Count > 0);
 
         var (warning, critical) = _plan is { } planned ? ToolCardText.TownWarning(planned.Tiles.Count, planned.Warnings)
             : !NoTownship ? ("", false)
