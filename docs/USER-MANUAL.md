@@ -126,9 +126,9 @@ The window has these areas.
 
 | Area | What it holds |
 |---|---|
-| **Ribbon** (top) | The tools in groups: Navigate, Terrain, Paint and Build. It also holds the **Palette** (biome colours and road surfaces), **Layers** (what the map shows), **Validate** and **Export**. |
+| **Ribbon** (top) | The tools in four groups (Navigate, Terrain, Paint and Build). It also has **Layers** (what the map shows) and the **Generate**, **Validate**, **Export** and **Package** buttons. |
 | **Tool panel** (left of the map) | The settings and buttons of the tool that you use. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
-| **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
+| **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. In the Flat theme, the six tabs are in one row. Each tab has an icon above its name. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
 
 The side panel leaves space for the map. If you make the window narrower, the panel can also get narrower. When you make the window wider again, the panel gets its width back. The editor remembers the width you set when you close it.
@@ -568,7 +568,7 @@ The range adds to the existing ground and leaves the outline at its old height. 
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
 | **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
 
-The **Biome** list shows the colour and name of each biome. Mods can add biomes. If the list is full, scroll it. You can also click a colour in the **Palette** of the Flat theme.
+The **Biome** list shows the colour and name of each biome. Mods can add biomes. If the list is full, scroll it.
 
 In the **Paint biome** tool panel, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
 
