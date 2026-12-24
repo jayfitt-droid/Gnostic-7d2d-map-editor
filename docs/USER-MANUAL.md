@@ -120,7 +120,7 @@ With Undead Legacy installed, the editor looks for worlds in `UndeadLegacy\Gener
 
 The editor opens where you closed it if that screen is still connected.
 
-Go to **Help > User manual** to open this manual. The manual opens at the version of your editor.
+Go to **Help > User manual** to open this manual. The manual opens at the version of your editor. To see the version of your editor, click **Help > About**. Press **Ctrl+C** in that window to copy the version.
 
 The window has these areas.
 
@@ -329,7 +329,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **User manual** to open this manual in your web browser.
 - Click **Make world** on the **Quick world** card to generate a complete world. The world uses the **Blend borders** value of the preset on the card.
 - Click **New world...** to choose settings for a new world.
-- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the size. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
+- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the **Map size**. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
 - Click an entry under **Recent** to open it again. Each entry shows the name, type and a small map picture of the world. The editor makes the picture when you open or save the world. Until the picture is available, the entry shows a plain icon. The size and last modified date appear when available.
 - To keep an entry at the top of **Recent**, right-click it. Click **Pin to Recent**. Pinned entries show a pin icon. They stay on the list when you open other worlds. To release a pinned entry, right-click it. Click **Unpin from Recent**. If the editor cannot find a pinned entry and you remove it from the list, the editor also removes the pin.
 - Click **Open...** under **Get started** to select a project or a world file.
@@ -534,7 +534,7 @@ With a square brush, press Q or E to turn the brush.
 
 For **Erode**, select **Water** to cut gullies and deposit soil downhill. Select **Weather** to soften steep slopes. Both are on by default. **Strength** sets how much soil moves in each pass of the brush. Erosion keeps the ground under roads, bridges, prefabs and water. It fades into the ground around them.
 
-To erode an open world, select **World > Erode Whole Map...**. Set **Strength** and **Seed**. Select **Water**, **Weather**, or both. Click **Erode**. The dialog keeps your choices until you close the editor. The editor shows the progress. Click **Cancel** during the pass to restore the old ground. Press **Ctrl+Z** after the pass to undo it.
+To erode an open world, select **World > Erode Whole Map...**. Set **Strength**. Next to **Erosion**, select **Water**, **Weather**, or both. Set **Seed**. Click **Erode**. The dialog keeps your choices until you close the editor. The editor shows the progress. Click **Cancel** during the pass to restore the old ground. Press **Ctrl+Z** after the pass to undo it.
 
 Lake, river and water stamps always fill with water. Water border stamps fill to the project's sea level. Other stamps fill to the level that their ground is made for. This is the sea level, unless **Keep ground where it is** is on. For the other stamps, tick **Fill water** to fill them. Stamps that set a ground height use the project's sea level and **Keep ground where it is** setting. After each stamp, the status bar tells you how much the ground went down or up, and how much new water it made.
 
@@ -1342,7 +1342,7 @@ The list also shows the issues that you fixed with a **Fix** button while the wo
 
 The editor suggests the location of the last export or the world you opened. If that location is in another known game's `GeneratedWorlds` folder, the editor suggests the selected game's `GeneratedWorlds` folder. If the games share that location, the editor keeps it. Custom locations stay the same. The suggested world name stays the same when you change the game folder.
 
-The editor checks each POI against the current game folder before it opens **Export World**. If a POI is missing, the editor shows its name, count and possible replacement.
+The editor checks each POI against the current game folder before it opens **Export World**. If a POI is missing, the **Missing POIs** dialog shows its name, count and suggested replacement. If there is no match, the list shows **No similar POI** or **No similar trader**. Press **Ctrl+C** to copy the list.
 
 - Click **Replace with similar POIs** to replace each missing POI with a match. A match has the same zoning and difficulty tier. It fits inside the original footprint. Only a trader can replace a trader. A trader cannot replace any other POI. POIs with no match stay in the world. The editor lists them in **Messages** and checks the world again. Press **Ctrl+Z** to undo all the replacements in one step.
 - Click **Export anyway** to continue with the missing POIs in the world.
@@ -1439,7 +1439,7 @@ To make a backup:
 
 1. To include saves, close the game.
 2. Click **Backup**, or click **File > Back Up World...**. The **Backup** button shows only when a world is open.
-3. In **Worlds in GeneratedWorlds**, select one or more worlds. The list shows the world size, the number and size of its saves, and when it was last modified.
+3. In **Worlds in GeneratedWorlds**, select one or more worlds. The list shows the world size, the number and size of its saves, and when it was last modified. Dates and times use the region settings of Windows.
 4. To include the saves, select **Include game saves**. You cannot select it while the game runs.
 5. Check the **Backup folder** and the size before compression. Click **Back up**.
 6. When the backup is complete, click **Open folder** to see the ZIP files.
@@ -1463,7 +1463,7 @@ Keep the game closed until the restore is complete. Before it replaces any files
 
 ### Export a picture of the map
 
-Click **File > Export Map Image**. The editor saves the whole map as a PNG, north at the top, with no windows or tools on it. Select the size (1024, 2048, 4096, or 1 pixel for each metre) and the layers, POIs and world grid to show.
+Click **File > Export Map Image**. The editor saves the whole map as a PNG, north at the top, with no windows or tools on it. Under **Image size**, select the size (1024, 2048, 4096, or 1 pixel for each metre). Under **Layers**, select the layers, POIs and world grid to show. Click **Save PNG** and select where to save the file.
 
 If the export fails or you cancel it, the editor keeps the existing PNG file.
 
