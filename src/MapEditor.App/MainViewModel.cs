@@ -1024,6 +1024,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- map card (#773) -----------------------------------------------------
 
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CardInstruction))]
+    private string _landInstruction = "";
+
     /// <summary>The brushes that have painted a stroke: their instruction stays off the map card until the editor closes.</summary>
     private readonly HashSet<EditorTool> _usedBrushes = [];
 
@@ -1040,7 +1043,8 @@ public sealed partial class MainViewModel : ObservableObject
     /// Bridge, Prefabs and Trader wait for now.
     /// </summary>
     public string CardInstruction =>
-        !WorldToolsVisible ? ""
+        IsLandMode ? LandInstruction
+        : !WorldToolsVisible ? ""
         : IsTownTool ? TownInstruction
         : IsBridgeTool ? BridgeInstruction
         : IsPrefabTool ? PlacementInstruction
@@ -1134,8 +1138,11 @@ public sealed partial class MainViewModel : ObservableObject
     private double _preferredSidePanelWidth = SidePanelWidth.Default;
 
     /// <summary>The width inside the window frame.</summary>
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters))]
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters), nameof(LandTitleShown))]
     private double _sidePanelLayoutWidth;
+
+    /// <summary>A narrow window leaves the words "Land mode" out of the toolbar, so Build World fits.</summary>
+    public bool LandTitleShown => SidePanelLayoutWidth >= 1120;
 
     internal double SidePanelAvailableWidth =>
         SidePanelLayoutWidth - (IsLandMode ? 0 : (IsModernTheme ? ActivityBarWidth : 0) + (ToolPanelVisible ? ToolPanelWidth : 0));

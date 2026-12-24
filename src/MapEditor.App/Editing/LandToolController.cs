@@ -10,8 +10,6 @@ using MapEditor.Core.Rendering;
 
 namespace MapEditor.App.Editing;
 
-public enum LandTool { Rectangle, Outline, Brush, Erase, Select, Picture }
-
 /// <summary>Edits a draft and shows its coastline without changing the world.</summary>
 public sealed partial class LandToolController(MapView map, MainViewModel vm) : ObservableObject
 {
@@ -29,6 +27,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     private bool _rendering;
     private int _previewSession;
     private bool _rejectionDialogPending;
+    private readonly HashSet<LandTool> _usedBrushes = [];
 
     private sealed record Drag(Point Start, int Index, LandBox Box, Point? Handle)
     {
@@ -41,7 +40,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public event EventHandler? HistoryChanged;
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(RectangleTool), nameof(OutlineTool), nameof(BrushTool),
-        nameof(EraseTool), nameof(SelectTool), nameof(UsesBrush), nameof(PictureTool))]
+        nameof(EraseTool), nameof(SelectTool), nameof(UsesBrush), nameof(PictureTool), nameof(PanelTitle), nameof(Instruction))]
     private LandTool _tool;
 
     public bool RectangleTool { get => Tool == LandTool.Rectangle; set { if (value) Tool = LandTool.Rectangle; } }
@@ -50,6 +49,9 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     public bool EraseTool { get => Tool == LandTool.Erase; set { if (value) Tool = LandTool.Erase; } }
     public bool SelectTool { get => Tool == LandTool.Select; set { if (value) Tool = LandTool.Select; } }
     public bool UsesBrush => BrushTool || EraseTool;
+
+    public string PanelTitle => IsTracing ? "Trace picture" : SelectTool ? "Select boxes" : Tool.ToString();
+    public string Instruction => ToolCardText.LandInstruction(Tool, HasPicture, HasBoxes, IsTracing, PickSeaColour, _usedBrushes.Contains(Tool));
 
     public int BrushSize
     {
@@ -84,6 +86,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
     }
 
     public IReadOnlyList<string> BoxNames { get; private set; } = [];
+    public bool HasBoxes => BoxNames.Count > 0;
 
     public int SelectedIndex
     {
@@ -375,6 +378,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
                 return;
             }
             if (!AddStroke(history, stroke)) ShowDrawing(history.Snapshot());
+            else if (_usedBrushes.Add(drag.Erase ? LandTool.Erase : LandTool.Brush)) OnPropertyChanged(nameof(Instruction));
         }
         else
         {
@@ -575,6 +579,8 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         if (_history is not { } h) return;
         BoxNames = h.Boxes.Select((b, i) => $"{i + 1}. {(b.CutsWater ? "Water" : "Land")}").ToList();
         OnPropertyChanged(nameof(BoxNames));
+        OnPropertyChanged(nameof(HasBoxes));
+        OnPropertyChanged(nameof(Instruction));
         _selectedIndex = selected;
         OnPropertyChanged(nameof(SelectedIndex));
         RefreshOptions();

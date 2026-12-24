@@ -4,12 +4,15 @@ using MapEditor.App.Editing;
 
 namespace MapEditor.App;
 
-/// <summary>Fixed line artwork for the tool panel's header, 176 x 63. A tool that gets a panel adds its own here.</summary>
+/// <summary>Fixed line artwork for tool panel headers.</summary>
 public static class ToolHeaderArtwork
 {
     private const double Width = 176, Height = 63;
+    private const int LandWidth = 324;
 
-    public static Geometry Dots { get; } = BuildDots();
+    public static Geometry Dots { get; } = BuildDots(Width);
+    public static Geometry LandDots { get; } = BuildDots(LandWidth);
+    public static Geometry LandRidges { get; } = BuildLandRidges();
 
     private static readonly Geometry Ridges = BuildRidges();
 
@@ -436,11 +439,34 @@ public static class ToolHeaderArtwork
         return geometry;
     }
 
-    private static Geometry BuildDots()
+    private static Geometry BuildLandRidges() => Build(drawing =>
+    {
+        const int lines = 15;
+        double Peak(double phase, int centre, int sharpness)
+        {
+            double distance = Math.Sin((phase - centre * Math.Tau / LandWidth) / 2);
+            return Math.Exp(-sharpness * distance * distance);
+        }
+
+        for (int line = 0; line < lines; line++)
+        {
+            double depth = (double)line / (lines - 1);
+            Line(drawing, LandWidth + 1, x =>
+            {
+                double phase = x * Math.Tau / LandWidth;
+                double ridge = 25 * Peak(phase, 114, 27) + 37 * Peak(phase, 211, 17) + 13 * Peak(phase, 264, 25);
+                double detail = 2 * Math.Sin(7 * phase + depth) + Math.Sin(15 * phase + 2 * depth)
+                    + 0.65 * Math.Sin(31 * phase + depth);
+                return new(x, 49 + 18 * depth - ridge * (1 - 0.47 * depth) + detail);
+            });
+        }
+    });
+
+    private static Geometry BuildDots(double width)
     {
         var geometry = new GeometryGroup();
         for (int y = 2; y < 39; y += 12)
-        for (int x = 4; x < Width; x += 12)
+        for (int x = 4; x < width; x += 12)
             geometry.Children.Add(new EllipseGeometry(new Point(x, y), 0.48, 0.48));
 
         geometry.Freeze();

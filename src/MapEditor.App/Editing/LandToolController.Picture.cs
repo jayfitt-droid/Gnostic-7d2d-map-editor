@@ -127,6 +127,7 @@ public sealed partial class LandToolController
         _guide = guide;
         _picture = bitmap;
         OnPropertyChanged(nameof(HasPicture));
+        OnPropertyChanged(nameof(Instruction));
         OnPropertyChanged(nameof(PictureOpacity));
         OnPropertyChanged(nameof(PictureVisible));
         ShowPicture();

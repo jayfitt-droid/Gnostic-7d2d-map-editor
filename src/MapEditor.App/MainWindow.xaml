@@ -176,22 +176,32 @@
             </Setter>
         </Style>
         <local:HistoryActionLabelConverter x:Key="HistoryActionLabel" />
+        <Style x:Key="LandToolbarDivider" TargetType="Border">
+            <Setter Property="Width" Value="1" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Margin" Value="8,0" />
+            <Setter Property="Background" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+        </Style>
         <Style x:Key="LandToolToggle" TargetType="local:LandToolToggleButton" BasedOn="{StaticResource FlatButton}">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-            <Setter Property="Padding" Value="9,4" />
+            <Setter Property="Padding" Value="8,5" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="local:LandToolToggleButton">
-                        <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="Transparent"
-                                BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
-                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
-                        </Border>
+                        <Grid>
+                            <Border x:Name="Tint" Background="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0" CornerRadius="4" />
+                            <Border x:Name="Chrome" Background="{TemplateBinding Background}" BorderBrush="Transparent"
+                                    BorderThickness="1" CornerRadius="4" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Border>
+                        </Grid>
                         <ControlTemplate.Triggers>
                             <Trigger Property="IsMouseOver" Value="True">
                                 <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                             </Trigger>
                             <Trigger Property="IsChecked" Value="True">
-                                <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                                <Setter TargetName="Tint" Property="Opacity" Value="0.16" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                                 <Setter TargetName="Chrome" Property="BorderBrush" Value="{DynamicResource AccentFillColorDefaultBrush}" />
                             </Trigger>
                             <Trigger Property="IsPressed" Value="True">
@@ -622,6 +632,98 @@
                 </Trigger>
             </Style.Triggers>
         </Style>
+        <Style x:Key="ToolPanelHeading" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+        </Style>
+        <Style x:Key="ToolPanelPickerLabel" TargetType="TextBlock">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Margin" Value="0,0,0,5" />
+        </Style>
+        <Style x:Key="ToolPanelPicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="MinHeight" Value="32" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="HorizontalContentAlignment" Value="Stretch" />
+        </Style>
+        <Style x:Key="ToolPanelSection" TargetType="Border">
+            <Setter Property="Margin" Value="12,0" />
+            <Setter Property="Padding" Value="0,14,0,12" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="Margin" Value="7,0,7,8" />
+                    <Setter Property="Padding" Value="8,10,8,12" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ToolPanelSliderRow" TargetType="DockPanel">
+            <Setter Property="Margin" Value="0,10,0,3" />
+        </Style>
+        <Style x:Key="ToolPanelSliderLabel" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+            <Setter Property="Margin" Value="0,0,3,0" />
+        </Style>
+        <Style x:Key="ToolPanelValue" TargetType="ContentControl">
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContentControl">
+                        <Grid>
+                            <Border x:Name="Pill" CornerRadius="5" Opacity="0.18" Visibility="Collapsed"
+                                    Background="{DynamicResource AccentFillColorDefaultBrush}" />
+                            <ContentPresenter x:Name="ValueText" VerticalAlignment="Center" />
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
+                                <Setter TargetName="ValueText" Property="Margin" Value="5,1" />
+                            </DataTrigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToolPanelCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="MinWidth" Value="0" />
+            <Setter Property="Margin" Value="0,6,0,0" />
+            <!-- The content stays a string, for the automation name; long labels wrap. -->
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding}" TextWrapping="Wrap" />
+                    </DataTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <Style x:Key="ToolPanelFooter" TargetType="Border">
+            <Setter Property="Padding" Value="8,10" />
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                    <Setter Property="BorderThickness" Value="0" />
+                </DataTrigger>
+            </Style.Triggers>
+        </Style>
         <!-- The accent button's text stays bright while it is off; this greys it. -->
         <Style x:Key="ToolPanelAccentText" TargetType="TextBlock">
             <Setter Property="VerticalAlignment" Value="Center" />
@@ -629,6 +731,16 @@
                 <DataTrigger Binding="{Binding IsEnabled, RelativeSource={RelativeSource AncestorType=Button}}" Value="False">
                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorDisabledBrush}" />
                 </DataTrigger>
+            </Style.Triggers>
+        </Style>
+        <Style x:Key="ToolPanelAccentIcon" TargetType="Path" BasedOn="{StaticResource IconPath}">
+            <Setter Property="Width" Value="16" />
+            <Setter Property="Height" Value="16" />
+            <Setter Property="Margin" Value="0,0,6,0" />
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Stroke" Value="{DynamicResource TextFillColorDisabledBrush}" />
+                </Trigger>
             </Style.Triggers>
         </Style>
     </Window.Resources>
@@ -805,18 +917,20 @@
         </DockPanel>
 
         <Border DockPanel.Dock="Top" Padding="12,6" BorderThickness="0,1,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
+                Background="{DynamicResource CardBackgroundFillColorDefaultBrush}"
                 Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}">
-            <DockPanel>
-                <StackPanel x:Name="LeaveLandTarget" DockPanel.Dock="Right" Orientation="Horizontal">
-                    <ProgressBar Width="100" Height="6" Margin="0,0,10,0" Maximum="1" Value="{Binding Generate.Progress}"
-                                 Visibility="{Binding Generate.IsRunning, Converter={StaticResource BoolToVisibility}}" />
-                    <Button x:Name="BuildWorldTarget" Content="Build World" Style="{DynamicResource AccentButtonStyle}" IsEnabled="{Binding CanBuildLand}" Click="BuildLand_Click" />
-                    <Button Content="Cancel" Margin="6,0,0,0" Click="CancelLand_Click" />
-                </StackPanel>
-                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                    <TextBlock Text="Land mode" FontWeight="SemiBold" FontSize="15" Margin="0,0,20,0" VerticalAlignment="Center" />
-                    <Border BorderThickness="1" BorderBrush="{DynamicResource ControlStrokeColorSecondaryBrush}" CornerRadius="5" Padding="2"
-                            IsEnabled="{Binding CanBuildLand}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Left">
+                    <Path Data="{x:Static local:Icons.MountainRange}" Style="{StaticResource ToolPanelIcon}" />
+                    <TextBlock Text="Land mode" FontWeight="SemiBold" FontSize="15" VerticalAlignment="Center" 
+                               Visibility="{Binding LandTitleShown, Converter={StaticResource BoolToVisibility}}" />
+                    <Border Style="{StaticResource LandToolbarDivider}" />
+                    <StackPanel IsEnabled="{Binding CanBuildLand}">
                         <StackPanel x:Name="LandTools" Orientation="Horizontal" KeyboardNavigation.DirectionalNavigation="Cycle"
                                     IsEnabled="{Binding CanUseLandTools}">
                             <local:LandToolToggleButton x:Name="RectangleTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding RectangleTool}"
@@ -834,6 +948,7 @@
                                     <TextBlock Text="Outline" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
+                            <Border Style="{StaticResource LandToolbarDivider}" />
                             <local:LandToolToggleButton x:Name="BrushTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding BrushTool}"
                                                         AutomationProperties.Name="Brush" Margin="2,0,0,0"
                                                         ToolTip="Paint land along the coast">
@@ -850,6 +965,7 @@
                                     <TextBlock Text="Erase" VerticalAlignment="Center" />
                                 </StackPanel>
                             </local:LandToolToggleButton>
+                            <Border Style="{StaticResource LandToolbarDivider}" />
                             <local:LandToolToggleButton x:Name="PictureToolTarget" Style="{StaticResource LandToolToggle}" IsChecked="{Binding PictureTool}"
                                                         AutomationProperties.Name="Picture" Margin="2,0,0,0"
                                                         ToolTip="Move and scale the guide picture">
@@ -866,11 +982,24 @@
                                 </StackPanel>
                             </local:LandToolToggleButton>
                         </StackPanel>
-                    </Border>
-                    <CheckBox x:Name="LandGridLayer" Content="Grid Layer" Margin="12,0,0,0"
-                              AutomationProperties.Name="Grid Layer" ToolTip="Show the 150 m grid" />
+                    </StackPanel>
+                    <Border Style="{StaticResource LandToolbarDivider}" />
+                    <CheckBox x:Name="LandGridLayer" Content="Grid layer" Margin="0" MinWidth="0"
+                              AutomationProperties.Name="Grid layer" ToolTip="Show the 150 m grid" />
                 </StackPanel>
-            </DockPanel>
+                <ProgressBar Grid.Column="1" MaxWidth="100" Height="6" Margin="6,0,8,0" Maximum="1" Value="{Binding Generate.Progress}"
+                             Visibility="{Binding Generate.IsRunning, Converter={StaticResource BoolToVisibility}}" />
+                <StackPanel x:Name="LeaveLandTarget" Grid.Column="2" Orientation="Horizontal">
+                    <Button Content="Cancel" Click="CancelLand_Click" />
+                    <Button x:Name="BuildWorldTarget" Style="{DynamicResource AccentButtonStyle}" IsEnabled="{Binding CanBuildLand}"
+                            Margin="8,0,0,0" Click="BuildLand_Click" AutomationProperties.Name="Build World">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{x:Static local:Icons.MountainRange}" Style="{StaticResource ToolPanelAccentIcon}" />
+                            <TextBlock Text="Build World" Style="{StaticResource ToolPanelAccentText}" />
+                        </StackPanel>
+                    </Button>
+                </StackPanel>
+            </Grid>
         </Border>
 
         <!-- The ribbon: tool groups with their names underneath. -->
@@ -1135,148 +1264,316 @@
         <Border x:Name="SidePanel" DockPanel.Dock="Right" Width="{Binding ShownSidePanelWidth}" BorderThickness="1,0,0,0" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}"
                 Visibility="{Binding SideBarVisible, Converter={StaticResource BoolToVisibility}}">
             <Grid>
-            <ScrollViewer VerticalScrollBarVisibility="Auto"
-                          Visibility="{Binding IsLandMode, Converter={StaticResource BoolToVisibility}}" IsEnabled="{Binding CanBuildLand}">
-                <StackPanel x:Name="LandPanel" Margin="16,12">
-                    <TextBlock Text="Land" FontSize="18" FontWeight="SemiBold" />
-                    <StackPanel Visibility="{Binding CanUseLandTools, Converter={StaticResource BoolToVisibility}}">
-                    <TextBlock Text="Picture" Margin="0,12,0,4" />
-                    <Button x:Name="ImportPictureTarget" Content="Import picture..." Click="ImportLandPicture_Click" HorizontalAlignment="Left" />
-                    <StackPanel Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel Margin="0,10,0,2">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding PictureOpacity, StringFormat={}{0}%}" />
-                            <TextBlock Text="Opacity" />
-                        </DockPanel>
-                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding PictureOpacity}" IsSnapToTickEnabled="True"
-                                TickFrequency="1" AutomationProperties.Name="Opacity" />
-                        <CheckBox Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0,4,0,0" />
-                        <WrapPanel Margin="0,4,0,0">
-                            <Button x:Name="TraceTarget" Content="Trace..." Click="TraceLandPicture_Click" Margin="0,0,6,4" />
-                            <Button Content="Fit to map" Click="FitLandPicture_Click" Margin="0,0,6,4" />
-                            <Button Content="Remove picture" Click="RemoveLandPicture_Click" Margin="0,0,0,4" />
-                        </WrapPanel>
-                    </StackPanel>
-                    <StackPanel Margin="0,12,0,0" Visibility="{Binding UsesBrush, Converter={StaticResource BoolToVisibility}}">
-                        <DockPanel Margin="0,0,0,4">
-                            <TextBlock DockPanel.Dock="Right" Text="{Binding BrushSize, StringFormat={}{0} m}" />
-                            <TextBlock Text="Brush size" />
-                        </DockPanel>
-                        <Slider Style="{StaticResource CompactSlider}" Minimum="32" Maximum="1024" Value="{Binding BrushSize}" IsSnapToTickEnabled="True" TickFrequency="2"
-                                AutomationProperties.Name="Brush size" />
-                    </StackPanel>
-                    <TextBlock Text="Box" Margin="0,12,0,4" />
-                    <ComboBox ItemsSource="{Binding BoxNames}" SelectedIndex="{Binding SelectedIndex}" MinWidth="0"
-                              HorizontalAlignment="Stretch" AutomationProperties.Name="Box">
-                        <ComboBox.ItemTemplate>
-                            <DataTemplate>
-                                <StackPanel Orientation="Horizontal">
-                                    <Path Data="{x:Static local:Icons.Rectangle}" Style="{StaticResource IconPath}" Width="14" Height="14" Margin="0,0,6,0" />
-                                    <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+            <Grid x:Name="LandPanel"
+                  Visibility="{Binding DataContext.IsLandMode, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVisibility}}"
+                  IsEnabled="{Binding DataContext.CanBuildLand, RelativeSource={RelativeSource AncestorType=Window}}">
+                <Grid.RowDefinitions>
+                    <RowDefinition />
+                    <RowDefinition Height="Auto" />
+                </Grid.RowDefinitions>
+                <ScrollViewer x:Name="LandPanelScroll" VerticalScrollBarVisibility="Auto">
+                    <StackPanel>
+                        <Grid Height="100" ClipToBounds="True">
+                            <Rectangle Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.06" />
+                            <Rectangle Height="63" VerticalAlignment="Bottom" IsHitTestVisible="False">
+                                <Rectangle.Fill>
+                                    <VisualBrush TileMode="Tile" Stretch="None" AlignmentX="Left" AlignmentY="Top"
+                                                 ViewportUnits="Absolute" Viewport="0,0,324,63"
+                                                 ViewboxUnits="Absolute" Viewbox="0,0,324,63">
+                                        <VisualBrush.Visual>
+                                            <Canvas Width="324" Height="63">
+                                                <Path Data="{x:Static local:ToolHeaderArtwork.LandDots}" Opacity="0.33"
+                                                      Fill="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                                <Path Data="{x:Static local:ToolHeaderArtwork.LandRidges}"
+                                                      Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" StrokeThickness="0.65">
+                                                    <Path.OpacityMask>
+                                                        <LinearGradientBrush StartPoint="0,0" EndPoint="0,1">
+                                                            <GradientStop Color="White" Offset="0" />
+                                                            <GradientStop Color="#BFFFFFFF" Offset="0.58" />
+                                                            <GradientStop Color="Transparent" Offset="1" />
+                                                        </LinearGradientBrush>
+                                                    </Path.OpacityMask>
+                                                </Path>
+                                            </Canvas>
+                                        </VisualBrush.Visual>
+                                    </VisualBrush>
+                                </Rectangle.Fill>
+                            </Rectangle>
+                            <TextBlock Text="{Binding PanelTitle}" FontSize="16" FontWeight="SemiBold" Margin="12,11,12,0"
+                                       VerticalAlignment="Top" Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
+                        </Grid>
+                        <Grid KeyboardNavigation.TabNavigation="Local" Margin="0,6,0,0" Visibility="{Binding CanUseLandTools, Converter={StaticResource BoolToVisibility}}">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <Border Style="{StaticResource ToolPanelSection}" KeyboardNavigation.TabNavigation="Local" KeyboardNavigation.TabIndex="0"
+                                    Visibility="{Binding UsesBrush, Converter={StaticResource BoolToVisibility}}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Brush}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Brush settings" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding BrushSize}"
+                                                        ContentStringFormat="{}{0} m" />
+                                        <TextBlock Text="Brush size" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="32" Maximum="1024" Value="{Binding BrushSize}"
+                                            IsSnapToTickEnabled="True" TickFrequency="2" AutomationProperties.Name="Brush size" />
                                 </StackPanel>
-                            </DataTemplate>
-                        </ComboBox.ItemTemplate>
-                    </ComboBox>
-                    <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="{Binding BoxSize}" Style="{StaticResource HintText}" Margin="0,4,0,0" />
-                        <Border BorderThickness="0,1,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Margin="0,12,0,0" Padding="0,10">
-                            <StackPanel>
-                                <TextBlock Text="Coast seed" Margin="0,0,0,4" />
-                                <DockPanel>
-                                    <Button Style="{StaticResource RerollLink}" DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="RerollLandBox_Click" ToolTip="Give this box a new coast seed" />
-                                    <TextBox Text="{Binding CoastSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
-                                </DockPanel>
-                                <DockPanel Margin="0,10,0,2">
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Fill, StringFormat={}{0}%}" />
-                                    <TextBlock Text="Fill" />
-                                </DockPanel>
-                                <Slider x:Name="LandFill" Style="{StaticResource CompactSlider}" Minimum="10" Maximum="80" Value="{Binding Fill}"
-                                        IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Fill"
-                                        ToolTip="How much of the box to fill" Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
-                                <DockPanel Margin="0,10,0,2">
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Roughness, StringFormat={}{0}%}" />
-                                    <TextBlock Text="Roughness" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding Roughness}" IsSnapToTickEnabled="True" TickFrequency="5"
-                                        AutomationProperties.Name="Roughness" ToolTip="Higher values make a more ragged coast"
-                                        Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
-                                <TextBlock Text="A small island can disappear. Make this box larger or increase Fill."
-                                           Visibility="{Binding WarnSmallBox, Converter={StaticResource BoolToVisibility}}"
-                                           Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                            </StackPanel>
-                        </Border>
-                        <Button HorizontalAlignment="Left" Margin="0,10,0,0" Click="DeleteLandBox_Click" AutomationProperties.Name="Delete box">
+                            </Border>
+                            <Border KeyboardNavigation.TabNavigation="Local">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource ToolPanelSection}">
+                                        <Setter Property="Grid.Row" Value="1" />
+                                        <Setter Property="KeyboardNavigation.TabIndex" Value="1" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PictureTool}" Value="True">
+                                                <Setter Property="Grid.Row" Value="2" />
+                                                <Setter Property="KeyboardNavigation.TabIndex" Value="2" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Path Data="{x:Static local:Icons.Rectangle}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Box" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <Grid>
+                                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BoxNames}" SelectedIndex="{Binding SelectedIndex}"
+                                                  IsEnabled="{Binding HasBoxes}" AutomationProperties.Name="Box">
+                                            <ComboBox.ItemTemplate>
+                                                <DataTemplate>
+                                                    <StackPanel Orientation="Horizontal">
+                                                        <Path Data="{x:Static local:Icons.Rectangle}" Style="{StaticResource IconPath}" Width="14" Height="14" Margin="0,0,6,0" />
+                                                        <TextBlock Text="{Binding}" VerticalAlignment="Center" />
+                                                    </StackPanel>
+                                                </DataTemplate>
+                                            </ComboBox.ItemTemplate>
+                                        </ComboBox>
+                                        <TextBlock Text="No boxes yet" Margin="12,0,26,0" IsHitTestVisible="False" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextFillColorDisabledBrush}" FontSize="13">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasBoxes}" Value="True">
+                                                            <Setter Property="Visibility" Value="Collapsed" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                    </Grid>
+                                    <StackPanel Visibility="{Binding HasSelection, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="{Binding BoxSize}" Style="{StaticResource HintText}" Margin="0,4,0,8" />
+                                        <TextBlock Text="Coast seed" Style="{StaticResource ToolPanelPickerLabel}" />
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox Style="{StaticResource DefaultTextBoxBaseStyle}" MinWidth="0"
+                                                     Text="{Binding CoastSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
+                                            <Button Grid.Column="1" Style="{StaticResource RerollLink}" Content="Re-roll" Margin="6,0,0,0"
+                                                    Click="RerollLandBox_Click" ToolTip="Give this box a new coast seed" />
+                                        </Grid>
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Fill}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Fill" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider x:Name="LandFill" Style="{StaticResource CompactSlider}" Minimum="10" Maximum="80" Value="{Binding Fill}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Fill"
+                                                ToolTip="How much of the box to fill" Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Roughness}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Roughness" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding Roughness}"
+                                                IsSnapToTickEnabled="True" TickFrequency="5" AutomationProperties.Name="Roughness"
+                                                ToolTip="Higher values make a more ragged coast" Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
+                                        <TextBlock Text="A small island can disappear. Make this box larger or increase Fill."
+                                                   Visibility="{Binding WarnSmallBox, Converter={StaticResource BoolToVisibility}}"
+                                                   Style="{StaticResource HintText}" Margin="0,6,0,0" />
+                                        <Button Style="{StaticResource ToolPanelDeleteButton}" Margin="0,8,0,0" Click="DeleteLandBox_Click" AutomationProperties.Name="Delete box">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{x:Static local:Icons.Trash}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                                <TextBlock Text="Delete box" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                            <Border KeyboardNavigation.TabNavigation="Local">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource ToolPanelSection}">
+                                        <Setter Property="Grid.Row" Value="2" />
+                                        <Setter Property="KeyboardNavigation.TabIndex" Value="2" />
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding PictureTool}" Value="True">
+                                                <Setter Property="Grid.Row" Value="1" />
+                                                <Setter Property="KeyboardNavigation.TabIndex" Value="1" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <StackPanel>
+                                    <DockPanel Margin="0,0,0,8">
+                                        <Button x:Name="ReplaceLandPictureTarget" DockPanel.Dock="Right" Click="ImportLandPicture_Click"
+                                                Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}" AutomationProperties.Name="Import picture...">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FlatButton}">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                                                    <Setter Property="Padding" Value="4,2" />
+                                                    <Setter Property="FontSize" Value="13" />
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{x:Static local:Icons.Plus}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                                <TextBlock Text="Import..." VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{x:Static local:Icons.Picture}" Style="{StaticResource ToolPanelIcon}" />
+                                            <TextBlock Text="Picture" Style="{StaticResource ToolPanelHeading}" />
+                                        </StackPanel>
+                                    </DockPanel>
+                                    <Button x:Name="ImportPictureTarget" Click="ImportLandPicture_Click" AutomationProperties.Name="Import picture...">
+                                        <Button.Style>
+                                            <Style TargetType="Button" BasedOn="{StaticResource ToolPanelButton}">
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding HasPicture}" Value="True">
+                                                        <Setter Property="Visibility" Value="Collapsed" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Button.Style>
+                                        <StackPanel Orientation="Horizontal">
+                                            <Path Data="{x:Static local:Icons.Plus}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                            <TextBlock Text="Import picture..." VerticalAlignment="Center" />
+                                        </StackPanel>
+                                    </Button>
+                                    <StackPanel Visibility="{Binding HasPicture, Converter={StaticResource BoolToVisibility}}">
+                                        <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0" />
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding PictureOpacity}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Opacity" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding PictureOpacity}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Opacity" />
+                                        <Grid Margin="0,8,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition />
+                                                <ColumnDefinition Width="6" />
+                                                <ColumnDefinition />
+                                            </Grid.ColumnDefinitions>
+                                            <Button x:Name="TraceTarget" Style="{StaticResource ToolPanelButton}" Click="TraceLandPicture_Click" AutomationProperties.Name="Trace...">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{x:Static local:Icons.TracePicture}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                                    <TextBlock Text="Trace..." VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                            <Button Grid.Column="2" Style="{StaticResource ToolPanelButton}" Click="FitLandPicture_Click" AutomationProperties.Name="Fit to map">
+                                                <StackPanel Orientation="Horizontal">
+                                                    <Path Data="{x:Static local:Icons.Fit}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                                    <TextBlock Text="Fit to map" VerticalAlignment="Center" />
+                                                </StackPanel>
+                                            </Button>
+                                        </Grid>
+                                        <Button Style="{StaticResource ToolPanelDeleteButton}" Background="Transparent" BorderBrush="Transparent"
+                                                Margin="0,6,0,0" Click="RemoveLandPicture_Click" AutomationProperties.Name="Remove picture">
+                                            <StackPanel Orientation="Horizontal">
+                                                <Path Data="{x:Static local:Icons.Trash}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
+                                                <TextBlock Text="Remove picture" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </Button>
+                                    </StackPanel>
+                                </StackPanel>
+                            </Border>
+                        </Grid>
+                        <StackPanel Margin="0,6,0,0" Visibility="{Binding IsTracing, Converter={StaticResource BoolToVisibility}}">
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel IsEnabled="{Binding CanChangeTrace}">
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,8">
+                                        <Path Data="{x:Static local:Icons.TracePicture}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Land detection" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <TextBlock Text="Find land by" Style="{StaticResource ToolPanelPickerLabel}" />
+                                    <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding TraceKinds}" DisplayMemberPath="Value"
+                                              SelectedValuePath="Key" SelectedValue="{Binding TraceKindChoice}" AutomationProperties.Name="Find land by" />
+                                    <StackPanel Visibility="{Binding ShowsTraceTolerance, Converter={StaticResource BoolToVisibility}}">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding TraceTolerance}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Tolerance" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceTolerance}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Tolerance" />
+                                    </StackPanel>
+                                    <StackPanel Visibility="{Binding ShowsSeaLevel, Converter={StaticResource BoolToVisibility}}">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding TraceSeaLevel}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Sea level" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSeaLevel}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Sea level" />
+                                        <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Keep inland lakes" IsChecked="{Binding TraceKeepInlandLakes}" />
+                                    </StackPanel>
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Invert" IsChecked="{Binding TraceInvert}" />
+                                    <ToggleButton Content="Pick sea colour" IsChecked="{Binding PickSeaColour}" Margin="0,6,0,0"
+                                                  HorizontalAlignment="Left" Visibility="{Binding CanPickSeaColour, Converter={StaticResource BoolToVisibility}}" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Sliders}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Coastline" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <StackPanel IsEnabled="{Binding CanChangeTrace}">
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding TraceCleanUp}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Clean up" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceCleanUp}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Clean up" />
+                                        <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                            <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding TraceSmooth}"
+                                                            ContentStringFormat="{}{0}%" />
+                                            <TextBlock Text="Smooth" Style="{StaticResource ToolPanelSliderLabel}" />
+                                        </DockPanel>
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSmooth}"
+                                                IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Smooth" />
+                                    </StackPanel>
+                                    <TextBlock Text="{Binding SmallTraceIslandsText}"
+                                               Visibility="{Binding HasSmallTraceIslands, Converter={StaticResource BoolToVisibility}}"
+                                               Style="{StaticResource HintText}" Margin="0,6,0,0" />
+                                </StackPanel>
+                            </Border>
+                        </StackPanel>
+                    </StackPanel>
+                </ScrollViewer>
+                <Border Grid.Row="1" Style="{StaticResource ToolPanelFooter}" Visibility="{Binding IsTracing, Converter={StaticResource BoolToVisibility}}">
+                    <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                        <Button Style="{StaticResource ToolPanelButton}" Content="Cancel trace" Padding="10,7" Click="CancelLandTrace_Click"
+                                AutomationProperties.Name="Cancel trace" />
+                        <Button x:Name="ApplyTraceTarget" Style="{DynamicResource AccentButtonStyle}" Margin="6,0,0,0" MinWidth="0" FontSize="12"
+                                Padding="10,7" Click="ApplyLandTrace_Click" IsEnabled="{Binding CanApplyTrace}" AutomationProperties.Name="Apply trace">
                             <StackPanel Orientation="Horizontal">
-                                <Path Data="{x:Static local:Icons.Trash}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
-                                <TextBlock Text="Delete box" VerticalAlignment="Center" />
+                                <Path Data="{x:Static local:Icons.Check}" Style="{StaticResource ToolPanelAccentIcon}" />
+                                <TextBlock Text="Apply trace" Style="{StaticResource ToolPanelAccentText}" />
                             </StackPanel>
                         </Button>
                     </StackPanel>
-                    <Border Margin="0,12,0,0" Padding="10,8" CornerRadius="6" BorderThickness="1"
-                            Background="{DynamicResource SolidBackgroundFillColorQuarternaryBrush}"
-                            BorderBrush="{DynamicResource SurfaceStrokeColorFlyoutBrush}">
-                        <StackPanel>
-                            <TextBlock Style="{StaticResource HintText}" FontSize="13" Foreground="{DynamicResource TextFillColorPrimaryBrush}">
-                                <Run Text="Drag with Rectangle to draw land, or trace around it with Outline." />
-                                <LineBreak />
-                                <Run Text="Hold Alt while you drag" FontWeight="SemiBold" /><Run Text=" over land to make water." />
-                            </TextBlock>
-                            <TextBlock Text="Use Select boxes to move a box. Drag a handle to resize it." Style="{StaticResource HintText}" Margin="0,6,0,0" />
-                            <TextBlock Text="Paint with Brush to add land, or with Erase to make water." Style="{StaticResource HintText}" Margin="0,6,0,0" />
-                            <TextBlock Text="Import a picture to trace over it, or click Trace to find its land." Style="{StaticResource HintText}" Margin="0,6,0,0" />
-                        </StackPanel>
-                    </Border>
-                    </StackPanel>
-                    <StackPanel Visibility="{Binding IsTracing, Converter={StaticResource BoolToVisibility}}">
-                        <TextBlock Text="Trace" Margin="0,12,0,4" />
-                        <StackPanel IsEnabled="{Binding CanChangeTrace}">
-                            <TextBlock Text="Find land by" Margin="0,0,0,4" />
-                            <ComboBox ItemsSource="{Binding TraceKinds}" DisplayMemberPath="Value" SelectedValuePath="Key"
-                                      SelectedValue="{Binding TraceKindChoice}" AutomationProperties.Name="Find land by" />
-                            <StackPanel Visibility="{Binding ShowsTraceTolerance, Converter={StaticResource BoolToVisibility}}">
-                                <DockPanel Margin="0,10,0,2">
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TraceTolerance, StringFormat={}{0}%}" />
-                                    <TextBlock Text="Tolerance" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
-                                        TickFrequency="1" AutomationProperties.Name="Tolerance" />
-                            </StackPanel>
-                            <StackPanel Visibility="{Binding ShowsSeaLevel, Converter={StaticResource BoolToVisibility}}">
-                                <DockPanel Margin="0,10,0,2">
-                                    <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSeaLevel, StringFormat={}{0}%}" />
-                                    <TextBlock Text="Sea level" />
-                                </DockPanel>
-                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSeaLevel}" IsSnapToTickEnabled="True"
-                                        TickFrequency="1" AutomationProperties.Name="Sea level" />
-                                <CheckBox Content="Keep inland lakes" IsChecked="{Binding TraceKeepInlandLakes}" Margin="0,6,0,0" />
-                            </StackPanel>
-                            <DockPanel Margin="0,10,0,2">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceCleanUp, StringFormat={}{0}%}" />
-                                <TextBlock Text="Clean up" />
-                            </DockPanel>
-                            <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceCleanUp}" IsSnapToTickEnabled="True"
-                                    TickFrequency="1" AutomationProperties.Name="Clean up" />
-                            <DockPanel Margin="0,10,0,2">
-                                <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSmooth, StringFormat={}{0}%}" />
-                                <TextBlock Text="Smooth" />
-                            </DockPanel>
-                            <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSmooth}" IsSnapToTickEnabled="True"
-                                    TickFrequency="1" AutomationProperties.Name="Smooth" />
-                            <CheckBox Content="Invert" IsChecked="{Binding TraceInvert}" Margin="0,6,0,0" />
-                            <ToggleButton Content="Pick sea colour" IsChecked="{Binding PickSeaColour}" Margin="0,6,0,0"
-                                          HorizontalAlignment="Left" Visibility="{Binding CanPickSeaColour, Converter={StaticResource BoolToVisibility}}" />
-                        </StackPanel>
-                        <TextBlock Text="Click an area on the map to flip it between land and sea."
-                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,8,0,0" />
-                        <TextBlock Text="{Binding SmallTraceIslandsText}"
-                                   Visibility="{Binding HasSmallTraceIslands, Converter={StaticResource BoolToVisibility}}"
-                                   Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
-                        <WrapPanel Margin="0,10,0,0">
-                            <Button x:Name="ApplyTraceTarget" Content="Apply" Click="ApplyLandTrace_Click" IsEnabled="{Binding CanApplyTrace}" Margin="0,0,6,0" />
-                            <Button Content="Cancel" Click="CancelLandTrace_Click" />
-                        </WrapPanel>
-                    </StackPanel>
-                </StackPanel>
-            </ScrollViewer>
+                </Border>
+            </Grid>
             <DockPanel Visibility="{Binding IsWorldMode, Converter={StaticResource BoolToVisibility}}">
                 <Button x:Name="SidePanelClose" DockPanel.Dock="Top" HorizontalAlignment="Right" Style="{StaticResource FlatButton}" Content="✕" Padding="8,2" Margin="0,4,4,0"
                         ToolTip="Close the side panel" AutomationProperties.Name="Close side panel" Click="CloseSidePanel_Click" />
@@ -4037,24 +4334,6 @@
                 </Style>
             </Border.Style>
             <Border.Resources>
-                <Style x:Key="ToolPanelHeading" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="14" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                </Style>
-                <Style x:Key="ToolPanelPickerLabel" TargetType="TextBlock">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="Margin" Value="0,0,0,5" />
-                </Style>
-                <Style x:Key="ToolPanelPicker" TargetType="ComboBox" BasedOn="{StaticResource {x:Type ComboBox}}">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="MinWidth" Value="0" />
-                    <Setter Property="MinHeight" Value="32" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                </Style>
                 <!-- An item's own value stays its content, for text search and automation. Fluent shows a picker's closed box
                      with the item's container template, or with ItemTemplate for pickers that have ItemsSource. -->
                 <DataTemplate x:Key="ToolPanelPickerItem">
@@ -4114,80 +4393,6 @@
                 </DataTemplate>
                 <Style TargetType="ComboBoxItem" BasedOn="{StaticResource {x:Type ComboBoxItem}}">
                     <Setter Property="ContentTemplate" Value="{StaticResource ToolPanelPickerItem}" />
-                </Style>
-                <Style x:Key="ToolPanelSection" TargetType="Border">
-                    <Setter Property="Margin" Value="12,0" />
-                    <Setter Property="Padding" Value="0,14,0,12" />
-                    <Setter Property="BorderThickness" Value="0,1,0,0" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                            <Setter Property="Margin" Value="7,0,7,8" />
-                            <Setter Property="Padding" Value="8,10,8,12" />
-                            <Setter Property="BorderThickness" Value="1" />
-                            <Setter Property="CornerRadius" Value="8" />
-                            <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
-                        </DataTrigger>
-                    </Style.Triggers>
-                </Style>
-                <Style x:Key="ToolPanelSliderRow" TargetType="DockPanel">
-                    <Setter Property="Margin" Value="0,10,0,3" />
-                </Style>
-                <Style x:Key="ToolPanelSliderLabel" TargetType="TextBlock">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="TextWrapping" Value="Wrap" />
-                    <Setter Property="Margin" Value="0,0,3,0" />
-                </Style>
-                <Style x:Key="ToolPanelValue" TargetType="ContentControl">
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                    <Setter Property="VerticalAlignment" Value="Center" />
-                    <Setter Property="Focusable" Value="False" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="ContentControl">
-                                <Grid>
-                                    <Border x:Name="Pill" CornerRadius="5" Opacity="0.18" Visibility="Collapsed"
-                                            Background="{DynamicResource AccentFillColorDefaultBrush}" />
-                                    <ContentPresenter x:Name="ValueText" VerticalAlignment="Center" />
-                                </Grid>
-                                <ControlTemplate.Triggers>
-                                    <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                        <Setter TargetName="Pill" Property="Visibility" Value="Visible" />
-                                        <Setter TargetName="ValueText" Property="Margin" Value="5,1" />
-                                    </DataTrigger>
-                                </ControlTemplate.Triggers>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-                <Style x:Key="ToolPanelCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="MinWidth" Value="0" />
-                    <Setter Property="Margin" Value="0,6,0,0" />
-                    <!-- The content stays a string, for the automation name; long labels wrap. -->
-                    <Setter Property="ContentTemplate">
-                        <Setter.Value>
-                            <DataTemplate>
-                                <TextBlock Text="{Binding}" TextWrapping="Wrap" />
-                            </DataTemplate>
-                        </Setter.Value>
-                    </Setter>
-                </Style>
-                <Style x:Key="ToolPanelFooter" TargetType="Border">
-                    <Setter Property="Padding" Value="8,10" />
-                    <Setter Property="BorderThickness" Value="0,1,0,0" />
-                    <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                    <Style.Triggers>
-                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                            <Setter Property="BorderThickness" Value="0" />
-                        </DataTrigger>
-                    </Style.Triggers>
                 </Style>
                 <!-- The key on a button, outlined in its text's colour, so it reads on the accent button too. -->
                 <Style x:Key="ToolPanelButtonKey" TargetType="Border">

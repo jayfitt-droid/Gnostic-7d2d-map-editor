@@ -9,6 +9,30 @@ public class ToolCardTextTests
 
     private static string Facts(TownFactValues town) => ToolCardText.Plain(ToolCardText.TownFacts(town));
 
+    [Theory]
+    [InlineData(LandTool.Rectangle, false, false, "Drag to draw a box of land. Hold Alt while you drag over land to make water.")]
+    [InlineData(LandTool.Outline, false, false, "Hold the mouse button and trace the coast. Hold Alt to cut out water.")]
+    [InlineData(LandTool.Brush, false, false, "Drag to paint land. Press [ or ] to change the brush size.")]
+    [InlineData(LandTool.Erase, false, false, "Drag to paint water. Press [ or ] to change the brush size.")]
+    [InlineData(LandTool.Picture, true, false, "Drag the picture to move it. Drag a corner to resize it.")]
+    [InlineData(LandTool.Picture, false, false, "Click Import picture... to add a picture to trace over.")]
+    [InlineData(LandTool.Select, false, true, "Click a box to select it. Drag it to move it, or drag a handle to resize it.")]
+    [InlineData(LandTool.Select, false, false, "No boxes yet. Draw one with Rectangle.")]
+    public void Land_instruction_matches_the_tool_and_draft(LandTool tool, bool hasPicture, bool hasBoxes, string expected) =>
+        Assert.Equal(expected, ToolCardText.LandInstruction(tool, hasPicture, hasBoxes, tracing: false, pickSeaColour: false, brushUsed: false));
+
+    [Theory]
+    [InlineData(LandTool.Brush)]
+    [InlineData(LandTool.Erase)]
+    public void Land_brush_instruction_hides_after_a_stroke(LandTool tool) =>
+        Assert.Empty(ToolCardText.LandInstruction(tool, hasPicture: false, hasBoxes: false, tracing: false, pickSeaColour: false, brushUsed: true));
+
+    [Theory]
+    [InlineData(false, "Click an area on the map to switch it between land and sea.")]
+    [InlineData(true, "Click the sea in the picture.")]
+    public void Land_trace_instruction_takes_priority_over_the_tool(bool pickSeaColour, string expected) =>
+        Assert.Equal(expected, ToolCardText.LandInstruction(LandTool.Brush, hasPicture: true, hasBoxes: true, tracing: true, pickSeaColour, brushUsed: true));
+
     [Fact]
     public void Town_facts_tell_the_whole_plan() =>
         Assert.Equal("18 tiles · 42 POIs (1 trader) · 310 parts\nGround 41 m · Replaces 7 prefabs (red)\n3 link roads, 1 turned off",

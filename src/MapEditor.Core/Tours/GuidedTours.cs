@@ -126,7 +126,7 @@ public static class GuidedTours
             TourTarget.ImportPicture, TourCondition.PictureImported, TourCondition.OutsideLandMode),
         new("picture", "Picture", "Select Picture. Drag the picture to move it, or drag a corner to change its size. Set Opacity so that you can see the map.",
             TourTarget.Picture, SkipIf: TourCondition.OutsideLandMode),
-        new("trace", "Trace", "Click Trace... in the Land panel. Under Find land by, select Sea colour or Heightmap. Click a wrong area in the preview to switch it. Click Apply.",
+        new("trace", "Trace", "Click Trace... in the Land panel. Under Find land by, select Sea colour or Heightmap. Click a wrong area in the preview to switch it. Click Apply trace.",
             TourTarget.Trace, TourCondition.PictureTraced, TourCondition.OutsideLandMode),
         new("fix-coast", "Brush and Erase", "Select Brush to paint land or Erase to paint water along the coast. Click Next when the coast looks right.",
             TourTarget.Brush, SkipIf: TourCondition.OutsideLandMode),

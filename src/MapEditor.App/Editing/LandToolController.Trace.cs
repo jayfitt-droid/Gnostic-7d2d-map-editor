@@ -57,7 +57,7 @@ public sealed partial class LandToolController
     [ObservableProperty] private int _traceCleanUp = 30;
     [ObservableProperty] private int _traceSmooth = 20;
     [ObservableProperty] private bool _traceInvert;
-    [ObservableProperty] private bool _pickSeaColour;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Instruction))] private bool _pickSeaColour;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSmallTraceIslands), nameof(SmallTraceIslandsText))]
     private int _smallTraceIslands;
 
@@ -121,7 +121,7 @@ public sealed partial class LandToolController
             if (_pictureTrace != session) return;
             TraceKindChoice = kind;
             session.Pixels = pixels;
-            vm.Status = "Adjust the trace, then click Apply.";
+            vm.Status = "Adjust the trace, then click Apply trace.";
             QueuePictureTrace();
         }
         catch (Exception ex) when (IsDecodeError(ex))
@@ -271,6 +271,8 @@ public sealed partial class LandToolController
     {
         OnPropertyChanged(nameof(IsTracing));
         OnPropertyChanged(nameof(CanUseLandTools));
+        OnPropertyChanged(nameof(PanelTitle));
+        OnPropertyChanged(nameof(Instruction));
         OnTraceAvailabilityChanged();
         ShowPicture();
         UpdateBrushCursor();
