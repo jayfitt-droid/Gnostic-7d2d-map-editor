@@ -241,6 +241,9 @@
                                             <Setter TargetName="Chrome" Property="Width" Value="52" />
                                             <Setter TargetName="Chrome" Property="Height" Value="50" />
                                         </DataTrigger>
+                                        <DataTrigger Binding="{Binding DataContext.ToolbarIsTight, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
+                                            <Setter TargetName="Chrome" Property="Width" Value="32" />
+                                        </DataTrigger>
                                         <Trigger Property="IsMouseOver" Value="True">
                                             <Setter TargetName="Chrome" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
                                         </Trigger>
@@ -255,6 +258,14 @@
                     </Style>
                 </Setter.Value>
             </Setter>
+        </Style>
+        <!-- Modern theme: the line between two toolbar groups. -->
+        <Style x:Key="ModernDivider" TargetType="Border" BasedOn="{StaticResource RibbonDivider}">
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ToolbarIsTight}" Value="True">
+                    <Setter Property="Margin" Value="4,6" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <!-- Modern theme (#63): a bordered button on the right of the toolbar. -->
         <Style x:Key="ModernAction" TargetType="ButtonBase" BasedOn="{StaticResource FlatButton}">
@@ -288,6 +299,11 @@
                     </ControlTemplate>
                 </Setter.Value>
             </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding ToolbarIsTight}" Value="True">
+                    <Setter Property="Margin" Value="2,0,0,0" />
+                </DataTrigger>
+            </Style.Triggers>
         </Style>
         <!-- Modern theme (#63): Export, the toolbar's one accent button. -->
         <Style x:Key="ModernExportAction" TargetType="ButtonBase" BasedOn="{StaticResource ModernAction}">
