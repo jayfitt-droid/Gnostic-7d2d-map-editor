@@ -29,6 +29,7 @@ public partial class MainWindow
         UpdateLandOutline();
         _vm.Status = "Draw the land, then click Build World.";
         _landTools.Begin(world.Size, draft ?? shape.Drawing, _projectSettings.LandGuide);
+        LandPanelScroll.ScrollToTop();
         _projectSettings.LandDraft = _landTools.Snapshot();
         _landSession = _document.BeginLandSession();
         UpdateUndoText();

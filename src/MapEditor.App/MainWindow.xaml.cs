@@ -146,6 +146,11 @@ public partial class MainWindow : Window
         _landTools = new LandToolController(Map, _vm);
         _landTools.PictureChanged += LandPictureChanged;
         LandTools.DataContext = LandPanel.DataContext = _landTools;
+        _landTools.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName == nameof(LandToolController.Instruction)) _vm.LandInstruction = _landTools.Instruction;
+            if (e.PropertyName is nameof(LandToolController.Tool) or nameof(LandToolController.IsTracing)) LandPanelScroll.ScrollToTop();
+        };
         Map.LandToolInput += _landTools.OnToolInput;
         _landTools.HistoryChanged += LandHistoryChanged;
         _tools = new TerrainToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
@@ -1061,9 +1066,9 @@ public partial class MainWindow : Window
         SidePanelEdge.Visibility = _vm.SidePanelVisible ? Visibility.Visible : Visibility.Collapsed;
         double line = _vm.SidePanelVisible ? 1 : 0;
         SidePanel.BorderThickness = right ? new Thickness(line, 0, 0, 0) : new Thickness(0, 0, line, 0);
-        // On the left, the resize edge is at the panel's right: keep the close button and the land scroll bar clear of it.
+        // On the left, the resize edge is at the panel's right: keep the close button and the Land controls clear of it.
         SidePanelClose.Margin = new Thickness(0, 4, right ? 4 : 8, 0);
-        ((FrameworkElement)LandPanel.Parent).Margin = new Thickness(0, 0, right ? 0 : SidePanelEdge.Width, 0);
+        LandPanel.Margin = new Thickness(0, 0, right ? 0 : SidePanelEdge.Width, 0);
     }
 
     /// <summary>Dragging the inner edge towards the map widens the panel from its shown width.</summary>

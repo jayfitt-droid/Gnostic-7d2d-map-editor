@@ -111,6 +111,8 @@ public static class Icons
     public static Geometry Sun { get; } = Make("M17,12 A5,5 0 1 1 7,12 A5,5 0 1 1 17,12 M12,2 V4 M12,20 V22 M2,12 H4 M20,12 H22 M5,5 L6.5,6.5 M17.5,17.5 L19,19 M5,19 L6.5,17.5 M17.5,6.5 L19,5");
     public static Geometry Moon { get; } = Make("M21,14 A9,9 0 1 1 10,3 A8,8 0 0 0 21,14 Z");
     public static Geometry Check { get; } = Make("M5,12 L10,17 L19,7");
+    public static Geometry Plus { get; } = Make("M12,3 V21 M3,12 H21");
+    public static Geometry TracePicture { get; } = Make("M3,8 V3 H8 M16,3 H21 V8 M21,16 V21 H16 M8,21 H3 V16 M6,16 L11,8 L14,12 L16,10 L18,16 Z");
     public static Geometry Close { get; } = Make("M5,5 L19,19 M19,5 L5,19");
     public static Geometry Folder { get; } = Make("M2,7 Q2,5 4,5 H9 L12,8 H20 Q22,8 22,10 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,11 H22");
     public static Geometry CheckCircle { get; } = Make("M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,12 L11,15 L16,9");

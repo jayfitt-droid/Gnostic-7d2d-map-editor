@@ -270,7 +270,8 @@ public partial class MainWindow
         TourTarget.Road => ToolTarget(BuildGroup, EditorTool.Road),
         TourTarget.Validate => ValidateAction,
         TourTarget.Export => ExportAction,
-        TourTarget.ImportPicture => ImportPictureTarget,
+        TourTarget.ImportPicture => ImportPictureTarget.IsVisible ? ImportPictureTarget
+            : ReplaceLandPictureTarget.IsVisible ? ReplaceLandPictureTarget : null,
         TourTarget.Picture => PictureToolTarget,
         TourTarget.Trace => _landTools.IsTracing ? ApplyTraceTarget : TraceTarget,
         TourTarget.Brush => BrushTarget,
