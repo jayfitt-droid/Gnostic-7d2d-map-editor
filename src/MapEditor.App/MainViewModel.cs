@@ -275,8 +275,8 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsRoadTool => SelectedTool == EditorTool.Road;
     public bool IsBridgeTool => SelectedTool == EditorTool.Bridge;
 
-    /// <summary>The Bridge tool's instruction and facts for the map card (#776), set by the tool.</summary>
-    [ObservableProperty] private string _bridgeInstruction = "";
+    /// <summary>The Bridge tool's card and facts for the map card (#776), set by the tool.</summary>
+    [ObservableProperty] private ToolCard _bridgeCard = ToolCard.Empty;
     [ObservableProperty] private IReadOnlyList<IReadOnlyList<FactRun>> _bridgeFacts = [];
 
     /// <summary>The deck's road height in metres (set by the tool; editable), and whether it has a plan or a selection.</summary>
@@ -308,7 +308,7 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsCameraPathTool => SelectedTool == EditorTool.CameraPath;
     public bool IsRulerTool => SelectedTool == EditorTool.Ruler;
 
-    /// <summary>The tools whose settings are in the tool panel (#773); the others have only their hint, on the map card.</summary>
+    /// <summary>The tools whose settings are in the tool panel (#773); the others have only the map card.</summary>
     public bool HasToolPanel => HasBrushSection || IsWaterTool || IsRoadTool || IsMountainRangeTool
         || IsTownTool || IsBridgeTool || IsPrefabTool || IsCameraPathTool;
 
@@ -418,7 +418,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         WaterLevel = value;
         PaintTools.First(t => t.Tool == EditorTool.Water).Hint = WaterHint(value);
-        OnPropertyChanged(nameof(CardInstruction)); // the map card shows the hint
+        OnPropertyChanged(nameof(MapCard)); // Water fill's card gives the sea level
     }
 
     [ObservableProperty] private RoadType _roadType = RoadType.Asphalt;
@@ -906,8 +906,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _townTraders = 1;
     public IReadOnlyList<int> TraderCounts { get; } = [0, 1, 2, 3, 4, 5];
 
-    /// <summary>The Town tool's instruction and facts for the map card, and what goes over its Build button (#776).</summary>
-    [ObservableProperty] private string _townInstruction = "";
+    /// <summary>The Town tool's card and facts for the map card, and what goes over its Build button (#776).</summary>
+    [ObservableProperty] private ToolCard _townCard = ToolCard.Empty;
     [ObservableProperty] private IReadOnlyList<IReadOnlyList<FactRun>> _townFacts = [];
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasTownWarning))] private string _townWarning = "";
     public bool HasTownWarning => TownWarning.Length > 0;
@@ -988,11 +988,12 @@ public sealed partial class MainViewModel : ObservableObject
     {
         base.OnPropertyChanged(e);
         if (e.PropertyName is nameof(SelectedTool) or nameof(HasWorld) or nameof(IsLandMode)
-            or nameof(TownInstruction) or nameof(TownFacts) or nameof(BridgeInstruction) or nameof(BridgeFacts)
+            or nameof(TownCard) or nameof(TownFacts) or nameof(BridgeCard) or nameof(BridgeFacts)
             or nameof(PlacementText) or nameof(SelectedPrefabInfo) or nameof(SelectedTrader) or nameof(Traders) or nameof(PickingReplacement)
-            or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts))
+            or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts)
+            or nameof(CanBuildMountainRange))
         {
-            base.OnPropertyChanged(nameof(CardInstruction));
+            base.OnPropertyChanged(nameof(MapCard));
             base.OnPropertyChanged(nameof(CardFactLines));
             base.OnPropertyChanged(nameof(CardFacts));
         }
@@ -1047,40 +1048,64 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- map card (#773) -----------------------------------------------------
 
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CardInstruction))]
-    private string _landInstruction = "";
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MapCard))]
+    private ToolCard _landCard = ToolCard.Empty;
 
-    /// <summary>The brushes that have painted a stroke: their instruction stays off the map card until the editor closes.</summary>
+    /// <summary>Whether the map card shows only its header and facts, for every tool (#911).</summary>
+    [ObservableProperty] private bool _mapCardCollapsed;
+
+    /// <summary>The brushes that have painted a stroke: their text stays off the map card until the editor closes.</summary>
     private readonly HashSet<EditorTool> _usedBrushes = [];
 
     /// <summary>
-    /// A stroke of this tool changed the world. Road is no brush: its Shift+drag eraser leaves its instruction on the card.
+    /// A stroke of this tool changed the world. Road is no brush: its Shift+drag eraser leaves its text on the card.
     /// </summary>
     public void BrushUsed(EditorTool tool)
     {
-        if (tool != EditorTool.Road && _usedBrushes.Add(tool)) OnPropertyChanged(nameof(CardInstruction));
+        if (tool != EditorTool.Road && _usedBrushes.Add(tool)) OnPropertyChanged(nameof(MapCard));
     }
 
-    /// <summary>
-    /// What to do now, first on the map card: the tool's hint (a brush's only until its first stroke), or what Town,
-    /// Bridge, Prefabs and Trader wait for now.
-    /// </summary>
-    public string CardInstruction =>
-        IsLandMode ? LandInstruction
-        : !WorldToolsVisible ? ""
-        : IsTownTool ? TownInstruction
-        : IsBridgeTool ? BridgeInstruction
-        : IsPrefabTool ? PlacementInstruction
-        : _usedBrushes.Contains(SelectedTool) ? "" : CurrentTool.Hint;
+    /// <summary>What to do now, and the keys for it, on the map card (a brush's only until its first stroke).</summary>
+    public ToolCard MapCard =>
+        IsLandMode ? LandCard
+        : !WorldToolsVisible || _usedBrushes.Contains(SelectedTool) ? ToolCard.Empty
+        : SelectedTool switch
+        {
+            EditorTool.Select => ToolCards.Select,
+            EditorTool.MultiSelect => ToolCards.MultiSelect,
+            EditorTool.CameraPath => ToolCards.CameraPath,
+            EditorTool.Ruler => ToolCards.Ruler,
+            EditorTool.Raise => ToolCards.RaiseGround,
+            EditorTool.Lower => ToolCards.LowerGround,
+            EditorTool.Flatten => ToolCards.Flatten,
+            EditorTool.Smooth => ToolCards.Smooth,
+            EditorTool.Noise => ToolCards.Roughen,
+            EditorTool.Erode => ToolCards.Erode,
+            EditorTool.Stamp => ToolCards.Stamp,
+            EditorTool.MountainRange => ToolCards.MountainRange(CanBuildMountainRange),
+            EditorTool.Biome => ToolCards.Biome,
+            EditorTool.Radiation => ToolCards.Radiation,
+            EditorTool.Water => ToolCards.Water(SeaLevel),
+            EditorTool.Road => ToolCards.Road,
+            EditorTool.Bridge => BridgeCard,
+            EditorTool.Town => TownCard,
+            EditorTool.Prefab => PrefabToolCard,
+            EditorTool.Trader => ToolCards.Trader(any: Traders.Count > 0),
+            EditorTool.Spawn => ToolCards.Spawn,
+            EditorTool.GenerateArea => ToolCards.GenerateArea,
+            EditorTool.Features => ToolCards.Features,
+            EditorTool.RoadPlan => ToolCards.RoadPlan,
+            _ => ToolCard.Empty,
+        };
 
-    private string PlacementInstruction =>
-        IsTraderTool ? Traders.Count == 0 ? "No trader prefabs found. Set the game folder under Edit > Game Folder." : CurrentTool.Hint
-        : SelectedGroup is not null ? GroupPlan?.Blocked is not null ? ToolCardText.GroupBlocked : ToolCardText.GroupPlace
-        : PickingReplacement ? "Pick the replacement in the Prefabs tab, then click Replace on the card."
-        : SelectedPrefabInfo is null ? "Pick a prefab in the Prefabs tab to place it, or click one on the map to select it."
-        : "Click to place it. Q and E turn it.";
+    private ToolCard PrefabToolCard =>
+        SelectedGroup is not null ? ToolCards.Group(blocked: GroupPlan?.Blocked is not null)
+        : PickingReplacement ? ToolCards.PrefabReplace
+        : SelectedPrefabInfo is not null ? ToolCards.PrefabPlace
+        : HasPrefabSelection ? ToolCards.PrefabSelected
+        : ToolCards.PrefabPick;
 
-    /// <summary>The changing text under the instruction, line by line.</summary>
+    /// <summary>The changing facts under the map card's keys, line by line.</summary>
     public IReadOnlyList<IReadOnlyList<FactRun>> CardFactLines
     {
         get

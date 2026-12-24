@@ -57,7 +57,7 @@ public sealed partial class LandToolController
     [ObservableProperty] private int _traceCleanUp = 30;
     [ObservableProperty] private int _traceSmooth = 20;
     [ObservableProperty] private bool _traceInvert;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(Instruction))] private bool _pickSeaColour;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(Card))] private bool _pickSeaColour;
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasSmallTraceIslands), nameof(SmallTraceIslandsText))]
     private int _smallTraceIslands;
 
@@ -272,7 +272,7 @@ public sealed partial class LandToolController
         OnPropertyChanged(nameof(IsTracing));
         OnPropertyChanged(nameof(CanUseLandTools));
         OnPropertyChanged(nameof(PanelTitle));
-        OnPropertyChanged(nameof(Instruction));
+        OnPropertyChanged(nameof(Card));
         OnTraceAvailabilityChanged();
         ShowPicture();
         UpdateBrushCursor();

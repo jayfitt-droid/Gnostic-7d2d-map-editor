@@ -1,37 +1,17 @@
 namespace MapEditor.Core.Ops;
 
-/// <summary>A piece of a fact on the map card; the main numbers are strong.</summary>
+/// <summary>A piece of text on the map card. The mouse actions and the main numbers are strong.</summary>
 public readonly record struct FactRun(string Text, bool Strong = false);
 
 /// <summary>A planned town, as the map card tells it.</summary>
 public readonly record struct TownFactValues(string Township, int MinTiles, int MaxTiles, int Tiles, int Pois, int Traders, int Parts,
     int Ground, int Replaced, int Roads, int RoadsOff);
 
-/// <summary>Tool instructions and facts for the map card, and text for build controls.</summary>
+/// <summary>Facts for the map card, and text for build controls. <see cref="ToolCards"/> has the instructions.</summary>
 public static class ToolCardText
 {
     /// <summary>Between two facts on a line; the card breaks a line here before it breaks a fact.</summary>
     public const string Separator = " · ";
-
-    public const string GroupPlace = "Click to place it. Q and E turn it.";
-    public const string GroupBlocked = "Can't place it here.";
-
-    public static string LandInstruction(LandTool tool, bool hasPicture, bool hasBoxes, bool tracing, bool pickSeaColour, bool brushUsed)
-    {
-        if (tracing) return pickSeaColour ? "Click the sea in the picture." : "Click an area on the map to switch it between land and sea.";
-        return tool switch
-        {
-            LandTool.Rectangle => "Drag to draw a box of land. Hold Alt while you drag over land to make water.",
-            LandTool.Outline => "Hold the mouse button and trace the coast. Hold Alt to cut out water.",
-            LandTool.Brush when !brushUsed => "Drag to paint land. Press [ or ] to change the brush size.",
-            LandTool.Erase when !brushUsed => "Drag to paint water. Press [ or ] to change the brush size.",
-            LandTool.Picture => hasPicture ? "Drag the picture to move it. Drag a corner to resize it."
-                : "Click Import picture... to add a picture to trace over.",
-            LandTool.Select => hasBoxes ? "Click a box to select it. Drag it to move it, or drag a handle to resize it."
-                : "No boxes yet. Draw one with Rectangle.",
-            _ => "",
-        };
-    }
 
     public static IReadOnlyList<IReadOnlyList<FactRun>> GroupFacts(PoiGroup group, PoiGroupPlan plan)
     {
@@ -58,18 +38,6 @@ public static class ToolCardText
         int decimals = Math.Max(0, (int)-Math.Log10(unit));
         return (Math.Round(value / unit) * unit).ToString("#,0." + new string('#', decimals));
     }
-
-    public const string TownStart = "Drag a rectangle from one corner of the town. Hold Alt to start it anywhere.";
-    public const string TownResize = "Drag the box's edges or corners to resize it.";
-    public const string TownRoadClick = " Click a link road to turn it off or on.";
-
-    public const string BridgeStart = "Click where the bridge starts, or click a bridge to select it.";
-    public const string BridgeAim = "Click where the bridge ends. It locks to north-south or east-west and whole 9 m pieces.";
-    public const string BridgePlanned = "Change the deck height if you like, then press Enter to build it with ramps.";
-    public const string BridgeSelected = "Drag the middle to move it. Drag a ramp or deck end to resize it.";
-
-    public static string TownInstruction(bool box, bool linkRoads) =>
-        !box ? TownStart : linkRoads ? TownResize + TownRoadClick : TownResize;
 
     /// <summary>The size of the box while it is dragged, before there is a plan.</summary>
     public static string TownBox(int across, int up, int cellMetres, int cells) =>
