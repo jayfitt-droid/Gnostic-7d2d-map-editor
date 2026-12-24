@@ -221,6 +221,12 @@ public sealed class AppSettings
     /// <summary>Checks for updates when the editor starts.</summary>
     public bool CheckForUpdatesAtStart { get; set; } = true;
 
+    /// <summary>Whether a quick tip shows when the editor starts on the start screen (#857).</summary>
+    public bool ShowTipsAtStart { get; set; } = true;
+
+    /// <summary>The index of the quick tip to show next. A list that got shorter starts over (#857).</summary>
+    public int NextTip { get; set; }
+
     /// <summary>Overrides the release feed for update checks (see Updates).</summary>
     public string? UpdateUrl { get; set; }
 

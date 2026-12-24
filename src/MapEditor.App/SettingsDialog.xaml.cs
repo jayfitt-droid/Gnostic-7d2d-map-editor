@@ -24,7 +24,7 @@ public partial class SettingsDialog : Window
     public bool IsModernTheme { get; }
 
     internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours,
-        bool autosave, bool checkForUpdates, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow,
+        bool autosave, bool checkForUpdates, bool showTipsAtStart, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow,
         int saveBackupsToKeep, bool protectPlayerInFlight)
     {
         _main = main;
@@ -43,6 +43,7 @@ public partial class SettingsDialog : Window
         ColourDark.IsChecked = colours == ColourMode.Dark;
         Autosave.IsChecked = autosave;
         CheckForUpdates.IsChecked = checkForUpdates;
+        ShowTipsAtStart.IsChecked = showTipsAtStart;
         TeleportAfterExport.IsChecked = teleportAfterExport;
         ShowPlayerOnConnect.IsChecked = showPlayerOnConnect;
         EditorToFrontOnShow.IsChecked = editorToFrontOnShow;
@@ -146,6 +147,7 @@ public partial class SettingsDialog : Window
         {
             SettingId.Autosave => Autosave,
             SettingId.CheckForUpdates => CheckForUpdates,
+            SettingId.ShowTipsAtStart => ShowTipsAtStart,
             SettingId.TeleportAfterExport => TeleportAfterExport,
             SettingId.ShowPlayerOnConnect => ShowPlayerOnConnect,
             SettingId.EditorToFrontOnShow => EditorToFrontOnShow,
@@ -305,6 +307,9 @@ public partial class SettingsDialog : Window
 
     private void CheckForUpdates_Click(object sender, RoutedEventArgs e) =>
         _main.SetCheckForUpdatesAtStart(CheckForUpdates.IsChecked == true);
+
+    private void ShowTipsAtStart_Click(object sender, RoutedEventArgs e) =>
+        _main.SetShowTipsAtStart(ShowTipsAtStart.IsChecked == true);
 
     private void TeleportAfterExport_Click(object sender, RoutedEventArgs e) =>
         _main.SetTeleportAfterExport(TeleportAfterExport.IsChecked == true);

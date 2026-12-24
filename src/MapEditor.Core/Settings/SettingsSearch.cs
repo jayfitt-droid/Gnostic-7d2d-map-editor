@@ -3,7 +3,7 @@ namespace MapEditor.Core.Settings;
 public enum SettingId
 {
     Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder,
-    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow, SaveBackupsToKeep, ProtectPlayerInFlight
+    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow, SaveBackupsToKeep, ProtectPlayerInFlight, ShowTipsAtStart
 }
 
 public enum SettingsSection { General, Game, GameLink, Prefabs, Appearance }
@@ -22,6 +22,8 @@ public static class SettingsSearch
             "Keep a recovery copy of unsaved work."), "automatic save backup"),
         (new(SettingId.CheckForUpdates, SettingsSection.General, "Check for updates at start",
             "Show a prompt when a new version is available."), "startup release notification"),
+        (new(SettingId.ShowTipsAtStart, SettingsSection.General, "Show tips at startup",
+            "Show a quick tip when the editor starts on the start screen."), "help hints"),
         (new(SettingId.GameFolder, SettingsSection.Game, "Game folder",
             "Choose a recent install or browse for a folder."), "steam 7 days to die"),
         (new(SettingId.UserDataFolder, SettingsSection.Game, "User data folder",

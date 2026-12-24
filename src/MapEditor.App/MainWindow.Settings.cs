@@ -31,8 +31,7 @@ public partial class MainWindow
 
     private void OfferPrefabSources(string folder, PrefabLibrary prefabs)
     {
-        if (!Environment.UserInteractive || !IsVisible || Application.Current is not App app
-            || Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase)) return;
+        if (!Environment.UserInteractive || !IsVisible || Application.Current is not App app || IsSmokeTest) return;
         var counts = prefabs.OptionalSourceCounts();
         if (!PrefabSourceSettings.ShouldAsk(_settings.PrefabSourcesByGameFolder, folder, counts)
             || !_prefabPromptsOpen.Add(folder)) return;
@@ -105,7 +104,7 @@ public partial class MainWindow
         // A modal window disables its owner, so only the active editor may open Settings.
         if (!CanOpenSettings || !IsActive) return;
         var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
-            _vm.Autosave, _settings.CheckForUpdatesAtStart, _settings.TeleportAfterExport, _settings.ShowPlayerOnConnect,
+            _vm.Autosave, _settings.CheckForUpdatesAtStart, _settings.ShowTipsAtStart, _settings.TeleportAfterExport, _settings.ShowPlayerOnConnect,
             _settings.EditorToFrontOnShow, _settings.SaveBackupsToKeep, _settings.ProtectPlayerInFlight);
         _settingsDialog = dialog;
         bool restart;
