@@ -1111,7 +1111,7 @@ If there are no built towns, the editor shows only **Build towns, then plan road
 - A road from a town to a planned road uses the same surface as the planned road. You cannot join a bridge deck or the part of its approach next to the deck.
 - Check the route on the map as you drag. Release the mouse button to keep the route. Press **Esc** during the drag to cancel it. If the route cannot reach the pointer, the preview turns orange.
 - To return from another tool, choose **Select**. Click a planned road where there is no prefab or spawn point.
-- Click **Build roads** to build the planned roads and bridges in one undo step. If a planned road crosses a placed POI group, the editor does not build the plan and tells you what to do.
+- Click **Build roads** to build the planned roads and bridges in one undo step. If a planned road or bridge crosses a placed POI group, the editor does not build the plan. A warning tells you the reason and what to do.
 
 The plan stays visible when you change tabs. The project saves the plan. A warning above the Highways buttons shows when a town has no road or a road ends in the open. The warning tells you what **Build roads** will do and gives steps to change the plan. If you build while a town has no road, the town stays without a highway. A town has no road if its planned roads end in the open and do not reach another town or a built road.
 
