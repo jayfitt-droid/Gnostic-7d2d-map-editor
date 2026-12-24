@@ -1101,7 +1101,7 @@
                             <TextBlock DockPanel.Dock="Right" Text="{Binding PictureOpacity, StringFormat={}{0}%}" />
                             <TextBlock Text="Opacity" />
                         </DockPanel>
-                        <Slider Minimum="0" Maximum="100" Value="{Binding PictureOpacity}" IsSnapToTickEnabled="True"
+                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding PictureOpacity}" IsSnapToTickEnabled="True"
                                 TickFrequency="1" AutomationProperties.Name="Opacity" />
                         <CheckBox Content="Show picture" IsChecked="{Binding PictureVisible}" Margin="0,4,0,0" />
                         <WrapPanel Margin="0,4,0,0">
@@ -1115,7 +1115,7 @@
                             <TextBlock DockPanel.Dock="Right" Text="{Binding BrushSize, StringFormat={}{0} m}" />
                             <TextBlock Text="Brush size" />
                         </DockPanel>
-                        <Slider Minimum="32" Maximum="1024" Value="{Binding BrushSize}" IsSnapToTickEnabled="True" TickFrequency="2"
+                        <Slider Style="{StaticResource CompactSlider}" Minimum="32" Maximum="1024" Value="{Binding BrushSize}" IsSnapToTickEnabled="True" TickFrequency="2"
                                 AutomationProperties.Name="Brush size" />
                     </StackPanel>
                     <TextBlock Text="Box" Margin="0,12,0,4" />
@@ -1136,27 +1136,21 @@
                             <StackPanel>
                                 <TextBlock Text="Coast seed" Margin="0,0,0,4" />
                                 <DockPanel>
-                                    <Button DockPanel.Dock="Right" Margin="6,0,0,0" Click="RerollLandBox_Click" ToolTip="Give this box a new coast seed"
-                                            AutomationProperties.Name="Re-roll">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{x:Static local:Icons.Reroll}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,6,0" />
-                                            <TextBlock Text="Re-roll" VerticalAlignment="Center" />
-                                        </StackPanel>
-                                    </Button>
+                                    <Button Style="{StaticResource RerollLink}" DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="RerollLandBox_Click" ToolTip="Give this box a new coast seed" />
                                     <TextBox Text="{Binding CoastSeed, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
                                 </DockPanel>
                                 <DockPanel Margin="0,10,0,2">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Fill, StringFormat={}{0}%}" />
                                     <TextBlock Text="Fill" />
                                 </DockPanel>
-                                <Slider x:Name="LandFill" Minimum="10" Maximum="80" Value="{Binding Fill}"
+                                <Slider x:Name="LandFill" Style="{StaticResource CompactSlider}" Minimum="10" Maximum="80" Value="{Binding Fill}"
                                         IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Fill"
                                         ToolTip="How much of the box to fill" Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
                                 <DockPanel Margin="0,10,0,2">
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Roughness, StringFormat={}{0}%}" />
                                     <TextBlock Text="Roughness" />
                                 </DockPanel>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding Roughness}" IsSnapToTickEnabled="True" TickFrequency="5"
+                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding Roughness}" IsSnapToTickEnabled="True" TickFrequency="5"
                                         AutomationProperties.Name="Roughness" ToolTip="Higher values make a more ragged coast"
                                         Thumb.DragStarted="LandSlider_DragStarted" Thumb.DragCompleted="LandSlider_DragCompleted" />
                                 <TextBlock Text="A small island can disappear. Make this box larger or increase Fill."
@@ -1197,7 +1191,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding TraceTolerance, StringFormat={}{0}%}" />
                                     <TextBlock Text="Tolerance" />
                                 </DockPanel>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
+                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceTolerance}" IsSnapToTickEnabled="True"
                                         TickFrequency="1" AutomationProperties.Name="Tolerance" />
                             </StackPanel>
                             <StackPanel Visibility="{Binding ShowsSeaLevel, Converter={StaticResource BoolToVisibility}}">
@@ -1205,7 +1199,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSeaLevel, StringFormat={}{0}%}" />
                                     <TextBlock Text="Sea level" />
                                 </DockPanel>
-                                <Slider Minimum="0" Maximum="100" Value="{Binding TraceSeaLevel}" IsSnapToTickEnabled="True"
+                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSeaLevel}" IsSnapToTickEnabled="True"
                                         TickFrequency="1" AutomationProperties.Name="Sea level" />
                                 <CheckBox Content="Keep inland lakes" IsChecked="{Binding TraceKeepInlandLakes}" Margin="0,6,0,0" />
                             </StackPanel>
@@ -1213,13 +1207,13 @@
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding TraceCleanUp, StringFormat={}{0}%}" />
                                 <TextBlock Text="Clean up" />
                             </DockPanel>
-                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceCleanUp}" IsSnapToTickEnabled="True"
+                            <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceCleanUp}" IsSnapToTickEnabled="True"
                                     TickFrequency="1" AutomationProperties.Name="Clean up" />
                             <DockPanel Margin="0,10,0,2">
                                 <TextBlock DockPanel.Dock="Right" Text="{Binding TraceSmooth, StringFormat={}{0}%}" />
                                 <TextBlock Text="Smooth" />
                             </DockPanel>
-                            <Slider Minimum="0" Maximum="100" Value="{Binding TraceSmooth}" IsSnapToTickEnabled="True"
+                            <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding TraceSmooth}" IsSnapToTickEnabled="True"
                                     TickFrequency="1" AutomationProperties.Name="Smooth" />
                             <CheckBox Content="Invert" IsChecked="{Binding TraceInvert}" Margin="0,6,0,0" />
                             <ToggleButton Content="Pick sea colour" IsChecked="{Binding PickSeaColour}" Margin="0,6,0,0"
@@ -2566,7 +2560,7 @@
                                                 <!-- World seed: every stage's seed comes from it. -->
                                                 <TextBlock Text="World seed" Style="{StaticResource SettingsHeading}" Margin="0,8,0,8" />
                                                 <DockPanel IsEnabled="{Binding Generate.CanEdit}">
-                                                    <Button DockPanel.Dock="Right" MinWidth="60" Content="New" Margin="8,0,0,0" Click="GenerateNewWorldSeed_Click"
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource RerollLink}" Content="Re-roll" Margin="8,0,0,0" Click="GenerateNewWorldSeed_Click"
                                                             ToolTip="Pick a new world seed; every stage's seed follows it" />
                                                     <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.Seeds.World, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="World seed"
                                                              ToolTip="Gives each stage its seed, so the same seeds always make the same world" />
@@ -2794,7 +2788,7 @@
                                             <StackPanel Visibility="{Binding Generate.HasCoastSettings, Converter={StaticResource BoolToVisibility}}">
                                                 <DockPanel Margin="0,6,0,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="Coast seed" Style="{StaticResource GenLabel}" />
-                                                    <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="CoastReroll_Click"
+                                                    <Button DockPanel.Dock="Right" Style="{StaticResource RerollLink}" Content="Re-roll" Margin="6,0,0,0" Click="CoastReroll_Click"
                                                             ToolTip="Generate again with a new coastline; the terrain seed stays" />
                                                     <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left" Text="{Binding Generate.Seeds.Coast, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Coast seed" />
                                                 </DockPanel>
@@ -2802,21 +2796,21 @@
                                                     <TextBlock DockPanel.Dock="Left" Text="Land" Style="{StaticResource GenLabel}" />
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.LandPercent, StringFormat={}{0}%}" Width="36" TextAlignment="Right"
                                                                VerticalAlignment="Center" />
-                                                    <Slider Minimum="10" Maximum="80" Value="{Binding Generate.LandPercent}" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                    <Slider Style="{StaticResource CompactSlider}" Minimum="10" Maximum="80" Value="{Binding Generate.LandPercent}" IsSnapToTickEnabled="True" TickFrequency="1"
                                                             VerticalAlignment="Center" AutomationProperties.Name="Land share" ToolTip="Share of the map that is land" />
                                                 </DockPanel>
                                                 <DockPanel Margin="0,6,0,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="Rough coast" Style="{StaticResource GenLabel}" />
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.Roughness, StringFormat={}{0}%}" Width="36" TextAlignment="Right"
                                                                VerticalAlignment="Center" />
-                                                    <Slider Minimum="0" Maximum="100" Value="{Binding Generate.Roughness}" IsSnapToTickEnabled="True" TickFrequency="5"
+                                                    <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding Generate.Roughness}" IsSnapToTickEnabled="True" TickFrequency="5"
                                                             VerticalAlignment="Center" AutomationProperties.Name="Coastline roughness"
                                                             ToolTip="How ragged the coastline is: smooth at 0, bays and headlands at 100" />
                                                 </DockPanel>
                                                 <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.IsArchipelago, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock DockPanel.Dock="Left" Text="Islands" Style="{StaticResource GenLabel}" />
                                                     <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.Islands}" Width="36" TextAlignment="Right" VerticalAlignment="Center" />
-                                                    <Slider Minimum="2" Maximum="12" Value="{Binding Generate.Islands}" IsSnapToTickEnabled="True" TickFrequency="1"
+                                                    <Slider Style="{StaticResource CompactSlider}" Minimum="2" Maximum="12" Value="{Binding Generate.Islands}" IsSnapToTickEnabled="True" TickFrequency="1"
                                                             VerticalAlignment="Center" AutomationProperties.Name="Islands"
                                                             ToolTip="How many islands to start with; small ones may be dropped" />
                                                 </DockPanel>
@@ -2887,7 +2881,7 @@
                                             </StackPanel>
                                             <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.UsesBiomePattern, Converter={StaticResource BoolToVisibility}}">
                                                 <TextBlock DockPanel.Dock="Left" Text="Biome seed" Style="{StaticResource GenLabel}" />
-                                                <Button DockPanel.Dock="Right" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
+                                                <Button DockPanel.Dock="Right" Style="{StaticResource RerollLink}" Content="Re-roll" Margin="6,0,0,0" Click="BiomeReroll_Click"
                                                         ToolTip="Paint with a new biome seed on the current ground. Select Also repaint under towns to paint under existing towns." />
                                                 <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
                                                          Text="{Binding Generate.Seeds.Biome, UpdateSourceTrigger=LostFocus}" AutomationProperties.Name="Biome seed" />
@@ -2916,7 +2910,7 @@
                                                 <TextBlock DockPanel.Dock="Left" Text="Blend borders" Style="{StaticResource GenLabel}" />
                                                 <TextBlock DockPanel.Dock="Right" Text="{Binding Generate.BiomeBlendWidth, StringFormat={}{0} m}" Width="48"
                                                            TextAlignment="Right" VerticalAlignment="Center" />
-                                                <Slider Minimum="0" Maximum="256" Value="{Binding Generate.BiomeBlendWidth}" IsSnapToTickEnabled="True"
+                                                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="256" Value="{Binding Generate.BiomeBlendWidth}" IsSnapToTickEnabled="True"
                                                         TickFrequency="8" SmallChange="8" LargeChange="32" VerticalAlignment="Center"
                                                         AutomationProperties.Name="Blend borders" ToolTip="Width of the mix on each side of a biome border. Set to 0 for sharp borders." />
                                             </DockPanel>
@@ -2957,7 +2951,7 @@
                                                           ToolTip="Run erosion after shaping the terrain" />
                                                 <StackPanel Margin="16,0,0,0" Visibility="{Binding Generate.ErosionEnabled, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock Text="{Binding Generate.ErosionStrength, StringFormat=Strength {0:P0}}" Style="{StaticResource GenRowLabel}" />
-                                                    <Slider Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" Value="{Binding Generate.ErosionStrength}" AutomationProperties.Name="Erosion strength" />
+                                                    <Slider Style="{StaticResource CompactSlider}" Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" Value="{Binding Generate.ErosionStrength}" AutomationProperties.Name="Erosion strength" />
                                                     <DockPanel Margin="0,6,0,0">
                                                         <TextBlock DockPanel.Dock="Left" Text="Seed" Style="{StaticResource GenLabel}" />
                                                         <TextBox Style="{StaticResource GenNumberBox}" HorizontalContentAlignment="Left"
@@ -3542,7 +3536,7 @@
                                             </StackPanel>
 
                                             <TextBlock Text="POI difficulty" Style="{StaticResource SettingsHeading}" Margin="0,16,0,8" />
-                                            <Slider Minimum="-100" Maximum="100" SmallChange="10" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="5"
+                                            <Slider Style="{StaticResource CompactSlider}" Minimum="-100" Maximum="100" SmallChange="10" LargeChange="25" IsSnapToTickEnabled="True" TickFrequency="5"
                                                     Value="{Binding Generate.WildernessTier}" AutomationProperties.Name="Tier mix"
                                                     ToolTip="Left for easier POIs, right for harder ones; the middle is the game's mix" />
                                             <Grid Margin="0,4,0,0">
@@ -4118,73 +4112,6 @@
                         </Setter.Value>
                     </Setter>
                 </Style>
-                <ControlTemplate x:Key="ToolPanelTrackButton" TargetType="RepeatButton">
-                    <Border Background="Transparent">
-                        <Border x:Name="Bar" Height="3" CornerRadius="1.5"
-                                Background="{DynamicResource ControlStrongFillColorDefaultBrush}" />
-                    </Border>
-                    <ControlTemplate.Triggers>
-                        <Trigger Property="Command" Value="{x:Static Slider.DecreaseLarge}">
-                            <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-                <Style x:Key="ToolPanelSlider" TargetType="Slider">
-                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
-                    <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-                    <Setter Property="Height" Value="22" />
-                    <Setter Property="Template">
-                        <Setter.Value>
-                            <ControlTemplate TargetType="Slider">
-                                <!-- Fluent's RepeatButton alignment would leave the bar at its desired width of zero. -->
-                                <Track x:Name="PART_Track" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
-                                    <Track.DecreaseRepeatButton>
-                                        <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"
-                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                      Template="{StaticResource ToolPanelTrackButton}" />
-                                    </Track.DecreaseRepeatButton>
-                                    <Track.IncreaseRepeatButton>
-                                        <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"
-                                                      HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                                                      Template="{StaticResource ToolPanelTrackButton}" />
-                                    </Track.IncreaseRepeatButton>
-                                    <Track.Thumb>
-                                        <Thumb Width="18" Height="22" Focusable="False">
-                                            <Thumb.Template>
-                                                <ControlTemplate TargetType="Thumb">
-                                                    <Grid Background="Transparent">
-                                                        <Ellipse x:Name="ThumbCircle" Width="14" Height="14" StrokeThickness="1"
-                                                                 Fill="{DynamicResource AccentFillColorDefaultBrush}"
-                                                                 Stroke="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
-                                                    </Grid>
-                                                    <ControlTemplate.Triggers>
-                                                        <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=Window}}" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
-                                                            <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
-                                                            <Setter TargetName="ThumbCircle" Property="StrokeThickness" Value="2" />
-                                                            <Setter TargetName="ThumbCircle" Property="Stroke" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
-                                                        </DataTrigger>
-                                                        <Trigger Property="IsMouseOver" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
-                                                        </Trigger>
-                                                        <Trigger Property="IsDragging" Value="True">
-                                                            <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorTertiaryBrush}" />
-                                                        </Trigger>
-                                                    </ControlTemplate.Triggers>
-                                                </ControlTemplate>
-                                            </Thumb.Template>
-                                        </Thumb>
-                                    </Track.Thumb>
-                                </Track>
-                            </ControlTemplate>
-                        </Setter.Value>
-                    </Setter>
-                    <Style.Triggers>
-                        <Trigger Property="IsEnabled" Value="False">
-                            <Setter Property="Opacity" Value="0.45" />
-                        </Trigger>
-                    </Style.Triggers>
-                </Style>
                 <Style x:Key="ToolPanelKeyCap" TargetType="Border">
                     <Setter Property="Background" Value="{DynamicResource ControlFillColorDefaultBrush}" />
                     <Setter Property="BorderBrush" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
@@ -4192,12 +4119,6 @@
                     <Setter Property="CornerRadius" Value="3" />
                     <Setter Property="Padding" Value="4,1" />
                     <Setter Property="Margin" Value="0,0,5,0" />
-                </Style>
-                <Style x:Key="ToolPanelReroll" TargetType="Button" BasedOn="{StaticResource FlatButton}">
-                    <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-                    <Setter Property="FontWeight" Value="SemiBold" />
-                    <Setter Property="FontSize" Value="13" />
-                    <Setter Property="Padding" Value="2,3" />
                 </Style>
                 <Style x:Key="ToolPanelCheck" TargetType="CheckBox" BasedOn="{StaticResource {x:Type CheckBox}}">
                     <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
@@ -4276,7 +4197,7 @@
                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding SizeText}" />
                             <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
                         </DockPanel>
-                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
+                        <Slider Style="{StaticResource CompactSlider}" Minimum="{Binding SizeMin}" Maximum="{Binding SizeMax}" Value="{Binding SizeValue}"
                                 AutomationProperties.Name="Brush size" />
                     </StackPanel>
                 </DataTemplate>
@@ -4298,7 +4219,7 @@
                                     </Border>
                                 </StackPanel>
                             </DockPanel>
-                            <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding BrushRotation}" AutomationProperties.Name="Brush rotation" />
+                            <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="359" Value="{Binding BrushRotation}" AutomationProperties.Name="Brush rotation" />
                         </StackPanel>
                     </StackPanel>
                 </DataTemplate>
@@ -4603,7 +4524,7 @@
                                             <Border Grid.Column="1" Width="1" Height="9" HorizontalAlignment="Left"
                                                 Background="{DynamicResource TextFillColorPrimaryBrush}" />
                                         </Grid>
-                                        <Slider x:Name="MountainHeightSlider" Style="{StaticResource ToolPanelSlider}"
+                                        <Slider x:Name="MountainHeightSlider" Style="{StaticResource CompactSlider}"
                                                 Minimum="-200" Maximum="250" Value="{Binding MountainRangeHeight}"
                                                 TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Height" />
                                     </Grid>
@@ -4612,14 +4533,14 @@
                                                     Content="{Binding MountainRangeSlopeWidth}" ContentStringFormat="{}{0} m" />
                                         <TextBlock Text="Slope width" Style="{StaticResource ToolPanelSliderLabel}" />
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="50" Maximum="1000" Value="{Binding MountainRangeSlopeWidth}"
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="50" Maximum="1000" Value="{Binding MountainRangeSlopeWidth}"
                                             TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Slope width" />
                                     <DockPanel Style="{StaticResource ToolPanelSliderRow}">
                                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
                                                     Content="{Binding MountainRangeRidgeSpacing}" ContentStringFormat="{}{0} m" />
                                         <TextBlock Text="Ridge spacing" Style="{StaticResource ToolPanelSliderLabel}" />
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="100" Maximum="2000" Value="{Binding MountainRangeRidgeSpacing}"
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="100" Maximum="2000" Value="{Binding MountainRangeRidgeSpacing}"
                                             TickFrequency="10" IsSnapToTickEnabled="True" AutomationProperties.Name="Ridge spacing" />
                                 </StackPanel>
                             </Border>
@@ -4634,28 +4555,21 @@
                                                     Content="{Binding MountainRangeRoughness}" ContentStringFormat="{}{0}%" />
                                         <TextBlock Text="Roughness" Style="{StaticResource ToolPanelSliderLabel}" />
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeRoughness}"
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeRoughness}"
                                             TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Roughness" />
                                     <DockPanel Style="{StaticResource ToolPanelSliderRow}">
                                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
                                                     Content="{Binding MountainRangeCraggyPeaks}" ContentStringFormat="{}{0}%" />
                                         <TextBlock Text="Craggy peaks" Style="{StaticResource ToolPanelSliderLabel}" />
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeCraggyPeaks}"
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding MountainRangeCraggyPeaks}"
                                             TickFrequency="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Craggy peaks" />
                                 </StackPanel>
                             </Border>
                             <Border Style="{StaticResource ToolPanelSection}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}"
-                                                AutomationProperties.Name="Re-roll" Click="MountainRangeReroll_Click">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
-                                                      Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="Re-roll" />
-                                            </StackPanel>
-                                        </Button>
+                                        <Button DockPanel.Dock="Right" Content="Re-roll" Style="{StaticResource RerollLink}" Click="MountainRangeReroll_Click" />
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{x:Static local:Icons.Hash}" Style="{StaticResource ToolPanelIcon}" />
                                             <TextBlock Text="Seed" Style="{StaticResource ToolPanelHeading}" />
@@ -4689,14 +4603,7 @@
                             <Border Style="{StaticResource ToolPanelSection}">
                                 <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
-                                        <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}" ToolTip="Plan again with a new seed"
-                                                AutomationProperties.Name="Re-roll" Click="TownReroll_Click">
-                                            <StackPanel Orientation="Horizontal">
-                                                <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
-                                                      Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                                <TextBlock Text="Re-roll" />
-                                            </StackPanel>
-                                        </Button>
+                                        <Button DockPanel.Dock="Right" Content="Re-roll" Style="{StaticResource RerollLink}" ToolTip="Plan again with a new seed" Click="TownReroll_Click" />
                                         <StackPanel Orientation="Horizontal">
                                             <Path Data="{x:Static local:Icons.Hash}" Style="{StaticResource ToolPanelIcon}" />
                                             <TextBlock Text="Seed" Style="{StaticResource ToolPanelHeading}" />
@@ -4778,14 +4685,7 @@
                         <StackPanel Visibility="{Binding IsPrefabTool, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel Margin="12,14,12,15" Visibility="{Binding IsTraderTool, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel Margin="0,0,0,5">
-                                    <Button DockPanel.Dock="Right" Style="{StaticResource ToolPanelReroll}" Padding="2,0" ToolTip="Pick another trader at random"
-                                            AutomationProperties.Name="Random" Click="TraderRandom_Click">
-                                        <StackPanel Orientation="Horizontal">
-                                            <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
-                                                  Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
-                                            <TextBlock Text="Random" />
-                                        </StackPanel>
-                                    </Button>
+                                    <Button DockPanel.Dock="Right" Content="Random" Style="{StaticResource RerollLink}" Padding="2,0" ToolTip="Pick another trader at random" Click="TraderRandom_Click" />
                                     <TextBlock Text="Trader" Style="{StaticResource ToolPanelPickerLabel}" Margin="0" VerticalAlignment="Center" />
                                 </DockPanel>
                                 <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding Traders}" SelectedItem="{Binding SelectedTrader}"
@@ -4829,13 +4729,13 @@
                                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Height}" ContentStringFormat="{}{0} m" />
                                             <TextBlock Text="Height above ground" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="5" Maximum="300" Value="{Binding Height}" TickFrequency="1"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="5" Maximum="300" Value="{Binding Height}" TickFrequency="1"
                                                 IsSnapToTickEnabled="True" AutomationProperties.Name="Height above ground" />
                                         <DockPanel Style="{StaticResource ToolPanelSliderRow}">
                                             <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}" Content="{Binding Speed}" ContentStringFormat="{}{0} m/s" />
                                             <TextBlock Text="Speed" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="2" Maximum="60" Value="{Binding Speed}" TickFrequency="1"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="2" Maximum="60" Value="{Binding Speed}" TickFrequency="1"
                                                 IsSnapToTickEnabled="True" AutomationProperties.Name="Speed" />
                                     </StackPanel>
                                 </Border>
@@ -4894,7 +4794,7 @@
                                                             Content="{Binding StrengthText}" />
                                             <TextBlock Text="Strength" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="{Binding StrengthMin}" Maximum="1" Value="{Binding StrengthValue}"
                                                 AutomationProperties.Name="Brush strength" />
                                     </StackPanel>
                                     <StackPanel Visibility="{Binding IsLayerBrush, Converter={StaticResource BoolToVisibility}}">
@@ -4942,7 +4842,7 @@
                                                             Content="{Binding NoiseScale}" ContentStringFormat="{}{0:0} m" />
                                             <TextBlock Text="Feature size" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="4" Maximum="400" Value="{Binding NoiseScale}"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="4" Maximum="400" Value="{Binding NoiseScale}"
                                                 AutomationProperties.Name="Feature size" />
                                     </StackPanel>
                                 </StackPanel>
@@ -4976,7 +4876,7 @@
                                             </Border>
                                         </StackPanel>
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="359" Value="{Binding StampRotation}" AutomationProperties.Name="Stamp rotation" />
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="359" Value="{Binding StampRotation}" AutomationProperties.Name="Stamp rotation" />
                                     <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Additive" IsChecked="{Binding StampAdditive}" ToolTip="Add height instead of blending" />
                                     <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Fill water" IsChecked="{Binding StampWater}"
                                               Visibility="{Binding ShowStampWaterOption, Converter={StaticResource BoolToVisibility}}"
@@ -4995,7 +4895,7 @@
                                                             Content="{Binding BiomeBrushBlend}" ContentStringFormat="{}{0:0}%" />
                                             <TextBlock Text="Blend" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushBlend}"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushBlend}"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Blend" />
                                     </StackPanel>
                                     <StackPanel Background="Transparent" ToolTip="How far the edge of the brush moves in and out. At 100%, the edge moves up to about half the radius. Set to 0% for a smooth edge.">
@@ -5004,7 +4904,7 @@
                                                             Content="{Binding BiomeBrushJitter}" ContentStringFormat="{}{0:0}%" />
                                             <TextBlock Text="Jitter" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushJitter}"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" Value="{Binding BiomeBrushJitter}"
                                                 IsSnapToTickEnabled="True" TickFrequency="1" SmallChange="1" LargeChange="10" AutomationProperties.Name="Jitter" />
                                     </StackPanel>
                                 </StackPanel>
@@ -5020,7 +4920,7 @@
                                                         Content="{Binding WaterLevel}" ContentStringFormat="{}{0:0} m" />
                                         <TextBlock Text="Water level" Style="{StaticResource ToolPanelSliderLabel}" />
                                     </DockPanel>
-                                    <Slider Style="{StaticResource ToolPanelSlider}" Minimum="1" Maximum="255" Value="{Binding WaterLevel}"
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="1" Maximum="255" Value="{Binding WaterLevel}"
                                             IsSnapToTickEnabled="True" TickFrequency="1" AutomationProperties.Name="Water level" />
                                 </StackPanel>
                             </Border>
@@ -5047,7 +4947,7 @@
                                                             Content="{Binding RoadEraserSize}" ContentStringFormat="{}{0:0} m" />
                                             <TextBlock Text="Size" Style="{StaticResource ToolPanelSliderLabel}" />
                                         </DockPanel>
-                                        <Slider Style="{StaticResource ToolPanelSlider}" Minimum="{x:Static local:MainViewModel.RoadEraserMin}" Maximum="{x:Static local:MainViewModel.RoadEraserMax}"
+                                        <Slider Style="{StaticResource CompactSlider}" Minimum="{x:Static local:MainViewModel.RoadEraserMin}" Maximum="{x:Static local:MainViewModel.RoadEraserMax}"
                                                 Value="{Binding RoadEraserSize}" AutomationProperties.Name="Eraser size" />
                                     </StackPanel>
                                     <TextBlock Text="Shape" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />

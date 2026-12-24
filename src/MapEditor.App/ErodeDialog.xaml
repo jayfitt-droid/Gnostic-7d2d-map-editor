@@ -6,7 +6,7 @@
         WindowStartupLocation="CenterOwner" ShowInTaskbar="False">
     <StackPanel Margin="20">
         <TextBlock Text="{Binding ElementName=StrengthSlider, Path=Value, StringFormat=Strength {0:P0}}" />
-        <Slider x:Name="StrengthSlider" Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" AutomationProperties.Name="Strength" />
+        <Slider x:Name="StrengthSlider" Style="{StaticResource CompactSlider}" Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" AutomationProperties.Name="Strength" />
         <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
             <CheckBox x:Name="WaterBox" Content="Water" />
             <CheckBox x:Name="WeatherBox" Content="Weather" Margin="16,0,0,0" />

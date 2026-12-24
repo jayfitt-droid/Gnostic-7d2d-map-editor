@@ -17,6 +17,74 @@
         <local:SeverityGlyphConverter x:Key="SeverityGlyph" />
         <local:FavouriteStarConverter x:Key="FavouriteStar" />
 
+        <ControlTemplate x:Key="CompactSliderTrackButton" TargetType="RepeatButton">
+            <Border Background="Transparent">
+                <Border x:Name="Bar" Height="3" CornerRadius="1.5"
+                        Background="{DynamicResource ControlStrongFillColorDefaultBrush}" />
+            </Border>
+            <ControlTemplate.Triggers>
+                <Trigger Property="Command" Value="{x:Static Slider.DecreaseLarge}">
+                    <Setter TargetName="Bar" Property="Background" Value="{DynamicResource AccentFillColorDefaultBrush}" />
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+        <Style x:Key="CompactSlider" TargetType="Slider">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="Height" Value="22" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <!-- Fluent's RepeatButton alignment would leave the bar at its desired width of zero. -->
+                        <Track x:Name="PART_Track" IsDirectionReversed="{TemplateBinding IsDirectionReversed}">
+                            <Track.DecreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.DecreaseLarge}" Focusable="False"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                              Template="{StaticResource CompactSliderTrackButton}" />
+                            </Track.DecreaseRepeatButton>
+                            <Track.IncreaseRepeatButton>
+                                <RepeatButton Command="{x:Static Slider.IncreaseLarge}" Focusable="False"
+                                              HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
+                                              Template="{StaticResource CompactSliderTrackButton}" />
+                            </Track.IncreaseRepeatButton>
+                            <Track.Thumb>
+                                <Thumb Width="18" Height="22" Focusable="False">
+                                    <Thumb.Template>
+                                        <ControlTemplate TargetType="Thumb">
+                                            <Grid Background="Transparent">
+                                                <Ellipse x:Name="ThumbCircle" Width="14" Height="14" StrokeThickness="1"
+                                                         Fill="{DynamicResource AccentFillColorDefaultBrush}"
+                                                         Stroke="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+                                            </Grid>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
+                                                    <Setter TargetName="ThumbCircle" Property="Width" Value="16" />
+                                                    <Setter TargetName="ThumbCircle" Property="Height" Value="16" />
+                                                    <Setter TargetName="ThumbCircle" Property="StrokeThickness" Value="2" />
+                                                    <Setter TargetName="ThumbCircle" Property="Stroke" Value="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorSecondaryBrush}" />
+                                                </Trigger>
+                                                <Trigger Property="IsDragging" Value="True">
+                                                    <Setter TargetName="ThumbCircle" Property="Fill" Value="{DynamicResource AccentFillColorTertiaryBrush}" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Thumb.Template>
+                                </Thumb>
+                            </Track.Thumb>
+                        </Track>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <Trigger Property="IsEnabled" Value="False">
+                    <Setter Property="Opacity" Value="0.45" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <DataTemplate x:Key="BiomeShareTemplate">
             <DockPanel Margin="0,1">
                 <Ellipse DockPanel.Dock="Left" Width="12" Height="12" Margin="0,0,6,0" VerticalAlignment="Center"
@@ -24,7 +92,7 @@
                          Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
                 <TextBlock DockPanel.Dock="Left" Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" Width="90" Margin="0" TextTrimming="CharacterEllipsis" />
                 <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                <Slider Minimum="0" Maximum="50" Value="{Binding Weight}" IsSnapToTickEnabled="True" TickFrequency="1"
+                <Slider Style="{StaticResource CompactSlider}" Minimum="0" Maximum="50" Value="{Binding Weight}" IsSnapToTickEnabled="True" TickFrequency="1"
                         VerticalAlignment="Center" AutomationProperties.Name="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}"
                         ToolTip="{Binding Weight}" />
             </DockPanel>
@@ -153,6 +221,25 @@
                             </Trigger>
                         </ControlTemplate.Triggers>
                     </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="RerollLink" TargetType="Button" BasedOn="{StaticResource FlatButton}">
+            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="FontSize" Value="13" />
+            <Setter Property="Padding" Value="2,3" />
+            <Setter Property="VerticalAlignment" Value="Center" />
+            <Setter Property="ContentTemplate">
+                <Setter.Value>
+                    <DataTemplate>
+                        <StackPanel Orientation="Horizontal">
+                            <Path Data="{x:Static local:Icons.Dice}" Style="{StaticResource IconPath}"
+                                  Width="13" Height="13" Margin="0,0,5,0" VerticalAlignment="Center" />
+                            <AccessText Text="{Binding}" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </DataTemplate>
                 </Setter.Value>
             </Setter>
         </Style>

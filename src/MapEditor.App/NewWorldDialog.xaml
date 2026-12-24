@@ -67,7 +67,7 @@
             <DockPanel Grid.Row="5" Grid.Column="1" x:Name="BlendBordersRow" Visibility="Collapsed">
                 <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=BlendBordersSlider, StringFormat={}{0} m}"
                            Width="48" TextAlignment="Right" />
-                <Slider x:Name="BlendBordersSlider" Minimum="0" Maximum="256" IsSnapToTickEnabled="True"
+                <Slider x:Name="BlendBordersSlider" Style="{StaticResource CompactSlider}" Minimum="0" Maximum="256" IsSnapToTickEnabled="True"
                         TickFrequency="8" SmallChange="8" LargeChange="32" VerticalAlignment="Center"
                         AutomationProperties.Name="Blend borders" ToolTip="Width of the mix on each side of a biome border. Set to 0 for sharp borders." />
             </DockPanel>
@@ -83,7 +83,7 @@
                     <ColumnDefinition Width="Auto" />
                 </Grid.ColumnDefinitions>
                 <TextBox x:Name="SeedBox" AutomationProperties.Name="Seed" />
-                <Button Grid.Column="1" Content="_Re-roll" Margin="8,4,0,4" Click="Reroll_Click" />
+                <Button Grid.Column="1" Style="{StaticResource RerollLink}" Content="_Re-roll" AutomationProperties.Name="Re-roll" Margin="8,4,0,4" Click="Reroll_Click" />
             </Grid>
 
             <Expander Grid.Row="8" Grid.ColumnSpan="2" Margin="0,8,0,0" IsExpanded="False"
@@ -147,19 +147,19 @@
                         <DockPanel Margin="0,2">
                             <TextBlock DockPanel.Dock="Left" Text="Land" Width="80" Margin="0" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=LandSlider, StringFormat={}{0:0}%}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                            <Slider x:Name="LandSlider" Minimum="10" Maximum="80" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                            <Slider x:Name="LandSlider" Style="{StaticResource CompactSlider}" Minimum="10" Maximum="80" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                                     AutomationProperties.Name="Land share" ToolTip="Share of the map that is land" />
                         </DockPanel>
                         <DockPanel Margin="0,2">
                             <TextBlock DockPanel.Dock="Left" Text="Rough coast" Width="80" Margin="0" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=RoughSlider, StringFormat={}{0:0}%}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                            <Slider x:Name="RoughSlider" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"
+                            <Slider x:Name="RoughSlider" Style="{StaticResource CompactSlider}" Minimum="0" Maximum="100" IsSnapToTickEnabled="True" TickFrequency="5" VerticalAlignment="Center"
                                     AutomationProperties.Name="Coastline roughness" ToolTip="How ragged the coastline is: smooth at 0, bays and headlands at 100" />
                         </DockPanel>
                         <DockPanel x:Name="IslandsRow" Margin="0,2">
                             <TextBlock DockPanel.Dock="Left" Text="Islands" Width="80" Margin="0" />
                             <TextBlock DockPanel.Dock="Right" Text="{Binding Value, ElementName=IslandsSlider}" Width="38" Margin="6,0,0,0" TextAlignment="Right" />
-                            <Slider x:Name="IslandsSlider" Minimum="2" Maximum="12" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
+                            <Slider x:Name="IslandsSlider" Style="{StaticResource CompactSlider}" Minimum="2" Maximum="12" IsSnapToTickEnabled="True" TickFrequency="1" VerticalAlignment="Center"
                                     AutomationProperties.Name="Islands" ToolTip="How many islands to start with; small ones may be dropped" />
                         </DockPanel>
                         <DockPanel x:Name="PeninsulaRow">
