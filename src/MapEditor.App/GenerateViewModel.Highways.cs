@@ -95,10 +95,11 @@ public sealed partial class GenerateViewModel
     [ObservableProperty] private string _highwayStatus = "Not run yet.";
 
     public bool HasHighways => _settings.PlacedRoads.Count > 0;
+    public bool CanRemoveRoads => CanEdit && HasHighways;
 
     public RoadPlan? PlannedRoads { get; private set; }
     public bool HasRoadPlan => PlannedRoads is not null;
-    public bool CanEditRoadPlan => CanEdit && !EditorBusy && PlannedRoads is not null;
+    public bool CanEditRoadPlan => CanEdit && HasRoadPlan;
 
     public string RouteSettingsSummary => GenerateSettingsText.RouteSettings(WigglePercent, CausewayMax, SecondRoad);
 
@@ -130,6 +131,7 @@ public sealed partial class GenerateViewModel
     public void RefreshHighways()
     {
         OnPropertyChanged(nameof(HasHighways));
+        OnPropertyChanged(nameof(CanRemoveRoads));
         if (ReferenceEquals(PlannedRoads, _settings.RoadPlan)) return;
         bool hadPlan = PlannedRoads is not null;
         PlannedRoads = _settings.RoadPlan;

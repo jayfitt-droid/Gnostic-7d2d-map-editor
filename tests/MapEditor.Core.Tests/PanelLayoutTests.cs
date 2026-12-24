@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using System.Xml.Linq;
 
 namespace MapEditor.Core.Tests;
@@ -61,6 +62,41 @@ public sealed class PanelLayoutTests
         Assert.Equal(Lefts(section, "Padding"), Lefts(pins, "Margin"));
     }
 
+    [Fact]
+    public void Generate_buttons_are_off_while_the_editor_is_busy()
+    {
+        var busyAware = BusyAwareProperties().Select(name => $"{{Binding Generate.{name}}}").ToHashSet();
+        // These don't change the world or its settings. The items in a "..." menu are checked on their own.
+        string[] stayOn = ["GenerateCancel_Click", "UserManual_Click", "MoreStageActions_Click"];
+        var panel = Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "GeneratePanel");
+        var actions = panel.Descendants()
+            .Where(e => e.Name.LocalName is "Button" or "MenuItem" && !stayOn.Contains((string?)e.Attribute("Click"))).ToList();
+        Assert.NotEmpty(actions);
+        Assert.Empty(actions
+            .Where(e => !e.AncestorsAndSelf().Any(a => (string?)a.Attribute("IsEnabled") is { } enabled && busyAware.Contains(enabled)))
+            .Select(e => (string?)e.Attribute("Click") ?? e.ToString()));
+    }
+
+    [Fact]
+    public void Generate_tells_its_buttons_when_the_editor_gets_busy()
+    {
+        string source = GenerateSource();
+        Assert.Matches(@"bool CanEdit => [^;]*!EditorBusy\b", source);
+        foreach (string field in (string[])["_editorBusy", "_isRunning", "_hasWorld"])
+        {
+            // The attributes directly above the field.
+            string attributes = Regex.Match(source, @"((?:\[[^\]]*\]\s*)+)private bool " + field + ";").Groups[1].Value;
+            Assert.All(BusyAwareProperties(), name => Assert.Contains($"nameof({name})", attributes));
+        }
+    }
+
+    /// <summary>CanEdit and the Generate panel's properties that build on it.</summary>
+    private static List<string> BusyAwareProperties() =>
+        ["CanEdit", .. Regex.Matches(GenerateSource(), @"public bool (\w+) => CanEdit &&").Select(m => m.Groups[1].Value)];
+
+    private static string GenerateSource() => string.Join("\n",
+        Directory.GetFiles(AppFolder(), "GenerateViewModel*.cs").Select(File.ReadAllText));
+
     private static XElement[] Buttons(params string[] clicks) => clicks.Select(Button).ToArray();
 
     private static XElement Button(string click) =>
@@ -76,13 +112,15 @@ public sealed class PanelLayoutTests
         .Where(e => e.Name.LocalName == "Setter" && (string?)e.Attribute("Property") == property)
         .Select(e => ((string)e.Attribute("Value")!).Split(',')[0]).ToList();
 
-    private static XDocument LoadMainWindow()
+    private static XDocument LoadMainWindow() => XDocument.Load(Path.Combine(AppFolder(), "MainWindow.xaml"));
+
+    private static string AppFolder()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MapEditor.slnx")))
             directory = directory.Parent;
 
         Assert.NotNull(directory);
-        return XDocument.Load(Path.Combine(directory.FullName, "src", "MapEditor.App", "MainWindow.xaml"));
+        return Path.Combine(directory.FullName, "src", "MapEditor.App");
     }
 }
