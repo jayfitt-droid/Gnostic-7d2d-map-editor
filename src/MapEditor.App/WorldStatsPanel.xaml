@@ -88,9 +88,9 @@
                     <ColumnDefinition Width="60" />
                     <ColumnDefinition Width="42" />
                 </Grid.ColumnDefinitions>
-                <DockPanel VerticalAlignment="Center">
+                <DockPanel VerticalAlignment="Center" ToolTip="{Binding Tooltip}" Background="Transparent">
                     <Ellipse Width="8" Height="8" Margin="0,0,6,0" Fill="{Binding Color, Converter={StaticResource RgbToBrush}}"
-                             Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" />
+                             Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}" />
                     <TextBlock Text="{Binding Label}" Style="{StaticResource StatsLabel}" TextWrapping="WrapWithOverflow" />
                 </DockPanel>
                 <TextBlock Grid.Column="1" Text="{Binding Percent, StringFormat={}{0:0.0}%}" TextAlignment="Right"

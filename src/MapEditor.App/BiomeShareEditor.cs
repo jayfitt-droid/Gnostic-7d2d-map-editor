@@ -1,4 +1,5 @@
 using CommunityToolkit.Mvvm.ComponentModel;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
@@ -41,6 +42,8 @@ public sealed class BiomeShareRow(BiomeShare share) : ObservableObject
 {
     public string Name => share.Name;
     public uint Color => share.Color;
+    /// <summary>The biome for the dot and its tooltip.</summary>
+    public BiomeDefinition Biome { get; } = new(share.Name, share.Color);
 
     private int _weight = share.Weight;
     public int Weight

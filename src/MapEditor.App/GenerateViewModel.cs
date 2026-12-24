@@ -3,7 +3,6 @@ using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
-using BiomeMap = MapEditor.Core.Ops.BiomeLayout;
 
 namespace MapEditor.App;
 
@@ -245,6 +244,7 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(LandBiomes));
         OnPropertyChanged(nameof(OneBiomeColor));
         LoadBiomeShares();
+        RefreshWildernessRequest();
     }
 
     public uint OneBiomeColor
@@ -437,7 +437,7 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     private RwgMixer? _mixer;
 
-    public sealed record WildernessChartRow(string Name, int Count, uint Color, double Fraction)
+    public sealed record WildernessChartRow(string Name, int Count, uint Color, double Fraction, string Tooltip)
     {
         public string AutomationName => $"{Name}: {Count:N0} requested";
     }
@@ -459,18 +459,14 @@ public sealed partial class GenerateViewModel : ObservableObject
         var (total, rows) = GenerateSettingsText.WildernessRequest(WildernessStage.Biomes
             .Select(biome => (biome, WildernessStage.CountFor(mixer, _settings.Wilderness, biome))));
         WildernessRequest = new(total, rows.Select(row =>
-            new WildernessChartRow(GameNames.Current.Biome(row.Biome), row.Count, BiomeMapColor(row.Biome), row.Fraction)).ToArray());
+        {
+            string name = GameNames.Current.Biome(row.Biome);
+            var biome = _biomeTable.FindByTag(row.Biome);
+            // Without the biome in biomes.xml there is no code to show, but the bar still needs a colour.
+            uint color = (biome ?? BiomeTable.Vanilla.FindByTag(row.Biome)!).DisplayColor;
+            return new WildernessChartRow(name, row.Count, color, row.Fraction, biome?.Tooltip ?? name);
+        }).ToArray());
     }
-
-    private static uint BiomeMapColor(string biome) => biome switch
-    {
-        "forest" => BiomeMap.ForestColor,
-        "burntforest" => BiomeMap.BurntColor,
-        "desert" => BiomeMap.DesertColor,
-        "snow" => BiomeMap.SnowColor,
-        "wasteland" => BiomeMap.WastelandColor,
-        _ => throw new ArgumentOutOfRangeException(nameof(biome), biome, "Unknown wilderness biome."),
-    };
 
     /// <summary>What the wilderness stage did last.</summary>
     [ObservableProperty] private string _wildernessStatus = "Not run yet.";
