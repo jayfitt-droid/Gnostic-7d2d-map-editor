@@ -815,6 +815,8 @@ An outlined circle shows **Nothing placed** when a stage ran and placed nothing.
 
 The selected stage shows its **Seed** and a **Help** button above its settings. Click **Help** to read about the stage. Click **Read more in the manual** in the Help text to open the stage's section in this manual. Open a group, for example **Sea level & erosion**, to see its settings. A closed group shows a summary. Scroll through the settings to make changes. The stage buttons stay at the bottom.
 
+The settings and the stage buttons are unavailable while the editor is busy, for example when it runs a stage, saves, or imports or exports a heightmap. You can still select a stage and read the Help text.
+
 Under the name of the selected stage, a status line tells you what the stage did last. Point to the line to read all of it. When you run or remove a stage, the full text also goes to the **Messages** panel (refer to [Read the messages](#read-the-messages)). A stage can also change the result of other stages, for example new terrain takes down towns. Then the text of each stage that changed goes to the panel. Undo and redo do not add these texts again.
 
 ### Use stages and tools together
