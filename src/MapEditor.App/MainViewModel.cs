@@ -147,9 +147,30 @@ public sealed partial class MainViewModel : ObservableObject
     private void RefreshPlaceable()
     {
         RefreshPrefabResults();
+        var previous = SelectedTrader; // read first: replacing the list can clear the picker's selection (#910)
         Traders = _generatorPrefabs.All.Where(p => p.IsTrader && !p.IsPart && !p.IsStreetTile)
             .OrderBy(p => GameNames.Current.Poi(p.Name), StringComparer.OrdinalIgnoreCase).ToList();
-        if (SelectedTrader is null || !Traders.Contains(SelectedTrader)) PickRandomTrader();
+        if (PrefabLibrary.ChooseSelection(Traders, previous) is { } kept) KeepSelection(() => SelectedTrader = kept);
+        else PickRandomTrader();
+    }
+
+    /// <summary>
+    /// True while a refreshed list gets its selection back (#910). That is no new pick, so it changes no rotation, tool,
+    /// group or replacement.
+    /// </summary>
+    private bool _keepingSelection;
+
+    private void KeepSelection(Action select)
+    {
+        _keepingSelection = true;
+        try
+        {
+            select();
+        }
+        finally
+        {
+            _keepingSelection = false;
+        }
     }
 
     private PrefabLibrary _prefabs = PrefabLibrary.Empty;
@@ -599,13 +620,15 @@ public sealed partial class MainViewModel : ObservableObject
             if (sizeIndex == 5 && big <= 100) return false;
             return MatchesWords(p.Name, p, words);
         }
+        var previous = SelectedPrefabInfo; // read first: replacing the list can clear the list's selection (#910)
         PrefabResults = CreatePrefabResultsView(Matches);
         PrefabResultsText = _prefabs.Count == 0
             ? "No prefabs loaded. Set the game folder under Edit > Game Folder."
             : PrefabCategory == "Favourites" && Favourites.Count == 0
                 ? "No favourites yet. Click the star beside a prefab to add it."
                 : $"{PrefabResults.Count:N0} of {_generatorPrefabs.Count:N0} prefabs";
-        if (SelectedPrefabInfo is not null && !PrefabResults.Contains(SelectedPrefabInfo)) SelectedPrefabInfo = null;
+        var kept = PrefabLibrary.ChooseSelection(PrefabResults.Cast<PrefabInfo>(), previous);
+        KeepSelection(() => SelectedPrefabInfo = kept);
     }
 
     /// <summary>Every search word must match the name, a tag or a zoning entry.</summary>
@@ -782,6 +805,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnSelectedPrefabInfoChanged(PrefabInfo? value)
     {
+        if (_keepingSelection) return;
         // Start a new pick facing north, the way RWG lines POIs up with their street.
         if (value is not null)
         {
@@ -828,7 +852,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     partial void OnSelectedTraderChanged(PrefabInfo? value)
     {
-        if (value is not null && IsTraderTool) PrefabRotation = value.RotationToFaceNorth & 3;
+        if (value is not null && IsTraderTool && !_keepingSelection) PrefabRotation = value.RotationToFaceNorth & 3;
     }
 
     /// <summary>

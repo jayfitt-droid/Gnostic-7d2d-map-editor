@@ -269,6 +269,13 @@ public sealed class PrefabLibrary
 
     public PrefabInfo? Find(string name) => _byName.GetValueOrDefault(name);
 
+    /// <summary>
+    /// The entry of <paramref name="choices"/> to select in place of <paramref name="previous"/>: the one with the same
+    /// name, whatever the case, or null. A game folder that is read again has new entries, which never equal the old ones.
+    /// </summary>
+    public static PrefabInfo? ChooseSelection(IEnumerable<PrefabInfo> choices, PrefabInfo? previous) =>
+        previous is null ? null : choices.FirstOrDefault(p => p.Name.Equals(previous.Name, StringComparison.OrdinalIgnoreCase));
+
     public static PrefabLibrary Load(GameInstall install) => Load(SourceRoots(install, null, null));
 
     /// <summary>
