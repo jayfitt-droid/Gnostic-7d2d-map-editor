@@ -1,6 +1,7 @@
 using System.Media;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MapEditor.Core.GameLink;
 
 namespace MapEditor.App;
@@ -15,8 +16,9 @@ public partial class RebuildConfirmDialog : Window
 {
     private readonly GameLinkRebuild.RebuildWarning _warning;
 
-    private RebuildConfirmDialog(GameLinkRebuild.RebuildWarning warning)
+    private RebuildConfirmDialog(GameLinkRebuild.RebuildWarning warning, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         _warning = warning;
         DataContext = warning;
@@ -24,7 +26,7 @@ public partial class RebuildConfirmDialog : Window
 
         var defaultButton = warning.CancelIsDefault ? CancelButton : RebuildButton;
         defaultButton.IsDefault = true;
-        defaultButton.SetResourceReference(StyleProperty, "AccentButtonStyle");
+        defaultButton.SetResourceReference(StyleProperty, "DialogAccentButton");
         Loaded += (_, _) =>
         {
             defaultButton.Focus();
@@ -33,6 +35,23 @@ public partial class RebuildConfirmDialog : Window
     }
 
     private void Rebuild_Click(object sender, RoutedEventArgs e) => DialogResult = true;
+
+    private void Details_Expanded(object sender, RoutedEventArgs e)
+    {
+        // Keep the footer in place while the newly revealed body content scrolls.
+        Height = ActualHeight;
+        SizeToContent = SizeToContent.Manual;
+        Dispatcher.InvokeAsync(() =>
+        {
+            if (DetailsLink.IsExpanded) DetailsSection.BringIntoView();
+        }, DispatcherPriority.Loaded);
+    }
+
+    private void Details_Collapsed(object sender, RoutedEventArgs e)
+    {
+        ClearValue(HeightProperty);
+        SizeToContent = SizeToContent.Height;
+    }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -50,9 +69,9 @@ public partial class RebuildConfirmDialog : Window
         e.Handled = true;
     }
 
-    public static bool Show(Window? owner, GameLinkRebuild.RebuildWarning warning)
+    public static bool Show(Window? owner, GameLinkRebuild.RebuildWarning warning, bool isModernTheme)
     {
-        var dialog = new RebuildConfirmDialog(warning);
+        var dialog = new RebuildConfirmDialog(warning, isModernTheme);
         if (owner is { IsLoaded: true })
             dialog.Owner = owner;
         else

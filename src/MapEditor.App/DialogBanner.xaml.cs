@@ -11,7 +11,7 @@ public partial class DialogBanner : UserControl
     public static readonly DependencyProperty HeadingProperty =
         DependencyProperty.Register(nameof(Heading), typeof(string), typeof(DialogBanner));
     public static readonly DependencyProperty SubtitleProperty =
-        DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(DialogBanner));
+        DependencyProperty.Register(nameof(Subtitle), typeof(string), typeof(DialogBanner), new PropertyMetadata(string.Empty));
     public static readonly DependencyProperty SubtitleDetailProperty =
         DependencyProperty.Register(nameof(SubtitleDetail), typeof(object), typeof(DialogBanner));
     public static readonly DependencyProperty ArtworkProperty =
