@@ -587,11 +587,11 @@ public sealed class PrefabGroupTests
     }
 
     [Theory]
-    [InlineData(1, false, "Raised 1 prefab 1 block.")]
-    [InlineData(1, true, "Raised 2 prefabs 1 block.")]
-    [InlineData(-1, false, "Lowered 1 prefab 1 block.")]
-    [InlineData(-1, true, "Lowered 2 prefabs 1 block.")]
-    [InlineData(-2, true, "Lowered 2 prefabs 2 blocks.")]
+    [InlineData(1, false, "rwg_tile_test is now at y 30.")]
+    [InlineData(1, true, "2 prefabs are now at y 30 to 41.")]
+    [InlineData(-1, false, "rwg_tile_test is now at y 28.")]
+    [InlineData(-1, true, "2 prefabs are now at y 28 to 39.")]
+    [InlineData(-2, true, "2 prefabs are now at y 27 to 38.")]
     public void Height_nudge_moves_prefabs_and_riders_and_reports_the_selected_prefabs(
         int blocks, bool selectRider, string expectedStatus)
     {
@@ -618,6 +618,24 @@ public sealed class PrefabGroupTests
         Assert.Equal(29, world.Prefabs[0].Position.Y);
         Assert.Equal(40, world.Prefabs[1].Position.Y);
         Assert.Equal(40, world.Prefabs[2].Position.Y);
+        Assert.Equal(expectedStatus, status);
+    }
+
+    [Theory]
+    [InlineData(1, 40, 40, 40, "3 prefabs are now at y 41.")]
+    [InlineData(-1, 40, 40, 40, "3 prefabs are now at y 39.")]
+    [InlineData(1, 46, 40, 43, "3 prefabs are now at y 41 to 47.")]
+    [InlineData(-1, 46, 40, 43, "3 prefabs are now at y 39 to 45.")]
+    [InlineData(-1, -2, -5, 0, "3 prefabs are now at y -6 to -1.")]
+    public void Height_nudge_reports_one_height_or_the_lowest_and_highest(int blocks, int y1, int y2, int y3, string expectedStatus)
+    {
+        var world = TestWorlds.Flat(1024);
+        PrefabInstance[] prefabs = [Add(world, Poi, -200, 0, y1), Add(world, Poi, -100, 0, y2), Add(world, Poi, 0, 0, y3)];
+        var group = new PrefabGroup(world, Library, prefabs, []);
+        string? status = null;
+
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Nudge height", s => status = group.NudgeHeight(blocks, s)));
+
         Assert.Equal(expectedStatus, status);
     }
 

@@ -24,7 +24,7 @@ public sealed class PrefabGroup
     private readonly PrefabLibrary _library;
     private readonly Func<PrefabInstance, bool> _isBridgePiece;
     private readonly HashSet<PrefabInstance> _prefabs;
-    private readonly int _selectedPrefabCount;
+    private readonly PrefabInstance[] _selectedPrefabs; // Without the riders that only come along.
     private readonly SpawnPoint[] _spawns;
     private readonly IReadOnlyDictionary<PrefabInstance, PrefabInstance> _riders;
     private readonly IReadOnlyDictionary<PrefabInstance, int>? _prefabHeightOffsets;
@@ -57,7 +57,7 @@ public sealed class PrefabGroup
         IReadOnlyList<PrefabInstance> source = shown ? world.ShownPrefabs : world.Prefabs;
         _prefabs = riders is null ? source.Where(p => selected.Contains(p) ||
             p.Group is { } group && selectedGroups.Contains(group)).ToHashSet() : selected;
-        _selectedPrefabCount = _prefabs.Count;
+        _selectedPrefabs = _prefabs.ToArray();
         _spawns = riders is null ? (shown ? world.ShownSpawns : world.Spawns).Where(selectedSpawns.Contains).ToArray() : selectedSpawns.ToArray();
         _riders = riders ?? PlacedGroupSites.CaptureRiders(world, library, source, _prefabs);
         _prefabs.UnionWith(_riders.Keys);
@@ -478,7 +478,7 @@ public sealed class PrefabGroup
     {
         if (MovementProblem() is { } problem) return problem;
         if (blocks == 0) return null;
-        if (_selectedPrefabCount == 0)
+        if (_selectedPrefabs.Length == 0)
             return _spawns.Length == 0 ? null : "Spawn points can't be raised or lowered. Select a prefab.";
 
         var groups = _prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!).ToArray();
@@ -494,11 +494,12 @@ public sealed class PrefabGroup
             edit.LevelAgain(session, heights: heights);
         }
         foreach (var p in _prefabs) p.Position = p.Position with { Y = p.Position.Y + blocks };
-        string action = blocks > 0 ? "Raised" : "Lowered";
-        long distance = Math.Abs((long)blocks);
-        string target = groups.Length == 1 && groups[0].Count() == _selectedPrefabCount
-            ? groups[0].Key.Name : $"{_selectedPrefabCount} prefab{(_selectedPrefabCount == 1 ? "" : "s")}";
-        return $"{action} {target} {distance} block{(distance == 1 ? "" : "s")}.";
+        int low = _selectedPrefabs.Min(p => p.Position.Y), high = _selectedPrefabs.Max(p => p.Position.Y);
+        string height = low == high ? $"y {low}" : $"y {low} to {high}";
+        if (groups.Length == 1 && groups[0].Count() == _selectedPrefabs.Length) return $"{groups[0].Key.Name} is now at {height}.";
+        return _selectedPrefabs.Length == 1
+            ? $"{_selectedPrefabs[0].Name} is now at {height}."
+            : $"{_selectedPrefabs.Length} prefabs are now at {height}.";
     }
 
     /// <summary>Turns the placed groups in the selection into normal prefabs.</summary>
