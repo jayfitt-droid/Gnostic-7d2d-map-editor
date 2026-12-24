@@ -249,6 +249,7 @@
                                 <ListBox.ItemContainerStyle>
                                     <Style TargetType="ListBoxItem" BasedOn="{StaticResource DialogListRow}">
                                         <Setter Property="Padding" Value="12" />
+                                        <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                     </Style>
                                 </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>

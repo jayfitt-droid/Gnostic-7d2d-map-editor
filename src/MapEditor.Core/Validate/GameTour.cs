@@ -12,6 +12,9 @@ public enum TourList { Issues, Traders, SpawnPoints, Tier5Pois, Towns }
 public sealed record TourStop(string Name, string Detail, int X, int Z, (int X, int Z, Facing? Facing) StandingCell)
 {
     public bool CanTeleport { get; init; } = true;
+
+    /// <summary>What a screen reader says for the stop's row.</summary>
+    public string AccessibleName => $"{Name}, {Detail}";
 }
 
 public static class GameTour
