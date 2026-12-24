@@ -154,7 +154,7 @@
                 <Setter.Value>
                     <ControlTemplate TargetType="ContentControl">
                         <Grid>
-                            <Image x:Name="Picture" Stretch="Uniform"
+                            <local:RoundedImage x:Name="Picture" Stretch="Uniform"
                                    Source="{Binding Content.PreviewImagePath, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource PreviewImage}}" />
                             <Border x:Name="Placeholder" Height="90" CornerRadius="4" Visibility="Collapsed"
                                     Background="{DynamicResource SubtleFillColorSecondaryBrush}">

@@ -35,12 +35,6 @@ public static class ToolCardText
         return lines;
     }
 
-    public static string PlacedGroup(int pieces, int width, int depth, int ground, int riders)
-    {
-        string text = $"{Count(pieces, "piece")}{Separator}{width} × {depth} m\nGround {ground} m";
-        return riders == 0 ? text : text + $"\n{Count(riders, "prefab")} on the group.";
-    }
-
     private static string Volume(double value)
     {
         double unit = Math.Pow(10, Math.Floor(Math.Log10(value)) - 2);
@@ -119,5 +113,5 @@ public static class ToolCardText
     public static string Plain(IEnumerable<IReadOnlyList<FactRun>> lines) =>
         string.Join("\n", lines.Select(line => string.Concat(line.Select(run => run.Text))));
 
-    private static string Count(int count, string one) => $"{count} {one}{(count == 1 ? "" : "s")}";
+    internal static string Count(int count, string one) => $"{count} {one}{(count == 1 ? "" : "s")}";
 }

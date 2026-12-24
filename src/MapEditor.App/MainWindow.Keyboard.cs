@@ -154,13 +154,7 @@ public partial class MainWindow
         if (_vm.IsMountainRangeTool && e.Key == Key.Enter)
         {
             if (FocusKeepsEnter()) return;
-            if (rangeSeedKey && Validation.GetHasError(MountainRangeSeedBox))
-            {
-                _vm.Status = "Enter a whole number from -2147483648 to 2147483647 for Seed.";
-                e.Handled = true;
-                return;
-            }
-            if (_mountainRangeTools.Accept()) { e.Handled = true; return; }
+            if (BuildMountainRange()) { e.Handled = true; return; }
         }
         if (_vm.IsBridgeTool)
         {
@@ -242,7 +236,7 @@ public partial class MainWindow
         _tools.EndStroke();
         if (_poiGroupTools.Cancel()) { _vm.Status = "Group placement canceled."; return; }
         if (_clipboard.Cancel()) { _vm.Status = "Paste canceled."; return; }
-        if (_vm.IsMountainRangeTool && _mountainRangeTools.Cancel(showStatus: true))
+        if (_vm.IsMountainRangeTool && CancelMountainRange())
         {
             Map.Focus();
             return;

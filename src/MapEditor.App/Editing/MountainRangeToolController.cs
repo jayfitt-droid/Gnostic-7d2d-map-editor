@@ -48,6 +48,10 @@ public sealed class MountainRangeToolController
     public bool IsDragging { get; private set; }
     public bool HasRange => _outline.Count != 0;
 
+    private bool CanBuild => _world is not null && (_planning is not null || _preview is not null);
+
+    private void UpdateButtons() => (_vm.CanBuildMountainRange, _vm.CanCancelMountainRange) = (CanBuild, HasRange);
+
     private void OnToolInput(object? sender, ToolInputEventArgs e)
     {
         if (_world is not { } world || !_vm.IsMountainRangeTool) return;
@@ -75,6 +79,7 @@ public sealed class MountainRangeToolController
             _outline.Add(point);
             _trace.Add(new Point(point.X + 0.5, world.Size - point.Z - 0.5));
         }
+        UpdateButtons();
         _map.ShowMountainRangeTrace(_trace, closed: e.Phase == ToolPhase.Up);
         if (e.Phase != ToolPhase.Up) return;
 
@@ -111,6 +116,7 @@ public sealed class MountainRangeToolController
         using var request = new CancellationTokenSource();
         CancellationToken cancel = request.Token;
         _planning = request;
+        UpdateButtons();
         try
         {
             if (debounce) await Task.Delay(60, cancel);
@@ -153,6 +159,7 @@ public sealed class MountainRangeToolController
         finally
         {
             if (ReferenceEquals(_planning, request)) _planning = null;
+            UpdateButtons();
         }
     }
 
@@ -217,6 +224,7 @@ public sealed class MountainRangeToolController
         IsDragging = false;
         _outline.Clear();
         _trace.Clear();
+        UpdateButtons();
         _map.ShowMountainRangeTrace(null);
         _map.ShowMountainRangePreview(null);
         if (queued && announceQueued) _vm.Status = "Range cancelled. The queued build was cancelled.";

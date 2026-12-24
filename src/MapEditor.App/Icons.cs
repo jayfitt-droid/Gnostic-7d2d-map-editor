@@ -72,7 +72,6 @@ public static class Icons
     public static Geometry Cursor { get; } = Make("M5,3 L5,19 L9,15 L12,21 L14.5,20 L11.5,14 L17,14 Z");
     public static Geometry Rectangle { get; } = Make("M3,5 H21 V19 H3 Z");
     public static Geometry Outline { get; } = Make("M4,14 C2,10 7,8 9,5 C12,1 14,6 17,6 C22,6 23,13 19,15 C16,17 16,21 12,20 C9,19 10,16 4,14 Z");
-    public static Geometry Shapes { get; } = Make("M3,9 A6,6 0 1 0 15,9 A6,6 0 1 0 3,9 Z M10,10 H21 V21 H10 Z");
     public static Geometry Circle { get; } = Make("M4,12 A8,8 0 1 0 20,12 A8,8 0 1 0 4,12 Z");
     public static Geometry Square { get; } = Make("M5,5 H19 V19 H5 Z");
     public static Geometry LinearSlope { get; } = Make("M2,16 H5 L19,7 H22 M2,19 H22");
@@ -114,6 +113,15 @@ public static class Icons
     public static Geometry Folder { get; } = Make("M2,7 Q2,5 4,5 H9 L12,8 H20 Q22,8 22,10 V18 Q22,20 20,20 H4 Q2,20 2,18 Z M2,11 H22");
     public static Geometry CheckCircle { get; } = Make("M21,12 A9,9 0 1 1 3,12 A9,9 0 1 1 21,12 M8,12 L11,15 L16,9");
     public static Geometry ChevronRight { get; } = Make("M9,5 L16,12 L9,19");
+    public static Geometry TurnLeft { get; } = Make("M4,7 A9,9 0 1 1 3,13 M4,2 V7 H9");
+    public static Geometry TurnRight { get; } = Make("M20,7 A9,9 0 1 0 21,13 M20,2 V7 H15");
+    public static Geometry ArrowUp { get; } = Make("M12,20 V4 M4,12 L12,4 L20,12");
+    public static Geometry ArrowDown { get; } = Make("M12,4 V20 M4,12 L12,20 L20,12");
+    public static Geometry Swap { get; } = Make("M3,8 H21 M17,4 L21,8 M21,16 H3 M7,20 L3,16");
+    public static Geometry Star { get; } = Make("M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.2 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z");
+    public static Geometry Tag { get; } = Make("M3,3 H12 L21,12 L12,21 L3,12 Z M7.5,7.5 H7.7");
+    // As wide as it is high, so it turns around its middle.
+    public static Geometry Facing { get; } = Make("M12,3 L21,21 L12,16.5 L3,21 Z");
 
     private static Geometry Make(string data)
     {

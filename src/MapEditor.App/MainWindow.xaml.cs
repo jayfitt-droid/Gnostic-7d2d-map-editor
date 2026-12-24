@@ -1410,6 +1410,19 @@ public partial class MainWindow : Window
 
     private void TownReroll_Click(object sender, RoutedEventArgs e) => WithMapFocus(_townTools.Reroll);
     private void MountainRangeReroll_Click(object sender, RoutedEventArgs e) => WithMapFocus(_mountainRangeTools.Reroll);
+    private void MountainRangeBuild_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => BuildMountainRange());
+    private void MountainRangeCancel_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => CancelMountainRange());
+
+    /// <summary>Enter and the Build button. A bad number in the Seed box builds nothing: the range would get the last good seed.</summary>
+    private bool BuildMountainRange()
+    {
+        if (!Validation.GetHasError(MountainRangeSeedBox)) return _mountainRangeTools.Accept();
+        _vm.Status = "Enter a whole number from -2147483648 to 2147483647 for Seed.";
+        return true;
+    }
+
+    /// <summary>Esc and the Cancel button.</summary>
+    private bool CancelMountainRange() => _mountainRangeTools.Cancel(showStatus: true);
 
     private void TraderRandom_Click(object sender, RoutedEventArgs e) => WithMapFocus(_vm.PickRandomTrader);
     private void TownBuild_Click(object sender, RoutedEventArgs e) => WithMapFocus(() => _townTools.Accept());
