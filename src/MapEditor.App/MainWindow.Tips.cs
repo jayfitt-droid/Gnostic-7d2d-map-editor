@@ -2,38 +2,47 @@ using System.Windows;
 using System.Windows.Interop;
 using System.Windows.Threading;
 using MapEditor.Core.Messages;
+using MapEditor.Core.Tips;
 
 namespace MapEditor.App;
 
 public partial class MainWindow
 {
-    private bool _tipsOpened;
+    /// <summary>Set when a quick tip or What's new opens, so the start-up offer never shows a second one.</summary>
+    private bool _tipsOrNewsOpened;
 
     private static bool IsSmokeTest => Environment.GetCommandLineArgs().Contains("--smoke-test", StringComparer.OrdinalIgnoreCase);
 
-    private async Task OfferStartupTipAsync()
+    private StartupDialog NextStartupDialog => WhatsNew.AtStart(_settings.WhatsNewSeen, _settings.ShowTipsAtStart);
+
+    private async Task OfferStartupDialogAsync()
     {
-        if (!_settings.ShowTipsAtStart || IsSmokeTest || !Environment.UserInteractive) return;
+        if (NextStartupDialog == StartupDialog.None || IsSmokeTest || !Environment.UserInteractive) return;
 
         try
         {
             await Dispatcher.Yield(DispatcherPriority.ContextIdle);
-            if (!CanShowStartupTip()) return;
+            if (!CanShowStartupDialog()) return;
 
             // Game data can still be loading and might open the prefab source prompt.
             await _gameDataLoad;
-            if (CanShowStartupTip()) ShowTips();
+            if (!CanShowStartupDialog()) return;
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
-            ReportTipError(ex);
+            if (NextStartupDialog == StartupDialog.WhatsNew) ReportWhatsNewError(ex);
+            else ReportTipError(ex);
+            return;
         }
+
+        if (NextStartupDialog == StartupDialog.WhatsNew) ShowWhatsNew();
+        else ShowTips();
     }
 
-    private bool CanShowStartupTip()
+    private bool CanShowStartupDialog()
     {
         var activity = _documentController.Activity;
-        return IsLoaded && IsVisible && _settings.ShowTipsAtStart && !_tipsOpened
+        return IsLoaded && IsVisible && NextStartupDialog != StartupDialog.None && !_tipsOrNewsOpened
             && !activity.HasWorld && !activity.OpeningOrBusy && !activity.LandMode
             && !activity.ClosePending && !activity.ConfirmingClose && !activity.CloseConfirmed
             && IsWindowEnabled(new WindowInteropHelper(this).Handle)
@@ -48,7 +57,7 @@ public partial class MainWindow
         {
             var dialog = new TipsDialog(_vm.IsModernTheme, _settings.ShowTipsAtStart, _settings.NextTip,
                 SetShowTipsAtStart, SaveNextTip) { Owner = this };
-            _tipsOpened = true;
+            _tipsOrNewsOpened = true;
             dialog.ShowDialog();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)

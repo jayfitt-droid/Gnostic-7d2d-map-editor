@@ -6,16 +6,6 @@
         SizeToContent="Height" WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
     <Window.Resources>
         <BooleanToVisibilityConverter x:Key="IssueVisibility" />
-        <Style x:Key="ExportLink" TargetType="Button" BasedOn="{StaticResource DialogIconButton}">
-            <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
-            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
-            <Setter Property="Width" Value="Auto" />
-            <Setter Property="Height" Value="Auto" />
-            <Setter Property="MinHeight" Value="28" />
-            <Setter Property="Padding" Value="4,0" />
-            <Setter Property="Cursor" Value="Hand" />
-            <Setter Property="FontWeight" Value="SemiBold" />
-        </Style>
         <Style x:Key="ExportAction" TargetType="RadioButton">
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
             <Setter Property="FontSize" Value="14" />
@@ -114,7 +104,7 @@
                 <Border Style="{StaticResource DialogSection}">
                     <StackPanel>
                         <DockPanel Margin="0,0,0,11">
-                            <Button DockPanel.Dock="Right" Style="{StaticResource ExportLink}" Click="GameFolder_Click"
+                            <Button DockPanel.Dock="Right" Style="{StaticResource DialogLinkButton}" Click="GameFolder_Click"
                                     AutomationProperties.Name="Use the game's GeneratedWorlds folder">
                                 <StackPanel Orientation="Horizontal">
                                     <Path Data="{x:Static local:Icons.Home}" Style="{StaticResource IconPath}" Width="13" Height="13" Margin="0,0,7,0" />

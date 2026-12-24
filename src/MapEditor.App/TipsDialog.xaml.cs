@@ -70,13 +70,7 @@ public partial class TipsDialog : Window
             string text = part.Text;
             if (text.EndsWith(' ') && i + 1 < parts.Length && parts[i + 1].Kind == TipPartKind.Key)
                 text = text[..^1] + '\u00a0';
-            var run = new Run(text);
-            if (part.Kind == TipPartKind.Bold)
-            {
-                run.FontWeight = FontWeights.SemiBold;
-                run.SetResourceReference(TextElement.ForegroundProperty, "TextFillColorPrimaryBrush");
-            }
-            TipBody.Inlines.Add(run);
+            TipBody.Inlines.Add(DialogAppearance.TextRun(part with { Text = text }));
         }
         AutomationProperties.SetName(TipBody, $"{tip.Title}. {StartupTips.PlainText(parts)}");
         _nextTip = nextIndex;

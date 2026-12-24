@@ -124,6 +124,7 @@ public static class Icons
     public static Geometry Swap { get; } = Make("M3,8 H21 M17,4 L21,8 M21,16 H3 M7,20 L3,16");
     public static Geometry Star { get; } = Make("M12,3 L14.8,8.7 L21,9.6 L16.5,14 L17.6,20.2 L12,17.2 L6.4,20.2 L7.5,14 L3,9.6 L9.2,8.7 Z");
     public static Geometry Tag { get; } = Make("M3,3 H12 L21,12 L12,21 L3,12 Z M7.5,7.5 H7.7");
+    public static Geometry OpenExternal { get; } = Make("M13,4 H6 Q4,4 4,6 V18 Q4,20 6,20 H18 Q20,20 20,18 V11 M10,14 L21,3 M15,3 H21 V9");
     // As wide as it is high, so it turns around its middle.
     public static Geometry Facing { get; } = Make("M12,3 L21,21 L12,16.5 L3,21 Z");
 
