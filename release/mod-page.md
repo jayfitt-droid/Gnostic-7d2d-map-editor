@@ -2,21 +2,19 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.8.1
+## New in v2.9.0
 
-- Tighter controls to make sure that no custom prefabs from mods are packaged with your custom maps.
+**Place whole POI groups.** Put an airport, a mall or another large group from a mod on your map with one click. The editor levels the ground, and you can move, turn or delete the group as one item. Generate can place groups too, and join them to the roads.
 
-## New in v2.8.0
+**Save your own groups.** Select some prefabs, click **Save as group...** and use the group in every project. A group is one file, so you can share it.
 
-**Fly through your world.** Draw a camera path on the map, then click **Play in game**: the game camera flies along it with the HUD hidden. You need Game Link 1.5.0.
+**A panel for each tool.** Each tool with settings now has its own panel beside the map. A card on the map tells you what to do.
 
-**A new side panel.** The Generate tab is one panel. A stage selector shows the state of each stage, and the main buttons are in an action bar at the bottom. The Placed, Issues and World tabs are easier to read, and the World tab shows charts.
+**Back up and restore worlds.** Copy your worlds, with or without their saves, to zip files. Restore them from the same window.
 
-**Check in game.** Compare the POIs that the game loaded with your export. The editor lists each POI that is missing, extra, moved or turned, and you can teleport to it.
+**Repaint biomes under towns.** Change the biome under built towns and keep their POIs, streets and traders.
 
-**Blend biome borders.** Mix patches of the neighbouring biome along each border: in new worlds, on the Terrain card and with the Paint biome brush.
-
-Also a Settings dialog with search, POI tier and town district layers, the user manual in the Help menu, and world generation that is more than twice as fast on 16k maps. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also new: Game Link settings, and a side panel on the left or right in both themes. The editor uses less memory: a 16k world opens with less than half of the memory that it used before. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -52,10 +50,11 @@ Also a Settings dialog with search, POI tier and town district layers, the user 
 - Select a group of POIs, traders, street tiles and spawns in a box, and move, turn, raise or delete them together.
 - Copy and paste a POI, a spawn or a whole group, also into another project.
 - Draw a whole town on the 150 m street-tile grid.
+- Place large POI groups from mods, or save your own groups and use them in every project.
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.5.0 mod. Then start or open the playtest save from Export, fly the game camera along a path that you draw, check that the game placed each POI where the export says, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
+- Install the optional Gnostic Game Link 1.6.0 mod. Then start or open the playtest save from Export, fly the game camera along a path that you draw, check that the game placed each POI where the export says, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
 - **Rebuild changed chunks in the open save** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
@@ -63,15 +62,16 @@ Also a Settings dialog with search, POI tier and town district layers, the user 
 - A History tab with every edit, save and export. Click an entry to go to it, or undo back to it.
 - Projects (`.7dmap`) save in about a second. Autosave every 5 minutes, with recovery after a crash.
 - **Validate** (F7) finds overlapping or flooded POIs, missing traders or spawns, prefabs off the map, POIs that don't meet their road, bridge problems, street tiles with no road, water that shows over dry ground, and spawns far from the first trader.
+- Back up your worlds and their saves to zip files, and restore them from the same window.
 - Export writes all files first and only then replaces the old ones, so a failed export never breaks a world.
 
 **Easy to learn**
-- Two layouts: Flat (ribbon, palette, brush sliders and status bar) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
+- Two layouts: Flat (ribbon, palette and side panel) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
 - Guided tours in the Help menu, a Ruler (K) for length and slope, and world statistics on the World tab.
 - Export the whole map as a PNG picture.
 - Package your maps and your own prefabs (from LocalPrefabs) as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/USER-MANUAL.md).
 
 ---
 
@@ -88,6 +88,9 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 
 - Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
 - If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- You put a POI on a lake or crater that you placed by hand. If you then generate terrain for a **Selected area** that touches the feature, the POI can end up under the ground. **Generate features** puts the feature and the level ground back. ([#820](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/820))
+- You place a lake or river by hand on a road, then remove the roads. A dry strip can stay in the water. To fix it, remove the lake or river and place it again. ([#825](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/825))
+- A narrow gravel road from a wilderness POI can stop up to 3 m before the highway. To close the gap, paint it with the **Road** tool. ([#840](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/840))
 - Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
 
 ## Install
@@ -115,7 +118,7 @@ The editor finds the game through Steam. If it can't, use **Edit > Game Folder**
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
