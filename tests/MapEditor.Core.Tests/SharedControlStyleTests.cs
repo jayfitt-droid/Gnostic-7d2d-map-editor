@@ -41,6 +41,18 @@ public sealed class SharedControlStyleTests
         Assert.DoesNotContain(stageButtons, button => (string?)button.Attribute("Style") == link);
     }
 
+    [Fact]
+    public void SidebarListsShareOneRowStyle()
+    {
+        string[] shared = ["{StaticResource SidebarRow}", "{StaticResource SidebarListItem}"];
+        var lists = LoadAppXaml().SelectMany(doc => doc.Descendants(Wpf + "ListBox"))
+            .Where(list => (string?)list.Attribute("Style") == "{StaticResource SidebarList}").ToList();
+
+        Assert.NotEmpty(lists);
+        Assert.All(lists, list => Assert.Contains((string?)list.Attribute("ItemContainerStyle")
+            ?? (string?)list.Element(Wpf + "ListBox.ItemContainerStyle")?.Element(Wpf + "Style")?.Attribute("BasedOn"), shared));
+    }
+
     private static List<XDocument> LoadAppXaml()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
