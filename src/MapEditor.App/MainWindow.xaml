@@ -107,7 +107,7 @@
             </Setter>
         </Style>
         <Style x:Key="SidebarSecondary" TargetType="TextBlock">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
         </Style>
         <Style x:Key="SidebarIcon" TargetType="Path">
@@ -469,7 +469,6 @@
         </ControlTemplate>
         <!-- Flat theme: one side panel tab, an icon above its name (#865). The open tab is bold with an accent underline (#48). -->
         <Style x:Key="FlatSideTab" TargetType="TabItem">
-            <Setter Property="FontSize" Value="11" />
             <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
             <Setter Property="Cursor" Value="Hand" />
             <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
@@ -480,7 +479,8 @@
                             <Border x:Name="Chrome" CornerRadius="4,4,0,0" Background="Transparent">
                                 <StackPanel VerticalAlignment="Center" Margin="0,0,0,3">
                                     <Path Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource IconPath}" Width="20" Height="20" />
-                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" HorizontalAlignment="Center" Margin="0,2,0,0" />
+                                    <!-- The size is set here, not on the tab: the tab's content would inherit it. -->
+                                    <ContentPresenter ContentSource="Header" RecognizesAccessKey="True" HorizontalAlignment="Center" Margin="0,2,0,0" TextElement.FontSize="12" />
                                 </StackPanel>
                             </Border>
                             <Border x:Name="Underline" Height="3" CornerRadius="1.5" Margin="8,0" VerticalAlignment="Bottom"
@@ -537,9 +537,9 @@
                             <Path x:Name="ActivityIcon" Data="{Binding Tag, RelativeSource={RelativeSource TemplatedParent}}" Style="{StaticResource IconPath}" Width="24" Height="24" />
                             <Border x:Name="ActiveBar" Width="3" Margin="0,10" CornerRadius="1.5" HorizontalAlignment="Left" Visibility="Collapsed"
                                     Background="{DynamicResource AccentFillColorDefaultBrush}" />
-                            <Border x:Name="CountBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,6,7" MinWidth="16" Height="16"
-                                    Padding="3,0" CornerRadius="8" Visibility="Collapsed" Background="{DynamicResource AccentFillColorDefaultBrush}">
-                                <TextBlock Text="{Binding IssueBadgeText}" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"
+                            <Border x:Name="CountBadge" HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="0,0,4,6" MinWidth="18" Height="18"
+                                    Padding="4,0" CornerRadius="9" Visibility="Collapsed" Background="{DynamicResource AccentFillColorDefaultBrush}">
+                                <TextBlock Text="{Binding IssueBadgeText}" FontSize="12" HorizontalAlignment="Center" VerticalAlignment="Center"
                                            Foreground="{DynamicResource TextOnAccentFillColorPrimaryBrush}" />
                             </Border>
                         </Grid>
@@ -583,7 +583,7 @@
                                 <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle" />
                             </Border>
                             <DockPanel Visibility="{Binding ShowSidePanel, Converter={StaticResource BoolToVisibility}}">
-                                <TextBlock x:Name="SideBarHeading" DockPanel.Dock="Top" Text="{Binding SideBarTitle}" Margin="20,12,12,8" FontSize="11" FontWeight="SemiBold"
+                                <TextBlock x:Name="SideBarHeading" DockPanel.Dock="Top" Text="{Binding SideBarTitle}" Margin="20,12,12,8" FontSize="14" FontWeight="SemiBold"
                                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                                 <!-- UI Automation finds the open panel's controls only through this template part name (#668). -->
                                 <ContentPresenter x:Name="PART_SelectedContentHost" ContentSource="SelectedContent" Margin="12,0,12,8" />
@@ -1603,10 +1603,10 @@
                                     </HeaderedContentControl>
                                     <Grid>
                                         <TextBox x:Name="PrefabSearchBox" Text="{Binding PrefabSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}"
-                                                                             ToolTip="{Binding PrefabSearchHint}" AutomationProperties.Name="Search prefabs and groups" Padding="30,4,54,4" />
+                                                                             ToolTip="{Binding PrefabSearchHint}" AutomationProperties.Name="Search prefabs and groups" Padding="30,4,62,4" />
                                         <Path Style="{StaticResource IconPath}" Data="{x:Static local:Icons.Search}" Width="14" Height="14"
                                               HorizontalAlignment="Left" Margin="9,0,0,0" IsHitTestVisible="False" />
-                                        <TextBlock Text="{Binding PrefabSearchHint}" Margin="30,0,54,0" VerticalAlignment="Center"
+                                        <TextBlock Text="{Binding PrefabSearchHint}" Margin="30,0,62,0" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
@@ -1621,7 +1621,7 @@
                                         </TextBlock>
                                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                                                 CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False">
-                                            <TextBlock Text="Ctrl+F" FontSize="10" Margin="4,1" Style="{StaticResource HintText}" />
+                                            <TextBlock Text="Ctrl+F" Margin="4,1" Style="{StaticResource HintText}" />
                                         </Border>
                                     </Grid>
                                     <Grid Margin="0,6,0,0">
@@ -1808,8 +1808,9 @@
                                                         <Run Text="{Binding Size.X, Mode=OneWay}" />×<Run Text="{Binding Size.Z, Mode=OneWay}" />
                                                     </TextBlock>
                                                     <StackPanel>
-                                                        <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Poi}}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Name}" FontSize="11" TextTrimming="CharacterEllipsis"
+                                                        <TextBlock Text="{Binding Converter={x:Static local:FriendlyNameConverter.Poi}}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis"
+                                                                   ToolTip="{Binding Text, RelativeSource={RelativeSource Self}}" />
+                                                        <TextBlock Text="{Binding Name}" FontSize="12" TextTrimming="CharacterEllipsis" ToolTip="{Binding Name}"
                                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                     </StackPanel>
                                                 </DockPanel>
@@ -1849,9 +1850,9 @@
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding Size}" Margin="6,0,0,0"
                                                                    VerticalAlignment="Top" Style="{StaticResource SidebarSecondary}" />
                                                         <StackPanel VerticalAlignment="Center">
-                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Mod}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Details}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding Mod}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Mod}" />
+                                                            <TextBlock Text="{Binding Details}" Style="{StaticResource SidebarSecondary}" TextTrimming="CharacterEllipsis" ToolTip="{Binding Details}" />
                                                             <TextBlock Text="{Binding Missing}" Foreground="{DynamicResource SystemFillColorCautionBrush}">
                                                                 <TextBlock.Style>
                                                                     <Style TargetType="TextBlock" BasedOn="{StaticResource SidebarSecondary}">
@@ -1902,7 +1903,7 @@
                                         <TextBlock Text="{Binding BiomeName, TargetNullValue={x:Static model:PlacedPrefabRow.UnknownBiome}}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <TextBlock x:Name="Location" Grid.Column="1" Text="{Binding Location}" HorizontalAlignment="Right"
-                                               VerticalAlignment="Center" FontSize="11" Margin="6,0,0,0" />
+                                               VerticalAlignment="Center" FontSize="12" Margin="6,0,0,0" />
                                     <TextBlock x:Name="EastWest" Grid.Column="1" Text="{Binding EastWest}" HorizontalAlignment="Right"
                                                VerticalAlignment="Center" Visibility="Collapsed" />
                                     <TextBlock x:Name="NorthSouth" Grid.Column="2" Text="{Binding NorthSouth}" HorizontalAlignment="Right"
@@ -1940,10 +1941,10 @@
                                     </HeaderedContentControl>
                                     <Grid>
                                         <TextBox x:Name="PlacedSearchBox" Text="{Binding PlacedSearch, UpdateSourceTrigger=PropertyChanged, Delay=200}"
-                                                                             ToolTip="Search the prefabs in this world by name, tag or zone (Ctrl+F)" AutomationProperties.Name="Search placed prefabs" Padding="30,4,54,4" />
+                                                                             ToolTip="Search the prefabs in this world by name, tag or zone (Ctrl+F)" AutomationProperties.Name="Search placed prefabs" Padding="30,4,62,4" />
                                         <Path Style="{StaticResource IconPath}" Data="{x:Static local:Icons.Search}" Width="14" Height="14"
                                               HorizontalAlignment="Left" Margin="9,0,0,0" IsHitTestVisible="False" />
-                                        <TextBlock Text="Search placed prefabs" Margin="30,0,54,0" VerticalAlignment="Center"
+                                        <TextBlock Text="Search placed prefabs" Margin="30,0,62,0" VerticalAlignment="Center"
                                                    TextTrimming="CharacterEllipsis" IsHitTestVisible="False">
                                             <TextBlock.Style>
                                                 <Style TargetType="TextBlock" BasedOn="{StaticResource HintText}">
@@ -1958,7 +1959,7 @@
                                         </TextBlock>
                                         <Border HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,8,0"
                                                 CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" IsHitTestVisible="False">
-                                            <TextBlock Text="Ctrl+F" FontSize="10" Margin="4,1" Style="{StaticResource HintText}" />
+                                            <TextBlock Text="Ctrl+F" Margin="4,1" Style="{StaticResource HintText}" />
                                         </Border>
                                     </Grid>
                                     <ComboBox ItemsSource="{Binding PlacedCategories}" SelectedItem="{Binding PlacedCategory}" Margin="0,6,0,0"
@@ -2049,14 +2050,13 @@
                                                         <TextBlock DockPanel.Dock="Right" Text="{Binding TierHeading}" Style="{StaticResource SidebarSecondary}"
                                                                    Margin="8,0,0,0" MaxWidth="105" VerticalAlignment="Center" TextAlignment="Right" TextWrapping="Wrap" />
                                                         <StackPanel>
-                                                            <TextBlock x:Name="FriendlyName" Text="{Binding FriendlyName}" FontWeight="SemiBold" TextWrapping="Wrap" />
+                                                            <TextBlock Text="{Binding FriendlyName}" FontWeight="SemiBold" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Name}" Style="{StaticResource SidebarSecondary}" TextWrapping="Wrap" />
                                                         </StackPanel>
                                                     </DockPanel>
                                                     <DataTemplate.Triggers>
                                                         <DataTrigger Binding="{Binding DataContext.IsModernTheme, RelativeSource={RelativeSource AncestorType=ListBox}}" Value="True">
                                                             <Setter TargetName="Heading" Property="Margin" Value="8,9,8,5" />
-                                                            <Setter TargetName="FriendlyName" Property="FontSize" Value="14" />
                                                         </DataTrigger>
                                                     </DataTemplate.Triggers>
                                                 </DataTemplate>
@@ -2168,7 +2168,7 @@
                                         </Button>
                                         <Border VerticalAlignment="Center" Margin="2,0,0,4"
                                                 CornerRadius="3" BorderThickness="1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
-                                            <TextBlock Text="F7" FontSize="10" Margin="4,1" Style="{StaticResource HintText}" />
+                                            <TextBlock Text="F7" Margin="4,1" Style="{StaticResource HintText}" />
                                         </Border>
                                     </WrapPanel>
                                 </StackPanel>
@@ -2396,7 +2396,7 @@
                                                             </Button.Style>
                                                         </Button>
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" FontSize="12" />
+                                                            <TextBlock Text="{Binding Name}" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Detail}" TextWrapping="Wrap" Style="{StaticResource HintText}" />
                                                         </StackPanel>
                                                     </DockPanel>
@@ -2443,7 +2443,7 @@
                                                                 Style="{StaticResource IssueTeleportButton}"
                                                                 IsEnabled="{Binding DataContext.CanTeleportIssues, RelativeSource={RelativeSource AncestorType=ListBox}}" />
                                                         <StackPanel>
-                                                            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" FontSize="12" />
+                                                            <TextBlock Text="{Binding Note}" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Coordinates}" Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                                             <TextBlock Text="{Binding Time}" Style="{StaticResource HintText}" />
                                                         </StackPanel>
@@ -2565,7 +2565,6 @@
                                             <Setter Property="MinHeight" Value="22" />
                                             <Setter Property="Padding" Value="6,1" />
                                             <Setter Property="Margin" Value="4,0,4,2" />
-                                            <Setter Property="FontSize" Value="12" />
                                         </DataTrigger>
                                     </Style.Triggers>
                                 </Style>
@@ -3286,22 +3285,22 @@
                                                          ToolTip="Edges, redrawn when the whole map is generated">
                                                 <DockPanel Margin="0,0,4,8">
                                                     <TextBlock DockPanel.Dock="Left" Text="North" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeNorth}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeNorth}"
                                                               ToolTip="North edge" AutomationProperties.Name="North edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="4,0,0,8">
                                                     <TextBlock DockPanel.Dock="Left" Text="East" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeEast}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeEast}"
                                                               ToolTip="East edge" AutomationProperties.Name="East edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="0,0,4,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="South" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeSouth}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeSouth}"
                                                               ToolTip="South edge" AutomationProperties.Name="South edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="4,0,0,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="West" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeWest}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeWest}"
                                                               ToolTip="West edge" AutomationProperties.Name="West edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                             </UniformGrid>
@@ -4372,7 +4371,7 @@
                                                         <StackPanel>
                                                         <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis"
                                                                    Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                                                        <TextBlock Text="{Binding TimeText}" FontSize="11"
+                                                        <TextBlock Text="{Binding TimeText}" FontSize="12"
                                                                    Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
                                                         </StackPanel>
                                                     </DockPanel>

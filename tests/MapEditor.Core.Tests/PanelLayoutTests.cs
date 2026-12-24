@@ -90,6 +90,36 @@ public sealed class PanelLayoutTests
         }
     }
 
+    [Fact]
+    public void Side_panel_text_is_12_or_larger()
+    {
+        string[] styles = ["SidebarSecondary", "SidebarHero", "PrefabSectionExpander", "SettingsLinkButton",
+            "FlatSideTab", "FlatSideTabs", "ModernActivityItem", "ModernSideTabs"];
+        var parts = styles.Select(Style)
+            .Append(Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "SideTabs"))
+            .Append(XDocument.Load(Path.Combine(AppFolder(), "WorldStatsPanel.xaml")).Root!);
+        var sizes = parts.SelectMany(part => part.DescendantsAndSelf()).SelectMany(FontSizes).ToList();
+        Assert.NotEmpty(sizes);
+        Assert.DoesNotContain(sizes, size => size < 12);
+    }
+
+    [Fact]
+    public void Flat_side_tab_sets_no_font_size_for_its_content()
+    {
+        // A size on the tab reaches everything in the open tab, not only the tab's label (#899).
+        Assert.DoesNotContain(Style("FlatSideTab").Elements(), e => ((string?)e.Attribute("Property"))?.EndsWith("FontSize") == true);
+    }
+
+    private static XElement Style(string key) =>
+        Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Key") == key);
+
+    /// <summary>The font sizes that an element sets as numbers, as an attribute or as a setter.</summary>
+    private static IEnumerable<double> FontSizes(XElement element) => element.Attributes()
+        .Where(a => a.Name.LocalName is "FontSize" or "TextElement.FontSize"
+            || a.Name.LocalName == "Value" && (string?)element.Attribute("Property") is ("FontSize" or "TextElement.FontSize"))
+        .Select(a => double.TryParse(a.Value, System.Globalization.CultureInfo.InvariantCulture, out double size) ? size : double.NaN)
+        .Where(size => !double.IsNaN(size));
+
     /// <summary>CanEdit and the Generate panel's properties that build on it.</summary>
     private static List<string> BusyAwareProperties() =>
         ["CanEdit", .. Regex.Matches(GenerateSource(), @"public bool (\w+) => CanEdit &&").Select(m => m.Groups[1].Value)];
