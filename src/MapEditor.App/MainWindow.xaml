@@ -1715,12 +1715,22 @@
                             </Border>
                             <ContentControl DockPanel.Dock="Bottom" Content="{Binding SelectedPrefabInfo}" Style="{StaticResource PrefabPreview}"
                                             MaxHeight="170" Margin="0,8,0,0" />
-                            <ContentControl DockPanel.Dock="Bottom" Content="{Binding SelectedGroup}"
-                                            AutomationProperties.Name="Selected group preview"
-                                            Visibility="{Binding ShowGroupPreview, Converter={StaticResource BoolToVisibility}}">
-                                <ContentControl.ContentTemplate>
-                                    <DataTemplate>
-                                        <Border Style="{StaticResource SidebarSection}" Margin="0,8,0,0">
+                            <!-- The border is outside the template: inside it the DataContext is the group, which has no IsModernTheme. -->
+                            <Border DockPanel.Dock="Bottom" Margin="0,8,0,0"
+                                    Visibility="{Binding ShowGroupPreview, Converter={StaticResource BoolToVisibility}}">
+                                <Border.Style>
+                                    <Style TargetType="Border" BasedOn="{StaticResource SidebarSection}">
+                                        <Style.Triggers>
+                                            <DataTrigger Binding="{Binding IsModernTheme}" Value="True">
+                                                <!-- No heading above the picture here, so the card needs its own room at the top. -->
+                                                <Setter Property="Padding" Value="10,8,10,8" />
+                                            </DataTrigger>
+                                        </Style.Triggers>
+                                    </Style>
+                                </Border.Style>
+                                <ContentControl Content="{Binding SelectedGroup}" AutomationProperties.Name="Selected group preview">
+                                    <ContentControl.ContentTemplate>
+                                        <DataTemplate>
                                             <Grid>
                                                 <Grid.ColumnDefinitions>
                                                     <ColumnDefinition Width="4*" />
@@ -1742,10 +1752,10 @@
                                                     </StackPanel>
                                                 </ScrollViewer>
                                             </Grid>
-                                        </Border>
-                                    </DataTemplate>
-                                </ContentControl.ContentTemplate>
-                            </ContentControl>
+                                        </DataTemplate>
+                                    </ContentControl.ContentTemplate>
+                                </ContentControl>
+                            </Border>
                             <Grid>
                             <Border Style="{StaticResource SidebarFrame}" Visibility="{Binding BrowsingPrefabs, Converter={StaticResource BoolToVisibility}}">
                                 <DockPanel>
