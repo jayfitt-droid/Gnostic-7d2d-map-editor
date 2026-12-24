@@ -28,19 +28,24 @@ internal static class GroundRecord
 
     /// <summary>
     /// Copies a record so it puts back no heights or water in the cells <paramref name="pinned"/> picks (x, z): a height's
-    /// before and after become the height now, and a legacy height change or a water change becomes none. The other cells,
-    /// and roads, stay as recorded.
+    /// before and after become the height now, and a legacy height change or a water change becomes none. A recorded road
+    /// that is no longer painted there is dropped too: with the height pinned, <see cref="Restore"/> would take a road drawn
+    /// there later for the recorded one. The other cells and roads stay as recorded.
     /// </summary>
     internal static byte[] PinHeights(World world, byte[] ground, Func<int, int, bool> pinned) =>
         ground.Length == 0 ? ground : WriteRuns(ReadRuns(ground).Select(run =>
         {
-            if (!IsHeight(run.Kind) && run.Kind != 6) return run;
+            if (!IsHeight(run.Kind) && run.Kind is not (5 or 6)) return run;
             var row = world.Height.Row(run.Z);
             var values = (int[])run.Values.Clone();
             for (int i = 0; i < run.Count; i++)
             {
                 if (!pinned(run.X0 + i, run.Z)) continue;
-                if (run.Kind == 4) values[2 * i] = values[2 * i + 1] = row[run.X0 + i];
+                if (run.Kind == 5)
+                {
+                    if (world.Roads is not { } roads || !RoadPaint.IsRoad(roads[run.X0 + i, run.Z])) values[2 * i] = values[2 * i + 1];
+                }
+                else if (run.Kind == 4) values[2 * i] = values[2 * i + 1] = row[run.X0 + i];
                 else if (run.Kind == 6) values[2 * i] = values[2 * i + 1];
                 else values[i] = 0;
             }
@@ -372,9 +377,11 @@ internal static class GroundRecord
     /// <summary>
     /// Restores cells that still match the recorded values, except the cells in <paramref name="keep"/> (x + z * size),
     /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.
+    /// Ground at the level of a street tile in <paramref name="tiles"/> stays: a cell can have the recorded height by chance
+    /// after a town was built over it (#841). Its road paint still goes, as a road ends on the tile's street.
     /// </summary>
     internal static void Restore(World world, byte[] ground, EditSession session, IReadOnlySet<int>? keep = null,
-        Func<int, int, bool>? protectedCell = null)
+        Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null)
     {
         if (ground.Length == 0) return;
         if (protectedCell is null)
@@ -399,7 +406,10 @@ internal static class GroundRecord
                     {
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
                         if (Keep(x, z)) continue;
-                        if (row[x] == after) row[x] = (ushort)before;
+                        if (row[x] == after)
+                        {
+                            if (before != after && tiles?.Keeps(x, z, row[x]) != true) row[x] = (ushort)before;
+                        }
                         else (changedHeights ??= []).Add(x + z * world.Size);
                     }
                 }
@@ -408,7 +418,7 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         int delta = ReadValue(r, kind);
-                        if (!Keep(x, z)) row[x] = (ushort)Math.Clamp(row[x] + delta, 0, ushort.MaxValue);
+                        if (!Keep(x, z) && tiles?.Keeps(x, z, row[x]) != true) row[x] = (ushort)Math.Clamp(row[x] + delta, 0, ushort.MaxValue);
                     }
                 }
             }
@@ -716,6 +726,11 @@ internal static class GroundRecord
             bounds = bounds.Union(new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1));
         return new RecordArea(bounds);
     }).Bounds;
+
+    /// <summary>Whether a ground record has cells in <paramref name="area"/>.</summary>
+    internal static bool Touches(byte[] record, GridRect area) =>
+        GroupGroundEdit.Overlaps(BoundsOf(record), area) && ReadRuns(record).Any(run =>
+            GroupGroundEdit.Overlaps(new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1), area));
 
     internal static bool Touches(byte[] record, PlacedGroupSites.Site site, int blend) =>
         site.BandOverlaps(BoundsOf(record), blend) && ReadRuns(record).Any(run =>

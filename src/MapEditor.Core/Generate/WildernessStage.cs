@@ -710,7 +710,7 @@ public static class WildernessStage
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
         if (sites is null) TakeOutWithGroups(world, library, pois, gone, session);
-        else TakeOut(world, gone, session, sites, standing);
+        else TakeOut(world, library, gone, session, sites, standing);
         pois.RemoveAll(gone.Contains);
         return gone.Count;
     }
@@ -730,7 +730,7 @@ public static class WildernessStage
         if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
         if (sites is null) TakeOutWithGroups(world, library, pois, drawn, session);
-        else TakeOut(world, drawn, session, sites, standing);
+        else TakeOut(world, library, drawn, session, sites, standing);
         pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
     }
@@ -760,12 +760,12 @@ public static class WildernessStage
         var records = drawn.SelectMany(p => p.Road is { } road ? new[] { p.Ground, road.Ground } : [p.Ground]);
         var groups = GroupGroundEdit.Find(world, library, leaving: leaving, records: records);
         groups.Lift(session, GroupGroundEdit.WildernessLayers(pois, world, library));
-        TakeOut(world, which, session, groups.StandingSites);
+        TakeOut(world, library, which, session, groups.StandingSites);
         groups.LevelAgain(session);
     }
 
     // standing: the tool bridges, if they are not down for a stage.
-    private static void TakeOut(World world, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites,
+    private static void TakeOut(World world, PrefabLibrary library, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites,
         List<PlacedBridge>? standing = null)
     {
         if (which.Count == 0) return;
@@ -776,8 +776,9 @@ public static class WildernessStage
             pieces.Add((p.Order, p.Ground));
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
+        var tiles = new StreetTileLevels(world, library);
         foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
-            GroundRecord.Restore(world, ground, session, BridgeTool.HandOn(world, ground, standing, session), sites.Contains);
+            GroundRecord.Restore(world, ground, session, BridgeTool.HandOn(world, ground, standing, session), sites.Contains, tiles);
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();

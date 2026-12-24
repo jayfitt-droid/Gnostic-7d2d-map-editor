@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -1451,10 +1452,13 @@ public static class TownGenerator
 
     /// <summary>
     /// Builds the planned town into the world as part of <paramref name="session"/>: removes what is in the way,
-    /// flattens every tile to the town's level, adds the prefabs and grades the link roads.
+    /// flattens every tile to the town's level, adds the prefabs and grades the link roads. The ground it levels stays
+    /// when the generated roads and <paramref name="wilderness"/> POIs or the tool <paramref name="bridges"/> that were
+    /// there first come down later, also after the town is deleted (#841).
     /// Returns the area changed.
     /// </summary>
-    public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session)
+    public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session,
+        BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null)
     {
         if (plan.Tiles.Count == 0) return GridRect.Empty;
         var sites = PlacedGroupSites.Read(world, library);
@@ -1480,9 +1484,18 @@ public static class TownGenerator
 
         // The blend leaves existing roads, street tiles and bridges alone.
         var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.BridgeAreas);
+        int width = changed.X1 - changed.X0;
+        var levelled = new BitArray(width * (changed.Z1 - changed.Z0));
         foreach (var t in plan.Tiles)
-            PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles);
+            PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles,
+                onLevelled: (x, z) => levelled[x - changed.X0 + (z - changed.Z0) * width] = true);
+        // Before the link roads: a record must still see that they regraded its ground.
+        foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).ToArray())
+            if (layer.Grounds.Any(ground => GroundRecord.Touches(ground, changed)))
+                layer.Replace([.. layer.Grounds.Select(ground => GroundRecord.PinHeights(world, ground, Levelled))], session);
         world.Prefabs.AddRange(plan.Prefabs);
+
+        bool Levelled(int x, int z) => changed.Contains(x, z) && levelled[x - changed.X0 + (z - changed.Z0) * width];
 
         // A link road can join a bridge's ramp: the ramp keeps its own ground and paint.
         Func<int, (bool Paint, bool Grade)>? cellEdits = plan.BridgeAreas.Count == 0 ? null : key =>
