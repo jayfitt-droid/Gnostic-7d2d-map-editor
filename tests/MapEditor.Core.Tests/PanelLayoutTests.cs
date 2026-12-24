@@ -1,0 +1,88 @@
+using System.Xml.Linq;
+
+namespace MapEditor.Core.Tests;
+
+/// <summary>Parts of the main window that must stay as they are (#868).</summary>
+public sealed class PanelLayoutTests
+{
+    private static readonly XNamespace Xaml = "http://schemas.microsoft.com/winfx/2006/xaml";
+    private static readonly XDocument Window = LoadMainWindow();
+
+    [Fact]
+    public void Mountain_range_has_the_same_footer_buttons_as_Town()
+    {
+        var town = Buttons("TownBuild_Click", "TownCancel_Click");
+        var range = Buttons("MountainRangeBuild_Click", "MountainRangeCancel_Click");
+        foreach (string attribute in (string[])["Style", "AutomationProperties.Name", "Padding", "Grid.Column"])
+            Assert.Equal(town.Select(b => (string?)b.Attribute(attribute)), range.Select(b => (string?)b.Attribute(attribute)));
+        Assert.Equal(["{Binding CanBuildMountainRange}", "{Binding CanCancelMountainRange}"], range.Select(b => (string?)b.Attribute("IsEnabled")));
+    }
+
+    [Fact]
+    public void Brush_settings_are_one_section_in_a_fixed_order()
+    {
+        var edge = Assert.Single(Window.Descendants(), e => (string?)e.Attribute("AutomationProperties.Name") == "Brush edge");
+        var section = edge.Ancestors().First(e => (string?)e.Attribute("Style") == "{StaticResource ToolPanelSection}");
+        string[] parts = ["{StaticResource ToolPanelSize}", "Brush strength", "{StaticResource ToolPanelShape}", "Brush edge"];
+        Assert.Equal(parts, section.Descendants()
+            .Select(e => (string?)e.Attribute("ContentTemplate") ?? (string?)e.Attribute("AutomationProperties.Name"))
+            .Where(part => parts.Contains(part)));
+    }
+
+    [Fact]
+    public void Info_card_keeps_its_actions_and_their_names()
+    {
+        (string Click, string Name)[] actions =
+        [
+            ("PrefabCardClose_Click", "Deselect"), ("CardFavourite_Click", "Favourite"),
+            ("PrefabTurnLeft_Click", "Turn left  (Q)"), ("PrefabTurnRight_Click", "Turn right  (E)"),
+            ("PrefabRaise_Click", "Raise  (PgUp)"), ("PrefabLower_Click", "Lower  (PgDn)"),
+            ("PrefabReplace_Click", "{Binding ReplaceLabel}"), ("PrefabDelete_Click", "Delete  (Del)"),
+            ("Ungroup_Click", "Ungroup"), ("PrefabCardBack_Click", "Back to the map prefab"),
+        ];
+        foreach (var (click, name) in actions)
+            Assert.Equal(name, (string?)Button(click).Attribute("AutomationProperties.Name"));
+        Assert.Equal("ReplacePrefabTarget", (string?)Button("PrefabReplace_Click").Attribute(Xaml + "Name"));
+        // Replace and Delete don't scroll away.
+        Assert.DoesNotContain(Button("PrefabReplace_Click").Ancestors(), e => e.Name.LocalName == "ScrollViewer");
+        Assert.DoesNotContain(Button("PrefabDelete_Click").Ancestors(), e => e.Name.LocalName == "ScrollViewer");
+    }
+
+    [Fact]
+    public void Pins_and_Game_Link_start_at_the_same_left_edge()
+    {
+        var pins = Heading("Pins");
+        var link = Heading("Game Link");
+        string[] icon = ["Style", "Width", "Height", "Margin"];
+        Assert.Equal(icon.Select(a => (string?)Icon(link).Attribute(a)), icon.Select(a => (string?)Icon(pins).Attribute(a)));
+
+        // Pins' frame has no left padding, so its heading has the padding of Game Link's section as a margin.
+        var section = Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Key") == "SidebarSection");
+        Assert.Equal(Lefts(section, "Padding"), Lefts(pins, "Margin"));
+    }
+
+    private static XElement[] Buttons(params string[] clicks) => clicks.Select(Button).ToArray();
+
+    private static XElement Button(string click) =>
+        Assert.Single(Window.Descendants(), e => e.Name.LocalName == "Button" && (string?)e.Attribute("Click") == click);
+
+    private static XElement Heading(string text) =>
+        Assert.Single(Window.Descendants(), e => e.Name.LocalName == "TextBlock" && (string?)e.Attribute("Text") == text).Parent!;
+
+    private static XElement Icon(XElement heading) => Assert.Single(heading.Elements(), e => e.Name.LocalName == "Path");
+
+    /// <summary>The left part of a thickness, in Flat and then in Modern.</summary>
+    private static List<string> Lefts(XElement element, string property) => element.Descendants()
+        .Where(e => e.Name.LocalName == "Setter" && (string?)e.Attribute("Property") == property)
+        .Select(e => ((string)e.Attribute("Value")!).Split(',')[0]).ToList();
+
+    private static XDocument LoadMainWindow()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MapEditor.slnx")))
+            directory = directory.Parent;
+
+        Assert.NotNull(directory);
+        return XDocument.Load(Path.Combine(directory.FullName, "src", "MapEditor.App", "MainWindow.xaml"));
+    }
+}

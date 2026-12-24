@@ -825,9 +825,10 @@ public sealed class PrefabToolController
         _vm.SelectedMapPrefab = p is null ? null : Library.Find(p.Name);
         _vm.SelectedMapPrefabName = p?.Name ?? "";
         _vm.HasPrefabSelection = p is not null;
+        _vm.SelectionText = "";
         if (p is null)
         {
-            _vm.SelectionText = "";
+            _vm.SelectedMapFacts = PrefabCardFacts.Empty;
             return;
         }
         if (p.Group is { } group && World is { } groupWorld)
@@ -836,14 +837,14 @@ public sealed class PrefabToolController
             var bounds = members.Aggregate(GridRect.Empty, (r, m) => r.Union(PlacedGroupSites.Footprint(groupWorld, m, Library)));
             var layout = CaptureGroup(groupWorld, p, shown: true).Layout(0, 0, 0);
             ShowGroup(groupWorld, layout with { Prefabs = layout.Prefabs.Where(t => t.Prefab.Group == group).ToArray() }, []);
-            _vm.SelectionText = ToolCardText.PlacedGroup(members.Length, bounds.X1 - bounds.X0, bounds.Z1 - bounds.Z0,
+            _vm.SelectedMapFacts = PrefabCardText.Group(members.Length, bounds.X1 - bounds.X0, bounds.Z1 - bounds.Z0,
                 group.Ground, layout.Prefabs.Count - members.Length);
             return;
         }
         var info = Library.Find(p.Name);
         if (info is null || World is not { } world)
         {
-            _vm.SelectionText = "Not in the game folder's prefabs, so it can only be replaced or deleted.";
+            _vm.SelectedMapFacts = PrefabCardText.Unknown;
             return;
         }
         var spot = new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation);
@@ -851,10 +852,7 @@ public sealed class PrefabToolController
         ignore.Add(p);
         // Ground under a placed prefab was flattened (or is a lot), so only overlaps and water matter now.
         var problems = PrefabPlacer.Check(world, Library, info, spot, ignore, snappedToLot: true);
-        string contents = ignore.Count > 1 ? $"\n{ignore.Count - 1} prefabs on it move with it." : "";
-        string tags = info.Tags.Count > 0 ? "\nTags: " + string.Join(", ", info.Tags) : "";
-        string zoning = info.Zoning.Count > 0 ? "\nZoning: " + string.Join(", ", info.Zoning) : "";
-        _vm.SelectionText = Describe(info, spot, problems, null, withName: false) + tags + zoning + contents;
+        _vm.SelectedMapFacts = PrefabCardText.Placed(info, spot, problems, ignore.Count - 1);
     }
 
     private void SelectSpawn(SpawnPoint? spawn)
@@ -920,12 +918,10 @@ public sealed class PrefabToolController
 
     private static readonly string[] Facing = ["north", "west", "south", "east"];
 
-    private static string Describe(PrefabInfo info, PrefabSpot spot, List<string> problems, LotSnap? lot, bool withName = true)
+    private static string Describe(PrefabInfo info, PrefabSpot spot, List<string> problems, LotSnap? lot)
     {
         var (sx, sz) = info.Footprint(spot.Rotation);
-        // The card has the name and a tier badge, so its text (withName false) leaves them out.
-        string text = (withName ? $"{info.Name}\n{sx}×{sz} m, tier {info.DifficultyTier}" : $"{sx}×{sz} m")
-                      + $", front faces {Facing[info.FrontDirection(spot.Rotation)]}\n"
+        string text = $"{info.Name}\n{sx}×{sz} m, tier {info.DifficultyTier}, front faces {Facing[info.FrontDirection(spot.Rotation)]}\n"
                       + $"at {Where(spot)}, rotation {spot.Rotation}";
         if (lot is not null)
             text += lot.Fits ? $"\nIn a {lot.Lot.Size.X}×{lot.Lot.Size.Z} m lot, facing its street" : $"\nToo big for this {lot.Lot.Size.X}×{lot.Lot.Size.Z} m lot";
@@ -933,8 +929,7 @@ public sealed class PrefabToolController
         return text;
     }
 
-    private static string Where(PrefabSpot s) =>
-        $"{(s.X >= 0 ? $"{s.X} E" : $"{-s.X} W")}, {(s.Z >= 0 ? $"{s.Z} N" : $"{-s.Z} S")}, y {s.Y}";
+    private static string Where(PrefabSpot s) => $"{PrefabCardText.Where(s)}, y {s.Y}";
 
     /// <summary>Discards any unfinished drag and drops selections that are no longer in the world.</summary>
     public void Refresh(EditSession? rolledBack = null)
@@ -965,6 +960,7 @@ public sealed class PrefabToolController
         _vm.SelectedMapGroupName = null;
         _map.SelectedSpawn = null;
         _vm.SelectionText = "";
+        _vm.SelectedMapFacts = PrefabCardFacts.Empty;
         _vm.HasPrefabSelection = false;
         if (_vm.IsPrefabTool) Select(_selected);
         else if (_vm.SelectedTool == EditorTool.Spawn) SelectSpawn(_selectedSpawn);
