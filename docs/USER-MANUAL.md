@@ -135,7 +135,7 @@ The side panel leaves space for the map. If you make the window narrower, the pa
 
 You can also show the **Messages** panel under the map. Refer to [Read the messages](#read-the-messages).
 
-On a short window, the ribbon becomes one row of icons. To keep the ribbon full or compact, click **View > Ribbon**.
+In a short window, the Flat ribbon shows one row of icons.
 
 The editor shows the game's own names, for example **Pine Forest** and **Old West**, not `pine_forest` and `oldwest`. A POI shows its game name with its file name below it, and search finds either name. Saved files keep the game's file names.
 
@@ -157,7 +157,7 @@ The editor has two themes.
 | Theme | What it shows |
 |---|---|
 | **Flat** | The ribbon and the side panel that this manual shows. This is the default theme. |
-| **Modern** | A slim title bar, one row of named tools and a side bar with icons. |
+| **Modern** | A slim title bar, one row of tools and a side bar with icons. |
 
 To change the theme:
 
@@ -173,7 +173,7 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 | Area | In the Modern theme |
 |---|---|
 | **Title bar** | It holds the menus. The **Side bar** button shows or hides the side bar. The **Layout** button holds the layout settings. |
-| **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export**, **Package** and **Backup** are at the right. In a narrow window, the toolbar shows only icons. |
+| **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export**, **Package** and **Backup** are at the right. The toolbar shows as much as fits in the window. In a narrow window, it first hides the words on these buttons, then the names below the tools. In a short window, it always hides the names below the tools. |
 | **Side bar** | Click an icon to open a view. Click the icon of the open view to close the side bar. To move the side bar, click **View > Side Bar on the Right**. |
 | **Status bar** | It shows the number of errors and warnings. Click the numbers to open the **Issues** view. |
 
