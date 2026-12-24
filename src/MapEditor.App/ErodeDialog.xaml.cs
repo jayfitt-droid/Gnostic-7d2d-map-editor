@@ -5,8 +5,9 @@ namespace MapEditor.App;
 
 public partial class ErodeDialog : Window
 {
-    public ErodeDialog(ErosionSettings settings)
+    public ErodeDialog(ErosionSettings settings, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         Settings = settings;
         StrengthSlider.Value = settings.Strength;

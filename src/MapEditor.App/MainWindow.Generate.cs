@@ -197,8 +197,7 @@ public partial class MainWindow
         if (_world is not { } world || !CanResumeWorldWork(world)) return;
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
-        var dialog = new ErodeDialog(_lastErosionSettings) { Owner = this };
-        DialogAppearance.SetIsModernTheme(dialog, DialogAppearance.GetIsModernTheme(this));
+        var dialog = new ErodeDialog(_lastErosionSettings, _vm.IsModernTheme) { Owner = this };
         if (dialog.ShowDialog() != true || !CanResumeWorldWork(world)) return;
 
         _vm.SidePanelTab = MainViewModel.GenerateTab;
@@ -779,7 +778,7 @@ public partial class MainWindow
             world.Prefabs.Any(p => p.Group is { } placed && !groupsDown.Contains(placed)))
             { BuiltGroups = groupsDown.Count, PlannedGroups = groupSites });
         if (question is not null && ThemedMessageBox.Show(this, question,
-                action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                drawing is null ? "Generate Terrain" : action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return false;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var seeds = reroll?.Invoke(GeneratorSeeds.Of(g.Settings));
@@ -879,7 +878,7 @@ public partial class MainWindow
         if (stamps.WithPrefix("plains").Count + stamps.WithPrefix("hills").Count + stamps.WithPrefix("mountains").Count > 0)
             return true;
         ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Edit > Game Folder.",
-            "Generate terrain", MessageBoxButton.OK, MessageBoxImage.Information);
+            "Generate Terrain", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }
 

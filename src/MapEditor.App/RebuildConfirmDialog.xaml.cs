@@ -56,17 +56,7 @@ public partial class RebuildConfirmDialog : Window
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
         base.OnPreviewKeyDown(e);
-        if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control) return;
-
-        try
-        {
-            Clipboard.SetText($"{Title}\n\n{_warning.ToText()}");
-        }
-        catch (System.Runtime.InteropServices.ExternalException)
-        {
-            // The clipboard is busy.
-        }
-        e.Handled = true;
+        DialogAppearance.CopyOnCtrlC(e, $"{Title}\n\n{_warning.ToText()}");
     }
 
     public static bool Show(Window? owner, GameLinkRebuild.RebuildWarning warning, bool isModernTheme)

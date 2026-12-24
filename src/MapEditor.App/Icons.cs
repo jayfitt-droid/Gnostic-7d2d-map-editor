@@ -60,6 +60,7 @@ public static class Icons
     public static Geometry Archive { get; } = Make("M2,3 H22 V8 H2 Z M4,8 V21 H20 V8 M9,12 H15");
     public static Geometry Validate { get; } = Make("M12,2 L20,5 V11 C20,16 16,20 12,22 C8,20 4,16 4,11 V5 Z M8,12 L11,15 L16,9");
     public static Geometry Export { get; } = Make("M12,3 V15 M7,8 L12,3 L17,8 M4,13 V21 H20 V13");
+    public static Geometry Download { get; } = Make("M12,3 V15 M7,10 L12,15 L17,10 M4,14 V21 H20 V14");
     public static Geometry Home { get; } = Make("M2,11 L12,3 L22,11 M5,9 V21 H10 V14 H14 V21 H19 V9");
     public static Geometry Trees { get; } = Make(
         "M9,2 L3,10 H6 L2,17 H16 L12,10 H15 Z M9,17 V22 M15,5 L17,3 L21,10 H19 L23,17 H19 M19,17 V22");

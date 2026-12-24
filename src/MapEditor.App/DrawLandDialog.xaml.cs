@@ -5,8 +5,9 @@ namespace MapEditor.App;
 
 public partial class DrawLandDialog : Window
 {
-    internal DrawLandDialog(int? savedSize)
+    internal DrawLandDialog(int? savedSize, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         var sizes = NewWorldPreferences.Sizes.ToList();
         int defaultSize = new NewWorldPreferences().Size;

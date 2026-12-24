@@ -280,4 +280,19 @@ public sealed class PoiCompatibilityTests
             Assert.Equal(a.ExtraAttributes, b.ExtraAttributes);
         }
     }
+
+    [Fact]
+    public void Missing_poi_texts_name_the_replacement_or_say_that_there_is_none()
+    {
+        var match = new MissingPoi("house_old_03", 4, null, Poi("house_old_02"), IsTrader: false);
+        var trader = new MissingPoi("trader_river", 1, null, null, IsTrader: true);
+
+        Assert.Equal("house_old_02", match.ReplacementText);
+        Assert.Equal("house_old_03 (4) -> house_old_02", match.ToText());
+        Assert.Equal("house_old_03, count 4, suggested replacement house_old_02", match.AccessibleName);
+        Assert.Equal("No similar trader", trader.ReplacementText);
+        Assert.Equal("trader_river (1) - no similar trader", trader.ToText());
+        Assert.Equal("No similar POI", (trader with { IsTrader = false }).ReplacementText);
+        Assert.Equal("trader_river, count 1, No similar trader", trader.AccessibleName);
+    }
 }

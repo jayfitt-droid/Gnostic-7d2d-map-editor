@@ -118,7 +118,7 @@ internal sealed class DocumentController
         bool generate = false;
         await OnceAtATime(async () =>
         {
-            generate = await CreateNewWorldAsync(() => _host.GenerationGameDataReady("Quick world")
+            generate = await CreateNewWorldAsync(() => _host.GenerationGameDataReady("Quick World")
                 ? new NewWorldRequest(NewWorldGenerator.PresetOptions(_vm.Biomes, LandShapeKind.Edges, size, preset),
                     preset, Generate: true, OfferTour: false)
                 : null);
@@ -175,8 +175,8 @@ internal sealed class DocumentController
 
     private NewWorldRequest? ChooseDrawLandOptions()
     {
-        if (!_host.GenerationGameDataReady("Draw your own land")) return null;
-        var dialog = new DrawLandDialog(_settings.NewWorld?.Size) { Owner = _window };
+        if (!_host.GenerationGameDataReady("Draw Your Own Land")) return null;
+        var dialog = new DrawLandDialog(_settings.NewWorld?.Size, _vm.IsModernTheme) { Owner = _window };
         if (dialog.ShowDialog() != true) return null;
 
         int size = dialog.Size;
@@ -429,7 +429,7 @@ internal sealed class DocumentController
         {
             var dialog = new SaveFileDialog
             {
-                Title = "Save project",
+                Title = "Save Project",
                 Filter = "Map editor project (*.7dmap)|*.7dmap",
                 FileName = world.Name + ProjectStore.Extension,
                 InitialDirectory = Path.GetDirectoryName(Document.ProjectPath ?? "") is { Length: > 0 } dir
@@ -441,13 +441,13 @@ internal sealed class DocumentController
             if (IsGameWorldsPath(dialog.FileName))
             {
                 ThemedMessageBox.Show(_window, "Projects can't be saved in the game's world folders. Choose another folder, such as Documents.",
-                    "Save project", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "Save Project", MessageBoxButton.OK, MessageBoxImage.Warning);
                 continue;
             }
             if (Document.Autosaves.IsRecoveryPath(dialog.FileName))
             {
                 ThemedMessageBox.Show(_window, "Choose a folder outside the editor's recovery folder, such as Documents.",
-                    "Save project", MessageBoxButton.OK, MessageBoxImage.Warning);
+                    "Save Project", MessageBoxButton.OK, MessageBoxImage.Warning);
                 continue;
             }
             path = dialog.FileName;
@@ -638,7 +638,7 @@ internal sealed class DocumentController
             var missing = PoiCompatibility.FindMissing(world, _vm.Prefabs, Document.Settings.PrefabFacts);
             if (missing.Count > 0)
             {
-                var compatibility = new PoiCompatibilityDialog(missing) { Owner = _window };
+                var compatibility = new PoiCompatibilityDialog(missing, _vm.IsModernTheme) { Owner = _window };
                 if (compatibility.ShowDialog() != true || !_host.CanResumeWorldWork(world)) return false;
                 if (compatibility.Replace)
                 {
@@ -898,7 +898,7 @@ internal sealed class DocumentController
             "Those games keep the terrain, plants and water they have already generated, so your changes only appear " +
             "where they have not been yet. Start a new game on this world to see the changes everywhere.\n\n" +
             $"Saved games are in {Path.Combine(savesDir, worldName)}.",
-            "Existing games on this world", MessageBoxButton.OK, MessageBoxImage.Information);
+            "Existing Games on This World", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
     // ---- autosave and recovery -----------------------------------------------
@@ -946,7 +946,7 @@ internal sealed class DocumentController
         var when = recovery.File.LastWriteTime;
         var answer = ThemedMessageBox.Show(_window,
             $"Recover the work autosaved at {when:g}?",
-            "Recover unsaved work", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
+            "Recover Unsaved Work", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
             ["Recover", "Discard", "Not now"]);
         if (answer == MessageBoxResult.No) recovery.Discard();
         if (answer != MessageBoxResult.Yes) return false;

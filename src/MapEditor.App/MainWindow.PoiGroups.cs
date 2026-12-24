@@ -91,7 +91,7 @@ public partial class MainWindow
         await RunGroupFileAction("Couldn't load the group", async () =>
         {
             var world = _world;
-            var dialog = new OpenFileDialog { Title = "Load group from file", Filter = "Group files (*.xml)|*.xml|All files (*.*)|*.*" };
+            var dialog = new OpenFileDialog { Title = "Load Group from File", Filter = "Group files (*.xml)|*.xml|All files (*.*)|*.*" };
             if (dialog.ShowDialog(this) != true) return;
 
             await WaitForGroupRows();
@@ -123,8 +123,8 @@ public partial class MainWindow
                 return;
             }
 
-            var dialog = new GroupNameDialog("Save as group", "Save", multi ? "" : selected?.Group?.Name ?? "",
-                name => Task.Run(() => SavedPoiGroups.Default.Save(name, capture.Pieces, capture.Ground))) { Owner = this };
+            var dialog = new GroupNameDialog("Save as Group", "Save", multi ? "" : selected?.Group?.Name ?? "",
+                name => Task.Run(() => SavedPoiGroups.Default.Save(name, capture.Pieces, capture.Ground)), _vm.IsModernTheme) { Owner = this };
             if (dialog.ShowDialog() != true || !IsLoaded) return;
             await ReloadGroupRows();
             if (IsLoaded && world == _world) _vm.Status = $"Saved the group {dialog.GroupName}." + OmittedPieces(capture);
@@ -181,15 +181,15 @@ public partial class MainWindow
     private Task RenameGroup(PoiGroupRow row) => RunGroupFileAction("Couldn't rename the group", async () =>
     {
         string path = row.Group.File.Path;
-        var dialog = new GroupNameDialog("Rename group", "Rename", row.Name,
-            name => Task.Run(() => SavedPoiGroups.Default.Rename(path, name))) { Owner = this };
+        var dialog = new GroupNameDialog("Rename Group", "Rename", row.Name,
+            name => Task.Run(() => SavedPoiGroups.Default.Rename(path, name)), _vm.IsModernTheme) { Owner = this };
         if (dialog.ShowDialog() == true && IsLoaded) await ReloadGroupRows();
     });
 
     private Task DeleteGroup(PoiGroupRow row) => RunGroupFileAction("Couldn't delete the group", async () =>
     {
         var answer = ThemedMessageBox.Show(this, $"Move \"{row.Name}\" to the Recycle Bin? Copies on the map stay.",
-            "Delete saved group", MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Delete", "Cancel"],
+            "Delete Saved Group", MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Delete", "Cancel"],
             defaultResult: MessageBoxResult.Cancel, dismissResult: MessageBoxResult.Cancel);
         if (answer != MessageBoxResult.OK) return;
         string path = row.Group.File.Path;

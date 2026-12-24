@@ -6,10 +6,11 @@ namespace MapEditor.App;
 /// <summary>Asks for the size and layers of a map image export. Starts from what the map view shows.</summary>
 public partial class MapImageDialog : Window
 {
-    public MapImageDialog(int worldSize, MapLayers layers, bool pois, bool grid)
+    public MapImageDialog(int worldSize, MapLayers layers, bool pois, bool grid, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
-        SizeFull.Content = $"Full ({worldSize} x {worldSize}, 1 pixel per metre)";
+        SizeFull.Content = $"Full ({worldSize} \u00d7 {worldSize}, 1 pixel per metre)";
         // Sizes above the world's would only enlarge it; the export stops at the world's size.
         Size1024.IsEnabled = worldSize >= 1024;
         Size2048.IsEnabled = worldSize >= 2048;
@@ -19,9 +20,7 @@ public partial class MapImageDialog : Window
             Size2048.IsChecked = false;
             SizeFull.IsChecked = true;
         }
-        if (worldSize >= 8192)
-            SizeNote.Text = "Full is a very large picture and takes a while to draw.";
-        else SizeNote.Visibility = Visibility.Collapsed;
+        if (worldSize < 8192) SizeNote.Visibility = Visibility.Collapsed;
 
         HillshadeBox.IsChecked = (layers & MapLayers.Hillshade) != 0;
         BiomesBox.IsChecked = (layers & MapLayers.Biomes) != 0;

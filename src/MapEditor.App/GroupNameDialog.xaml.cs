@@ -10,8 +10,9 @@ public partial class GroupNameDialog : Window
     private readonly Func<string, Task> _write;
     private bool _writing;
 
-    public GroupNameDialog(string title, string action, string name, Func<string, Task> write)
+    public GroupNameDialog(string title, string action, string name, Func<string, Task> write, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         _write = write;
         Title = title;
@@ -43,7 +44,7 @@ public partial class GroupNameDialog : Window
             return;
         }
         _writing = true;
-        NameBox.IsEnabled = SaveButton.IsEnabled = CancelButton.IsEnabled = false;
+        NameBox.IsEnabled = SaveButton.IsEnabled = CancelButton.IsEnabled = Banner.CanClose = false;
         ValidationText.Visibility = Visibility.Collapsed;
         try { await _write(name); }
         catch (Exception ex) when (MainWindow.IsGroupFileError(ex))
@@ -54,7 +55,7 @@ public partial class GroupNameDialog : Window
         finally
         {
             _writing = false;
-            NameBox.IsEnabled = SaveButton.IsEnabled = CancelButton.IsEnabled = true;
+            NameBox.IsEnabled = SaveButton.IsEnabled = CancelButton.IsEnabled = Banner.CanClose = true;
             NameBox.Focus();
         }
         DialogResult = true;

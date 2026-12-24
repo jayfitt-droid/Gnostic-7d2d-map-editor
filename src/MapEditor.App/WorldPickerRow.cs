@@ -14,8 +14,8 @@ internal class WorldPickerRow(string name, string folder, DateTime modified, str
     public string Name { get; } = name;
     public string Folder { get; } = folder;
     public string Size { get; } = size;
-    public string Date { get; } = modified.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
-    public string Time { get; } = modified.ToString("HH:mm", CultureInfo.InvariantCulture);
+    public string Date { get; } = BackupPickerText.Date(modified, CultureInfo.CurrentCulture);
+    public string Time { get; } = BackupPickerText.Time(modified, CultureInfo.CurrentCulture);
 
     private static readonly string CacheFolder = CacheFolders.WorldThumbnails(
         Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData));

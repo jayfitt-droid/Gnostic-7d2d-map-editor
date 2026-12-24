@@ -12,7 +12,16 @@ public sealed record StoredPrefabInfo(string Name, Int3 Size, int YOffset, int R
     public (int X, int Z) Footprint(int rotation) => (rotation & 1) == 0 ? (Size.X, Size.Z) : (Size.Z, Size.X);
 }
 
-public sealed record MissingPoi(string Name, int Count, StoredPrefabInfo? Original, PrefabInfo? Replacement, bool IsTrader);
+public sealed record MissingPoi(string Name, int Count, StoredPrefabInfo? Original, PrefabInfo? Replacement, bool IsTrader)
+{
+    public string CountText => Count.ToString("N0");
+    public string ReplacementText => Replacement?.Name ?? $"No similar {(IsTrader ? "trader" : "POI")}";
+    public string AccessibleName => $"{Name}, count {CountText}, "
+        + (Replacement is null ? ReplacementText : "suggested replacement " + ReplacementText);
+
+    public string ToText() => $"{Name} ({CountText}) "
+        + (Replacement is null ? $"- no similar {(IsTrader ? "trader" : "POI")}" : "-> " + ReplacementText);
+}
 
 public static class PoiCompatibility
 {

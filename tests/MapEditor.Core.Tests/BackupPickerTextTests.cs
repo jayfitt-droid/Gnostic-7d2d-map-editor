@@ -1,9 +1,23 @@
+using System.Globalization;
 using MapEditor.Core.IO;
 
 namespace MapEditor.Core.Tests;
 
 public sealed class BackupPickerTextTests
 {
+    [Theory]
+    // \s: some versions of the culture data put a narrow no-break space before PM.
+    [InlineData("en-US", "12/23/2026", @"^4:18\sPM$")]
+    [InlineData("de-DE", "23.12.2026", "^16:18$")]
+    public void Dates_follow_the_region_settings(string culture, string date, string time)
+    {
+        var modified = new DateTime(2026, 12, 23, 16, 18, 0);
+        var region = CultureInfo.GetCultureInfo(culture);
+
+        Assert.Equal(date, BackupPickerText.Date(modified, region));
+        Assert.Matches(time, BackupPickerText.Time(modified, region));
+    }
+
     private const long MB = 1L << 20;
 
     [Theory]

@@ -33,7 +33,7 @@ public partial class MainWindow
         if (_vm.Mixer.Townships.Count == 0)
         {
             ThemedMessageBox.Show(this, "Town sites need the game's rwgmixer.xml and prefabs. Set the game folder under Edit > Game Folder.",
-                "Town sites", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Town Sites", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
         return true;
@@ -174,7 +174,7 @@ public partial class MainWindow
                 townsDown + "The editor will remove generated lakes, rivers, canyons and craters. Features you placed by hand stay. "
                 + "It will also remove any highways, wilderness POIs and spawns placed by Generate.\n\n"
                 + $"{(newSeed is null ? "Plan the towns again?" : "Re-roll the towns?")} Undo (Ctrl+Z) puts everything back.",
-                "Town sites", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
             return false;
 
         var g = _vm.Generate;
