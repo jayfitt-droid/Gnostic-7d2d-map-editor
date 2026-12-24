@@ -1,4 +1,5 @@
 using System.Text.RegularExpressions;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace MapEditor.Core.Tests;
@@ -110,6 +111,31 @@ public sealed class PanelLayoutTests
         Assert.DoesNotContain(Style("FlatSideTab").Elements(), e => ((string?)e.Attribute("Property"))?.EndsWith("FontSize") == true);
     }
 
+    [Fact]
+    public void Sidebar_borders_are_outside_data_templates()
+    {
+        // Their theme trigger reads IsModernTheme from the main view model. In a data template the DataContext is the item (#839).
+        var uses = Window.Descendants().Where(UsesSidebarBorder).ToList();
+        Assert.NotEmpty(uses);
+        Assert.Empty(uses
+            .Where(e => e.Ancestors().Any(a => a.Name.LocalName.EndsWith("DataTemplate")))
+            .Select(e => $"line {((IXmlLineInfo)e).LineNumber}"));
+    }
+
+    [Fact]
+    public void Group_preview_is_in_a_sidebar_border()
+    {
+        var preview = Assert.Single(Window.Descendants(), e => (string?)e.Attribute("AutomationProperties.Name") == "Selected group preview");
+        var border = preview.Parent!;
+        Assert.Equal("Border", border.Name.LocalName);
+        Assert.Contains(border.Elements().Where(e => e.Name.LocalName == "Border.Style").Elements().Append(border), UsesSidebarBorder);
+    }
+
+    /// <summary>An element with the SidebarSection or SidebarFrame style, or a style based on one of them.</summary>
+    private static bool UsesSidebarBorder(XElement element) =>
+        ((string?)element.Attribute("Style") ?? (string?)element.Attribute("BasedOn"))
+            is "{StaticResource SidebarSection}" or "{StaticResource SidebarFrame}";
+
     private static XElement Style(string key) =>
         Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Key") == key);
 
@@ -142,7 +168,8 @@ public sealed class PanelLayoutTests
         .Where(e => e.Name.LocalName == "Setter" && (string?)e.Attribute("Property") == property)
         .Select(e => ((string)e.Attribute("Value")!).Split(',')[0]).ToList();
 
-    private static XDocument LoadMainWindow() => XDocument.Load(Path.Combine(AppFolder(), "MainWindow.xaml"));
+    private static XDocument LoadMainWindow() =>
+        XDocument.Load(Path.Combine(AppFolder(), "MainWindow.xaml"), LoadOptions.SetLineInfo);
 
     private static string AppFolder()
     {
