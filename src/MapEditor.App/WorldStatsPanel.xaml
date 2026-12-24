@@ -100,7 +100,7 @@
             </Grid>
         </DataTemplate>
         <Style x:Key="BiomeColumnHeader" TargetType="TextBlock" BasedOn="{StaticResource StatsSecondary}">
-            <Setter Property="FontSize" Value="11" />
+            <Setter Property="FontSize" Value="12" />
             <Setter Property="TextAlignment" Value="Right" />
             <Setter Property="VerticalAlignment" Value="Center" />
             <Style.Triggers>
@@ -311,21 +311,9 @@
                                                     </DataTemplate>
                                                 </ItemsControl.ItemTemplate>
                                             </ItemsControl>
-                                            <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False">
-                                                <TextBlock Text="{Binding BiomeCount}" Style="{StaticResource StatsValue}" TextAlignment="Center" FontSize="27" />
-                                                <TextBlock TextAlignment="Center">
-                                                    <TextBlock.Style>
-                                                        <Style TargetType="TextBlock" BasedOn="{StaticResource StatsSecondary}">
-                                                            <Setter Property="Text" Value="biomes" />
-                                                            <Style.Triggers>
-                                                                <DataTrigger Binding="{Binding BiomeCount}" Value="1">
-                                                                    <Setter Property="Text" Value="biome" />
-                                                                </DataTrigger>
-                                                            </Style.Triggers>
-                                                        </Style>
-                                                    </TextBlock.Style>
-                                                </TextBlock>
-                                            </StackPanel>
+                                            <!-- Only the number: the ring shrinks with the panel, and a word in it gets too small to read. -->
+                                            <TextBlock Text="{Binding BiomeCount}" Style="{StaticResource StatsValue}" FontSize="27"
+                                                       HorizontalAlignment="Center" VerticalAlignment="Center" IsHitTestVisible="False" />
                                         </Grid>
                                     </Viewbox>
                                     <ItemsControl VerticalAlignment="Center" ItemsSource="{Binding Biomes}"
@@ -362,7 +350,7 @@
                                                         <TextBlock Text="{Binding Value}" Style="{StaticResource StatsValue}" TextWrapping="NoWrap" FontSize="17" />
                                                     </Viewbox>
                                                     <TextBlock Text="{Binding Label}" Style="{StaticResource StatsSecondary}" TextAlignment="Center"
-                                                               TextWrapping="WrapWithOverflow" FontSize="11" />
+                                                               TextWrapping="WrapWithOverflow" FontSize="12" />
                                                 </StackPanel>
                                             </Border>
                                         </DataTemplate>
@@ -391,20 +379,18 @@
                                             <DataTemplate>
                                                 <StackPanel>
                                                     <Grid Height="74">
-                                                        <StackPanel VerticalAlignment="Bottom" Margin="4,0">
+                                                        <StackPanel VerticalAlignment="Bottom">
                                                             <Viewbox StretchDirection="DownOnly" Margin="0,0,0,3">
                                                                 <TextBlock Text="{Binding Count, StringFormat={}{0:N0}}" Style="{StaticResource StatsValue}"
-                                                                           TextWrapping="NoWrap" FontSize="11" />
+                                                                           TextWrapping="NoWrap" FontSize="12" />
                                                             </Viewbox>
-                                                            <Border Height="{Binding Height}" MaxWidth="36" CornerRadius="2"
+                                                            <Border Height="{Binding Height}" MaxWidth="36" Margin="4,0" CornerRadius="2"
                                                                     Background="{DynamicResource AccentFillColorDefaultBrush}" />
                                                         </StackPanel>
                                                     </Grid>
                                                     <Border Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                                                    <Viewbox StretchDirection="DownOnly" Margin="2,5,2,0">
-                                                        <TextBlock Text="{Binding Label}" Style="{StaticResource StatsSecondary}"
-                                                                   TextWrapping="NoWrap" FontSize="11" />
-                                                    </Viewbox>
+                                                    <TextBlock Text="{Binding Label}" Style="{StaticResource StatsSecondary}" TextAlignment="Center" Margin="0,5,0,0"
+                                                               TextWrapping="NoWrap" TextTrimming="CharacterEllipsis" ToolTip="{Binding Label}" FontSize="12" />
                                                 </StackPanel>
                                             </DataTemplate>
                                         </ItemsControl.ItemTemplate>
