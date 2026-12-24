@@ -893,7 +893,7 @@ Most stages have these buttons:
 
 Each stage runs in the background. A progress bar shows. Click **Cancel** to stop the stage.
 
-Stage 3 has the map tool **Place on the map**, and stage 6 has **Edit on the map**. The controls for one item, for example **Place** and **Drop**, show only while that map tool is on.
+In stage 3, click **More actions > Place or remove features** to start its map tool. The controls for one item, for example **Place** and **Drop**, show only while that map tool is on. For stage 6, use the **Spawn points** tool (**H**).
 
 ## 7. The six stages
 
@@ -1075,7 +1075,7 @@ Open **Lakes & rivers** to change these settings.
 - With **Long rivers** on, each river goes downhill, stamp after stamp, until it gets to water or the map edge. Where a river goes through higher ground, it cuts a channel. A river that stops on dry land ends in a lake.
 - **River stamps** sets the maximum number of stamps in one long river. This setting shows when **Long rivers** is on.
 
-Under **Place by hand**, click **Place on the map** to start the tool. Select a feature in **Place**, then click empty ground. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
+To place or remove features by hand, click **More actions > Place or remove features**. The panel scrolls to **Place by hand**. Select a feature in **Place**, then click empty ground. To remove one feature, click it and then click **Drop**. **Drop** removes all of a long river.
 
 A POI on level ground in the feature keeps its height and its level ground. The ground around the POI slopes to the restored ground, and a larger height difference makes a wider slope.
 
@@ -1201,7 +1201,7 @@ When there are no gravel roads for spawns, the stage adds spawns only up to the 
 - **No gravel roads yet** shows above the stage buttons when **Wilderness POIs** has not run. Run **Wilderness POIs** to add gravel roads for roadside spawns.
 - **No gravel roads** shows when **Wilderness POIs** ran but placed no gravel roads that spawns can use. Turn on **Gravel roads** in **Wilderness POIs**. Run **Wilderness POIs** again.
 
-**Edit on the map**: add, move, turn and remove spawns by hand. A spawn that you add or move stays when you run the stage again.
+To add, move, turn or remove spawns by hand, use the **Spawn points** tool (**H**). A spawn that you add or move stays when you run the stage again.
 
 **File > Import Heightmap** removes the spawn points that this stage placed. It keeps all other spawn points, including points you moved or turned. It adjusts their height to fit the imported ground. Click **Generate spawns** to place new spawn points.
 
