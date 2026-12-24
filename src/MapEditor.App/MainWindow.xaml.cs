@@ -189,7 +189,7 @@ public partial class MainWindow : Window
             MarkSettingsChanged();
         };
         _vm.Generate.PropertyChanged += (_, _) => _genTools.Refresh();
-        // A stage's map tool (Place features, Edit on the map, ...) is put down when another stage card opens, so a
+        // A stage's map tool (Place features, Spawn points, ...) is put down when another stage card opens, so a
         // click made while working on stage 4 can't still place a stage 3 lake.
         _vm.Generate.PropertyChanged += (_, e) =>
         {

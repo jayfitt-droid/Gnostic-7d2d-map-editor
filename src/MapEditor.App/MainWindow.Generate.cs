@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MapEditor.App.Editing;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
@@ -290,7 +291,14 @@ public partial class MainWindow
     private void FeaturesPlace_Click(object sender, RoutedEventArgs e)
     {
         _vm.SelectedTool = EditorTool.Features;
-        Map.Focus();
+        // The menu gives the focus back to its button when it closes, and the tool's controls need a layout pass
+        // before the panel can scroll to them. Input priority comes after both.
+        _ = Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+        {
+            if (!_vm.IsFeaturesTool) return;
+            FeaturePlaceControls.BringIntoView();
+            Map.Focus();
+        });
     }
 
     private void FeatureDrop_Click(object sender, RoutedEventArgs e)
@@ -652,13 +660,6 @@ public partial class MainWindow
         _prefabTools.Refresh();
         ShowRunStatus("Spawns taken out. Undo (Ctrl+Z) puts them back.");
     }
-
-    private void SpawnsEdit_Click(object sender, RoutedEventArgs e)
-    {
-        _vm.SelectedTool = EditorTool.Spawn;
-        Map.Focus();
-    }
-
 
     /// <summary>
     /// Saves the generator's Done marks, plans and status lines in a generator edit's undo step, so undo and redo
