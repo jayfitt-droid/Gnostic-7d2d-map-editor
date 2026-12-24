@@ -198,16 +198,16 @@ public sealed partial class PackageDialog : Window
         if (_plan.Missing.Count > 0 && ThemedMessageBox.Show(this,
                 $"{_plan.Missing.Count} prefab{(_plan.Missing.Count == 1 ? " is" : "s are")} used by the maps but found nowhere:\n\n"
                 + string.Join(", ", _plan.Missing) + "\n\nPackage the maps anyway?",
-                "Package maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
         if (MapBundle.LeftOutWarning(_plan.LeftOut) is { } warning && ThemedMessageBox.Show(this, warning,
-                "Package maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
 
         string? config = ConfigBox.Text.Trim() is { Length: > 0 } c ? c : null;
         string? configFolder = WorldPickerRow.NormalizeFolder(config);
         if (config is not null && !Directory.Exists(configFolder))
         {
-            ThemedMessageBox.Show(this, "The Config folder doesn't exist.", "Package maps", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, "The Config folder doesn't exist.", "Package Maps", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 

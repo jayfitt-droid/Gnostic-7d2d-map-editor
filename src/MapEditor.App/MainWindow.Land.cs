@@ -104,7 +104,7 @@ public partial class MainWindow
     {
         var builtDrawing = _projectSettings.Generator?.Terrain.Shape.Drawing;
         if (_landTools.UndoName is null && _projectSettings.LandDraft?.SameLand(builtDrawing) != false) return true;
-        return ThemedMessageBox.Show(this, "Discard the changes in Land mode?", "Land mode",
+        return ThemedMessageBox.Show(this, "Discard the changes in Land mode?", "Land Mode",
             MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
     }
 
@@ -128,7 +128,7 @@ public partial class MainWindow
         if (_landTools.IsImportingPicture) return;
         var dialog = new OpenFileDialog
         {
-            Title = "Import picture",
+            Title = "Import Picture",
             Filter = "PNG and JPEG pictures|*.png;*.jpg;*.jpeg",
         };
         if (dialog.ShowDialog(this) != true) return;
@@ -140,12 +140,12 @@ public partial class MainWindow
         catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException
             or IOException)
         {
-            ThemedMessageBox.Show(this, ex.Message, "Import picture", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageBox.Show(this, ex.Message, "Import Picture", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex) when (LandToolController.IsDecodeError(ex))
         {
             ThemedMessageBox.Show(this, "Could not read the picture. Choose a valid PNG or JPEG.",
-                "Import picture", MessageBoxButton.OK, MessageBoxImage.Warning);
+                "Import Picture", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
 
@@ -175,7 +175,7 @@ public partial class MainWindow
     }
 
     private bool ConfirmPictureChange(string message) =>
-        ThemedMessageBox.Show(this, message, "Guide picture", MessageBoxButton.OKCancel,
+        ThemedMessageBox.Show(this, message, "Guide Picture", MessageBoxButton.OKCancel,
             MessageBoxImage.Question) == MessageBoxResult.OK;
 
     private void RerollLandBox_Click(object sender, RoutedEventArgs e) => _landTools.Reroll();

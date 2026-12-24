@@ -2,7 +2,7 @@
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MapEditor.App"
-        Title="Restore a world" Width="720" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        Title="Restore a World" Width="720" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
         SizeToContent="Height" WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
     <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
         <Grid.RowDefinitions>
@@ -10,7 +10,27 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <local:DialogBanner x:Name="Banner" Heading="Restore a world" Subtitle="Select a world backup to restore." />
+        <local:DialogBanner x:Name="Banner" Heading="Restore a World" Subtitle="Select a world backup to restore.">
+            <local:DialogBanner.Artwork>
+                <Viewbox Width="127" Height="102">
+                    <Canvas Width="128" Height="100">
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Slab}" Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.24" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Slab}" Style="{StaticResource DialogArtworkPath}"
+                              StrokeThickness="1.5" StrokeLineJoin="Round" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Edges}" Style="{StaticResource DialogArtworkPath}" StrokeThickness="1.5" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Mountain}" Style="{StaticResource DialogArtworkPath}"
+                              Fill="{DynamicResource SolidBackgroundFillColorBaseBrush}" StrokeThickness="1.5" StrokeLineJoin="Round" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Snow}" Fill="{DynamicResource TextFillColorPrimaryBrush}" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Route}" Stroke="{DynamicResource TextFillColorPrimaryBrush}"
+                              StrokeThickness="1.8" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Clock}" Style="{StaticResource DialogArtworkPath}"
+                              StrokeThickness="3.5" StrokeLineJoin="Round" StrokeStartLineCap="Round" StrokeEndLineCap="Round" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Arrow}" Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                        <Path Data="{x:Static local:RestoreHeaderArtwork.Sparks}" Style="{StaticResource DialogArtworkPath}" StrokeThickness="1.5" />
+                    </Canvas>
+                </Viewbox>
+            </local:DialogBanner.Artwork>
+        </local:DialogBanner>
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <StackPanel Margin="14,12,14,0">
                 <Border Style="{StaticResource DialogSection}">
@@ -46,10 +66,7 @@
                                      Background="Transparent" BorderThickness="0" Padding="0"
                                      ScrollViewer.VerticalScrollBarVisibility="Visible" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
                                 <ListBox.ItemContainerStyle>
-                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
-                                        <Setter Property="HorizontalContentAlignment" Value="Stretch" />
-                                        <Setter Property="MinHeight" Value="41" />
-                                        <Setter Property="Padding" Value="10,0,12,0" />
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource DialogListRow}">
                                         <Setter Property="ToolTip" Value="{Binding Folder}" />
                                         <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                     </Style>
@@ -82,7 +99,7 @@
                         <StackPanel x:Name="SavesOptions" Margin="10,12,12,0" Visibility="Collapsed">
                             <CheckBox x:Name="SavesBox" Content="_Also restore the saves" HorizontalAlignment="Left"
                                       FontWeight="SemiBold" Style="{StaticResource DialogPickerCheckBox}" />
-                            <TextBlock Text="This replaces all current saves of this world." Margin="0,4,0,0"
+                            <TextBlock Text="This replaces all current saves of this world." Margin="28,4,0,0"
                                        Style="{StaticResource DialogSecondaryText}" TextWrapping="Wrap" />
                         </StackPanel>
                         <TextBlock x:Name="GameNote" Text="Close the game to restore." Margin="10,10,12,0" Visibility="Collapsed"
@@ -103,7 +120,10 @@
                         Visibility="Collapsed" Click="Cancel_Click" Style="{StaticResource DialogButton}" />
                 <Button x:Name="RestoreButton" MinWidth="106" Height="36" Margin="0,0,8,0" IsEnabled="False"
                         Style="{StaticResource DialogAccentButton}" Click="Restore_Click" AutomationProperties.Name="Restore">
-                    <AccessText Text="_Restore" />
+                    <StackPanel Orientation="Horizontal">
+                        <Path Data="{x:Static local:Icons.ActivityHistory}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,0,8,0" />
+                        <AccessText Text="_Restore" />
+                    </StackPanel>
                 </Button>
                 <Button x:Name="CloseButton" Content="C_lose" MinWidth="94" Height="36" IsCancel="True"
                         Style="{StaticResource DialogButton}" />

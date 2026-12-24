@@ -31,7 +31,7 @@ public partial class MainWindow
         var remaining = GeneratorPlan.Remaining(gen, _vm.Mixer);
         string label = g.GenerateAllLabel;
         if (remaining.Count == 0) return GenerateAllResult.Completed;
-        if (!GenerateAllReady(world, gen, remaining[0], label)) return GenerateAllResult.Stopped;
+        if (!GenerateAllReady(world, gen, remaining[0])) return GenerateAllResult.Stopped;
 
         g.IsBatchRunning = true;
         try
@@ -89,7 +89,7 @@ public partial class MainWindow
         }
     }
 
-    private bool GenerateAllReady(World world, GeneratorSettings gen, GeneratorStage first, string label)
+    private bool GenerateAllReady(World world, GeneratorSettings gen, GeneratorStage first)
     {
         if (first == GeneratorStage.Terrain && !_vm.Generate.CanGenerateLandShape)
         {
@@ -101,7 +101,7 @@ public partial class MainWindow
             _vm.Status = "This world has no biome map, which the terrain follows. Paint biomes first.";
             return false;
         }
-        if (!GenerationGameDataReady(label)) return false;
+        if (!GenerationGameDataReady("Generate All")) return false;
 
         // Earlier stages can invalidate later stages that already have a mark.
         var possible = GeneratorRunner.Order.Where(stage => stage >= first && !GeneratorPlan.IsOff(gen, _vm.Mixer, stage));

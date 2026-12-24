@@ -14,7 +14,7 @@
                     </LinearGradientBrush>
                 </Rectangle.OpacityMask>
             </Rectangle>
-            <Path Data="{x:Static local:WorldHeaderArtwork.Contours}" Style="{StaticResource DialogArtworkPath}"
+            <Path x:Name="Contours" Data="{x:Static local:WorldHeaderArtwork.Contours}" Style="{StaticResource DialogArtworkPath}"
                   HorizontalAlignment="Right" Width="300" Stretch="Fill" StrokeThickness="0.8" Opacity="0.22"
                   IsHitTestVisible="False">
                 <Path.OpacityMask>
@@ -26,8 +26,8 @@
             </Path>
             <ContentPresenter Content="{Binding Artwork, ElementName=Banner}" HorizontalAlignment="Right"
                               VerticalAlignment="Center" Margin="0,0,48,0" IsHitTestVisible="False" />
-            <StackPanel Margin="24,0,180,0" VerticalAlignment="Center">
-                <TextBlock Text="{Binding Heading, ElementName=Banner}" FontSize="28" FontWeight="SemiBold"
+            <StackPanel x:Name="TextPanel" Margin="24,0,180,0" VerticalAlignment="Center">
+                <TextBlock x:Name="HeadingText" Text="{Binding Heading, ElementName=Banner}" FontSize="28" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
                 <TextBlock Text="{Binding Subtitle, ElementName=Banner}" Margin="0,6,0,0" TextWrapping="Wrap">
                     <TextBlock.Style>

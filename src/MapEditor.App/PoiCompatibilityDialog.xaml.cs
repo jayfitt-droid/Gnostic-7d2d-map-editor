@@ -4,16 +4,22 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
 
+/// <summary>
+/// Asks what to do with POIs that the game folder lacks. Ctrl+C copies the whole list. Replace and Export have no access
+/// keys: WPF fires one without Alt when a button has the focus.
+/// </summary>
 public partial class PoiCompatibilityDialog : Window
 {
+    private readonly IReadOnlyList<MissingPoi> _missing;
+
     public bool Replace { get; private set; }
 
-    public PoiCompatibilityDialog(IReadOnlyList<MissingPoi> missing)
+    public PoiCompatibilityDialog(IReadOnlyList<MissingPoi> missing, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
-        MissingList.Text = string.Join(Environment.NewLine, missing.Select(poi => poi.Replacement is { } replacement
-            ? $"{poi.Name} ({poi.Count:N0}) -> {replacement.Name}"
-            : $"{poi.Name} ({poi.Count:N0}) - no similar {(poi.IsTrader ? "trader" : "POI")}"));
+        _missing = missing;
+        MissingList.ItemsSource = missing;
         ReplaceButton.IsEnabled = missing.Any(poi => poi.Replacement is not null);
         Loaded += (_, _) => CancelButton.Focus();
     }
@@ -22,6 +28,7 @@ public partial class PoiCompatibilityDialog : Window
     {
         base.OnPreviewKeyDown(e);
         if (e.Key == Key.Enter && ReplaceButton.IsKeyboardFocusWithin) e.Handled = true;
+        DialogAppearance.CopyOnCtrlC(e, $"{Title}\n\n{string.Join("\n", _missing.Select(poi => poi.ToText()))}");
     }
 
     private void Replace_Click(object sender, RoutedEventArgs e)

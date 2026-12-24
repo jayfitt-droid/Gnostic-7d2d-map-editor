@@ -47,7 +47,7 @@ public partial class MainWindow
             var answer = ThemedMessageBox.Show(owner,
                 $"This game folder has extra prefabs: {string.Join(" and ", sources)}. Should the editor use them? "
                 + "If you don't use them, the generator doesn't place them and the prefab list doesn't show them. To change this later, open Edit > Settings... > Prefabs.",
-                "Prefab sources", MessageBoxButton.YesNo, MessageBoxImage.Question, ["Use them", "Don't use them"],
+                "Prefab Sources", MessageBoxButton.YesNo, MessageBoxImage.Question, ["Use them", "Don't use them"],
                 defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Yes);
             var enabled = PrefabSources.All;
             if (answer == MessageBoxResult.No)

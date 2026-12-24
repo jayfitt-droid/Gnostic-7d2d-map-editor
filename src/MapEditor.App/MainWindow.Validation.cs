@@ -74,7 +74,7 @@ public partial class MainWindow
         }
         var save = new SaveFileDialog
         {
-            Title = "Save teleport list",
+            Title = "Save Teleport List",
             Filter = "Markdown (*.md)|*.md|Text (*.txt)|*.txt",
             FileName = world.Name + "_teleports",
             DefaultExt = ".md",

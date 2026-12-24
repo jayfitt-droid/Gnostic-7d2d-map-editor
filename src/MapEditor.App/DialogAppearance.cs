@@ -21,6 +21,21 @@ public static class DialogAppearance
 
     public static void SetHighlightCheckedRow(DependencyObject element, bool value) => element.SetValue(HighlightCheckedRowProperty, value);
 
+    /// <summary>Copies the text when the key is Ctrl+C.</summary>
+    internal static void CopyOnCtrlC(KeyEventArgs e, string text)
+    {
+        if (e.Key != Key.C || Keyboard.Modifiers != ModifierKeys.Control) return;
+        try
+        {
+            Clipboard.SetText(text);
+        }
+        catch (System.Runtime.InteropServices.ExternalException)
+        {
+            // The clipboard is busy.
+        }
+        e.Handled = true;
+    }
+
     internal static void ScrollOuterAtBoundary(ScrollViewer inner, ScrollViewer outer, MouseWheelEventArgs e)
     {
         if (e.Delta > 0 ? inner.VerticalOffset > 0 : inner.VerticalOffset < inner.ScrollableHeight) return;

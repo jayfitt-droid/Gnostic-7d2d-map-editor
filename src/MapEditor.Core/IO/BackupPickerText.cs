@@ -1,8 +1,14 @@
+using System.Globalization;
+
 namespace MapEditor.Core.IO;
 
 public static class BackupPickerText
 {
     public const string Separator = " \u00b7 ";
+
+    public static string Date(DateTime time, CultureInfo culture) => time.ToString("d", culture);
+
+    public static string Time(DateTime time, CultureInfo culture) => time.ToString("t", culture);
 
     public static string Size(long? bytes) => bytes is { } known ? WorldBackup.SizeText(known) : "size unknown";
 

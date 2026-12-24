@@ -1,5 +1,6 @@
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Shell;
 
 namespace MapEditor.App;
 
@@ -25,7 +26,43 @@ public partial class DialogBanner : UserControl
     public object? Artwork { get => GetValue(ArtworkProperty); set => SetValue(ArtworkProperty, value); }
     public bool CanClose { get => (bool)GetValue(CanCloseProperty); set => SetValue(CanCloseProperty, value); }
 
-    public DialogBanner() => InitializeComponent();
+    /// <summary>
+    /// A lower banner without artwork, for small dialogs: as high as its text, which runs up to the close button.
+    /// It sets its window's CaptionHeight to its own height.
+    /// </summary>
+    public bool IsCompact
+    {
+        get => _isCompact;
+        set
+        {
+            _isCompact = value;
+            if (!value) return;
+            Height = double.NaN;
+            HeadingText.FontSize = 23;
+            TextPanel.Margin = new Thickness(24, 18, 48, 18);
+            // The bottom margin takes the contours out of the banner's own height; the grid clips them.
+            Contours.VerticalAlignment = VerticalAlignment.Top;
+            Contours.Width = 240;
+            Contours.Height = 116;
+            Contours.Margin = new Thickness(0, 0, 0, -116);
+        }
+    }
+
+    private bool _isCompact;
+
+    public DialogBanner()
+    {
+        InitializeComponent();
+        SizeChanged += (_, _) => FitCaption();
+    }
+
+    private void FitCaption()
+    {
+        if (!_isCompact || Window.GetWindow(this) is not { } window || WindowChrome.GetWindowChrome(window) is not { } shared) return;
+        var chrome = (WindowChrome)shared.Clone();
+        chrome.CaptionHeight = ActualHeight;
+        WindowChrome.SetWindowChrome(window, chrome);
+    }
 
     private void Close_Click(object sender, RoutedEventArgs e) => Window.GetWindow(this)?.Close();
 }

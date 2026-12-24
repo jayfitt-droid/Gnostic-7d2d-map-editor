@@ -11,7 +11,7 @@ public partial class MainWindow
     private void UserManual_Click(object sender, RoutedEventArgs e)
     {
         var heading = (sender as FrameworkElement)?.Tag as string;
-        OpenBrowser(this, UserManual.Url(Updates.Version, heading), "User manual");
+        OpenBrowser(this, UserManual.Url(Updates.Version, heading), "User Manual");
     }
 
     internal void OpenGameLinkDownloadPage(Window owner) =>

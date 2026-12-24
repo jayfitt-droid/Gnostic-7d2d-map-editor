@@ -696,7 +696,7 @@ public partial class MainWindow : Window
         if (_install is null)
         {
             ThemedMessageBox.Show(this, "Set the game folder first (Edit > Game Folder), so the editor can find the game's prefabs and installed mods.",
-                "Package maps", MessageBoxButton.OK, MessageBoxImage.Information);
+                "Package Maps", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
         var dialog = new PackageDialog(_install, _vm.Prefabs, _vm.IsModernTheme) { Owner = this };
@@ -850,7 +850,7 @@ public partial class MainWindow : Window
     private async void ImportHeightmap_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (RefuseWhileBusy() || _world is not { } world) return;
-        var dialog = new OpenFileDialog { Title = "Import heightmap", Filter = "Heightmaps (*.png;*.raw)|*.png;*.raw" };
+        var dialog = new OpenFileDialog { Title = "Import Heightmap", Filter = "Heightmaps (*.png;*.raw)|*.png;*.raw" };
         if (dialog.ShowDialog(this) != true || !CanResumeWorldWork(world)) return;
 
         string path = dialog.FileName;
@@ -936,7 +936,7 @@ public partial class MainWindow : Window
         if (RefuseWhileBusy() || _world is not { } world) return;
         var dialog = new SaveFileDialog
         {
-            Title = "Export heightmap",
+            Title = "Export Heightmap",
             Filter = "16-bit PNG (*.png)|*.png|Game RAW (*.raw)|*.raw",
             FileName = world.Name + "_height",
         };
@@ -978,11 +978,11 @@ public partial class MainWindow : Window
     private async void ExportMapImage_Executed(object sender, ExecutedRoutedEventArgs e)
     {
         if (_world is not { } world || RefuseWhileBusy()) return;
-        var dialog = new MapImageDialog(world.Size, _vm.Layers, _vm.ShowPrefabs, _vm.ShowWorldGrid) { Owner = this };
+        var dialog = new MapImageDialog(world.Size, _vm.Layers, _vm.ShowPrefabs, _vm.ShowWorldGrid, _vm.IsModernTheme) { Owner = this };
         if (dialog.ShowDialog() != true || dialog.Options is not { } options) return;
         var save = new SaveFileDialog
         {
-            Title = "Export map image",
+            Title = "Export Map Image",
             Filter = "PNG image (*.png)|*.png",
             FileName = world.Name + "_map",
             DefaultExt = ".png",
@@ -1087,13 +1087,8 @@ public partial class MainWindow : Window
         _vm.ShowSidePanel = true;
     }
 
-    private void About_Click(object sender, RoutedEventArgs e)
-    {
-        ThemedMessageBox.Show(this,
-            $"{App.ProductName} {Updates.Version}\n\nMakes and edits 7 Days to Die worlds. Game assets are read from your own install " +
-            "and never shipped with the editor.\n\nNot made by or affiliated with The Fun Pimps.",
-            "About", MessageBoxButton.OK, MessageBoxImage.Information);
-    }
+    private void About_Click(object sender, RoutedEventArgs e) =>
+        new AboutDialog(_vm.IsModernTheme) { Owner = this }.ShowDialog();
 
 
     // ---- tools and view ----------------------------------------------------
@@ -1437,7 +1432,7 @@ public partial class MainWindow : Window
         int count = _projectSettings.Bridges.Count;
         if (count == 0) return;
         // It changes every bridge at once, so it asks first (#776). Cancel has the focus: a held Enter can't rebuild.
-        var answer = ThemedMessageBox.Show(this, ToolCardText.RebuildQuestion(count, _vm.Generate.Settings.RoadPlan is not null), "Rebuild all bridges",
+        var answer = ThemedMessageBox.Show(this, ToolCardText.RebuildQuestion(count, _vm.Generate.Settings.RoadPlan is not null), "Rebuild All Bridges",
             MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Rebuild all", "Cancel"], defaultResult: MessageBoxResult.Cancel);
         // The dialog lets the window run on: the world may have changed, or work may have started.
         if (answer == MessageBoxResult.OK && ReferenceEquals(world, _world) && !RefuseWhileBusy()) _bridgeTools.RebuildAll();
