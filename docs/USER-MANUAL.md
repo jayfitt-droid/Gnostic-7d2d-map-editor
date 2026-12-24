@@ -64,7 +64,7 @@ To look for a new version, click **Help > Check for Updates...**. This menu item
 Click **Edit > Settings...** or press **Ctrl+,**. Select a section in the list on the left.
 Type in **Find a setting** to search all sections. Click a result to go to that setting.
 
-- **General** controls autosave and the update check at startup. Turn off **Autosave every 5 minutes** to stop autosave.
+- **General** controls autosave, the update check at startup and quick tips. Turn off **Autosave every 5 minutes** to stop autosave. Turn off **Show tips at startup** to start without a tip.
 - **Game** sets the game folder, its user data folder and the world backup folder. Select a recent game folder from the list or click **Browse...**.
 - **Game Link** sets what the editor does with the game. See [Game Link](#game-link).
 - **Prefabs** controls which prefab sources the editor uses.
@@ -138,6 +138,10 @@ You can also show the **Messages** panel under the map. Refer to [Read the messa
 In a short window, the Flat ribbon shows one row of icons.
 
 The editor shows the game's own names, for example **Pine Forest** and **Old West**, not `pine_forest` and `oldwest`. A POI shows its game name with its file name below it, and search finds either name. Saved files keep the game's file names.
+
+### Quick tips
+
+The editor shows a tip when it starts on the start screen. Click **Next tip** to read another tip, or click **Close**. Clear **Show tips at startup** to stop tips from opening at startup. To open the dialog again, click **Help > Quick tips**.
 
 ### Tool panel and map card
 
