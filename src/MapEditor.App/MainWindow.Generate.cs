@@ -198,6 +198,7 @@ public partial class MainWindow
         await _gameDataLoad;
         if (!CanResumeWorldWork(world)) return;
         var dialog = new ErodeDialog(_lastErosionSettings) { Owner = this };
+        DialogAppearance.SetIsModernTheme(dialog, DialogAppearance.GetIsModernTheme(this));
         if (dialog.ShowDialog() != true || !CanResumeWorldWork(world)) return;
 
         _vm.SidePanelTab = MainViewModel.GenerateTab;

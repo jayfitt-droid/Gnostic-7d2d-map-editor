@@ -8,6 +8,7 @@ public partial class MainWindow
     private void UseModernLayout()
     {
         _vm.IsModernTheme = true;
+        DialogAppearance.SetIsModernTheme(this, true);
         UseModernTitleBar();
         SidePanel.SetBinding(WidthProperty, nameof(MainViewModel.SideBarOuterWidth));
         SidePanelClose.Visibility = Visibility.Collapsed;
