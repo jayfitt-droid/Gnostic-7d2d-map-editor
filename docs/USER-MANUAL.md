@@ -204,13 +204,14 @@ The **Placed** tab lists the POIs, street tiles and parts in your world. In both
 
 ### Read the messages
 
-The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message. The panel shows only when a world is open.
+The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message. The header shows the number of lines. It shows the warning and error counts when there are warnings or errors. The panel shows only when a world is open.
 
 - To show or hide the panel, click **View > Messages**, or click the **Messages** button in the status bar, at the right of the message. You can also press **Ctrl+M**. When you start the editor again, the panel is open or closed as before. The editor remembers the height you set.
 - Drag the top edge of the panel to make it taller or shorter.
 - The panel always leaves space for the map. If you make the window shorter, the panel can also get shorter. When you make the window taller again, the panel gets its height back.
 - The newest message is at the bottom. The panel scrolls to each new message. If you scroll up to read an older message, the panel does not move.
 - A circle with an X marks an error, for example **Autosave failed**. A triangle marks a warning, for example a setting that the editor could not save.
+- A folder marks the start of a load or the creation of a world. A check mark in a circle marks a completed operation. A disk marks a save, a write, or an autosave.
 - Autosave messages show as dim lines. They do not replace the message in the status bar.
 - A message that shows progress uses one line, for example **Drawing the map image... 40%**. The editor updates that line.
 - After a Generate stage runs, the panel shows the status bar message, then the full status line of each stage that changed. The name of the stage is at the start, for example **Town sites: Plan cleared.**
