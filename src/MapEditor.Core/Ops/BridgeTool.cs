@@ -514,6 +514,20 @@ public static class BridgeTool
     }
 
     /// <summary>
+    /// The same for a generated road or POI whose <paramref name="ground"/> is about to be restored while the bridges in
+    /// <paramref name="standing"/> stay up (#842). They are always newer: a stage builds the tool bridges again after it draws.
+    /// </summary>
+    internal static HashSet<int>? HandOn(World world, byte[] ground, List<PlacedBridge>? standing, EditSession session)
+    {
+        if (standing is not { Count: > 0 } || ground.Length == 0) return null;
+        var area = GroundRecord.BoundsOf(ground);
+        var over = standing.Where(b => b.Grounds.Any(g => GroupGroundEdit.Overlaps(area, GroundRecord.BoundsOf(g)))).ToList();
+        if (over.Count == 0) return null;
+        session.TouchList(standing, b => b.Clone(), GridRect.Empty);
+        return GroundRecord.HandOn(world, [ground], [.. over.Select(b => b.Grounds)]);
+    }
+
+    /// <summary>
     /// Moves, lengthens or shortens a bridge (or changes its height): takes it down, restoring the ground where it can, and
     /// builds it again at <paramref name="line"/> and <paramref name="y"/>. It goes to the end of the list: it is now the
     /// newest, built on the ground of the bridges before it, and taking down relies on the list being in the order built.

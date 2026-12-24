@@ -599,14 +599,17 @@ internal static class GroundRecord
     /// records are restored (#317). Where a set in <paramref name="newer"/> (oldest first) found a cell's height or road as
     /// <paramref name="older"/> left it, the first such set takes over the cell: its "before" becomes the older one's, so it
     /// puts back the ground from before both when it comes down. A layer that set has no entry for at the cell is added to
-    /// its record, if the cell still holds the older value. Rewritten records are new arrays in the lists, so copies of the
-    /// lists (for undo) keep the old records. Returns the cells (x + z * size) the older records must leave as they are.
+    /// its record (a height only if the cell still holds the older value). Rewritten records are new arrays in the lists, so
+    /// copies of the lists (for undo) keep the old records. Returns the cells (x + z * size) the older records must leave as
+    /// they are.
     /// </summary>
     internal static HashSet<int> HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer,
         IReadOnlyList<IReadOnlyList<GridRect>>? footprints = null, Func<int, int, ushort>? heightNow = null, NewerCells? found = null)
     {
         int size = world.Size;
         heightNow ??= (x, z) => world.Height[x, z];
+        // A long road has far more cells than the bridge on it: read only what a newer set can take over.
+        GridRect[] reach = [.. newer.SelectMany(grounds => grounds).Select(BoundsOf), .. footprints?.SelectMany(rects => rects) ?? []];
         // Per cell, what the older records changed: the value before the first entry and after the last.
         var heights = new Dictionary<int, (int Before, int After)>();
         var roads = new Dictionary<int, (int Before, int After)>();
@@ -614,6 +617,8 @@ internal static class GroundRecord
             foreach (var run in ReadRuns(ground))
             {
                 if (run.Kind is not (4 or 5)) continue;
+                var row = new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1);
+                if (!reach.Any(area => GroupGroundEdit.Overlaps(row, area))) continue;
                 var cells = run.Kind == 4 ? heights : roads;
                 for (int i = 0; i < run.Count; i++)
                 {
@@ -660,13 +665,13 @@ internal static class GroundRecord
                 }
 
                 int target = onHeight && onRoad ? Math.Min(heightEntry.Record, roadEntry.Record) : onHeight ? heightEntry.Record : roadEntry.Record;
-                if (hasHeight) HandCell(4, heightFound, heightEntry, height, heightNow(x, z));
-                if (hasRoad) HandCell(5, roadFound, roadEntry, road, world.Roads is { } painted ? painted[x, z] : 0);
+                if (hasHeight) HandCell(4, heightFound, heightEntry, height);
+                if (hasRoad) HandCell(5, roadFound, roadEntry, road);
                 keep.Add(key);
                 found?.HandedTo.TryAdd(key, layerIndex);
                 open.Remove(key);
 
-                void HandCell(byte kind, bool found, (int Record, GroundRun Run, int I) entry, (int Before, int After) cell, int now)
+                void HandCell(byte kind, bool found, (int Record, GroundRun Run, int I) entry, (int Before, int After) cell)
                 {
                     if (found)
                     {
@@ -675,7 +680,8 @@ internal static class GroundRecord
                         entry.Run.Values[2 * entry.I] = cell.Before;
                         rewritten.Add(entry.Record);
                     }
-                    else if (now == cell.After)
+                    // Paint counts even if a newer set painted over it: that set puts it back first.
+                    else if (kind == 5 || heightNow(x, z) == cell.After)
                     {
                         added.Add((target, new GroundRun(kind, z, x, 1, [cell.Before, cell.After])));
                         rewritten.Add(target);

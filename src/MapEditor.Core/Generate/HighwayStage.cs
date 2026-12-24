@@ -1624,13 +1624,15 @@ public static partial class HighwayStage
         return count;
     }
 
-    internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PlacedGroupSites sites)
+    // standing: the tool bridges, if they are not down for a stage.
+    internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PlacedGroupSites sites,
+        List<PlacedBridge>? standing = null)
     {
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int n = roads.Count;
         for (int i = roads.Count - 1; i >= 0; i--)
-            GroundRecord.Restore(world, roads[i].Ground, session, protectedCell: sites.Contains);
+            GroundRecord.Restore(world, roads[i].Ground, session, BridgeTool.HandOn(world, roads[i].Ground, standing, session), sites.Contains);
 
         // A bridge's pieces: each takes out one prefab that matches it exactly.
         var wanted = roads.SelectMany(r => r.Prefabs).ToList();
