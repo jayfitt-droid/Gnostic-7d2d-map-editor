@@ -256,6 +256,11 @@
                             <ListBox x:Name="IssuesList" MaxHeight="220" Margin="0,6,0,0"
                                      ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Validation results"
                                      MouseDoubleClick="Issue_DoubleClick" PreviewKeyDown="Issue_KeyDown" PreviewMouseWheel="Issues_PreviewMouseWheel">
+                                <ListBox.ItemContainerStyle>
+                                    <Style TargetType="ListBoxItem" BasedOn="{StaticResource DialogListRow}">
+                                        <Setter Property="Padding" Value="12" />
+                                    </Style>
+                                </ListBox.ItemContainerStyle>
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <DockPanel Margin="0,3">

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO.Compression;
 using MapEditor.Core.Edit;
 using MapEditor.Core.IO;
@@ -23,6 +24,26 @@ public sealed class ProjectHistoryTests : IDisposable
         var runner = new EditRunner(undo);
         runner.Committed += (_, edit) => history.RecordEdit(edit);
         return runner;
+    }
+
+    [Theory]
+    // \s: some versions of the culture data put a narrow no-break space before PM.
+    [InlineData("en-US", "Wednesday, December 23, 2026", @"^4:18:05\sPM$")]
+    [InlineData("de-DE", "Mittwoch, 23. Dezember 2026", "^16:18:05$")]
+    public void Dates_and_times_follow_the_region_settings(string culture, string day, string time)
+    {
+        var region = CultureInfo.GetCultureInfo(culture);
+        var made = new DateTime(2026, 12, 23, 16, 18, 5);
+        var entry = new HistoryEntry(new DateTimeOffset(made), "Event", "Open world");
+
+        var before = CultureInfo.CurrentCulture;
+        try
+        {
+            CultureInfo.CurrentCulture = region;
+            Assert.Equal(day, entry.DayText);
+            Assert.Matches(time, entry.TimeText);
+        }
+        finally { CultureInfo.CurrentCulture = before; }
     }
 
     [Fact]

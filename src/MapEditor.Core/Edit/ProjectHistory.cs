@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json.Serialization;
 
 namespace MapEditor.Core.Edit;
@@ -8,6 +9,8 @@ public sealed record HistoryEntry(DateTimeOffset Time, string Kind, string Text,
     // The token has no reference to the undo data and only works with the stack that issued it.
     [JsonIgnore] internal object? EditPosition { get; init; }
     [JsonIgnore] public DateTime LocalTime => Time.LocalDateTime;
+    [JsonIgnore] public string DayText => LocalTime.ToString("D", CultureInfo.CurrentCulture);
+    [JsonIgnore] public string TimeText => LocalTime.ToString("T", CultureInfo.CurrentCulture);
 
     public static HistoryEntry Event(string text) => new(DateTimeOffset.UtcNow, "Event", text);
 }
