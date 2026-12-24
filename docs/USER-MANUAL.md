@@ -143,6 +143,16 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 
 The editor shows a tip when it starts on the start screen. Click **Next tip** to read another tip, or click **Close**. Clear **Show tips at startup** to stop tips from opening at startup. To open the dialog again, click **Help > Quick tips**.
 
+### What's new
+
+After the first installation, or an update with new features, the editor shows **What's new in Gnostic** one time. It shows when the editor starts on the start screen. The quick tip then waits for the next start. **Show tips at startup** does not change this.
+
+- To back up a world, click **Open Back Up World...**.
+- To read all the changes, click **Full release notes**. The release page opens in your web browser.
+- To close the dialog, click **Continue**.
+
+To open the dialog again, click **Help > What's new**.
+
 ### Tool panel and map card
 
 The tools with settings have a tool panel. These are the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill**, **Road**, **Bridge**, **Town**, **Prefabs**, **Trader** and **Camera path**. Other world tools have no panel. In Land mode, the Land tool panel takes the place of the side panel. The name at the top shows which tool you use.
