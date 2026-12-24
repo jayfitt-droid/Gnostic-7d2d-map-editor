@@ -216,6 +216,12 @@ The **Placed** tab lists the POIs, street tiles and parts in your world. In both
 5. To select a copy, double-click its line or press **Enter**.
 6. To zoom to a copy and select it in one click, click its crosshair button.
 
+The list has a section for **LocalPrefabs**, one for each mod, and one for **Game**. Each mod section uses the name of the mod. Prefabs that are not installed, for example after you remove a mod, are in the section **Not in the game folder**. A prefab stays in the section of its mod when you turn off the source in **Edit > Settings... > Prefabs**. Each heading shows the number of copies that match the category and search. The editor hides sections with no matches.
+
+Only **Game** starts open. When you change the search words, the editor opens all sections with matches. When you clear the search, the editor restores the open and closed sections from before the search. The map also shows a ring around matches in closed sections.
+
+Click a heading to open or close its section. You can also press **Tab** to go to a heading, then press **Space** or **Enter**. Press **Down** to go to the copies below it. Closing a section keeps the current copy selected.
+
 ### Read the messages
 
 The status bar shows only the latest message. The **Messages** panel shows all the messages of this session. Each line shows the time of the message. The header shows the number of lines. It shows the warning and error counts when there are warnings or errors. The panel shows only when a world is open.
