@@ -44,6 +44,7 @@ public partial class MainWindow
         UseModernAction(ValidateAction, action, Icons.Validate, "Validate");
         UseModernAction(ExportAction, (Style)FindResource("ModernExportAction"), Icons.Export, "Export");
         UseModernAction(PackageAction, action, Icons.Package, "Package");
+        UseModernAction(BackupAction, action, Icons.Archive, "Backup");
 
         for (int i = 0; i < SideTabs.Items.Count; i++)
         {

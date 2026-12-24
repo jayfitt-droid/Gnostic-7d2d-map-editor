@@ -960,6 +960,13 @@
                                     <TextBlock Text="Package" Style="{StaticResource RibbonButtonText}" />
                                 </StackPanel>
                             </Button>
+                            <Button x:Name="BackupAction" Style="{StaticResource RibbonAction}" Command="{x:Static local:MainWindow.BackupCommand}"
+                                    ToolTip="Backup: copy worlds and their saves to zip files, or restore them" AutomationProperties.Name="Backup">
+                                <StackPanel>
+                                    <Path Data="{x:Static local:Icons.Archive}" Style="{StaticResource IconPath}" Width="24" Height="24" />
+                                    <TextBlock Text="Backup" Style="{StaticResource RibbonButtonText}" />
+                                </StackPanel>
+                            </Button>
                         </StackPanel>
                         <TextBlock Text="World" Style="{StaticResource RibbonLabel}" />
                     </StackPanel>
