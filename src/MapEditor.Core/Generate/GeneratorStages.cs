@@ -673,7 +673,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var changes = stage switch
         {
             GeneratorStage.Features => new StageChanges(Features: RemoveFeatures(session, settings.PlacedFeatures)),
-            GeneratorStage.Highways => TakeDownFrom(stage, session),
+            GeneratorStage.Highways => TakeDownFrom(stage, session, standing: bridges),
             GeneratorStage.Wilderness => TakeDownFrom(GeneratorStage.Spawns, session) with
             {
                 Wilderness = RemoveWilderness(session),
@@ -716,12 +716,14 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         int drawn = settings.PlacedWilderness.Count(p => p.Drawn);
         var groups = LiftForTakeDown(GeneratorStage.Wilderness, session, takeBridges: false);
-        WildernessStage.Remove(world, settings.PlacedWilderness, settings.PlacedWilderness, session, data.Prefabs, groups.StandingSites);
+        WildernessStage.Remove(world, settings.PlacedWilderness, settings.PlacedWilderness, session, data.Prefabs, groups.StandingSites, bridges);
         groups.LevelAgain(session);
         return drawn;
     }
 
-    private StageChanges TakeDownFrom(GeneratorStage first, EditSession session, PlacedGroupSites? alreadyLifted = null)
+    // standing: the tool bridges, if they are not down for a stage.
+    private StageChanges TakeDownFrom(GeneratorStage first, EditSession session, PlacedGroupSites? alreadyLifted = null,
+        List<PlacedBridge>? standing = null)
     {
         // Newest first, so each puts back the ground it found. Earlier changes also invalidate empty runs.
         int spawns = SpawnStage.TakeDown(world, settings.PlacedSpawns, session);
@@ -729,8 +731,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (first > GeneratorStage.Wilderness) return new(Spawns: spawns);
         var groups = alreadyLifted is null ? LiftForTakeDown(first, session, takeBridges: false) : null;
         var sites = alreadyLifted ?? groups!.StandingSites;
-        int wilderness = WildernessStage.TakeDown(world, settings.PlacedWilderness, session, data.Prefabs, sites);
-        int highways = first <= GeneratorStage.Highways ? HighwayStage.TakeDown(world, settings.PlacedRoads, session, sites) : 0;
+        int wilderness = WildernessStage.TakeDown(world, settings.PlacedWilderness, session, data.Prefabs, sites, standing);
+        int highways = first <= GeneratorStage.Highways ? HighwayStage.TakeDown(world, settings.PlacedRoads, session, sites, standing) : 0;
         groups?.LevelAgain(session);
         if (wilderness > 0 || settings.RanEmpty.Contains(GeneratorStage.Wilderness))
             ClearCompletion(GeneratorStage.Wilderness);

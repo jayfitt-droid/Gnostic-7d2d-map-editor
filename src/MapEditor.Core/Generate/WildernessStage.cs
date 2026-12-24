@@ -703,14 +703,14 @@ public static class WildernessStage
         PrefabLibrary? library = null) => Remove(world, pois, which, session, library ?? PrefabLibrary.Empty, null);
 
     internal static int Remove(World world, List<WildernessPoi> pois, IEnumerable<WildernessPoi> which, EditSession session,
-        PrefabLibrary library, PlacedGroupSites? sites)
+        PrefabLibrary library, PlacedGroupSites? sites, List<PlacedBridge>? standing = null)
     {
         var gone = which.Where(pois.Contains).ToList();
         if (gone.Count == 0) return 0;
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
         if (sites is null) TakeOutWithGroups(world, library, pois, gone, session);
-        else TakeOut(world, gone, session, sites);
+        else TakeOut(world, gone, session, sites, standing);
         pois.RemoveAll(gone.Contains);
         return gone.Count;
     }
@@ -723,13 +723,14 @@ public static class WildernessStage
     public static int TakeDown(World world, List<WildernessPoi> pois, EditSession session) =>
         TakeDown(world, pois, session, PrefabLibrary.Empty, null);
 
-    internal static int TakeDown(World world, List<WildernessPoi> pois, EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
+    internal static int TakeDown(World world, List<WildernessPoi> pois, EditSession session, PrefabLibrary library, PlacedGroupSites? sites,
+        List<PlacedBridge>? standing = null)
     {
         var drawn = pois.Where(p => p.Drawn).ToList();
         if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
         if (sites is null) TakeOutWithGroups(world, library, pois, drawn, session);
-        else TakeOut(world, drawn, session, sites);
+        else TakeOut(world, drawn, session, sites, standing);
         pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
     }
@@ -763,7 +764,9 @@ public static class WildernessStage
         groups.LevelAgain(session);
     }
 
-    private static void TakeOut(World world, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites)
+    // standing: the tool bridges, if they are not down for a stage.
+    private static void TakeOut(World world, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites,
+        List<PlacedBridge>? standing = null)
     {
         if (which.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -774,7 +777,7 @@ public static class WildernessStage
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
         foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
-            GroundRecord.Restore(world, ground, session, protectedCell: sites.Contains);
+            GroundRecord.Restore(world, ground, session, BridgeTool.HandOn(world, ground, standing, session), sites.Contains);
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();
