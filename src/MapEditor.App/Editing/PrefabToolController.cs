@@ -931,7 +931,10 @@ public sealed class PrefabToolController
 
     private static string Where(PrefabSpot s) => $"{PrefabCardText.Where(s)}, y {s.Y}";
 
-    /// <summary>Discards any unfinished drag and drops selections that are no longer in the world.</summary>
+    /// <summary>
+    /// Discards any unfinished drag and drops selections that are no longer in the world. A selected spawn that undo or
+    /// redo put back as a copy stays selected.
+    /// </summary>
     public void Refresh(EditSession? rolledBack = null)
     {
         ClearDragStatus();
@@ -953,7 +956,7 @@ public sealed class PrefabToolController
             }
         }
         if (World is not { } world || _selected is not null && !world.ShownPrefabs.Contains(_selected)) _selected = null;
-        if (World is null || _selectedSpawn is not null && !World.Spawns.Contains(_selectedSpawn)) _selectedSpawn = null;
+        _selectedSpawn = World is { } w && _selectedSpawn is { } spawn ? SpawnHelper.FindCurrent(w, spawn) : null;
         // Each tool shows only its own selection.
         _map.SelectedPrefab = null;
         _map.GroupSelection = null;

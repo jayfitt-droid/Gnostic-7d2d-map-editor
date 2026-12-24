@@ -240,6 +240,36 @@ public sealed class EditingTests : IDisposable
     }
 
     [Fact]
+    public void A_moved_spawn_is_found_again_after_undo_and_redo()
+    {
+        var world = TestWorlds.Flat(512, name: "E");
+        var other = SpawnHelper.Add(world, 50, 60, 0, new EditSession("Add", world));
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        SpawnPoint spawn = null!;
+        Assert.True(edits.Run(world, "Add spawn", session => spawn = SpawnHelper.Add(world, 100, 120, 90, session)));
+        Assert.True(edits.Run(world, "Move spawn", session => SpawnHelper.Move(world, spawn, 200, 220, session)));
+        Assert.Same(spawn, SpawnHelper.FindCurrent(world, spawn));
+
+        undo.Undo();
+        var undone = SpawnHelper.FindCurrent(world, spawn);
+        Assert.NotNull(undone);
+        Assert.Contains(undone, world.Spawns);
+        Assert.Equal((world.GridToWorld(100), world.GridToWorld(120)), (undone.X, undone.Z));
+
+        undo.Redo();
+        var redone = SpawnHelper.FindCurrent(world, undone);
+        Assert.NotNull(redone);
+        Assert.Contains(redone, world.Spawns);
+        Assert.Equal((world.GridToWorld(200), world.GridToWorld(220)), (redone.X, redone.Z));
+
+        undo.Undo();
+        undo.Undo();
+        Assert.Null(SpawnHelper.FindCurrent(world, redone));
+        Assert.NotNull(SpawnHelper.FindCurrent(world, other));
+    }
+
+    [Fact]
     public void A_default_spawn_is_undone_and_redone_separately_from_the_last_spawn_deletion()
     {
         var world = TestWorlds.Flat(512, name: "E");
