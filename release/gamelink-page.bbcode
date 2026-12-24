@@ -2,6 +2,15 @@
 
 [b]An optional mod for 7 Days to Die that connects the game to Gnostic - 7D2D Map Editor. Teleport to any spot on the editor's map and take pictures of POIs. Play your world straight after export, and pin notes in the game that show up in the editor.[/b]
 
+[size=5][b]New in 1.6.0[/b][/size]
+
+[list]
+[*][b]Protect the player during camera flights.[/b] Enemies cannot hurt you while the game camera flies.
+[*][b]Save backups to keep.[/b] Set how many backups of a save a rebuild keeps, from 1 to 10.
+[/list]
+
+Both options are in the editor, in [b]Edit > Settings... > Game Link[/b]. You need the editor v2.9.0 or later for them.
+
 [size=5][b]New in 1.5.0[/b][/size]
 
 [list]
@@ -10,14 +19,7 @@
 [*][b]Rebuilds.[/b] After a failed export, a rebuild no longer resets chunks that did not change. A rebuild of a large save no longer times out while the game still loads it.
 [/list]
 
-[size=5][b]New in 1.3.1[/b][/size]
-
-[list]
-[*][b]Game 2.6.[/b] Game Link now works with game 2.6, also with Undead Legacy. Download [font=Courier New]GnosticGameLink-1.3.1-game2.zip[/font] for game 2.6, and [font=Courier New]GnosticGameLink-1.3.1.zip[/font] for game 3.4. All the features work in both.
-[*][b]Backups.[/b] The backups go into the user data folder of the game, so an Undead Legacy install keeps its own.
-[/list]
-
-[b]Gnostic Game Link 1.5.0 for game 3.4 works with the editor v2.5.0 or later. Use the editor v2.6.0 or later for the [font=Courier New]editor[/font] command, and v2.8.0 or later for camera flights and Check in game. For game 2.6, use the editor v2.7.1 or later.[/b] The editor v2.8.0 also works with Game Link 1.2.0 to 1.3.1, without camera flights and Check in game.
+[b]Gnostic Game Link 1.6.0 for game 3.4 works with the editor v2.5.0 or later. Use the editor v2.6.0 or later for the [font=Courier New]editor[/font] command, v2.8.0 or later for camera flights and Check in game, and v2.9.0 or later for the options that are new in 1.6.0. For game 2.6, use the editor v2.7.1 or later.[/b] The editor v2.9.0 also works with Game Link 1.2.0 to 1.5.0, without the features that are new in later Game Link versions.
 
 [size=5][b]What it does[/b][/size]
 
@@ -54,7 +56,7 @@ The editor checks that the game has the same world open before it teleports you 
 [list]
 [*]7 Days to Die 3.4 or 2.6 (also Undead Legacy), with Easy Anti-Cheat (EAC) off
 [*]Single-player, or a game that you host on the same PC
-[*][url=https://www.nexusmods.com/7daystodie/mods/13503]Gnostic - 7D2D Map Editor[/url] v2.5.0 or later (v2.8.0 or later for all features, v2.7.1 or later for game 2.6), on the same PC
+[*][url=https://www.nexusmods.com/7daystodie/mods/13503]Gnostic - 7D2D Map Editor[/url] v2.5.0 or later (v2.9.0 or later for all features, v2.7.1 or later for game 2.6), on the same PC
 [/list]
 
 Game Link does not work when you join another player's game or a dedicated server.
@@ -63,7 +65,7 @@ Game Link does not work when you join another player's game or a dedicated serve
 
 [list=1]
 [*]Close the game.
-[*]Download the file for your game from GitHub: [b][url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.5.0.zip]GnosticGameLink-1.5.0.zip[/url][/b] for game 3.4, or [b][url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.5.0-game2.zip]GnosticGameLink-1.5.0-game2.zip[/url][/b] for game 2.6.
+[*]Download the file for your game from GitHub: [b][url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.6.0.zip]GnosticGameLink-1.6.0.zip[/url][/b] for game 3.4, or [b][url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest/download/GnosticGameLink-1.6.0-game2.zip]GnosticGameLink-1.6.0-game2.zip[/url][/b] for game 2.6.
 [*]Extract the [font=Courier New]GnosticGameLink[/font] folder into [font=Courier New]%AppData%\7DaysToDie\Mods[/font]. If the game uses its own user data folder (for example a Mod Launcher install), use the [font=Courier New]Mods[/font] folder there. One user data folder can hold only one of the two files. Create the [font=Courier New]Mods[/font] folder if it does not exist. The folder [font=Courier New]Mods\GnosticGameLink[/font] must contain [font=Courier New]ModInfo.xml[/font] and [font=Courier New]GnosticGameLink.dll[/font]. If you have an older Game Link, replace its folder.
 [*]Start the game with EAC off. With EAC on, the game does not load the mod.
 [/list]
@@ -79,7 +81,7 @@ To uninstall the mod, delete the [font=Courier New]GnosticGameLink[/font] folder
 [*]In the editor, right-click the map and click [b]Teleport Here[/b].
 [/list]
 
-The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/USER-MANUAL.md#use-gnostic-game-link]user manual[/url] explains each step.
+The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/USER-MANUAL.md#use-gnostic-game-link]user manual[/url] explains each step.
 
 [size=5][b]Before a rebuild[/b][/size]
 
@@ -113,7 +115,7 @@ Game Link makes a backup of the save before the rebuild, in [font=Courier New]%A
 
 [size=5][b]For mod and tool authors[/b][/size]
 
-Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from [font=Courier New]%AppData%\7DaysToDie\GnosticGameLink\session-token[/font]. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.8.1/docs/GAME-LINK.md]developer guide[/url] describes each request and reply, with a short example client. The source is in the editor's [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink]repository[/url], under the GPL-3.0 licence.
+Your own tools can use Game Link too. The protocol is one line of text over a local TCP connection, with a JSON reply. Each request sends the session token from [font=Courier New]%AppData%\7DaysToDie\GnosticGameLink\session-token[/font]. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/GAME-LINK.md]developer guide[/url] describes each request and reply, with a short example client. The source is in the editor's [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/tree/main/mod/GnosticGameLink]repository[/url], under the GPL-3.0 licence.
 
 [line]
 
