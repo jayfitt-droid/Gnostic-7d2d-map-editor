@@ -333,7 +333,7 @@ Game Link keeps the request until the editor gets it, even when the editor is cl
 - Click **User manual** to open this manual in your web browser.
 - Click **Make world** on the **Quick world** card to generate a complete world. The world uses the **Blend borders** value of the preset on the card.
 - Click **New world...** to choose settings for a new world.
-- Click **Draw your own land** to open a dialog that asks only for the map size. Choose the **Map size**. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
+- Click **Draw your own land...** to open a dialog that asks only for the map size. Choose the **Map size**. Click **Start drawing land** to open Land mode. The editor names the world **My World**. You can change the name when you save the project. The world uses the **Blend borders** value of the last New World preset.
 - Click an entry under **Recent** to open it again. Each entry shows the name, type and a small map picture of the world. The editor makes the picture when you open or save the world. Until the picture is available, the entry shows a plain icon. The size and last modified date appear when available.
 - To keep an entry at the top of **Recent**, right-click it. Click **Pin to Recent**. Pinned entries show a pin icon. They stay on the list when you open other worlds. To release a pinned entry, right-click it. Click **Unpin from Recent**. If the editor cannot find a pinned entry and you remove it from the list, the editor also removes the pin.
 - Click **Open...** under **Get started** to select a project or a world file.
