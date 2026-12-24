@@ -989,7 +989,7 @@ public sealed partial class MainViewModel : ObservableObject
                 or nameof(PickingReplacement) or nameof(HasPrefabSelection) or nameof(SelectedTool) or nameof(SelectedMapFacts) or nameof(Favourites):
                 foreach (string card in CardProperties) base.OnPropertyChanged(card);
                 break;
-            case nameof(RibbonMode) or nameof(WindowIsShort) or nameof(ToolbarStep) or nameof(IsModernTheme):
+            case nameof(WindowIsShort) or nameof(ToolbarStep) or nameof(IsModernTheme):
                 foreach (string ribbon in RibbonProperties) base.OnPropertyChanged(ribbon);
                 break;
             case nameof(RoadType):
@@ -1007,19 +1007,16 @@ public sealed partial class MainViewModel : ObservableObject
 
     // ---- view ----------------------------------------------------------------
 
-    /// <summary>Full, compact, or compact only while the window is short (Auto). Saved in the settings.</summary>
-    [ObservableProperty] private RibbonMode _ribbonMode = RibbonMode.Auto;
-
     /// <summary>Set by the window: it is too short for the full ribbon.</summary>
     [ObservableProperty] private bool _windowIsShort;
 
-    /// <summary>Set by the window: how much the toolbar shows, from its width and View > Ribbon.</summary>
+    /// <summary>Set by the window: how much the toolbar shows, based on the window height and available width.</summary>
     [ObservableProperty] private ToolbarStep _toolbarStep;
 
     /// <summary>Whether the Modern toolbar's Layers, Generate, Validate, Export and Package buttons show their words.</summary>
     public bool ActionTextShown => IsModernTheme && ToolbarStep is ToolbarStep.AllWords or ToolbarStep.ActionWords;
 
-    /// <summary>Whether the Modern toolbar shows a name under each tool. View > Ribbon can force it on or off.</summary>
+    /// <summary>Whether the current Modern toolbar step shows a name under each tool.</summary>
     public bool ToolNamesShown => IsModernTheme && ToolbarStep is ToolbarStep.AllWords or ToolbarStep.ToolNames;
 
     /// <summary>Whether the toolbar has less space around its icons.</summary>
@@ -1072,13 +1069,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string CardFacts => ToolCardText.Plain(CardFactLines);
 
-    /// <summary>One row of icons with no group names.</summary>
-    public bool IsCompactRibbon => IsModernTheme || RibbonMode == RibbonMode.Compact || RibbonMode == RibbonMode.Auto && WindowIsShort;
-
-    // The View > Ribbon choices.
-    public bool RibbonAuto { get => RibbonMode == RibbonMode.Auto; set { if (value) RibbonMode = RibbonMode.Auto; } }
-    public bool RibbonFull { get => RibbonMode == RibbonMode.Full; set { if (value) RibbonMode = RibbonMode.Full; } }
-    public bool RibbonCompact { get => RibbonMode == RibbonMode.Compact; set { if (value) RibbonMode = RibbonMode.Compact; } }
+    /// <summary>One row of tools with no group names.</summary>
+    public bool IsCompactRibbon => IsModernTheme || WindowIsShort;
 
     public double RibbonRowHeight => ToolNamesShown ? 54 : IsCompactRibbon ? 36 : 72;
     public int NavigateColumns => IsCompactRibbon ? NavigateTools.Count : 2;
@@ -1088,7 +1080,7 @@ public sealed partial class MainViewModel : ObservableObject
 
     private static readonly string[] RibbonProperties =
     [
-        nameof(IsCompactRibbon), nameof(RibbonAuto), nameof(RibbonFull), nameof(RibbonCompact), nameof(RibbonRowHeight), nameof(NavigateColumns),
+        nameof(IsCompactRibbon), nameof(RibbonRowHeight), nameof(NavigateColumns),
         nameof(TerrainColumns), nameof(PaintColumns), nameof(BuildColumns),
         nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ToolbarIsTight),
     ];
@@ -1220,14 +1212,6 @@ public sealed partial class MainViewModel : ObservableObject
 public sealed record RoadPreset(string Name, RoadType Type, double Width)
 {
     public override string ToString() => $"{Name}  ({Width:0.#} m)";
-}
-
-public enum RibbonMode
-{
-    /// <summary>Compact while the window is short, full otherwise.</summary>
-    Auto,
-    Full,
-    Compact,
 }
 
 /// <summary>A road surface with its name and map colour, as the Road panel lists it.</summary>

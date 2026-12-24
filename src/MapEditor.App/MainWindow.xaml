@@ -707,11 +707,6 @@
                             <CheckBox Content="Side bar on the right" IsChecked="{Binding SideBarOnRight}" Margin="0,3" />
                             <CheckBox Content="Tool panel on the right" IsChecked="{Binding ToolPanelOnRight}" Margin="0,3" />
                             <CheckBox Content="Mini map" IsChecked="{Binding ShowMiniMap}" Margin="0,3" />
-                            <Separator Margin="0,6" />
-                            <TextBlock Text="Tool names" FontWeight="SemiBold" Margin="0,0,0,4" />
-                            <RadioButton Content="Automatic" GroupName="ToolNames" IsChecked="{Binding RibbonAuto}" Margin="0,3" />
-                            <RadioButton Content="Always show" GroupName="ToolNames" IsChecked="{Binding RibbonFull}" Margin="0,3" />
-                            <RadioButton Content="Never show" GroupName="ToolNames" IsChecked="{Binding RibbonCompact}" Margin="0,3" />
                         </StackPanel>
                     </Border>
                 </Popup>
@@ -763,13 +758,6 @@
                     <MenuItem Header="Zoom _In" InputGestureText="+" Click="ZoomIn_Click" />
                     <MenuItem Header="Zoom _Out" InputGestureText="-" Click="ZoomOut_Click" />
                     <Separator />
-                    <MenuItem Header="_Ribbon">
-                        <MenuItem Header="_Automatic" IsCheckable="True" IsChecked="{Binding RibbonAuto}"
-                                  ToolTip="Compact while the window is short, full otherwise" />
-                        <MenuItem Header="_Full" IsCheckable="True" IsChecked="{Binding RibbonFull}" />
-                        <MenuItem Header="_Compact" IsCheckable="True" IsChecked="{Binding RibbonCompact}"
-                                  ToolTip="One row of icons; hover a tool for its name and how to use it" />
-                    </MenuItem>
                     <MenuItem Header="_Mini Map" IsCheckable="True" IsChecked="{Binding ShowMiniMap}" />
                     <MenuItem Header="_Side Panel" IsCheckable="True" IsChecked="{Binding ShowSidePanel}" />
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />

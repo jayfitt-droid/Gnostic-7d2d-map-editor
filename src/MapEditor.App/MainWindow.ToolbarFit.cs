@@ -26,7 +26,7 @@ public partial class MainWindow
         };
         _vm.PropertyChanged += (_, e) =>
         {
-            if (e.PropertyName is nameof(MainViewModel.RibbonMode) or nameof(MainViewModel.WindowIsShort)) FitToolbar();
+            if (e.PropertyName == nameof(MainViewModel.WindowIsShort)) FitToolbar();
         };
     }
 
@@ -53,11 +53,8 @@ public partial class MainWindow
             FitToolbarSoon();
             return;
         }
-        bool modernAuto = _vm.IsModernTheme && _vm.RibbonAuto;
-        _vm.ToolbarStep = _vm.IsModernTheme && _vm.RibbonFull
-            ? ToolbarStep.AllWords
-            : ToolbarFit.Pick(RibbonDock.ActualWidth, _toolbarNeeds,
-                toolNames: modernAuto && !_vm.WindowIsShort, actionWords: modernAuto);
+        _vm.ToolbarStep = ToolbarFit.Pick(RibbonDock.ActualWidth, _toolbarNeeds,
+            toolNames: _vm.IsModernTheme && !_vm.WindowIsShort, actionWords: _vm.IsModernTheme);
     }
 
     /// <summary>Puts the toolbar in each step in turn and measures its content with no width limit. The next layout pass undoes it.</summary>

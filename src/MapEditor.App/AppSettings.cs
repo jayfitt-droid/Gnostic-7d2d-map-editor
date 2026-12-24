@@ -193,10 +193,6 @@ public sealed class AppSettings
             RecentFilesChanged?.Invoke(this, EventArgs.Empty);
     }
 
-    /// <summary>The ribbon's size: automatic, full or compact (View > Ribbon).</summary>
-    [System.Text.Json.Serialization.JsonConverter(typeof(System.Text.Json.Serialization.JsonStringEnumConverter<RibbonMode>))]
-    public RibbonMode RibbonMode { get; set; } = RibbonMode.Auto;
-
     /// <summary>The interface theme: "Flat" or "Modern". Text, so a value this version doesn't know can't reset the other settings.</summary>
     public string Theme { get; set; } = FlatTheme;
 
