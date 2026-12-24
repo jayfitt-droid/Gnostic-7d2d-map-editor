@@ -1,7 +1,9 @@
 using System.Globalization;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
+using System.Windows.Data;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
@@ -12,9 +14,11 @@ public partial class NewWorldDialog : Window
 {
     private readonly BiomeShareEditor _shares;
 
-    public NewWorldDialog(BiomeTable biomes, NewWorldPreferences? preferences, IReadOnlyList<GeneratorPreset> presets)
+    public NewWorldDialog(BiomeTable biomes, NewWorldPreferences? preferences, IReadOnlyList<GeneratorPreset> presets, bool isModernTheme)
     {
+        DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
+        DialogMonitorFit.Attach(this);
         var settings = (preferences ?? new NewWorldPreferences()).Normalize(biomes, presets);
         var sizes = NewWorldPreferences.Sizes.ToList();
         NameBox.Text = "My World";
@@ -36,6 +40,8 @@ public partial class NewWorldDialog : Window
 
         _shares = new(choices.Select(b => new BiomeShare(b.Name, b.Color, settings.BiomeShares[b.Name])));
         SharesList.ItemsSource = _shares.Rows;
+        BuildSharesBar();
+        _shares.Changed += UpdateSharesBar;
         BlendBordersSlider.Value = settings.BiomeBlendWidth;
         BiomeModeBox.SelectedIndex = settings.BiomesByHeight ? 2 : settings.GeneratesBiomes ? 1 : 0;
 
@@ -78,7 +84,7 @@ public partial class NewWorldDialog : Window
         PrimaryButton.Content = drawn ? "Start drawing land" : "Create & Generate";
         BlankButton.Visibility = drawn ? Visibility.Collapsed : Visibility.Visible;
         // A shape decides the edges itself.
-        EdgesGrid.Visibility = EdgesLabel.Visibility = shaped ? Visibility.Collapsed : Visibility.Visible;
+        EdgesPanel.Visibility = shaped ? Visibility.Collapsed : Visibility.Visible;
         IslandsRow.Visibility = ShapeKind == LandShapeKind.Archipelago ? Visibility.Visible : Visibility.Collapsed;
         PeninsulaRow.Visibility = ShapeKind == LandShapeKind.Peninsula ? Visibility.Visible : Visibility.Collapsed;
         // One biome per island is offered for an archipelago only; keep the pick if it's still in the list.
@@ -126,24 +132,24 @@ public partial class NewWorldDialog : Window
         string name = NameBox.Text.Trim();
         if (name.Length == 0 || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
         {
-            ErrorText.Text = "Enter a name that can be used as a folder name.";
+            ShowError("Enter a name that can be used as a folder name.", NameBox);
+            return;
+        }
+        if (!int.TryParse(SeedBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed))
+        {
+            ShowError("Enter a whole-number seed.", SeedBox);
             return;
         }
         if (!byte.TryParse(SeaLevelBox.Text, NumberStyles.Integer, CultureInfo.CurrentCulture, out byte seaLevel) ||
             seaLevel is < GeneratorSettings.MinSeaLevel or > GeneratorSettings.MaxSeaLevel)
         {
-            ErrorText.Text = "Enter a whole-number sea level from 10 to 150 m.";
+            ShowError("Enter a whole-number sea level from 10 to 150 m.", SeaLevelBox, inAdvanced: true);
             return;
         }
         int reference = GroundHeightReference;
         if (!TryNumber(BaseHeightBox, 2 - reference, 250 - reference, out double groundHeight))
         {
-            ErrorText.Text = $"Enter a ground height from {2 - reference} to {250 - reference} m.";
-            return;
-        }
-        if (!int.TryParse(SeedBox.Text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int seed))
-        {
-            ErrorText.Text = "Enter a whole-number seed.";
+            ShowError($"Enter a ground height from {2 - reference} to {250 - reference} m.", BaseHeightBox, inAdvanced: true);
             return;
         }
         float baseHeight = (float)(groundHeight + reference);
@@ -153,7 +159,7 @@ public partial class NewWorldDialog : Window
         {
             if (_shares.Rows.All(s => s.Weight <= 0))
             {
-                ErrorText.Text = "Give at least one biome a share of the map.";
+                ShowError("Give at least one biome a share of the map.", SharesList, inAdvanced: true);
                 return;
             }
             plan = new BiomePlan(((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
@@ -201,6 +207,22 @@ public partial class NewWorldDialog : Window
         DialogResult = true;
     }
 
+    private void ShowError(string message, Control field, bool inAdvanced = false)
+    {
+        if (inAdvanced) AdvancedSection.IsExpanded = true;
+        ErrorText.Text = message;
+        ErrorText.Visibility = Visibility.Visible;
+        UpdateLayout();
+        if (field == SharesList)
+        {
+            var firstRow = SharesList.ItemContainerGenerator.ContainerFromIndex(0) as ContentPresenter;
+            field = firstRow?.ContentTemplate?.FindName("ShareSlider", firstRow) as Control ?? BiomeDefaultsButton;
+        }
+        field.Focus();
+        field.BringIntoView();
+        UIElementAutomationPeer.CreatePeerForElement(ErrorText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    }
+
     private bool GeneratesBiomes => BiomeModeBox.SelectedIndex == 1;
     private bool BiomesByHeight => BiomeModeBox.SelectedIndex == 2;
 
@@ -217,6 +239,42 @@ public partial class NewWorldDialog : Window
     {
         LayoutBox.SelectedIndex = 0;
         _shares.ResetDefaults();
+    }
+
+    private void BuildSharesBar()
+    {
+        var converter = (IValueConverter)FindResource("RgbToBrush");
+        for (int i = 0; i < _shares.Rows.Count; i++)
+        {
+            var segment = new Border();
+            segment.SetBinding(Border.BackgroundProperty, new Binding(nameof(BiomeDefinition.DisplayColor))
+            {
+                Source = _shares.Rows[i].Biome,
+                Converter = converter,
+            });
+            Grid.SetColumn(segment, i);
+            SharesBar.ColumnDefinitions.Add(new ColumnDefinition());
+            SharesBar.Children.Add(segment);
+        }
+        UpdateSharesBar();
+    }
+
+    private void UpdateSharesBar()
+    {
+        int last = _shares.Rows.ToList().FindLastIndex(row => row.Weight > 0);
+        bool first = true;
+        for (int i = 0; i < _shares.Rows.Count; i++)
+        {
+            int weight = _shares.Rows[i].Weight;
+            SharesBar.ColumnDefinitions[i].Width = new GridLength(weight, GridUnitType.Star);
+            var segment = (Border)SharesBar.Children[i];
+            segment.Visibility = weight > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (weight <= 0) continue;
+            double left = first ? 3 : 0, right = i == last ? 3 : 0;
+            segment.CornerRadius = new CornerRadius(left, right, right, left);
+            segment.Margin = new Thickness(first ? 0 : 2, 0, 0, 0);
+            first = false;
+        }
     }
 
     private static bool TryNumber(TextBox box, double min, double max, out double value) =>

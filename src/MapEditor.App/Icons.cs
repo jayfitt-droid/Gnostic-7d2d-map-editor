@@ -91,6 +91,7 @@ public static class Icons
     public static Geometry ChevronDown { get; } = Make("M5,9 L12,16 L19,9");
     public static Geometry Size { get; } = Make("M4,20 L20,4 M4,14 L14,4 M10,20 L20,10");
     public static Geometry Generate { get; } = Make("M3,21 L15,9 M13,7 L17,11 M8,3 V7 M6,5 H10 M18,13 V17 M16,15 H20 M19,3 V6 M17.5,4.5 H20.5");
+    public static Geometry Sparkle { get; } = Make("M12,2 L14.5,9.5 22,12 14.5,14.5 12,22 9.5,14.5 2,12 9.5,9.5 Z");
 
     public static Geometry Resize { get; } = Make("M4,9 V4 H9 M15,4 H20 V9 M20,15 V20 H15 M9,20 H4 V15 M4,20 L20,4");
     public static Geometry Waves { get; } = Make("M2,6 Q4.5,3 7,6 T12,6 T17,6 T22,6 M2,12 Q4.5,9 7,12 T12,12 T17,12 T22,12 M2,18 Q4.5,15 7,18 T12,18 T17,18 T22,18");
