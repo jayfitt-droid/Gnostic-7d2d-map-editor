@@ -132,8 +132,6 @@ public partial class MainWindow : Window
         SizeChanged += (_, _) =>
         {
             _vm.WindowIsShort = ActualHeight < 800;
-            _vm.WindowIsNarrow = ActualWidth < MainViewModel.ToolNamesMinWidth;
-            _vm.WindowIsTight = ActualWidth < MainViewModel.ActionTextMinWidth;
             // The Messages panel gets lower with the window, so the map keeps its room (#394).
             MessagesPanel.MaxHeight = MessagesPanelHeight.Largest(ActualHeight);
         };

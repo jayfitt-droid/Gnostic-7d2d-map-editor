@@ -23,6 +23,8 @@ public partial class MainWindow
         PaletteGroup.Visibility = Visibility.Collapsed;
         PaletteDivider.Visibility = Visibility.Collapsed;
         BuildDivider.Visibility = Visibility.Collapsed;
+        var divider = (Style)FindResource("ModernDivider");
+        foreach (var line in RibbonTools.Children.OfType<System.Windows.Controls.Border>()) line.Style = divider;
         LayersDivider.Visibility = Visibility.Collapsed;
 
         // Layers and the world's actions become bordered buttons at the right of the toolbar.
@@ -43,6 +45,7 @@ public partial class MainWindow
         UseModernAction(ValidateAction, action, Icons.Validate, "Validate");
         UseModernAction(ExportAction, (Style)FindResource("ModernExportAction"), Icons.Export, "Export");
         UseModernAction(PackageAction, action, Icons.Package, "Package");
+        FitToolbarToWidth();
 
         System.Windows.Media.Geometry[] icons = [Icons.Prefab, Icons.ActivityPlaced, Icons.ActivityIssues, Icons.ActivityWorld, Icons.Generate, Icons.ActivityHistory];
         for (int i = 0; i < icons.Length; i++)

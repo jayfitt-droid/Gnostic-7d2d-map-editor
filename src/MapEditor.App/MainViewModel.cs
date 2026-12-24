@@ -988,7 +988,7 @@ public sealed partial class MainViewModel : ObservableObject
                 or nameof(PickingReplacement) or nameof(HasPrefabSelection) or nameof(SelectedTool) or nameof(SelectionText) or nameof(PlacementText) or nameof(Favourites):
                 foreach (string card in CardProperties) base.OnPropertyChanged(card);
                 break;
-            case nameof(RibbonMode) or nameof(WindowIsShort) or nameof(WindowIsNarrow) or nameof(WindowIsTight) or nameof(IsModernTheme):
+            case nameof(RibbonMode) or nameof(WindowIsShort) or nameof(ToolbarStep) or nameof(IsModernTheme):
                 foreach (string ribbon in RibbonProperties) base.OnPropertyChanged(ribbon);
                 break;
             case nameof(SelectedBiome) or nameof(RoadType):
@@ -1013,33 +1013,17 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Set by the window: it is too short for the full ribbon.</summary>
     [ObservableProperty] private bool _windowIsShort;
 
-    /// <summary>Set by the window: it is too narrow for the Modern toolbar's tool names.</summary>
-    [ObservableProperty] private bool _windowIsNarrow;
-
-    /// <summary>The window width (DIPs) that the Modern toolbar needs to show its tool names.</summary>
-    public const double ToolNamesMinWidth = 1318;
-
-    /// <summary>Set by the window: it is too narrow for the words on the Modern toolbar's buttons.</summary>
-    [ObservableProperty] private bool _windowIsTight;
-
-    /// <summary>The window width (DIPs) that the Modern toolbar needs for the words on its buttons as well.</summary>
-    public const double ActionTextMinWidth = 1588;
+    /// <summary>Set by the window: how much the Modern toolbar shows, from its width and View > Ribbon.</summary>
+    [ObservableProperty] private ToolbarStep _toolbarStep;
 
     /// <summary>Whether the Modern toolbar's Layers, Generate, Validate, Export and Package buttons show their words.</summary>
-    public bool ActionTextShown => IsModernTheme && RibbonMode switch
-    {
-        RibbonMode.Full => true,
-        RibbonMode.Compact => false,
-        _ => !WindowIsTight,
-    };
+    public bool ActionTextShown => IsModernTheme && ToolbarStep is ToolbarStep.AllWords or ToolbarStep.ActionWords;
 
     /// <summary>Whether the Modern toolbar shows a name under each tool. View > Ribbon can force it on or off.</summary>
-    public bool ToolNamesShown => IsModernTheme && RibbonMode switch
-    {
-        RibbonMode.Full => true,
-        RibbonMode.Compact => false,
-        _ => !WindowIsNarrow && !WindowIsShort,
-    };
+    public bool ToolNamesShown => IsModernTheme && ToolbarStep is ToolbarStep.AllWords or ToolbarStep.ToolNames;
+
+    /// <summary>Whether the Modern toolbar has less space around its icons.</summary>
+    public bool ToolbarIsTight => IsModernTheme && ToolbarStep == ToolbarStep.TightIcons;
 
     // ---- map card (#773) -----------------------------------------------------
 
@@ -1111,7 +1095,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         nameof(IsCompactRibbon), nameof(RibbonAuto), nameof(RibbonFull), nameof(RibbonCompact), nameof(RibbonRowHeight), nameof(NavigateColumns),
         nameof(TerrainColumns), nameof(PaintColumns), nameof(BuildColumns), nameof(CurrentSwatchSize), nameof(PaletteOrientation),
-        nameof(ToolNamesShown), nameof(ActionTextShown),
+        nameof(ToolNamesShown), nameof(ActionTextShown), nameof(ToolbarIsTight),
     ];
 
     [ObservableProperty, NotifyPropertyChangedFor(nameof(WorldMiniMapVisible))] private bool _showMiniMap = true;
