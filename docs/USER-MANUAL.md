@@ -193,7 +193,7 @@ Select **POI tiers** to colour points of interest (POIs) by difficulty. Tier 0 i
 
 ### Find a placed prefab
 
-The **Placed** tab lists the POIs, street tiles and parts in your world. In both themes, the list shows one heading for each prefab and one line for each copy. The heading shows the friendly name, file name and difficulty tier. Each line shows the map coordinates for that copy. If biome data is available, the line also shows the biome at the centre of the copy.
+The **Placed** tab lists the POIs, street tiles and parts in your world. In both themes, the list shows one heading for each prefab and one line for each copy. The heading shows the friendly name, file name and difficulty tier. Each line shows the map coordinates for that copy. If biome data is available, the line also shows the biome at the centre of the copy. Point to the biome to see its colour code from `biomes.xml`.
 
 1. Click the **Placed** tab in the side panel.
 2. Type a name in the search box. Press **Ctrl+F** to move the cursor to this box. The map shows a ring around each copy that matches the search.
@@ -444,7 +444,7 @@ Sometimes the editor cannot read an entry in a world file, for example a POI or 
 
 Open the **World** tab in the side panel. The **Land** and **Water** bar shows the percentage of the full map. **Height range** shows the lowest and highest terrain heights in metres.
 
-The **Biomes** ring chart shows the share of land in each biome. The chart uses the same biome colours as the map. The table shows the land share and POI count for each biome. A POI counts in the biome at its centre.
+The **Biomes** ring chart shows the share of land in each biome. The chart uses the same biome colours as the map. Point to a biome to see its colour code from `biomes.xml`. The table shows the land share and POI count for each biome. A POI counts in the biome at its centre.
 
 **Placed features** shows the counts for POIs, street tiles, towns, traders and spawn points. Each group of street tiles that touch at their edges counts as one town. The **POIs by tier** chart shows the count for each difficulty tier. The game folder supplies the tiers. A known prefab with no tier set counts as tier 0. **Unknown** shows POIs with no prefab data.
 
@@ -569,7 +569,7 @@ The range adds to the existing ground and leaves the outline at its old height. 
 | **Paint radiation** | D | Paints radiation. Shift+drag removes radiation. |
 | **Water fill** | W | Fills an area with water. Set the water level with the slider. Ctrl+click to take the level from the map. |
 
-The **Biome** list shows the colour and name of each biome. Mods can add biomes. If the list is full, scroll it.
+The **Biome** list shows the name of each biome and its colour on the map. Point to a biome to see its colour code from `biomes.xml`. The editor writes this code to `biomes.png`. Mods can add biomes. These biomes use their own colour code on the map. If the list is full, scroll it.
 
 In the **Paint biome** tool panel, set **Blend** to control how much of the brush radius fades from the edge inward. The rest of the brush paints solid. At **100%**, the mix goes to the centre of the brush. Set **Blend** to **0%** for a sharp edge. A brush smaller than 16 m always paints a sharp edge. Start a new stroke over the same area to paint more of the mixed edge.
 
@@ -920,7 +920,7 @@ If you change the land shape while **Current layout** is selected, **Biomes** ch
 
 - **Current layout** keeps the biome layout, including biomes that you painted by hand. If you change a land drawing and click **Build World**, the editor fits the saved layout to the new land.
 - **One biome** fills the map with the biome that you select.
-- **All biomes** uses the **Pattern**, **Share of the map** and **Biome seed** settings. The pattern sets where the biomes start. Move the sliders to change the shares. Click **Game defaults** to reset the pattern and shares. Click **Re-roll** next to **Biome seed** to paint with a new seed on the current ground.
+- **All biomes** uses the **Pattern**, **Share of the map** and **Biome seed** settings. The pattern sets where the biomes start. Move the sliders to change the shares. The dots show the colours of the biomes on the map. Point to a dot to see the colour code from `biomes.xml`. Click **Game defaults** to reset the pattern and shares. Click **Re-roll** next to **Biome seed** to paint with a new seed on the current ground.
 - **One biome per island** is available when **Land shape** or the land on the map is **Several islands**. Move the **Share of the map** sliders to change how the editor assigns biomes to the islands. Click **Game defaults** to reset the shares.
 - **By height** paints bands after it makes the terrain. With **Selected area**, it paints the area and the land where the new ground blends into the old ground.
 
@@ -1153,7 +1153,7 @@ In each biome, the editor first uses free 150 m cells far from towns. Each cell 
 
 **Settings:**
 
-- **POI count**: in **Game count**, select **Few**, **Default** or **Many**. Use **Multiplier** to adjust that count. At 100%, the count is the same as in the game. The chart shows the requested total and the count for each biome. If some POIs do not fit, the stage puts fewer POIs on the map.
+- **POI count**: in **Game count**, select **Few**, **Default** or **Many**. Use **Multiplier** to adjust that count. At 100%, the count is the same as in the game. The chart shows the requested total and the count for each biome, in the colours of the map. If some POIs do not fit, the stage puts fewer POIs on the map.
 - **POI difficulty**: move the slider left toward **Easier** or right toward **Harder**. **Game mix** is in the middle.
 - **Placement**
   - **Gap from towns and roads**: the minimum distance from towns and roads, in metres. A POI on ground that is higher or lower than a town stays farther away: 4 m for each metre of difference, plus 6 m. This gives a road room to go up or down between them.
