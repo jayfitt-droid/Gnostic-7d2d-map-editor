@@ -105,10 +105,97 @@ public sealed class MessageLogTests
     }
 
     [Fact]
+    public void CountsTrackProgressTrimAndClear()
+    {
+        var log = NewLog();
+        Assert.False(log.HasLines);
+        Assert.False(log.HasIssues);
+        log.Add("Warning", MessageKind.Warning);
+        log.Add("Error", MessageKind.Error);
+        log.Add("Another warning", MessageKind.Warning);
+        log.Add("Another error", MessageKind.Error);
+        Assert.Equal("2 warnings", log.WarningText);
+        Assert.Equal("2 errors", log.ErrorText);
+
+        log.Add("Started", MessageKind.Progress);
+        log.Add("Halfway", MessageKind.Progress);
+        Assert.Equal(5, log.LineCount);
+        Assert.True(log.HasLines);
+        Assert.True(log.HasIssues);
+        Assert.Equal(2, log.WarningCount);
+        Assert.Equal(2, log.ErrorCount);
+
+        for (int i = 0; i < MessageLog.MaxLines - 3; i++) log.Add("Normal");
+        Assert.Equal(MessageLog.MaxLines, log.LineCount);
+        Assert.Equal("1 warning", log.WarningText);
+        Assert.Equal("1 error", log.ErrorText);
+
+        log.Clear();
+        Assert.Equal(0, log.LineCount);
+        Assert.Equal(0, log.WarningCount);
+        Assert.Equal(0, log.ErrorCount);
+        Assert.False(log.HasLines);
+        Assert.False(log.HasIssues);
+    }
+
+    [Fact]
+    public void PublishesCountChangesAfterTheLogHasBeenUpdated()
+    {
+        var log = NewLog();
+        var changes = new HashSet<string?>();
+        log.PropertyChanged += (_, e) =>
+        {
+            Assert.Equal(log.Lines.Count, log.LineCount);
+            Assert.Equal(log.Lines.Count(line => line.Kind == MessageKind.Warning), log.WarningCount);
+            Assert.Equal(log.Lines.Count(line => line.Kind == MessageKind.Error), log.ErrorCount);
+            changes.Add(e.PropertyName);
+        };
+
+        log.Add("Warning", MessageKind.Warning);
+        Assert.Subset(changes, new HashSet<string?>([nameof(log.LineCount), nameof(log.WarningCount), nameof(log.WarningText),
+            nameof(log.HasLines), nameof(log.HasIssues)]));
+        changes.Clear();
+        log.Add("Error", MessageKind.Error);
+        Assert.Subset(changes, new HashSet<string?>([nameof(log.LineCount), nameof(log.ErrorCount), nameof(log.ErrorText)]));
+        changes.Clear();
+        log.Clear();
+        Assert.Subset(changes, new HashSet<string?>([nameof(log.LineCount), nameof(log.WarningCount), nameof(log.WarningText),
+            nameof(log.ErrorCount), nameof(log.ErrorText), nameof(log.HasLines), nameof(log.HasIssues)]));
+    }
+
+    [Fact]
+    public void ProgressReplacesTheIconAndNamesWithTheLine()
+    {
+        var log = NewLog();
+        log.Add("Opening first", MessageKind.Progress, "open", MessageIcon.Open, ["first"]);
+        var names = new[] { "second" };
+        log.Add("Opened second", MessageKind.Progress, "open", MessageIcon.Done, names);
+        names[0] = "different";
+
+        var line = Assert.Single(log.Lines);
+        Assert.Equal(MessageIcon.Done, line.Icon);
+        Assert.Equal(["second"], line.Names);
+        Assert.Equal([("Opened ", false), ("second", true)], line.TextParts());
+    }
+
+    [Fact]
+    public void OverlappingAndRepeatedNamesPreserveAllText()
+    {
+        var log = NewLog();
+        const string text = "Missing POIs kept: cabin_04 (2), farm_11 (1), cabin_04 (1)";
+        var line = log.Add(text, names: ["farm_11", "cabin", "cabin_04", "bin_04", "cabin_04", "", "absent"])!;
+
+        var parts = line.TextParts().ToArray();
+        Assert.Equal(text, string.Concat(parts.Select(part => part.Text)));
+        Assert.Equal([("Missing POIs kept: ", false), ("cabin_04", true), (" (2), ", false), ("farm_11", true),
+            (" (1), ", false), ("cabin_04", true), (" (1)", false)], parts);
+    }
+
+    [Fact]
     public void CopyTextHasTheTimeAndMarksErrorsAndWarnings()
     {
         var log = NewLog();
-        log.Add("Saved the project.");
+        log.Add("Saved the project.", icon: MessageIcon.Done, names: ["project"]);
         log.Add("Couldn't save the tour setting.", MessageKind.Warning);
         log.Add("Autosave failed: disk full", MessageKind.Error);
         log.Add("Autosaved at 14:05.", MessageKind.Routine);

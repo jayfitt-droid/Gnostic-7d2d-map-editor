@@ -52,11 +52,7 @@ public sealed partial class MainViewModel : ObservableObject
     public string Status
     {
         get => _status;
-        set
-        {
-            SetProperty(ref _status, value);
-            Messages.Add(value);
-        }
+        set => Report(value, MessageKind.Normal, source: null);
     }
 
     /// <summary>Every status message of this session, for the Messages panel (#225).</summary>
@@ -66,10 +62,12 @@ public sealed partial class MainViewModel : ObservableObject
     /// Shows a message that the Messages panel marks with its kind. A routine message goes only to the panel; the
     /// others also replace the status bar text. Progress messages from the same calling method share one line.
     /// </summary>
-    public void Report(string text, MessageKind kind, [CallerMemberName] string source = "")
+    public void Report(string text, MessageKind kind, [CallerMemberName] string? source = "",
+        MessageIcon icon = MessageIcon.None, IEnumerable<string>? names = null)
     {
-        Messages.Add(text, kind, source);
-        if (kind != MessageKind.Routine) SetProperty(ref _status, text, nameof(Status));
+        if (kind == MessageKind.Normal) SetProperty(ref _status, text, nameof(Status));
+        Messages.Add(text, kind, source, icon, names);
+        if (kind is not (MessageKind.Normal or MessageKind.Routine)) SetProperty(ref _status, text, nameof(Status));
     }
 
     /// <summary>The user's preference for showing the Messages panel (View > Messages, Ctrl+M).</summary>
