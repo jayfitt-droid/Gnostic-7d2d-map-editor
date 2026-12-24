@@ -56,6 +56,7 @@ public partial class MainWindow
                     ShowGameLinkStatus(null, reply.Error);
                 if (CanUseGameLink(world) && SameExport()) ShowGameLinkError(reply.Error);
                 else _vm.Report(GameLinkErrorText(reply.Error), MessageKind.Error);
+                if (teleport) _playerStatusText.KeepResult(_vm.Status);
                 return;
             }
 
@@ -86,7 +87,11 @@ public partial class MainWindow
                 _vm.Status = message;
             }
             if (CanUseGameLink(world) && SameExport() && _vm.Status == message && !GameWindow.TryActivate())
-                _vm.Status += " Switch to the game to see the destination.";
+            {
+                message += " Switch to the game to see the destination.";
+                _vm.Status = message;
+            }
+            _playerStatusText.KeepResult(message);
         });
     }
 

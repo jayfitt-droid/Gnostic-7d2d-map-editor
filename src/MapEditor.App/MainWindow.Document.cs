@@ -67,7 +67,7 @@ public partial class MainWindow : IDocumentHost
 
     Task IDocumentHost.OpenInGameTask => _openInGameTask;
 
-    (GameLinkPlayerMarker? Marker, string? Status) IDocumentHost.PlayerMarker => (PlayerOverlay.LiveMarker, _playerTrackingStatus);
+    (GameLinkPlayerMarker? Marker, string? Status) IDocumentHost.PlayerMarker => (PlayerOverlay.LiveMarker, _playerStatusText.Current);
 
     void IDocumentHost.SetWorld(World world, string? sourcePath, bool dirty, string? recoveryPath, bool creating) =>
         SetWorld(world, sourcePath, dirty, recoveryPath, creating);

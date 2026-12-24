@@ -269,6 +269,7 @@ public partial class MainWindow
                             (destination is null ? "." : $" to move the player{arrival}.");
                     break;
             }
+            _playerStatusText.KeepResult(_vm.Status);
         }
         catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
         catch (Exception ex) when (IsBadInput(ex) || ex is Win32Exception or InvalidOperationException)

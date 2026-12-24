@@ -16,7 +16,7 @@ public partial class MainWindow
     private CancellationTokenSource? _gameLinkPollRequest;
     private bool _gameLinkPollingStopped;
     private GameLinkInstallation _gameLinkInstallation;
-    private string? _playerTrackingStatus;
+    private readonly GameLinkPlayerStatusText _playerStatusText = new();
     private bool _centeringOnPlayer;
 
     private bool GameLinkPollingEnabled => !_gameLinkPollingStopped;
@@ -143,7 +143,7 @@ public partial class MainWindow
             {
                 GameLinkError.Unavailable or GameLinkError.NoReply or GameLinkError.NotReady => "Game Link is not getting a reply from the game.",
                 _ => GameLinkErrorText(reply.Error),
-            });
+            }, reply);
             return;
         }
 
@@ -163,16 +163,15 @@ public partial class MainWindow
             _ when !status.Hosting => GameLinkErrorText(GameLinkError.Remote),
             _ when !GameLinkWorld.Matches(folder, status.World) => $"Game Link is running '{status.World}', a different world.",
             _ => "The player is outside the editor map.",
-        });
+        }, reply);
         KeepPlayerInView();
     }
 
-    private void ReportPlayerTrackingStatus(string? message)
+    /// <param name="reply">The status reply that the message is about, if there is one.</param>
+    private void ReportPlayerTrackingStatus(string? message, GameLinkReply? reply = null)
     {
-        if (message == _playerTrackingStatus || ShowingRebuildResult) return;
-        if (message is not null) _vm.Status = message;
-        else if (_vm.Status == _playerTrackingStatus) _vm.Status = string.Empty;
-        _playerTrackingStatus = message;
+        if (ShowingRebuildResult) return;
+        if (_playerStatusText.Report(_vm.Status, message, reply) is { } text) _vm.Status = text;
     }
 
     private void KeepPlayerInView(bool centre = false)
