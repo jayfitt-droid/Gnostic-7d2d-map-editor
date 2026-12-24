@@ -91,8 +91,7 @@ public partial class MainWindow
                 if (!CanCheck()) return;
                 StepThroughList.SelectedValue = TourList.Issues;
                 _poiCheckList = (view, stops);
-                _vm.Issues.Clear();
-                foreach (var issue in issues) _vm.Issues.Add(issue);
+                ShowIssueRows(issues);
                 RebuildIssueSteps(stops);
                 _vm.IssuesText = issues.Count switch
                 {

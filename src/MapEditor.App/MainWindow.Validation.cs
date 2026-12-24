@@ -1,6 +1,7 @@
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using MapEditor.App.Editing;
 using MapEditor.Core.Edit;
@@ -136,10 +137,9 @@ public partial class MainWindow
         if (!CanResumeWorldWork(world)) return null;
         var selectedIssue = IssuesList.SelectedItem as ValidationIssue;
         _poiCheckList = null;
-        _vm.Issues.Clear();
-        foreach (var issue in issues) _vm.Issues.Add(issue);
+        ShowIssueRows(issues);
         RebuildIssueSteps(issueStops);
-        if (selectedIssue is not null) SelectIssueRow(selectedIssue);
+        if (selectedIssue is not null) SelectIssueRow(selectedIssue, openCategory: false);
         int errors = issues.Count(i => i.Severity == IssueSeverity.Error);
         int warnings = issues.Count(i => i.Severity == IssueSeverity.Warning);
         static string Count(int n, string word) => n == 1 ? $"1 {word}" : $"{n} {word}s";
@@ -230,7 +230,8 @@ public partial class MainWindow
 
     private void Issue_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.OriginalSource is Button || IssuesList.SelectedItem is not ValidationIssue) return;
+        // A category heading handles its own keys, and a selected row in a closed category is out of sight.
+        if (e.OriginalSource is ButtonBase || IssuesList.SelectedItem is not ValidationIssue issue || !CategoryOf(issue).IsExpanded) return;
         if (e.Key == Key.Enter) JumpToIssue();
         else if (e.Key == Key.Space && Keyboard.Modifiers == ModifierKeys.None)
         {

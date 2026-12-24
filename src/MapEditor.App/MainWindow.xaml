@@ -2061,6 +2061,54 @@
                                     </MultiDataTrigger>
                                 </Style.Triggers>
                             </Style>
+                            <!-- PrefabSectionExpander with the name of the value column at the right. It needs the same part name, HeaderSite. -->
+                            <Style x:Key="IssueCategoryExpander" TargetType="Expander">
+                                <Setter Property="Foreground" Value="{DynamicResource TextFillColorPrimaryBrush}" />
+                                <Setter Property="Focusable" Value="False" />
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Expander">
+                                            <StackPanel>
+                                                <ToggleButton x:Name="HeaderSite" HorizontalAlignment="Stretch" IsChecked="{Binding IsExpanded, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                                              Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}"
+                                                              AutomationProperties.Name="{Binding Header, RelativeSource={RelativeSource TemplatedParent}}"
+                                                              FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}">
+                                                    <ToggleButton.Template>
+                                                        <ControlTemplate TargetType="ToggleButton">
+                                                            <Border x:Name="Heading" Padding="8,7" BorderThickness="0,0,0,1"
+                                                                    Background="{DynamicResource ControlFillColorDefaultBrush}"
+                                                                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                                                                <DockPanel>
+                                                                    <Path x:Name="Arrow" DockPanel.Dock="Right" Style="{StaticResource IconPath}" Width="10" Height="10"
+                                                                          Data="{x:Static local:Icons.ChevronRight}" Margin="7,0,4,0" VerticalAlignment="Center" />
+                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Items[0].ValueName}" Style="{StaticResource SidebarSecondary}"
+                                                                               Margin="6,0,0,0" VerticalAlignment="Center" />
+                                                                    <TextBlock Text="{TemplateBinding Content}" Foreground="{TemplateBinding Foreground}"
+                                                                               FontWeight="SemiBold" VerticalAlignment="Center" TextWrapping="Wrap" />
+                                                                </DockPanel>
+                                                            </Border>
+                                                            <ControlTemplate.Triggers>
+                                                                <Trigger Property="IsChecked" Value="True">
+                                                                    <Setter TargetName="Arrow" Property="Data" Value="{x:Static local:Icons.ChevronDown}" />
+                                                                </Trigger>
+                                                                <Trigger Property="IsMouseOver" Value="True">
+                                                                    <Setter TargetName="Heading" Property="Background" Value="{DynamicResource ControlFillColorSecondaryBrush}" />
+                                                                </Trigger>
+                                                            </ControlTemplate.Triggers>
+                                                        </ControlTemplate>
+                                                    </ToggleButton.Template>
+                                                </ToggleButton>
+                                                <ContentPresenter x:Name="Rows" KeyboardNavigation.TabNavigation="None" Visibility="Collapsed" />
+                                            </StackPanel>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsExpanded" Value="True">
+                                                    <Setter TargetName="Rows" Property="Visibility" Value="Visible" />
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
                         </TabItem.Resources>
                         <DockPanel Margin="0,8,0,0">
                             <Border DockPanel.Dock="Top" Style="{StaticResource SidebarSection}">
@@ -2184,37 +2232,44 @@
                                 </Grid.RowDefinitions>
                                 <Border Style="{StaticResource SidebarFrame}" Padding="0">
                                     <Grid>
-                                        <ListBox x:Name="IssuesList" ItemsSource="{Binding Issues}" Style="{StaticResource SidebarList}"
+                                        <!-- Scrolls by item: by pixel, WPF's layout of long groups can run for seconds, or without end, after a jump. -->
+                                        <ListBox x:Name="IssuesList" VirtualizingPanel.ScrollUnit="Item" ItemsSource="{Binding Issues}" Style="{StaticResource SidebarList}"
                                                  VirtualizingPanel.IsVirtualizingWhenGrouping="True" ScrollViewer.CanContentScroll="True" MouseDoubleClick="Issue_DoubleClick"
                                                  VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
                                                  PreviewKeyDown="Issue_KeyDown" PreviewMouseLeftButtonDown="Issue_PreviewMouseLeftButtonDown"
                                                  SelectionChanged="Issues_SelectionChanged" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
-                                                 AutomationProperties.Name="Issues" ToolTip="Double-click or press Enter to find it on the map">
+                                                 AutomationProperties.Name="Issues" KeyboardNavigation.TabNavigation="Continue">
                                             <ListBox.ItemContainerStyle>
-                                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}" />
+                                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
+                                                    <!-- Not on the list: it would show on the category headings too. -->
+                                                    <Setter Property="ToolTip" Value="Double-click or press Enter to find it on the map" />
+                                                </Style>
                                             </ListBox.ItemContainerStyle>
                                             <ListBox.GroupStyle>
                                                 <GroupStyle>
-                                                    <GroupStyle.HeaderTemplate>
-                                                        <DataTemplate>
-                                                            <Border BorderThickness="0,0,0,1" BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}" Padding="8,7">
-                                                                <DockPanel>
-                                                                    <TextBlock DockPanel.Dock="Right" Text="{Binding Items[0].ValueName}" Margin="6,0,21,0">
-                                                                        <TextBlock.Style>
-                                                                            <Style TargetType="TextBlock" BasedOn="{StaticResource SidebarSecondary}">
-                                                                                <Style.Triggers>
-                                                                                    <DataTrigger Binding="{Binding Items[0].ValueName}" Value="{x:Null}">
-                                                                                        <Setter Property="Visibility" Value="Collapsed" />
-                                                                                    </DataTrigger>
-                                                                                </Style.Triggers>
-                                                                            </Style>
-                                                                        </TextBlock.Style>
-                                                                    </TextBlock>
-                                                                    <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextWrapping="Wrap" />
-                                                                </DockPanel>
-                                                            </Border>
-                                                        </DataTemplate>
-                                                    </GroupStyle.HeaderTemplate>
+                                                    <GroupStyle.ContainerStyle>
+                                                        <Style TargetType="GroupItem">
+                                                            <!-- UI Automation reads the group item, not the Expander inside it. -->
+                                                            <Setter Property="AutomationProperties.Name">
+                                                                <Setter.Value>
+                                                                    <MultiBinding StringFormat="{}{0} ({1:N0})">
+                                                                        <Binding Path="Name.Title" />
+                                                                        <Binding Path="ItemCount" />
+                                                                    </MultiBinding>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                            <Setter Property="Template">
+                                                                <Setter.Value>
+                                                                    <ControlTemplate TargetType="GroupItem">
+                                                                        <Expander Style="{StaticResource IssueCategoryExpander}" IsExpanded="{Binding Name.IsExpanded, Mode=TwoWay}"
+                                                                                  Header="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=GroupItem}}">
+                                                                            <ItemsPresenter />
+                                                                        </Expander>
+                                                                    </ControlTemplate>
+                                                                </Setter.Value>
+                                                            </Setter>
+                                                        </Style>
+                                                    </GroupStyle.ContainerStyle>
                                                 </GroupStyle>
                                             </ListBox.GroupStyle>
                                             <ListBox.ItemTemplate>
