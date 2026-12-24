@@ -81,6 +81,15 @@ public sealed class StampLibrary
     public IReadOnlyList<string> WithPrefix(string prefix) =>
         _files.Keys.Where(n => n.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)).Order(StringComparer.OrdinalIgnoreCase).ToList();
 
+    /// <summary>
+    /// The stamp to select in <paramref name="names"/> after a game folder loads: <paramref name="previous"/> as this
+    /// folder spells it, else the first mountain stamp, else the first stamp. Null when there are none.
+    /// </summary>
+    public static string? ChooseSelection(IReadOnlyList<string> names, string? previous) =>
+        names.FirstOrDefault(n => n.Equals(previous, StringComparison.OrdinalIgnoreCase))
+        ?? names.FirstOrDefault(n => n.StartsWith("mountains", StringComparison.Ordinal))
+        ?? names.FirstOrDefault();
+
     public StampImage Get(string name)
     {
         lock (_lock)
