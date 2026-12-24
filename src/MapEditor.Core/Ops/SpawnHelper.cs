@@ -66,6 +66,13 @@ public static class SpawnHelper
             .FirstOrDefault();
     }
 
+    /// <summary>
+    /// The spawn on the map that is <paramref name="spawn"/> or a copy of it: undo, redo and a rollback put copies in the
+    /// list. Null if it is gone.
+    /// </summary>
+    public static SpawnPoint? FindCurrent(World world, SpawnPoint spawn) =>
+        world.ShownSpawns.FirstOrDefault(s => s.Identity == spawn.Identity);
+
     public static SpawnPoint Add(World world, int gx, int gz, float rotationY, EditSession session)
     {
         var spawn = new SpawnPoint

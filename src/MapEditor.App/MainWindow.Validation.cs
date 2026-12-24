@@ -47,6 +47,9 @@ public partial class MainWindow
             return;
         Map.InvalidateRegion(reached);
         Map.InvalidateVisual();
+        // Before validating: the Town tool doesn't plan again while the window is busy.
+        _prefabTools.Refresh();
+        _townTools.Refresh();
         if (await ValidateAsync(showPanel: false) is null || !CanResumeWorldWork(world)) return;
         _vm.Status = done ?? "Nothing to fix there any more: it may have changed since Validate ran.";
     }
