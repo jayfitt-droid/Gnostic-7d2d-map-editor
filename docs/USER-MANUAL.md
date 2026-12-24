@@ -162,7 +162,21 @@ The buttons that build or remove are at the bottom of the panel. A button is gre
 - To put the world tool panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
 - To read the full hint of a world tool, point at its name at the top of the panel.
 
-A card at the bottom left of the map tells you what to do with the current tool. For a brush, the instruction goes away after the first stroke that changes the map or drawing. This includes **Brush** and **Erase** in Land mode. The brush instruction shows again when you start the editor again. Below the instruction, the card can show facts about the town plan, the bridge or the camera path. On a small map, the card does not show the instruction.
+A card at the bottom left of the map tells you what to do with the current tool. The mouse actions are in bold. The card has these parts:
+
+- The name of the tool.
+- What to do now.
+- The keys that you can use. A **+** between two keys means that you hold the first key.
+- Facts about, for example, the town plan, the bridge or the camera path. This part shows only when there are facts.
+- **Right-drag to pan**: hold the right mouse button and drag to move the map. This works with all tools.
+
+To make the card smaller, click the arrow at its top right. The card then shows only the name of the tool and the facts. To show all of the card again, click the arrow again. The setting is the same for all tools, and the editor remembers it.
+
+You can click, drag and zoom the map through the card. Only the arrow uses the mouse.
+
+For a brush, the card goes away after the first stroke that changes the map or drawing. This includes **Brush** and **Erase** in Land mode. The card shows again when you start the editor again.
+
+If there is not sufficient space for the full card, it shows only the name of the tool and the facts, without the arrow. On a small map, it shows only the facts.
 
 ### Choose a theme
 
@@ -418,7 +432,7 @@ On an island world, the share of each biome is a share of the land. The coast se
 
 ### Draw land in Land mode
 
-Read the map card for instructions for the current Land tool. Use the Land panel to change the settings.
+Read the map card for instructions and keys for the current Land tool. Use the Land panel to change the settings.
 
 1. Click **Rectangle** in the Land mode toolbar and drag a box on the map. The preview shows the coast as you draw. Draw several boxes to make islands. Land joins where two coasts meet. To make land run off the map, drag the box to the map edge.
 2. Hold **Alt** while you drag a box over land to make a water box. Use it to make a bay or an inland sea.
