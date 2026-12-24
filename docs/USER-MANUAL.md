@@ -126,7 +126,7 @@ The window has these areas.
 
 | Area | What it holds |
 |---|---|
-| **Ribbon** (top) | The tools in four groups (Navigate, Terrain, Paint and Build). It also has **Layers** (what the map shows) and the **Generate**, **Validate**, **Export** and **Package** buttons. |
+| **Ribbon** (top) | The tools in four groups (Navigate, Terrain, Paint and Build). It also has **Layers** (what the map shows) and the **Generate**, **Validate**, **Export**, **Package** and **Backup** buttons. |
 | **Tool panel** (left of the map) | The settings and buttons of the tool that you use. Refer to [Tool panel and map card](#tool-panel-and-map-card). |
 | **Side panel** (right) | Six tabs: **Prefabs**, **Placed**, **Issues**, **World**, **Generate** and **History**. In the Flat theme, the six tabs are in one row. Each tab has an icon above its name. Drag the edge of the panel next to the map to make it wider or narrower. To move the panel to the left of the map, clear **View > Side Panel on the Right**. |
 | **Status bar** (bottom) | The cursor position, height, biome and prefab under the cursor. It also shows the brush size, the world size, the latest message and the zoom. |
@@ -173,7 +173,7 @@ The tools and the panels do the same work in the two themes. The Modern theme ha
 | Area | In the Modern theme |
 |---|---|
 | **Title bar** | It holds the menus. The **Side bar** button shows or hides the side bar. The **Layout** button holds the layout settings. |
-| **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export** and **Package** are at the right. In a narrow window, the toolbar shows only icons. |
+| **Toolbar** | Each tool shows its name. **Layers**, **Generate**, **Validate**, **Export**, **Package** and **Backup** are at the right. In a narrow window, the toolbar shows only icons. |
 | **Side bar** | Click an icon to open a view. Click the icon of the open view to close the side bar. To move the side bar, click **View > Side Bar on the Right**. |
 | **Status bar** | It shows the number of errors and warnings. Click the numbers to open the **Issues** view. |
 
@@ -1438,7 +1438,7 @@ Back Up World and Restore can show biome colours while the editor makes shaded m
 To make a backup:
 
 1. To include saves, close the game.
-2. Click **File > Back Up World...**.
+2. Click **Backup**, or click **File > Back Up World...**. The **Backup** button shows only when a world is open.
 3. In **Worlds in GeneratedWorlds**, select one or more worlds. The list shows the world size, the number and size of its saves, and when it was last modified.
 4. To include the saves, select **Include game saves**. You cannot select it while the game runs.
 5. Check the **Backup folder** and the size before compression. Click **Back up**.
@@ -1453,7 +1453,7 @@ The default backup folder is `Gnostic World Backups` in your Documents folder. T
 To restore a backup:
 
 1. Close the game.
-2. Click **File > Back Up World...**, then **Restore...**.
+2. Click **Backup**, or click **File > Back Up World...**. Then click **Restore...**.
 3. Select a backup. Click **Browse...** to select a backup zip from a different folder.
 4. To replace all current saves of the world with the saves from the backup, select **Also restore the saves**. If the backup has only saves, Restore selects this option for you.
 5. Click **Restore**. Read which files the backup replaces, then confirm with **Restore**.
