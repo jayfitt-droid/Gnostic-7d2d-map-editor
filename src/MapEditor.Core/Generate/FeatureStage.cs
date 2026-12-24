@@ -373,7 +373,7 @@ public static class FeatureStage
         int seed, EditSession session, int groundOffset = 0, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null)
     {
         var names = stamps.WithPrefix(StampPrefix(kind));
-        if (names.Count == 0) throw new InvalidOperationException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps.");
+        if (names.Count == 0) throw new EditRefusedException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps. Check the game folder.");
         var row = RowsFor(options, mixer).First(r => r.Kind == kind);
         var rand = new Random(seed);
 
@@ -395,7 +395,7 @@ public static class FeatureStage
         var groupSites = PlacedGroupSites.Read(world, library);
         if (made.Count == 0) return made;
         if (made.Any(f => groupSites.Overlaps(f.Reach(world.Size))))
-            throw new InvalidOperationException("The feature would overlap a placed POI group.");
+            throw new EditRefusedException("The feature would overlap a placed POI group. Place it somewhere else, or move the group.");
 
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
         foreach (var f in made) f.ByHand = true;

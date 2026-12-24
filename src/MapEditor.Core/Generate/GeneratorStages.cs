@@ -220,7 +220,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         cancel.ThrowIfCancellationRequested();
         GeneratorEditState.Touch(session, settings);
         var layout = mode == TerrainBiomeMode.OneBiome ? null : settings.EnsureBiomeLayout(data.Biomes);
-        var layer = world.Biomes ?? throw new InvalidOperationException("This world has no biome map. Paint biomes first.");
+        var layer = world.Biomes ?? throw new EditRefusedException("This world has no biome map. Paint biomes first.");
         var grid = layer.Indices;
         int cell = Math.Max(1, world.Size / grid.Width);
         var cells = BiomeHeightStage.CellsIn(grid, cell, null);

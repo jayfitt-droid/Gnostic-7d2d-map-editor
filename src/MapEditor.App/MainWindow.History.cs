@@ -188,7 +188,7 @@ public partial class MainWindow
         if (Map.Renderer is { } renderer) Overview.SetRenderer(renderer, _vm.Layers);
     }
 
-    /// <summary>An edit threw partway and was rolled back: redraw where it reached, and say so.</summary>
+    /// <summary>An edit threw partway and was rolled back: redraw where it reached, and say so. A refusal is not a crash (#860).</summary>
     private void OnEditFailed(EditFailedEventArgs e)
     {
         RefreshRestoredWorld(e.Session.Bounds, e.Session);
@@ -197,13 +197,25 @@ public partial class MainWindow
             _vm.Status = $"{e.Session.Name} cancelled; nothing was changed.";
             return;
         }
-        App.LogError(e.Error);
-        _vm.Report($"{e.Session.Name} failed; nothing was changed.", MessageKind.Error);
+        string message;
+        var image = MessageBoxImage.Error;
+        if (e.Error is EditRefusedException)
+        {
+            string refused = $"{e.Session.Name} was not done; nothing was changed.";
+            _vm.Report($"{refused} {e.Error.Message}", MessageKind.Warning);
+            message = $"{refused}\n\n{e.Error.Message}";
+            image = MessageBoxImage.Warning;
+        }
+        else
+        {
+            App.LogError(e.Error);
+            _vm.Report($"{e.Session.Name} failed; nothing was changed.", MessageKind.Error);
+            message = $"{e.Session.Name} failed, so it was undone and the world is as it was.\n\n{e.Error.Message}"
+                      + $"\n\nDetails were written to {App.CrashLogPath}.";
+        }
         // Shown after the input event that ran the edit, so a stroke's mouse handling isn't cut off by a dialog.
-        string message = $"{e.Session.Name} failed, so it was undone and the world is as it was.\n\n{e.Error.Message}"
-                         + $"\n\nDetails were written to {App.CrashLogPath}.";
         _ = Dispatcher.BeginInvoke(() =>
-            ThemedMessageBox.Show(this, message, App.ProductName, MessageBoxButton.OK, MessageBoxImage.Error));
+            ThemedMessageBox.Show(this, message, App.ProductName, MessageBoxButton.OK, image));
     }
 
     private void UpdateTitle() =>

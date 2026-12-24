@@ -50,10 +50,10 @@ public static class GeneratorRunner
         var wanted = stages.ToHashSet();
         var run = Order.Where(wanted.Contains).ToList();
         if (run.Count == 0) return [];
-        if (world.Biomes is null) throw new InvalidOperationException("The world has no biome map, which the terrain follows.");
+        if (world.Biomes is null) throw new EditRefusedException("The world has no biome map, which the terrain follows. Paint biomes in the editor first.");
         var already = Order.SkipWhile(s => s != run[0]).Where(settings.Done.Contains).ToList();
         if (already.Count > 0)
-            throw new InvalidOperationException($"The {Name(already[0])} stage has already run on this world. Run stages only after the last one that ran.");
+            throw new EditRefusedException($"The {Name(already[0])} stage has already run on this world. Run stages only after the last one that ran.");
 
         ApplyRowDefaults(settings, data.Mixer);
         return RunStages(world, settings, new GeneratorStages(world, settings, data, addOnly: true), run,
@@ -76,10 +76,10 @@ public static class GeneratorRunner
         if (wanted.Contains(GeneratorStage.Terrain))
         {
             if (world.Biomes is null)
-                throw new InvalidOperationException("The world has no biome map, which the terrain follows.");
+                throw new EditRefusedException("The world has no biome map, which the terrain follows. Paint biomes in the editor first.");
             var shape = settings.Terrain.Shape;
             if (shape.Kind == LandShapeKind.Drawn && shape.Drawing is null)
-                throw new InvalidOperationException("The land shape is set to Drawn, but the project has no land drawing. Draw the land in the editor first.");
+                throw new EditRefusedException("The land shape is set to Drawn, but the project has no land drawing. Draw the land in the editor first.");
         }
         ApplyRowDefaults(settings, data.Mixer);
         return RunStages(world, settings, new GeneratorStages(world, settings, data, bridges, bridgeWrecks: true),

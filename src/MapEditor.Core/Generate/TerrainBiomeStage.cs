@@ -23,8 +23,8 @@ internal static class TerrainBiomeStage
     {
         cancel.ThrowIfCancellationRequested();
         if (plan is not null && plan.Shares.All(share => share.Weight <= 0))
-            throw new InvalidOperationException("Give at least one biome a share of the map.");
-        var layer = world.Biomes ?? throw new InvalidOperationException("This world has no biome map. Paint biomes first.");
+            throw new EditRefusedException("Give at least one biome a share of the map.");
+        var layer = world.Biomes ?? throw new EditRefusedException("This world has no biome map. Paint biomes first.");
         var grid = layer.Indices;
         var fresh = plan is null ? null : NewWorldGenerator.GenerateBiomes(world.Size, plan, stamps, seed, land);
         IReadOnlyList<uint> colours = fresh?.Palette ?? [oneBiome ?? throw new ArgumentNullException(nameof(oneBiome))];
@@ -54,7 +54,7 @@ internal static class TerrainBiomeStage
                     to = layer.Palette.IndexOf(colour);
                     if (to < 0)
                     {
-                        if (LayerPaint.CantPaintBiome(world, colour) is { } reason) throw new InvalidOperationException(reason);
+                        if (LayerPaint.CantPaintBiome(world, colour) is { } reason) throw new EditRefusedException(reason);
                         to = layer.Palette.Count;
                         layer.Palette.Add(colour);
                     }

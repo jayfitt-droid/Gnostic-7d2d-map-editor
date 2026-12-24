@@ -52,7 +52,7 @@ public static class BiomeHeightStage
         byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0, bool protectTowns = true)
     {
         cancel.ThrowIfCancellationRequested();
-        var layer = world.Biomes ?? throw new InvalidOperationException("This world has no editable biome map. Paint biomes first.");
+        var layer = world.Biomes ?? throw new EditRefusedException("This world has no editable biome map. Paint biomes first.");
         var grid = layer.Indices;
         int cell = Math.Max(1, world.Size / grid.Width);
         var cells = CellsIn(grid, cell, region);
@@ -121,7 +121,7 @@ public static class BiomeHeightStage
                 if (index < 0)
                 {
                     uint color = bands[band].Color;
-                    if (LayerPaint.CantPaintBiome(world, color) is { } reason) throw new InvalidOperationException(reason);
+                    if (LayerPaint.CantPaintBiome(world, color) is { } reason) throw new EditRefusedException(reason);
                     index = layer.Palette.IndexOf(color);
                     if (index < 0)
                     {

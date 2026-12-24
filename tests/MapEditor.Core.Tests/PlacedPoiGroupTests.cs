@@ -731,8 +731,11 @@ public sealed class PlacedPoiGroupTests
         public void Dispose() => _folder.Delete(recursive: true);
     }
 
-    [Fact]
-    public void A_saved_crossing_through_a_group_refuses_to_draw_the_approach_roads()
+    [Theory]
+    [InlineData(true, false, "A road in this road plan crosses a placed POI group. Make a new road plan, or move the group.")]
+    [InlineData(false, false, "A bridge in this road plan crosses a placed POI group. Make a new road plan, or move the group.")]
+    [InlineData(false, true, "A bridge that you added or changed crosses a placed POI group. Move the group, or select the bridge and move or remove it.")]
+    public async Task A_saved_crossing_through_a_group_is_refused(bool withApproach, bool pinned, string expected)
     {
         var world = Slope();
         var undo = new UndoStack();
@@ -742,19 +745,52 @@ public sealed class PlacedPoiGroupTests
         var library = PrefabLibrary.Of([Shop, deck, end]);
         Place(world, edits, 256, 256);
         RoadPlanPoint[] points = [new(160, 256), new(240, 256)];
-        var crossing = new PlannedRoad(HighwayKind.Bridge, [], [], false, false, new(false, 256, 240, 2, 48), 1);
+        var crossing = new PlannedRoad(HighwayKind.Bridge, [], [], false, false, new(false, 256, 240, 2, 48), 1, Pinned: pinned);
         var approach = new PlannedRoad(HighwayKind.Highway, [.. points], [.. points], false, false, Crossing: 1);
-        var settings = new GeneratorSettings { RoadPlan = new(42, false, [crossing, approach], [], []) };
+        var settings = new GeneratorSettings { RoadPlan = new(42, false, withApproach ? [crossing, approach] : [crossing], [], []) };
         var generator = new GeneratorStages(world, settings, new(StampLibrary.Empty, Mixer, library, BiomeTable.Vanilla));
-        string? reason = null;
-        edits.Failed += (_, e) => reason = e.Error.Message;
+        Exception? error = null;
+        edits.Failed += (_, e) => error = e.Error;
         var ground = world.Height.Data.ToArray();
-        Assert.False(edits.Run(world, "Build saved plan", s => generator.Highways(s)));
-        Assert.Contains("Make a new road plan", reason);
+        string? lastEdit = undo.UndoName;
+        // In the background, as Build roads runs: the refusal must not arrive wrapped.
+        Assert.False(await edits.RunInBackgroundAsync(world, "Build saved plan", s => generator.Highways(s),
+            cancel: TestContext.Current.CancellationToken));
+        Assert.Equal(expected, Assert.IsType<EditRefusedException>(error).Message);
+        Assert.Equal(lastEdit, undo.UndoName);
         Assert.NotNull(settings.RoadPlan);
         Assert.Empty(settings.PlacedRoads);
         Assert.All(world.Roads!.Data, x => Assert.Equal(0, x));
         Assert.True(ground.AsSpan().SequenceEqual(world.Height.Data));
+    }
+
+    [Fact]
+    public void Edits_that_a_group_blocks_are_refused_with_the_reason()
+    {
+        var world = TestWorlds.Flat(512);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        var piece = Place(world, edits, 256, 256).Placed[0];
+        var end = Shop with { Name = BridgeOp.End };
+        var kit = BridgeKit.From(PrefabLibrary.Of([Shop, Shop with { Name = BridgeOp.Tile }, end]))!;
+        Exception? error = null;
+        edits.Failed += (_, e) => error = e.Error;
+        string? lastEdit = undo.UndoName;
+
+        Refused("Delete", s => PrefabPlacer.Delete(world, Library, piece, s),
+            "shop is part of a placed POI group. Ungroup or delete Test first.");
+        Refused("Bridge", s => BridgeTool.Place(world, kit, new BridgeLine(false, 256, 240, 2), 48, s),
+            "The bridge would overlap a placed POI group. Place it somewhere else, or move the group.");
+        Refused("Place", s => new PoiGroupPlacer(world, Library).Place(Definition(), 0, 0, 0, s),
+            "The group would put a prefab outside the map. Place the group somewhere else.");
+
+        void Refused(string name, Action<EditSession> change, string reason)
+        {
+            error = null;
+            Assert.False(edits.Run(world, name, change));
+            Assert.Equal(reason, Assert.IsType<EditRefusedException>(error).Message);
+            Assert.Equal(lastEdit, undo.UndoName);
+        }
     }
 
     [Theory]

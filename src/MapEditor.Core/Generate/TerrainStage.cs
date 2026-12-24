@@ -287,7 +287,7 @@ public static class TerrainStage
         var selected = (area ?? new GridRect(0, 0, tiles, tiles)).Clamp(tiles, tiles);
         if (selected.IsEmpty) throw new ArgumentException("The area holds no whole 256 m tile.", nameof(area));
 
-        var biomes = world.Biomes ?? throw new InvalidOperationException("The world has no biome map.");
+        var biomes = world.Biomes ?? throw new EditRefusedException("The world has no biome map. Paint biomes first.");
         var biomeGrid = biomes.Indices;
         int cell = world.Size / biomeGrid.Width;
         var areaMetres = selected.Scale(TileSize);
