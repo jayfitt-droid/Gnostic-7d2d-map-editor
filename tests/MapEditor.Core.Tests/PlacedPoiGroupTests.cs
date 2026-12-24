@@ -93,6 +93,32 @@ public sealed class PlacedPoiGroupTests
         Assert.Equal(startingHeights, world.Height.Data);
     }
 
+    [Theory]
+    [InlineData(1, false)]
+    [InlineData(-1, false)]
+    [InlineData(1, true)]
+    [InlineData(-1, true)]
+    public void Height_nudge_reports_the_group_name_and_the_heights_of_its_members(int blocks, bool sameHeight)
+    {
+        var world = TestWorlds.Flat(512);
+        var edits = new EditRunner(new UndoStack());
+        var definition = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test",
+            [new(Shop.Name, new(0, 41, 0), 0), new(Shop.Name, new(60, sameHeight ? 41 : 47, 0), 0)]), Library);
+        PoiGroupPlacement placed = null!;
+        Assert.True(edits.Run(world, "Place", s => placed = new PoiGroupPlacer(world, Library).Place(definition, 130, 256, 0, s)));
+        var first = placed.Placed[0].Position;
+        // The rider is higher than every member, so it would show in the range.
+        var rider = new PrefabInstance { Name = Part.Name, Position = first with { Y = first.Y + 9 } };
+        world.Prefabs.Add(rider);
+        string? status = null;
+
+        Assert.True(edits.Run(world, "Nudge", s => status = Select(world).NudgeHeight(blocks, s)));
+
+        int low = first.Y + blocks;
+        Assert.Equal(first.Y + 9 + blocks, rider.Position.Y);
+        Assert.Equal(sameHeight ? $"Test is now at y {low}." : $"Test is now at y {low} to {low + 6}.", status);
+    }
+
     [Fact]
     public void Clipboard_keeps_a_group_rigid_in_a_mixed_selection_and_assigns_a_new_identity()
     {
