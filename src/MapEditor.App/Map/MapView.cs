@@ -87,6 +87,16 @@ public sealed partial class MapView : FrameworkElement
     private static readonly Pen EdgePen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(120, 128, 128, 128)), 1));
     private static readonly Pen CursorPen = Frozen(new Pen(Brushes.White, 1.5));
     private static readonly Pen CursorShadowPen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(140, 0, 0, 0)), 3.5));
+    // Yellow on a dark halo, so the trace shows on snow as well as on dark ground and water.
+    // Round joins, because a traced path has sharp turns and miter joins would make spikes there.
+    private static readonly Pen MountainTraceHaloPen = Frozen(new Pen(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), 6)
+    {
+        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
+    });
+    private static readonly Pen MountainTracePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(255, 225, 50)), 3)
+    {
+        StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round,
+    });
 
     public MapView()
     {
@@ -887,7 +897,11 @@ public sealed partial class MapView : FrameworkElement
         DrawPrefabLegends(dc);
         DrawRoadPlan(dc);
         if (_mountainRangeTrace is { Count: > 1 } trace)
-            dc.DrawGeometry(null, CursorPen, TraceGeometry(trace, _mountainRangeTraceClosed));
+        {
+            var path = TraceGeometry(trace, _mountainRangeTraceClosed);
+            dc.DrawGeometry(null, MountainTraceHaloPen, path);
+            dc.DrawGeometry(null, MountainTracePen, path);
+        }
         DrawPrefabGhost(dc);
         DrawSpawnGhost(dc);
         DrawRoadPreview(dc);
