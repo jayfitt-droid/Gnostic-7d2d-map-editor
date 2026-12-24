@@ -5,6 +5,18 @@ namespace MapEditor.Core.Tests;
 public sealed class SettingsSearchTests
 {
     [Theory]
+    [InlineData("tips at startup")]
+    [InlineData("quick tip")]
+    [InlineData("hints")]
+    public void FindsTheStartupTipsSwitchInGeneral(string query)
+    {
+        var setting = Assert.Single(SettingsSearch.Find(query));
+        Assert.Equal(SettingId.ShowTipsAtStart, setting.Id);
+        Assert.Equal(SettingsSection.General, setting.Section);
+        Assert.Equal("Show tips at startup", setting.Title);
+    }
+
+    [Theory]
     [InlineData("folder")]
     [InlineData("  FOLDER  ")]
     public void FolderFindsTheFiveFolderSettingsInOrder(string query)

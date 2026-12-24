@@ -404,6 +404,11 @@
                               Tag="{x:Static local:Icons.Refresh}" Click="CheckForUpdates_Click"
                               AutomationProperties.Name="Check for updates at start"
                               AutomationProperties.HelpText="Show a prompt when a new version is available." />
+                    <Border Style="{StaticResource FlatDivider}" />
+                    <CheckBox x:Name="ShowTipsAtStart" Style="{StaticResource SwitchRow}" Content="Show _tips at startup"
+                              Tag="{x:Static local:Icons.Info}" Click="ShowTipsAtStart_Click"
+                              AutomationProperties.Name="Show tips at startup"
+                              AutomationProperties.HelpText="Show a quick tip when the editor starts on the start screen." />
                 </StackPanel>
                 <StackPanel Visibility="{Binding IsSelected, ElementName=GameSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Game" Style="{StaticResource SectionTitle}" Margin="0,0,0,12" />

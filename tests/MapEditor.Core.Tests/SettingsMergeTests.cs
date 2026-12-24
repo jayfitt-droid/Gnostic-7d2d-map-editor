@@ -19,6 +19,20 @@ public sealed class SettingsMergeTests
 
     private static string[] Recent(JsonObject merged) => [.. merged["RecentFiles"]!.AsArray().Select(p => p!.GetValue<string>())];
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TwoEditorsMergeTheStartupTipSwitchAndIndex(bool toggleFirst)
+    {
+        const string baseline = """{"ShowTipsAtStart":true,"NextTip":22}""";
+        const string toggled = """{"ShowTipsAtStart":false,"NextTip":22}""";
+        const string advanced = """{"ShowTipsAtStart":true,"NextTip":0}""";
+        var merged = Merge(baseline, toggleFirst ? advanced : toggled, toggleFirst ? toggled : advanced);
+
+        Assert.False(merged["ShowTipsAtStart"]!.GetValue<bool>());
+        Assert.Equal(0, merged["NextTip"]!.GetValue<int>());
+    }
+
     [Fact]
     public void Prefab_source_prompt_uses_the_choice_for_the_normalized_game_folder()
     {
