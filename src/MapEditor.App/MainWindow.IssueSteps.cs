@@ -2,7 +2,6 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Interop;
 using System.Windows.Media;
@@ -71,16 +70,10 @@ public partial class MainWindow
     private bool ShowingGameTour => SelectedTourList != TourList.Issues;
     private bool ShownListHasStops => ShowingGameTour ? _gameTourStops.Any(s => s.CanTeleport) : _issueStepper.HasStops;
 
-    private void GroupIssuesByCheck()
-    {
-        // The rows come in check order (ValidationIssue.InCheckOrder): no sort, so the list, the teleport list and the pictures agree.
-        var check = new PropertyGroupDescription(nameof(ValidationIssue.CheckHeading));
-        CollectionViewSource.GetDefaultView(_vm.Issues).GroupDescriptions.Add(check);
-    }
-
     private void ResetIssueSteps()
     {
         _poiCheckList = null;
+        ResetIssueCategories();
         StepThroughList.SelectedValue = TourList.Issues;
         RebuildIssueSteps([]);
     }
@@ -162,7 +155,8 @@ public partial class MainWindow
         UpdatePoiCheckButton();
     }
 
-    private void SelectIssueRow(ValidationIssue issue)
+    /// <summary>Selects an issue's row and scrolls to it. Without <paramref name="openCategory"/>, a row in a closed category stays hidden.</summary>
+    private void SelectIssueRow(ValidationIssue issue, bool openCategory = true)
     {
         var items = IssuesList.Items;
         int index = 0;
@@ -172,7 +166,15 @@ public partial class MainWindow
         if (index < 0) return;
         IssuesList.SelectedIndex = index;
         IssueRowClosed = false;
-        IssuesList.ScrollIntoView(items[index]);
+        var category = CategoryOf((ValidationIssue)items[index]);
+        if (openCategory) category.IsExpanded = true;
+        if (!category.IsExpanded) return;
+        // In a category opened just now, the first scroll only makes its rows and can stop short: the second one gets there.
+        for (int pass = 0; pass < 2; pass++)
+        {
+            IssuesList.UpdateLayout();
+            IssuesList.ScrollIntoView(items[index]);
+        }
     }
 
     private async void TeleportIssue_Click(object sender, RoutedEventArgs e)
