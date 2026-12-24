@@ -18,6 +18,18 @@ public sealed class UserManualTests
     }
 
     [Theory]
+    [InlineData("2.9.0", "/releases/tag/v2.9.0")]
+    [InlineData("2.10.0-beta.1", "/releases/tag/v2.10.0-beta.1")]
+    [InlineData("2.9.0+abc", "/releases/tag/v2.9.0")]
+    [InlineData("2.0.0-dev", "/releases")]
+    [InlineData("", "/releases")]
+    [InlineData("  ", "/releases")]
+    public void ReleaseNotesUrlUsesTheVersionOrTheListOfReleases(string version, string page)
+    {
+        Assert.Equal(UserManual.Repository + page, UserManual.ReleaseNotesUrl(version));
+    }
+
+    [Theory]
     [InlineData(UserManual.FeatureHeading, "stage-3-water--landforms-lakes-rivers-canyons-craters")]
     [InlineData(UserManual.WildernessHeading, "stage-5-wilderness-pois-pois-and-gravel-roads")]
     [InlineData("A_B - C\tD", "a_b---cd")]

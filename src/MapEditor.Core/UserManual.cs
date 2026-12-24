@@ -15,12 +15,19 @@ public static class UserManual
 
     public static string Url(string version, string? heading = null)
     {
-        version = version.Split('+', 2)[0].Trim();
-        string reference = version.Length == 0 || version.Contains("-dev", StringComparison.OrdinalIgnoreCase)
-            ? "main"
-            : $"v{version}";
+        string reference = ReleaseTag(version) ?? "main";
         string fragment = heading is null ? "" : $"#{Anchor(heading)}";
         return $"{Repository}/blob/{reference}/docs/USER-MANUAL.md{fragment}";
+    }
+
+    /// <summary>The release page of this version, or the list of releases for a build that was not released (#782).</summary>
+    public static string ReleaseNotesUrl(string version) =>
+        ReleaseTag(version) is { } tag ? $"{Repository}/releases/tag/{tag}" : $"{Repository}/releases";
+
+    private static string? ReleaseTag(string version)
+    {
+        version = version.Split('+', 2)[0].Trim();
+        return version.Length == 0 || version.Contains("-dev", StringComparison.OrdinalIgnoreCase) ? null : $"v{version}";
     }
 
     public static string Anchor(string heading)

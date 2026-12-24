@@ -33,6 +33,20 @@ public sealed class SettingsMergeTests
         Assert.Equal(0, merged["NextTip"]!.GetValue<int>());
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void AnotherEditorKeepsTheSeenWhatsNewEdition(bool seenFirst)
+    {
+        const string baseline = """{"NextTip":3,"WhatsNewSeen":0}""";
+        const string seen = """{"NextTip":3,"WhatsNewSeen":1}""";
+        const string advanced = """{"NextTip":4,"WhatsNewSeen":0}""";
+        var merged = Merge(baseline, seenFirst ? advanced : seen, seenFirst ? seen : advanced);
+
+        Assert.Equal(1, merged["WhatsNewSeen"]!.GetValue<int>());
+        Assert.Equal(4, merged["NextTip"]!.GetValue<int>());
+    }
+
     [Fact]
     public void Prefab_source_prompt_uses_the_choice_for_the_normalized_game_folder()
     {

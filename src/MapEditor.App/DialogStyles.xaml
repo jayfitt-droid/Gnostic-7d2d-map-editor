@@ -355,6 +355,18 @@
         </Setter>
     </Style>
 
+    <!-- A button that looks like a link. -->
+    <Style x:Key="DialogLinkButton" TargetType="Button" BasedOn="{StaticResource DialogIconButton}">
+        <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+        <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+        <Setter Property="Width" Value="Auto" />
+        <Setter Property="Height" Value="Auto" />
+        <Setter Property="MinHeight" Value="28" />
+        <Setter Property="Padding" Value="4,0" />
+        <Setter Property="Cursor" Value="Hand" />
+        <Setter Property="FontWeight" Value="SemiBold" />
+    </Style>
+
     <!-- Buttons with an icon and text. Fluent dims only plain text content, so these dim the button's own Foreground. -->
     <Style x:Key="DialogButton" TargetType="Button" BasedOn="{StaticResource {x:Type Button}}">
         <Style.Triggers>

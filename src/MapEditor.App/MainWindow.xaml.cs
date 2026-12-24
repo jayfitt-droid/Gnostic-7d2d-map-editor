@@ -291,7 +291,7 @@ public partial class MainWindow : Window
                 if (isWorld) await _documentController.OpenWorldAsync(path!);
                 else if (isProject) await _documentController.OpenProjectAsync(path!);
             }
-            await OfferStartupTipAsync();
+            await OfferStartupDialogAsync();
             if (_settings.CheckForUpdatesAtStart) await CheckUpdatesAtStartupAsync();
         };
         Closing += _documentController.OnClosing;

@@ -227,6 +227,9 @@ public sealed class AppSettings
     /// <summary>The index of the quick tip to show next. A list that got shorter starts over (#857).</summary>
     public int NextTip { get; set; }
 
+    /// <summary>The last edition of the What's new cards that has shown; 0 before the first (#782).</summary>
+    public int WhatsNewSeen { get; set; }
+
     /// <summary>Overrides the release feed for update checks (see Updates).</summary>
     public string? UpdateUrl { get; set; }
 
