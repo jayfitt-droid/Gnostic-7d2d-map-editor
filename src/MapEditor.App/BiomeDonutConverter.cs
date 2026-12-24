@@ -26,7 +26,9 @@ public sealed class BiomeDonutConverter : IValueConverter
             var share = shares[i];
             var geometry = CreateGeometry(slice);
             geometry.Freeze();
-            wedges.Add(new Wedge(geometry, share.Color, string.Create(culture, $"{share.Label} {share.Percent:0.0}%")));
+            string tooltip = string.Create(culture, $"{share.Label} {share.Percent:0.0}%");
+            if (share.ColorCodeLine is { } code) tooltip += "\n" + code;
+            wedges.Add(new Wedge(geometry, share.Color, tooltip));
         }
         return wedges;
     }

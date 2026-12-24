@@ -9,6 +9,7 @@
         xmlns:sys="clr-namespace:System;assembly=mscorlib"
         xmlns:gen="clr-namespace:MapEditor.Core.Generate;assembly=MapEditor.Core"
         xmlns:ops="clr-namespace:MapEditor.Core.Ops;assembly=MapEditor.Core"
+        xmlns:model="clr-namespace:MapEditor.Core.Model;assembly=MapEditor.Core"
         xmlns:validate="clr-namespace:MapEditor.Core.Validate;assembly=MapEditor.Core"
         xmlns:messages="clr-namespace:MapEditor.Core.Messages;assembly=MapEditor.Core"
         Title="{x:Static local:App.ProductName}" Width="1400" Height="900" MinWidth="1000" MinHeight="480">
@@ -1545,9 +1546,9 @@
                                         <ColumnDefinition x:Name="NorthSouthColumn" Width="0" />
                                         <ColumnDefinition Width="Auto" />
                                     </Grid.ColumnDefinitions>
-                                    <DockPanel VerticalAlignment="Center">
+                                    <DockPanel VerticalAlignment="Center" ToolTip="{Binding BiomeTooltip}" Background="Transparent">
                                         <Ellipse x:Name="BiomeDot" DockPanel.Dock="Left" Width="7" Height="7" Margin="0,0,4,0"
-                                                 Stroke="{DynamicResource ControlStrokeColorDefaultBrush}" Fill="{Binding BiomeColor, Converter={StaticResource RgbToBrush}}">
+                                                 Stroke="{DynamicResource ControlStrongStrokeColorDefaultBrush}" Fill="{Binding BiomeColor, Converter={StaticResource RgbToBrush}}">
                                             <Ellipse.Style>
                                                 <Style TargetType="Ellipse">
                                                     <Style.Triggers>
@@ -1582,7 +1583,6 @@
                                         <Setter TargetName="BiomeDot" Property="Width" Value="8" />
                                         <Setter TargetName="BiomeDot" Property="Height" Value="8" />
                                         <Setter TargetName="BiomeDot" Property="Margin" Value="0,0,8,0" />
-                                        <Setter TargetName="BiomeDot" Property="Stroke" Value="{x:Null}" />
                                         <Setter TargetName="Locate" Property="Width" Value="28" />
                                         <Setter TargetName="Locate" Property="Height" Value="26" />
                                         <Setter TargetName="LocateIcon" Property="Width" Value="15" />
@@ -1642,7 +1642,7 @@
                                          ItemsSource="{Binding Source={StaticResource PlacedGroups}}" ItemTemplate="{StaticResource PlacedRow}"
                                          MouseDoubleClick="Placed_DoubleClick" KeyDown="Placed_KeyDown" AutomationProperties.Name="Placed prefabs"
                                          PreviewMouseLeftButtonUp="Placed_Click"
-                                         ToolTip="Click to zoom to it on the map. Double-click or press Enter to also select it"
+                                         ToolTip="{x:Static model:PlacedPrefabRow.ClickHint}"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                                          VirtualizingPanel.VirtualizationMode="Recycling">
@@ -3501,8 +3501,8 @@
                                                     <ItemsControl.ItemTemplate>
                                                         <DataTemplate>
                                                             <Label Padding="0" Margin="0,2" HorizontalContentAlignment="Stretch" Focusable="False"
-                                                                   FontSize="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.Name="{Binding AutomationName}">
-                                                                <Grid>
+                                                                   FontSize="14" Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.Name="{Binding AutomationName}" ToolTip="{Binding Tooltip}">
+                                                                <Grid Background="Transparent">
                                                                     <Grid.ColumnDefinitions>
                                                                         <ColumnDefinition Width="Auto" SharedSizeGroup="BiomeNames" />
                                                                         <ColumnDefinition Width="*" />
@@ -4761,8 +4761,8 @@
                                          SelectedItem="{Binding SelectedBiome}" AutomationProperties.Name="Biome">
                                     <ListBox.ItemTemplate>
                                         <DataTemplate>
-                                            <DockPanel ToolTip="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" Background="Transparent">
-                                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource ToolPanelDot}" Fill="{Binding Color, Converter={StaticResource RgbToBrush}}" />
+                                            <DockPanel ToolTip="{Binding Tooltip}" Background="Transparent">
+                                                <Ellipse DockPanel.Dock="Left" Style="{StaticResource ToolPanelDot}" Fill="{Binding DisplayColor, Converter={StaticResource RgbToBrush}}" />
                                                 <TextBlock Text="{Binding Name, Converter={x:Static local:FriendlyNameConverter.Biome}}" VerticalAlignment="Center"
                                                            TextTrimming="CharacterEllipsis" />
                                             </DockPanel>

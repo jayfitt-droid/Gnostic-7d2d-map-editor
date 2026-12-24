@@ -2,7 +2,6 @@ using System.Windows;
 using System.Windows.Media;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
-using MapEditor.Core.Rendering;
 
 namespace MapEditor.App;
 
@@ -19,8 +18,8 @@ public sealed class WorldStatsViewModel
         Biomes = WorldStatsDisplay.BiomeRows(stats).Select(row =>
         {
             var biome = biomes.Biomes.FirstOrDefault(def => def.Name.Equals(row.Name, StringComparison.OrdinalIgnoreCase));
-            uint color = biome is null ? 0x808080u : MapRenderer.BiomeDisplayColor(biome);
-            return new ShareRow(names.Biome(row.Name), row.LandPercent, color, row.Pois);
+            uint color = biome is null ? 0x808080u : biome.DisplayColor;
+            return new ShareRow(names.Biome(row.Name), row.LandPercent, color, row.Pois, biome?.ColorCodeLine);
         }).ToArray();
         BiomeCount = Biomes.Count(row => row.Percent > 0);
         BiomeStatus = BiomeCount > 0 ? "" : stats.LandPercent == 0 ? "No land" : "Biome data unavailable";
@@ -67,7 +66,11 @@ public sealed class WorldStatsViewModel
     public string ExtraFiles { get; }
     public IReadOnlyList<string> Warnings { get; }
 
-    public sealed record ShareRow(string Label, double Percent, uint Color, int Pois);
+    public sealed record ShareRow(string Label, double Percent, uint Color, int Pois, string? ColorCodeLine)
+    {
+        public string? Tooltip => ColorCodeLine is null ? null : $"{Label}\n{ColorCodeLine}";
+    }
+
     public sealed record Feature(string Label, string Value, Geometry Icon, Thickness Divider);
     public sealed record TierColumn(string Label, int Count, double Height);
     public sealed record ValueRow(string Label, string Value);
