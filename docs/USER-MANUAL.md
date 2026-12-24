@@ -141,14 +141,14 @@ The editor shows the game's own names, for example **Pine Forest** and **Old Wes
 
 ### Tool panel and map card
 
-The tools with settings have a tool panel. These are the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill**, **Road**, **Bridge**, **Town**, **Prefabs**, **Trader** and **Camera path**. The panel is at the side of the map. The other tools have no panel.
+The tools with settings have a tool panel. These are the terrain brushes, **Stamp**, **Mountain range**, **Paint biome**, **Paint radiation**, **Water fill**, **Road**, **Bridge**, **Town**, **Prefabs**, **Trader** and **Camera path**. Other world tools have no panel. In Land mode, the Land tool panel takes the place of the side panel. The name at the top shows which tool you use.
 
 The buttons that build or remove are at the bottom of the panel. A button is grey when it cannot do anything.
 
-- To put the panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
-- To read the full hint of the tool, point at the name of the tool at the top of the panel.
+- To put the world tool panel on the right of the map, click **View > Tool Panel on the Right**. The editor remembers this setting. If the side panel or side bar is on the same side, the tool panel is between it and the map.
+- To read the full hint of a world tool, point at its name at the top of the panel.
 
-A card at the bottom left of the map tells you what to do. For a brush, the card goes away after your first stroke with that tool. **Paint biome**, **Paint radiation** and **Water fill** are brushes. The cards of the other tools stay. A brush card shows again when you start the editor again. Below the instruction, the card shows facts, for example about the town plan, the bridge or the camera path. On a small map, the card does not show the instruction.
+A card at the bottom left of the map tells you what to do with the current tool. For a brush, the instruction goes away after the first stroke that changes the map or drawing. This includes **Brush** and **Erase** in Land mode. The brush instruction shows again when you start the editor again. Below the instruction, the card can show facts about the town plan, the bridge or the camera path. On a small map, the card does not show the instruction.
 
 ### Choose a theme
 
@@ -398,25 +398,27 @@ On an island world, the share of each biome is a share of the land. The coast se
 
 ### Draw land in Land mode
 
+Read the map card for instructions for the current Land tool. Use the Land panel to change the settings.
+
 1. Click **Rectangle** in the Land mode toolbar and drag a box on the map. The preview shows the coast as you draw. Draw several boxes to make islands. Land joins where two coasts meet. To make land run off the map, drag the box to the map edge.
 2. Hold **Alt** while you drag a box over land to make a water box. Use it to make a bay or an inland sea.
 3. Click **Select boxes**, then click a box on the map. You can also select a box from the **Box** list in the **Land** panel. Drag inside the box to move it. Drag a corner or side handle to resize it. The pointer shows which way the handle moves.
 4. In the **Land** panel, change **Fill** to set how much of the box to fill. Change **Roughness** to set how ragged the coast is. Set a **Coast seed** or click **Re-roll** to change the coast of that box. Use **Delete box** to remove the box. An island with less than about 360 × 360 m of land can disappear. Make its box larger or increase **Fill**.
 5. Click **Outline**. Hold the mouse button and trace around the land. Release the button to close the loop and fill it with land. Hold **Alt** when you start to trace to cut out water. The newest box or outline goes on top. A water box always goes on top of a land box. Outlines stay in place when you move a box. Press **Ctrl+Z** to remove the last outline you drew.
 6. Click **Brush** and drag to paint land. Click **Erase** and drag to paint water. Set **Brush size** in the **Land** panel, or press **[** to make the brush smaller and **]** to make it larger. The newest stroke goes on top of earlier drawing. The editor does not add an outline or brush stroke whose land is smaller than about 360 × 360 m and does not touch other land. A message tells you why.
-7. To use a picture as a guide, click **Import picture...** in the **Land** panel and select a PNG or JPEG. Click **Picture** in the toolbar. Drag the picture to move it, or drag a corner to change its size. Set **Opacity** so that you can see the picture and the map.
+7. To use a picture as a guide, click **Import picture...** in the **Picture** section and select a PNG or JPEG. To replace the guide, click **Import...**. Click **Picture** in the toolbar. Drag the picture to move it, or drag a corner to change its size. Set **Opacity** so that you can see the picture and the map.
 8. To find the land in the picture, click **Trace...** and check **Find land by**.
 
    - For **Sea colour**, click **Pick sea colour**, then click the sea in the picture.
    - For a heightmap, select **Heightmap** in **Find land by** and set **Sea level**. Only low ground joined to the edge of the picture becomes sea. Select **Keep inland lakes** to make all low ground water. The editor uses the heightmap only to find the coast.
 
-   Set **Tolerance** if shown, then set **Clean up** and **Smooth**. Click an incorrect area in the preview to switch all connected cells of the same type between land and sea. Click **Apply**. The trace is one undo step. You cannot open the trace again after you apply it. Use **Brush** and **Erase** to correct the coast.
+   Set **Tolerance** if shown. Under **Coastline**, set **Clean up** and **Smooth**. Click an incorrect area in the preview to switch all connected cells of the same type between land and sea. Click **Apply trace** to add the trace to the drawing. The trace is one undo step. Use **Brush** and **Erase** to correct the coast. To leave the trace preview before you apply it, click **Cancel trace**.
 9. Click **Save** or press **Ctrl+S** to keep the drawing in a `.7dmap` project. The project includes the guide picture and applied traces. When you open the project again, it opens in Land mode. Autosave also includes the drawing.
 10. Click **Build World** when you are ready to make the terrain. The editor makes the ground, beaches, sea floor, ocean and biomes. Then it opens the normal tools. The map uses the same blue colours for water as the Land mode preview.
 
 The guide picture and its settings stay with the project when you click **Cancel** in Land mode. The exported world has no guide picture.
 
-Select **Grid Layer** in the Land mode toolbar to show a grid with 150 m squares. See the bottom of the **Land** panel for help with dragging boxes.
+Select **Grid layer** in the Land mode toolbar to show a grid with 150 m squares.
 
 In Land mode, the **File** menu has **New World...**, **Open...**, **Open World Folder...**, **Open Recent**, **Save**, **Save Project As...**, **Close** and **Exit**. Other items are not available until you click **Build World** or **Cancel**.
 
@@ -1202,6 +1204,8 @@ Click **Guided tours...** on the start screen or go to **Help > Guided tours**. 
 
 If the open world is not a drawn world, **Draw your own islands** and **Trace a picture** start with **New World**.
 In Land mode, **Stages and tools together** and **Change a world you have** first tell you to click **Build World** or **Cancel**.
+
+In **Trace a picture**, click **Apply trace** to add the trace to the drawing. The map card shows how to use the trace preview.
 **Draw your own islands** ends with a tip after **Build World**.
 
 Tips use dark colours in the light editor and light colours in the dark editor.
