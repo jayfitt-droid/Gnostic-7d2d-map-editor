@@ -517,7 +517,7 @@ Click a tool on the ribbon, or press its key.
 
 ### Terrain
 
-Set the size and strength of a terrain brush in the tool panel. Press **[** or **]** to make the brush smaller or larger.
+Set the size, strength, shape and edge of a terrain brush in the **Brush** section of the tool panel. Press **[** or **]** to make the brush smaller or larger.
 
 | Tool | Key | What it does |
 |---|---|---|
@@ -544,9 +544,9 @@ Lake, river and water stamps always fill with water. Water border stamps fill to
 2. Hold the left mouse button and trace the area on the map.
 3. Release the button to close the outline and show the preview.
 4. Set **Type** and **Foothills** in the tool panel. Set the **Shape**, **Surface**, and **Seed** options below them. The preview updates as you change the options.
-5. Press **Enter** to build the range.
+5. Click **Build** or press **Enter** to build the range.
 
-Press **Esc** to cancel the preview. To change the outline, cancel the preview and trace the area again. Press **Ctrl+Z** to undo the whole range.
+Click **Cancel** or press **Esc** to cancel the preview. To change the outline, cancel the preview and trace the area again. Press **Ctrl+Z** to undo the whole range.
 
 | Option | What it does |
 |---|---|
@@ -592,7 +592,7 @@ Set **Water level** in the tool panel, from 1 m to 255 m. Water fill starts at t
 
 With the **Select** tool:
 
-- Click an item to select it. A click does not move the item. For a POI, the info card shows its picture, tier and details.
+- Click an item to select it. A click does not move the item. For a POI, the info card shows its picture, tier, footprint, facing, position, tags and zoning. The **Facing** icon points in the direction that the front faces. The buttons on the card turn, raise, lower, replace and delete the POI.
 - Drag the item to move it.
 - Press **Q** or **E** to turn it.
 - Press **PgUp** or **PgDn** to make it one block higher or lower.
