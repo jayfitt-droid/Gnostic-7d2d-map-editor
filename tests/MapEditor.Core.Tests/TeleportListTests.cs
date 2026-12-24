@@ -1,3 +1,4 @@
+using System.Globalization;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Validate;
@@ -95,6 +96,22 @@ public sealed class TeleportListTests
         Assert.Contains("| 1 | Warning: Overlaps \\| another | `teleport 88 -127 n` |", md);
         Assert.Contains("## No place to go to", md);
         Assert.Contains("- Error: No trader", md);
+    }
+
+    [Theory]
+    // \s: some versions of the culture data put a narrow no-break space before PM.
+    [InlineData("en-US", @"Made 12/23/2026 4:18\sPM from Validate\.")]
+    [InlineData("de-DE", @"Made 23\.12\.2026 16:18 from Validate\.")]
+    public void The_date_follows_the_region_settings_and_the_commands_do_not(string culture, string made)
+    {
+        var world = NewWorld();
+        var spots = TeleportList.Build(world, [Warn("A", 600, 400)], PrefabLibrary.Empty);
+
+        string md = TeleportList.Markdown(world, spots, made: new DateTime(2026, 12, 23, 16, 18, 0),
+            culture: CultureInfo.GetCultureInfo(culture));
+
+        Assert.Matches(made, md);
+        Assert.Contains("`teleport 88 -127 n`", md);
     }
 
     [Fact]
