@@ -29,8 +29,17 @@
             <StackPanel Margin="24,0,180,0" VerticalAlignment="Center">
                 <TextBlock Text="{Binding Heading, ElementName=Banner}" FontSize="28" FontWeight="SemiBold"
                            Foreground="{DynamicResource TextFillColorPrimaryBrush}" />
-                <TextBlock Text="{Binding Subtitle, ElementName=Banner}" Margin="0,6,0,0" TextWrapping="Wrap"
-                           Style="{StaticResource DialogSecondaryText}" />
+                <TextBlock Text="{Binding Subtitle, ElementName=Banner}" Margin="0,6,0,0" TextWrapping="Wrap">
+                    <TextBlock.Style>
+                        <Style TargetType="TextBlock" BasedOn="{StaticResource DialogSecondaryText}">
+                            <Style.Triggers>
+                                <Trigger Property="Text" Value="">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </TextBlock.Style>
+                </TextBlock>
                 <ContentPresenter Content="{Binding SubtitleDetail, ElementName=Banner}" />
             </StackPanel>
             <Button Style="{StaticResource DialogIconButton}" HorizontalAlignment="Right" VerticalAlignment="Top"

@@ -107,7 +107,7 @@ public partial class MainWindow
 
             var warning = GameLinkRebuild.Warning(current, area.Summary, _settings.SaveBackupsToKeep,
                 install.UserData.Root);
-            if (!RebuildConfirmDialog.Show(this, warning))
+            if (!RebuildConfirmDialog.Show(this, warning, _vm.IsModernTheme))
             {
                 _vm.Status = "Export cancelled.";
                 return null;

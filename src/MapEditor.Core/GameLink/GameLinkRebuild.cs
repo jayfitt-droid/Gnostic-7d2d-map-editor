@@ -109,24 +109,25 @@ public static class GameLinkRebuild
 
         string where = summary.AreaCount == 1
             ? summary.FarthestMetres == 0
-                ? "In one area around the player."
-                : $"In one area, {summary.FarthestMetres:N0} m from the player."
-            : $"In {summary.AreaCount:N0} separate areas. The farthest is {summary.FarthestMetres:N0} m from the player.";
+                ? "1 area around the player"
+                : $"1 area, {summary.FarthestMetres:N0} m from the player"
+            : $"{summary.AreaCount:N0} areas, the farthest {summary.FarthestMetres:N0} m from the player";
         string backupFolder = GameLinkSaveBackup.WorldDirectory(userDataRoot ?? GameUserData.Default.Root, status.World);
 
         return new(
             cautions,
-            $"Rebuild {summary.ChunkCount:N0} {(summary.ChunkCount == 1 ? "chunk" : "chunks")} in '{status.Save}'?",
+            $"Rebuild {summary.ChunkCount:N0} {(summary.ChunkCount == 1 ? "chunk" : "chunks")}?",
+            status.Save,
             where,
-            [
-                "Player buildings, loot, bedrolls and land claims are lost.",
-                "POIs start fresh, with their sleeping enemies.",
-                "Trees and rocks are made again, as for a new save.",
-                "Vehicles and dropped backpacks can be removed.",
-            ],
-            "Other chunks do not change.",
-            "Game Link backs up the save first. " +
-                (kept == 1 ? "It keeps only the last backup of each save." : $"It keeps the last {kept} backups of each save."),
+            "Player buildings, loot, bedrolls and land claims will be lost.",
+            "Vehicles and dropped backpacks may also be removed.",
+            "POIs reset, including their sleeping enemies.",
+            "Trees and rocks regenerate as they would in a new save.",
+            "All other chunks stay unchanged.",
+            "Game Link backs up the save before rebuilding.",
+            kept == 1 ? "It keeps only the " : "It keeps the ",
+            kept == 1 ? "last backup" : $"last {kept} backups",
+            " of each save.",
             [
                 $"The game saves '{status.Save}', goes to the main menu, and loads the same save again.",
                 "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
@@ -137,20 +138,27 @@ public static class GameLinkRebuild
             BackupsKept: kept);
     }
 
-    /// <summary>The heading over <see cref="RebuildWarning.Lost"/>, in the dialog and in <see cref="RebuildWarning.ToText"/>.</summary>
     public const string RebuiltChunksHeading = "In the rebuilt chunks";
+    public const string AutomaticBackupHeading = "Automatic backup";
+    public const string DetailsHeading = "Details";
 
     /// <summary>
-    /// The rebuild warning in parts (#389): cautions, the headline and where the chunks are, what the rebuilt chunks lose,
-    /// the backup, and the details that the dialog folds away. Cancel is the default answer when <see cref="CancelIsDefault"/>.
+    /// The rebuild warning in parts for the dialog and the clipboard.
     /// </summary>
     public sealed record RebuildWarning(
         IReadOnlyList<string> Cautions,
-        string Headline,
+        string Heading,
+        string SaveName,
         string Where,
-        IReadOnlyList<string> Lost,
+        string Lost,
+        string MayBeRemoved,
+        string PoiReset,
+        string TreesAndRocksReset,
         string Unchanged,
         string Backup,
+        string BackupRetentionPrefix,
+        string BackupRetentionEmphasis,
+        string BackupRetentionSuffix,
         IReadOnlyList<string> Details,
         bool CancelIsDefault,
         int BackupsKept)
@@ -158,14 +166,12 @@ public static class GameLinkRebuild
         /// <summary>The whole warning as plain text, for the clipboard.</summary>
         public string ToText()
         {
-            string bullets = string.Join("\n", Lost.Select(line => $"- {line}"));
             return string.Join("\n\n", [
+                $"{Heading}\n{SaveName}\n{Where}",
                 .. Cautions,
-                $"{Headline}\n{Where}",
-                $"{RebuiltChunksHeading}\n{bullets}",
-                Unchanged,
-                Backup,
-                .. Details,
+                $"{RebuiltChunksHeading}\n{Lost}\n{MayBeRemoved}\n{PoiReset}\n{TreesAndRocksReset}\n{Unchanged}",
+                $"{AutomaticBackupHeading}\n{Backup}\n{BackupRetentionPrefix}{BackupRetentionEmphasis}{BackupRetentionSuffix}",
+                $"{DetailsHeading}\n{string.Join("\n", Details)}",
             ]);
         }
     }

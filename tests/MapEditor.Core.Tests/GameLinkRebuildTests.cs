@@ -426,16 +426,15 @@ public class GameLinkRebuildTests : IDisposable
 
         Assert.False(warning.CancelIsDefault);
         Assert.Empty(warning.Cautions);
-        Assert.Equal("Rebuild 289 chunks in 'test world playtest'?", warning.Headline);
-        Assert.Equal("In one area around the player.", warning.Where);
-        Assert.Equal([
-            "Player buildings, loot, bedrolls and land claims are lost.",
-            "POIs start fresh, with their sleeping enemies.",
-            "Trees and rocks are made again, as for a new save.",
-            "Vehicles and dropped backpacks can be removed.",
-        ], warning.Lost);
-        Assert.Equal("Other chunks do not change.", warning.Unchanged);
-        Assert.Equal("Game Link backs up the save first. It keeps the last 3 backups of each save.", warning.Backup);
+        Assert.Equal("Rebuild 289 chunks?", warning.Heading);
+        Assert.Equal("test world playtest", warning.SaveName);
+        Assert.Equal("1 area around the player", warning.Where);
+        Assert.Equal("Player buildings, loot, bedrolls and land claims will be lost.", warning.Lost);
+        Assert.Equal("Vehicles and dropped backpacks may also be removed.", warning.MayBeRemoved);
+        Assert.Equal("POIs reset, including their sleeping enemies.", warning.PoiReset);
+        Assert.Equal("Trees and rocks regenerate as they would in a new save.", warning.TreesAndRocksReset);
+        Assert.Equal("All other chunks stay unchanged.", warning.Unchanged);
+        Assert.Equal("Game Link backs up the save before rebuilding.", warning.Backup);
         Assert.Equal([
             "The game saves 'test world playtest', goes to the main menu, and loads the same save again.",
             "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
@@ -455,7 +454,9 @@ public class GameLinkRebuildTests : IDisposable
     {
         var warning = GameLinkRebuild.Warning(Ready with { ModVersion = mod }, new(1, 1, 0, 16384), setting, @"C:\Link");
 
-        Assert.Equal("Game Link backs up the save first. " + text, warning.Backup);
+        Assert.Equal("Game Link backs up the save before rebuilding.", warning.Backup);
+        Assert.Equal(text, warning.BackupRetentionPrefix + warning.BackupRetentionEmphasis + warning.BackupRetentionSuffix);
+        Assert.Equal(kept == 1 ? "last backup" : $"last {kept} backups", warning.BackupRetentionEmphasis);
         Assert.Equal(kept, warning.BackupsKept);
     }
 
@@ -467,8 +468,9 @@ public class GameLinkRebuildTests : IDisposable
         Assert.True(warning.CancelIsDefault);
         Assert.Equal("'Test Save' is not the playtest save. ITS BASES AND LOOT WILL BE LOST!",
             Assert.Single(warning.Cautions));
-        Assert.Equal($"Rebuild {1000:N0} chunks in 'Test Save'?", warning.Headline);
-        Assert.Equal($"In 3 separate areas. The farthest is {1250:N0} m from the player.", warning.Where);
+        Assert.Equal($"Rebuild {1000:N0} chunks?", warning.Heading);
+        Assert.Equal("Test Save", warning.SaveName);
+        Assert.Equal($"3 areas, the farthest {1250:N0} m from the player", warning.Where);
     }
 
     [Theory]
@@ -485,7 +487,7 @@ public class GameLinkRebuildTests : IDisposable
             Assert.Equal($"This rebuilds most of the map: {count:N0} of its {16384:N0} chunks.", Assert.Single(warning.Cautions));
         else
             Assert.Empty(warning.Cautions);
-        Assert.Equal("In one area, 40 m from the player.", warning.Where);
+        Assert.Equal("1 area, 40 m from the player", warning.Where);
     }
 
     [Fact]
@@ -499,13 +501,20 @@ public class GameLinkRebuildTests : IDisposable
             "'Test Save' is not the playtest save. ITS BASES AND LOOT WILL BE LOST!",
         ], warning.Cautions);
         Assert.Equal([
-            warning.Cautions[0],
-            warning.Cautions[1],
-            $"{warning.Headline}\n{warning.Where}",
-            "In the rebuilt chunks\n" + string.Join("\n", warning.Lost.Select(line => $"- {line}")),
-            warning.Unchanged,
-            warning.Backup,
-            .. warning.Details,
+            $"Rebuild {9000:N0} chunks?\nTest Save\n2 areas, the farthest 678 m from the player",
+            $"This rebuilds most of the map: {9000:N0} of its {16384:N0} chunks.",
+            "'Test Save' is not the playtest save. ITS BASES AND LOOT WILL BE LOST!",
+            "In the rebuilt chunks\n" +
+                "Player buildings, loot, bedrolls and land claims will be lost.\n" +
+                "Vehicles and dropped backpacks may also be removed.\n" +
+                "POIs reset, including their sleeping enemies.\n" +
+                "Trees and rocks regenerate as they would in a new save.\n" +
+                "All other chunks stay unchanged.",
+            "Automatic backup\nGame Link backs up the save before rebuilding.\nIt keeps the last 3 backups of each save.",
+            "Details\nThe game saves 'Test Save', goes to the main menu, and loads the same save again.\n" +
+                "The rebuilt chunks are the chunks that your map changes touch since the last rebuild, and all of each " +
+                "point of interest on them. The game makes them again from the exported world files.\n" +
+                @"Backups are in C:\Link\GnosticGameLink\Backups\Test World.",
         ], warning.ToText().Split("\n\n"));
     }
 
@@ -516,6 +525,6 @@ public class GameLinkRebuildTests : IDisposable
 
         var warning = GameLinkRebuild.Warning(status, new(1, 1, 0, 16384), 3, @"C:\Link");
 
-        Assert.Equal("Rebuild 1 chunk in 'test world playtest'?", warning.Headline);
+        Assert.Equal("Rebuild 1 chunk?", warning.Heading);
     }
 }
