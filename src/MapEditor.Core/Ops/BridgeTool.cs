@@ -453,11 +453,15 @@ public static class BridgeTool
     /// <summary>Removes the bridge pieces and restores the ground under its footings and ramps where it still matches the record.</summary>
     public static void TakeDown(World world, PlacedBridge bridge, EditSession session) => TakeDown(world, bridge, session, null);
 
-    /// <summary>As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are.</summary>
-    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep, PlacedGroupSites? sites = null)
+    /// <summary>
+    /// As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are, and the ground level with
+    /// a street tile in <paramref name="tiles"/>: a town can stand on ground a ramp or an older road changed (#841).
+    /// </summary>
+    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep, PlacedGroupSites? sites = null,
+        StreetTileLevels? tiles = null)
     {
         Func<int, int, bool>? protect = sites is null ? null : sites.Contains;
-        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep, protect);
+        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep, protect, tiles);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
@@ -489,7 +493,7 @@ public static class BridgeTool
         var groups = AffectedGroups(world, library, [bridge]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
-        TakeDown(world, bridge, session, HandOn(world, bridges, bridge), groups.StandingSites);
+        TakeDown(world, bridge, session, HandOn(world, bridges, bridge), groups.StandingSites, new(world, library));
         bridges.Remove(bridge);
         groups.LevelAgain(session);
     }
@@ -538,9 +542,10 @@ public static class BridgeTool
     {
         if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
-        var groups = AffectedGroups(world, kit.Library ?? PrefabLibrary.Empty, [old]);
-        groups.Lift(session, GroupGroundEdit.AllLayers(world, kit.Library ?? PrefabLibrary.Empty, generator, bridges));
-        TakeDown(world, old, session, HandOn(world, bridges, old), groups.StandingSites);
+        var library = kit.Library ?? PrefabLibrary.Empty;
+        var groups = AffectedGroups(world, library, [old]);
+        groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
+        TakeDown(world, old, session, HandOn(world, bridges, old), groups.StandingSites, new(world, library));
         bridges.Remove(old);
         groups.LevelAgain(session);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
@@ -588,18 +593,20 @@ public static class BridgeTool
         if (bridges.Count == 0) return [];
         var groups = AffectedGroups(world, library, bridges);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
-        var taken = TakeDownAll(world, bridges, session, groups.StandingSites);
+        var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites);
         groups.LevelAgain(session);
         return taken;
     }
 
-    internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PlacedGroupSites sites)
+    internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PrefabLibrary library,
+        PlacedGroupSites sites)
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var taken = bridges.ToList();
+        var tiles = new StreetTileLevels(world, library);
         // Newest first, so each puts back the ground it found.
-        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, null, sites);
+        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, null, sites, tiles);
         return taken;
     }
 

@@ -166,8 +166,9 @@ public static class PrefabPlacer
         PrefabLibrary? library = null, PrefabInstance? ownTile = null) =>
         Flatten(world, cells, height, blend, session, spareRoads, library, ownTile, null);
 
+    /// <summary>As above. <paramref name="onLevelled"/> receives each cell levelled or blended, also where its height was right already.</summary>
     internal static GridRect Flatten(World world, GridRect cells, int height, int blend, EditSession session, bool spareRoads,
-        PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles)
+        PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles, Action<int, int>? onLevelled = null)
     {
         var area = new GridRect(cells.X0 - blend - 1, cells.Z0 - blend - 1, cells.X1 + blend + 1, cells.Z1 + blend + 1)
             .Clamp(world.Size, world.Size);
@@ -192,6 +193,7 @@ public static class PrefabPlacer
                 if (dx == 0 && dz == 0)
                 {
                     world.Height[x, z] = flat;
+                    onLevelled?.Invoke(x, z);
                     continue;
                 }
                 if (blend == 0) continue;
@@ -199,6 +201,7 @@ public static class PrefabPlacer
                 if (t >= 1) continue;
                 float r = Math.Min((roadDistance?[i] ?? float.MaxValue) / RoadClearance, tile / StreetTileClearance);
                 if (r <= 0) continue;
+                onLevelled?.Invoke(x, z);
                 float s = BlendFraction(t, r, roadDistance is not null);
                 ushort raw = world.Height[x, z];
                 if (raw == flat) continue;

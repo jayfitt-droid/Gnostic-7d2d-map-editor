@@ -354,7 +354,7 @@ public sealed class TownToolController
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
             {
-                changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s);
+                changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s, Bridges?.Invoke(), _vm.Generate.Settings.PlacedWilderness);
                 if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
             })) return true;
         _map.InvalidateRegion(changed);
