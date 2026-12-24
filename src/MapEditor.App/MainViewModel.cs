@@ -620,7 +620,6 @@ public sealed partial class MainViewModel : ObservableObject
 
     [ObservableProperty] private string _placedSearch = "";
     [ObservableProperty] private string _placedCategory = "POIs";
-    [ObservableProperty] private IReadOnlyList<PlacedPrefabRow> _placedResults = [];
     [ObservableProperty] private string _placedResultsText = "";
     [ObservableProperty] private PlacedPrefabRow? _selectedPlaced;
 
@@ -640,7 +639,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     private bool PlacedTabShown => ShowSidePanel && SidePanelTab == PlacedTab;
 
-    partial void OnPlacedSearchChanged(string value) => RefreshPlaced();
+    partial void OnPlacedSearchChanged(string value)
+    {
+        _placedSectionStates.SetSearch(value);
+        RefreshPlaced();
+    }
+
     partial void OnPlacedCategoryChanged(string value) => RefreshPlaced();
     partial void OnShowSidePanelChanged(bool value)
     {
@@ -665,11 +669,11 @@ public sealed partial class MainViewModel : ObservableObject
         var keep = SelectedPlaced?.Instance;
         if (_placedWorld is not { } world)
         {
-            PlacedResults = [];
+            PlacedResults = CreatePlacedResultsView([]);
             PlacedResultsText = "No world open.";
             return;
         }
-        string[] words = PlacedSearch.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        var words = _placedSectionStates.SearchWords;
         var rows = new List<PlacedPrefabRow>();
         foreach (var p in world.ShownPrefabs)
         {
@@ -684,13 +688,8 @@ public sealed partial class MainViewModel : ObservableObject
             };
             if (category && MatchesWords(p.Name, info, words)) rows.Add(new PlacedPrefabRow(p, info, WorldQuery.BiomeAtPrefab(world, Biomes, p, info)));
         }
-        rows.Sort((a, b) =>
-        {
-            int c = StringComparer.OrdinalIgnoreCase.Compare(a.Name, b.Name);
-            if (c == 0) c = a.Instance.Position.X.CompareTo(b.Instance.Position.X);
-            return c != 0 ? c : a.Instance.Position.Z.CompareTo(b.Instance.Position.Z);
-        });
-        PlacedResults = rows;
+        rows = PlacedPrefabRow.InListOrder(rows, _prefabs);
+        PlacedResults = CreatePlacedResultsView(rows);
         PlacedResultsText = $"{rows.Count:N0} of {world.ShownPrefabs.Count:N0} placed";
         SelectedPlaced = keep is null ? null : rows.FirstOrDefault(r => ReferenceEquals(r.Instance, keep));
         UpdatePlacedMatches();
@@ -707,7 +706,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (PlacedMatches.Count > 0) PlacedMatches = [];
             return;
         }
-        PlacedMatches = PlacedResults.Select(r => r.Instance).ToArray();
+        PlacedMatches = PlacedResults.Cast<PlacedPrefabRow>().Select(r => r.Instance).ToArray();
     }
 
     // ---- project history ----------------------------------------------------

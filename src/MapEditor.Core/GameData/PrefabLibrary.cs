@@ -143,9 +143,29 @@ public enum PrefabSources
     All = Game | Mods | Local,
 }
 
-/// <summary>A section of the prefab browser. Mods with the same name share one, whatever the case.</summary>
-public readonly record struct PrefabSection(PrefabSources Source, string Title)
+/// <summary>
+/// A section of the prefab browser or the Placed list. Mods with the same name share one, whatever the case. Sections
+/// sort in list order: LocalPrefabs, each mod by name, prefabs that aren't installed, then the game.
+/// </summary>
+public readonly record struct PrefabSection(PrefabSources Source, string Title) : IComparable<PrefabSection>
 {
+    /// <summary>The section for placed prefabs that the library doesn't have, for example after a mod is removed.</summary>
+    public static PrefabSection NotInstalled { get; } = new(0, "Not in the game folder");
+
+    private int Rank => Source switch
+    {
+        PrefabSources.Local => 0,
+        PrefabSources.Mods => 1,
+        PrefabSources.Game => 3,
+        _ => 2,
+    };
+
+    public int CompareTo(PrefabSection other)
+    {
+        int c = Rank.CompareTo(other.Rank);
+        return c != 0 ? c : StringComparer.OrdinalIgnoreCase.Compare(Title, other.Title);
+    }
+
     public bool Equals(PrefabSection other) =>
         Source == other.Source && string.Equals(Title, other.Title, StringComparison.OrdinalIgnoreCase);
 
@@ -209,17 +229,15 @@ public sealed class PrefabLibrary
         _ => new(PrefabSources.Game, "Game"),
     };
 
+    /// <summary>The Placed list's section for a prefab: as <see cref="SectionFor"/>, but a name the library doesn't have isn't the game's.</summary>
+    public PrefabSection PlacedSectionFor(string name) =>
+        _byName.ContainsKey(name) ? SectionFor(name) : PrefabSection.NotInstalled;
+
     /// <summary>Matching prefabs in browser order: LocalPrefabs, each mod by name, then the game; by name within each section.</summary>
     public List<PrefabInfo> BrowserResults(Func<PrefabInfo, bool> matches) =>
         All.Where(matches)
             .Select(p => (Prefab: p, Section: SectionFor(p.Name)))
-            .OrderBy(row => row.Section.Source switch
-            {
-                PrefabSources.Local => 0,
-                PrefabSources.Mods => 1,
-                _ => 2,
-            })
-            .ThenBy(row => row.Section.Title, StringComparer.OrdinalIgnoreCase)
+            .OrderBy(row => row.Section)
             .ThenBy(row => row.Prefab.Name, StringComparer.OrdinalIgnoreCase)
             .Select(row => row.Prefab)
             .ToList();

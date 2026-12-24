@@ -1878,11 +1878,6 @@
                     </TabItem>
                     <TabItem Header="P_laced" Tag="{x:Static local:Icons.ActivityPlaced}" AutomationProperties.Name="Placed">
                         <TabItem.Resources>
-                            <CollectionViewSource x:Key="PlacedGroups" Source="{Binding PlacedResults}">
-                                <CollectionViewSource.GroupDescriptions>
-                                    <PropertyGroupDescription PropertyName="Name" StringComparison="OrdinalIgnoreCase" />
-                                </CollectionViewSource.GroupDescriptions>
-                            </CollectionViewSource>
                             <DataTemplate x:Key="PlacedRow">
                                 <Grid>
                                     <Grid.ColumnDefinitions>
@@ -1984,15 +1979,17 @@
                             </WrapPanel>
                             <Border Style="{StaticResource SidebarFrame}">
                                 <ListBox x:Name="PlacedList" Style="{StaticResource SidebarList}" SelectedItem="{Binding SelectedPlaced}"
-                                         ItemsSource="{Binding Source={StaticResource PlacedGroups}}" ItemTemplate="{StaticResource PlacedRow}"
+                                         ItemsSource="{Binding PlacedResults}" ItemTemplate="{StaticResource PlacedRow}"
                                          MouseDoubleClick="Placed_DoubleClick" KeyDown="Placed_KeyDown" AutomationProperties.Name="Placed prefabs"
                                          PreviewMouseLeftButtonUp="Placed_Click"
-                                         ToolTip="{x:Static model:PlacedPrefabRow.ClickHint}"
+                                         IsSynchronizedWithCurrentItem="False" KeyboardNavigation.TabNavigation="Continue"
                                          ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                                          VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
                                          VirtualizingPanel.VirtualizationMode="Recycling">
                                     <ListBox.ItemContainerStyle>
                                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
+                                            <!-- Not on the list: it would show on the section headings too. -->
+                                            <Setter Property="ToolTip" Value="{x:Static model:PlacedPrefabRow.ClickHint}" />
                                             <Setter Property="BorderThickness" Value="0" />
                                             <Setter Property="Padding" Value="8,1" />
                                             <Style.Triggers>
@@ -2003,6 +2000,31 @@
                                         </Style>
                                     </ListBox.ItemContainerStyle>
                                     <ListBox.GroupStyle>
+                                        <GroupStyle>
+                                            <GroupStyle.ContainerStyle>
+                                                <Style TargetType="GroupItem">
+                                                    <!-- UI Automation reads the group item, not the Expander inside it. -->
+                                                    <Setter Property="AutomationProperties.Name">
+                                                        <Setter.Value>
+                                                            <MultiBinding StringFormat="{}{0} ({1:N0})">
+                                                                <Binding Path="Name.Section.Title" />
+                                                                <Binding Path="ItemCount" />
+                                                            </MultiBinding>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                    <Setter Property="Template">
+                                                        <Setter.Value>
+                                                            <ControlTemplate TargetType="GroupItem">
+                                                                <Expander Style="{StaticResource PrefabSectionExpander}" IsExpanded="{Binding Name.IsExpanded, Mode=TwoWay}"
+                                                                          Header="{Binding Path=(AutomationProperties.Name), RelativeSource={RelativeSource AncestorType=GroupItem}}">
+                                                                    <ItemsPresenter />
+                                                                </Expander>
+                                                            </ControlTemplate>
+                                                        </Setter.Value>
+                                                    </Setter>
+                                                </Style>
+                                            </GroupStyle.ContainerStyle>
+                                        </GroupStyle>
                                         <GroupStyle>
                                             <GroupStyle.ContainerStyle>
                                                 <Style TargetType="GroupItem">

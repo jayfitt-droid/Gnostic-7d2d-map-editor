@@ -163,7 +163,8 @@ public partial class MainWindow
 
     private void Placed_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key != Key.Enter || e.OriginalSource is Button) return;
+        // A section heading handles its own keys, and a selected row in a closed section is out of sight.
+        if (e.Key != Key.Enter || e.OriginalSource is ButtonBase || !_vm.SelectedPlacedInOpenSection) return;
         JumpToPlaced();
         e.Handled = true;
     }
