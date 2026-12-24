@@ -541,7 +541,7 @@ public partial class MainWindow : Window
         _vm.IsBusy = true;
         try
         {
-            _vm.Status = "Loading game data...";
+            _vm.Report("Loading game data...", MessageKind.Normal, icon: MessageIcon.Open);
             _settings.Save();
             var load = LoadGameDataAsync(rememberFolder);
             _gameDataLoad = load;
@@ -557,7 +557,7 @@ public partial class MainWindow : Window
                 ShowWorld(world, keepView: true);
             }
             if (loaded && !_documentController.ClosePending)
-                _vm.Status = "Game data loaded.";
+                _vm.Report("Game data loaded.", MessageKind.Normal, icon: MessageIcon.Done);
         }
         finally
         {
@@ -910,7 +910,8 @@ public partial class MainWindow : Window
             _townTools.Refresh();
             if (gen is null)
                 _genTools.Refresh();
-            _vm.Status = "Imported " + Path.GetFileName(path);
+            string fileName = Path.GetFileName(path);
+            _vm.Report("Imported " + fileName, MessageKind.Normal, icon: MessageIcon.Done, names: [fileName]);
         }
         catch (Exception ex) when (IsBadInput(ex) || ex is OutOfMemoryException)
         {
@@ -954,7 +955,8 @@ public partial class MainWindow : Window
             });
             await Task.Run(() => HeightmapFile.Export(height, path, progress));
             exporting = false;
-            _vm.Status = "Exported " + Path.GetFileName(path);
+            string fileName = Path.GetFileName(path);
+            _vm.Report("Exported " + fileName, MessageKind.Normal, icon: MessageIcon.Done, names: [fileName]);
         }
         catch (Exception ex) when (IsWriteError(ex) || ex is OutOfMemoryException)
         {
@@ -998,7 +1000,9 @@ public partial class MainWindow : Window
             var prefabs = _vm.Prefabs;
             await Task.Run(() => new MapImage(world, biomes, prefabs, options).WritePng(path, progress));
             RecordHistoryEvent($"Export Map Image: {Path.GetFileName(path)}");
-            _vm.Status = $"Exported {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s";
+            string fileName = Path.GetFileName(path);
+            _vm.Report($"Exported {fileName} in {sw.Elapsed.TotalSeconds:0.0} s", MessageKind.Normal,
+                icon: MessageIcon.Done, names: [fileName]);
         }
         catch (Exception ex) when (IsWriteError(ex) || ex is OutOfMemoryException)
         {

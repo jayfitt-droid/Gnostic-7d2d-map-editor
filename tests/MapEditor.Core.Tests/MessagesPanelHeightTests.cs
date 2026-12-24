@@ -5,7 +5,7 @@ namespace MapEditor.Core.Tests;
 public sealed class MessagesPanelHeightTests
 {
     [Theory]
-    [InlineData(480, 80)]
+    [InlineData(480, 84)]
     [InlineData(300, MessagesPanelHeight.Min)]
     [InlineData(700, 300)]
     [InlineData(2160, MessagesPanelHeight.Max)]
@@ -15,7 +15,7 @@ public sealed class MessagesPanelHeightTests
     [Fact]
     public void AShortWindowShowsThePanelLowerAndATallOneGivesThePreferredHeightBack()
     {
-        Assert.Equal(80, MessagesPanelHeight.Shown(600, 480));
+        Assert.Equal(84, MessagesPanelHeight.Shown(600, 480));
         Assert.Equal(600, MessagesPanelHeight.Shown(600, 1200));
         Assert.Equal(160, MessagesPanelHeight.Shown(160, 480 + 400));
     }
@@ -23,7 +23,7 @@ public sealed class MessagesPanelHeightTests
     [Fact]
     public void ADragStartsFromTheShownHeightAndStaysWithinTheWindow()
     {
-        Assert.Equal(70, MessagesPanelHeight.Dragged(600, 10, 480));
+        Assert.Equal(90, MessagesPanelHeight.Dragged(600, 10, 500));
         Assert.Equal(200, MessagesPanelHeight.Dragged(160, -40, 1200));
         Assert.Equal(300, MessagesPanelHeight.Dragged(160, -500, 700));
         Assert.Equal(MessagesPanelHeight.Min, MessagesPanelHeight.Dragged(160, 500, 1200));

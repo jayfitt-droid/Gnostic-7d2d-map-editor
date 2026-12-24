@@ -18,6 +18,8 @@ public static class Icons
     public static Geometry ActivityWorld { get; } = Make("M12,3 A9,9 0 1 0 12,21 A9,9 0 1 0 12,3 Z M3,12 H21 M12,3 C15,6 15,18 12,21 M12,3 C9,6 9,18 12,21");
     public static Geometry ActivityHistory { get; } = Make("M3,12 A9,9 0 1 1 6,19 M3,5 V12 H10 M12,7 V12 L16,14");
     public static Geometry Messages { get; } = Make("M3,4 H21 V16 H10 L5,20 V16 H3 Z M7,8 H17 M7,12 H13");
+    public static Geometry Copy { get; } = Make("M7,16 H5 Q3,16 3,14 V5 Q3,3 5,3 H13 Q15,3 15,5 V6 M10,8 H19 Q21,8 21,10 V19 Q21,21 19,21 H10 Q8,21 8,19 V10 Q8,8 10,8 Z");
+    public static Geometry Broom { get; } = Make("M21,3 L13,11 M9,10 Q11,8 13,10 L16,13 Q17,14 15,16 L10,21 Q6,21 3,18 Z M7,14 L13,19 M14,21 H22");
     public static Geometry Pan { get; } = Make("M12,2 V22 M2,12 H22 M9,5 L12,2 L15,5 M9,19 L12,22 L15,19 M5,9 L2,12 L5,15 M19,9 L22,12 L19,15");
     public static Geometry Raise { get; } = Make("M2,21 L9,10 L13,15 L16,12 L22,21 Z M18,9 V2 M15,5 L18,2 L21,5");
     public static Geometry Lower { get; } = Make("M2,10 L9,21 L13,16 L16,19 L22,10 M18,2 V9 M15,6 L18,9 L21,6");

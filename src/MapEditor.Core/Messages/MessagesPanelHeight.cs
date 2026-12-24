@@ -6,7 +6,7 @@ namespace MapEditor.Core.Messages;
 /// </summary>
 public static class MessagesPanelHeight
 {
-    public const double Default = 160, Min = 60, Max = 600;
+    public const double Default = 160, Min = 84, Max = 600;
 
     /// <summary>The window height the panel leaves for the map and the rows above and below it.</summary>
     public const double WindowRoom = 400;

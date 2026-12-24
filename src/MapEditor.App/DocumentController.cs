@@ -198,7 +198,7 @@ internal sealed class DocumentController
         var options = request.Options;
 
         _vm.IsBusy = true;
-        _vm.Status = "Creating " + options.Name + "...";
+        _vm.Report("Creating " + options.Name + "...", MessageKind.Normal, icon: MessageIcon.Open, names: [options.Name]);
         try
         {
             var install = _host.Install;
@@ -251,7 +251,8 @@ internal sealed class DocumentController
     {
         bool recovered = recovery is not null;
         _vm.IsBusy = true;
-        _vm.Status = "Loading " + Path.GetFileName(path) + "...";
+        string fileName = Path.GetFileName(path);
+        _vm.Report("Loading " + fileName + "...", MessageKind.Normal, icon: MessageIcon.Open, names: [fileName]);
         try
         {
             var sw = Stopwatch.StartNew();
@@ -269,11 +270,16 @@ internal sealed class DocumentController
                 recovered ? $"Recover autosave: {world.Name}" : $"Open project: {Path.GetFileName(path)}");
             if (gameFolderWarning is not null) _vm.Report(gameFolderWarning, MessageKind.Warning);
             _host.UpdateTitle();
-            _vm.Status = recovered
+            _vm.Report(recovered
                 ? $"Recovered {world.Name} from the autosave. Save it with Ctrl+S."
-                : $"Opened {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s";
+                : $"Opened {fileName} in {sw.Elapsed.TotalSeconds:0.0} s",
+                MessageKind.Normal, icon: MessageIcon.Done, names: [recovered ? world.Name : fileName]);
             if (recovered && startupPath is not null)
-                _vm.Status += $" Did not open {Path.GetFileName(Path.TrimEndingDirectorySeparator(startupPath))}.";
+            {
+                string skippedName = Path.GetFileName(Path.TrimEndingDirectorySeparator(startupPath));
+                _vm.Report(_vm.Status + $" Did not open {skippedName}.", MessageKind.Normal,
+                    icon: MessageIcon.Done, names: [world.Name, skippedName]);
+            }
             if (!recovered)
             {
                 _settings.LastWorldFolder = path;
@@ -342,7 +348,8 @@ internal sealed class DocumentController
     public async Task OpenWorldAsync(string folder)
     {
         _vm.IsBusy = true;
-        _vm.Status = "Loading " + Path.GetFileName(folder) + "...";
+        string folderName = Path.GetFileName(folder);
+        _vm.Report("Loading " + folderName + "...", MessageKind.Normal, icon: MessageIcon.Open, names: [folderName]);
         try
         {
             var sw = Stopwatch.StartNew();
@@ -351,7 +358,8 @@ internal sealed class DocumentController
             _host.SetWorld(world, folder, dirty: false);
             CapturePrefabFacts();
             _host.BeginHistory($"Open world: {world.Name}");
-            _vm.Status = $"Loaded {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s";
+            _vm.Report($"Loaded {world.Name} in {sw.Elapsed.TotalSeconds:0.0} s", MessageKind.Normal,
+                icon: MessageIcon.Done, names: [world.Name]);
             _settings.LastWorldFolder = folder;
             _settings.AddRecent(folder);
             _settings.Save();
@@ -472,7 +480,8 @@ internal sealed class DocumentController
     {
         if (Document.World is not { } world) return false;
         _vm.IsBusy = true;
-        _vm.Status = "Saving " + Path.GetFileName(path) + "...";
+        string fileName = Path.GetFileName(path);
+        _vm.Report("Saving " + fileName + "...", MessageKind.Normal, icon: MessageIcon.Save, names: [fileName]);
         var oldPlayerMarker = _host.PlayerMarker;
         ProjectDocument.ProjectSave? save = null;
         try
@@ -496,8 +505,9 @@ internal sealed class DocumentController
             _settings.Save();
             _host.UpdateTitle();
             _host.QueueWorldStats();
-            _vm.Status = $"Saved {Path.GetFileName(path)} in {sw.Elapsed.TotalSeconds:0.0} s."
-                + (_vm.IsLandMode ? "" : " Use Export (Ctrl+E) to make a world the game can load.");
+            _vm.Report($"Saved {fileName} in {sw.Elapsed.TotalSeconds:0.0} s."
+                + (_vm.IsLandMode ? "" : " Use Export (Ctrl+E) to make a world the game can load."),
+                MessageKind.Normal, icon: MessageIcon.Done, names: [fileName]);
             QueueRecentThumbnail(path);
             return true;
         }
@@ -635,9 +645,11 @@ internal sealed class DocumentController
                     if (!_host.ReplaceMissingPois(world, missing)) return false;
                     var remaining = missing.Where(poi => poi.Replacement is null).ToList();
                     int replaced = missing.Sum(poi => poi.Count) - remaining.Sum(poi => poi.Count);
-                    _vm.Report($"Replaced {replaced:N0} missing {(replaced == 1 ? "POI" : "POIs")}.", MessageKind.Routine);
+                    _vm.Report($"Replaced {replaced:N0} missing {(replaced == 1 ? "POI" : "POIs")}.",
+                        MessageKind.Routine, icon: MessageIcon.Done);
                     if (remaining.Count > 0)
-                        _vm.Report("Missing POIs kept: " + string.Join(", ", remaining.Select(poi => $"{poi.Name} ({poi.Count:N0})")), MessageKind.Warning);
+                        _vm.Report("Missing POIs kept: " + string.Join(", ", remaining.Select(poi => $"{poi.Name} ({poi.Count:N0})")),
+                            MessageKind.Warning, names: remaining.Select(poi => poi.Name));
                     issues = await _host.ValidateAsync();
                     if (issues is null || !_host.CanResumeWorldWork(world)) return false;
                 }
@@ -783,7 +795,8 @@ internal sealed class DocumentController
         ProjectDocument.WorldWrite? write = null;
         object? addedSpawnPosition = null;
         _vm.IsBusy = true;
-        _vm.Status = "Writing " + folder + "...";
+        string folderName = Path.GetFileName(folder);
+        _vm.Report("Writing " + folder + "...", MessageKind.Normal, icon: MessageIcon.Save, names: [folder]);
         try
         {
             bool newGuid = Document.NeedsNewLevelGuid(folder);
@@ -834,11 +847,11 @@ internal sealed class DocumentController
             _settings.Save();
             _host.QueueWorldStats();
             _host.UpdateTitle();
-            _vm.Status = $"Wrote {Path.GetFileName(folder)} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
+            _vm.Report($"Wrote {folderName} in {sw.Elapsed.TotalSeconds:0.0} s. The game rebuilds its caches on first load."
                 + (preparation.SpawnMessage is { } spawnMessage ? " " + spawnMessage : "")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
                 + (levelNote is null ? "" : " " + levelNote)
-                + pendingNote;
+                + pendingNote, MessageKind.Normal, icon: MessageIcon.Done, names: [folderName]);
             if (queueThumbnail) QueueRecentThumbnail(folder);
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
             return (true, savedChanged);
@@ -902,7 +915,7 @@ internal sealed class DocumentController
         try
         {
             if (await Document.AutosaveAsync(PrepareProjectGameData))
-                _vm.Report($"Autosaved at {DateTime.Now:t}.", MessageKind.Routine);
+                _vm.Report($"Autosaved at {DateTime.Now:t}.", MessageKind.Routine, icon: MessageIcon.Save);
         }
         catch (Exception ex)
         {
