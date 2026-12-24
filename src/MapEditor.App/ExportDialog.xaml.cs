@@ -1,12 +1,9 @@
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
-using System.Windows.Interop;
 using System.Windows.Media;
-using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
@@ -75,32 +72,11 @@ public partial class ExportDialog : Window
             IssuesToggle.IsChecked = true;
         }
 
-        SourceInitialized += (_, _) => LimitToMonitor(Owner ?? this);
+        DialogMonitorFit.Attach(this);
         Loaded += (_, _) =>
         {
-            LimitToMonitor(this);
-            FitToMonitor();
             NameBox.Focus();
             NameBox.SelectAll();
-        };
-        IssuesToggle.Checked += (_, _) =>
-        {
-            LimitToMonitor(this);
-            Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
-        };
-        LocationChanged += (_, _) =>
-        {
-            if (IsLoaded) LimitToMonitor(this);
-        };
-        DpiChanged += (_, _) =>
-        {
-            LimitToMonitor(this);
-            Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
-        };
-        SizeChanged += (_, e) =>
-        {
-            if (IsLoaded && e.HeightChanged)
-                Dispatcher.InvokeAsync(FitToMonitor, DispatcherPriority.Loaded);
         };
     }
 
@@ -270,51 +246,6 @@ public partial class ExportDialog : Window
         }
         return null;
     }
-
-    private void LimitToMonitor(Window window)
-    {
-        nint handle = new WindowInteropHelper(window).Handle;
-        if (handle == 0) return;
-        nint monitor = MonitorFromWindow(handle, 2); // MONITOR_DEFAULTTONEAREST
-        var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(monitor, ref info)) return;
-        _monitorWorkArea = info.WorkArea;
-        MaxHeight = (info.WorkArea.Bottom - info.WorkArea.Top) / VisualTreeHelper.GetDpi(this).DpiScaleY;
-    }
-
-    private void FitToMonitor()
-    {
-        if (!IsVisible) return;
-        var top = PointToScreen(new Point()).Y;
-        double scale = VisualTreeHelper.GetDpi(this).DpiScaleY;
-        double height = Math.Min(ActualHeight, MaxHeight) * scale;
-        if (_monitorWorkArea is not { } area) return;
-        double fittedTop = Math.Clamp(top, area.Top, Math.Max(area.Top, area.Bottom - height));
-        if (Math.Abs(fittedTop - top) >= 1) Top += (fittedTop - top) / scale;
-    }
-
-    private MonitorRect? _monitorWorkArea;
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorRect
-    {
-        public int Left, Top, Right, Bottom;
-    }
-
-    [StructLayout(LayoutKind.Sequential)]
-    private struct MonitorInfo
-    {
-        public int Size;
-        public MonitorRect MonitorArea, WorkArea;
-        public uint Flags;
-    }
-
-    [DllImport("user32.dll")]
-    private static extern nint MonitorFromWindow(nint window, uint flags);
-
-    [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-    [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool GetMonitorInfo(nint monitor, ref MonitorInfo info);
 
     private void Browse_Click(object sender, RoutedEventArgs e)
     {
