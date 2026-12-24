@@ -138,12 +138,12 @@ public sealed partial class GenerateViewModel
 
     /// <summary>The towns planned and not yet built, as the map shows them.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(PlanText))]
+    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText))]
     private IReadOnlyList<PlannedTown> _planned = [];
 
     /// <summary>The POI groups planned and not yet built, as the map shows them.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(PlanText))]
+    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText))]
     private IReadOnlyList<GroupSite> _plannedGroups = [];
 
     /// <summary>Shows a town plan with the saved sites of its groups.</summary>
@@ -160,6 +160,7 @@ public sealed partial class GenerateViewModel
     }
 
     public bool HasPlan => Planned.Count > 0 || PlannedGroups.Count > 0;
+    public bool CanEditTownPlan => CanEdit && HasPlan;
 
     public string PlanText => GenerateSettingsText.TownPlan(Planned.Count, Planned.Sum(t => t.Plan.Tiles.Count),
         Planned.Sum(t => t.Plan.PoiCount), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);

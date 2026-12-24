@@ -4129,7 +4129,7 @@
                                                 ToolTip="Pick the sites and plan every town. Nothing changes in the world until Build towns." />
                                     </Grid>
                                     <Button x:Name="BuildTownsTarget" Grid.Column="0" Content="Build towns" Style="{DynamicResource AccentButtonStyle}" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center" Padding="6,4" MinWidth="0"
-                                            ContentTemplate="{StaticResource GenerateActionLabel}" IsEnabled="{Binding Generate.HasPlan}" Click="TownsBuild_Click" Visibility="{Binding Generate.HasPlan, Converter={StaticResource BoolToVisibility}}"
+                                            ContentTemplate="{StaticResource GenerateActionLabel}" IsEnabled="{Binding Generate.CanEditTownPlan}" Click="TownsBuild_Click" Visibility="{Binding Generate.HasPlan, Converter={StaticResource BoolToVisibility}}"
                                             ToolTip="Build every planned town as one undo step" />
                                     <Button Grid.Column="1" Content="Replan" Margin="8,0,0,0" Padding="6,4" MinWidth="0"
                                             ContentTemplate="{StaticResource GenerateActionLabel}" IsEnabled="{Binding Generate.CanEdit}" Click="TownsPlan_Click" Visibility="{Binding Generate.HasPlan, Converter={StaticResource BoolToVisibility}}"
@@ -4142,7 +4142,7 @@
                                             Click="MoreStageActions_Click" PreviewKeyDown="MoreStageActions_PreviewKeyDown">
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Top" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="Clear plan" IsEnabled="{Binding Generate.HasPlan}" Click="TownsClear_Click"
+                                                <MenuItem Header="Clear plan" IsEnabled="{Binding Generate.CanEditTownPlan}" Click="TownsClear_Click"
                                                           ToolTip="Drop every planned town" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -4204,7 +4204,7 @@
                                                 <MenuItem Header="Clear plan" IsEnabled="{Binding Generate.CanEditRoadPlan}" Click="HighwaysClear_Click"
                                                           ToolTip="Discard the planned roads. The world does not change." ToolTipService.ShowOnDisabled="True" />
                                                 <Separator />
-                                                <MenuItem Header="Remove all roads" IsEnabled="{Binding Generate.HasHighways}" Click="HighwaysRemove_Click"
+                                                <MenuItem Header="Remove all roads" IsEnabled="{Binding Generate.CanRemoveRoads}" Click="HighwaysRemove_Click"
                                                           ToolTip="Take out every road this stage laid, putting back the ground under it, as one undo step" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -4228,7 +4228,7 @@
                                             Click="MoreStageActions_Click" PreviewKeyDown="MoreStageActions_PreviewKeyDown">
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Top" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.HasWilderness}" Click="WildernessRemove_Click"
+                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.CanRemoveWilderness}" Click="WildernessRemove_Click"
                                                           ToolTip="Take out every POI and gravel road this stage placed, putting back the ground, as one undo step" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>
@@ -4252,7 +4252,7 @@
                                             Click="MoreStageActions_Click" PreviewKeyDown="MoreStageActions_PreviewKeyDown">
                                         <Button.ContextMenu>
                                             <ContextMenu Placement="Top" DataContext="{Binding PlacementTarget.DataContext, RelativeSource={RelativeSource Self}}">
-                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.HasSpawns}" Click="SpawnsRemove_Click"
+                                                <MenuItem Header="Remove all" IsEnabled="{Binding Generate.CanRemoveSpawns}" Click="SpawnsRemove_Click"
                                                           ToolTip="Take out every spawn this stage placed, as one undo step" ToolTipService.ShowOnDisabled="True" />
                                             </ContextMenu>
                                         </Button.ContextMenu>

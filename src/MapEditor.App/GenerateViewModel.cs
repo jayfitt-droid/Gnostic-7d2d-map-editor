@@ -142,23 +142,31 @@ public sealed partial class GenerateViewModel : ObservableObject
     public int Tiles => WorldSize / TerrainStage.TileSize;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanGenerateAll), nameof(CanEditRoadPlan))]
+    [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanGenerate), nameof(CanGenerateAll), nameof(CanEditTownPlan),
+        nameof(CanEditRoadPlan), nameof(CanRemoveRoads), nameof(CanRemoveWilderness), nameof(CanRemoveSpawns))]
     private bool _hasWorld;
 
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(CanEdit), nameof(CanEditRoadPlan))]
+    [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanGenerate), nameof(CanGenerateAll), nameof(CanEditTownPlan),
+        nameof(CanEditRoadPlan), nameof(CanRemoveRoads), nameof(CanRemoveWilderness), nameof(CanRemoveSpawns))]
     private bool _isRunning;
 
     [ObservableProperty] private double _progress;
 
     /// <summary>The running work can be cancelled and reports progress: the panel shows Cancel and the progress bar.</summary>
     [ObservableProperty] private bool _isCancellable;
-    [ObservableProperty, NotifyPropertyChangedFor(nameof(CanGenerateAll), nameof(CanEditRoadPlan))] private bool _editorBusy;
+
+    /// <summary>The editor runs any operation, also one outside this panel, such as a save or a heightmap import.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(CanEdit), nameof(CanGenerate), nameof(CanGenerateAll), nameof(CanEditTownPlan),
+        nameof(CanEditRoadPlan), nameof(CanRemoveRoads), nameof(CanRemoveWilderness), nameof(CanRemoveSpawns))]
+    private bool _editorBusy;
+
     [ObservableProperty] private bool _isBatchRunning;
 
     private bool HasRemainingStages => GeneratorPlan.Remaining(_settings, Mixer ?? RwgMixer.Empty).Count > 0;
 
-    public bool CanGenerateAll => HasWorld && !EditorBusy && HasRemainingStages;
+    public bool CanGenerateAll => CanEdit && HasRemainingStages;
 
     public string GenerateAllLabel => _settings.Done.Count > 0 || _settings.RanEmpty.Count > 0
         ? "Generate remaining" : "Generate all";
@@ -177,7 +185,11 @@ public sealed partial class GenerateViewModel : ObservableObject
     /// <summary>What the terrain stage did last, or that it hasn't run.</summary>
     [ObservableProperty] private string _terrainStatus = "Not run yet.";
 
-    public bool CanEdit => HasWorld && !IsRunning;
+    /// <summary>
+    /// The panel's settings and actions are available. Each control that can't be used while the editor is busy binds
+    /// to this property or to one that includes it.
+    /// </summary>
+    public bool CanEdit => HasWorld && !IsRunning && !EditorBusy;
     public bool CanGenerate => CanEdit && (WholeMap || Area is not null) && CanGenerateLandShape;
     public bool CanGenerateLandShape => !IsDrawn || Shape.Drawing is not null;
 
@@ -472,10 +484,12 @@ public sealed partial class GenerateViewModel : ObservableObject
     [ObservableProperty] private string _wildernessStatus = "Not run yet.";
 
     public bool HasWilderness => _settings.PlacedWilderness.Count > 0;
+    public bool CanRemoveWilderness => CanEdit && HasWilderness;
 
     public void RefreshWilderness()
     {
         OnPropertyChanged(nameof(HasWilderness));
+        OnPropertyChanged(nameof(CanRemoveWilderness));
         OnPropertyChanged(nameof(SpawnsWithoutRoads));
         RefreshSpawnRoadNote();
         RefreshWildernessRequest();
@@ -546,6 +560,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     [ObservableProperty] private string _spawnStatus = "Not run yet.";
 
     public bool HasSpawns => _settings.PlacedSpawns.Count > 0;
+    public bool CanRemoveSpawns => CanEdit && HasSpawns;
 
     /// <summary>There are no Stage 5 gravel roads that the spawn stage can use.</summary>
     public bool SpawnsWithoutRoads => !_settings.PlacedWilderness.Any(SpawnStage.HasSpawnRoad);
@@ -558,7 +573,11 @@ public sealed partial class GenerateViewModel : ObservableObject
         OnPropertyChanged(nameof(SpawnsWithoutRoadsDetail));
     }
 
-    public void RefreshSpawns() => OnPropertyChanged(nameof(HasSpawns));
+    public void RefreshSpawns()
+    {
+        OnPropertyChanged(nameof(HasSpawns));
+        OnPropertyChanged(nameof(CanRemoveSpawns));
+    }
 
     // ---- stage cards ----------------------------------------------------------
 
