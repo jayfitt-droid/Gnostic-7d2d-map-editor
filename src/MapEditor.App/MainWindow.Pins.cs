@@ -9,14 +9,6 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
-    private sealed class PinRow(GameLinkPin pin)
-    {
-        public GameLinkPin Pin { get; } = pin;
-        public string Note => Pin.Note.Length == 0 ? "Pin" : Pin.Note;
-        public string Coordinates => $"X {Pin.X:0.##}, Y {Pin.Y:0.##}, Z {Pin.Z:0.##}";
-        public string Time => Pin.Time.ToLocalTime().ToString("g");
-    }
-
     private readonly ObservableCollection<PinRow> _pinRows = [];
     private readonly Dictionary<string, Guid> _savedPinAcks = [];
     private long _nextPinPoll;

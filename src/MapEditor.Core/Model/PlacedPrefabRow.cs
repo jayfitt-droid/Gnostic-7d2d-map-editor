@@ -30,6 +30,9 @@ public sealed record PlacedPrefabRow(PrefabInstance Instance, PrefabInfo? Info, 
     /// <summary>The tooltip of a row in the Placed list.</summary>
     public const string ClickHint = "Click to zoom to it on the map. Double-click or press Enter to also select it";
 
+    /// <summary>Shown in place of <see cref="BiomeName"/> when there is none.</summary>
+    public const string UnknownBiome = "Unknown biome";
+
     public string Name => Instance.Name;
     public string FriendlyName => GameNames.Current.Poi(Name);
     public uint? BiomeColor => BiomeInfo?.DisplayColor;
@@ -39,6 +42,8 @@ public sealed record PlacedPrefabRow(PrefabInstance Instance, PrefabInfo? Info, 
     public string? Biome => BiomeInfo is { } def ? TownGenerator.BiomeTag(def.Name) : null;
     public string Label => Biome is { } tag ? $"{FriendlyName} ({tag})" : FriendlyName;
     public string Location => WorldQuery.FormatGameCoordinates(Instance.Position.X, Instance.Position.Z);
+    /// <summary>What a screen reader says for the row.</summary>
+    public string AccessibleName => $"{FriendlyName}, {BiomeName ?? UnknownBiome}, {Location}";
     public string EastWest => WorldQuery.FormatEastWest(Instance.Position.X);
     public string NorthSouth => WorldQuery.FormatNorthSouth(Instance.Position.Z);
     public int? Tier => Info is { HasDifficultyTier: true } info ? info.DifficultyTier : null;

@@ -1899,7 +1899,7 @@
                                                 </Style>
                                             </Ellipse.Style>
                                         </Ellipse>
-                                        <TextBlock Text="{Binding BiomeName, TargetNullValue='Unknown biome'}" TextTrimming="CharacterEllipsis" />
+                                        <TextBlock Text="{Binding BiomeName, TargetNullValue={x:Static model:PlacedPrefabRow.UnknownBiome}}" TextTrimming="CharacterEllipsis" />
                                     </DockPanel>
                                     <TextBlock x:Name="Location" Grid.Column="1" Text="{Binding Location}" HorizontalAlignment="Right"
                                                VerticalAlignment="Center" FontSize="11" Margin="6,0,0,0" />
@@ -1990,6 +1990,7 @@
                                         <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
                                             <!-- Not on the list: it would show on the section headings too. -->
                                             <Setter Property="ToolTip" Value="{x:Static model:PlacedPrefabRow.ClickHint}" />
+                                            <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                             <Setter Property="BorderThickness" Value="0" />
                                             <Setter Property="Padding" Value="8,1" />
                                             <Style.Triggers>
@@ -2265,6 +2266,7 @@
                                                 <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarListItem}">
                                                     <!-- Not on the list: it would show on the category headings too. -->
                                                     <Setter Property="ToolTip" Value="Double-click or press Enter to find it on the map" />
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
                                                 </Style>
                                             </ListBox.ItemContainerStyle>
                                             <ListBox.GroupStyle>
@@ -2371,10 +2373,15 @@
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
-                                        <ListBox x:Name="TourStopsList" Visibility="Collapsed" Style="{StaticResource SidebarList}" ItemContainerStyle="{StaticResource SidebarRow}" MouseDoubleClick="TourStop_DoubleClick"
+                                        <ListBox x:Name="TourStopsList" Visibility="Collapsed" Style="{StaticResource SidebarList}" MouseDoubleClick="TourStop_DoubleClick"
                                                  VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
                                                  KeyDown="TourStop_KeyDown" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                                  AutomationProperties.Name="Tour stops" ToolTip="Double-click or press Enter to find it on the map">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarRow}">
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <DockPanel>
@@ -2417,10 +2424,15 @@
                                             <Path Data="{x:Static local:Icons.PoiPin}" Style="{StaticResource SidebarIcon}" Width="16" Height="16" Margin="0,0,8,0" />
                                             <TextBlock Text="Pins" FontWeight="SemiBold" VerticalAlignment="Center" />
                                         </StackPanel>
-                                        <ListBox x:Name="PinsList" Style="{StaticResource SidebarList}" ItemContainerStyle="{StaticResource SidebarRow}" MouseDoubleClick="Pin_DoubleClick" KeyDown="Pin_KeyDown"
+                                        <ListBox x:Name="PinsList" Style="{StaticResource SidebarList}" MouseDoubleClick="Pin_DoubleClick" KeyDown="Pin_KeyDown"
                                                  VirtualizingPanel.VirtualizationMode="Recycling" HorizontalContentAlignment="Stretch"
                                                  ScrollViewer.HorizontalScrollBarVisibility="Disabled" AutomationProperties.Name="Pins"
                                                  ToolTip="Double-click or press Enter to find it on the map">
+                                            <ListBox.ItemContainerStyle>
+                                                <Style TargetType="ListBoxItem" BasedOn="{StaticResource SidebarRow}">
+                                                    <Setter Property="AutomationProperties.Name" Value="{Binding AccessibleName}" />
+                                                </Style>
+                                            </ListBox.ItemContainerStyle>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
                                                     <DockPanel>

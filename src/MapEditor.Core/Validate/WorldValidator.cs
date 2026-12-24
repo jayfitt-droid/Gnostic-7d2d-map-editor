@@ -29,6 +29,10 @@ public sealed record ValidationIssue(IssueSeverity Severity, string Message, int
     [JsonIgnore]
     public string Title => Subject ?? Message;
 
+    /// <summary>What a screen reader says for the issue's row; the message only once when it is also the title.</summary>
+    [JsonIgnore]
+    public string AccessibleName => Title == Message ? $"{Severity}: {Message}" : $"{Severity}: {Title.TrimEnd('.')}. {Message}";
+
     [JsonIgnore]
     public string CheckHeading => Check ?? Kind switch
     {
