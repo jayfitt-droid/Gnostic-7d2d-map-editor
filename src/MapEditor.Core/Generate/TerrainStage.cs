@@ -478,8 +478,11 @@ public static class TerrainStage
         {
             var erosion = new ErosionSettings(Math.Max((float)ErosionSettings.MinimumPassStrength, options.Erosion.Strength),
                 options.Erosion.Seed, SeaLevel: seaLevel);
-            Erosion.Run(world, prefabs ?? PrefabLibrary.Empty, erosion, session, region,
-                area is null ? 0 : Feather, progress is null ? null : new TerrainProgress(progress), cancel, storedPrefabs);
+            // The groups are lifted here, so the ground between their parts is not level yet. It must erode too:
+            // it is the ground that comes back when the group is removed.
+            Erosion.Run(world, prefabs ?? PrefabLibrary.Empty, erosion, session, -1, region,
+                area is null ? 0 : Feather, progress is null ? null : new TerrainProgress(progress), cancel, storedPrefabs,
+                groupSites: false);
             progress?.Report(1);
         }
         cancel.ThrowIfCancellationRequested();
