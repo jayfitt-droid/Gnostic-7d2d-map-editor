@@ -95,8 +95,56 @@ Press **Shift+Esc** in the editor to stop a group of pictures. Pressing **Esc** 
 
 ## Fly the camera along a path
 
-<!-- Camera path: written after #680 is merged. -->
-This part of the manual is not written yet.
+The **Camera path** tool draws a route on the map, and the game camera flies along it. You can use it to look at your world from the air, or to record a video with your own recording program.
+
+<!-- Picture: The map seen from above with a camera path and its points, other paths as thin grey lines, the map card showing flight length and time, and the **Camera path** tool panel pointing to **Path**, **Height above ground**, **Speed** and **Play in game**. -->
+
+1. Export the world and open a save of it in the game. Wait until the plug icon is green.
+2. Select **Camera path** (or press **J**) in the editor.
+3. Click on the map to add at least two points. The editor draws a smooth line through them.
+4. Set **Height above ground** and **Speed** in the tool panel. The map card shows the length of the flight and how long it takes.
+5. Click **Play in game**. The editor brings the game to the front if it can. The game loads the area at the start of the path, hides the HUD and flies the camera along the line.
+
+To stop a flight early, press **Esc** in the game. The game menu opens too. Press **Esc** again to close it.
+
+To change the selected path:
+
+- **Move a point:** Drag the point on the map.
+- **Remove a point:** Right-click the point, or click it to select it and press **Del**.
+- **Add a point:** Click an empty place on the map. The new point always goes at the end of the path.
+- **Clear the path:** Click **Clear path** to remove all points from the selected path. Other paths stay.
+
+Each path has its own settings in the tool panel.
+
+| Setting | What it does | Default |
+| --- | --- | --- |
+| **Height above ground** | How high the camera flies above the ground, from 5 to 300 m. | 40 m |
+| **Speed** | How fast the camera moves along the path, from 2 to 60 m/s (metres per second). | 15 m/s |
+
+### Use several paths
+
+A project can have more than one camera path, for example one for each shot. Select a path from the **Path** list in the tool panel. **Play in game** flies the selected path.
+
+- **New:** Adds an empty path and selects it.
+- **Rename:** Changes the name of the selected path. A name can be up to 40 characters long, and two paths cannot have the same name.
+- **Delete:** Removes the selected path. The editor asks first if the path has points. You cannot delete the only path.
+
+On the map, other paths appear as thin grey lines. A path with one point appears as a grey dot. Click a grey line or dot to select that path.
+
+Save the project to keep your paths. A world folder does not keep them.
+
+### Good to know: camera paths
+
+- **Undo:** Undo does not change camera paths. You cannot undo **Clear path** or **Delete**.
+- **When Play in game is grey:** Point at **Play in game** to read the reason.
+- **During a flight:** The player stays where they are, but can still move, turn and attack. Do not touch the mouse or the keys while the camera flies. Enemies can also attack.
+- **Protecting the player:** **Protect the player during camera flights** in **Edit > Settings... > Game Link** stops enemies from hurting the player. This needs Game Link 1.6.0 or later. With an older version, the status bar says that the player is not protected.
+- **Paused game:** The game cannot fly the camera while it is paused. Close the game menu before you click **Play in game** again. If the game pauses during a flight, the flight stops.
+- **Loading timeout:** If the start of the path does not show within 20 seconds, the game does not fly the path.
+- **Ground changes:** The camera height follows the ground in the editor, not the ground in the exported world. Export the world again after you change the ground.
+- **Buildings:** The camera does not rise to clear buildings. Use a larger **Height above ground** over a city.
+- **Path too long:** A path can be too long to fly. When this happens, the map card says **Path is too long.** Shorten the path.
+- **Older projects:** A project from an earlier version of the editor had only one path. That path is now called **Path 1**.
 
 ## Show the player on the map
 
