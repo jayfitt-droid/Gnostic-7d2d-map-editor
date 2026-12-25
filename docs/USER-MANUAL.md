@@ -814,6 +814,7 @@ Select **Organic town** in the **Township** list to make a town with a street-ti
 - The seed sets the pattern of the streets. Click **Re-roll** for a different pattern.
 - The tiles show first. The streets and POIs round them show when their plan is ready. In a large town, this can take a few seconds. If you click **Build** before that, the editor builds the town when the plan is ready.
 - On steep ground or beside water, the town gets fewer streets and POIs.
+- To replace an organic town that you drew before, draw a rectangle around all of its street tiles with **Replace prefabs in the way** on. The new town takes its place. The old streets and the old POIs outside the centre go too.
 
 The Generate stages do not build on the area of an organic town. New highways start at the ends of its main streets.
 
