@@ -87,7 +87,8 @@ public partial class MainWindow
                 return false;
             }
         }, batch);
-        if (ok) _ = _genTools.ShowPlanAsync(StagesFor(world, gen));
+        if (ok && batch is null) _ = _genTools.ShowPlanAsync(StagesFor(world, gen));
+        else if (ok) _genTools.Refresh();
     }
 
     private async void TownsPlan_Click(object sender, RoutedEventArgs e) => await PlanTownSitesAsync();

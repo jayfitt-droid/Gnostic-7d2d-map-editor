@@ -355,13 +355,16 @@ public static class TownGenerator
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
         var removed = plan.Removed.ToHashSet();
-        var roads = options.ConnectRoads ? RoadPixels(world, plan, town) : [];
+        // The streets and link roads of a town that this one replaces go.
+        var roadGrid = world.Roads is { } painted && plan.Replaced.Count > 0
+            ? GroundRecord.RoadsWithout(painted, plan.Replaced.Reverse().Select(o => o.Ground)) : world.Roads;
+        var roads = options.ConnectRoads ? RoadPixels(world, roadGrid, plan, town) : [];
         OpenGateways(plan, town, roads);
         if (options.Organic) OpenOuterEdges(plan, town, world, clamped.Contains);
         // Tiles are picked before the link roads are routed, so a road can take the width of the street it leaves.
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         if (options.ConnectRoads)
-            PlanLinks(world, library, plan, town, township, options, roads,
+            PlanLinks(world, library, plan, town, township, options, roadGrid, roads,
                 footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).ToList());
         return plan;
     }
@@ -898,7 +901,7 @@ public static class TownGenerator
     /// township's own style is only the fallback when neither can be measured.
     /// </summary>
     private static void PlanLinks(World world, PrefabLibrary library, TownPlan plan, Dictionary<(int, int), TownTile> town,
-        TownshipType township, TownOptions options, List<Vector2> roads, List<GridRect> obstacles)
+        TownshipType township, TownOptions options, Grid<byte>? roadGrid, List<Vector2> roads, List<GridRect> obstacles)
     {
         bool asphalt = township.Name.EndsWith("city", StringComparison.OrdinalIgnoreCase)
                        || township.Name.Equals("citybig", StringComparison.OrdinalIgnoreCase)
@@ -911,7 +914,7 @@ public static class TownGenerator
         {
             if (street is { } s) return s;
             if (!styles.TryGetValue(p, out var style))
-                styles[p] = style = MeasureRoad(world.Roads!, p) ?? fallback;
+                styles[p] = style = MeasureRoad(roadGrid!, p) ?? fallback;
             return style;
         }
         var views = new Dictionary<(string, int), PrefabTopView?>();
@@ -1026,11 +1029,11 @@ public static class TownGenerator
     }
 
     /// <summary>Road pixels (every other metre) within <see cref="RoadSearch"/> of the town, outside its tiles.</summary>
-    private static List<Vector2> RoadPixels(World world, TownPlan plan, Dictionary<(int, int), TownTile> town)
+    private static List<Vector2> RoadPixels(World world, Grid<byte>? roads, TownPlan plan, Dictionary<(int, int), TownTile> town)
     {
         var bounds = plan.Bounds;
         var found = new List<Vector2>();
-        if (world.Roads is not { } roads || bounds.IsEmpty) return found;
+        if (roads is null || bounds.IsEmpty) return found;
         var area = new GridRect(bounds.X0 - RoadSearch, bounds.Z0 - RoadSearch, bounds.X1 + RoadSearch, bounds.Z1 + RoadSearch)
             .Clamp(world.Size, world.Size);
         for (int z = area.Z0; z < area.Z1; z += 2)
@@ -1039,8 +1042,6 @@ public static class TownGenerator
             for (int x = area.X0; x < area.X1; x += 2)
             {
                 if (row[x] is not ((byte)RoadType.Asphalt or (byte)RoadType.Gravel)) continue;
-                // The streets of a town that this one replaces go, with their round ends just past its edge.
-                if (plan.Replaced.Any(o => Outskirts.Geometry.Distance(o.Area, new Vector2(x, z)) < 16)) continue;
                 if (x >= plan.OriginX && z >= plan.OriginZ
                     && town.ContainsKey(((x - plan.OriginX) / Tile, (z - plan.OriginZ) / Tile))) continue;
                 found.Add(new Vector2(x, z));
@@ -1533,7 +1534,8 @@ public static class TownGenerator
     /// Builds the planned town into the world as part of <paramref name="session"/>: removes what is in the way,
     /// flattens every tile to the town's level, adds the prefabs and grades the link roads. The ground it levels stays
     /// when the generated roads and <paramref name="wilderness"/> POIs or the tool <paramref name="bridges"/> that were
-    /// there first come down later, also after the town is deleted (#841).
+    /// there first come down later, also after the town is deleted (#841). With planned outskirts, the link roads are left
+    /// to <see cref="Outskirts.OutskirtStage.BuildDrawn"/>.
     /// Returns the area changed.
     /// </summary>
     public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session,
@@ -1583,6 +1585,14 @@ public static class TownGenerator
 
         bool Levelled(int x, int z) => changed.Contains(x, z) && levelled[x - changed.X0 + (z - changed.Z0) * width];
 
+        // Those of an organic town go into the record of its streets.
+        return plan.Outskirts is null ? changed.Union(DrawLinks(world, library, plan, session)) : changed;
+    }
+
+    /// <summary>Draws the plan's link roads. Returns the area changed.</summary>
+    internal static GridRect DrawLinks(World world, PrefabLibrary library, TownPlan plan, EditSession session)
+    {
+        var changed = GridRect.Empty;
         // A link road can join a bridge's ramp: the ramp keeps its own ground and paint.
         Func<int, (bool Paint, bool Grade)>? cellEdits = plan.BridgeAreas.Count == 0 ? null : key =>
         {

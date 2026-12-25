@@ -385,19 +385,31 @@ public sealed class OrganicTownTests : IDisposable
 
     private static List<string> Prefabs(World world) => [.. world.Prefabs.Select(p => $"{p.Name} {p.Position} {p.Rotation}").Order(StringComparer.Ordinal)];
 
-    [Fact]
-    public void A_town_drawn_over_an_organic_one_takes_its_place_with_nothing_left_of_it()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_town_drawn_over_an_organic_one_takes_its_place_with_nothing_left_of_it(bool linked)
     {
+        World Land()
+        {
+            var land = OrganicTownTests.Land();
+            if (linked) Run(land, s => RoadOp.Draw(land, new RoadPath([new(600, 300), new(600, 3600)], RoadType.Asphalt, 6), s, library: _library));
+            return land;
+        }
+
         // The level ground of the first town's centre stays, as under any town. Nothing else does.
         var clean = Land();
         var tiles = Drawn(clean, Box);
+        tiles.Roads.Clear();
         Run(clean, s => TownGenerator.Apply(clean, _library, tiles, s));
         clean.Prefabs.Clear();
         Draw(clean, Drawn(clean, Box, seed: 5), Box, []);
 
         var world = Land();
         var drawn = new List<TownOutskirts>();
-        Draw(world, Drawn(world, Box), Box, drawn);
+        var old = Drawn(world, Box);
+        Assert.Equal(linked, old.Roads.Count > 0);
+        Draw(world, old, Box, drawn);
         var first = Prefabs(world);
         var height = (ushort[])world.Height.Data.Clone();
         var roads = (byte[])world.Roads!.Data.Clone();
