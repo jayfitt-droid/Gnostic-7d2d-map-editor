@@ -4,7 +4,7 @@ using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
 
-/// <summary>Finds prefab footprints near an edit, keeping resolved footprints for the length of a brush stroke.</summary>
+/// <summary>Finds prefab footprints and the level sites of placed groups near an edit, keeping resolved footprints for the length of a brush stroke.</summary>
 internal sealed class ErosionFootprints
 {
     private const int BucketShift = 7;
@@ -14,9 +14,12 @@ internal sealed class ErosionFootprints
     private readonly PrefabLibrary _library;
     private readonly Dictionary<string, StoredPrefabInfo>? _stored;
     private readonly int _reach;
+    private readonly List<(GridRect Bounds, GridRect[] Areas)> _sites = [];
 
+    /// <param name="prefabs">All prefabs of the world, or copies of them: the site of a group is cached from its members here.</param>
+    /// <param name="groupSites">Also gives the ground between the parts of a placed group. Off while the groups are lifted.</param>
     public ErosionFootprints(World world, PrefabLibrary library, IReadOnlyList<PrefabInstance> prefabs,
-        IReadOnlyList<StoredPrefabInfo>? stored, CancellationToken cancel = default)
+        IReadOnlyList<StoredPrefabInfo>? stored, CancellationToken cancel = default, bool groupSites = true)
     {
         _library = library;
         _stored = stored is { Count: > 0 } ? PoiCompatibility.Index(stored) : null;
@@ -34,6 +37,13 @@ internal sealed class ErosionFootprints
             if (!_anchors.TryGetValue(key, out var list)) _anchors[key] = list = [];
             list.Add(new(prefab, x, z));
         }
+        if (!groupSites) return;
+        foreach (var group in prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!))
+        {
+            cancel.ThrowIfCancellationRequested();
+            var site = PlacedGroupSites.For(world, library, group);
+            _sites.Add((site.Bounds, [.. site.Rectangles()]));
+        }
     }
 
     private static int Bucket(int coordinate) => coordinate >> BucketShift;
@@ -50,10 +60,14 @@ internal sealed class ErosionFootprints
                 if (anchor.X < left || anchor.X >= area.X1 || anchor.Z < bottom || anchor.Z >= area.Z1) continue;
                 if (!_footprints.TryGetValue(anchor.Prefab, out var footprint))
                     _footprints[anchor.Prefab] = footprint = Resolve(anchor);
-                if (!footprint.IsEmpty && footprint.X0 < area.X1 && footprint.X1 > area.X0
-                    && footprint.Z0 < area.Z1 && footprint.Z1 > area.Z0)
-                    yield return footprint;
+                if (GroupGroundEdit.Overlaps(footprint, area)) yield return footprint;
             }
+        }
+        foreach (var (bounds, areas) in _sites)
+        {
+            if (!GroupGroundEdit.Overlaps(bounds, area)) continue;
+            foreach (var rect in areas)
+                if (GroupGroundEdit.Overlaps(rect, area)) yield return rect;
         }
     }
 

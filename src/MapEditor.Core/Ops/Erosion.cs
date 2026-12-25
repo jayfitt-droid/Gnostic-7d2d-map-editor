@@ -44,9 +44,9 @@ public static class Erosion
 
     internal static GridRect Run(World world, PrefabLibrary library, ErosionSettings settings, EditSession session,
         int maxWorkers, GridRect? region = null, int feather = 0, IProgress<double>? progress = null,
-        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
+        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, bool groupSites = true)
     {
-        var footprints = new ErosionFootprints(world, library, world.Prefabs, storedPrefabs, cancel);
+        var footprints = new ErosionFootprints(world, library, world.Prefabs, storedPrefabs, cancel, groupSites);
         return Apply(world, footprints, new(), settings, session, region ?? new GridRect(0, 0, world.Size, world.Size),
             feather, null, progress, cancel, maxWorkers);
     }

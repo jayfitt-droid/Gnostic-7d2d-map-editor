@@ -236,6 +236,9 @@ public sealed class PlacedGroupSites
         internal IEnumerable<GridRect> Areas => Runs.Select(r =>
             new GridRect(r.X0 + Bounds.X0, r.Z + Bounds.Z0, r.X1 + Bounds.X0, r.Z + Bounds.Z0 + 1));
 
+        /// <summary>The same cells as <see cref="Areas"/> in fewer rectangles.</summary>
+        internal IEnumerable<GridRect> Rectangles() => PoiGroupLayout.Merge(Runs).Select(r => PoiGroup.Offset(r, Bounds.X0, Bounds.Z0));
+
         internal GridRect BandBounds(int blend) =>
             new(Bounds.X0 - blend, Bounds.Z0 - blend, Bounds.X1 + blend, Bounds.Z1 + blend);
 

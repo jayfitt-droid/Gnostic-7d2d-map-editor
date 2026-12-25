@@ -77,6 +77,38 @@ public sealed class TerrainStageTests : IDisposable
     }
 
     [Fact]
+    public void Terrain_erosion_also_wears_the_ground_between_the_parts_of_a_lifted_group()
+    {
+        var shop = new PrefabInfo("shop", "", new(40, 10, 60), 0, 0, 0, [], null);
+        var library = PrefabLibrary.Of([shop]);
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test",
+            [new(shop.Name, new(0, 40, 0), 0), new(shop.Name, new(88, 40, 0), 0)]), library);
+        var grouped = TwoBiomes(512, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(grouped, "Place", s => new PoiGroupPlacer(grouped, library).Place(group, 200, 200, 0, s)));
+        // The same parts as normal prefabs, on the same ground: they protect only their own footprints.
+        var loose = grouped.Clone();
+        foreach (var prefab in loose.Prefabs) prefab.Group = null;
+        var uneroded = loose.Clone();
+        Generate(grouped, 1);
+        Generate(loose, 1);
+        Generate(uneroded, 0);
+
+        var selected = new PrefabGroup(grouped, library, [grouped.Prefabs[0]], []);
+        Assert.True(runner.Run(grouped, "Delete", s => Assert.Null(selected.Delete(s))));
+        Assert.Empty(grouped.Prefabs);
+        Assert.Equal(loose.Height.Data, grouped.Height.Data);
+        Assert.NotEqual(uneroded.Height[200, 200], loose.Height[200, 200]);
+
+        void Generate(World world, float strength)
+        {
+            var options = new TerrainOptions { Weights = new(0, 0, 1), Seed = 17, Erosion = new(strength > 0, strength) };
+            Assert.True(runner.Run(world, "Terrain", session => TerrainStage.Run(world, options, _stamps, Mixer, null, null, session,
+                prefabs: library, cancel: TestContext.Current.CancellationToken)));
+        }
+    }
+
+    [Fact]
     public void An_enabled_terrain_pass_uses_a_positive_minimum_strength()
     {
         var world = TwoBiomes(512, BiomeLayout.ForestColor, BiomeLayout.DesertColor);
