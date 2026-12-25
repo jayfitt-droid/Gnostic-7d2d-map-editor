@@ -1,5 +1,6 @@
 using System.Text.Json;
 using System.Xml;
+using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
@@ -24,7 +25,8 @@ public sealed class PrefabClipboard
     private sealed record Prefab(string Name, string Type, int X, int Z, int Rotation, int Y, bool AtGroundLevel,
         int SourceGround, int? Parent, KeyValuePair<string, string>[] Attributes, int? Group = null);
     private sealed record Spawn(float X, float Z, float Rotation, float HeightOffset);
-    private sealed record Group(string Name, int Ground);
+    /// <param name="Emptied">The group's emptied areas as [x0, z0, x1, z1], in the coordinates of the prefabs.</param>
+    private sealed record Group(string Name, int Ground, int[][]? Emptied = null);
     private sealed record Payload(int Version, Prefab[] Prefabs, Spawn[] Spawns, Group[]? Groups = null);
 
     private readonly Payload _data;
@@ -63,7 +65,8 @@ public sealed class PrefabClipboard
             var s = t.Spawn;
             float ground = SpawnHelper.StandingHeight(world, (int)Math.Floor(s.X + half), (int)Math.Floor(s.Z + half));
             return new Spawn((float)t.X, (float)t.Z, t.Rotation, s.Y - ground);
-        }).ToArray(), groups.Length == 0 ? null : groups.Select(g => new Group(g.Name, g.Ground)).ToArray()));
+        }).ToArray(), groups.Length == 0 ? null : groups.Select(g => new Group(g.Name, g.Ground,
+            g.EmptiedAreas?.Select(r => new[] { r.X0 - half + dx, r.Z0 - half + dz, r.X1 - half + dx, r.Z1 - half + dz }).ToArray())).ToArray()));
     }
 
     /// <summary>Returns clipboard text, or null when the selection cannot fit the clipboard format.</summary>
@@ -101,8 +104,12 @@ public sealed class PrefabClipboard
         out int skippedPrefabs, BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null)
     {
         var prefabs = new PrefabInstance?[_data.Prefabs.Length];
+        int half = world.Size / 2;
         var groups = (_data.Groups ?? []).Select((g, i) => new PlacedPoiGroup(Guid.NewGuid(), g.Name, g.Ground, [],
-            PlacedGroupSites.Facts(_data.Prefabs.Where(p => p.Group == i).Select(p => library.Find(p.Name)).OfType<PrefabInfo>()))).ToArray();
+            PlacedGroupSites.Facts(_data.Prefabs.Where(p => p.Group == i).Select(p => library.Find(p.Name)).OfType<PrefabInfo>()))
+        {
+            EmptiedAreas = g.Emptied?.Select(r => new GridRect(r[0] + half, r[1] + half, r[2] + half, r[3] + half)).ToArray(),
+        }).ToArray();
         var prefabOffsets = new Dictionary<PrefabInstance, int>();
         for (int i = 0; i < prefabs.Length; i++)
         {
@@ -134,7 +141,7 @@ public sealed class PrefabClipboard
         if (data.Version != Version || data.Prefabs is null || data.Spawns is null ||
             data.Prefabs.Length + data.Spawns.Length is 0 or > MaxItems) return false;
         if (data.Groups is { } groups && (groups.Length > MaxItems ||
-            groups.Any(g => g is null || string.IsNullOrWhiteSpace(g.Name) || g.Ground is < 0 or > 255))) return false;
+            groups.Any(g => g is null || string.IsNullOrWhiteSpace(g.Name) || g.Ground is < 0 or > 255 || !ValidAreas(g.Emptied)))) return false;
         for (int i = 0; i < data.Prefabs.Length; i++)
         {
             var p = data.Prefabs[i];
@@ -151,6 +158,10 @@ public sealed class PrefabClipboard
         return data.Spawns.All(s => s is not null && IsCoordinate(s.X) && IsCoordinate(s.Z) &&
             IsCoordinate(s.HeightOffset) && float.IsFinite(s.Rotation));
     }
+
+    private static bool ValidAreas(int[][]? areas) => areas is null || areas.Length <= MaxItems && areas.All(r =>
+        r is { Length: 4 } && r.All(side => side is >= -ProjectStore.MaxWorldSize and <= ProjectStore.MaxWorldSize) &&
+        r[0] < r[2] && r[1] < r[3]);
 
     private static bool ValidAttributes(IEnumerable<KeyValuePair<string, string>> attributes)
     {

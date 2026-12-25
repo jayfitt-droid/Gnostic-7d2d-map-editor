@@ -1495,6 +1495,19 @@ public partial class MainWindow : Window
         });
 
     private void Ungroup_Click(object sender, RoutedEventArgs e) => WithMapFocus(_prefabTools.Ungroup);
+    private void RemoveMissing_Click(object sender, RoutedEventArgs e) => WithMapFocus(_prefabTools.RemoveMissing);
+
+    // The short list of missing prefabs scrolls inside the card, and hands the wheel on at its ends.
+    private void MissingPieces_PreviewMouseWheel(object sender, MouseWheelEventArgs e) =>
+        DialogAppearance.ScrollOuterAtBoundary((ScrollViewer)sender, PrefabCardScroll, e);
+
+    private void ReplaceMissing_Click(object sender, RoutedEventArgs e) => WithMapFocus(() =>
+    {
+        if (_prefabTools.MissingRows() is not var (group, rows)) return;
+        var world = _world;
+        var dialog = new ReplaceMissingDialog(group.Name, rows, _vm.IsModernTheme) { Owner = this };
+        if (dialog.ShowDialog() == true && CanResumeWorldWork(world)) _prefabTools.ReplaceMissing(group, dialog.Picked);
+    });
 
     private void PrefabCardClose_Click(object sender, RoutedEventArgs e) => _prefabTools.Deselect();
     private void PrefabCardBack_Click(object sender, RoutedEventArgs e) => _vm.EndReplacement();

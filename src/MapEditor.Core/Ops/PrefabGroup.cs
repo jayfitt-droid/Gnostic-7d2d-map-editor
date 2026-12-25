@@ -64,7 +64,8 @@ public sealed class PrefabGroup
         _prefabHeightOffsets = prefabHeightOffsets;
         _spawnHeightOffsets = spawnHeightOffsets;
 
-        var footprints = _prefabs.Select(p => PlacedGroupSites.Footprint(world, p, library)).ToArray();
+        var footprints = _prefabs.Select(p => PlacedGroupSites.Footprint(world, p, library))
+            .Concat(selectedGroups.SelectMany(g => g.EmptiedAreas ?? [])).ToArray();
         double half = world.Size / 2;
         if (footprints.Length == 0 && _spawns.Length > 0)
             _centre = (_spawns.Average(s => (double)s.X), _spawns.Average(s => (double)s.Z));
@@ -198,7 +199,7 @@ public sealed class PrefabGroup
             PrefabPlacer.Footprint(_world, info, t.Spot.X, t.Spot.Z, t.Spot.Rotation));
     }).ToArray();
 
-    private sealed record Landing(PlacedPoiGroup Group, PlacedGroupSites.Site Site, PoiGroupPlan Plan);
+    private sealed record Landing(PlacedPoiGroup Group, PlacedGroupSites.Site Site, PoiGroupPlan Plan, IReadOnlyList<GridRect>? EmptiedAreas);
 
     /// <summary>Whether a landing's centre is where the group stands now, give or take the rounding of a turn.</summary>
     private bool StaysPut(Landing landing)
@@ -214,7 +215,9 @@ public sealed class PrefabGroup
         var placer = new PoiGroupPlacer(_world, _library, bridges: _bridges);
         return targets.Where(t => t.Prefab.Group is not null).GroupBy(t => t.Prefab.Group!).Select(group =>
         {
-            var bounds = group.Aggregate(GridRect.Empty, (r, t) => r.Union(t.Cells));
+            var first = group.First();
+            var emptied = PlacedGroupSites.MoveAreas(group.Key.EmptiedAreas, turns, PlacedGroupSites.Footprint(_world, first.Prefab, _library), first.Cells);
+            var bounds = group.Select(t => t.Cells).Concat(emptied ?? []).Aggregate(GridRect.Empty, (box, r) => box.Union(r));
             if (!_sites.TryGetValue((group.Key, turns & 3), out var site))
             {
                 var original = PlacedGroupSites.For(_world, _library, group.Key, group.Select(t => t.Prefab));
@@ -223,7 +226,7 @@ public sealed class PrefabGroup
             site = site with { Bounds = bounds };
             var plan = placer.CheckSite(site, group.Where(t => t.Info.IsStreetTile).Select(t => t.Cells).ToArray(),
                 moving, _isBridgePiece, replaceCovered);
-            return new Landing(group.Key, site, plan);
+            return new Landing(group.Key, site, plan, emptied);
         }).ToArray();
     }
 
@@ -375,6 +378,7 @@ public sealed class PrefabGroup
                 // A copy is the user's own, so taking down the towns leaves it.
                 Stage = paste ? null : landing.Group.Stage is { } stage ? stage with { Turn = stage.Turn + steps & 3 } : null,
                 Facts = PlacedGroupSites.Facts(targets.Where(t => t.Prefab.Group == landing.Group).Select(t => t.Info)),
+                EmptiedAreas = landing.EmptiedAreas,
             };
             identities.Add(landing.Group, identity);
             PlacedGroupSites.Remember(identity, landing.Site);

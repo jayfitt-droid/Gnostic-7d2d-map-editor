@@ -248,7 +248,7 @@ public static class WorldValidator
             int mid = world.Size / 2 + WorldQuery.MissingPrefabSize / 2;
             int x = (int)Math.Clamp((long)p.Position.X + mid, 0, world.Size - 1);
             int z = (int)Math.Clamp((long)p.Position.Z + mid, 0, world.Size - 1);
-            issues.Add(new(IssueSeverity.Warning, $"{p.Name} at {at} is not in the game folder; the game will skip it.",
+            issues.Add(new(IssueSeverity.Warning, $"{p.Name} at {at}{(p.Group is { } group ? $" in the POI group {group.Name}" : "")} is not in the game folder; the game will skip it.",
                 x, z, Check: "Missing prefabs", Subject: p.Name, Value: at, ValueName: "Position"));
         }
         if (unknown.Count > MaxIssues)

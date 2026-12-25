@@ -506,6 +506,22 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _selectedMapPrefabName = "";
     [ObservableProperty] private string? _selectedMapGroupName;
 
+    /// <summary>The prefabs of the selected group that are not in the game folder, for the info card (#859).</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(ShowMissingPieces))]
+    private IReadOnlyList<MissingPoi> _missingPieces = [];
+
+    [ObservableProperty] private string _missingPiecesWarning = "";
+
+    /// <summary>The selected group has pieces that are not missing, so it stays when the missing ones go.</summary>
+    [ObservableProperty]
+    [NotifyPropertyChangedFor(nameof(RemoveMissingTip))]
+    private bool _canRemoveMissing;
+
+    public bool ShowMissingPieces => HasPlacedGroup && MissingPieces.Count > 0;
+    public string RemoveMissingTip => CanRemoveMissing ? "Delete only the missing pieces. The group and its level ground stay."
+        : "Every piece of this group is missing. Press Del to delete the group.";
+
     /// <summary>The info card's facts about the selected prefab or group.</summary>
     [ObservableProperty] private PrefabCardFacts _selectedMapFacts = PrefabCardFacts.Empty;
 
@@ -1026,7 +1042,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         nameof(ShowPrefabCard), nameof(CardPrefab), nameof(CardName), nameof(CardTitle), nameof(ShowCardFileName), nameof(InfoFacts), nameof(CardHeading), nameof(ShowCardHeading),
         nameof(CardTierText), nameof(ShowCardTier), nameof(CardHasActions), nameof(CardHasReplace), nameof(ShowCardFooter), nameof(ShowCardButtons), nameof(CardIsFavourite),
-        nameof(CanReplace), nameof(ReplaceLabel), nameof(HasPlacedGroup), nameof(CardCanDeselect), nameof(CardRaiseTip), nameof(CardLowerTip),
+        nameof(CanReplace), nameof(ReplaceLabel), nameof(HasPlacedGroup), nameof(ShowMissingPieces), nameof(CardCanDeselect), nameof(CardRaiseTip), nameof(CardLowerTip),
     ];
 
     // ---- view ----------------------------------------------------------------
