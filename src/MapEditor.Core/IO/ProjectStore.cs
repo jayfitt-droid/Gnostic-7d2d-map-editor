@@ -37,6 +37,8 @@ public static class ProjectStore
     /// 11: the last terrain runs' mountain biome mask (#702). Older projects load without a mask.
     /// 12: placed POI groups with water in their ground records, edit order for groups and overlapping stage records,
     /// and an optional group index on each prefab (#800).
+    /// 13: <see cref="ProjectSettings.CameraPaths"/>, several named camera paths (#680). Older projects have one path without
+    /// a name, or none. It becomes "Path 1".
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -51,7 +53,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 12;
+    public const int FormatVersion = 13;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -69,7 +71,7 @@ public static class ProjectStore
     internal static Dictionary<string, string> FolderSaveContent(ProjectSettings settings,
         IReadOnlyDictionary<Guid, GameLinkPin>? queuedPins = null, World? world = null) => new()
     {
-        ["camera path"] = ContentHash(settings.CameraPath),
+        ["camera path"] = ContentHash(settings.CameraPaths.Paths),
         ["Generate settings and plans"] = ContentHash(settings.Generator),
         ["pins"] = FolderSavePinContent(settings.Pins, queuedPins),
         ["POI groups"] = FolderSaveGroups(world),
@@ -116,7 +118,12 @@ public static class ProjectStore
     {
         public string? GameFolder { get; set; }
         public string? GameVersion { get; set; }
-        public CameraPathSettings CameraPath { get; set; } = new();
+        public CameraPathList CameraPaths { get; set; } = new();
+
+        /// <summary>The one path of a project before format 13. Load moves it to <see cref="CameraPaths"/>.</summary>
+        [JsonInclude, JsonPropertyName("CameraPath"), JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        internal CameraPathSettings? OldCameraPath { get; set; }
+
         public List<StoredPrefabInfo> PrefabFacts { get; set; } = [];
 
         /// <summary>The game world folder this project was opened from or last exported to.</summary>
@@ -171,7 +178,8 @@ public static class ProjectStore
         {
             GameFolder = GameFolder,
             GameVersion = GameVersion,
-            CameraPath = CameraPath.Clone(),
+            CameraPaths = CameraPaths.Clone(),
+            OldCameraPath = OldCameraPath?.Clone(),
             PrefabFacts = [.. PrefabFacts.Select(info => info with { Zoning = [.. info.Zoning] })],
             ExportFolder = ExportFolder,
             ExportHasChanges = ExportHasChanges,
@@ -421,8 +429,16 @@ public static class ProjectStore
         settings.History = ReadHistory(zip, world);
         // Format 3 added the bridge list; a project from before it has none.
         if (manifest.Format < 3 || settings.Bridges is null) settings.Bridges = [];
-        settings.CameraPath ??= new();
-        settings.CameraPath.Normalize(size);
+        // Format 13 added the list of camera paths; an older project has one path, or none.
+        if (manifest.Format < 13)
+        {
+            var first = settings.OldCameraPath ?? new();
+            first.Name = "Path 1";
+            settings.CameraPaths = new() { Paths = [first] };
+        }
+        settings.OldCameraPath = null;
+        settings.CameraPaths ??= new();
+        settings.CameraPaths.Normalize(size);
         settings.Pins ??= [];
         settings.PendingPinAcks ??= [];
         settings.PrefabFacts ??= [];

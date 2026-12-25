@@ -170,7 +170,7 @@ public partial class MainWindow : Window
         _genTools = new GenerateToolController(Map, _vm);
         _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges };
         _ruler = new RulerToolController(Map, _vm);
-        _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPath,
+        _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPaths,
             MarkSettingsChanged, UpdateCameraPathPlay);
         CameraPathOptions.DataContext = CameraPathButtons.DataContext = _cameraPathTools;
         // Roads snap to the ends of the Bridge tool's bridges and the Highways stage's, at deck height.

@@ -120,7 +120,7 @@ public sealed class ProjectDocumentTests : IDisposable
         settings.PendingPinAcks["Valley"] = Guid.NewGuid();
         Assert.Empty(_document.FolderSaveChanges());
 
-        settings.CameraPath.Points.Add(new(20, 30));
+        settings.CameraPaths.Current.Points.Add(new(20, 30));
         settings.Generator.WorldSeed++;
         settings.Pins.Add(new(Guid.NewGuid(), 1, 2, 3, 0, "Valley", "Test", DateTimeOffset.UnixEpoch, "Look here"));
         settings.Bridges.Add(new() { Line = 10 });
@@ -135,6 +135,22 @@ public sealed class ProjectDocumentTests : IDisposable
         Assert.Empty(_document.FolderSaveChanges());
         settings.LandGuide.Image = [1, 2, 4];
         Assert.Equal(["land guide"], _document.FolderSaveChanges());
+    }
+
+    [Fact]
+    public void Folder_save_counts_camera_path_edits_but_not_the_selection()
+    {
+        OpenFolder();
+        var paths = _document.Settings.CameraPaths;
+        var first = paths.Current;
+        var second = paths.Add();
+        Assert.Equal(["camera path"], _document.FolderSaveChanges());
+        _document.SetFolderSaveBaseline();
+
+        Assert.True(paths.Select(first));
+        Assert.Empty(_document.FolderSaveChanges());
+        Assert.True(paths.Rename(second, "Harbour"));
+        Assert.Equal(["camera path"], _document.FolderSaveChanges());
     }
 
     [Fact]
@@ -161,7 +177,7 @@ public sealed class ProjectDocumentTests : IDisposable
     public async Task Folder_save_advances_baseline_only_on_success_and_keeps_later_changes()
     {
         OpenFolder();
-        _document.Settings.CameraPath.Height++;
+        _document.Settings.CameraPaths.Current.Height++;
         _document.MarkSettingsChanged();
         Assert.True(await _document.AutosaveAsync());
 
@@ -189,7 +205,7 @@ public sealed class ProjectDocumentTests : IDisposable
     public void First_export_uses_the_empty_folder_baseline_and_opening_a_world_resets_it()
     {
         NewWorld();
-        _document.Settings.CameraPath.Height++;
+        _document.Settings.CameraPaths.Current.Height++;
         _document.SetFolderSaveBaseline();
         Assert.Empty(_document.FolderSaveChanges());
         Export(In("Fresh"));
@@ -202,7 +218,7 @@ public sealed class ProjectDocumentTests : IDisposable
     public async Task Export_of_an_open_folder_keeps_camera_changes_and_asks_on_close()
     {
         var world = OpenFolder();
-        _document.Settings.CameraPath.Points.Add(new(20, 30));
+        _document.Settings.CameraPaths.Current.Points.Add(new(20, 30));
         _document.MarkSettingsChanged();
         Edit(world);
         Assert.True(await _document.AutosaveAsync());

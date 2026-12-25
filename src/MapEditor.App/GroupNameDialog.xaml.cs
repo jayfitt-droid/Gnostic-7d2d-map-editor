@@ -8,13 +8,17 @@ namespace MapEditor.App;
 public partial class GroupNameDialog : Window
 {
     private readonly Func<string, Task> _write;
+    private readonly Func<string, string?> _nameError;
     private bool _writing;
 
-    public GroupNameDialog(string title, string action, string name, Func<string, Task> write, bool isModernTheme)
+    /// <param name="nameError">Checks the name. Without it, the rules for a group's file name apply.</param>
+    public GroupNameDialog(string title, string action, string name, Func<string, Task> write, bool isModernTheme,
+        Func<string, string?>? nameError = null)
     {
         DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         _write = write;
+        _nameError = nameError ?? SavedPoiGroups.NameError;
         Title = title;
         SaveButton.Content = action;
         AutomationProperties.SetName(SaveButton, action);
@@ -38,7 +42,7 @@ public partial class GroupNameDialog : Window
     {
         if (_writing) return;
         string name = GroupName;
-        if (SavedPoiGroups.NameError(name) is { } error)
+        if (_nameError(name) is { } error)
         {
             ShowError(error);
             return;
