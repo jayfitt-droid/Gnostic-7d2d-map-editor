@@ -395,6 +395,19 @@ internal static class GroundRecord
                 if (run.Values[2 * i] != run.Values[2 * i + 1]) yield return (run.X0 + i, run.Z, run.Values[2 * i + 1]);
     }
 
+    /// <summary>A copy of the roads as <see cref="Restore"/> would leave them for these records, given newest first.</summary>
+    internal static Grid<byte> RoadsWithout(Grid<byte> roads, IEnumerable<byte[]> records)
+    {
+        var result = roads.Clone();
+        foreach (var run in records.SelectMany(ReadRuns).Where(run => run.Kind == 5))
+        {
+            var row = result.Row(run.Z).Slice(run.X0, run.Count);
+            for (int i = 0; i < run.Count; i++)
+                if (row[i] == run.Values[2 * i + 1]) row[i] = (byte)run.Values[2 * i];
+        }
+        return result;
+    }
+
     /// <summary>
     /// Restores cells that still match the recorded values, except what <paramref name="keep"/> has,
     /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.

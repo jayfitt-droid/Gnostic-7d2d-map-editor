@@ -68,8 +68,10 @@ public static class OutskirtStage
     {
         ForgetGone(world, library, drawn, session, town.Prefabs);
         if (town.Outskirts is not { } plan) return;
-        var ground = GroundRecord.Capture(world, [Reach(box)], () =>
+        var links = town.Roads.SelectMany(r => GroundRecord.RoadAreas(r, RoadOp.Centreline(r.Points, RoadOp.CornerRounding(r.Type))));
+        var ground = GroundRecord.Capture(world, [Reach(box), .. links], () =>
         {
+            TownGenerator.DrawLinks(world, library, town, session);
             DrawMainStreets(world, library, plan.MainStreets, session);
             OutskirtBuilder.Apply(world, library, plan, session);
         });
