@@ -822,6 +822,8 @@ Hold **Alt** when you start to drag to start the grid at the mouse position. Use
 The Town tool leaves a gap of at least 150 m from street tiles that stay in the world.
 It also leaves out cells that overlap a bridge or a ramp built with the Bridge tool, even when **Replace prefabs in the way** is on.
 
+Some street tiles from mods have a street that does not meet the middle of the tile edge. Such a street cannot join the street of the next tile. The editor does not use these tiles in the towns that it makes, but you can put them on the map by hand.
+
 ## 6. The Generate panel
 
 The **Generate** tab in the side panel makes the world in stages, the way the game's world generator does.
