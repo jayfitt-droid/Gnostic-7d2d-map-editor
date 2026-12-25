@@ -368,7 +368,14 @@ public static class ProjectStore
         // A stage group without its key can't belong to the stage, so it is the user's.
         if (manifest.Groups is { } saved)
             for (int i = 0; i < saved.Count; i++)
+            {
                 if (saved[i] is { Stage: { } stage } group && string.IsNullOrWhiteSpace(stage.Key)) saved[i] = group with { Stage = null };
+                if (saved[i] is { EmptiedAreas: { } emptied } changed)
+                {
+                    GridRect[] areas = [.. emptied.Select(area => area.Clamp(size, size)).Where(area => !area.IsEmpty)];
+                    saved[i] = changed with { EmptiedAreas = areas.Length == 0 ? null : areas };
+                }
+            }
         foreach (var p in manifest.Prefabs ?? [])
         {
             if (p is null) continue;

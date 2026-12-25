@@ -21,7 +21,7 @@ public sealed class PlacedGroupSites
         var groups = world.Prefabs.Where(p => p.Group is { } group && ignore?.Contains(group) != true)
             .GroupBy(p => p.Group!);
         Site[] sites = groups.Select(g => Cache.GetValue(g.Key,
-            _ => Site.From(g.Select(p => Footprint(world, p, library))))).ToArray();
+            _ => Site.From(Footprints(world, library, g.Key, g)))).ToArray();
         return sites.Length == 0 ? Empty : new(sites);
     }
 
@@ -41,6 +41,52 @@ public sealed class PlacedGroupSites
     }
 
     internal IEnumerable<GridRect> Areas => _sites.SelectMany(s => s.Areas);
+
+    /// <summary>What makes up a group's site: the footprints of its members, and the areas its pieces left empty.</summary>
+    private static IEnumerable<GridRect> Footprints(World world, PrefabLibrary? library, PlacedPoiGroup group,
+        IEnumerable<PrefabInstance> members) => members.Select(p => Footprint(world, p, library)).Concat(group.EmptiedAreas ?? []);
+
+    /// <summary>The box round the group's site.</summary>
+    public static GridRect BoundsOf(World world, PrefabLibrary? library, PlacedPoiGroup group, IEnumerable<PrefabInstance> members) =>
+        Footprints(world, library, group, members).Aggregate(GridRect.Empty, (bounds, r) => bounds.Union(r));
+
+    /// <summary>
+    /// The areas after a quarter turn (<paramref name="turns"/> times, counter-clockwise) and a move that puts
+    /// <paramref name="from"/> at <paramref name="to"/>.
+    /// </summary>
+    internal static IReadOnlyList<GridRect>? MoveAreas(IReadOnlyList<GridRect>? areas, int turns, GridRect from, GridRect to)
+    {
+        if (areas is null) return null;
+        GridRect Turn(GridRect r) => (turns & 3) switch
+        {
+            1 => new(-r.Z1, r.X0, -r.Z0, r.X1),
+            2 => new(-r.X1, -r.Z1, -r.X0, -r.Z0),
+            3 => new(r.Z0, -r.X1, r.Z1, -r.X0),
+            _ => r,
+        };
+        var turned = Turn(from);
+        return [.. areas.Select(area => PoiGroup.Offset(Turn(area), to.X0 - turned.X0, to.Z0 - turned.Z0))];
+    }
+
+    /// <summary>
+    /// Gives a group whose pieces were removed or replaced a new record with the same site: the ground stays level, so
+    /// nothing else may build on it, and a later move or delete restores all of it. Call it after the change.
+    /// </summary>
+    internal static PlacedPoiGroup KeepSite(World world, PrefabLibrary library, PlacedPoiGroup group, Site site, IEnumerable<GridRect> emptied)
+    {
+        var members = world.Prefabs.Where(p => p.Group == group).ToArray();
+        var facts = new Dictionary<string, StoredPrefabInfo>(StringComparer.OrdinalIgnoreCase);
+        foreach (var member in members)
+            if (library.Find(member.Name) is { } info) facts[member.Name] = PoiCompatibility.FactsFor(info);
+            else if (group.Facts?.GetValueOrDefault(member.Name) is { } known) facts[member.Name] = known;
+        var areas = new List<GridRect>(group.EmptiedAreas ?? []);
+        foreach (var area in emptied)
+            if (!areas.Any(a => a.Union(area) == a)) areas.Add(area);
+        var updated = group with { Facts = facts, EmptiedAreas = areas.Count == 0 ? null : areas };
+        Remember(updated, site);
+        foreach (var member in members) member.Group = updated;
+        return updated;
+    }
 
     public static GridRect Footprint(World world, PrefabInstance prefab, PrefabLibrary? library)
     {
@@ -106,7 +152,7 @@ public sealed class PlacedGroupSites
         For(world, library, group.Key, group);
 
     internal static Site For(World world, PrefabLibrary library, PlacedPoiGroup group, IEnumerable<PrefabInstance> members) =>
-        Cache.GetValue(group, _ => Site.From(members.Select(p => Footprint(world, p, library))));
+        Cache.GetValue(group, _ => Site.From(Footprints(world, library, group, members)));
 
     internal static void Remember(PlacedPoiGroup group, Site site) => Cache.Add(group, site);
 

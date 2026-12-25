@@ -783,6 +783,43 @@ public sealed class PrefabToolController
         }
     }
 
+    private IReadOnlyList<MissingPoi> MissingIn(PlacedPoiGroup group, IEnumerable<PrefabInstance> members) =>
+        MissingGroupPieces.Find(group, members, Library, _vm.GeneratorPrefabs, StoredPrefabs?.Invoke());
+
+    /// <summary>Deletes the selected group's pieces that are not in the game folder. The group stays selected.</summary>
+    public void RemoveMissing()
+    {
+        if (IsDragging || World is not { } world || _selected?.Group is not { } group) return;
+        EditMissing(world, "Remove missing pieces", session => MissingGroupPieces.Remove(world, Library, group, StoredPrefabs?.Invoke(), session),
+            (count, name) => $"Removed {count:N0} missing {(count == 1 ? "piece" : "pieces")} from {name}.");
+    }
+
+    /// <summary>The selected group and the rows for the Replace missing prefabs dialog, or null if nothing is missing.</summary>
+    public (PlacedPoiGroup Group, IReadOnlyList<MissingPieceRow> Rows)? MissingRows()
+    {
+        if (IsDragging || World is not { } world || _selected?.Group is not { } group) return null;
+        var missing = MissingIn(group, world.Prefabs.Where(p => p.Group == group));
+        return missing.Count == 0 ? null : (group, MissingGroupPieces.Rows(missing, _vm.GeneratorPrefabs));
+    }
+
+    /// <summary>Replaces the selected group's missing prefabs as picked in the dialog. The group stays selected.</summary>
+    public void ReplaceMissing(PlacedPoiGroup group, IReadOnlyList<MissingPoi> picked)
+    {
+        // Game Link can change the world or the selection while the dialog is open.
+        if (IsDragging || World is not { } world || _selected?.Group != group) return;
+        EditMissing(world, "Replace missing prefabs", session => MissingGroupPieces.Replace(world, Library, group, picked, StoredPrefabs?.Invoke(), session),
+            (count, name) => $"Replaced {count:N0} missing {(count == 1 ? "prefab" : "prefabs")} in {name}.");
+    }
+
+    private void EditMissing(World world, string label, Func<EditSession, (PlacedPoiGroup Group, int Count)?> change, Func<int, string, string> done)
+    {
+        (PlacedPoiGroup Group, int Count)? result = null;
+        if (!Run(world, label, session => result = change(session)) || result is not var (group, count)) return;
+        // The selected piece can be one of those that went.
+        Select(world.Prefabs.First(p => p.Group == group));
+        _vm.Status = done(count, group.Name);
+    }
+
     private PrefabGroup CaptureGroup(World world, PrefabInstance member, bool shown = false)
     {
         var bridges = Bridges?.Invoke();
@@ -826,6 +863,7 @@ public sealed class PrefabToolController
         _vm.SelectedMapPrefabName = p?.Name ?? "";
         _vm.HasPrefabSelection = p is not null;
         _vm.SelectionText = "";
+        _vm.MissingPieces = [];
         if (p is null)
         {
             _vm.SelectedMapFacts = PrefabCardFacts.Empty;
@@ -834,11 +872,16 @@ public sealed class PrefabToolController
         if (p.Group is { } group && World is { } groupWorld)
         {
             var members = groupWorld.ShownPrefabs.Where(m => m.Group == group).ToArray();
-            var bounds = members.Aggregate(GridRect.Empty, (r, m) => r.Union(PlacedGroupSites.Footprint(groupWorld, m, Library)));
+            var bounds = PlacedGroupSites.BoundsOf(groupWorld, Library, group, members);
             var layout = CaptureGroup(groupWorld, p, shown: true).Layout(0, 0, 0);
             ShowGroup(groupWorld, layout with { Prefabs = layout.Prefabs.Where(t => t.Prefab.Group == group).ToArray() }, []);
             _vm.SelectedMapFacts = PrefabCardText.Group(members.Length, bounds.X1 - bounds.X0, bounds.Z1 - bounds.Z0,
                 group.Ground, layout.Prefabs.Count - members.Length);
+            var missing = MissingIn(group, members);
+            int missingCount = missing.Sum(m => m.Count);
+            _vm.CanRemoveMissing = missingCount < members.Length;
+            _vm.MissingPiecesWarning = MissingGroupPieces.CardWarning(missingCount, members.Length);
+            _vm.MissingPieces = missing;
             return;
         }
         var info = Library.Find(p.Name);
@@ -964,6 +1007,7 @@ public sealed class PrefabToolController
         _map.SelectedSpawn = null;
         _vm.SelectionText = "";
         _vm.SelectedMapFacts = PrefabCardFacts.Empty;
+        _vm.MissingPieces = [];
         _vm.HasPrefabSelection = false;
         if (_vm.IsPrefabTool) Select(_selected);
         else if (_vm.SelectedTool == EditorTool.Spawn) SelectSpawn(_selectedSpawn);

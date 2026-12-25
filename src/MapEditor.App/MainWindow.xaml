@@ -5966,7 +5966,7 @@
                                 </Button>
                             </StackPanel>
                         </Border>
-                        <ScrollViewer VerticalScrollBarVisibility="Auto">
+                        <ScrollViewer x:Name="PrefabCardScroll" VerticalScrollBarVisibility="Auto">
                             <StackPanel>
                                 <StackPanel.Style>
                                     <Style TargetType="StackPanel">
@@ -5980,6 +5980,33 @@
                                     </Style>
                                 </StackPanel.Style>
                                 <ContentControl Content="{Binding CardPrefab}" Style="{StaticResource PrefabPreview}" MaxHeight="200" />
+                                <!-- First on the card, so it shows in a short window too (#859). -->
+                                <StackPanel Margin="0,8,0,4" Visibility="{Binding ShowMissingPieces, Converter={StaticResource BoolToVisibility}}">
+                                    <DockPanel Margin="3,0">
+                                        <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.ActivityIssues}" Style="{StaticResource IconPath}" Width="16" Height="16" Margin="0,1,9,0"
+                                              VerticalAlignment="Top" Stroke="{DynamicResource SystemFillColorCautionBrush}" />
+                                        <TextBlock Text="{Binding MissingPiecesWarning}" Style="{StaticResource InfoCardText}" />
+                                    </DockPanel>
+                                    <Button Content="Replace missing..." Style="{StaticResource InfoCardButton}" Margin="0,8,0,0" Click="ReplaceMissing_Click"
+                                            ToolTip="Pick a prefab to take the place of each missing one" AutomationProperties.Name="Replace missing prefabs" />
+                                    <Button Content="Remove missing pieces" Style="{StaticResource InfoCardButton}" Margin="0,6,0,0" Click="RemoveMissing_Click"
+                                            IsEnabled="{Binding CanRemoveMissing}" ToolTip="{Binding RemoveMissingTip}" ToolTipService.ShowOnDisabled="True"
+                                            AutomationProperties.Name="Remove missing pieces" AutomationProperties.HelpText="{Binding RemoveMissingTip}" />
+                                    <ScrollViewer VerticalScrollBarVisibility="Auto" MaxHeight="132" Focusable="False" Margin="0,6,0,0"
+                                                  PreviewMouseWheel="MissingPieces_PreviewMouseWheel">
+                                        <ItemsControl ItemsSource="{Binding MissingPieces}" Focusable="False" Margin="3,0,8,0" AutomationProperties.Name="Missing prefabs">
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <DockPanel Margin="0,4">
+                                                        <TextBlock DockPanel.Dock="Right" Text="{Binding CountText, StringFormat=× {0}}" Margin="12,0,0,0" FontSize="13"
+                                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
+                                                        <TextBlock Text="{Binding Name}" Style="{StaticResource InfoCardText}" />
+                                                    </DockPanel>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
+                                </StackPanel>
                                 <DockPanel>
                                     <DockPanel.Style>
                                         <Style TargetType="DockPanel">
