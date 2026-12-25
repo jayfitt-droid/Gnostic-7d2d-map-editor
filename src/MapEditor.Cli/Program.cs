@@ -170,13 +170,7 @@ static int New(string output, string[] args)
     }
 
     var stamps = install is null ? StampLibrary.Empty : StampLibrary.Load(install);
-    const string missingTemplate = "No main.ttw template found; generate any world in the game once first.";
     var template = LevelFile.LoadTemplate(install, out var templateSource);
-    if (template is null)
-    {
-        Console.Error.WriteLine(missingTemplate);
-        return 1;
-    }
 
     var styles = parsed.Edges.ToUpperInvariant().Select(c => c switch { 'W' => EdgeStyle.Water, 'N' => EdgeStyle.None, _ => EdgeStyle.Land }).ToArray();
     // The coast's seed comes from the world seed, as in the New World dialog.
@@ -203,7 +197,6 @@ static int New(string output, string[] args)
             r => Console.WriteLine($"{r.Time.TotalSeconds,5:0.0} s  {r.Summary}"));
     }
     var preparation = PrepareWorldWrite(world, install);
-    if (preparation.Outcome == ExportPreparation.Status.NoTemplate) Console.Error.WriteLine(missingTemplate);
     if (preparation.Outcome != ExportPreparation.Status.Ready) return 1;
     WorldWriter.Write(world, output, new WorldWriteOptions
     {
@@ -376,7 +369,7 @@ static void PrintNewSummary(NewArguments parsed, BiomeTable biomes, uint color, 
                           + $"{world.Prefabs.Count:N0} prefabs, {world.Spawns.Count} spawns");
     if (parsed.Project is not null) Console.WriteLine($"Saved the project to {Path.GetFullPath(parsed.Project)}");
     Console.WriteLine(templateSource is null
-        ? "Wrote a new main.ttw for game 2.x."
+        ? "Wrote a new main.ttw."
         : $"main.ttw from {templateSource.Path} ({templateSource.GameVersion})");
 }
 
@@ -654,7 +647,7 @@ static int RoundTrip(string folder, string output, bool overwrite)
     Console.WriteLine($"read   {sw.Elapsed.TotalSeconds,6:0.00} s");
 
     sw.Restart();
-    WorldWriter.Write(original, output, new WorldWriteOptions { Overwrite = overwrite });
+    WorldWriter.Write(original, output, new WorldWriteOptions { Overwrite = overwrite, CopyLevel = true });
     Console.WriteLine($"write  {sw.Elapsed.TotalSeconds,6:0.00} s");
 
     sw.Restart();
@@ -694,11 +687,9 @@ static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary
 {
     var sw = Stopwatch.StartNew();
     var preparation = PrepareWorldWrite(world, install);
-    if (preparation.Outcome == ExportPreparation.Status.NoTemplate)
-        return BadArguments("No compatible main.ttw template found. Generate a world in the selected game, then export again.");
     if (preparation.Outcome != ExportPreparation.Status.Ready) return 1;
     world.Name = Path.GetFileName(Path.GetFullPath(output));
-    string? folderGuid = preparation.ReplacedLevel ? LevelFile.ReadWorldGuid(output, preparation.Template) : null;
+    string? folderGuid = preparation.ReadFolderGuid(output);
     WorldWriter.Write(world, output, new WorldWriteOptions
     {
         Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = preparation.Template,

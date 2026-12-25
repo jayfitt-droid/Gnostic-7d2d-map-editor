@@ -117,14 +117,14 @@ public static class WorldValidator
     public const int WetPercent = 25;
 
     /// <param name="biomes">The game's biomes, to name the biome under a trader; the vanilla ones when null.</param>
-    public static List<ValidationIssue> Validate(World world, PrefabLibrary library, bool hasLevelTemplate = true, BiomeTable? biomes = null)
+    public static List<ValidationIssue> Validate(World world, PrefabLibrary library, BiomeTable? biomes = null)
     {
         var issues = new List<ValidationIssue>();
         CheckStarterTrader(world, library, biomes ?? BiomeTable.Vanilla, issues);
 
-        if (!world.ExtraFiles.ContainsKey(WorldFiles.Level) && !hasLevelTemplate)
-            issues.Add(new(IssueSeverity.Error, "No main.ttw, and none was found to copy. Generate any world in the game once.",
-                Check: "Level file", Subject: "No main.ttw"));
+        if (LevelFile.ShowsNoGround(world.ExtraFiles.GetValueOrDefault(WorldFiles.Level)))
+            issues.Add(new(IssueSeverity.Warning, "With this world's main.ttw, the game shows no ground. Export the world to replace the file.",
+                Check: "Level file", Subject: "Wrong main.ttw"));
         if (world.Size % 512 != 0)
             issues.Add(new(IssueSeverity.Warning, $"The world is {world.Size} m; the game expects a multiple of 512.",
                 Check: "World size", Subject: "Not a multiple of 512", Value: FormattableString.Invariant($"{world.Size} m"), ValueName: "Size"));

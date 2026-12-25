@@ -362,7 +362,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
     /// <summary>
     /// Whether writing to <paramref name="folder"/> needs a new level GUID in main.ttw: true for a folder the world was
     /// neither read from nor last written to, so the game does not take it for the same world. The writer still keeps
-    /// the world GUID of a main.ttw already in the folder for the same game version (#593).
+    /// the world GUID of a main.ttw already in the folder for the same game version, or of a wrong one (#593).
     /// </summary>
     public bool NeedsNewLevelGuid(string folder) =>
         !WorldFiles.SameFolder(folder, SourcePath) && !WorldFiles.SameFolder(folder, ExportFolder);
@@ -445,7 +445,7 @@ public sealed class ProjectDocument(UndoStack undo, AutosaveStore autosaves)
 
     /// <summary>
     /// An export wrote <paramref name="folder"/>. A project has something new to save only if the export went to a new
-    /// folder, changed data the project saves (<paramref name="savedChanged"/>: a new level GUID, an added main.ttw or
+    /// folder, changed data the project saves (<paramref name="savedChanged"/>: a new level GUID, an added or replaced main.ttw or
     /// an added spawn point), or wrote unsaved edits: undoing them goes back to the save point, but the export then
     /// differs from the project, and the saved export status must say so. For a project with no unsaved edits, the new
     /// export status alone is not something to save: the next save stores it (#407). Returns true if a project is open.
