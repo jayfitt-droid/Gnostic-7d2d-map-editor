@@ -2062,7 +2062,9 @@ public sealed partial class MapView : FrameworkElement
                     // Skip work no longer needed: old layers, off screen, or superseded by a newer edit.
                     if (renderer is null || key.Generation != _generation || !_wanted.Contains(key) || epoch != Epoch(key)) continue;
                     renderer.RenderTile(key.Level, key.X, key.Y, (MapLayers)_layers, buffer, _mountainRangePreview);
-                    if (key.Generation != _generation || epoch != Epoch(key)) continue;
+                    if (key.Generation != _generation) continue;
+                    // A newer edit may have touched the tile meanwhile. It is still shown, with its old epoch, so the
+                    // ground keeps up with a fast stroke; the redraw below sees that epoch and asks for the current one.
                     var bitmap = BitmapSource.Create(MapRenderer.TileSize, MapRenderer.TileSize, 96, 96,
                         PixelFormats.Pbgra32, null, buffer, MapRenderer.TileSize * 4);
                     bitmap.Freeze();

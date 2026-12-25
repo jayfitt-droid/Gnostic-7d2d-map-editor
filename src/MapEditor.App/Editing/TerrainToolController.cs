@@ -1,6 +1,8 @@
+using System.Diagnostics;
 using System.Numerics;
 using System.Windows;
 using System.Windows.Input;
+using System.Windows.Threading;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Model;
@@ -17,7 +19,10 @@ public sealed class TerrainToolController
     private World? _world;
     private EditSession? _session;
     private EditorTool _strokeTool;
-    private Point _last; // grid coords (x east, z north) of the previous dab
+    private Point _last; // grid coords (x east, z north) of the last dab asked for
+    private static readonly TimeSpan SliceBudget = TimeSpan.FromMilliseconds(12);
+    private readonly DabQueue<(Point At, Func<Point, GridRect> Dab)> _dabs; // asked for by the open stroke, not made yet
+    private bool _sliceQueued;
     private Noise? _noise;
     private Erosion.Stroke? _erosion;
     private int _erosionSeed;
@@ -31,6 +36,8 @@ public sealed class TerrainToolController
         _map = map;
         _vm = vm;
         _edits = edits;
+        var clock = Stopwatch.StartNew();
+        _dabs = new(dab => _map.InvalidateRegion(dab.Dab(dab.At)), () => clock.Elapsed);
         _map.ToolInput += OnToolInput;
     }
 
@@ -137,15 +144,15 @@ public sealed class TerrainToolController
         if (tool == EditorTool.Flatten && !_vm.FlattenLocked && world.Height.Contains((int)grid.X, (int)grid.Y))
             _vm.FlattenHeight = SampleFlattenHeight(world, grid);
 
-        Apply(_ =>
+        if (tool == EditorTool.Stamp)
+            Apply(_ => PlaceStamp(world, grid));
+        else if (tool == EditorTool.Water)
+            Apply(_ => FillWater(world, grid));
+        else
         {
-            if (tool == EditorTool.Stamp)
-                PlaceStamp(world, grid);
-            else if (tool == EditorTool.Water)
-                FillWater(world, grid);
-            else
-                Dab(world, grid);
-        });
+            _dabs.Add((grid, BrushDab(world)));
+            MakeSlice();
+        }
         _last = grid;
     }
 
@@ -160,6 +167,24 @@ public sealed class TerrainToolController
         }
     }
 
+    /// <summary>
+    /// Makes queued dabs for a short while. The rest wait for the next mouse move or until the window has dealt with
+    /// input and drawing, whichever comes first, so a slow brush can't freeze it.
+    /// </summary>
+    private void MakeSlice()
+    {
+        if (_dabs.IsEmpty) return;
+        Apply(_ => _dabs.MakeSlice(SliceBudget));
+        if (_dabs.IsEmpty || _sliceQueued) return;
+        _sliceQueued = true;
+        // Below Input and Render. Once the stroke has ended the queue is empty, and this does nothing.
+        _map.Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            _sliceQueued = false;
+            MakeSlice();
+        });
+    }
+
     private BrushTip StrokeTip => _strokeTool == EditorTool.Road ? _vm.RoadEraserTip : _vm.BrushTip;
 
     private void StrokeTo(World world, Point grid)
@@ -168,42 +193,45 @@ public sealed class TerrainToolController
         double spacing = Math.Max(1, StrokeTip.Radius * 0.25);
         var delta = grid - _last;
         double length = delta.Length;
-        if (length < spacing) return;
-        int steps = (int)(length / spacing);
-        var from = _last;
-        Apply(_ =>
+        if (length >= spacing)
         {
+            int steps = (int)(length / spacing);
+            var dab = BrushDab(world);
             for (int i = 1; i <= steps; i++)
-                Dab(world, from + delta * (i * spacing / length));
-        });
-        _last += delta * (steps * spacing / length);
+                _dabs.Add((_last + delta * (i * spacing / length), dab));
+            _last += delta * (steps * spacing / length);
+        }
+        MakeSlice();
     }
 
-    private void Dab(World world, Point grid)
+    /// <summary>
+    /// Makes a dab of the stroke's tool at a point, with the brush settings as they are now: the dab may be made later.
+    /// Returns the cells to redraw.
+    /// </summary>
+    private Func<Point, GridRect> BrushDab(World world)
     {
         var tip = StrokeTip;
         switch (_strokeTool)
         {
             case EditorTool.Erode:
-                // Keep advancing across strokes as well as within a stroke. The hydraulic tile hash mixes each seed.
-                _erosionSeed = unchecked(_erosionSeed + 1);
-                var erosion = new ErosionSettings((float)_vm.BrushStrength, _erosionSeed, _vm.ErodeWater,
-                    _vm.ErodeWeather, _vm.SeaLevel);
-                _erosion ??= new Erosion.Stroke(world, _vm.Prefabs, StoredPrefabs?.Invoke());
-                _map.InvalidateRegion(_erosion.Dab((float)grid.X, (float)grid.Y, tip, erosion, _session!));
-                return;
+                var erosion = new ErosionSettings((float)_vm.BrushStrength, 0, _vm.ErodeWater, _vm.ErodeWeather, _vm.SeaLevel);
+                return at =>
+                {
+                    // Keep advancing across strokes as well as within a stroke. The hydraulic tile hash mixes each seed.
+                    _erosionSeed = unchecked(_erosionSeed + 1);
+                    _erosion ??= new Erosion.Stroke(world, _vm.Prefabs, StoredPrefabs?.Invoke());
+                    return _erosion.Dab((float)at.X, (float)at.Y, tip, erosion with { Seed = _erosionSeed }, _session!);
+                };
             case EditorTool.Biome:
-                if (_vm.SelectedBiome is { } biome)
-                    _map.InvalidateRegion(LayerPaint.PaintBiome(world, (float)grid.X, (float)grid.Y, tip, biome.Color,
-                        _session!, blend: (float)(_vm.BiomeBrushBlend / 100), seed: _biomeStrokeSeed,
-                        jitter: (float)(_vm.BiomeBrushJitter / 100)));
-                return;
+                if (_vm.SelectedBiome is not { } biome) return _ => GridRect.Empty;
+                uint color = biome.Color;
+                float blend = (float)(_vm.BiomeBrushBlend / 100), jitter = (float)(_vm.BiomeBrushJitter / 100);
+                return at => LayerPaint.PaintBiome(world, (float)at.X, (float)at.Y, tip, color, _session!, blend: blend,
+                    seed: _biomeStrokeSeed, jitter: jitter);
             case EditorTool.Radiation:
-                _map.InvalidateRegion(LayerPaint.PaintRadiation(world, (float)grid.X, (float)grid.Y, tip, _erase, _session!));
-                return;
+                return at => LayerPaint.PaintRadiation(world, (float)at.X, (float)at.Y, tip, _erase, _session!);
             case EditorTool.Road:
-                _map.InvalidateRegion(RoadOp.Erase(world, (float)grid.X, (float)grid.Y, tip, _session!));
-                return;
+                return at => RoadOp.Erase(world, (float)at.X, (float)at.Y, tip, _session!);
         }
 
         var mode = _strokeTool switch
@@ -217,8 +245,7 @@ public sealed class TerrainToolController
         var settings = new BrushSettings(mode, tip.Radius, (float)_vm.BrushStrength,
             (float)_vm.FlattenHeight, NoiseScale: (float)_vm.NoiseScale, Shape: tip.Shape, Falloff: tip.Falloff,
             RotationDegrees: tip.RotationDegrees);
-        var rect = TerrainBrush.Dab(world.Height, (float)grid.X, (float)grid.Y, settings, _session!, _noise);
-        _map.InvalidateRegion(rect);
+        return at => TerrainBrush.Dab(world.Height, (float)at.X, (float)at.Y, settings, _session!, _noise);
     }
 
     private void PlaceStamp(World world, Point grid)
@@ -459,6 +486,8 @@ public sealed class TerrainToolController
     /// <summary>Commits the open stroke as one undo step if it changed anything.</summary>
     public void EndStroke()
     {
+        // The dabs still waiting belong to the stroke. If one fails, the stroke is rolled back and there is nothing to commit.
+        if (!_dabs.IsEmpty) Apply(_ => _dabs.MakeAll());
         if (_session is not { } session) return;
         _session = null;
         _noise = null;
