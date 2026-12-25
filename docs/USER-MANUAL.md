@@ -1538,7 +1538,7 @@ The game keeps the chunks that it already generated in a saved game. To see all 
 
 ## 10. Keyboard shortcuts
 
-Press **F1** in the editor to see this list.
+Press **F1** in the editor to see this list. In the **Keyboard Shortcuts** window, type an action or a key in the search box, for example `save` or `ctrl+s`. To see one group only, click its category, for example **Brushes**.
 
 | Key | Action |
 |---|---|
