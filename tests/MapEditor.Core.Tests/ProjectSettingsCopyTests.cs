@@ -54,6 +54,7 @@ public sealed class ProjectSettingsCopyTests
         Regex.Replace(path, @"\[\d+\]", "[]") is
             "LandGuide.Image" or // The guide bytes are loaded once, then only read by the map, trace and save code.
             "Bridges[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
+            "Generator.Sites[].Outskirts.Ground" or "Generator.DrawnOutskirts[].Ground" or
             "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground"; // GroundRecord encodes replacement buffers.
 
     private sealed record Node(string Path, object? Value, object? Reference = null, Action? Edit = null);

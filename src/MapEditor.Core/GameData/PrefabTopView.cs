@@ -1,4 +1,3 @@
-using System.Text;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.GameData;
@@ -58,58 +57,8 @@ public static class PrefabTopViewReader
     };
 
     /// <summary>The top view of the prefab whose .tts is at <paramref name="ttsPath"/>, or null if it can't be read.</summary>
-    public static PrefabTopView? Read(string ttsPath, int yOffset)
-    {
-        string nim = Path.ChangeExtension(ttsPath, null) + ".blocks.nim";
-        if (!File.Exists(ttsPath) || !File.Exists(nim)) return null;
-        try
-        {
-            var names = ReadNames(nim);
-            using var stream = File.OpenRead(ttsPath);
-            using var reader = new BinaryReader(stream);
-            if (reader.ReadUInt32() != 0x00737474) return null; // "tts\0"
-            uint version = reader.ReadUInt32();
-            if (version < 13) return null;
-            int sx = reader.ReadInt16(), sy = reader.ReadInt16(), sz = reader.ReadInt16();
-            if (sx <= 0 || sy <= 0 || sz <= 0) return null;
-            // A damaged header can claim billions of blocks; the biggest game prefabs hold a few million (#22).
-            long blocks = (long)sx * sy * sz;
-            if (blocks > MaxBlocks) return null;
-            int count = (int)blocks;
-            var raw = reader.ReadBytes(count * 4);
-            if (raw.Length < count * 4) return null;
-            // Version 18 widened the block type from 15 to 16 bits.
-            uint typeMask = version >= 18 ? 0xFFFFu : 0x7FFFu;
-            return Draw(raw, sx, sy, sz, typeMask, names, -yOffset);
-        }
-        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or EndOfStreamException or DecoderFallbackException
-            or InvalidDataException or FormatException)
-        {
-            return null;
-        }
-    }
-
-    /// <summary>
-    /// The most blocks a .tts may hold to be drawn: 256 MiB of block data, about three times the biggest game prefab.
-    /// </summary>
-    internal const long MaxBlocks = 1L << 26;
-
-    /// <summary>The block name map: an int version, a count, then (int id, string name) pairs.</summary>
-    private static Dictionary<int, string> ReadNames(string path)
-    {
-        using var reader = new BinaryReader(File.OpenRead(path), Encoding.UTF8);
-        reader.ReadInt32();
-        int count = reader.ReadInt32();
-        // A damaged count isn't trusted to size the table; the reads below end the file soon enough (#22).
-        if (count < 0) throw new InvalidDataException("The block name map has a negative count.");
-        var names = new Dictionary<int, string>(Math.Min(count, 1 << 16));
-        for (int i = 0; i < count; i++)
-        {
-            int id = reader.ReadInt32();
-            names[id] = reader.ReadString();
-        }
-        return names;
-    }
+    public static PrefabTopView? Read(string ttsPath, int yOffset) =>
+        PrefabBlocks.Read(ttsPath) is { } b ? Draw(b.Raw, b.SizeX, b.SizeY, b.SizeZ, b.TypeMask, b.Names, -yOffset) : null;
 
     private static PrefabTopView Draw(byte[] raw, int sx, int sy, int sz, uint typeMask, Dictionary<int, string> names, int groundY)
     {

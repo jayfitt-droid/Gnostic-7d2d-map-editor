@@ -11,6 +11,7 @@ using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Tests;
 
@@ -683,6 +684,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         [typeof(EdgeStyle)] = "None=0 Land=1 Water=2",
         [typeof(FeatureKind)] = "Lake=0 River=1 Canyon=2 Crater=3",
         [typeof(GeneratorStage)] = "Terrain=0 TownSites=1 Features=2 Highways=3 Wilderness=4 Spawns=5",
+        [typeof(OutskirtMethod)] = "Flow=0 Buildings=1",
         [typeof(HighwayKind)] = "Highway=0 Ring=1 Country=2 JoinUp=3 Bridge=4",
         [typeof(LandShapeKind)] = "Edges=0 Island=1 Archipelago=2 Peninsula=3 Drawn=4",
         [typeof(MapEdge)] = "North=0 East=1 South=2 West=3",

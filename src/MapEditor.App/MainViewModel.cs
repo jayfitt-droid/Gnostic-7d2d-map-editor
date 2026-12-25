@@ -8,6 +8,7 @@ using MapEditor.Core.Layout;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 using MapEditor.Core.Rendering;
 
 namespace MapEditor.App;
@@ -892,6 +893,7 @@ public sealed partial class MainViewModel : ObservableObject
             {
                 Townships.Clear();
                 foreach (var t in value.BuildableTownships) Townships.Add(t);
+                if (OrganicTown.Entry(value) is { } organic) Townships.Add(organic);
                 SelectedTownship = Townships.FirstOrDefault(t => t.Name == keep) ?? Townships.FirstOrDefault();
             }
             finally

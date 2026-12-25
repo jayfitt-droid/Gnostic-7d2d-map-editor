@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Generate;
 
@@ -280,8 +281,25 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         foreach (var placed in world.Prefabs.Where(p => p.Group?.Stage is not null).GroupBy(p => p.Group!))
             sites.Add((PlacedGroupSites.For(world, data.Prefabs, placed).Areas,
                 GroupSiteStage.GapCells(PoiGroupRequest.Find(placed.Key.Stage!.Key, data.Groups)?.File.Rules)));
+        sites.AddRange(DrawnOutskirts().Select(o => ((IEnumerable<GridRect>)[o.Area], 1)));
         return cells.KeepClear(sites);
     }
+
+    /// <summary>The outskirts drawn with the Town tool whose town still stands: it can be deleted by hand.</summary>
+    private List<TownOutskirts> DrawnOutskirts()
+    {
+        if (settings.DrawnOutskirts.Count == 0) return [];
+        var tiles = world.Prefabs.Where(p => p.Group is null && data.Prefabs.Find(p.Name) is { IsStreetTile: true })
+            .Select(p => PrefabPlacer.Footprint(world, p, data.Prefabs)).ToList();
+        return [.. settings.DrawnOutskirts.Where(o => tiles.Any(t => GroupGroundEdit.Overlaps(t, o.Area)))];
+    }
+
+    /// <summary>
+    /// The towns for the stages that build round them: the sites, and the organic towns drawn with the Town tool, whose
+    /// outskirts are theirs to keep clear just the same.
+    /// </summary>
+    private List<TownSite> AllSites() =>
+        [.. settings.Sites, .. DrawnOutskirts().Select(o => new TownSite { Outskirts = o, Land = [.. TownCells.Touched([o.Area]).Select(c => new[] { c.Cx, c.Cz })] })];
 
     private int TakeDownGroups(GridRect? region, EditSession session) => TownOutput.TakeDownGroups(world, data.Prefabs,
         TownOutput.GroupsUnder(world, data.Prefabs, region), session, bridges, settings);
@@ -312,7 +330,17 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     private List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TraderMode traders,
         IReadOnlyList<GroupSite> groups, CancellationToken cancel) =>
         TownSiteStage.PlanTowns(world, data.Prefabs, data.Mixer, data.Biomes, KeepOffGroups(cells, groups), sites, cancel, traders,
-            [.. groups.SelectMany(s => FindGroup(s) is { } group ? GroupSiteStage.Members(world, s, group) : [])]);
+            GroupMembers(groups));
+
+    private List<PrefabInstance> GroupMembers(IReadOnlyList<GroupSite> groups) =>
+        [.. groups.SelectMany(s => FindGroup(s) is { } group ? GroupSiteStage.Members(world, s, group) : [])];
+
+    /// <summary>
+    /// A draft of the outskirts of the organic towns among <paramref name="towns"/>, planned but not built yet, or null when
+    /// there are none. Reads the world, so call it while nothing edits that.
+    /// </summary>
+    public TownsDraft? DraftOutskirts(IReadOnlyList<PlannedTown> towns) =>
+        towns.Any(TownsDraft.HasOutskirts) ? new TownsDraft(world, data, towns, GroupMembers(settings.GroupSites)) : null;
 
     /// <summary>Whether a town re-roll would take generated output out of the world.</summary>
     public static bool TownRerollNeedsTakeDown(GeneratorSettings settings, World world) =>
@@ -413,6 +441,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         groupNotes.AddRange(skipped);
         int placed = PlaceGroups(ready, groupNotes, session, cancel);
         TownSiteStage.Build(world, data.Prefabs, towns, session, cancel);
+        BuildOutskirts(towns, session, cancel);
         changes = RestoreBridges(taken, session, changes);
         if (featuresOut > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
         settings.GroupSites = [];
@@ -420,6 +449,19 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         SetCompletion(GeneratorStage.TownSites, groupNotes.Count == 0 || TownOutput.HasBuilt(settings, world));
         RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         return new(new(towns, featuresInTheWay) { Groups = placed, GroupNotes = groupNotes }, changes, towns.Count, notes);
+    }
+
+    /// <summary>Builds the outskirts of the organic towns, once every core stands, so their POIs count all the others.</summary>
+    private void BuildOutskirts(IReadOnlyList<PlannedTown> towns, EditSession session, CancellationToken cancel)
+    {
+        foreach (var (site, plan) in towns.Where(TownsDraft.HasOutskirts))
+        {
+            cancel.ThrowIfCancellationRequested();
+            if (OutskirtStage.Build(world, data.Prefabs, data.Mixer, data.Biomes, plan.Township, site.Seed, [.. plan.Tiles.Select(t => t.Cells)],
+                    TownsDraft.LandOf(site), [], session) is not { } built) continue;
+            site.Outskirts = built.Built;
+            plan.PoiCount += built.Plan.Lots.Count;
+        }
     }
 
     // The tool bridges are down here but still listed, so their ground must not count as standing.
@@ -466,7 +508,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var groups = LiftForTakeDown(GeneratorStage.Highways, session, takeBridges: true, featureAreas);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session, groups.StandingSites);
         var result = FeatureStage.Run(world, settings.Features.Clone(), settings.PlacedFeatures, data.Stamps, data.Mixer,
-            data.Prefabs, settings.Sites, settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel,
+            data.Prefabs, AllSites(), settings.TerrainPlan, settings.Terrain.BaseHeight, session, progress, cancel,
             settings.GroundOffset, groups);
         changes = RestoreBridges(taken, session, changes with { Features = result.Removed });
         SetCompletion(GeneratorStage.Features);
@@ -488,7 +530,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var options = settings.Highways.Clone();
         var result = HighwayStage.Run(world, options, settings.PlacedRoads, data.Prefabs, data.Mixer,
-            settings.Sites, session, progress, cancel, BridgeAreas(taken), settings.SeaLevel);
+            AllSites(), session, progress, cancel, BridgeAreas(taken), settings.SeaLevel);
         return FinishHighways(session, taken, changes, result with { Removed = result.Removed + changes.Highways }, options.Seed);
     }
 
@@ -532,7 +574,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return new(plan, changes, plan.Roads.Length, plan.Notes);
 
         RoadPlan PlanOnBareGround(List<PlacedBridge> taken) =>
-            HighwayStage.Plan(world, options, data.Prefabs, data.Mixer, settings.Sites, progress, cancel,
+            HighwayStage.Plan(world, options, data.Prefabs, data.Mixer, AllSites(), progress, cancel,
                 BridgeAreas(taken), settings.SeaLevel, newSeed is null ? null : settings.RoadPlan);
     }
 
@@ -543,7 +585,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         GeneratorEditState.Touch(session, settings);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
         var buildPlan = plan with { DeckWrecks = settings.Highways.DeckWrecks };
-        var result = HighwayStage.Build(world, buildPlan, settings.PlacedRoads, data.Prefabs, data.Mixer, settings.Sites,
+        var result = HighwayStage.Build(world, buildPlan, settings.PlacedRoads, data.Prefabs, data.Mixer, AllSites(),
             session, progress, cancel) with { Removed = changes.Highways };
         return FinishHighways(session, taken, changes, result, plan.Seed);
     }
@@ -557,7 +599,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         settings.RoadPlan = null;
     }
 
-    public List<HighwayStage.Town> ReadRoadTowns() => HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, settings.Sites);
+    public List<HighwayStage.Town> ReadRoadTowns() => HighwayStage.ReadTowns(world, data.Prefabs, data.Mixer, AllSites());
 
     public bool RemovePlannedRoad(EditSession session, int index)
     {
@@ -647,7 +689,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int removed = _addOnly ? 0 : settings.PlacedWilderness.Count(p => !p.ByHand && p.Drawn);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Wilderness, session);
         var result = WildernessStage.Run(world, settings.Wilderness.Clone(), settings.PlacedWilderness, data.Prefabs, data.Mixer,
-            data.Biomes, settings.Sites, session, progress, cancel, BridgeAreas(taken));
+            data.Biomes, AllSites(), session, progress, cancel, BridgeAreas(taken));
         result = result with { Removed = result.Removed + removed };
         changes = RestoreBridges(taken, session, changes with { Wilderness = drawn });
         SetCompletion(GeneratorStage.Wilderness, settings.PlacedWilderness.Count > 0);
@@ -659,7 +701,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         GeneratorEditState.Touch(session, settings);
         var result = SpawnStage.Run(world, settings.Spawns.Clone(), settings.PlacedSpawns, data.Prefabs, data.Biomes,
-            settings.Sites, settings.PlacedWilderness, session, cancel);
+            AllSites(), settings.PlacedWilderness, session, cancel);
         SetCompletion(GeneratorStage.Spawns, settings.PlacedSpawns.Count > 0);
         return new(result, new StageChanges(Spawns: result.Removed), result.Added, result.Notes);
     }

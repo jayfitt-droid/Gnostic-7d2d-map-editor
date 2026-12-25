@@ -21,12 +21,15 @@ internal static class TownPlanPreview
         }).ToList();
         var pois = new List<Rect>();
         var traders = new List<Rect>();
-        foreach (var p in plan.Prefabs)
+        foreach (var p in plan.Prefabs.Concat(plan.Outskirts?.Lots.Select(l => l.Poi) ?? []))
         {
             if (library.Find(p.Name) is not { IsStreetTile: false, IsPart: false } info) continue;
             var (sx, sz) = info.Footprint(p.Rotation);
             (info.IsTrader ? traders : pois).Add(map.FootprintMapRect(p.Position.X, p.Position.Z, sx, sz));
         }
-        return new TownPreview(selection, tilePreviews, pois, traders, [], []);
+        var streets = plan.Outskirts is not { } outskirts ? []
+            : outskirts.MainStreets.Select(s => s.Points).Concat(outskirts.Streets.Select(s => s.Line))
+                .Select(line => (IReadOnlyList<Point>)line.Select(p => new Point(p.X, world.Size - p.Y)).ToList()).ToList();
+        return new TownPreview(selection, tilePreviews, pois, traders, [], []) { Streets = streets };
     }
 }

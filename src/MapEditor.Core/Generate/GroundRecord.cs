@@ -131,6 +131,13 @@ internal static class GroundRecord
             }
         }
 
+        if (generator?.Sites is { } sites && sites.Any(s => s.Outskirts is not null))
+        {
+            session.TouchList(sites, site => site.Clone(), fullWorld);
+            foreach (var site in sites)
+                if (site.Outskirts is { } outskirts) outskirts.Ground = WithoutHeights(world, outskirts.Ground);
+        }
+
         if (bridges is { Count: > 0 })
         {
             session.TouchList(bridges, bridge => bridge.Clone(), fullWorld);

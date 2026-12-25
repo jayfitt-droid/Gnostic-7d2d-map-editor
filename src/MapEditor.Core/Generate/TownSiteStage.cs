@@ -2,6 +2,8 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
+using System.Text.Json.Serialization;
 
 namespace MapEditor.Core.Generate;
 
@@ -46,13 +48,20 @@ public sealed class TownSiteOptions
     /// </summary>
     public bool CrossBorders { get; set; }
 
+    /// <summary>
+    /// Give each town an even chance to be an organic one: a small core of street tiles with outskirts of curving streets
+    /// (#699). RWG has none.
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Organic { get; set; }
+
     /// <summary>The POI groups the stage places, and how many of each.</summary>
     public List<PoiGroupRequest> Groups { get; set; } = [];
 
     public TownSiteOptions Clone() => new()
     {
         Groups = [.. Groups],
-        Seed = Seed, Rows = [.. Rows.Select(r => r.Clone())], EdgeMargin = EdgeMargin, Traders = Traders, CrossBorders = CrossBorders,
+        Seed = Seed, Rows = [.. Rows.Select(r => r.Clone())], EdgeMargin = EdgeMargin, Traders = Traders, CrossBorders = CrossBorders, Organic = Organic,
     };
 }
 
@@ -85,13 +94,25 @@ public sealed class TownSite
     /// <summary>Outskirt cells the town also takes, kept clear of other towns.</summary>
     public List<int[]> Reserve { get; set; } = [];
 
+    /// <summary>An organic town's cells for its outskirts, kept clear of everything else; empty for a town of street tiles only.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<int[]>? Land { get; set; }
+
+    /// <summary>The outskirts that were built on <see cref="Land"/>, taken down with the town.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public TownOutskirts? Outskirts { get; set; }
+
+    [JsonIgnore] public bool Organic => Land is not null;
+
     public IEnumerable<(int Cx, int Cz)> Core => Cells.Select(c => (c[0], c[1]));
-    public IEnumerable<(int Cx, int Cz)> AllCells => Core.Concat(Reserve.Select(c => (c[0], c[1])));
+    public IEnumerable<(int Cx, int Cz)> AllCells => Core.Concat(Reserve.Select(c => (c[0], c[1])))
+        .Concat(Land?.Select(c => (c[0], c[1])) ?? []);
 
     public TownSite Clone() => new()
     {
         Township = Township, Seed = Seed, Built = Built, Exact = Exact,
         Cells = [.. Cells.Select(c => (int[])c.Clone())], Reserve = [.. Reserve.Select(c => (int[])c.Clone())],
+        Land = Land is null ? null : [.. Land.Select(c => (int[])c.Clone())], Outskirts = Outskirts?.Clone(),
     };
 
     /// <summary>The cells' bounding box, in cells.</summary>
@@ -301,6 +322,7 @@ public static class TownSiteStage
             int retries = 80, smallerRetries = 30;
             bool smaller = false;
             string? biome = null;
+            int noOrganic = -1;
             // Count is the total for the township: built towns are already part of it.
             int made = sites.Count(s => s.Township.Equals(row.Township, StringComparison.OrdinalIgnoreCase));
             int min = Math.Max(1, Math.Min(row.MinTiles, row.MaxTiles)), max = Math.Max(min, row.MaxTiles);
@@ -326,7 +348,14 @@ public static class TownSiteStage
                 }
 
                 TownSite? site = null;
-                if (starts is { Count: > 0 })
+                int townSeed = SeedHash.Mix(options.Seed, rowIndex, i + 7);
+                if (starts is { Count: > 0 } && noOrganic != i && options.Organic && OrganicTown.CanBe(type) && OrganicTown.Chosen(townSeed))
+                {
+                    site = PlanOrganic(cells, buffers, occupied, starts, type, townSeed, rand.Next(min, max + 1), rand);
+                    // Without room for one, it becomes a town of street tiles.
+                    if (site is null) noOrganic = i;
+                }
+                if (site is null && starts is { Count: > 0 })
                 {
                     int size = rand.Next(max >= 10 ? (min + max) / 2 : min, max + 1);
                     int floor = min;
@@ -352,7 +381,7 @@ public static class TownSiteStage
                                 site = new TownSite
                                 {
                                     Township = type.Name,
-                                    Seed = SeedHash.Mix(options.Seed, rowIndex, i + 7),
+                                    Seed = townSeed,
                                     Cells = [.. layout.Select(c => new[] { c.Item1, c.Item2 })],
                                     Reserve = [.. reserve.Select(c => new[] { c.Item1, c.Item2 })],
                                 };
@@ -397,6 +426,42 @@ public static class TownSiteStage
             if (made < row.Count) shortfalls.Add($"{GameNames.Township(row.Township)}: {made} of {row.Count}");
         }
         return new TownSiteResult(sites, shortfalls);
+    }
+
+    /// <summary>
+    /// A compact core for a town of <paramref name="size"/> tiles, with land round it for its outskirts; null when no start
+    /// has enough of it free.
+    /// </summary>
+    private static TownSite? PlanOrganic(TownCells cells, List<GridRect> buffers, HashSet<(int, int)> occupied, List<(int X, int Z)> starts,
+        TownshipType type, int seed, int size, Random rand)
+    {
+        const int ring = OrganicTown.Ring;
+        var (wide, deep) = OrganicTown.CoreFor(size);
+        if (rand.Next(2) == 0) (wide, deep) = (deep, wide);
+        int index = rand.Next(starts.Count);
+        for (int k = 0; k < starts.Count; k++, index = (index + 1) % starts.Count)
+        {
+            var (x, z) = starts[index];
+            List<(int X, int Z)> core = [.. from dz in Enumerable.Range(0, deep) from dx in Enumerable.Range(0, wide) select (x + dx, z + dz)];
+            if (!core.All(c => CheckPos(cells, buffers, c))) continue;
+            var land = new List<(int X, int Z)>();
+            int all = 0;
+            for (int cz = z - ring; cz < z + deep + ring; cz++)
+                for (int cx = x - ring; cx < x + wide + ring; cx++)
+                {
+                    if (core.Contains((cx, cz))) continue;
+                    all++;
+                    if (cells.IsValid(cx, cz) && !Touches(occupied, (cx, cz)) && cx >= 1 && cz >= 1 && cx < cells.Width - 1 && cz < cells.Width - 1) land.Add((cx, cz));
+                }
+            if (land.Count < all * OrganicTown.LeastLand) continue;
+            return new TownSite
+            {
+                Township = type.Name, Seed = seed,
+                Cells = [.. core.Select(c => new[] { c.X, c.Z })],
+                Land = [.. land.Select(c => new[] { c.X, c.Z })],
+            };
+        }
+        return null;
     }
 
     /// <summary>
@@ -478,10 +543,12 @@ public static class TownSiteStage
                 Traders = quotas is null ? 1 : quotas.GetValueOrDefault(site),
                 TraderCaps = quotas is not null,
                 NoOutskirts = site.Exact,
+                Organic = site.Organic,
             };
             var plan = TownGenerator.PlanCells(world, library, mixer, biomes, core, valid, options);
             planned.AddRange(plan.Prefabs);
             earlier.UnionWith(plan.Tiles.Select(t => (t.Cx, t.Cz)));
+            if (site.Land is { } land) earlier.UnionWith(land.Select(c => (c[0], c[1])));
             // The plan's outskirts and gateways are the cells the town really takes, so later towns keep off them
             // and taking the town down finds all of it.
             var coreSet = core.ToHashSet();
@@ -568,8 +635,18 @@ public static class TownSiteStage
         var cells = down.SelectMany(s => s.AllCells).Where(tiles.Contains).ToHashSet();
         session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
         var riders = PlacedGroupSites.Riders(world, library);
-        world.Prefabs.RemoveAll(p => p.Group is null && !riders.Contains(p) && cells.Contains(CellOf(world, p, library)));
-        foreach (var s in down) s.Built = false;
+        // At the edge of a town stands no next tile, so a driveway just past the edge is on none of them.
+        var edges = down.SelectMany(s => s.AllCells).Where(tiles.Contains)
+            .Select(c => new GridRect(c.Cx * Cell - 2, c.Cz * Cell - 2, (c.Cx + 1) * Cell + 2, (c.Cz + 1) * Cell + 2)).ToList();
+        bool OverEdge(PrefabInstance p) => edges.Count > 0 && library.Find(p.Name) is { IsPart: true }
+            && PrefabPlacer.Footprint(world, p, library) is var f && edges.Any(r => Overlaps(r, f));
+        world.Prefabs.RemoveAll(p => p.Group is null && !riders.Contains(p) && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)));
+        foreach (var s in down)
+        {
+            if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, library, outskirts, session);
+            s.Outskirts = null;
+            s.Built = false;
+        }
         return down.Count;
     }
 

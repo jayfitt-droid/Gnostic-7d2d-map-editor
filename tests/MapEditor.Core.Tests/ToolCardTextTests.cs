@@ -25,6 +25,14 @@ public class ToolCardTextTests
         Assert.EndsWith("\nRWG makes a Old West 4 tiles on a world this size.", Facts(Town with { MinTiles = 4, MaxTiles = 4 }));
 
     [Fact]
+    public void Facts_of_an_organic_town_give_its_streets_and_no_size_of_the_games() =>
+        Assert.EndsWith("\n3 link roads, 1 turned off\n3.7 km of streets round the tiles", Facts(Town with { Tiles = 1, OutskirtStreets = 3690 }));
+
+    [Fact]
+    public void Facts_of_an_organic_town_say_that_its_streets_are_being_planned() =>
+        Assert.EndsWith("\n3 link roads, 1 turned off\nPlanning the streets round the tiles…", Facts(Town with { Tiles = 1, PlanningStreets = true }));
+
+    [Fact]
     public void Town_facts_without_traders_replaced_prefabs_parts_or_roads() =>
         Assert.Equal("18 tiles · 42 POIs (0 traders) · 0 parts\nGround 41 m",
             Facts(Town with { Traders = 0, Parts = 0, Replaced = 0, Roads = 0, RoadsOff = 0 }));

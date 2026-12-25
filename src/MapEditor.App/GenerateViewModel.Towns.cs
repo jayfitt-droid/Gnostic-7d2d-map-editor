@@ -4,6 +4,7 @@ using MapEditor.App.Map;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.App;
 
@@ -40,6 +41,17 @@ public sealed partial class GenerateViewModel
         set
         {
             _settings.Towns.CrossBorders = value;
+            Changed();
+        }
+    }
+
+    /// <summary>About half of the towns get streets and POIs round their street tiles (#699).</summary>
+    public bool OrganicTowns
+    {
+        get => _settings.Towns.Organic;
+        set
+        {
+            _settings.Towns.Organic = value;
             Changed();
         }
     }
@@ -84,6 +96,7 @@ public sealed partial class GenerateViewModel
         OnPropertyChanged(nameof(EdgeMarginPercent));
         OnPropertyChanged(nameof(OneTraderPerTown));
         OnPropertyChanged(nameof(TownsCrossBorders));
+        OnPropertyChanged(nameof(OrganicTowns));
     }
 
     [ObservableProperty] private string _townRequestCount = "";
@@ -149,8 +162,20 @@ public sealed partial class GenerateViewModel
     /// <summary>Shows a town plan with the saved sites of its groups.</summary>
     internal void ShowPlan(IReadOnlyList<PlannedTown> towns)
     {
+        // Planned again on the same tiles, an organic town keeps its streets on the map until the new ones are ready.
+        foreach (var town in towns.Where(t => t.Site.Land is not null))
+            if (Planned.FirstOrDefault(t => ReferenceEquals(t.Site, town.Site)) is { } old
+                && old.Plan.Tiles.Select(t => t.Cells).SequenceEqual(town.Plan.Tiles.Select(t => t.Cells)))
+                town.Plan.Outskirts ??= old.Plan.Outskirts;
         Planned = towns;
         PlannedGroups = [.. _settings.GroupSites];
+    }
+
+    /// <summary>Adds the streets and POIs round an organic town's tiles to the plan.</summary>
+    internal void ShowOutskirts(PlannedTown town, OutskirtPlan outskirts)
+    {
+        town.Plan.Outskirts = outskirts;
+        OnPropertyChanged(nameof(PlanText));
     }
 
     internal void HidePlan()
@@ -163,7 +188,7 @@ public sealed partial class GenerateViewModel
     public bool CanEditTownPlan => CanEdit && HasPlan;
 
     public string PlanText => GenerateSettingsText.TownPlan(Planned.Count, Planned.Sum(t => t.Plan.Tiles.Count),
-        Planned.Sum(t => t.Plan.PoiCount), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);
+        Planned.Sum(t => t.Plan.PoiCount + (t.Plan.Outskirts?.Lots.Count ?? 0)), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);
 
     /// <summary>What the town sites stage did last.</summary>
     [ObservableProperty] private string _townStatus = "Not run yet.";

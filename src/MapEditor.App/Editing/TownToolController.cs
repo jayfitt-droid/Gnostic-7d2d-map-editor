@@ -8,6 +8,7 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.App.Editing;
 
@@ -33,6 +34,8 @@ public sealed class TownToolController
     private TownPlan? _plan;
     private bool _choosingDefault;
     private bool _replanPending;
+    private CancellationTokenSource? _planningStreets; // while an organic town's outskirts are planned in the background
+    private bool _buildWhenPlanned;
 
     [Flags]
     private enum Edges { None = 0, West = 1, East = 2, South = 4, North = 8 }
@@ -67,6 +70,8 @@ public sealed class TownToolController
         if (_choosingDefault) return;
         if (e.PropertyName == nameof(MainViewModel.SelectedTownship) && !_vm.LoadingTownships && _vm.SelectedTownship is not null)
             _vm.TownshipPicked = true;
+        if (e.PropertyName is nameof(MainViewModel.SelectedTownship) or nameof(MainViewModel.GeneratorPrefabs) && Organic)
+            ReadPoisAhead();
         if (e.PropertyName == nameof(MainViewModel.IsBusy) && !_vm.IsBusy && _replanPending)
         {
             // Not inside the IsBusy setter: it runs in the busy work's finally block, and a throw there would skip
@@ -120,7 +125,7 @@ public sealed class TownToolController
                 ToggleRoad(road);
                 break;
             case ToolPhase.Move when _resize != Edges.None && e.DragThresholdPassed:
-                _plan = null;
+                DropPlan();
                 _offRoads.Clear();
                 _selection = Resized(_resizeFrom, _resize, grid, world.Size);
                 ShowPreview();
@@ -140,7 +145,7 @@ public sealed class TownToolController
                 if (!e.Modifiers.HasFlag(ModifierKeys.Alt))
                     grid = new Point(TownGenerator.NearestGridLine(grid.X, world.Size), TownGenerator.NearestGridLine(grid.Y, world.Size));
                 _dragStart = grid;
-                _plan = null;
+                DropPlan();
                 _drag = Rect(grid, grid);
                 _selection = Snapped(grid, grid, world.Size);
                 ShowPreview();
@@ -257,6 +262,8 @@ public sealed class TownToolController
             plan.Roads.Add(road);
             _offExits.Remove(ExitOf(road));
         }
+        // The outskirts' streets go round the link roads and branch off them.
+        _ = PlanOutskirtsAsync();
         ShowPreview();
     }
 
@@ -313,18 +320,26 @@ public sealed class TownToolController
         else Replan();
     }
 
+    private void DropPlan()
+    {
+        StopPlanningStreets();
+        _plan = null;
+    }
+
     private void Replan()
     {
-        _plan = null;
+        DropPlan();
         _offRoads.Clear();
         if (World is not { } world || _selection is not { } selection) { ShowPreview(); return; }
-        if (_vm.SelectedTownship is not { } township)
+        if (_vm.SelectedTownship is not { } township || Organic && OrganicTown.TownshipIn(world, _vm.Biomes, _vm.Mixer, selection) is null)
         {
             ShowPreview();
             return;
         }
+        if (Organic) township = OrganicTown.TownshipIn(world, _vm.Biomes, _vm.Mixer, selection)!;
         var options = new TownOptions(township, _vm.TownSeed)
         {
+            Organic = Organic,
             ReplacePrefabs = _vm.TownReplace,
             Bridges = Bridges?.Invoke(),
             ConnectRoads = _vm.TownRoads,
@@ -339,7 +354,64 @@ public sealed class TownToolController
             _plan.Roads.Remove(road);
             _offRoads.Add(road);
         }
+        _ = PlanOutskirtsAsync();
         ShowPreview();
+    }
+
+    private bool Organic => _vm.SelectedTownship is { } picked && OrganicTown.IsEntry(picked);
+
+    /// <summary>
+    /// Plans the streets and POIs round an organic town's tiles in the background, as a big town's take a second or two.
+    /// The tiles show at once and the rest follows. A build asked for meanwhile starts when they are ready.
+    /// </summary>
+    private async Task PlanOutskirtsAsync()
+    {
+        StopPlanningStreets();
+        if (!Organic || World is not { } world || _selection is not { } selection || _plan is not { Tiles.Count: > 0 } plan) return;
+        plan.Outskirts = null;
+        using var request = new CancellationTokenSource();
+        var cancel = request.Token;
+        _planningStreets = request;
+        try
+        {
+            var draft = new OutskirtDraft(world, plan, selection);
+            var (library, mixer, biomes) = (_vm.GeneratorPrefabs, _vm.Mixer, _vm.Biomes);
+            var outskirts = await Task.Run(() => draft.Plan(library, mixer, biomes, cancel), cancel);
+            if (cancel.IsCancellationRequested) return;
+            plan.Outskirts = outskirts;
+        }
+        catch (Exception) when (cancel.IsCancellationRequested)
+        {
+            return;
+        }
+        catch (Exception ex)
+        {
+            App.LogError(ex);
+            Clear();
+            _vm.Status = "Could not plan the streets of the organic town.";
+            return;
+        }
+        bool build = _buildWhenPlanned && !_vm.IsBusy;
+        if (build) _buildWhenPlanned = false;
+        StopPlanningStreets();
+        ShowPreview();
+        if (build) Accept();
+    }
+
+    /// <summary>Stops planning streets for a plan that changed or went away, and forgets a build that waited for them.</summary>
+    private void StopPlanningStreets()
+    {
+        _planningStreets?.Cancel();
+        _planningStreets = null;
+        if (_buildWhenPlanned) _vm.Status = "The town was not built: its plan changed or was cancelled.";
+        _buildWhenPlanned = false;
+    }
+
+    /// <summary>Reads the POIs' entrances while the user draws the box: the first town would wait a second or two for them.</summary>
+    private void ReadPoisAhead()
+    {
+        var library = _vm.GeneratorPrefabs;
+        _ = Task.Run(() => OutskirtDraft.ReadPois(library));
     }
 
     /// <summary>Raised when the Town tool commits a built town.</summary>
@@ -349,18 +421,27 @@ public sealed class TownToolController
     public bool Accept()
     {
         if (World is not { } world || _plan is not { Tiles.Count: > 0 } plan) return false;
-        var session = _edits.Begin(world, $"Build {plan.Township.Name}");
+        if (_planningStreets is not null)
+        {
+            _buildWhenPlanned = true;
+            _vm.Status = "The town is built as soon as its streets are planned.";
+            return true;
+        }
+        string name = Organic ? "organic town" : plan.Township.Name;
+        var session = _edits.Begin(world, $"Build {name}");
         var changed = GridRect.Empty;
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
             {
                 changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s, Bridges?.Invoke(), _vm.Generate.Settings.PlacedWilderness);
                 if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
+                if (!changed.IsEmpty && _selection is { } box)
+                    OutskirtStage.BuildDrawn(world, _vm.GeneratorPrefabs, plan, box, _vm.Generate.Settings.DrawnOutskirts, s);
             })) return true;
         _map.InvalidateRegion(changed);
         _map.InvalidateRegion(session.Bounds);
         if (_edits.Commit(session)) TownBuilt?.Invoke(this, EventArgs.Empty);
-        _vm.Status = $"Built a {plan.Township.Name}: {plan.Tiles.Count} tiles, {plan.PoiCount} POIs"
+        _vm.Status = $"Built {(Organic ? "an" : "a")} {name}: {plan.Tiles.Count} tiles, {plan.PoiCount + (plan.Outskirts?.Lots.Count ?? 0)} POIs"
                      + (plan.TraderCount > 0 ? $" ({plan.TraderCount} trader{(plan.TraderCount == 1 ? "" : "s")})" : "")
                      + (plan.Roads.Count > 0 ? $", {plan.Roads.Count} link road{(plan.Roads.Count == 1 ? "" : "s")}" : "")
                      + (plan.Removed.Count > 0 ? $"; replaced {plan.Removed.Count} prefabs." : ".");
@@ -396,7 +477,7 @@ public sealed class TownToolController
         _resize = Edges.None;
         _drag = null;
         _selection = null;
-        _plan = null;
+        DropPlan();
         _replanPending = false;
         _offExits.Clear();
         _offRoads.Clear();
@@ -479,7 +560,12 @@ public sealed class TownToolController
             return;
         }
         var (min, max) = plan.Township.Tiles;
-        _vm.TownFacts = ToolCardText.TownFacts(new TownFactValues(GameNames.Township(plan.Township.Name), min, max, plan.Tiles.Count, plan.PoiCount,
-            plan.TraderCount, plan.PartCount, plan.Ground, plan.Removed.Count, plan.Roads.Count, _offRoads.Count));
+        var outskirts = plan.Outskirts;
+        _vm.TownFacts = ToolCardText.TownFacts(new TownFactValues(GameNames.Township(plan.Township.Name), min, max, plan.Tiles.Count,
+            plan.PoiCount + (outskirts?.Lots.Count ?? 0), plan.TraderCount, plan.PartCount + (outskirts?.Parts.Count ?? 0), plan.Ground,
+            plan.Removed.Count, plan.Roads.Count, _offRoads.Count)
+        {
+            OutskirtStreets = outskirts?.StreetLength, PlanningStreets = _planningStreets is not null,
+        });
     }
 }

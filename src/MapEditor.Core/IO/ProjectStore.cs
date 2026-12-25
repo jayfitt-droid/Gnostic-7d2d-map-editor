@@ -603,6 +603,8 @@ public static class ProjectStore
         g.Spawns.Biomes.RemoveAll(b => b is null);
         g.Sites ??= [];
         g.Sites.RemoveAll(s => s is null);
+        g.DrawnOutskirts ??= [];
+        g.DrawnOutskirts.RemoveAll(o => o is null);
         g.GroupSites = GroupSite.Normalize(g.GroupSites, size);
         g.PlacedFeatures ??= [];
         g.PlacedFeatures.RemoveAll(f => f is null);

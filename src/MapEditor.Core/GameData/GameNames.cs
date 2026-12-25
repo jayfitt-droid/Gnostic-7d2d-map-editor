@@ -153,7 +153,7 @@ public sealed class GameNames
     }
 
     /// <summary>A township type's friendly name: the editor's own list, else tidied.</summary>
-    public static string Township(string name) => TownshipNames.TryGetValue(name, out var n) ? n : Tidy(name);
+    public static string Township(string name) => name == Outskirts.OrganicTown.Name ? "Organic town" : TownshipNames.TryGetValue(name, out var n) ? n : Tidy(name);
 
     /// <summary>The game's name for a prefab (a POIName row), or null when it has none.</summary>
     public string? PoiGameName(string prefab) => _pois.GetValueOrDefault(prefab);

@@ -1,0 +1,55 @@
+using MapEditor.Core.Edit;
+using MapEditor.Core.Generate;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Outskirts;
+
+/// <summary>
+/// Plans the outskirts of the organic towns in a town plan, for the map, the way the Towns stage builds them: after every
+/// core, and one after another, so each counts the POIs of those before it. Like <see cref="OutskirtDraft"/>, make it where
+/// the world may be read, then plan on any thread.
+/// </summary>
+public sealed class TownsDraft
+{
+    private readonly GeneratorData _data;
+    private readonly IReadOnlyList<PlannedTown> _towns;
+    private readonly IReadOnlyList<PrefabInstance> _groups;
+    private readonly GroundCopy _ground;
+
+    /// <param name="groups">The prefabs of the POI groups planned with the towns.</param>
+    internal TownsDraft(World world, GeneratorData data, IReadOnlyList<PlannedTown> towns, IReadOnlyList<PrefabInstance> groups)
+    {
+        _data = data;
+        _towns = towns;
+        _groups = groups;
+        _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin);
+    }
+
+    internal static bool HasOutskirts(PlannedTown town) => town.Site.Land is not null && town.Plan.Tiles.Count > 0;
+
+    /// <summary>The cells an organic town's outskirts may use, in metres.</summary>
+    internal static List<GridRect> LandOf(TownSite site) =>
+        [.. (site.Land ?? []).Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1).Scale(TownSiteStage.Cell))];
+
+    /// <summary>Tells <paramref name="planned"/> the outskirts of each organic town as they are ready. The world and the plans aren't changed.</summary>
+    /// <exception cref="OperationCanceledException"/>
+    public void Plan(IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel = default)
+    {
+        var world = _ground.Open();
+        world.Prefabs.AddRange(_groups);
+        var session = new EditSession("Plan outskirts", world);
+        foreach (var town in _towns)
+        {
+            cancel.ThrowIfCancellationRequested();
+            TownGenerator.Apply(world, _data.Prefabs, town.Plan, session);
+        }
+        foreach (var town in _towns.Where(HasOutskirts))
+        {
+            if (OutskirtStage.Plan(world, _data.Prefabs, _data.Mixer, _data.Biomes, town.Plan.Township, town.Site.Seed,
+                    [.. town.Plan.Tiles.Select(t => t.Cells)], LandOf(town.Site), [], session, cancel) is not { } plan) continue;
+            planned.Report((town, plan));
+            OutskirtBuilder.Apply(world, _data.Prefabs, plan, session);
+        }
+    }
+}

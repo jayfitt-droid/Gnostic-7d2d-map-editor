@@ -36,7 +36,7 @@ public sealed class TownPresetTests
     {
         var source = new TownSiteOptions
         {
-            Seed = 4823, EdgeMargin = 0.173f, Traders = TraderMode.OnePerTown, CrossBorders = true,
+            Seed = 4823, EdgeMargin = 0.173f, Traders = TraderMode.OnePerTown, CrossBorders = true, Organic = true,
             Rows =
             [
                 new() { Township = "city", Count = 5, MinTiles = 3, MaxTiles = 12, Distance = 7, Biomes = ["forest", "snow"] },
@@ -57,6 +57,7 @@ public sealed class TownPresetTests
         Assert.Equal(source.EdgeMargin, target.EdgeMargin);
         Assert.Equal(source.Traders, target.Traders);
         Assert.Equal(source.CrossBorders, target.CrossBorders);
+        Assert.Equal(source.Organic, target.Organic);
         Assert.Equal(JsonSerializer.Serialize(source.Rows), JsonSerializer.Serialize(target.Rows));
     }
 

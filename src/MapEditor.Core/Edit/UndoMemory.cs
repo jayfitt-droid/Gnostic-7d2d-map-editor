@@ -33,7 +33,9 @@ internal static class UndoMemory
                 AddShared(shared, prefab.Group?.GroundRecord);
                 return 128 + 16L * prefab.ExtraAttributes.Count;
             case TownSite town:
-                return 104 + PairBytes * (town.Cells.Count + (long)town.Reserve.Count);
+                AddShared(shared, town.Outskirts?.Ground);
+                return 104 + PairBytes * (town.Cells.Count + (long)town.Reserve.Count + (town.Land?.Count ?? 0))
+                    + PlacedPrefabBytes * (town.Outskirts?.Prefabs.Count ?? 0);
             default:
                 return 64;
         }
