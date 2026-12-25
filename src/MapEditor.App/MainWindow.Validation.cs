@@ -107,10 +107,6 @@ public partial class MainWindow
         if (!CanResumeWorldWork(world)) return null;
         _validationRun++;
         var library = _vm.Prefabs;
-        bool incompatibleLevel = LevelFile.NeedsCompatibleTemplate(world.ExtraFiles.GetValueOrDefault(WorldFiles.Level), _install);
-        bool template = _install is { MajorVersion: 2 } ||
-            (!incompatibleLevel && world.ExtraFiles.ContainsKey(WorldFiles.Level)) ||
-            LevelFile.FindTemplate(_install) is not null;
         _vm.IsBusy = true;
         _vm.Status = "Checking the world...";
         List<ValidationIssue> issues;
@@ -126,12 +122,11 @@ public partial class MainWindow
             view.Prefabs.AddRange(world.Prefabs.Select(p => p.Clone()));
             view.Spawns.AddRange(world.Spawns.Select(sp => sp.Clone()));
             foreach (var (k, v) in world.ExtraFiles) view.ExtraFiles[k] = v;
-            if (incompatibleLevel) view.ExtraFiles.Remove(WorldFiles.Level);
             foreach (var (k, v) in world.PassthroughImages) view.PassthroughImages[k] = v;
             var biomes = _vm.Biomes;
             (issues, issueStops) = await Task.Run(() =>
             {
-                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, template, biomes)).ToList();
+                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, biomes)).ToList();
                 return (validated, TeleportList.Build(view, validated, library));
             });
         }

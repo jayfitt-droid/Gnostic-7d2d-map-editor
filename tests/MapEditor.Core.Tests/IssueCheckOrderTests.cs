@@ -1,5 +1,6 @@
 using System.Text.Json;
 using MapEditor.Core.GameData;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Validate;
 
@@ -47,9 +48,10 @@ public sealed class IssueCheckOrderTests
         world.Spawns.Add(new SpawnPoint { X = 100, Y = 31, Z = 0 });
         world.Prefabs.Add(new PrefabInstance { Name = "missing_house", Position = new Int3(0, 30, 0) });
         world.Prefabs.Add(new PrefabInstance { Name = "missing_house", Position = new Int3(10, 30, 0) });
+        world.ExtraFiles[WorldFiles.Level] = TestWorlds.Level(14, provider: 7);
         var library = PrefabLibrary.Of([new PrefabInfo("house", "POIs", new Int3(2, 2, 2), -1, 0, 1, [], null)]);
 
-        var issues = WorldValidator.Validate(world, library, hasLevelTemplate: false);
+        var issues = WorldValidator.Validate(world, library);
 
         Assert.Contains(issues, issue => issue.CheckHeading == "Level file");
         var spawns = issues.Where(issue => issue.CheckHeading == "Spawn points").ToArray();

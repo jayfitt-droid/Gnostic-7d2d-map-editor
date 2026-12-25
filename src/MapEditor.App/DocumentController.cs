@@ -213,9 +213,7 @@ internal sealed class DocumentController
             _host.LoadGeneratorSettings(request.Preset);
             _vm.SidePanelTab = MainViewModel.GenerateTab;
             _vm.ShowSidePanel = true;
-            _vm.Status = !world.ExtraFiles.ContainsKey(WorldFiles.Level)
-                ? "Created. Note: no main.ttw template was found; generate any world in the game once before saving."
-                : $"Created {options.Name} ({options.Size} m). Save it with Ctrl+S.";
+            _vm.Status = $"Created {options.Name} ({options.Size} m). Save it with Ctrl+S.";
             if (options.Shape?.Kind == LandShapeKind.Drawn) _host.EnterLandModeForNewWorld();
         }
         finally
@@ -821,17 +819,6 @@ internal sealed class DocumentController
             byte[]? levelBefore = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
             bool preserveLevel = !isExport || WorldFiles.SameFolder(folder, Document.SourcePath);
             var preparation = ExportPreparation.Prepare(world, _edits, install, preserveLevel);
-            if (preparation.Outcome == ExportPreparation.Status.NoTemplate)
-            {
-                _vm.Status = "Export cancelled";
-                ThemedMessageBox.Show(_window, new("Couldn't find a compatible main.ttw", "The world needs one, and there was none to copy.")
-                    {
-                        Body = "Generate a world in the selected game, then export again.",
-                    },
-                    "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
-                return (false, false);
-            }
-
             if (preparation.Outcome == ExportPreparation.Status.NoDryGround)
             {
                 _vm.Status = "Export cancelled";
@@ -849,7 +836,7 @@ internal sealed class DocumentController
                 PreserveExistingLevel = preserveLevel,
             };
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
-            string? folderGuid = preparation.ReplacedLevel ? LevelFile.ReadWorldGuid(folder, preparation.Template) : null;
+            string? folderGuid = preparation.ReadFolderGuid(folder);
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
                 install, _host.RebuildPending, changes, App.LogError);
             string pendingNote = "";

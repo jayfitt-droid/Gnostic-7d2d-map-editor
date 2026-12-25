@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Text;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
@@ -7,6 +6,7 @@ using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Validate;
 
 namespace MapEditor.Core.Tests;
 
@@ -605,21 +605,215 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Assert.False(undo.CanUndo);
     }
 
-    [Fact]
-    public void Export_preparation_checks_for_a_missing_template_before_adding_a_spawn()
+    [Theory]
+    [InlineData("txt", false)]
+    [InlineData("txt", true)]
+    [InlineData("csv", false)]
+    [InlineData("csv", true)]
+    public void Templates_ignore_levels_that_show_no_ground(string localizationExtension, bool undeadLegacy)
     {
-        Log("output_log.txt", "INF Version: V 3.0 (b1)");
+        Write(Path.Combine(Config, $"Localization.{localizationExtension}"), VanillaNames);
+        if (undeadLegacy) Write(Path.Combine(Game, "Mods", "UndeadLegacy", "ModInfo.xml"), "<xml />");
         var install = GameInstall.Open(Game, Profile);
+        PutLevel(install.WorldsDir, "Empty", TestWorlds.Level(12, provider: 7, guid: null));
+        PutLevel(install.WorldsDir, "Playtesting", TestWorlds.Level(14, provider: 7, guid: null));
+        PutLevel(install.UserData.GeneratedWorldsDir, "Broken", TestWorlds.Level(14, provider: 7, guid: null));
+        PutLevel(install.UserData.GeneratedWorldsDir, "Broken with ID", TestWorlds.Level(22, provider: 7));
+        PutLevel(install.UserData.GeneratedWorldsDir, "Unreadable", [1, 2, 3]);
+        Assert.Null(LevelFile.FindTemplate(install));
+
+        string good = PutLevel(install.UserData.GeneratedWorldsDir, "Good", 20);
+        Assert.Equal(good, LevelFile.FindTemplate(install)?.Path);
+    }
+
+    [Fact]
+    public void New_world_for_game_3_gets_a_format_22_level_that_loads_the_ground()
+    {
+        var install = Game3();
+        PutLevel(install.WorldsDir, "Playtesting", TestWorlds.Level(14, provider: 7, guid: null));
+
+        byte[] template = LevelFile.LoadTemplate(install, out var source);
+        var world = NewWorldGenerator.Create(new("New", 1024, NoiseAmplitude: 0), StampLibrary.Empty, template);
+        var header = LevelFile.ReadHeader(Export(world, install, "export"));
+
+        Assert.Null(source);
+        // Not the 3.x version from the log: the game never wrote a format-22 file with one.
+        Assert.Equal((22, "V 2.6 (b14)", 4), (header?.FormatVersion, header?.GameVersion, header?.Provider));
+        byte[] level = world.ExtraFiles[WorldFiles.Level];
+        Assert.Equal(template[..^32], level[..^32]);
+        Assert.NotEqual(template[^32..], level[^32..]);
+        Assert.True(LevelFile.EndsWithGuid(level));
+    }
+
+    [Fact]
+    public void Export_preparation_makes_a_level_when_there_is_no_template()
+    {
         var world = TestWorlds.Flat(64);
-        var undo = new UndoStack();
 
-        var preparation = ExportPreparation.Prepare(world, new EditRunner(undo), install);
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(new UndoStack()), Game3());
 
-        Assert.Equal(ExportPreparation.Status.NoTemplate, preparation.Outcome);
-        Assert.Null(preparation.Template);
-        Assert.Empty(world.Spawns);
-        Assert.Empty(world.ExtraFiles);
-        Assert.False(undo.CanUndo);
+        Assert.Equal(ExportPreparation.Status.Ready, preparation.Outcome);
+        Assert.False(LevelFile.ShowsNoGround(preparation.Template));
+        Assert.True(LevelFile.EndsWithGuid(preparation.Template));
+        Assert.Null(preparation.LevelMessage(preparation.Template, null));
+    }
+
+    private const string WorldId = "11111111111111111111111111111111", FolderId = "22222222222222222222222222222222";
+    private const string RepairMessage = "Replaced main.ttw, because the game shows no ground with the old one";
+
+    /// <param name="worldId">The ID in the world's wrong level.</param>
+    /// <param name="folderId">The ID in the wrong level in the destination folder.</param>
+    [Theory]
+    [InlineData("csv", true, false, WorldId, WorldId, WorldId, ", and kept the world's ID.")] // Save, or export to the source folder
+    [InlineData("txt", true, false, WorldId, WorldId, WorldId, ", and kept the world's ID.")]
+    [InlineData("csv", false, false, WorldId, null, WorldId, ", and kept the world's ID.")] // The last export's folder is gone
+    [InlineData("csv", false, true, WorldId, FolderId, FolderId, ", and kept the world folder's ID.")]
+    [InlineData("csv", false, true, null, FolderId, FolderId, ", and kept the world folder's ID.")]
+    [InlineData("csv", false, true, WorldId, null, null, ", and gave the world a new ID.")]
+    [InlineData("csv", true, false, null, null, null, ", and gave the world a new ID.")]
+    public void Export_replaces_a_level_that_shows_no_ground(string localizationExtension, bool preserveLevel, bool newGuid,
+        string? worldId, string? folderId, string? expectedId, string message)
+    {
+        Write(Path.Combine(Config, $"Localization.{localizationExtension}"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        byte[] wrong = TestWorlds.Level(23, provider: 7, guid: worldId);
+        string path = PutLevel(_root, "world", TestWorlds.Level(23, provider: 7, guid: folderId));
+
+        var (level, levelMessage) = PrepareAndWrite(wrong, install, path, preserveLevel, newGuid);
+
+        Assert.Equal(LevelFile.LoadTemplate(install)[..^32], level[..^32]);
+        string? id = LevelFile.GetWorldGuid(level);
+        Assert.NotNull(id);
+        if (expectedId is not null) Assert.Equal(expectedId, id);
+        else Assert.DoesNotContain(id, new[] { WorldId, FolderId });
+        Assert.Equal(RepairMessage + message, levelMessage);
+    }
+
+    [Fact]
+    public void Repair_keeps_the_id_of_a_good_folder_level_that_matches_the_wrong_one()
+    {
+        string path = PutLevel(_root, "world", TestWorlds.Level(23, guid: FolderId));
+        var (level, message) = PrepareAndWrite(TestWorlds.Level(23, provider: 7, guid: WorldId), Game3(), path, newGuid: true);
+        Assert.Equal(FolderId, LevelFile.GetWorldGuid(level));
+        Assert.Equal(RepairMessage + ", and kept the world folder's ID.", message);
+    }
+
+    [Fact]
+    public void Exporting_a_repaired_world_back_to_its_wrong_source_folder_keeps_the_folder_id()
+    {
+        var install = Game3();
+        string source = PutLevel(_root, "source", TestWorlds.Level(23, provider: 7, guid: WorldId));
+        var (repaired, _) = PrepareAndWrite(File.ReadAllBytes(source), install, Path.Combine(_root, "copy", WorldFiles.Level), newGuid: true);
+        Assert.NotEqual(WorldId, LevelFile.GetWorldGuid(repaired));
+
+        var (level, _) = PrepareAndWrite(repaired, install, source, preserveLevel: true);
+
+        Assert.Equal(WorldId, LevelFile.GetWorldGuid(level));
+        Assert.False(LevelFile.ShowsNoGround(level));
+    }
+
+    [Fact]
+    public void Repair_adds_no_id_to_a_template_without_one()
+    {
+        var install = Game3();
+        byte[] template = TestWorlds.Level(22, guid: null);
+        PutLevel(install.UserData.GeneratedWorldsDir, "Template", template);
+        string path = PutLevel(_root, "world", TestWorlds.Level(23, provider: 7, guid: WorldId));
+
+        var (level, message) = PrepareAndWrite(File.ReadAllBytes(path), install, path);
+
+        Assert.Equal(template, level);
+        Assert.Equal(RepairMessage + ".", message);
+    }
+
+    [Theory]
+    [InlineData(22, "csv")]
+    [InlineData(23, "csv")]
+    [InlineData(23, "txt")] // Kept because the export preserves the level
+    [InlineData(0, "csv")] // Unreadable
+    [InlineData(0, "txt")]
+    public void Export_leaves_a_good_or_unreadable_level_alone(int format, string localizationExtension)
+    {
+        Write(Path.Combine(Config, $"Localization.{localizationExtension}"), VanillaNames);
+        var install = GameInstall.Open(Game, Profile);
+        byte[] original = format == 0 ? [1, 2, 3] : Level(format);
+        string path = PutLevel(_root, "world", original);
+
+        var (level, message) = PrepareAndWrite(original, install, path, preserveLevel: localizationExtension == "txt" && format == 23);
+
+        Assert.Equal(original, level);
+        Assert.Null(message);
+        Assert.Empty(LevelIssues(original));
+    }
+
+    [Fact]
+    public void Writer_never_uses_a_wrong_template()
+    {
+        byte[] wrong = TestWorlds.Level(22, provider: 7);
+        var world = TestWorlds.Blank(64);
+        string output = Path.Combine(_root, "export");
+        Assert.Throws<InvalidOperationException>(() => WorldWriter.Write(world, output, new() { LevelTemplate = wrong }));
+
+        WorldWriter.Write(world, output, new() { LevelTemplate = wrong, Install = Game3() });
+        Assert.False(LevelFile.ShowsNoGround(File.ReadAllBytes(Path.Combine(output, WorldFiles.Level))));
+    }
+
+    [Fact]
+    public void Copying_the_level_keeps_a_wrong_one_and_its_id()
+    {
+        byte[] wrong = TestWorlds.Level(23, provider: 7, guid: WorldId);
+        string path = PutLevel(_root, "world", TestWorlds.Level(23, provider: 7, guid: FolderId));
+        var world = TestWorlds.Blank(64);
+        world.ExtraFiles[WorldFiles.Level] = wrong;
+        WorldWriter.Write(world, Path.GetDirectoryName(path)!, new() { Overwrite = true, CopyLevel = true });
+        Assert.Equal(wrong, File.ReadAllBytes(path));
+    }
+
+    [Fact]
+    public void Validation_warns_about_a_level_that_shows_no_ground()
+    {
+        foreach (int format in new[] { 12, 14, 22, 23 })
+        {
+            var issue = Assert.Single(LevelIssues(TestWorlds.Level(format, provider: 7)));
+            Assert.Equal((IssueSeverity.Warning, "Wrong main.ttw"), (issue.Severity, issue.Subject));
+            Assert.Empty(LevelIssues(TestWorlds.Level(format)));
+        }
+        Assert.Empty(LevelIssues(null));
+        // A later format can have the provider in another place, so it is never called wrong.
+        Assert.Empty(LevelIssues(TestWorlds.Level(24, provider: 7)));
+    }
+
+    private static IEnumerable<ValidationIssue> LevelIssues(byte[]? level)
+    {
+        var world = TestWorlds.Flat(64);
+        if (level is not null) world.ExtraFiles[WorldFiles.Level] = level;
+        return WorldValidator.Validate(world, PrefabLibrary.Empty).Where(issue => issue.CheckHeading == "Level file");
+    }
+
+    private GameInstall Game3()
+    {
+        Write(Path.Combine(Config, "Localization.csv"), VanillaNames);
+        Log("output_log.txt", "INF Version: V 3.0 (b1)");
+        return GameInstall.Open(Game, Profile);
+    }
+
+    /// <summary>Exports a world with <paramref name="level"/> as the editor does. Returns the written main.ttw and the message.</summary>
+    private static (byte[] Level, string? Message) PrepareAndWrite(byte[] level, GameInstall install, string path,
+        bool preserveLevel = false, bool newGuid = false)
+    {
+        var world = TestWorlds.Flat(64);
+        world.ExtraFiles[WorldFiles.Level] = level;
+        string folder = Path.GetDirectoryName(path)!;
+        var preparation = ExportPreparation.Prepare(world, new EditRunner(new UndoStack()), install, preserveLevel);
+        string? folderGuid = preparation.ReadFolderGuid(folder);
+        WorldWriter.Write(world, folder, new WorldWriteOptions
+        {
+            Overwrite = true, Install = install, LevelTemplate = preparation.Template, PreserveExistingLevel = preserveLevel, NewLevelGuid = newGuid,
+        });
+        byte[] written = File.ReadAllBytes(path);
+        // The world, and so its project, keeps the written file.
+        Assert.Equal(written, world.ExtraFiles[WorldFiles.Level]);
+        return (written, preparation.LevelMessage(written, folderGuid));
     }
 
     [Theory]
@@ -685,22 +879,17 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         File.WriteAllText(path, text);
     }
 
-    private static string PutLevel(string root, string name, int format, int stateSize = 0)
+    private static string PutLevel(string root, string name, int format, int stateSize = 0) =>
+        PutLevel(root, name, Level(format, stateSize));
+
+    private static string PutLevel(string root, string name, byte[] level)
     {
         string folder = Path.Combine(root, name);
         Directory.CreateDirectory(folder);
         string path = Path.Combine(folder, WorldFiles.Level);
-        File.WriteAllBytes(path, Level(format, stateSize));
+        File.WriteAllBytes(path, level);
         return path;
     }
 
-    private static byte[] Level(int format, int stateSize = 0)
-    {
-        byte[] level = new byte[9 + stateSize + 33];
-        "ttw\0"u8.CopyTo(level);
-        BinaryPrimitives.WriteInt32LittleEndian(level.AsSpan(4), format);
-        level[^33] = 32;
-        level.AsSpan(level.Length - 32).Fill((byte)'A');
-        return level;
-    }
+    private static byte[] Level(int format, int stateSize = 0) => TestWorlds.Level(format, stateSize);
 }

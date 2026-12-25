@@ -24,6 +24,29 @@ internal static class TestWorlds
     /// <summary>Adds placeholder level-file bytes for tests that save or export a world.</summary>
     public static void AddLevelFile(World world) => world.ExtraFiles[WorldFiles.Level] = [1, 2, 3];
 
+    /// <summary>
+    /// Creates main.ttw bytes with a real header, up to the chunk provider: 4 loads dtm.raw, 7 is a flat world.
+    /// <paramref name="stateSize"/> empty bytes follow, then <paramref name="guid"/> unless it is null.
+    /// </summary>
+    public static byte[] Level(int format, int stateSize = 0, int provider = 4, string? guid = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        string version = "V 3.0 (b1)")
+    {
+        using var stream = new MemoryStream();
+        using var writer = new BinaryWriter(stream);
+        writer.Write("ttw\0"u8);
+        writer.Write(format);
+        writer.Write(version);
+        if (format > 14) writer.Write(new byte[16]); // Release type, major, minor, build
+        writer.Write(new byte[12]); // Reserved, game mode, reserved
+        writer.Write(62.88f); // Water level
+        for (int i = 0; i < 3; i++) writer.Write(16); // Chunk size
+        writer.Write(0); // Chunk count
+        writer.Write(provider);
+        writer.Write(new byte[stateSize]);
+        if (guid is not null) writer.Write(guid);
+        return stream.ToArray();
+    }
+
     /// <summary>Creates flat land with an empty water grid, forest on the west and desert starting two thirds across.</summary>
     public static World FlatWithForestAndDesert(int size)
     {
