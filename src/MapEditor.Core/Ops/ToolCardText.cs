@@ -1,3 +1,5 @@
+using MapEditor.Core.Messages;
+
 namespace MapEditor.Core.Ops;
 
 /// <summary>A piece of text on the map card. The mouse actions and the main numbers are strong.</summary>
@@ -87,12 +89,23 @@ public static class ToolCardText
     ];
 
     /// <summary>What Rebuild all asks before it runs: it works the deck heights out again (<see cref="BridgeTool.RebuildEvery"/>).</summary>
-    public static string RebuildQuestion(int bridges, bool roadPlan) => (bridges == 1
-        ? "Rebuild the bridge?\n\nIt is built again where it is, with new ramps. Its deck height is worked out again from the ground, "
-          + "so a height that you set is lost. If it no longer fits, it is removed."
-        : $"Rebuild all {bridges} bridges?\n\nEach bridge is built again where it is, with new ramps. Deck heights are worked out again "
-          + "from the ground, so heights that you set are lost. A bridge that no longer fits is removed.")
-        + (roadPlan ? " The road plan of the Highways stage is cleared." : "") + " Ctrl+Z undoes all of this.";
+    public static MessageBoxContent RebuildQuestion(int bridges, bool roadPlan)
+    {
+        string plan = roadPlan ? " The road plan of the Highways stage is cleared." : "";
+        return bridges == 1
+            ? new("Rebuild the bridge?", "It's built again where it is, with new ramps.")
+            {
+                BoxTitle = "A deck height that you set is lost.",
+                Box = "The height is worked out again from the ground. If the bridge no longer fits, it's removed." + plan,
+                Body = "Ctrl+Z undoes all of this.",
+            }
+            : new($"Rebuild all {bridges} bridges?", "Each bridge is built again where it is, with new ramps.")
+            {
+                BoxTitle = "Deck heights that you set are lost.",
+                Box = "The heights are worked out again from the ground. A bridge that no longer fits is removed." + plan,
+                Body = "Ctrl+Z undoes all of this.",
+            };
+    }
 
     /// <summary>The facts as plain text, a line for each.</summary>
     public static string Plain(IEnumerable<IReadOnlyList<FactRun>> lines) =>

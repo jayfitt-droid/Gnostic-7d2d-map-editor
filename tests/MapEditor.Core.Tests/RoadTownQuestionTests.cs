@@ -14,15 +14,16 @@ public sealed class RoadTownQuestionTests
     }
 
     [Theory]
-    [InlineData(1, "1 planned town is not built yet.")]
-    [InlineData(2, "2 planned towns are not built yet.")]
+    [InlineData(1, "1 planned town isn't built yet.")]
+    [InlineData(2, "2 planned towns aren't built yet.")]
     public void PlanCountsOnlyUnbuiltSites(int unbuilt, string expected)
     {
         List<TownSite> sites = [new() { Built = true }];
         sites.AddRange(Enumerable.Range(0, unbuilt).Select(_ => new TownSite()));
 
         var question = Assert.IsType<RoadTownQuestion>(RoadTownQuestion.Build(sites, hasBuiltTowns: true, buildPlan: false));
-        Assert.Equal(expected + " Roads join only built towns.", question.Text);
+        Assert.Equal(expected + " Roads join only built towns.", question.Content.Line);
+        Assert.Equal("", question.Content.BoxTitle + question.Content.Box);
         Assert.Equal("Plan roads anyway", question.AnywayLabel);
     }
 
@@ -32,8 +33,8 @@ public sealed class RoadTownQuestionTests
     public void BuildExplainsThatThePlanWillBeCleared(bool hasBuiltTowns, string? anywayLabel)
     {
         var question = Assert.IsType<RoadTownQuestion>(RoadTownQuestion.Build([new()], hasBuiltTowns, buildPlan: true));
-        Assert.Equal("1 planned town is not built yet. Roads join only built towns.\n\n"
-            + "Building the towns clears the road plan. Then the editor plans the roads again.", question.Text);
+        Assert.Equal("Building the towns clears the road plan.", question.Content.BoxTitle);
+        Assert.Equal("Then the editor plans the roads again.", question.Content.Box);
         Assert.Equal(anywayLabel, question.AnywayLabel);
     }
 
@@ -42,10 +43,10 @@ public sealed class RoadTownQuestionTests
     {
         var question = Assert.IsType<RoadTownQuestion>(
             RoadTownQuestion.Build([new()], hasBuiltTowns: true, buildPlan: false, takesDown: true));
-        Assert.EndsWith("Building the towns takes down the highways, wilderness POIs and spawns placed by Generate. "
-            + "Undo (Ctrl+Z) puts everything back.", question.Text);
+        Assert.Equal("Building the towns takes down the highways, wilderness POIs and spawns placed by Generate.", question.Content.BoxTitle);
+        Assert.Equal("Undo (Ctrl+Z) puts everything back.", question.Content.Box);
         Assert.DoesNotContain("takes down",
-            RoadTownQuestion.Build([new()], hasBuiltTowns: true, buildPlan: false)!.Text);
+            RoadTownQuestion.Build([new()], hasBuiltTowns: true, buildPlan: false)!.Content.ToText());
     }
 
     [Fact]
@@ -53,8 +54,9 @@ public sealed class RoadTownQuestionTests
     {
         var question = Assert.IsType<RoadTownQuestion>(
             RoadTownQuestion.Build([new()], hasBuiltTowns: true, buildPlan: false, takesDown: true, keepsPlanEdits: true));
-        Assert.Contains("Building the towns clears the road plan, with the roads you added or changed.", question.Text);
-        Assert.Contains("Building the towns also takes down", question.Text);
+        Assert.Equal("Building the towns clears the road plan, with the roads you added or changed.", question.Content.BoxTitle);
+        Assert.Equal("Re-roll then plans all the roads again. Building the towns also takes down the highways, wilderness POIs and "
+            + "spawns placed by Generate. Undo (Ctrl+Z) puts everything back.", question.Content.Box);
     }
 
     [Fact]

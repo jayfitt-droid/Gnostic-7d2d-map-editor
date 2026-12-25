@@ -387,7 +387,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             if (stroke is null)
             {
                 ShowDrawing(history.Snapshot());
-                RejectStroke("The brush is too small to paint here. Make it larger.");
+                RejectStroke("The brush is too small to paint here", "Make it larger.");
                 return;
             }
             if (!AddStroke(history, stroke)) ShowDrawing(history.Snapshot());
@@ -420,7 +420,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
                     trace.Points.Select(p => new LandPoint((int)Math.Round(p.X), (int)Math.Round(_size - p.Y))), _size);
                 if (stroke is null)
                 {
-                    RejectStroke("The outline is too small. Draw a larger outline.");
+                    RejectStroke("The outline is too small", "Draw a larger outline.");
                     return;
                 }
                 if (!AddStroke(history, stroke)) return;
@@ -452,7 +452,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             if (LandShapes.Build(_size, new LandShape { Kind = LandShapeKind.Drawn, Drawing = drawing }) is { } field
                 && !stroke.KeepsLand(field))
             {
-                RejectStroke("Land smaller than about 360 × 360 m is removed. Draw it larger or join it to other land.");
+                RejectStroke("Land smaller than about 360 × 360 m is removed", "Draw it larger or join it to other land.");
                 return false;
             }
         }
@@ -462,9 +462,9 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         return true;
     }
 
-    private void RejectStroke(string text)
+    private void RejectStroke(string reason, string advice)
     {
-        vm.Status = text;
+        vm.Status = $"{reason}. {advice}";
         if (_rejectionDialogPending) return;
         _rejectionDialogPending = true;
 
@@ -473,7 +473,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         {
             try
             {
-                ThemedMessageBox.Show(Window.GetWindow(map), text, "Land", MessageBoxButton.OK, MessageBoxImage.Information);
+                ThemedMessageBox.Show(Window.GetWindow(map), new(reason, advice), "Land", MessageBoxButton.OK, MessageBoxImage.Information);
             }
             finally
             {

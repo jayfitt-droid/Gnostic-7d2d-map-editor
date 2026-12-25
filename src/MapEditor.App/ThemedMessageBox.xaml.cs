@@ -1,46 +1,36 @@
 using System.Media;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
+using System.Windows.Documents;
 using System.Windows.Input;
-using System.Windows.Media;
 using System.Windows.Shapes;
+using MapEditor.Core.Messages;
 
 namespace MapEditor.App;
 
 /// <summary>
-/// A message box in the app's Fluent theme (light or dark, with the accent colour), in place of the Windows one, which
-/// ignores it. It takes the same arguments as <see cref="MessageBox.Show(Window, string, string, MessageBoxButton, MessageBoxImage)"/>
-/// and answers the same way: Enter picks the default (OK or Yes, unless the caller names another button), Esc or the
-/// close button cancels (Cancel, else No, else OK), and Ctrl+C copies the message.
+/// A message box in the design of the editor's dialogs, in place of the Windows one. It answers as
+/// <see cref="MessageBox.Show(Window, string, string, MessageBoxButton, MessageBoxImage)"/> does: Enter picks the
+/// default (OK or Yes, unless the caller names another button), Esc or the close button cancels (Cancel, else No,
+/// else OK), and Ctrl+C copies the message.
 /// </summary>
 public partial class ThemedMessageBox : Window
 {
+    private readonly MessageBoxContent _content;
     private MessageBoxResult _result;
-    private readonly MessageBoxResult _cancelResult;
 
-    private ThemedMessageBox(string text, string caption, MessageBoxButton buttons, MessageBoxImage image, IReadOnlyList<string>? labels,
-        MessageBoxResult defaultResult, MessageBoxResult dismissResult)
+    private ThemedMessageBox(MessageBoxContent content, string caption, MessageBoxButton buttons, MessageBoxImage image,
+        IReadOnlyList<string>? labels, MessageBoxResult defaultResult, MessageBoxResult dismissResult, MessageArtwork artwork)
     {
+        // Not from the owner: the box can open before the main window is ready.
+        DialogAppearance.SetIsModernTheme(this, ModernTheme.IsOn);
         InitializeComponent();
+        DialogMonitorFit.Attach(this);
+        _content = content;
         Title = caption;
-        Message.Text = text;
-
-        (string Data, string Brush)? glyph = image switch
-        {
-            MessageBoxImage.Error => ("M12,2 a10,10 0 1,0 0.01,0 Z M8.5,8.5 L15.5,15.5 M15.5,8.5 L8.5,15.5", "SystemFillColorCriticalBrush"),
-            MessageBoxImage.Warning => ("M12,3 L22,20 H2 Z M12,9 V14 M12,17 V17.2", "SystemFillColorCautionBrush"),
-            MessageBoxImage.Question => ("M12,2 a10,10 0 1,0 0.01,0 Z M9.2,9.2 A2.9,2.9 0 1,1 13.4,11.8 C12.4,12.4 12,13 12,14 M12,17 V17.2", "AccentFillColorDefaultBrush"),
-            MessageBoxImage.Information => ("M12,2 a10,10 0 1,0 0.01,0 Z M12,11 V17 M12,7.5 V7.7", "AccentFillColorDefaultBrush"),
-            _ => null,
-        };
-        if (glyph is { } g)
-        {
-            var geometry = Geometry.Parse(g.Data);
-            geometry.Freeze();
-            Glyph.Data = geometry;
-            Glyph.SetResourceReference(Shape.StrokeProperty, g.Brush);
-            Glyph.Visibility = Visibility.Visible;
-        }
+        ShowContent(content, image);
+        Banner.Artwork = MessageHeaderArtwork.Build(artwork, image);
 
         var choices = buttons switch
         {
@@ -49,24 +39,29 @@ public partial class ThemedMessageBox : Window
             MessageBoxButton.YesNoCancel => [MessageBoxResult.Yes, MessageBoxResult.No, MessageBoxResult.Cancel],
             _ => [MessageBoxResult.OK],
         };
-        _cancelResult = choices.Contains(dismissResult) ? dismissResult
+        var cancelResult = choices.Contains(dismissResult) ? dismissResult
             : choices.Contains(MessageBoxResult.Cancel) ? MessageBoxResult.Cancel
             : choices.Contains(MessageBoxResult.No) ? MessageBoxResult.No
             : MessageBoxResult.OK;
-        _result = _cancelResult;
+        _result = cancelResult;
         int defaultIndex = Math.Max(0, Array.IndexOf(choices, defaultResult));
         for (int i = 0; i < choices.Length; i++)
         {
             var choice = choices[i];
+            string label = labels is not null && i < labels.Count ? labels[i] : choice.ToString();
             var button = new Button
             {
-                Content = labels is not null && i < labels.Count ? labels[i] : choice.ToString(),
-                MinWidth = 96,
-                Margin = new Thickness(i == 0 ? 0 : 8, 0, 0, 0),
+                // A TextBlock has no access keys: WPF fires one without Alt when a button has the focus (#389).
+                Content = new TextBlock { Text = label },
+                MinWidth = 102,
+                Height = 36,
+                FontWeight = FontWeights.SemiBold,
+                Margin = new Thickness(10, 4, 0, 4),
                 IsDefault = i == defaultIndex,
-                IsCancel = choice == _cancelResult && choices.Length > 1,
+                IsCancel = choice == cancelResult && choices.Length > 1,
             };
-            if (i == defaultIndex) button.SetResourceReference(StyleProperty, "AccentButtonStyle");
+            AutomationProperties.SetName(button, label);
+            button.SetResourceReference(StyleProperty, i == defaultIndex ? "DialogAccentButton" : "DialogButton");
             button.Click += (_, _) =>
             {
                 _result = choice;
@@ -74,50 +69,95 @@ public partial class ThemedMessageBox : Window
             };
             Buttons.Children.Add(button);
         }
-        Loaded += (_, _) => ((Button)Buttons.Children[defaultIndex]).Focus();
-
-        (image switch
+        Loaded += (_, _) =>
         {
-            MessageBoxImage.Error => SystemSounds.Hand,
-            MessageBoxImage.Warning => SystemSounds.Exclamation,
-            MessageBoxImage.Question => SystemSounds.Question,
-            MessageBoxImage.Information => SystemSounds.Asterisk,
-            _ => null,
-        })?.Play();
+            ((Button)Buttons.Children[defaultIndex]).Focus();
+            (image switch
+            {
+                MessageBoxImage.Error => SystemSounds.Hand,
+                MessageBoxImage.Warning => SystemSounds.Exclamation,
+                MessageBoxImage.Question => SystemSounds.Question,
+                MessageBoxImage.Information => SystemSounds.Asterisk,
+                _ => null,
+            })?.Play();
+        };
+    }
+
+    private void ShowContent(MessageBoxContent content, MessageBoxImage image)
+    {
+        Banner.Heading = content.Heading;
+        if (content.Line.Length > 0)
+        {
+            var name = new Run(content.Name) { FontWeight = FontWeights.SemiBold };
+            name.SetResourceReference(TextElement.ForegroundProperty, "AccentTextFillColorPrimaryBrush");
+            var line = new TextBlock { FontSize = 15, Margin = new Thickness(0, 6, 0, 0), TextWrapping = TextWrapping.Wrap };
+            line.SetResourceReference(StyleProperty, "DialogSecondaryText");
+            line.Inlines.AddRange(new[] { new Run(content.LineStart), name, new Run(content.LineEnd) });
+            Banner.SubtitleDetail = line;
+        }
+
+        bool hasBox = content.BoxTitle.Length + content.Box.Length > 0;
+        if (hasBox)
+        {
+            bool isError = image == MessageBoxImage.Error;
+            if (isError) ColouredBox.Style = (Style)Resources["ErrorBox"];
+            string colour = isError ? "SystemFillColorCriticalBrush" : "SystemFillColorCautionBrush";
+            BoxIcon.Data = isError ? Icons.IssueError : Icons.ActivityIssues;
+            BoxIcon.SetResourceReference(Shape.StrokeProperty, colour);
+            BoxTitle.SetResourceReference(TextBlock.ForegroundProperty, colour);
+            SetText(BoxTitle, content.BoxTitle);
+            SetText(BoxDetail, content.Box);
+            if (content.BoxTitle.Length > 0) BoxDetail.Margin = new Thickness(0, 4, 0, 0);
+        }
+        else
+            ColouredBox.Visibility = Visibility.Collapsed;
+
+        SetText(BodyText, content.Body);
+        if (hasBox) BodyText.Margin = new Thickness(0, 14, 0, 0);
+        else if (content.Body.Length == 0)
+        {
+            // Only the banner and the buttons: the banner's own line parts them.
+            BodyScroll.Visibility = Visibility.Collapsed;
+            Footer.BorderThickness = default;
+        }
+
+        static void SetText(TextBlock block, string text)
+        {
+            block.Text = text;
+            if (text.Length == 0) block.Visibility = Visibility.Collapsed;
+        }
+    }
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        DialogAppearance.CopyOnCtrlC(e, $"{Title}\n\n{_content.ToText()}");
+        // The focus stays on the buttons, so a long text scrolls from there.
+        if (e.Key is not (Key.PageUp or Key.PageDown)) return;
+        if (e.Key == Key.PageUp) BodyScroll.PageUp();
+        else BodyScroll.PageDown();
+        e.Handled = true;
     }
 
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (e.Key == Key.C && Keyboard.Modifiers == ModifierKeys.Control)
-        {
-            try
-            {
-                Clipboard.SetText($"{Title}\n\n{Message.Text}");
-            }
-            catch (System.Runtime.InteropServices.ExternalException)
-            {
-                // The clipboard is busy; nothing to copy into.
-            }
-            e.Handled = true;
-        }
-        else if (e.Key == Key.Escape && Buttons.Children.Count == 1)
-        {
-            // A lone OK closes on Esc too, as in Windows.
-            Close();
-            e.Handled = true;
-        }
+        // A lone OK closes on Esc too, as in Windows.
+        if (e.Key != Key.Escape || Buttons.Children.Count != 1) return;
+        Close();
+        e.Handled = true;
     }
 
     /// <param name="labels">Words for the buttons in order (for example Save, Don't save, Cancel); the answers stay the same.</param>
     /// <param name="defaultResult">The button that Enter picks and that has the focus, for example Cancel before a risky
     /// change; the first button if this is None or not one of the buttons.</param>
     /// <param name="dismissResult">The answer for Esc or the close button, if supplied and present in the choices.</param>
-    public static MessageBoxResult Show(Window? owner, string text, string caption,
-        MessageBoxButton buttons = MessageBoxButton.OK, MessageBoxImage image = MessageBoxImage.None, IReadOnlyList<string>? labels = null,
-        MessageBoxResult defaultResult = MessageBoxResult.None, MessageBoxResult dismissResult = MessageBoxResult.None)
+    public static MessageBoxResult Show(Window? owner, MessageBoxContent content, string caption,
+        MessageBoxButton buttons, MessageBoxImage image, IReadOnlyList<string>? labels = null,
+        MessageBoxResult defaultResult = MessageBoxResult.None, MessageBoxResult dismissResult = MessageBoxResult.None,
+        MessageArtwork artwork = MessageArtwork.OfKind)
     {
-        var box = new ThemedMessageBox(text, caption, buttons, image, labels, defaultResult, dismissResult);
+        var box = new ThemedMessageBox(content, caption, buttons, image, labels, defaultResult, dismissResult, artwork);
         if (owner is { IsLoaded: true })
             box.Owner = owner;
         else

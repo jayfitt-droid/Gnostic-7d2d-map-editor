@@ -147,15 +147,13 @@ public sealed class MapBundleTests : IDisposable
     {
         Assert.Null(MapBundle.LeftOutWarning([]));
         var unknown = new LeftOutMod(null, ["unknown_part"]);
-        string warning = MapBundle.LeftOutWarning(
+        var warning = MapBundle.LeftOutWarning(
             [new("FirstMod", ["first_part"]), new("SecondMod", ["second_part", "third_part"]), unknown])!;
-        Assert.Contains("FirstMod (1 prefab)", warning);
-        Assert.Contains("SecondMod (2 prefabs)", warning);
-        Assert.Contains("Unknown prefab source (1 prefab)", warning);
-        Assert.Contains("Players must install the listed mods.", warning);
-        Assert.EndsWith("Package the maps anyway?", warning);
-        Assert.DoesNotContain("_part", warning);
-        Assert.DoesNotContain("install", MapBundle.LeftOutWarning([unknown])!);
+        Assert.Equal("Package the maps anyway?", warning.Heading);
+        Assert.Equal("FirstMod (1 prefab)\nSecondMod (2 prefabs)\nUnknown prefab source (1 prefab)", warning.Box);
+        Assert.Equal("Players must install the listed mods.", warning.Body);
+        Assert.DoesNotContain("_part", warning.ToText());
+        Assert.DoesNotContain("install", MapBundle.LeftOutWarning([unknown])!.ToText());
     }
 
     [Fact]

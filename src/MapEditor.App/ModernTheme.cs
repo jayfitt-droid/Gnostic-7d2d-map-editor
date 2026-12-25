@@ -19,9 +19,13 @@ internal static class ModernTheme
     private static ResourceDictionary? _colours;
     private static bool _dark;
 
+    /// <summary>True once <see cref="Start"/> has run: the editor uses the Modern theme.</summary>
+    public static bool IsOn { get; private set; }
+
     /// <summary>Applies the colours before the first window loads.</summary>
     public static void Start()
     {
+        IsOn = true;
         Apply();
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
             new RoutedEventHandler((sender, _) => Paint((Window)sender)));

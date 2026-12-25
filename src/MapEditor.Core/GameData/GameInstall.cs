@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using Microsoft.Win32;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
+using MapEditor.Core.Messages;
 
 namespace MapEditor.Core.GameData;
 
@@ -51,7 +52,7 @@ public sealed partial class GameInstall
     public GameUserData UserData { get; }
 
     /// <summary>Asks for confirmation when a selected user data folder looks wrong.</summary>
-    public string? UserDataFolderWarning(string? folder)
+    public MessageBoxContent? UserDataFolderWarning(string? folder)
     {
         if (UserDataFolderWarningReason(folder) is not { } reason) return null;
 
@@ -62,7 +63,11 @@ public sealed partial class GameInstall
             GameUserDataSource.ModLauncher => $"The Mod Launcher uses the game folder {detected} for user data.",
             _ => $"The default user data folder is {detected}.",
         };
-        return $"{reason} {source} Use this folder anyway?";
+        return new("Use this folder anyway?", "It doesn't look like a user data folder.")
+        {
+            BoxTitle = reason,
+            Box = source,
+        };
     }
 
     /// <summary>Describes a suspicious saved override for the World tab.</summary>

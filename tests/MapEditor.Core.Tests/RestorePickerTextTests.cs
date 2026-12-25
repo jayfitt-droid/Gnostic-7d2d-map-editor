@@ -17,23 +17,35 @@ public sealed class RestorePickerTextTests
     [Fact]
     public void ConfirmsWorldOnlyWithCurrentSavesAndAnOpenMap()
     {
-        string text = RestorePickerText.Confirm(Zip, new("Valley", true, "saves", 4), false, "Backups", true);
-        Assert.Contains("Restore Valley", text);
-        Assert.Contains(Zip.Time.ToString("g"), text);
-        Assert.Contains("replaces the current world", text);
-        Assert.Contains("current saves stay and may not match", text);
-        Assert.Contains("backed up to Backups", text);
-        Assert.Contains("Open the world again", text);
-        Assert.Contains("replaces the restored world", text);
+        var text = RestorePickerText.Confirm(Zip, new("Valley", true, "saves", 4), false, "Backups", true);
+        Assert.Equal("Valley", text.Name);
+        Assert.Equal($"The backup of Valley was made on {Zip.Time:g}.", text.Line);
+        Assert.Equal("This replaces the current world.", text.BoxTitle);
+        Assert.Contains("current saves stay and may not match", text.Box);
+        Assert.Contains("replaces the restored world", text.Box);
+        Assert.Contains("backed up to Backups", text.Body);
+        Assert.Contains("Open the world again", text.Body);
     }
 
     [Fact]
     public void ConfirmsMissingWorldAndAllCurrentSaves()
     {
-        string text = RestorePickerText.Confirm(Zip, new("Valley", false, "saves", 4), true, "Backups", false);
-        Assert.Contains("world folder does not exist", text);
-        Assert.Contains("replaces all 4 saves", text);
-        Assert.DoesNotContain("current saves stay", text);
+        var text = RestorePickerText.Confirm(Zip, new("Valley", false, "saves", 4), true, "Backups", false);
+        Assert.Contains("world folder doesn't exist", text.Body);
+        Assert.Equal("This replaces all 4 saves of this world.", text.BoxTitle);
+        Assert.DoesNotContain("current saves stay", text.ToText());
+    }
+
+    [Fact]
+    public void ConfirmsTheWorldAndTheSavesItReplaces()
+    {
+        Assert.Equal("This replaces the current world.\nThis replaces the current save.",
+            RestorePickerText.Confirm(Zip, new("Valley", true, "saves", 1), true, "Backups", false).BoxTitle);
+        Assert.Equal("This replaces the current world.\nThis replaces the current saves folder.",
+            RestorePickerText.Confirm(Zip, new("Valley", true, "saves", 0), true, "Backups", false).BoxTitle);
+        var nothingReplaced = RestorePickerText.Confirm(Zip, new("Valley", false, null, 0), true, "Backups", false);
+        Assert.Equal("", nothingReplaced.BoxTitle + nothingReplaced.Box);
+        Assert.Contains("This restores the saves from the backup.", nothingReplaced.Body);
     }
 
     [Fact]

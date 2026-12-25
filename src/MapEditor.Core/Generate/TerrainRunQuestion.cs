@@ -1,13 +1,17 @@
 using MapEditor.Core.GameData;
+using MapEditor.Core.Messages;
 
 namespace MapEditor.Core.Generate;
 
 /// <summary>
 /// What new terrain would clear. AreaSites is null for a whole-map run. HasGroups is for placed groups that stay.
 /// </summary>
-public sealed record TerrainRunQuestionInput(string Action, int BuiltTowns, bool PlannedToClear,
+public sealed record TerrainRunQuestionInput(string World, int BuiltTowns, bool PlannedToClear,
     IReadOnlyList<TownSite>? AreaSites, bool HasFeatures, bool HasRoads, bool HasWild, bool SpawnsLater, bool HasOther, bool HasGroups = false)
 {
+    /// <summary>True for Build World in Land mode, false for the Terrain stage.</summary>
+    public bool BuildsWorld { get; init; }
+
     /// <summary>POI groups of the town sites stage the run takes down.</summary>
     public int BuiltGroups { get; init; }
 
@@ -18,35 +22,40 @@ public sealed record TerrainRunQuestionInput(string Action, int BuiltTowns, bool
 /// <summary>Wording for the confirmation before replacing terrain.</summary>
 public static class TerrainRunQuestion
 {
-    /// <summary>Returns the confirmation text, or null if there is nothing to clear.</summary>
-    public static string? Build(TerrainRunQuestionInput input)
+    /// <summary>Returns the confirmation, or null if there is nothing to clear.</summary>
+    public static MessageBoxContent? Build(TerrainRunQuestionInput input)
     {
-        string? townsLater = input.AreaSites is { } sites
+        bool wholeMap = input.AreaSites is null;
+        List<string> cleared = input.AreaSites is { } sites
             ? AreaTownsLater(sites, input.BuiltGroups, input.PlannedGroups)
             : input.BuiltTowns + input.BuiltGroups > 0
-                ? $"{GenerateSettingsText.TownsAndGroups(input.BuiltTowns, input.BuiltGroups, "built")} will be taken down and the town plan cleared"
-            : input.PlannedToClear ? input.PlannedGroups > 0 ? "all planned towns and POI groups will be cleared" : "all planned towns will be cleared"
-            : input.PlannedGroups > 0 ? "all planned POI groups will be cleared" : null;
-        string later = string.Join(" and ", new[]
+                ? [$"{GenerateSettingsText.TownsAndGroups(input.BuiltTowns, input.BuiltGroups, "built")} will be taken down and the town plan cleared"]
+            : input.PlannedToClear ? [input.PlannedGroups > 0 ? "All planned towns and POI groups will be cleared" : "All planned towns will be cleared"]
+            : input.PlannedGroups > 0 ? ["All planned POI groups will be cleared"] : [];
+        if (input.HasFeatures) cleared.Add("Lakes, rivers, canyons and craters will be taken out (ones placed by hand come back on the next Features run)");
+        if (input.HasRoads) cleared.Add("Every highway will be taken out");
+        if (input.HasWild) cleared.Add("Every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)");
+        if (!wholeMap && input.SpawnsLater) cleared.Add("Every spawn point from the Spawn points stage, on the whole map, will be taken down");
+        if (input.HasOther)
+            cleared.Add(input.HasGroups
+                ? "Loose POIs, street tiles, bridges, roads and spawn points will be taken down"
+                : $"Every {(cleared.Count > 0 ? "other " : "")}POI, street tile, bridge, road and spawn point will be taken down");
+        if (cleared.Count == 0) return null;
+
+        return new(input.BuildsWorld ? "Build the world?" : "Generate terrain?",
+            wholeMap ? "This replaces the ground in " : "This replaces the ground in a part of ", input.World, ".")
         {
-            townsLater,
-            input.HasFeatures ? "lakes, rivers, canyons and craters will be taken out (ones placed by hand come back on the next Features run)" : null,
-            input.HasRoads ? "every highway will be taken out" : null,
-            input.HasWild ? "every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)" : null,
-            input.AreaSites is not null && input.SpawnsLater ? "every spawn point from the Spawn points stage, on the whole map, will be taken down" : null,
-            input.HasOther ? input.HasGroups
-                ? "loose POIs, street tiles, bridges, roads and spawn points will be taken down"
-                : "every other POI, street tile, bridge, road and spawn point will be taken down" : null,
-        }.Where(t => t is not null));
-        return later.Length == 0 ? null
-            : $"{(input.HasGroups ? (input.BuiltGroups > 0 ? "Other placed" : "Placed") + " groups and prefabs on them will stay. New ground clears other work" : "New ground clears everything built on it")}: {(input.AreaSites is null ? "" : "in or near the area, ")}{later}.\n\n{input.Action}?";
+            BoxTitle = input.HasGroups ? "New ground clears other work." : "New ground clears everything built on it.",
+            Box = (wholeMap ? "" : "In or near the area:\n") + string.Join("\n", cleared.Select(line => $"• {line}.")),
+            Body = input.HasGroups ? $"{(input.BuiltGroups > 0 ? "Other placed" : "Placed")} groups and prefabs on them will stay." : "",
+        };
     }
 
     /// <summary>
     /// What an area terrain run does to the town sites in the area and its blend band
-    /// (<see cref="TownSiteStage.UnderNewGround"/>), for the question before it, or null for none (#321).
+    /// (<see cref="TownSiteStage.UnderNewGround"/>), for the question before it (#321).
     /// </summary>
-    private static string? AreaTownsLater(IReadOnlyList<TownSite> sites, int builtGroups, int plannedGroups)
+    private static List<string> AreaTownsLater(IReadOnlyList<TownSite> sites, int builtGroups, int plannedGroups)
     {
         var built = sites.Where(s => s.Built).ToList();
         var planned = sites.Where(s => !s.Built).ToList();
@@ -57,7 +66,7 @@ public static class TerrainRunQuestion
             parts.Add($"{planned.Count} planned town{(planned.Count == 1 ? "" : "s")} ({Townships(planned)}) will be dropped");
         if (builtGroups > 0) parts.Add($"{builtGroups} built POI group{(builtGroups == 1 ? "" : "s")} will be taken down for good");
         if (plannedGroups > 0) parts.Add($"{plannedGroups} planned POI group{(plannedGroups == 1 ? "" : "s")} will be dropped");
-        return parts.Count == 0 ? null : string.Join(" and ", parts);
+        return parts;
 
         static string Townships(List<TownSite> list)
         {

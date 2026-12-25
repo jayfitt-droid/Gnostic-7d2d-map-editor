@@ -286,12 +286,16 @@ internal sealed class DocumentController
                 _settings.Save();
             }
             if (missingWorldFilesWarning is not null)
-                ThemedMessageBox.Show(_window, missingWorldFilesWarning, "Missing World Files", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(_window, new("Some world files are missing", "The editor opened ", recovered ? world.Name : fileName, " without them.")
+                {
+                    Box = missingWorldFilesWarning,
+                }, "Missing World Files", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex) when (FileErrors.IsBadInput(ex))
         {
             _vm.Report("Failed to open the project", MessageKind.Error);
-            ThemedMessageBox.Show(_window, ex.Message, "Open", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(_window, new("Couldn't open the project", "There was a problem with ", recovered ? "the recovered work" : fileName, ".") { Box = ex.Message },
+                "Open", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         finally
@@ -313,8 +317,11 @@ internal sealed class DocumentController
             return $"The game folder for this project ({game}) is unavailable: {folder}. The current game folder is still selected.";
 
         if (WorldFiles.SameFolder(folder, _host.Install?.Root)) return null;
-        if (ThemedMessageBox.Show(_window, $"This project was saved with {game} in:\n{folder}\n\nSwitch to this game folder?",
-            "Project Game Folder", MessageBoxButton.YesNo, MessageBoxImage.Question, defaultResult: MessageBoxResult.No) != MessageBoxResult.Yes)
+        if (ThemedMessageBox.Show(_window, new("Switch to the project's game folder?", $"This project was saved with {game}.")
+            {
+                Body = $"The project's game folder is:\n{folder}",
+            }, "Project Game Folder", MessageBoxButton.YesNo, MessageBoxImage.Question, ["Switch folder", "Don't switch"],
+            defaultResult: MessageBoxResult.No) != MessageBoxResult.Yes)
             return null;
 
         _host.CancelOpenInGameWait("The project uses a different game folder.");
@@ -366,7 +373,8 @@ internal sealed class DocumentController
         catch (Exception ex) when (FileErrors.IsBadInput(ex))
         {
             _vm.Report("Failed to load world", MessageKind.Error);
-            ThemedMessageBox.Show(_window, ex.Message, "Open World", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(_window, new("Couldn't open the world", "There was a problem with ", folderName, ".") { Box = ex.Message },
+                "Open World", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         finally
@@ -388,8 +396,11 @@ internal sealed class DocumentController
         if (!_host.CanResumeWorldWork(previousWorld)) return;
         if (!exists)
         {
-            if (ThemedMessageBox.Show(_window, $"{path}\n\nThis can't be found. It may have been moved, renamed or deleted. Remove it from the list?",
-                    "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes)
+            if (ThemedMessageBox.Show(_window, new("Remove this from the recent list?", "The editor can't find ",
+                        Path.GetFileName(Path.TrimEndingDirectorySeparator(path)), ".")
+                    {
+                        Box = $"It may have been moved, renamed or deleted:\n{path}",
+                    }, "Open Recent", MessageBoxButton.YesNo, MessageBoxImage.Warning, ["Remove from list", "Keep in list"]) == MessageBoxResult.Yes)
             {
                 _settings.RemoveRecent(path);
                 _settings.Save();
@@ -439,13 +450,15 @@ internal sealed class DocumentController
             if (dialog.ShowDialog(_window) != true) return false;
             if (IsGameWorldsPath(dialog.FileName))
             {
-                ThemedMessageBox.Show(_window, "Projects can't be saved in the game's world folders. Choose another folder, such as Documents.",
+                ThemedMessageBox.Show(_window, new("Can't save the project there",
+                    "Projects can't be saved in the game's world folders. Choose another folder, such as Documents."),
                     "Save Project", MessageBoxButton.OK, MessageBoxImage.Warning);
                 continue;
             }
             if (Document.Autosaves.IsRecoveryPath(dialog.FileName))
             {
-                ThemedMessageBox.Show(_window, "Choose a folder outside the editor's recovery folder, such as Documents.",
+                ThemedMessageBox.Show(_window, new("Can't save the project there",
+                    "Choose a folder outside the editor's recovery folder, such as Documents."),
                     "Save Project", MessageBoxButton.OK, MessageBoxImage.Warning);
                 continue;
             }
@@ -459,8 +472,12 @@ internal sealed class DocumentController
         var changes = Document.FolderSaveChanges();
         if (changes.Count == 0) return MessageBoxResult.No;
         return ThemedMessageBox.Show(_window,
-            $"A world folder can't keep some of your changes: {string.Join(", ", changes)}. Save them in a project (.7dmap)? "
-            + "Saving a project leaves the world folder unchanged. Use Export World to update it.",
+            new("Save your changes in a project?", "A world folder can't keep some of your changes.")
+            {
+                BoxTitle = "Only a project (.7dmap) can keep:",
+                Box = string.Join(", ", changes),
+                Body = "Saving a project leaves the world folder unchanged. Use Export World to update it.",
+            },
             "Save World", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
             ["Save Project As...", "Save World Only", "Cancel"],
             defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Cancel);
@@ -518,7 +535,8 @@ internal sealed class DocumentController
                 if (save.ForgotExport) _host.RestorePlayerMarker(oldPlayerMarker);
             }
             _vm.Report("Save failed", MessageKind.Error);
-            ThemedMessageBox.Show(_window, ex.Message, "Save", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(_window, new("Couldn't save the project", "There was a problem with ", fileName, ".") { Box = ex.Message },
+                "Save", MessageBoxButton.OK, MessageBoxImage.Error);
             return false;
         }
         finally
@@ -806,7 +824,10 @@ internal sealed class DocumentController
             if (preparation.Outcome == ExportPreparation.Status.NoTemplate)
             {
                 _vm.Status = "Export cancelled";
-                ThemedMessageBox.Show(_window, "The world needs a compatible main.ttw and none could be found to copy. Generate a world in the selected game, then export again.",
+                ThemedMessageBox.Show(_window, new("Couldn't find a compatible main.ttw", "The world needs one, and there was none to copy.")
+                    {
+                        Body = "Generate a world in the selected game, then export again.",
+                    },
                     "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return (false, false);
             }
@@ -814,7 +835,7 @@ internal sealed class DocumentController
             if (preparation.Outcome == ExportPreparation.Status.NoDryGround)
             {
                 _vm.Status = "Export cancelled";
-                ThemedMessageBox.Show(_window, WorldValidator.NoDrySpawnMessage, "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
+                ThemedMessageBox.Show(_window, new("There's no place for a spawn point", WorldValidator.NoDrySpawnMessage), "Export World", MessageBoxButton.OK, MessageBoxImage.Warning);
                 return (false, false);
             }
             if (preparation.Outcome != ExportPreparation.Status.Ready) return (false, false);
@@ -861,7 +882,8 @@ internal sealed class DocumentController
             if (write is not null) Document.FailWorldWrite(write);
             if (addedSpawnPosition is not null) _host.UndoIfCurrent(addedSpawnPosition);
             _vm.Report("Export failed", MessageKind.Error);
-            ThemedMessageBox.Show(_window, ex.Message, "Export World", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(_window, new(isExport ? "Couldn't export the world" : "Couldn't save the world",
+                "There was a problem with ", folderName, ".") { Box = ex.Message }, "Export World", MessageBoxButton.OK, MessageBoxImage.Error);
             return (false, false);
         }
         finally
@@ -893,10 +915,13 @@ internal sealed class DocumentController
         if (games.Count == 0 || !_warnedAboutGames.Add(Path.Combine(savesDir, worldName))) return;
         string list = string.Join("\n", games.Take(8).Select(g => "  • " + g)) + (games.Count > 8 ? $"\n  … and {games.Count - 8} more" : "");
         ThemedMessageBox.Show(_window,
-            $"The game already has saved games on {worldName}:\n\n{list}\n\n" +
-            "Those games keep the terrain, plants and water they have already generated, so your changes only appear " +
-            "where they have not been yet. Start a new game on this world to see the changes everywhere.\n\n" +
-            $"Saved games are in {Path.Combine(savesDir, worldName)}.",
+            new("Saved games won't show all your changes", "The game already has saved games on ", worldName, ".")
+            {
+                Body = $"{list}\n\n" +
+                    "Those games keep the terrain, plants and water they've already generated, so your changes only appear " +
+                    "where they haven't been yet. Start a new game on this world to see the changes everywhere.\n\n" +
+                    $"Saved games are in {Path.Combine(savesDir, worldName)}.",
+            },
             "Existing Games on This World", MessageBoxButton.OK, MessageBoxImage.Information);
     }
 
@@ -944,7 +969,7 @@ internal sealed class DocumentController
         if (!_window.IsLoaded) return false;
         var when = recovery.File.LastWriteTime;
         var answer = ThemedMessageBox.Show(_window,
-            $"Recover the work autosaved at {when:g}?",
+            new("Recover your unsaved work?", $"The editor autosaved it at {when:g}."),
             "Recover Unsaved Work", MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
             ["Recover", "Discard", "Not now"]);
         if (answer == MessageBoxResult.No) recovery.Discard();
@@ -970,8 +995,8 @@ internal sealed class DocumentController
     }
 
     private SaveAnswer AskToSave(string worldName) =>
-        ThemedMessageBox.Show(_window, $"Save changes to {worldName}?", App.ProductName, MessageBoxButton.YesNoCancel, MessageBoxImage.Question,
-            ["Save", "Don't save", "Cancel"]) switch
+        ThemedMessageBox.Show(_window, new("Save changes?", "", worldName, " has unsaved changes."), App.ProductName,
+            MessageBoxButton.YesNoCancel, MessageBoxImage.Question, ["Save", "Don't save", "Cancel"], artwork: MessageArtwork.Disk) switch
         {
             MessageBoxResult.Yes => SaveAnswer.Save,
             MessageBoxResult.No => SaveAnswer.DontSave,

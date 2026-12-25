@@ -151,7 +151,7 @@ public sealed partial class RestoreDialog : Window
             return;
         }
 
-        string confirmation = RestorePickerText.Confirm(zip, target, saves, _folder, _main.IsWorldFolderOpen(target.WorldFolder));
+        var confirmation = RestorePickerText.Confirm(zip, target, saves, _folder, _main.IsWorldFolderOpen(target.WorldFolder));
         if (ThemedMessageBox.Show(this, confirmation, "Restore a World", MessageBoxButton.OKCancel, MessageBoxImage.Warning,
                 ["Restore", "Cancel"], defaultResult: MessageBoxResult.Cancel, dismissResult: MessageBoxResult.Cancel) != MessageBoxResult.OK)
             return;

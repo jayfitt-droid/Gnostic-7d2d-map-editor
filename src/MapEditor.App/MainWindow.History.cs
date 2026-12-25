@@ -197,21 +197,24 @@ public partial class MainWindow
             _vm.Status = $"{e.Session.Name} cancelled; nothing was changed.";
             return;
         }
-        string message;
+        MessageBoxContent message;
         var image = MessageBoxImage.Error;
         if (e.Error is EditRefusedException)
         {
             string refused = $"{e.Session.Name} was not done; nothing was changed.";
             _vm.Report($"{refused} {e.Error.Message}", MessageKind.Warning);
-            message = $"{refused}\n\n{e.Error.Message}";
+            message = new($"{e.Session.Name} wasn't done", "Nothing was changed.") { Box = e.Error.Message };
             image = MessageBoxImage.Warning;
         }
         else
         {
             App.LogError(e.Error);
             _vm.Report($"{e.Session.Name} failed; nothing was changed.", MessageKind.Error);
-            message = $"{e.Session.Name} failed, so it was undone and the world is as it was.\n\n{e.Error.Message}"
-                      + $"\n\nDetails were written to {App.CrashLogPath}.";
+            message = new($"{e.Session.Name} failed", "It was undone and the world is as it was.")
+            {
+                Box = e.Error.Message,
+                Body = $"Details were written to {App.CrashLogPath}.",
+            };
         }
         // Shown after the input event that ran the edit, so a stroke's mouse handling isn't cut off by a dialog.
         _ = Dispatcher.BeginInvoke(() =>

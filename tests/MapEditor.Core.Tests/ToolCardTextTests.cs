@@ -61,10 +61,14 @@ public class ToolCardTextTests
     [Fact]
     public void Rebuild_question_counts_the_bridges()
     {
-        Assert.StartsWith("Rebuild the bridge?", ToolCardText.RebuildQuestion(1, roadPlan: false));
-        Assert.StartsWith("Rebuild all 3 bridges?", ToolCardText.RebuildQuestion(3, roadPlan: false));
-        Assert.DoesNotContain("road plan", ToolCardText.RebuildQuestion(3, roadPlan: false));
-        Assert.Contains("The road plan of the Highways stage is cleared. Ctrl+Z", ToolCardText.RebuildQuestion(1, roadPlan: true));
-        Assert.Contains("heights that you set are lost", ToolCardText.RebuildQuestion(3, roadPlan: false));
+        var one = ToolCardText.RebuildQuestion(1, roadPlan: true);
+        var three = ToolCardText.RebuildQuestion(3, roadPlan: false);
+        Assert.Equal("Rebuild the bridge?", one.Heading);
+        Assert.Equal("Rebuild all 3 bridges?", three.Heading);
+        Assert.EndsWith("The road plan of the Highways stage is cleared.", one.Box);
+        Assert.DoesNotContain("road plan", three.ToText());
+        Assert.Equal("Deck heights that you set are lost.", three.BoxTitle);
+        Assert.Contains("no longer fits is removed", three.Box);
+        Assert.Equal("Ctrl+Z undoes all of this.", three.Body);
     }
 }

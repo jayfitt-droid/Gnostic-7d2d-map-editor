@@ -73,7 +73,8 @@ public partial class MainWindow
         catch (Exception ex) when (IsGroupFileError(ex))
         {
             if (!IsLoaded) return;
-            ThemedMessageBox.Show(this, ex.Message, title, MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new(title, "There was a problem with the group file.") { Box = ex.Message }, title,
+                MessageBoxButton.OK, MessageBoxImage.Error);
             // The file may be gone or changed outside the editor.
             await ReloadGroupRows();
         }
@@ -188,7 +189,11 @@ public partial class MainWindow
 
     private Task DeleteGroup(PoiGroupRow row) => RunGroupFileAction("Couldn't delete the group", async () =>
     {
-        var answer = ThemedMessageBox.Show(this, $"Move \"{row.Name}\" to the Recycle Bin? Copies on the map stay.",
+        var answer = ThemedMessageBox.Show(this, new("Delete this saved group?", "", row.Name, " leaves the list of saved groups.")
+            {
+                BoxTitle = "Its file moves to the Recycle Bin.",
+                Box = "Copies on the map stay.",
+            },
             "Delete Saved Group", MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Delete", "Cancel"],
             defaultResult: MessageBoxResult.Cancel, dismissResult: MessageBoxResult.Cancel);
         if (answer != MessageBoxResult.OK) return;

@@ -32,7 +32,10 @@ public partial class MainWindow
     {
         if (_vm.Mixer.Townships.Count == 0)
         {
-            ThemedMessageBox.Show(this, "Town sites need the game's rwgmixer.xml and prefabs. Set the game folder under Edit > Game Folder.",
+            ThemedMessageBox.Show(this, new("Couldn't find the game's town data", "Town sites need the game's rwgmixer.xml and prefabs.")
+                {
+                    Body = "Set the game folder under Edit > Game Folder.",
+                },
                 "Town Sites", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
@@ -169,12 +172,9 @@ public partial class MainWindow
     /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task<bool> TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed, GenerationBatch? batch)
     {
-        string townsDown = GenerateSettingsText.TakeDownForPlan(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count);
-        if (ThemedMessageBox.Show(this,
-                townsDown + "The editor will remove generated lakes, rivers, canyons and craters. Features you placed by hand stay. "
-                + "It will also remove any highways, wilderness POIs and spawns placed by Generate.\n\n"
-                + $"{(newSeed is null ? "Plan the towns again?" : "Re-roll the towns?")} Undo (Ctrl+Z) puts everything back.",
-                "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+        var question = GenerateSettingsText.ReplanTownsQuestion(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count, reroll: newSeed is not null);
+        if (ThemedMessageBox.Show(this, question, "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question,
+                [newSeed is null ? "Plan towns" : "Re-roll towns", "Cancel"]) != MessageBoxResult.OK)
             return false;
 
         var g = _vm.Generate;

@@ -1,5 +1,6 @@
 using System.Net.Http;
 using MapEditor.Core;
+using MapEditor.Core.Messages;
 using Velopack;
 using Velopack.Sources;
 
@@ -34,23 +35,24 @@ public static class Updates
             ? new UpdateManager(new GithubSource(Repository, null, IsPrerelease))
             : new UpdateManager(settings.UpdateUrl);
 
-    public sealed record Result(string Message, UpdateManager? Manager = null, UpdateInfo? Update = null);
+    /// <param name="Message">What to show: the question to install when there is an update.</param>
+    public sealed record Result(MessageBoxContent Message, UpdateManager? Manager = null, UpdateInfo? Update = null);
 
     public static async Task<Result> CheckAsync(AppSettings settings)
     {
         var manager = Manager(settings);
         if (!manager.IsInstalled)
-            return new("Updates only work for the installed editor, not a copy run from a build folder.");
+            return new(new MessageBoxContent("Couldn't check for updates", "Updates only work for the installed editor, not a copy run from a build folder."));
         try
         {
             var update = await manager.CheckForUpdatesAsync();
             return update is null
-                ? new($"You have the latest version ({manager.CurrentVersion}).")
-                : new($"Version {update.TargetFullRelease.Version} is available (you have {manager.CurrentVersion}).", manager, update);
+                ? new(new MessageBoxContent("You have the latest version", $"The installed version is {manager.CurrentVersion}."))
+                : new(UpdateQuestion.Build(update.TargetFullRelease.Version.ToString(), manager.CurrentVersion?.ToString()), manager, update);
         }
         catch (Exception ex) when (ex is HttpRequestException or System.IO.IOException or TaskCanceledException)
         {
-            return new("Could not check for updates: " + ex.Message);
+            return new(new MessageBoxContent("Couldn't check for updates", "There was a problem with the connection or the update files.") { Body = ex.Message });
         }
     }
 

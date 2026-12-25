@@ -39,11 +39,11 @@ public partial class MainWindow
 
         const string buildFirst = "Build towns, then plan roads";
         if (question.AnywayLabel is { } anywayLabel)
-            return ThemedMessageBox.Show(this, question.Text, "Highways", MessageBoxButton.YesNoCancel,
+            return ThemedMessageBox.Show(this, question.Content, "Highways", MessageBoxButton.YesNoCancel,
                 MessageBoxImage.Question, [buildFirst, anywayLabel, "Cancel"],
                 defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Cancel);
 
-        var result = ThemedMessageBox.Show(this, question.Text, "Highways", MessageBoxButton.OKCancel,
+        var result = ThemedMessageBox.Show(this, question.Content, "Highways", MessageBoxButton.OKCancel,
             MessageBoxImage.Question, [buildFirst, "Cancel"],
             defaultResult: MessageBoxResult.OK, dismissResult: MessageBoxResult.Cancel);
         return result == MessageBoxResult.OK ? MessageBoxResult.Yes : result;
@@ -62,9 +62,11 @@ public partial class MainWindow
         }
         bool takesDown = GeneratorStages.RoadPlanNeedsTakeDown(gen);
         if (takesDown && ThemedMessageBox.Show(this,
-                "The editor will take down the highways, wilderness POIs and spawns placed by Generate.\n\n"
-                + $"{(reroll ? "Re-roll the road plan?" : "Plan the roads again?")} Undo (Ctrl+Z) puts everything back.",
-                "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK) return false;
+                new(reroll ? "Re-roll the road plan?" : "Plan the roads again?", "Undo (Ctrl+Z) puts everything back.")
+                {
+                    BoxTitle = "The editor will take down the highways, wilderness POIs and spawns placed by Generate.",
+                },
+                "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question, [reroll ? "Re-roll roads" : "Plan roads", "Cancel"]) != MessageBoxResult.OK) return false;
         if (!CanResumeWorldWork(world)) return false;
         int? seed = reroll ? Random.Shared.Next(1, 1_000_000) : null;
         if (seed is { } newSeed && newSeed == gen.Highways.Seed) seed = newSeed % 999_999 + 1;

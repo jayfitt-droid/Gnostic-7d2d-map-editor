@@ -18,10 +18,7 @@ public partial class MainWindow
                 ThemedMessageBox.Show(this, result.Message, "Check for Updates", MessageBoxButton.OK, MessageBoxImage.Information);
                 return;
             }
-            if (ThemedMessageBox.Show(this, result.Message + "\n\nInstall it now? The editor restarts.", "Check for Updates",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes)
-                return;
-            await InstallUpdateAsync(result);
+            if (AskToInstall(result)) await InstallUpdateAsync(result);
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
@@ -33,6 +30,10 @@ public partial class MainWindow
             _vm.IsUpdateRunning = false;
         }
     }
+
+    private bool AskToInstall(Updates.Result found) =>
+        ThemedMessageBox.Show(this, found.Message, "Check for Updates", MessageBoxButton.YesNo, MessageBoxImage.Question,
+            ["Install", "Later"]) == MessageBoxResult.Yes;
 
     /// <summary>
     /// Installs a found update. The caller holds <see cref="MainViewModel.IsUpdateRunning"/>. The close is confirmed and
@@ -92,10 +93,8 @@ public partial class MainWindow
             var activity = _documentController.Activity;
             if (!IsVisible || activity.ClosePending || activity.ConfirmingClose || !_settings.CheckForUpdatesAtStart) return;
 
-            _vm.Status = result.Message + " Use Help > Check for Updates to install it.";
-            if (ThemedMessageBox.Show(this, result.Message + "\n\nInstall it now? The editor restarts.", "Check for Updates",
-                    MessageBoxButton.YesNo, MessageBoxImage.Question, labels: ["Install", "Later"]) == MessageBoxResult.Yes)
-                await InstallUpdateAsync(result);
+            _vm.Status = result.Message.Line + " Use Help > Check for Updates to install it.";
+            if (AskToInstall(result)) await InstallUpdateAsync(result);
         }
         finally
         {
