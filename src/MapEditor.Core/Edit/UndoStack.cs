@@ -183,13 +183,13 @@ public sealed class UndoStep(string name, List<TileSnapshot> tiles, GridRect bou
         get
         {
             var (bytes, shared) = Measure();
-            return bytes + shared.Sum(data => data.LongLength);
+            return bytes + shared.Sum(UndoMemory.SharedBytes);
         }
     }
 
-    internal (long Bytes, HashSet<byte[]> Shared) Measure()
+    internal (long Bytes, HashSet<object> Shared) Measure()
     {
-        var shared = new HashSet<byte[]>(ReferenceEqualityComparer.Instance);
+        var shared = new HashSet<object>(ReferenceEqualityComparer.Instance);
         long bytes = 0;
         foreach (var tile in tiles) bytes += tile.Measure(shared);
         return (bytes, shared);
@@ -206,7 +206,7 @@ public abstract class TileSnapshot
     public abstract long Bytes { get; }
     public abstract void Swap();
 
-    internal virtual long Measure(HashSet<byte[]> shared) => Bytes;
+    internal virtual long Measure(HashSet<object> shared) => Bytes;
 
     /// <summary>Whether the live data may differ from what was stored. Only a grid tile can tell for sure.</summary>
     public virtual bool Differs => true;
@@ -284,7 +284,7 @@ internal sealed class LayerSnapshot(World world) : TileSnapshot
 
     public override long Bytes => 64 + (_palette?.Count ?? 0) * 4L;
 
-    internal override long Measure(HashSet<byte[]> shared)
+    internal override long Measure(HashSet<object> shared)
     {
         AddLayer(_biomes?.Indices, world.Biomes?.Indices);
         AddLayer(_roads, world.Roads);
@@ -334,9 +334,9 @@ internal sealed class ListSnapshot<T> : TileSnapshot where T : class
 
     public override long Bytes => MeasureItems(null);
 
-    internal override long Measure(HashSet<byte[]> shared) => MeasureItems(shared);
+    internal override long Measure(HashSet<object> shared) => MeasureItems(shared);
 
-    private long MeasureItems(HashSet<byte[]>? shared)
+    private long MeasureItems(HashSet<object>? shared)
     {
         long bytes = 0;
         foreach (var item in _items) bytes += UndoMemory.ItemBytes(item, shared);
@@ -354,7 +354,7 @@ internal sealed class ListSnapshot<T> : TileSnapshot where T : class
 }
 
 /// <summary>
-/// Undo/redo history with a budget for tile copies, list snapshots, and shared ground records and saved layers.
+/// Undo/redo history with a budget for tile copies, list snapshots, and shared ground records, feature records and saved layers.
 /// Shared data counts once across the history. Pushing a step drops the oldest steps first.
 /// </summary>
 public sealed class UndoStack(long maxBytes = 1L << 30)
@@ -362,8 +362,8 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
     private readonly LinkedList<UndoStep> _undo = new();
     private readonly Stack<UndoStep> _redo = new();
     private readonly Dictionary<object, HistoryAction> _actions = new();
-    private readonly Dictionary<UndoStep, (long Bytes, HashSet<byte[]> Shared)> _stepMemory = new();
-    private readonly Dictionary<byte[], int> _sharedCounts = new(ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<UndoStep, (long Bytes, HashSet<object> Shared)> _stepMemory = new();
+    private readonly Dictionary<object, int> _sharedCounts = new(ReferenceEqualityComparer.Instance);
     private long _bytes;
 
     private static readonly object Empty = new();
@@ -455,7 +455,7 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
         foreach (var data in memory.Shared)
         {
             int count = _sharedCounts.GetValueOrDefault(data);
-            if (count == 0) _bytes += data.LongLength;
+            if (count == 0) _bytes += UndoMemory.SharedBytes(data);
             _sharedCounts[data] = count + 1;
         }
     }
@@ -471,7 +471,7 @@ public sealed class UndoStack(long maxBytes = 1L << 30)
             if (count == 1)
             {
                 _sharedCounts.Remove(data);
-                _bytes -= data.LongLength;
+                _bytes -= UndoMemory.SharedBytes(data);
             }
             else
             {

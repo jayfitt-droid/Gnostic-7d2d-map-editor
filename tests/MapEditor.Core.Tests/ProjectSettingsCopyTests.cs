@@ -50,12 +50,24 @@ public sealed class ProjectSettingsCopyTests
     /// Buffers that a copy may share, because their owners replace them and never write into them. Objects with no
     /// setter may be shared too: <see cref="Walk"/> gives those no reference to compare.
     /// </summary>
-    private static bool AllowedSharing(object value, string path) => value is byte[] &&
-        Regex.Replace(path, @"\[\d+\]", "[]") is
-            "LandGuide.Image" or // The guide bytes are loaded once, then only read by the map, trace and save code.
-            "Bridges[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
-            "Generator.Sites[].Outskirts.Ground" or "Generator.DrawnOutskirts[].Ground" or
-            "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground"; // GroundRecord encodes replacement buffers.
+    private static bool AllowedSharing(object value, string path)
+    {
+        path = Regex.Replace(path, @"\[\d+\]", "[]");
+        return value switch
+        {
+            byte[] => path is
+                "LandGuide.Image" or // The guide bytes are loaded once, then only read by the map, trace and save code.
+                "Bridges[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
+                "Generator.Sites[].Outskirts.Ground" or "Generator.DrawnOutskirts[].Ground" or
+                "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground", // GroundRecord encodes replacement buffers.
+            // The feature stage replaces a feature's record lists, and never edits a list or a row.
+            IReadOnlyList<int[]> => path is "Generator.PlacedFeatures[].Cells" or "Generator.PlacedFeatures[].Water" or
+                "Generator.PlacedFeatures[].Clipped" or "Generator.PlacedFeatures[].SparedGround",
+            int[] => path is "Generator.PlacedFeatures[].Cells[]" or "Generator.PlacedFeatures[].Water[]" or
+                "Generator.PlacedFeatures[].Clipped[]" or "Generator.PlacedFeatures[].SparedGround[]",
+            _ => false,
+        };
+    }
 
     private sealed record Node(string Path, object? Value, object? Reference = null, Action? Edit = null);
 

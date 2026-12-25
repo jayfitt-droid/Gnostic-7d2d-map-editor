@@ -5,6 +5,10 @@ using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Edit;
 
+/// <summary>
+/// The estimated memory of undo data. Ground records, saved layers and the record lists of features are shared between steps:
+/// they are replaced and never edited in place, so the history counts each one once, by reference.
+/// </summary>
 internal static class UndoMemory
 {
     // Include the array and its reference in the list.
@@ -12,13 +16,17 @@ internal static class UndoMemory
     private const long RunBytes = 48;
     private const long PlacedPrefabBytes = 48;
 
-    internal static long ItemBytes(object? item, HashSet<byte[]>? shared)
+    /// <summary>An item's own bytes. Its shared data is added to <paramref name="shared"/> and not counted here.</summary>
+    internal static long ItemBytes(object? item, HashSet<object>? shared)
     {
         switch (item)
         {
             case Feature feature:
-                return 144 + PairBytes * feature.Cells.Count
-                    + RunBytes * (feature.Water.Count + (long)feature.Clipped.Count + (feature.SparedGround?.Count ?? 0));
+                AddShared(shared, feature.Cells);
+                AddShared(shared, feature.Water);
+                AddShared(shared, feature.Clipped);
+                AddShared(shared, feature.SparedGround);
+                return 144;
             case HighwayRoad road:
                 AddShared(shared, road.Ground);
                 return 128 + PairBytes * road.Points.Count + PlacedPrefabBytes * road.Prefabs.Count;
@@ -45,8 +53,21 @@ internal static class UndoMemory
         }
     }
 
-    internal static void AddShared(HashSet<byte[]>? shared, byte[]? data)
+    internal static void AddShared(HashSet<object>? shared, byte[]? data)
     {
         if (data is { Length: > 0 }) shared?.Add(data);
     }
+
+    private static void AddShared(HashSet<object>? shared, IReadOnlyList<int[]>? records)
+    {
+        if (records is { Count: > 0 }) shared?.Add(records);
+    }
+
+    /// <summary>The bytes of one piece of shared data.</summary>
+    internal static long SharedBytes(object data) => data switch
+    {
+        byte[] bytes => bytes.LongLength,
+        IReadOnlyList<int[]> records => (records[0] is { Length: <= 2 } ? PairBytes : RunBytes) * records.Count,
+        _ => throw new ArgumentException($"{data.GetType()} is not shared undo data.", nameof(data)),
+    };
 }
