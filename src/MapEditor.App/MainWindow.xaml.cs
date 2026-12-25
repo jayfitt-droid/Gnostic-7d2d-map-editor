@@ -752,6 +752,9 @@ public partial class MainWindow : Window
     /// <summary>Goes back to the start screen with no world open: the document is cleared, and every tool and panel with it.</summary>
     private void ClearWorld()
     {
+        var closed = new WeakReference(_world?.Height.Data);
+        // A pending paste holds the world.
+        _clipboard.Cancel();
         _poiGroupTools.SetWorld(null);
         if (_vm.IsLandMode) ExitLandMode();
         EndTour();
@@ -765,6 +768,8 @@ public partial class MainWindow : Window
         _vm.History = null;
         foreach (var tool in _mapTools!) tool.SetWorld?.Invoke(null);
         _vm.Generate.HasWorld = false;
+        // The planning of organic towns holds the world: the refresh stops it once their plan is gone.
+        _vm.Generate.HidePlan();
         _genTools.Refresh();
         _vm.Issues.Clear();
         ResetIssueSteps();
@@ -785,7 +790,26 @@ public partial class MainWindow : Window
         CommandManager.InvalidateRequerySuggested();
         _vm.Status = MainViewModel.StartStatus;
         CancelOpenInGameWait("The world was closed.");
+        ReleaseWorldMemorySoon(closed);
     }
+
+    /// <summary>
+    /// Gives the closed world's memory back, unless another world is open by then. It waits until the UI is idle: until
+    /// then, bindings and the method that closed the world can still refer to it.
+    /// </summary>
+    /// <param name="closed">Refers to the closed world's heights, its largest layer.</param>
+    private void ReleaseWorldMemorySoon(WeakReference closed) => Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle, async () =>
+    {
+        try
+        {
+            await ClosedWorldMemory.ReleaseAsync(closed, () => _document.World is not null, TimeSpan.FromSeconds(2));
+        }
+        catch (Exception ex)
+        {
+            // The world is closed either way; the editor only uses more memory.
+            App.LogError(ex);
+        }
+    });
 
     /// <summary>The editor starts again once this window has closed.</summary>
     private bool _restartWhenClosed;
