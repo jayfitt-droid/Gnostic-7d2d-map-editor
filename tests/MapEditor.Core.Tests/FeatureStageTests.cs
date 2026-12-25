@@ -503,6 +503,64 @@ public sealed class FeatureStageTests : IDisposable
     }
 
     [Fact]
+    public void Feature_edits_beside_a_long_river_undo_and_redo_exactly()
+    {
+        var world = RiverRidge();
+        var features = new List<Feature>();
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        List<(ushort[] Height, byte[] Water, string Features)> states = [Take()];
+        // Copies made on the way, as a save in the background holds them: later edits must not reach them.
+        List<(List<Feature> Features, string Records)> copies = [];
+
+        Edit("Place river", session => PlaceRidgeRiver(world, features, session));
+        Edit("Place crater", session => PlaceCrater(150, 200, session));
+        Edit("Place second crater", session => PlaceCrater(150, 1000, session));
+        Edit("Remove crater", session => FeatureStage.Remove(world, features, [features.First(f => f.Kind == FeatureKind.Crater)], _stamps, session));
+        Edit("Take down", session => Assert.True(FeatureStage.TakeDown(world, features, null, _stamps, session) > 2));
+        Assert.All(features, f => Assert.False(f.Drawn));
+        Edit("Draw again", session => Run(world, Options(lakes: 0), features, session: session));
+        Assert.All(features, f => Assert.True(f.Drawn));
+        Edit("Remove river", session => FeatureStage.Remove(world, features, [features.First(f => f.Chain != 0)], _stamps, session));
+
+        for (int round = 0; round < 2; round++)
+        {
+            for (int i = states.Count - 2; i >= 0; i--)
+            {
+                Assert.NotNull(undo.Undo());
+                AssertState(i);
+            }
+            Assert.False(undo.CanUndo);
+            for (int i = 1; i < states.Count; i++)
+            {
+                Assert.NotNull(undo.Redo());
+                AssertState(i);
+            }
+        }
+        Assert.All(copies, c => Assert.Equal(c.Records, JsonSerializer.Serialize(c.Features)));
+
+        void PlaceCrater(float x, float z, EditSession session) => FeatureStage.PlaceByHand(world, FeatureKind.Crater, x, z,
+            Options(lakes: 0), features, _stamps, Mixer, PrefabLibrary.Empty, [], null, 35, 4, session);
+
+        void Edit(string name, Action<EditSession> edit)
+        {
+            Assert.True(runner.Run(world, name, edit));
+            states.Add(Take());
+            copies.Add((features.Select(f => f.Clone()).ToList(), JsonSerializer.Serialize(features)));
+        }
+
+        (ushort[] Height, byte[] Water, string Features) Take() =>
+            (world.Height.Data.ToArray(), world.Water!.Data.ToArray(), JsonSerializer.Serialize(features));
+
+        void AssertState(int i)
+        {
+            Assert.True(states[i].Height.AsSpan().SequenceEqual(world.Height.Data), $"The heights of state {i} are not back.");
+            Assert.True(states[i].Water.AsSpan().SequenceEqual(world.Water!.Data), $"The water of state {i} is not back.");
+            Assert.Equal(states[i].Features, JsonSerializer.Serialize(features));
+        }
+    }
+
+    [Fact]
     public void A_single_river_stamp_does_not_cut_a_channel()
     {
         var world = RiverRidge();

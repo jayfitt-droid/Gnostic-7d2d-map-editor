@@ -55,7 +55,10 @@ public sealed class FeatureOptions
     };
 }
 
-/// <summary>One feature stamp pressed into the world: enough to take it out again exactly.</summary>
+/// <summary>
+/// One feature stamp pressed into the world: enough to take it out again exactly. Its record lists can be long, and clones
+/// share them (the undo history, a save in the background). So a change replaces a list, and never edits it or its rows in place.
+/// </summary>
 public sealed class Feature
 {
     public FeatureKind Kind { get; set; }
@@ -82,21 +85,22 @@ public sealed class Feature
     public int Chain { get; set; }
 
     /// <summary>The 150 m cells it holds, as [cx, cz].</summary>
-    public List<int[]> Cells { get; set; } = [];
+    public IReadOnlyList<int[]> Cells { get; set; } = [];
 
     /// <summary>The water cells it filled, as runs [z, x0, x1) of one row each.</summary>
-    public List<int[]> Water { get; set; } = [];
+    public IReadOnlyList<int[]> Water { get; set; } = [];
 
     /// <summary>
     /// Height adjustments as [x, z, raw amount]: clipping at the terrain floor, ground kept up under a road or POI, and negative
     /// long-river channel cuts. A cell can have several.
     /// </summary>
-    public List<int[]> Clipped { get; set; } = [];
+    public IReadOnlyList<int[]> Clipped { get; set; } = [];
 
     /// <summary>Placed group cells spared when this stamp was drawn, as row runs [z, x0, x1).</summary>
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
-    public List<int[]>? SparedGround { get; set; }
+    public IReadOnlyList<int[]>? SparedGround { get; set; }
 
+    /// <summary>A copy that shares the record lists.</summary>
     public Feature Clone() => new()
     {
         Kind = Kind,
@@ -110,10 +114,10 @@ public sealed class Feature
         ByHand = ByHand,
         Drawn = Drawn,
         Chain = Chain,
-        Cells = [.. Cells.Select(c => (int[])c.Clone())],
-        Water = [.. Water.Select(r => (int[])r.Clone())],
-        Clipped = [.. Clipped.Select(r => (int[])r.Clone())],
-        SparedGround = SparedGround?.Select(r => (int[])r.Clone()).ToList(),
+        Cells = Cells,
+        Water = Water,
+        Clipped = Clipped,
+        SparedGround = SparedGround,
     };
 
     public StampPlacement Placement => new(X, Z, Size, Rotation, 1, Additive: true, HeightOffset: -BaseHeight);
@@ -671,7 +675,7 @@ public static class FeatureStage
         {
             cancel.ThrowIfCancellationRequested();
             if (f.Kind == FeatureKind.River && f.Chain != 0 && f.WaterLevel > 0)
-                f.Clipped.AddRange(CutChannel(world.Height, f, stamps.Get(f.Stamp), floor, sites));
+                f.Clipped = [.. f.Clipped, .. CutChannel(world.Height, f, stamps.Get(f.Stamp), floor, sites)];
         }
         for (int i = 0; i < features.Count; i++)
         {

@@ -452,6 +452,98 @@ public sealed class EditTransactionTests
         Assert.False(undo.CanUndo);
     }
 
+    private static List<int[]> Records(int count) => Enumerable.Range(0, count).Select(i => new[] { i, 0, 10 }).ToList();
+
+    [Fact]
+    public void Feature_edits_share_the_records_they_do_not_change()
+    {
+        const int Steps = 20;
+        // At least 48 bytes for each water, height and spared record, and 40 for each cell.
+        const long RecordBytes = 48 * 3000 + 40 * 100;
+        var world = TestWorlds.Flat(16);
+        var features = new List<Feature>
+        {
+            new()
+            {
+                Cells = Enumerable.Range(0, 100).Select(i => new[] { i, 0 }).ToList(),
+                Water = Records(1000), Clipped = Records(1000), SparedGround = Records(1000),
+            }
+        };
+        // Room for the records of two steps if each had its own.
+        var undo = new UndoStack(maxBytes: 2 * RecordBytes + 1000);
+        var runner = new EditRunner(undo);
+
+        long before = 0;
+        for (int x = 1; x <= Steps; x++)
+        {
+            Assert.True(runner.Run(world, $"Move to {x}", s =>
+            {
+                s.TouchList(features, f => f.Clone(), GridRect.Empty);
+                features[0].X = x;
+            }));
+            // The first step counts the records in full.
+            if (x == 1) Assert.InRange(undo.Bytes, RecordBytes, RecordBytes + 1000);
+            else Assert.InRange(undo.Bytes - before, 1, 1000);
+            before = undo.Bytes;
+        }
+
+        for (int x = Steps; x >= 1; x--)
+        {
+            Assert.Equal($"Move to {x}", undo.Undo()?.Name);
+            Assert.Equal(x - 1f, Assert.Single(features).X);
+        }
+        Assert.Equal(1000, features[0].Clipped.Count);
+    }
+
+    [Fact]
+    public void Replaced_feature_records_count_with_the_old_ones()
+    {
+        const long OldBytes = 48 * 1000, NewBytes = 48 * 3000;
+        var world = TestWorlds.Flat(16);
+        var features = new List<Feature> { new() { Clipped = Records(1000) } };
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        void Edit(Action change) => Assert.True(runner.Run(world, "Edit", s =>
+        {
+            s.TouchList(features, f => f.Clone(), GridRect.Empty);
+            change();
+        }));
+
+        Edit(() => features[0].Clipped = Records(3000));
+        long one = undo.Bytes;
+        Assert.InRange(one, OldBytes, OldBytes + 1000);
+        Edit(() => features[0].X = 1);
+        long two = undo.Bytes;
+        Assert.InRange(two, OldBytes + NewBytes, OldBytes + NewBytes + 1000);
+        Edit(() => features[0].X = 2);
+        long three = undo.Bytes;
+        Assert.InRange(three, two + 1, two + 1000);
+
+        undo.Undo();
+        undo.Undo();
+        Assert.Equal(3000, features[0].Clipped.Count);
+        Assert.InRange(undo.Bytes, OldBytes + NewBytes, three);
+        // The old records are only in the live list now, and the new ones only in the redo steps.
+        undo.Undo();
+        Assert.Equal(1000, features[0].Clipped.Count);
+        Assert.InRange(undo.Bytes, NewBytes, NewBytes + 1000);
+
+        undo.Redo();
+        undo.Redo();
+        undo.Redo();
+        Assert.Equal(3000, features[0].Clipped.Count);
+        Assert.Equal(three, undo.Bytes);
+
+        // A new edit drops the redo steps, and the records only they held.
+        undo.Undo();
+        undo.Undo();
+        undo.Undo();
+        Dab(runner, world, 1);
+        Assert.InRange(undo.Bytes, 1, 1000);
+        undo.Clear();
+        Assert.Equal(0, undo.Bytes);
+    }
+
     [Fact]
     public void Shared_road_ground_counts_until_the_last_step_holding_it_is_dropped()
     {

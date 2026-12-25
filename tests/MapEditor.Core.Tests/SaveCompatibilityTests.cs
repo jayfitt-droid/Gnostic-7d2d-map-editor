@@ -522,6 +522,40 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
+    public void Feature_records_round_trip_as_the_same_arrays()
+    {
+        // The second feature has empty records, and the third is as an old or hand-edited file can have it.
+        const string Records = "\"Cells\":[[1,2],[2,2]],\"Water\":[[300,200,310],[301,200,311]],\"Clipped\":[[200,300,12],[200,300,-40]]";
+        var generator = JsonSerializer.Deserialize<GeneratorSettings>($$"""
+            { "PlacedFeatures": [
+                { "Kind": "River", "Drawn": true, {{Records}}, "SparedGround": [[300,205,207]] },
+                { "Kind": "Lake" },
+                { "Kind": "Lake", "Cells": null, "Water": null, "Clipped": null, "SparedGround": null }
+            ] }
+            """)!;
+        string path = Path.Combine(_dir, "records" + ProjectStore.Extension);
+        ProjectStore.Save(TestWorlds.Blank(512, "Records"), path, new ProjectStore.ProjectSettings { Generator = generator });
+
+        var world = ProjectStore.Load(path, out var settings);
+        var river = settings.Generator!.PlacedFeatures[0];
+        Assert.Equal([[1, 2], [2, 2]], river.Cells);
+        Assert.Equal([[300, 200, 310], [301, 200, 311]], river.Water);
+        Assert.Equal([[200, 300, 12], [200, 300, -40]], river.Clipped);
+        Assert.Equal([[300, 205, 207]], river.SparedGround!);
+
+        string resaved = Path.Combine(_dir, "records-again" + ProjectStore.Extension);
+        ProjectStore.Save(world, resaved, settings);
+        foreach (string file in new[] { path, resaved })
+        {
+            using var saved = ReadManifest(file);
+            var features = saved.RootElement.GetProperty("Settings").GetProperty("Generator").GetProperty("PlacedFeatures");
+            Assert.Contains(Records + ",\"SparedGround\":[[300,205,207]]", JsonSerializer.Serialize(features[0]));
+            Assert.Contains("\"Cells\":[],\"Water\":[],\"Clipped\":[],\"Placement\"", JsonSerializer.Serialize(features[1]));
+            Assert.Contains("\"Cells\":null,\"Water\":null,\"Clipped\":null,\"Placement\"", JsonSerializer.Serialize(features[2]));
+        }
+    }
+
+    [Fact]
     public void A_pinned_wilderness_poi_from_an_old_project_stays_when_the_stage_runs()
     {
         var world = ProjectStore.Load(ProjectWithLegacyPlacements(), out var settings);

@@ -92,6 +92,7 @@ internal static class FeatureGround
         if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
 
         // The ground under a bank would go below the floor, and below 0 it couldn't come back. The features dig less there.
+        var keptUp = new Dictionary<int, List<int[]>>();
         foreach (var (key, missing) in tooLow.OrderBy(c => c.Key))
         {
             int x = key % world.Size, z = key / world.Size;
@@ -99,8 +100,10 @@ internal static class FeatureGround
             // The parts of a long river come out in this order. The last one takes its share off again when the others have
             // already put their ground back, so the cell can't go below 0 on the way.
             int last = Array.FindLastIndex(reaches, r => x >= r.X0 && x < r.X1 && z >= r.Z0 && z < r.Z1);
-            made[last].Clipped.Add([x, z, missing]);
+            if (!keptUp.TryGetValue(last, out var cells)) keptUp[last] = cells = [];
+            cells.Add([x, z, missing]);
         }
+        foreach (var (index, cells) in keptUp) made[index].Clipped = [.. made[index].Clipped, .. cells];
         MoveRecords(world, change, layers, [], reaches, session);
     }
 
