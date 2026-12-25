@@ -172,6 +172,13 @@ A card at the bottom left of the map tells you what to do with the current tool.
 
 To make the card smaller, click the arrow at its top right. The card then shows only the name of the tool and the facts. To show all of the card again, click the arrow again. The setting is the same for all tools, and the editor remembers it.
 
+The card is visible by default. To turn it off or on:
+
+- In both themes, click **View > Map Card**.
+- In the Modern theme, you can also click **Layout** in the title bar and use **Map card**. This also works in Land mode, where the **View** menu is not available.
+
+When the card is off, it does not show in World mode or in Land mode. This includes the facts. The editor remembers this setting.
+
 You can click, drag and zoom the map through the card. Only the arrow uses the mouse.
 
 For a brush, the card goes away after the first stroke that changes the map or drawing. This includes **Brush** and **Erase** in Land mode. The card shows again when you start the editor again.

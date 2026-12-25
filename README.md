@@ -40,7 +40,7 @@ The window is laid out like Microsoft Paint:
 |---|---|
 | **Ribbon** | Tools in groups (Navigate, Terrain, Paint and Build), **Layers** (what the map shows), and the **Generate**, **Validate**, **Export**, **Package** and **Backup** buttons. In a short window, the Flat ribbon becomes one row of icons. |
 | **Tool panel** | The settings and buttons of the tool that you use, at the left of the map (**View > Tool Panel on the Right** moves it): brushes, **Mountain range**, **Road**, **Bridge** (**Rebuild all** asks first), **Town**, **Prefabs**, **Trader** and **Camera path** |
-| **Map card** | What to do now, the keys for it, and facts about the plan or the pick, at the bottom left of the map. Its arrow makes it smaller. For a brush, it goes away after your first stroke. For the other tools, it stays |
+| **Map card** | What to do now, the keys for it, and facts about the plan or the pick, at the bottom left of the map. Its arrow makes it smaller, and **View > Map Card** turns it off. For a brush, it goes away after your first stroke. For the other tools, it stays |
 | **Side panel** | The **Prefabs** browser, the **Placed** list (search the prefabs in your world; double-click one to find and select it), validation **Issues** (double-click one to jump to it) and live **World** statistics for terrain, roads, POIs and more. At the right of the map (**View > Side Panel on the Right** moves it) |
 | **Status bar** | Cursor position (game coordinates, height, biome, prefab), brush size, world size, messages and zoom |
 
