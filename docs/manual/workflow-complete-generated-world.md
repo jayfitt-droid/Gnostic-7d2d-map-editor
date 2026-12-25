@@ -60,4 +60,3 @@ For a faster start, pick **Size** and **Preset** on the **Quick world** card of 
 - **Remembered choices:** The **New World** dialog remembers your last choices, except name and seed.
 - **Stopping a run:** **Cancel** stops generation and keeps finished stages. Click **Generate remaining** at the top of the **Generate** tab to continue.
 - **Errors on export:** The **Export World** dialog lists errors and changes the button to **Export anyway**.
-- **"No main.ttw, and none was found to copy":** Generate any world once in the game, then validate again.
