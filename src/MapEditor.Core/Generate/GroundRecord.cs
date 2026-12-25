@@ -374,13 +374,21 @@ internal static class GroundRecord
         return runs;
     }
 
+    /// <summary>The cells whose height a record changed, with the height it left.</summary>
+    internal static IEnumerable<(int X, int Z, int After)> ChangedHeights(byte[] ground)
+    {
+        foreach (var run in ReadRuns(ground))
+            for (int i = 0; run.Kind == 4 && i < run.Count; i++)
+                if (run.Values[2 * i] != run.Values[2 * i + 1]) yield return (run.X0 + i, run.Z, run.Values[2 * i + 1]);
+    }
+
     /// <summary>
-    /// Restores cells that still match the recorded values, except the cells in <paramref name="keep"/> (x + z * size),
+    /// Restores cells that still match the recorded values, except what <paramref name="keep"/> has,
     /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.
     /// Ground at the level of a street tile in <paramref name="tiles"/> stays: a cell can have the recorded height by chance
     /// after a town was built over it (#841). Its road paint still goes, as a road ends on the tile's street.
     /// </summary>
-    internal static void Restore(World world, byte[] ground, EditSession session, IReadOnlySet<int>? keep = null,
+    internal static void Restore(World world, byte[] ground, EditSession session, HandedOn? keep = null,
         Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null)
     {
         if (ground.Length == 0) return;
@@ -389,7 +397,7 @@ internal static class GroundRecord
             var sites = PlacedGroupSites.Read(world);
             if (!sites.IsEmpty) protectedCell = sites.Contains;
         }
-        bool Keep(int x, int z) => protectedCell?.Invoke(x, z) == true || keep?.Contains(x + z * world.Size) == true;
+        bool Keep(int x, int z) => protectedCell?.Invoke(x, z) == true || keep?.Cells.Contains(x + z * world.Size) == true;
         using var r = new BinaryReader(new BufferedStream(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress)));
         HashSet<int>? changedHeights = null;
         while (ReadHeader(r) is { } header)
@@ -406,7 +414,8 @@ internal static class GroundRecord
                     {
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
                         if (Keep(x, z)) continue;
-                        if (row[x] == after)
+                        if (keep?.Heights.TryGetValue(x + z * world.Size, out ushort bank) == true) row[x] = bank;
+                        else if (row[x] == after)
                         {
                             if (before != after && tiles?.Keeps(x, z, row[x]) != true) row[x] = (ushort)before;
                         }
@@ -459,6 +468,12 @@ internal static class GroundRecord
             }
         }
     }
+
+    /// <summary>
+    /// The cells (x + z * size) <see cref="HandOn"/> gave to newer records: whole ones, and ones beside a ramp, whose road paint
+    /// goes and whose height becomes that of the ramp's bank on the older ground.
+    /// </summary>
+    internal sealed record HandedOn(HashSet<int> Cells, Dictionary<int, ushort> Heights);
 
     /// <summary>What <see cref="HandOn"/> found on a group's ground: cells handed to a newer record (by its place in the
     /// list), and cells a newer record changed after some other edit.</summary>
@@ -610,16 +625,20 @@ internal static class GroundRecord
     /// <paramref name="older"/> left it, the first such set takes over the cell: its "before" becomes the older one's, so it
     /// puts back the ground from before both when it comes down. A layer that set has no entry for at the cell is added to
     /// its record (a height only if the cell still holds the older value). Rewritten records are new arrays in the lists, so
-    /// copies of the lists (for undo) keep the old records. Returns the cells (x + z * size) the older records must leave as
-    /// they are.
+    /// copies of the lists (for undo) keep the old records. <paramref name="ramps"/> has the bridge ramp each set (of one record)
+    /// belongs to, if any: the record has no entry where the ramp looked the same as the road under it, so those cells are found
+    /// from the ramp itself. Its road stays as built, and its banks are laid again on the ground from before the older records (#905).
+    /// Returns the cells the older records must leave as they are.
     /// </summary>
-    internal static HashSet<int> HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer,
-        IReadOnlyList<IReadOnlyList<GridRect>>? footprints = null, Func<int, int, ushort>? heightNow = null, NewerCells? found = null)
+    internal static HandedOn HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer,
+        IReadOnlyList<IReadOnlyList<GridRect>>? footprints = null, Func<int, int, ushort>? heightNow = null, NewerCells? found = null,
+        IReadOnlyList<RampCover?>? ramps = null)
     {
         int size = world.Size;
         heightNow ??= (x, z) => world.Height[x, z];
         // A long road has far more cells than the bridge on it: read only what a newer set can take over.
-        GridRect[] reach = [.. newer.SelectMany(grounds => grounds).Select(BoundsOf), .. footprints?.SelectMany(rects => rects) ?? []];
+        GridRect[] reach = [.. newer.SelectMany(grounds => grounds).Select(BoundsOf), .. footprints?.SelectMany(rects => rects) ?? [],
+            .. ramps?.OfType<RampCover>().Select(ramp => ramp.Area) ?? []];
         // Per cell, what the older records changed: the value before the first entry and after the last.
         var heights = new Dictionary<int, (int Before, int After)>();
         var roads = new Dictionary<int, (int Before, int After)>();
@@ -638,26 +657,20 @@ internal static class GroundRecord
                 }
             }
 
-        var keep = new HashSet<int>();
+        var keep = new HandedOn([], []);
         var open = new HashSet<int>(heights.Keys);
         open.UnionWith(roads.Keys);
+        if (open.Count == 0) return keep;
+        var regraded = new HashSet<int>();
+        var layers = newer.Select(grounds => new NewerSet(grounds, size)).ToArray();
         for (int layerIndex = 0; layerIndex < newer.Count && open.Count > 0; layerIndex++)
         {
-            var grounds = newer[layerIndex];
+            var layer = layers[layerIndex];
             var standing = footprints?[layerIndex];
-            var records = grounds.Select(ground => ReadRuns(ground).ToList()).ToList();
-            // Each cell's first entry in this set, per layer: later entries in the set start from the set's own values.
-            var firstHeight = new Dictionary<int, (int Record, GroundRun Run, int I)>();
-            var firstRoad = new Dictionary<int, (int Record, GroundRun Run, int I)>();
-            for (int k = 0; k < records.Count; k++)
-                foreach (var run in records[k])
-                    if (run.Kind is 4 or 5)
-                        for (int i = 0; i < run.Count; i++)
-                            (run.Kind == 4 ? firstHeight : firstRoad).TryAdd(run.X0 + i + run.Z * size, (k, run, i));
-            if (records.Count == 0 || firstHeight.Count == 0 && firstRoad.Count == 0 && standing is not { Count: > 0 }) continue;
+            var ramp = ramps?[layerIndex];
+            var (firstHeight, firstRoad) = (layer.FirstHeight, layer.FirstRoad);
+            if (layer.IsEmpty || firstHeight.Count == 0 && firstRoad.Count == 0 && standing is not { Count: > 0 } && ramp is null) continue;
 
-            var rewritten = new HashSet<int>();
-            var added = new List<(int Record, GroundRun Run)>();
             foreach (int key in open.ToList())
             {
                 bool hasHeight = heights.TryGetValue(key, out var height), hasRoad = roads.TryGetValue(key, out var road);
@@ -668,7 +681,35 @@ internal static class GroundRecord
                 // A deck or POI may stand on part of the older ground without having changed it.
                 bool unchangedUnderPrefab = hasHeight && !heightFound && standing is { Count: > 0 }
                     && heightNow(x, z) == height.After && standing.Any(rect => rect.Contains(x, z));
-                if (!onHeight && !onRoad && !unchangedUnderPrefab)
+                bool rampRoad = false;
+                if (ramp?.PartAt(x, z) is { } part and not RampPart.None)
+                {
+                    int paint = PaintAfter(layerIndex, key), level = HeightAfter(layerIndex, key);
+                    bool olderPaint = hasRoad && paint == road.After;
+                    // A cell without an entry looked right to the ramp, unless something else changed it since.
+                    if (part == RampPart.Road)
+                        rampRoad = (roadFound || RoadPaint.IsRoad((byte)paint) && (olderPaint || !hasRoad))
+                            // Records from v2.4.0 have no height entry where only the paint changed.
+                            && (heightFound || !hasHeight || level == height.After);
+                    // A bank leaves a road that stays alone.
+                    else if (hasHeight && !RoadPaint.IsRoad((byte)(olderPaint ? road.Before : paint))
+                        && (heightFound ? onHeight && level == heightEntry.Run.Values[2 * heightEntry.I + 1] : level == height.After))
+                    {
+                        ushort bank = ramp.BankOn(x, z, (ushort)height.Before, (cx, cz) => HeightAfter(layerIndex, cx + cz * size));
+                        if (!heightFound && bank == height.Before) continue;
+                        if (heightFound)
+                        {
+                            (heightEntry.Run.Values[2 * heightEntry.I], heightEntry.Run.Values[2 * heightEntry.I + 1]) = (height.Before, bank);
+                            layer.Rewritten.Add(heightEntry.Record);
+                        }
+                        else layer.Add(0, 4, x, z, (height.Before, bank));
+                        // The next set stands on this bank instead of the ground as it is now.
+                        heights[key] = (bank, level);
+                        regraded.Add(key);
+                        continue;
+                    }
+                }
+                if (!onHeight && !onRoad && !unchangedUnderPrefab && !rampRoad)
                 {
                     if (heightFound) found?.Covered.Add(key);
                     continue;
@@ -677,7 +718,7 @@ internal static class GroundRecord
                 int target = onHeight && onRoad ? Math.Min(heightEntry.Record, roadEntry.Record) : onHeight ? heightEntry.Record : roadEntry.Record;
                 if (hasHeight) HandCell(4, heightFound, heightEntry, height);
                 if (hasRoad) HandCell(5, roadFound, roadEntry, road);
-                keep.Add(key);
+                keep.Cells.Add(key);
                 found?.HandedTo.TryAdd(key, layerIndex);
                 open.Remove(key);
 
@@ -688,32 +729,83 @@ internal static class GroundRecord
                         // Built on a value someone else left after the older records: theirs to keep, not the newer set's.
                         if (entry.Run.Values[2 * entry.I] != cell.After) return;
                         entry.Run.Values[2 * entry.I] = cell.Before;
-                        rewritten.Add(entry.Record);
+                        layer.Rewritten.Add(entry.Record);
                     }
                     // Paint counts even if a newer set painted over it: that set puts it back first.
-                    else if (kind == 5 || heightNow(x, z) == cell.After)
-                    {
-                        added.Add((target, new GroundRun(kind, z, x, 1, [cell.Before, cell.After])));
-                        rewritten.Add(target);
-                    }
+                    else if (kind == 5 || rampRoad || heightNow(x, z) == cell.After)
+                        layer.Add(target, kind, x, z, cell);
                 }
             }
+        }
 
-            foreach (int k in rewritten)
+        foreach (int key in regraded)
+            if (open.Contains(key)) keep.Heights[key] = (ushort)heights[key].Before;
+        foreach (var layer in layers) layer.Write();
+        return keep;
+
+        // What the sets after this one were built on at a cell, or what it has now if none changed it.
+        int HeightAfter(int layerIndex, int key)
+        {
+            for (int i = layerIndex + 1; i < layers.Length; i++)
+                if (layers[i].FirstHeight.TryGetValue(key, out var entry)) return entry.Run.Values[2 * entry.I];
+            return heightNow(key % size, key / size);
+        }
+
+        int PaintAfter(int layerIndex, int key)
+        {
+            for (int i = layerIndex + 1; i < layers.Length; i++)
+                if (layers[i].FirstRoad.TryGetValue(key, out var entry)) return entry.Run.Values[2 * entry.I];
+            return world.Roads?[key % size, key / size] ?? 0;
+        }
+    }
+
+    /// <summary>A newer set of records while <see cref="HandOn"/> works on it.</summary>
+    private sealed class NewerSet
+    {
+        private readonly List<byte[]> _grounds;
+        private readonly List<List<GroundRun>> _records;
+        private readonly List<(int Record, GroundRun Run)> _added = [];
+
+        // Each cell's first entry in this set, per layer: later entries in the set start from the set's own values.
+        internal Dictionary<int, (int Record, GroundRun Run, int I)> FirstHeight { get; } = [];
+        internal Dictionary<int, (int Record, GroundRun Run, int I)> FirstRoad { get; } = [];
+        internal HashSet<int> Rewritten { get; } = [];
+        internal bool IsEmpty => _records.Count == 0;
+
+        internal NewerSet(List<byte[]> grounds, int size)
+        {
+            _grounds = grounds;
+            _records = [.. grounds.Select(ground => ReadRuns(ground).ToList())];
+            for (int k = 0; k < _records.Count; k++)
+                foreach (var run in _records[k])
+                    if (run.Kind is 4 or 5)
+                        for (int i = 0; i < run.Count; i++)
+                            (run.Kind == 4 ? FirstHeight : FirstRoad).TryAdd(run.X0 + i + run.Z * size, (k, run, i));
+        }
+
+        internal void Add(int record, byte kind, int x, int z, (int Before, int After) cell)
+        {
+            _added.Add((record, new GroundRun(kind, z, x, 1, [cell.Before, cell.After])));
+            Rewritten.Add(record);
+        }
+
+        /// <summary>Puts the changed records in the list, as new arrays.</summary>
+        internal void Write()
+        {
+            foreach (int k in Rewritten)
             {
-                var runs = records[k];
+                var runs = _records[k];
                 // Height runs stay ahead of road runs: Restore reads the heights first.
                 int roadsFrom = runs.FindIndex(r => IsRoad(r.Kind));
                 if (roadsFrom < 0) roadsFrom = runs.Count;
-                grounds[k] = WriteRuns([
+                _grounds[k] = WriteRuns([
                     .. runs.Take(roadsFrom),
-                    .. added.Where(a => a.Record == k && a.Run.Kind == 4).Select(a => a.Run),
+                    .. _added.Where(a => a.Record == k && a.Run.Kind == 4).Select(a => a.Run),
                     .. runs.Skip(roadsFrom),
-                    .. added.Where(a => a.Record == k && a.Run.Kind == 5).Select(a => a.Run),
+                    .. _added.Where(a => a.Record == k && a.Run.Kind == 5).Select(a => a.Run),
                 ]);
             }
         }
-        return keep;
     }
 
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<byte[], RecordArea> Areas = new();

@@ -1632,8 +1632,9 @@ public static partial class HighwayStage
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int n = roads.Count;
         var tiles = new StreetTileLevels(world, library);
+        var bridges = new StandingBridges(world, library, standing, session);
         for (int i = roads.Count - 1; i >= 0; i--)
-            GroundRecord.Restore(world, roads[i].Ground, session, BridgeTool.HandOn(world, roads[i].Ground, standing, session), sites.Contains, tiles);
+            GroundRecord.Restore(world, roads[i].Ground, session, bridges.HandOn(roads[i].Ground), sites.Contains, tiles);
 
         // A bridge's pieces: each takes out one prefab that matches it exactly.
         var wanted = roads.SelectMany(r => r.Prefabs).ToList();

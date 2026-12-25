@@ -777,8 +777,9 @@ public static class WildernessStage
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
         var tiles = new StreetTileLevels(world, library);
+        var bridges = new StandingBridges(world, library, standing, session);
         foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
-            GroundRecord.Restore(world, ground, session, BridgeTool.HandOn(world, ground, standing, session), sites.Contains, tiles);
+            GroundRecord.Restore(world, ground, session, bridges.HandOn(ground), sites.Contains, tiles);
 
         // Each placed prefab takes out one prefab that matches it exactly.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();

@@ -275,7 +275,7 @@ public static class BridgeTool
     private static byte[] DrawRamp(World world, BridgePlan plan, bool atStart, RampPlan ramp, EditSession session)
     {
         float deck = plan.DeckTop;
-        var path = new RoadPath([ramp.From, ramp.To], RoadType.Asphalt, BridgeOp.Width / 2f);
+        var path = RampPath(ramp.From, ramp.To);
         var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
         var direction = Direction(plan, atStart);
         var library = plan.Kit.Library ?? PrefabLibrary.Of([plan.Kit.Tile, plan.Kit.End, .. plan.Kit.Wrecks.Select(w => w.Info)]);
@@ -306,8 +306,12 @@ public static class BridgeTool
         }
     }
 
-    private static Vector2 Direction(BridgePlan plan, bool atStart) =>
-        plan.AlongZ ? new Vector2(0, atStart ? -1 : 1) : new Vector2(atStart ? -1 : 1, 0);
+    private static RoadPath RampPath(Vector2 from, Vector2 to) => new([from, to], RoadType.Asphalt, BridgeOp.Width / 2f);
+
+    private static Vector2 Direction(BridgePlan plan, bool atStart) => Direction(plan.AlongZ, atStart);
+
+    private static Vector2 Direction(bool alongZ, bool atStart) =>
+        alongZ ? new Vector2(0, atStart ? -1 : 1) : new Vector2(atStart ? -1 : 1, 0);
 
     /// <summary>
     /// Where the ramp at one end of <paramref name="plan"/> would run, as <see cref="Place"/> builds it, without changing
@@ -454,10 +458,10 @@ public static class BridgeTool
     public static void TakeDown(World world, PlacedBridge bridge, EditSession session) => TakeDown(world, bridge, session, null);
 
     /// <summary>
-    /// As the public one, leaving the cells in <paramref name="keep"/> (x + z * size) as they are, and the ground level with
+    /// As the public one, leaving what <paramref name="keep"/> has to the newer bridges, and the ground level with
     /// a street tile in <paramref name="tiles"/>: a town can stand on ground a ramp or an older road changed (#841).
     /// </summary>
-    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, HashSet<int>? keep, PlacedGroupSites? sites = null,
+    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, GroundRecord.HandedOn? keep, PlacedGroupSites? sites = null,
         StreetTileLevels? tiles = null)
     {
         Func<int, int, bool>? protect = sites is null ? null : sites.Contains;
@@ -482,7 +486,7 @@ public static class BridgeTool
 
     /// <summary>
     /// Takes a bridge down and removes it from <paramref name="bridges"/>. Ground a newer bridge was built on is handed
-    /// on to it (<see cref="HandOn"/>), so it stays until that bridge comes down too. <paramref name="stages"/> holds the
+    /// on to it (<see cref="StandingBridges"/>), so it stays until that bridge comes down too. <paramref name="stages"/> holds the
     /// generated roads and POIs, which may stand on the ground of a placed group.
     /// </summary>
     public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session,
@@ -493,7 +497,7 @@ public static class BridgeTool
         var groups = AffectedGroups(world, library, [bridge]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
-        TakeDown(world, bridge, session, HandOn(world, bridges, bridge), groups.StandingSites, new(world, library));
+        TakeDown(world, bridge, session, new StandingBridges(world, library, bridges, session, after: bridge).HandOn(bridge.Grounds), groups.StandingSites, new(world, library));
         bridges.Remove(bridge);
         groups.LevelAgain(session);
     }
@@ -502,33 +506,6 @@ public static class BridgeTool
     {
         var leaving = PlacedPrefab.FindMatches(world.Prefabs, bridges.SelectMany(b => b.Prefabs)).Select(p => p.Prefab).ToHashSet();
         return GroupGroundEdit.Find(world, library, leaving: leaving, records: bridges.SelectMany(b => b.Grounds));
-    }
-
-    /// <summary>
-    /// Before <paramref name="bridge"/> comes down: where a newer bridge in <paramref name="bridges"/> (later in the list)
-    /// was built on the ground it left, the newer bridge's record takes over the ground from before both (#317). Taking
-    /// that bridge down later puts it back, whatever order they come down in. Returns the cells to leave as they are.
-    /// Call it after the list is touched for undo: it replaces records of the newer bridges.
-    /// </summary>
-    private static HashSet<int> HandOn(World world, List<PlacedBridge> bridges, PlacedBridge bridge)
-    {
-        int index = bridges.IndexOf(bridge);
-        if (index < 0 || index == bridges.Count - 1) return [];
-        return GroundRecord.HandOn(world, bridge.Grounds, [.. bridges.Skip(index + 1).Select(b => b.Grounds)]);
-    }
-
-    /// <summary>
-    /// The same for a generated road or POI whose <paramref name="ground"/> is about to be restored while the bridges in
-    /// <paramref name="standing"/> stay up (#842). They are always newer: a stage builds the tool bridges again after it draws.
-    /// </summary>
-    internal static HashSet<int>? HandOn(World world, byte[] ground, List<PlacedBridge>? standing, EditSession session)
-    {
-        if (standing is not { Count: > 0 } || ground.Length == 0) return null;
-        var area = GroundRecord.BoundsOf(ground);
-        var over = standing.Where(b => b.Grounds.Any(g => GroupGroundEdit.Overlaps(area, GroundRecord.BoundsOf(g)))).ToList();
-        if (over.Count == 0) return null;
-        session.TouchList(standing, b => b.Clone(), GridRect.Empty);
-        return GroundRecord.HandOn(world, [ground], [.. over.Select(b => b.Grounds)]);
     }
 
     /// <summary>
@@ -545,7 +522,7 @@ public static class BridgeTool
         var library = kit.Library ?? PrefabLibrary.Empty;
         var groups = AffectedGroups(world, library, [old]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
-        TakeDown(world, old, session, HandOn(world, bridges, old), groups.StandingSites, new(world, library));
+        TakeDown(world, old, session, new StandingBridges(world, library, bridges, session, after: old).HandOn(old.Grounds), groups.StandingSites, new(world, library));
         bridges.Remove(old);
         groups.LevelAgain(session);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
@@ -728,6 +705,60 @@ public static class BridgeTool
         var line = bridge.Where;
         var plan = new BridgePlan(kit, line.AlongZ, line.Line, line.Start, line.Pieces, bridge.Y);
         return PlanRamp(world, plan, atStart)?.Length ?? 0;
+    }
+
+    /// <summary>
+    /// The road of a built ramp, or null if none was drawn. An older record gets its length here, so call it only in an edit
+    /// that has touched the list: once the bridge takes over cells of an older road, its records no longer show the length.
+    /// </summary>
+    internal static RoadPath? BuiltRamp(World world, PrefabLibrary library, PlacedBridge bridge, bool atStart)
+    {
+        float length = RampLength(world, library, bridge, atStart);
+        if ((atStart ? bridge.StartRampLength : bridge.EndRampLength) is null)
+        {
+            // It has no road cells where the road under the ramp looked the same, so the length can come out short.
+            length = Math.Max(length, ReachedLength(world, bridge, atStart));
+            if (atStart) bridge.StartRampLength = length;
+            else bridge.EndRampLength = length;
+        }
+        if (length <= 0) return null;
+        var line = bridge.Where;
+        var from = line.At(atStart ? line.Start : line.End);
+        return RampPath(from, from + Direction(line.AlongZ, atStart) * length);
+    }
+
+    /// <summary>
+    /// How far out a ramp got by all the cells its record has: road cells across its whole width, and the cells it raised or
+    /// lowered on a road that was there already (it never grades one beyond its tip).
+    /// </summary>
+    private static float ReachedLength(World world, PlacedBridge bridge, bool atStart)
+    {
+        const float radius = BridgeOp.Width / 2f;
+        var line = bridge.Where;
+        float length = 0;
+        var painted = bridge.Grounds.Skip(1).SelectMany(GroundRecord.RoadRuns)
+            .SelectMany(run => Enumerable.Range(run.X0, run.Count).Select(x => (X: x, run.Z))).ToHashSet();
+        foreach (var (x, z) in painted)
+        {
+            var (reach, across) = Place(x, z);
+            // The tip is round: a cell off the line lies less far beyond its end. Ramps are whole metres long.
+            if (reach > 0 && across < radius)
+                length = Math.Max(length, MathF.Ceiling(reach - 0.5f - MathF.Sqrt(radius * radius - across * across)));
+        }
+        foreach (var (x, z, height) in bridge.Grounds.Skip(1).SelectMany(GroundRecord.ChangedHeights))
+        {
+            var (reach, across) = Place(x, z);
+            // Bare ground the ramp painted has a road entry too. A changed height is a road someone drew over the bank later.
+            if (reach > length && across < 1 && !painted.Contains((x, z)) && world.Height[x, z] == height && RoadPaint.IsRoad(world.Roads?[x, z] ?? 0))
+                length = reach;
+        }
+        return Math.Min(length, MaxRamp);
+
+        (int Reach, float Across) Place(int x, int z)
+        {
+            int along = line.AlongZ ? z : x;
+            return (atStart ? line.Start - along : along + 1 - line.End, MathF.Abs((line.AlongZ ? x : z) + 0.5f - line.Line));
+        }
     }
 
     /// <summary>Where each ramp record's road cells lie along a bridge's line, read once per record (never saved).</summary>

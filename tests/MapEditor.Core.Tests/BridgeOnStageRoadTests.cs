@@ -1,3 +1,4 @@
+using System.IO.Compression;
 using System.Numerics;
 using System.Xml.Linq;
 using MapEditor.Core.Edit;
@@ -35,9 +36,9 @@ public sealed class BridgeOnStageRoadTests
         public EditRunner Edits { get; }
         public GeneratorStages Stages { get; }
 
-        public Site()
+        public Site(bool hills = true)
         {
-            for (int z = 0; z < Size; z++)
+            for (int z = 0; hills && z < Size; z++)
                 for (int x = 0; x < Size; x++)
                 {
                     World.Height[x, z] = World.MetresToHeight(40 + 2.5f * MathF.Sin(x / 17f) + 1.5f * MathF.Cos(z / 9f));
@@ -78,14 +79,21 @@ public sealed class BridgeOnStageRoadTests
             pois.Add(poi);
         });
 
-        private HighwayRoad Lay(EditSession session, RoadType type, Vector2[] points)
+        /// <summary>A highway this many metres off the flat ground.</summary>
+        public void WideHighway(float radius, float rise, params Vector2[] points) => Run("Highway", s =>
+        {
+            s.TouchList(Settings.PlacedRoads, r => r.Clone(), GridRect.Empty);
+            Settings.PlacedRoads.Add(Lay(s, RoadType.Asphalt, points, radius, rise));
+        });
+
+        private HighwayRoad Lay(EditSession session, RoadType type, Vector2[] points, float radius = 5, float rise = 0)
         {
             var road = new HighwayRoad { Type = type };
-            var path = new RoadPath([.. points], type, 5);
+            var path = new RoadPath([.. points], type, radius);
             return GroundCaptures.Run(captures =>
             {
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(type));
-                new RoadLayer(World, Library, session, captures).Lay(road, path, line, RoadOp.HeightProfile(World, line, type));
+                new RoadLayer(World, Library, session, captures).Lay(road, path, line, [.. RoadOp.HeightProfile(World, line, type).Select(h => h + rise)]);
                 return road;
             });
         }
@@ -97,6 +105,15 @@ public sealed class BridgeOnStageRoadTests
             PlacedBridge made = null!;
             Run("Bridge", s => made = BridgeTool.Add(World, Kit, Bridges, line, y ?? BridgeTool.AutoY(World, line), s));
             Assert.Contains(Enumerable.Range(0, Size * Size), i => before.Roads[i] != 0 && World.Height.Data[i] != before.Height[i]);
+            return made;
+        }
+
+        /// <summary>Builds a bridge that may leave the roads under it as they are.</summary>
+        public PlacedBridge Build(BridgeLine line, int? y = null, bool old = false)
+        {
+            PlacedBridge made = null!;
+            Run("Bridge", s => made = BridgeTool.Add(World, Kit, Bridges, line, y ?? BridgeTool.AutoY(World, line), s));
+            if (old) made.StartRampLength = made.EndRampLength = null;
             return made;
         }
 
@@ -136,8 +153,12 @@ public sealed class BridgeOnStageRoadTests
         s.Remove(stage);
 
         // The bridge stands as it was, and nothing is left of the road beside it.
+        var banks = AssertRampsAndBanks(s, bridge, original, built);
         for (int i = 0; i < Size * Size; i++)
         {
+            if (banks.Contains(i)) continue;
+            // Where the ramp's bank ran on over the road's own bank, the old ground is back.
+            if (BesideRamp(bridge, i) && s.World.Height.Data[i] == original.Height[i] && s.World.Roads!.Data[i] == original.Roads[i]) continue;
             bool bridges = built.Height[i] != road.Height[i] || built.Roads[i] != road.Roads[i];
             if (bridges && (s.World.Height.Data[i] != built.Height[i] || s.World.Roads!.Data[i] != built.Roads[i])
                 || !bridges && (s.World.Height.Data[i] != original.Height[i] || s.World.Roads!.Data[i] != original.Roads[i]))
@@ -277,6 +298,441 @@ public sealed class BridgeOnStageRoadTests
         var bridges = s.Bridges.ToList();
         foreach (char c in order) s.Delete(bridges[c - '0']);
         s.AssertSame(original);
+    }
+
+    /// <summary>The cells on the road of a ramp this long at each end of a bridge along x or z.</summary>
+    private static HashSet<int> RampRoad(BridgeLine line, float startLength, float endLength)
+    {
+        var cells = new HashSet<int>();
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+            {
+                float along = (line.AlongZ ? z : x) + 0.5f, across = (line.AlongZ ? x : z) + 0.5f - line.Line;
+                bool atStart = along < line.Start;
+                float length = atStart ? startLength : endLength, distance = atStart ? line.Start - along : along - line.End;
+                float past = Math.Max(0, distance - length);
+                if (length > 0 && distance > 0 && across * across + past * past <= 49) cells.Add(x + z * Size);
+            }
+        return cells;
+    }
+
+    /// <summary>
+    /// Each ramp's road is as it was built, and the ground beside it slopes from the road to the ground from before the
+    /// highways within a bank's width, with none of their paint. Returns the cells of the roads and banks.
+    /// </summary>
+    private static HashSet<int> AssertRampsAndBanks(Site s, PlacedBridge bridge, Copy original, Copy built)
+    {
+        var line = bridge.Where;
+        var road = RampRoad(bridge);
+        var cells = new HashSet<int>(road);
+        foreach (int i in road)
+            if (s.World.Roads!.Data[i] != built.Roads[i] || s.World.Height.Data[i] != built.Height[i])
+                Assert.Fail($"Ramp cell {i % Size}, {i / Size} isn't as it was built.");
+        foreach (bool atStart in new[] { true, false })
+        {
+            float length = (atStart ? bridge.StartRampLength : bridge.EndRampLength)!.Value;
+            if (length == 0) continue;
+            for (int i = 0; i < Size * Size; i++)
+            {
+                int x = i % Size, z = i / Size;
+                float along = (line.AlongZ ? z : x) + 0.5f, across = (line.AlongZ ? x : z) + 0.5f - line.Line;
+                float ahead = atStart ? line.Start - along : along - line.End;
+                if (ahead < 0 && MathF.Abs(across) < 7) continue; // Under the deck.
+                float nearest = Math.Clamp(ahead, 0.5f, length - 0.5f), past = ahead - Math.Clamp(ahead, 0, length);
+                float fromEdge = MathF.Sqrt(across * across + past * past) - 7;
+                if (road.Contains(i) || fromEdge >= 40) continue;
+                int at = (int)(atStart ? line.Start - nearest : line.End + nearest);
+                float ramp = Metres(built.Height[line.AlongZ ? line.Line + at * Size : at + line.Line * Size]);
+                float before = Metres(original.Height[i]), now = Metres(s.World.Height.Data[i]);
+                if (fromEdge >= Math.Clamp(2 * MathF.Abs(before - ramp) + 5, 10, 40)) continue;
+                cells.Add(i);
+                if (s.World.Roads!.Data[i] != original.Roads[i]) Assert.Fail($"Paint is left at {x}, {z} beside the ramp.");
+                if (now < Math.Min(before, ramp) - 0.05f || now > Math.Max(before, ramp) + 0.05f)
+                    Assert.Fail($"The bank at {x}, {z} is at {now}, not between the ramp ({ramp}) and the old ground ({before}).");
+                if (fromEdge < 1 && MathF.Abs(now - ramp) > 0.6f) Assert.Fail($"There is a step beside the ramp at {x}, {z}.");
+            }
+        }
+        return cells;
+
+        static float Metres(ushort raw) => World.HeightToMetres(raw);
+    }
+
+    /// <summary>Outside the ramps and their banks everything is as it was before the highways.</summary>
+    private static void AssertOnlyRampsAndBanks(Site s, Copy original, Copy built, params PlacedBridge[] bridges)
+    {
+        var cells = bridges.SelectMany(b => AssertRampsAndBanks(s, b, original, built)).ToHashSet();
+        for (int i = 0; i < Size * Size; i++)
+            if (!cells.Contains(i) && (s.World.Height.Data[i] != original.Height[i] || s.World.Roads!.Data[i] != original.Roads[i]))
+                Assert.Fail($"Something is left at {i % Size}, {i / Size}.");
+    }
+
+    /// <summary>Whether a cell is ahead of a deck end, or beside the deck past its footings, where a ramp's banks can reach.</summary>
+    private static bool BesideRamp(PlacedBridge bridge, int cell)
+    {
+        var line = bridge.Where;
+        float along = (line.AlongZ ? cell / Size : cell % Size) + 0.5f, across = MathF.Abs((line.AlongZ ? cell % Size : cell / Size) + 0.5f - line.Line);
+        float ahead = Math.Max(line.Start - along, along - line.End);
+        float length = (along < line.Start ? bridge.StartRampLength : bridge.EndRampLength)!.Value;
+        return across < 47 && ahead < length + 47 && (ahead > 3 || ahead > -40 && across > 14);
+    }
+
+    private static HashSet<int> RampRoad(PlacedBridge b) => RampRoad(b.Where, b.StartRampLength ?? 0, b.EndRampLength ?? 0);
+
+    /// <summary>Every ramp cell is as it was, and no other cell has road paint.</summary>
+    private static void AssertOnlyRamps(Site s, Copy built, HashSet<int> ramps)
+    {
+        Assert.NotEmpty(ramps);
+        for (int i = 0; i < Size * Size; i++)
+        {
+            bool ramp = ramps.Contains(i);
+            if (ramp && built.Roads[i] == 0) Assert.Fail($"Ramp cell {i % Size}, {i / Size} was never painted.");
+            if (s.World.Roads!.Data[i] != (ramp ? built.Roads[i] : 0) || ramp && s.World.Height.Data[i] != built.Height[i])
+                Assert.Fail($"Cell {i % Size}, {i / Size} is wrong (ramp: {ramp}).");
+        }
+    }
+
+    /// <summary>A highway along <paramref name="alongZ"/> at line 300, longer than the bridge and its ramps.</summary>
+    private static Vector2[] Straight(bool alongZ, float from = 60, float to = 700) =>
+        alongZ ? [new(300, from), new(300, to)] : [new(from, 300), new(to, 300)];
+
+    [Theory]
+    [InlineData(false, 5, 0, null, false)]
+    [InlineData(true, 5, 0, null, false)]
+    [InlineData(false, 9, 0, null, false)]
+    [InlineData(true, 9, 0, null, true)]
+    [InlineData(false, 5, 0, null, true)]
+    [InlineData(false, 9, 4, null, false)]
+    [InlineData(true, 9, -4, null, false)]
+    // The deck is 6 m up, so an old record's ramps are longer than the shortest one.
+    [InlineData(false, 9, 0, 34, true)]
+    [InlineData(true, 5, 0, 34, true)]
+    public void A_ramp_that_looks_like_the_highway_under_it_keeps_all_its_road(bool alongZ, float radius, float rise, int? y, bool old)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(radius, rise, Straight(alongZ));
+        var line = new BridgeLine(alongZ, 300, 300, 8);
+        var lengths = Lengths(line, y);
+        var bridge = s.Build(line, y, old);
+        var built = s.Take();
+        var ramps = RampRoad(line, lengths.Start, lengths.End);
+        var records = bridge.Grounds.ToList();
+
+        s.Remove(GeneratorStage.Highways);
+        var removed = s.Take();
+        AssertOnlyRamps(s, built, ramps);
+
+        s.Undo.Undo();
+        s.AssertSame(built);
+        Assert.Equal(records, s.Bridges.Single().Grounds);
+        s.Undo.Redo();
+        s.AssertSame(removed);
+        s.Delete(s.Bridges.Single());
+        s.AssertSame(original);
+
+        (float Start, float End) Lengths(BridgeLine at, int? deck)
+        {
+            var plan = new BridgePlan(Kit, at.AlongZ, at.Line, at.Start, at.Pieces, deck ?? BridgeTool.AutoY(s.World, at));
+            return (BridgeTool.PlanRamp(s.World, plan, true)!.Length, BridgeTool.PlanRamp(s.World, plan, false)!.Length);
+        }
+    }
+
+    [Fact]
+    public void A_ramp_keeps_its_road_when_the_highway_record_has_no_entry_for_unchanged_heights()
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(5, 0, Straight(false));
+        // As v2.4.0 saved it: on flat ground, road entries only.
+        var road = s.Settings.PlacedRoads.Single();
+        road.Ground = RoadEntries(road.Ground);
+        var bridge = s.Build(Along);
+        var built = s.Take();
+
+        s.Remove(GeneratorStage.Highways);
+        AssertOnlyRamps(s, built, RampRoad(bridge));
+        s.Delete(s.Bridges.Single());
+        s.AssertSame(original);
+
+        static byte[] RoadEntries(byte[] ground)
+        {
+            using var reader = new BinaryReader(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress));
+            using var ms = new MemoryStream();
+            using (var writer = new BinaryWriter(new DeflateStream(ms, CompressionLevel.Optimal)))
+            {
+                while (reader.ReadByte() is not 0 and var kind)
+                {
+                    var header = reader.ReadBytes(12);
+                    var values = reader.ReadBytes(BitConverter.ToInt32(header, 8) * (kind == 4 ? 4 : 2));
+                    if (kind != 5) continue;
+                    writer.Write(kind);
+                    writer.Write(header);
+                    writer.Write(values);
+                }
+                writer.Write((byte)0);
+            }
+            return ms.ToArray();
+        }
+    }
+
+    [Theory]
+    [InlineData(5, 4)]
+    [InlineData(9, 4)]
+    [InlineData(9, -4)]
+    [InlineData(9, 10)]
+    public void The_ground_beside_a_ramp_on_a_raised_highway_has_no_step(float radius, float rise)
+    {
+        var s = new Site(hills: false);
+        s.WideHighway(radius, rise, Straight(false));
+        var bridge = s.Build(Along);
+        float before = Steepest();
+        s.Remove(GeneratorStage.Highways);
+        float after = Steepest();
+        Assert.True(after <= before + 0.02f, $"There is a step of {after} m beside the ramp, up from {before} m.");
+
+        float Steepest()
+        {
+            float worst = 0;
+            for (int x = bridge.Start - (int)bridge.StartRampLength!; x < bridge.Start; x++)
+                for (int z = 240; z < 360; z++)
+                    worst = Math.Max(worst, MathF.Abs(World.HeightToMetres(s.World.Height[x, z + 1]) - World.HeightToMetres(s.World.Height[x, z])));
+            return worst;
+        }
+    }
+
+    [Theory]
+    // Across the ramp, beside it, and both, so one cell of the bank has two highways under it.
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    [InlineData(true, true)]
+    public void Raised_highways_across_and_beside_a_ramp_leave_only_its_own_bank(bool across, bool beside)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        if (across) s.WideHighway(9, 4, new(280, 120), new(280, 600));
+        if (beside) s.WideHighway(9, 4, new(60, 318), new(700, 318));
+        var bridge = s.Build(Along);
+        var built = s.Take();
+
+        s.Remove(GeneratorStage.Highways);
+        var removed = s.Take();
+        AssertOnlyRampsAndBanks(s, original, built, bridge);
+        s.Undo.Undo();
+        s.AssertSame(built);
+        s.Undo.Redo();
+        s.AssertSame(removed);
+        s.Delete(s.Bridges.Single());
+        s.AssertSame(original);
+    }
+
+    [Fact]
+    public void A_raised_highway_beside_a_ramp_level_with_the_ground_leaves_no_berm()
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(5, 4, new(60, 325), new(700, 325));
+        var bridge = s.Build(Along, 28);
+        var built = s.Take();
+        Assert.Equal(original.Height[280 + 300 * Size], built.Height[280 + 300 * Size]);
+        Assert.NotEqual(original.Height[280 + 312 * Size], built.Height[280 + 312 * Size]);
+
+        s.Remove(GeneratorStage.Highways);
+        Assert.True(original.Height.AsSpan().SequenceEqual(s.World.Height.Data), "Some of the highway's ground is left.");
+        AssertOnlyRamps(s, built, RampRoad(bridge));
+        s.Delete(bridge);
+        s.AssertSame(original);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void An_older_record_on_uneven_ground_keeps_nothing_past_its_ramps_tip(bool roadDrawnOn)
+    {
+        var s = new Site();
+        // A highway across the line, just past the round tip of the start's ramp.
+        s.WideHighway(5, 0, new(244, 120), new(244, 600));
+        var bridge = s.Build(Along, 32);
+        float length = bridge.StartRampLength!.Value, end = bridge.EndRampLength!.Value;
+        Assert.InRange(Along.Start - length - 7 - 249, 0, 3);
+        if (roadDrawnOn)
+            s.Run("Road", e => RoadOp.Draw(s.World, new RoadPath([new(Along.End + end, 300), new(Along.End + end + 60, 300)], RoadType.Asphalt, 5), e));
+        var built = s.Take();
+        bridge.StartRampLength = bridge.EndRampLength = null;
+
+        s.Remove(GeneratorStage.Highways);
+        Assert.Equal((length, end), (bridge.StartRampLength, bridge.EndRampLength));
+        var ramps = RampRoad(bridge);
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Along.Start; x++)
+                Assert.Equal(ramps.Contains(x + z * Size) ? built.Roads[x + z * Size] : 0, s.World.Roads![x, z]);
+    }
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData(34)]
+    public void Highways_end_to_end_under_an_older_record_leave_its_whole_ramps(int? y)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        // They meet under each ramp, and one more crosses it.
+        s.WideHighway(9, 0, new(60, 300), new(285, 300));
+        s.WideHighway(9, 0, new(285, 300), new(390, 300));
+        s.WideHighway(9, 0, new(390, 300), new(700, 300));
+        s.WideHighway(5, 0, new(290, 120), new(290, 600));
+        var bridge = s.Build(Along, y);
+        var ramps = RampRoad(bridge);
+        bridge.StartRampLength = bridge.EndRampLength = null;
+        var built = s.Take();
+
+        s.Remove(GeneratorStage.Highways);
+        AssertOnlyRamps(s, built, ramps);
+        s.Undo.Undo();
+        Assert.Null(s.Bridges.Single().StartRampLength);
+        s.Undo.Redo();
+        s.Delete(s.Bridges.Single());
+        s.AssertSame(original);
+    }
+
+    [Theory]
+    [InlineData("01")]
+    [InlineData("10")]
+    public void A_ramp_under_a_newer_bridges_deck_keeps_its_road(string order)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(5, 0, Straight(false));
+        var older = s.Build(Along);
+        s.Build(new(true, 387, 264, 8), 36);
+        var built = s.Take();
+
+        s.Remove(GeneratorStage.Highways);
+        foreach (int i in RampRoad(older)) Assert.Equal((built.Roads[i], built.Height[i]), (s.World.Roads!.Data[i], s.World.Height.Data[i]));
+        var bridges = s.Bridges.ToList();
+        foreach (char c in order) s.Delete(bridges[c - '0']);
+        s.AssertSame(original);
+    }
+
+    [Fact]
+    public void A_highway_cell_raised_before_the_bridge_keeps_the_ramps_paint()
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(9, 0, Straight(false));
+        int raised = 285 + 304 * Size;
+        s.Run("Edit", e =>
+        {
+            e.Touch(s.World.Height, new GridRect(280, 300, 290, 310));
+            s.World.Height.Data[raised] += 2 * 257;
+        });
+        var bridge = s.Build(Along, 28);
+        var built = s.Take();
+        Assert.Equal(original.Height[raised], built.Height[raised]);
+
+        s.Remove(GeneratorStage.Highways);
+        AssertOnlyRamps(s, built, RampRoad(bridge));
+        s.Delete(bridge);
+        original.Height[raised] += 2 * 257;
+        s.AssertSame(original);
+    }
+
+    [Fact]
+    public void Paint_and_ground_changed_after_the_bridge_are_not_handed_on()
+    {
+        var s = new Site(hills: false);
+        s.WideHighway(5, 0, Straight(false));
+        s.Build(Along);
+        int erased = 280 + 300 * Size, raised = 285 + 300 * Size;
+        s.Run("Edit", e =>
+        {
+            e.Touch(s.World.Roads!, new GridRect(270, 290, 290, 310));
+            e.Touch(s.World.Height, new GridRect(270, 290, 290, 310));
+            s.World.Roads!.Data[erased] = 0;
+            s.World.Height.Data[raised] += 300;
+        });
+        var edited = s.Take();
+        s.Remove(GeneratorStage.Highways);
+        Assert.Equal(0, s.World.Roads!.Data[erased]);
+        s.Delete(s.Bridges.Single());
+        Assert.Equal(0, s.World.Roads!.Data[erased]);
+        Assert.Equal(edited.Height[raised], s.World.Height.Data[raised]);
+    }
+
+    [Theory]
+    [InlineData("01")]
+    [InlineData("10")]
+    public void Bridges_whose_ramps_share_flat_ground_each_keep_their_road(string order)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        s.WideHighway(5, 0, Straight(false));
+        // The end ramp of the first and the start ramp of the second lie over each other.
+        s.Build(new(false, 300, 150, 6));
+        var first = s.Take();
+        s.Build(new(false, 300, 244, 6));
+        var built = s.Take();
+        var bridges = s.Bridges.ToList();
+        var roads = bridges.Select(RampRoad).ToList();
+
+        s.Remove(GeneratorStage.Highways);
+        AssertOnlyRamps(s, built, [.. roads[0], .. roads[1]]);
+        s.Delete(bridges[order[0] - '0']);
+        AssertOnlyRamps(s, order == "01" ? built : first, roads[order[1] - '0']);
+        s.Delete(bridges[order[1] - '0']);
+        s.AssertSame(original);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_ramp_keeps_its_road_when_an_older_bridge_under_it_moves_or_goes(bool move)
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        var older = s.Build(new(false, 300, 150, 6));
+        var newer = s.Build(new(false, 300, 244, 6));
+        var built = s.Take();
+        if (move) s.Run("Move", e => BridgeTool.Replace(s.World, Kit, s.Bridges, older, new(false, 600, 150, 6), older.Y, e));
+        else s.Delete(older);
+
+        foreach (int i in RampRoad(newer)) Assert.Equal(built.Roads[i], s.World.Roads!.Data[i]);
+        if (!move) AssertOnlyRamps(s, built, RampRoad(newer));
+        foreach (var bridge in s.Bridges.ToList()) s.Delete(bridge);
+        s.AssertSame(original);
+    }
+
+    [Fact]
+    public void A_ramp_keeps_its_shoulder_when_the_wilderness_road_under_it_goes()
+    {
+        var s = new Site(hills: false);
+        var original = s.Take();
+        // The gravel road runs under the ramp's gravel shoulder.
+        s.Wilderness(new(120, 304), new(640, 304));
+        var bridge = s.Build(Along);
+        var built = s.Take();
+        s.Remove(GeneratorStage.Wilderness);
+        AssertOnlyRamps(s, built, RampRoad(bridge));
+        s.Delete(bridge);
+        s.AssertSame(original);
+    }
+
+    [Fact]
+    public void A_bridge_with_one_ramp_and_one_that_stops_at_a_prefab_keep_their_road()
+    {
+        var s = new Site(hills: false);
+        s.World.Prefabs.Add(new PrefabInstance { Name = Shop.Name, Position = new(World_(350), 41, World_(320)) });
+        var original = s.Take();
+        s.WideHighway(9, 0, new(1, 300), new(760, 300));
+        // This end is at the edge of the world, and the other ramp stops at the shop beside it.
+        var bridge = s.Build(new(false, 300, 0, 37));
+        Assert.Equal(0, bridge.StartRampLength);
+        Assert.InRange(bridge.EndRampLength!.Value, 1, 29);
+        var built = s.Take();
+        s.Remove(GeneratorStage.Highways);
+        AssertOnlyRamps(s, built, RampRoad(bridge));
+        s.Delete(bridge);
+        s.AssertSame(original);
+
+        int World_(int grid) => s.World.GridToWorld(grid);
     }
 
     [Fact]
