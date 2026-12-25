@@ -163,32 +163,33 @@ public sealed class HeightmapImportTests : IDisposable
         var before = world.Prefabs.Select(p => (p.Name, p.Position)).ToArray();
         var undo = new UndoStack();
         var edits = new EditRunner(undo);
-        int callingThread = 0;
-        int prepareThread = 0, editThread = 0;
+        Thread? callingThread = null;
+        Thread? prepareThread = null, editThread = null;
         bool preparedBeforeEdit = false;
         void WatchEdit(GridRect _)
         {
-            editThread = Environment.CurrentManagedThreadId;
-            preparedBeforeEdit = prepareThread != 0;
+            editThread = Thread.CurrentThread;
+            preparedBeforeEdit = prepareThread is not null;
         }
         world.Height.AddWatcher(WatchEdit);
         HeightmapImportResult? result = null;
         if (background)
         {
-            // A dedicated calling thread cannot be reused for the queued edit.
+            // The dedicated calling thread can end before the queued edit starts, and .NET can then reuse its ID.
+            // So compare the Thread objects, not the IDs.
             result = await Task.Factory.StartNew(() =>
             {
-                callingThread = Environment.CurrentManagedThreadId;
+                callingThread = Thread.CurrentThread;
                 return HeightmapFile.ApplyImportedAsync(edits, world, imported, settings, PrefabLibrary.Empty,
                     prepare: _ =>
                     {
-                        prepareThread = Environment.CurrentManagedThreadId;
+                        prepareThread = Thread.CurrentThread;
                         // The generator capture must already hold the original mark.
                         settings.RanEmpty.Add(GeneratorStage.Highways);
                     });
             }, TestContext.Current.CancellationToken, TaskCreationOptions.LongRunning, TaskScheduler.Default).Unwrap();
-            Assert.Equal(callingThread, prepareThread);
-            Assert.NotEqual(callingThread, editThread);
+            Assert.Same(callingThread, prepareThread);
+            Assert.NotSame(callingThread, editThread);
             Assert.True(preparedBeforeEdit);
         }
         else
