@@ -574,7 +574,7 @@ Set the size, strength, shape and edge of a terrain brush in the **Brush** secti
 
 With a square brush, press Q or E to turn the brush.
 
-For **Erode**, select **Water** to cut gullies and deposit soil downhill. Select **Weather** to soften steep slopes. Both are on by default. **Strength** sets how much soil moves in each pass of the brush. Erosion keeps the ground under roads, bridges, prefabs and water. It fades into the ground around them.
+For **Erode**, select **Water** to cut gullies and deposit soil downhill. Select **Weather** to soften steep slopes. Both are on by default. **Strength** sets how much soil moves in each pass of the brush. Erosion keeps the ground under roads, bridges, prefabs and water. It also keeps the full site of a placed POI group level, with the ground between the parts. It fades into the ground around them.
 
 To erode an open world, select **World > Erode Whole Map...**. Set **Strength**. Next to **Erosion**, select **Water**, **Weather**, or both. Set **Seed**. Click **Erode**. The dialog keeps your choices until you close the editor. The editor shows the progress. Click **Cancel** during the pass to restore the old ground. Press **Ctrl+Z** after the pass to undo it.
 
@@ -601,7 +601,7 @@ Click **Cancel** or press **Esc** to cancel the preview. To change the outline, 
 | **Craggy peaks** | Sets how sharp the mountain peaks are. |
 | **Seed** | Sets the pattern of the range. Click **Re-roll** to get a new seed. |
 
-The range adds to the existing ground and leaves the outline at its old height. The ground under roads, bridges, prefabs and water keeps its height. The range slopes down to this ground. A basin slopes up to it.
+The range adds to the existing ground and leaves the outline at its old height. The ground under roads, bridges, prefabs and water keeps its height. The full site of a placed POI group also stays level, with the ground between the parts. The range slopes down to this ground. A basin slopes up to it.
 
 ### Paint
 
