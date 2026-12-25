@@ -476,7 +476,7 @@ To edit the drawing for terrain you already built, go to **Generate > Terrain**.
 
 Double-click a `.7dmap` file in File Explorer to open it in the installed editor. The portable copy does not register this file type.
 
-When you save a project with game data loaded, the project keeps the game folder and version. If the saved folder differs from the current one, the editor asks before it switches. Click **Yes** to use the saved folder. Click **No** to keep the current folder. If the saved folder is unavailable, the editor keeps the current folder and shows a warning in **Messages**. Older projects get these details the next time you save them with game data loaded.
+When you save a project with game data loaded, the project keeps the game folder and version. If the saved folder differs from the current one, the editor asks before it switches. Click **Switch folder** to use the saved folder. Click **Don't switch** to keep the current folder. If the saved folder is unavailable, the editor keeps the current folder and shows a warning in **Messages**. Older projects get these details the next time you save them with game data loaded.
 
 When you open a project with missing world files, the editor shows a warning.
 
@@ -811,7 +811,7 @@ The **Generate** tab in the side panel makes the world in stages, the way the ga
 1. Set the game folder under **Edit > Game Folder**.
 2. Set the options for the stages you want to run.
 3. Click **Generate all** at the top of the panel.
-4. If the editor asks to replace the terrain, click **OK** to continue.
+4. If the editor asks to replace the terrain, click **Generate terrain** to continue.
 
 The terrain stage uses the whole map. The town stage plans and builds towns in two undo steps. If you already have a town plan, the editor builds it. If you have a road plan, the editor builds that plan with your changes. If an earlier stage must run again, that stage clears the road plan, and the editor plans new roads.
 
@@ -1427,7 +1427,7 @@ To keep a save that you play, play it with a different name. Then use **Rebuild 
 
 - If the game does not run, the editor starts it and opens the playtest save.
 - If the game is at the main menu with Gnostic Game Link, the editor writes the world and opens the playtest save.
-- If you have a save open with Game Link, click **OK** to save it and go to the main menu. The editor then writes the world and opens the playtest save. Click **Cancel** to stop the export. If other players share the game, the editor stops the export.
+- If you have a save open with Game Link, click **Start new save** or **Open save** to save it and go to the main menu. The editor then writes the world and opens the playtest save. Click **Cancel** to stop the export. If other players share the game, the editor stops the export.
 - If the game is open without Game Link, the editor writes the world. It does not delete the playtest save. Open the world from the game's menu.
 - If the game has an older Game Link, the plug turns red. The editor stops the export and does not write the world.
 
