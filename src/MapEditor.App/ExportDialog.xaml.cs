@@ -28,7 +28,7 @@ public partial class ExportDialog : Window
     private GameUserData UserData => _install?.UserData ?? GameUserData.Default;
 
     /// <param name="prefabNote">Shown above the issues, e.g. which prefabs keep RWG's heights; null for none.</param>
-    /// <param name="hasPending">Whether earlier exports to a folder left chunks to rebuild (#311).</param>
+    /// <param name="hasPending">Whether a folder can need a rebuild with no new edit (#311, #838).</param>
     public ExportDialog(string name, string location, IReadOnlyList<ValidationIssue> issues, string? prefabNote,
         GameInstall? install, AfterExportAction choice, GameLinkStatus? gameStatus, bool isModernTheme,
         string? previousExportFolder, bool? exportHasChanges, Func<string, bool>? hasPending = null,

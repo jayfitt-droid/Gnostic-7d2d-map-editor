@@ -12,7 +12,7 @@ public class GameLinkRebuildTests : IDisposable
     private const string World = "Test World";
     private const string Save = "Test Save";
     private static readonly Footprint Bounds = new(-1024, -1024, 1024, 1024);
-    private static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.2.0", new(-0.25f, 21, 0))
+    internal static readonly GameLinkStatus Ready = new(World, true, GameLinkState.Ready, "1.2.0", new(-0.25f, 21, 0))
     {
         Save = Save,
     };

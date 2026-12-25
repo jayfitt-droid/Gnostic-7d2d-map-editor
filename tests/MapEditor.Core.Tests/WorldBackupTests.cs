@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
 
 namespace MapEditor.Core.Tests;
@@ -13,6 +14,7 @@ public sealed class WorldBackupTests : IDisposable
     private string Worlds => Path.Combine(_root, "data", "GeneratedWorlds");
     private string Saves => Path.Combine(_root, "data", "Saves");
     private string Backups => Path.Combine(_root, "backups");
+    private GameLinkRebuildPending Pending => new(Path.Combine(_root, "pending"));
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
 
@@ -43,7 +45,7 @@ public sealed class WorldBackupTests : IDisposable
         Action<BackupProgress>? progress = null, CancellationTokenSource? cancel = null, List<BackupZip>? completed = null)
     {
         completed ??= [];
-        WorldBackup.Write(worlds, Worlds, Saves, Backups, saves, Time, running ?? (() => false), completed, progress, cancel?.Token ?? TestContext.Current.CancellationToken);
+        WorldBackup.Write(worlds, Worlds, Saves, Pending, Backups, saves, Time, running ?? (() => false), completed, progress, cancel?.Token ?? TestContext.Current.CancellationToken);
         return completed;
     }
 
@@ -183,7 +185,7 @@ public sealed class WorldBackupTests : IDisposable
     public void TooLittleFreeSpaceWritesNothing()
     {
         MakeWorld("A");
-        var e = Assert.Throws<IOException>(() => WorldBackup.Write(["A"], Worlds, Saves, Backups, false, Time, () => false, [],
+        var e = Assert.Throws<IOException>(() => WorldBackup.Write(["A"], Worlds, Saves, Pending, Backups, false, Time, () => false, [],
             null, TestContext.Current.CancellationToken, _ => 3));
         Assert.Contains("free disk space", e.Message);
         Assert.False(Directory.Exists(Backups));
@@ -193,7 +195,7 @@ public sealed class WorldBackupTests : IDisposable
     public void UnknownFreeSpaceGoesOn()
     {
         MakeWorld("A");
-        WorldBackup.Write(["A"], Worlds, Saves, Backups, false, Time, () => false, [], null, TestContext.Current.CancellationToken, _ => null);
+        WorldBackup.Write(["A"], Worlds, Saves, Pending, Backups, false, Time, () => false, [], null, TestContext.Current.CancellationToken, _ => null);
         Assert.Single(Files());
     }
 
@@ -240,7 +242,7 @@ public sealed class WorldBackupTests : IDisposable
         var before = Snapshot();
 
         Assert.NotNull(WorldBackup.FolderError(folder, Worlds, Saves));
-        Assert.Throws<ArgumentException>(() => WorldBackup.Write(["A"], Worlds, Saves, folder, false, Time, () => false, [],
+        Assert.Throws<ArgumentException>(() => WorldBackup.Write(["A"], Worlds, Saves, Pending, folder, false, Time, () => false, [],
             null, TestContext.Current.CancellationToken));
         Assert.Equal(before, Snapshot());
     }

@@ -258,6 +258,7 @@ public sealed partial class BackupDialog : Window
             ShowStatus("No backup was made. " + error);
             return;
         }
+        var pending = _main.RebuildPending;
         var completed = new List<BackupZip>();
         using var write = new CancellationTokenSource();
         _cancel = write;
@@ -266,7 +267,7 @@ public sealed partial class BackupDialog : Window
         try
         {
             var sinceReport = Stopwatch.StartNew();
-            await Task.Run(() => WorldBackup.Write(worlds, worldsDir, savesDir, folder, saves, DateTime.Now, GameWindow.IsRunning,
+            await Task.Run(() => WorldBackup.Write(worlds, worldsDir, savesDir, pending, folder, saves, DateTime.Now, GameWindow.IsRunning,
                 completed, p =>
                 {
                     // About 10 updates a second.

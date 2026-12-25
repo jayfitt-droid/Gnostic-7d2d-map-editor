@@ -442,11 +442,11 @@ public sealed class GameLinkMapChangesTests : IDisposable
     public void SavesAreListedOnlyWithNoEarlierExportAndAnErrorCountsAsSaves()
     {
         var world = MakeWorld();
-        Assert.True(GameLinkMapChanges.Find(Folder, world, Library, () => throw new IOException("busy")).SetEquals(AllChunks()));
+        Assert.True(GameLinkMapChanges.Find(Folder, world, Library, () => throw new IOException("busy"), cancel: TestContext.Current.CancellationToken).SetEquals(AllChunks()));
 
         Export(world);
         bool asked = false;
-        Assert.Empty(GameLinkMapChanges.Find(Folder, world, Library, () => asked = true));
+        Assert.Empty(GameLinkMapChanges.Find(Folder, world, Library, () => asked = true, cancel: TestContext.Current.CancellationToken));
         Assert.False(asked);
     }
 

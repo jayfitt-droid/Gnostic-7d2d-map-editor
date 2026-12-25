@@ -8,7 +8,8 @@ public static class GameLinkWorldExport
 {
     /// <summary>
     /// Adds changed chunks to the pending rebuild list before writing the world. If the list cannot be saved,
-    /// the export still runs and returns the error from the list.
+    /// the export still runs and returns the error from the list. A finished write also ends the folder's "restored"
+    /// note (#838).
     /// </summary>
     public static Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
@@ -50,17 +51,23 @@ public static class GameLinkWorldExport
         {
             // The writer left the world's files as they were. Earlier exports still need their rebuilds (#594).
             try { pending.UndoAdd(folder, added); }
-            catch (Exception cleanupError)
-            {
-                try
-                {
-                    if (logError is null) System.Diagnostics.Trace.TraceError(cleanupError.ToString());
-                    else logError(cleanupError);
-                }
-                catch (Exception) { /* Keep the original export error even if logging fails. */ }
-            }
+            catch (Exception cleanupError) { Log(cleanupError); }
             throw;
         }
+
+        // A note that stays only offers a rebuild that isn't necessary.
+        try { pending.ForgetRestored(folder); }
+        catch (Exception ex) when (FileErrors.IsWriteError(ex)) { Log(ex); }
         return pendingError;
+
+        void Log(Exception error)
+        {
+            try
+            {
+                if (logError is null) System.Diagnostics.Trace.TraceError(error.ToString());
+                else logError(error);
+            }
+            catch (Exception) { /* A failed log must not change the result of the export. */ }
+        }
     }
 }

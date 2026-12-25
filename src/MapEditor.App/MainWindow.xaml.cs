@@ -79,7 +79,13 @@ public partial class MainWindow : Window
     /// <summary>The open world's project settings.</summary>
     private ProjectStore.ProjectSettings _projectSettings => _document.Settings;
     private string? GameLinkExportFolder => _document.ExportFolder;
-    private bool? ExportHasChanges => _document.ExportHasChanges;
+    /// <summary>
+    /// Whether the world has edits since the export: null if that is not known, also after a restore replaced the export
+    /// folder while the project was not open (#838). A world opened from the restored folder itself matches it.
+    /// </summary>
+    private bool? ExportHasChanges => _document.ExportHasChanges is false && GameLinkExportFolder is { } folder
+        && !(_document.ProjectPath is null && WorldFiles.SameFolder(folder, _document.SourcePath))
+        && _rebuildPending.IsRestored(folder) ? null : _document.ExportHasChanges;
     /// <summary>The window was asked to close while work was running; it closes once that work is done.</summary>
     private bool _closeWhenIdle => _documentController.ClosePending;
     private readonly GameLinkLoadedLayouts _loadedLayouts = new(Path.Combine(
@@ -728,6 +734,10 @@ public partial class MainWindow : Window
     internal bool IsWorldFolderOpen(string folder) =>
         WorldFiles.SameFolder(folder, _document.SourcePath) || WorldFiles.SameFolder(folder, _document.SavePath)
         || WorldFiles.SameFolder(folder, _document.ExportFolder);
+
+    internal GameLinkRebuildPending RebuildPending => _rebuildPending;
+
+    internal PrefabLibrary PrefabLibrary => _vm.Prefabs;
 
     internal Task WorldFolderRestoredAsync(string folder)
     {

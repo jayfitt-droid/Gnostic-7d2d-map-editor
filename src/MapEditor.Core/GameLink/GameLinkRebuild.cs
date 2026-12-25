@@ -61,7 +61,8 @@ public static class GameLinkRebuild
     /// <summary>
     /// Why "Rebuild changed chunks in the open save" can't be used, or null if it can. With no new edit since the last
     /// export to <paramref name="folder"/>, it still can while <paramref name="hasPending"/> says that earlier exports
-    /// to the folder left chunks to rebuild (#311).
+    /// to the folder left chunks to rebuild (#311) or that a restore replaced the world in it (#838), see
+    /// <see cref="GameLinkRebuildPending.CanNeedRebuild"/>.
     /// </summary>
     public static string? UnavailableReason(string? folder, GameInstall? install, GameLinkStatus? status,
         string? previousExportFolder = null, bool? exportHasChanges = null, GameLinkError statusError = GameLinkError.None,

@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Text.RegularExpressions;
+using MapEditor.Core.GameData;
+using MapEditor.Core.GameLink;
 
 namespace MapEditor.Core.IO;
 
@@ -9,14 +11,20 @@ public sealed record RestoreZip(string Path, string World, DateTime Time, long W
 
 public sealed record RestoreTarget(string WorldFolder, bool HasWorld, string? SavesFolder, int Saves);
 
-public sealed record RestoreResult(string World, string? WorldFolder, string? SafetyZip, string? LeftoverFolder);
+/// <summary><c>ListError</c> is set when the files were replaced but the list of chunks to rebuild could not be updated.</summary>
+public sealed record RestoreResult(string World, string? WorldFolder, string? SafetyZip, string? LeftoverFolder,
+    Exception? ListError = null);
 
-public enum RestorePhase { Checking, BackingUp, Replacing }
+public enum RestorePhase { Checking, Comparing, BackingUp, Replacing }
 
 public readonly record struct RestoreProgress(RestorePhase Phase, long BytesDone = 0, long BytesTotal = 0);
 
 /// <summary>The restore could not put all of the original files back.</summary>
-public sealed class RestoreRollbackException(string message, Exception inner) : IOException(message, inner);
+public sealed class RestoreRollbackException(string message, Exception inner) : IOException(message, inner)
+{
+    /// <summary>Why the list of chunks to rebuild could not be updated, or null.</summary>
+    public Exception? ListError { get; internal set; }
+}
 
 public static partial class WorldRestore
 {
@@ -76,13 +84,19 @@ public static partial class WorldRestore
         return zip.Entries.FirstOrDefault(entry => string.Equals(entry.FullName, path, StringComparison.OrdinalIgnoreCase));
     }
 
-    public static RestoreResult Restore(RestoreZip backup, string worldsDir, string savesDir, string backupFolder,
-        bool includeSaves, DateTime time, Func<bool> gameRunning, Action<RestoreProgress>? progress, CancellationToken cancel) =>
-        Restore(backup, worldsDir, savesDir, backupFolder, includeSaves, time, gameRunning, progress, cancel,
+    /// <summary>
+    /// Replaces the world, its saves or both with those in the backup, and sets the world's list of chunks to rebuild
+    /// in <paramref name="pending"/> to match (#838). A restore that replaced nothing leaves the list as it was.
+    /// </summary>
+    public static RestoreResult Restore(RestoreZip backup, string worldsDir, string savesDir, GameLinkRebuildPending pending,
+        PrefabLibrary? library, string backupFolder, bool includeSaves, DateTime time, Func<bool> gameRunning,
+        Action<RestoreProgress>? progress, CancellationToken cancel) =>
+        Restore(backup, worldsDir, savesDir, pending, library, backupFolder, includeSaves, time, gameRunning, progress, cancel,
             WorldBackup.FreeSpace, Directory.Move);
 
-    internal static RestoreResult Restore(RestoreZip backup, string worldsDir, string savesDir, string backupFolder,
-        bool includeSaves, DateTime time, Func<bool> gameRunning, Action<RestoreProgress>? progress, CancellationToken cancel,
+    internal static RestoreResult Restore(RestoreZip backup, string worldsDir, string savesDir, GameLinkRebuildPending pending,
+        PrefabLibrary? library, string backupFolder, bool includeSaves, DateTime time, Func<bool> gameRunning,
+        Action<RestoreProgress>? progress, CancellationToken cancel,
         Func<string, long?> freeSpace, Action<string, string> move)
     {
         worldsDir = WorldFiles.NormalizeFolder(worldsDir);
@@ -94,6 +108,8 @@ public static partial class WorldRestore
         RestoreTarget target;
         RestoreZip info;
         bool restoreSaves;
+        // The new list of chunks to rebuild. The whole map, unless the backup or a comparison gives a shorter list.
+        var chunks = GameLinkPendingChunks.All;
         try
         {
             progress?.Invoke(new(RestorePhase.Checking));
@@ -118,15 +134,28 @@ public static partial class WorldRestore
                 staging = Path.Combine(parent, $"GnosticRestore-{Guid.NewGuid():N}");
                 Directory.CreateDirectory(staging);
                 Extract(inspected.Entries, staging, restoreSaves, bytes, progress, cancel);
+                if (info.HasWorld && restoreSaves) chunks = GameLinkRebuildPending.FromZipComment(zip.Comment);
             }
 
             cancel.ThrowIfCancellationRequested();
             RequireGameClosed(gameRunning);
+            bool hadSaves = HasSaves(info.World, savesDir);
+            // Without saves, the list is cleared, whatever changed.
+            if (info.HasWorld && target.HasWorld && !restoreSaves && hadSaves)
+            {
+                progress?.Invoke(new(RestorePhase.Comparing));
+                var changes = GameLinkMapChanges.Between(target.WorldFolder,
+                    Path.Combine(staging, "new", WorldBackup.WorldsEntry, info.World), library, cancel);
+                var current = pending.Read(target.WorldFolder);
+                if (!changes.WholeMap && !current.WholeMap) chunks = new(false, [.. current.Chunks.Union(changes.Chunks)]);
+                cancel.ThrowIfCancellationRequested();
+                RequireGameClosed(gameRunning);
+            }
             if ((info.HasWorld && target.HasWorld) || (restoreSaves && target.SavesFolder is not null))
             {
                 progress?.Invoke(new(RestorePhase.BackingUp));
                 var completed = new List<BackupZip>();
-                WorldBackup.Write([info.World], worldsDir, savesDir, backupFolder, restoreSaves, time,
+                WorldBackup.Write([info.World], worldsDir, savesDir, pending, backupFolder, restoreSaves, time,
                     gameRunning, completed, p => progress?.Invoke(new(RestorePhase.BackingUp, p.BytesDone, p.BytesTotal)),
                     cancel, freeSpace, beforeRestore: true, includeWorld: info.HasWorld);
                 safetyZip = completed.Single().Path;
@@ -136,7 +165,14 @@ public static partial class WorldRestore
             progress?.Invoke(new(RestorePhase.Replacing));
             cancel.ThrowIfCancellationRequested();
             RequireGameClosed(gameRunning);
-            Swap(staging, worldsDir, savesDir, info, target, restoreSaves, safetyZip, move);
+            try { Swap(staging, worldsDir, savesDir, info, target, restoreSaves, safetyZip, move); }
+            catch (RestoreRollbackException e)
+            {
+                // The current saves can be in the restore folder now, from where the user can put them back.
+                e.ListError = SetPending(pending, target.WorldFolder, info.HasWorld,
+                    hadSaves || HasSaves(info.World, savesDir) ? GameLinkPendingChunks.All : GameLinkPendingChunks.None);
+                throw;
+            }
         }
         catch (RestoreRollbackException)
         {
@@ -155,8 +191,26 @@ public static partial class WorldRestore
             throw;
         }
 
+        // With no save of the world, no old chunks are left to rebuild.
+        var listError = SetPending(pending, target.WorldFolder, info.HasWorld,
+            HasSaves(info.World, savesDir) ? chunks : GameLinkPendingChunks.None);
         string? leftover = TryDelete(staging) ? null : staging;
-        return new RestoreResult(info.World, info.HasWorld ? target.WorldFolder : null, safetyZip, leftover);
+        return new RestoreResult(info.World, info.HasWorld ? target.WorldFolder : null, safetyZip, leftover, listError);
+    }
+
+    private static bool HasSaves(string world, string savesDir) =>
+        GameLinkMapChanges.HasSaves(() => GameInstall.SavedGamesOn(world, savesDir).Count > 0);
+
+    /// <summary>Sets the list, and the "restored" note if the world was replaced. Returns the error if one can't be written.</summary>
+    private static Exception? SetPending(GameLinkRebuildPending pending, string worldFolder, bool worldReplaced,
+        GameLinkPendingChunks chunks)
+    {
+        Exception? error = null;
+        try { pending.Set(worldFolder, chunks); }
+        catch (Exception e) when (FileErrors.IsWriteError(e)) { error = e; }
+        try { if (worldReplaced) pending.MarkRestored(worldFolder); }
+        catch (Exception e) when (FileErrors.IsWriteError(e)) { error ??= e; }
+        return error;
     }
 
     private static void RequireGameClosed(Func<bool> gameRunning)
