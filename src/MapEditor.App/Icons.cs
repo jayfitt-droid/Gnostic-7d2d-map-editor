@@ -70,6 +70,8 @@ public static class Icons
     public static Geometry Lock { get; } = Make("M5,10 H19 V22 H5 Z M8,10 V6 A4,4 0 0 1 16,6 V10 M12,14 V18");
     public static Geometry Package { get; } = Make("M3,8 L12,3 L21,8 V17 L12,22 L3,17 Z M3,8 L12,13 L21,8 M12,13 V22");
     public static Geometry Fit { get; } = Make("M3,8 V3 H8 M16,3 H21 V8 M21,16 V21 H16 M8,21 H3 V16 M8,8 H16 V16 H8 Z");
+    public static Geometry Snap { get; } = Make("M3,8 V3 H8 M16,3 H21 V8 M21,16 V21 H16 M8,21 H3 V16 M12,8 V16 M8,12 H16");
+    public static Geometry Eye { get; } = Make("M2,12 C6,3.5 18,3.5 22,12 C18,20.5 6,20.5 2,12 Z M15,12 A3,3 0 1 1 9,12 A3,3 0 1 1 15,12");
     public static Geometry Cursor { get; } = Make("M5,3 L5,19 L9,15 L12,21 L14.5,20 L11.5,14 L17,14 Z");
     public static Geometry Rectangle { get; } = Make("M3,5 H21 V19 H3 Z");
     public static Geometry Outline { get; } = Make("M4,14 C2,10 7,8 9,5 C12,1 14,6 17,6 C22,6 23,13 19,15 C16,17 16,21 12,20 C9,19 10,16 4,14 Z");

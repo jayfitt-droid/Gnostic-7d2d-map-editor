@@ -1,9 +1,72 @@
 ﻿<Window x:Class="MapEditor.App.ShortcutsWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        Title="Keyboard Shortcuts" Width="880" Height="680" MinWidth="420" MinHeight="300"
-        WindowStartupLocation="CenterOwner" ShowInTaskbar="False" UseLayoutRounding="True">
+        xmlns:local="clr-namespace:MapEditor.App"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        xmlns:shortcuts="clr-namespace:MapEditor.Core.Shortcuts;assembly=MapEditor.Core"
+        Title="Keyboard Shortcuts" AutomationProperties.Name="Keyboard Shortcuts"
+        Width="1000" Height="780" MinWidth="500" MinHeight="520" ResizeMode="CanResize"
+        WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome CaptionHeight="{x:Static local:DialogBanner.CaptionHeight}"
+                            ResizeBorderThickness="{x:Static SystemParameters.WindowResizeBorderThickness}"
+                            GlassFrameThickness="0,0,0,1" UseAeroCaptionButtons="False" />
+    </shell:WindowChrome.WindowChrome>
     <Window.Resources>
+        <Style x:Key="CategoryButton" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="GroupName" Value="ShortcutCategory" />
+            <Setter Property="FocusVisualStyle" Value="{DynamicResource DefaultControlFocusVisualStyle}" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Tile" Background="Transparent" CornerRadius="4">
+                            <Grid>
+                                <Border x:Name="Tint" Background="{DynamicResource AccentFillColorDefaultBrush}"
+                                        CornerRadius="{Binding CornerRadius, ElementName=Tile}" Opacity="0.16" Visibility="Collapsed" />
+                                <ContentPresenter Margin="12,7" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                            </Grid>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
+                                <Setter TargetName="Tile" Property="CornerRadius" Value="6" />
+                            </Trigger>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tile" Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tint" Property="Visibility" Value="Visible" />
+                                <Setter Property="Foreground" Value="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style x:Key="GroupCard" TargetType="Border">
+            <Setter Property="BorderThickness" Value="0,1,0,0" />
+            <Setter Property="BorderBrush" Value="{DynamicResource DividerStrokeColorDefaultBrush}" />
+            <Style.Triggers>
+                <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
+                    <Setter Property="CornerRadius" Value="8" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource CardStrokeColorDefaultBrush}" />
+                    <Setter Property="Background" Value="{DynamicResource CardBackgroundFillColorDefaultBrush}" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <Style x:Key="RowContent" TargetType="Grid">
+            <Setter Property="Margin" Value="4,7" />
+            <Style.Triggers>
+                <Trigger Property="local:DialogAppearance.IsModernTheme" Value="True">
+                    <Setter Property="Margin" Value="12,7" />
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
         <DataTemplate x:Key="KeyPartTemplate">
             <Grid>
                 <Border x:Name="Cap" Padding="6,1" Margin="1,0" MinWidth="22" CornerRadius="4"
@@ -27,7 +90,7 @@
         <DataTemplate x:Key="ShortcutTemplate">
             <StackPanel>
                 <Border x:Name="Divider" Height="1" Background="{DynamicResource DividerStrokeColorDefaultBrush}" />
-                <Grid Margin="12,7">
+                <Grid Style="{StaticResource RowContent}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
                         <ColumnDefinition Width="Auto" />
@@ -52,28 +115,123 @@
         </DataTemplate>
 
         <DataTemplate x:Key="GroupTemplate">
-            <StackPanel Margin="0,0,0,16">
-                <TextBlock Text="{Binding Heading}" FontSize="12" FontWeight="SemiBold" Margin="0,0,0,6"
-                           TextWrapping="Wrap" Foreground="{DynamicResource TextFillColorSecondaryBrush}" />
-                <Border CornerRadius="8" BorderThickness="1"
-                        BorderBrush="{DynamicResource CardStrokeColorDefaultBrush}"
-                        Background="{DynamicResource CardBackgroundFillColorDefaultBrush}">
+            <StackPanel Margin="0,0,0,20">
+                <DockPanel Margin="0,0,0,8">
+                    <Path Data="{Binding Icon}" Style="{StaticResource DialogSectionIcon}" Width="18" Height="18"
+                          Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <TextBlock Text="{Binding Title}" Style="{StaticResource DialogSectionTitle}" FontSize="16"
+                               Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
+                    <TextBlock Text="{Binding Note}" Style="{StaticResource DialogSecondaryText}" FontSize="13"
+                               Margin="10,1,0,0" VerticalAlignment="Center" TextWrapping="Wrap" />
+                </DockPanel>
+                <Border Style="{StaticResource GroupCard}">
                     <ItemsControl ItemsSource="{Binding Rows}" ItemTemplate="{StaticResource ShortcutTemplate}" Focusable="False" />
                 </Border>
             </StackPanel>
         </DataTemplate>
     </Window.Resources>
 
-    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
-                  SizeChanged="OnScrollViewerSizeChanged">
-        <Grid Margin="20,12,20,4">
-            <Grid.ColumnDefinitions>
-                <ColumnDefinition Width="*" />
-                <ColumnDefinition x:Name="ColumnGap" Width="0" />
-                <ColumnDefinition x:Name="RightColumn" Width="0" />
-            </Grid.ColumnDefinitions>
-            <ItemsControl x:Name="LeftGroups" ItemTemplate="{StaticResource GroupTemplate}" Focusable="False" />
-            <ItemsControl x:Name="RightGroups" Grid.Column="2" ItemTemplate="{StaticResource GroupTemplate}" Focusable="False" />
+    <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
+        <Grid x:Name="Root">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+            <local:DialogBanner Heading="Keyboard Shortcuts" Subtitle="Find a command or look up a key combination.">
+                <local:DialogBanner.Artwork>
+                    <Viewbox Width="130" Height="94">
+                        <Canvas Width="140" Height="101">
+                            <Path Data="{x:Static local:ShortcutsHeaderArtwork.Stand}" Style="{StaticResource DialogArtworkPath}"
+                                  StrokeThickness="1.5" StrokeLineJoin="Round" />
+                            <Canvas Canvas.Left="12" Canvas.Top="18">
+                                <Canvas.RenderTransform>
+                                    <RotateTransform Angle="-8" CenterX="58" CenterY="29" />
+                                </Canvas.RenderTransform>
+                                <Path Data="{x:Static local:ShortcutsHeaderArtwork.Body}"
+                                      Fill="{DynamicResource SolidBackgroundFillColorBaseBrush}" />
+                                <Path Data="{x:Static local:ShortcutsHeaderArtwork.Body}"
+                                      Fill="{DynamicResource AccentFillColorDefaultBrush}" Opacity="0.28" />
+                                <Path Data="{x:Static local:ShortcutsHeaderArtwork.Body}" Style="{StaticResource DialogArtworkPath}"
+                                      StrokeThickness="2" />
+                                <Path Data="{x:Static local:ShortcutsHeaderArtwork.Keys}"
+                                      Fill="{DynamicResource AccentFillColorDefaultBrush}" />
+                            </Canvas>
+                        </Canvas>
+                    </Viewbox>
+                </local:DialogBanner.Artwork>
+            </local:DialogBanner>
+
+            <Border Grid.Row="1" Padding="24,14" BorderThickness="0,0,0,1"
+                    BorderBrush="{DynamicResource DividerStrokeColorDefaultBrush}">
+                <Grid SizeChanged="SearchRow_SizeChanged">
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
+                    </Grid.RowDefinitions>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition x:Name="SearchColumn" Width="260" />
+                        <ColumnDefinition x:Name="CategoryColumn" Width="*" />
+                    </Grid.ColumnDefinitions>
+                    <Grid VerticalAlignment="Center">
+                        <TextBox x:Name="SearchBox" MinWidth="0" Height="36" Padding="35,0,30,0" VerticalContentAlignment="Center"
+                                 Foreground="{DynamicResource TextFillColorPrimaryBrush}"
+                                 AutomationProperties.Name="Search by action or key" AutomationProperties.AcceleratorKey="Ctrl+F"
+                                 Style="{StaticResource DefaultTextBoxBaseStyle}" TextChanged="SearchBox_TextChanged" />
+                        <Path Data="{x:Static local:Icons.Search}" Style="{StaticResource IconPath}" Width="16" Height="16"
+                              Stroke="{DynamicResource TextFillColorSecondaryBrush}" HorizontalAlignment="Left"
+                              VerticalAlignment="Center" Margin="11,0,0,0" IsHitTestVisible="False" />
+                        <TextBlock x:Name="SearchPlaceholder" Text="Search by action or key" Style="{StaticResource DialogSecondaryText}"
+                                   Margin="39,0,28,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" IsHitTestVisible="False" />
+                        <Button x:Name="ClearSearch" Style="{StaticResource FlatButton}" Visibility="Collapsed" Width="24" Height="24"
+                                Padding="0" Margin="0,0,5,0" HorizontalAlignment="Right" VerticalAlignment="Center" IsTabStop="False"
+                                AutomationProperties.Name="Clear search" ToolTip="Clear search (Esc)" Click="ClearSearch_Click">
+                            <Path Data="{x:Static local:Icons.Close}" Style="{StaticResource IconPath}" Width="13" Height="13"
+                                  Stroke="{DynamicResource TextFillColorSecondaryBrush}" />
+                        </Button>
+                    </Grid>
+                    <WrapPanel x:Name="Categories" Grid.Column="1" VerticalAlignment="Center"
+                               RadioButton.Checked="Category_Checked" AutomationProperties.Name="Categories"
+                               KeyboardNavigation.TabNavigation="Once" KeyboardNavigation.DirectionalNavigation="Cycle">
+                        <RadioButton x:Name="AllCategory" Content="All" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="Tools" Tag="{x:Static shortcuts:ShortcutCategory.Tools}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="Brushes" Tag="{x:Static shortcuts:ShortcutCategory.Brushes}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="Snapping" Tag="{x:Static shortcuts:ShortcutCategory.Snapping}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="Prefabs" Tag="{x:Static shortcuts:ShortcutCategory.Prefabs}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="View" Tag="{x:Static shortcuts:ShortcutCategory.View}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="Game Link" Tag="{x:Static shortcuts:ShortcutCategory.GameLink}" Style="{StaticResource CategoryButton}" />
+                        <RadioButton Content="File" Tag="{x:Static shortcuts:ShortcutCategory.File}" Style="{StaticResource CategoryButton}" />
+                    </WrapPanel>
+                </Grid>
+            </Border>
+
+            <ScrollViewer x:Name="ShortcutList" Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled"
+                          FocusVisualStyle="{DynamicResource DefaultControlFocusVisualStyle}"
+                          AutomationProperties.Name="Shortcuts" SizeChanged="ShortcutList_SizeChanged">
+                <Grid Margin="24,18,24,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*" />
+                        <ColumnDefinition x:Name="ColumnGap" Width="0" />
+                        <ColumnDefinition x:Name="RightColumn" Width="0" />
+                    </Grid.ColumnDefinitions>
+                    <ItemsControl x:Name="LeftGroups" ItemTemplate="{StaticResource GroupTemplate}" Focusable="False" />
+                    <ItemsControl x:Name="RightGroups" Grid.Column="2" ItemTemplate="{StaticResource GroupTemplate}" Focusable="False" />
+                    <TextBlock x:Name="NoResults" Style="{StaticResource DialogSecondaryText}" Visibility="Collapsed"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="0,24" />
+                </Grid>
+            </ScrollViewer>
+
+            <Border Grid.Row="3" Style="{StaticResource DialogFooter}" Padding="24,12" BorderThickness="0,1,0,0">
+                <DockPanel LastChildFill="False">
+                    <TextBlock x:Name="CountText" Style="{StaticResource DialogSecondaryText}" VerticalAlignment="Center"
+                               AutomationProperties.LiveSetting="Polite" />
+                    <Button DockPanel.Dock="Right" MinWidth="104" Height="36" FontWeight="SemiBold"
+                            Style="{StaticResource DialogAccentButton}" Click="Close_Click" AutomationProperties.Name="Close">
+                        <AccessText Text="_Close" />
+                    </Button>
+                </DockPanel>
+            </Border>
         </Grid>
-    </ScrollViewer>
+    </Grid>
 </Window>

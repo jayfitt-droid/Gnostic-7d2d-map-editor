@@ -16,10 +16,11 @@ public partial class MainWindow
     {
         if (_shortcuts is { } open)
         {
+            if (open.WindowState == WindowState.Minimized) open.WindowState = WindowState.Normal;
             open.Activate();
             return;
         }
-        _shortcuts = new ShortcutsWindow(_vm.Tools.Where(t => t.Shortcut.Length > 0)) { Owner = this };
+        _shortcuts = new ShortcutsWindow(_vm.IsModernTheme, _vm.Tools.Where(t => t.Shortcut.Length > 0)) { Owner = this };
         _shortcuts.Closed += (_, _) => _shortcuts = null;
         _shortcuts.Show();
     }
