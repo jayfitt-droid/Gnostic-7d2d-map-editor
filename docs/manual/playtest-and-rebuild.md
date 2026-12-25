@@ -10,9 +10,9 @@ A saved game keeps the chunks it has already made. A chunk is a 16 by 16 m squar
 | **Open the playtest save in the game** | You want to continue your test save. |
 | **Rebuild changed chunks in the open save** | You want to update a save that you play, only where the map changed. |
 
-<img src="../images/manual/export-world-dialog.png" alt="The Export World dialog with the folder button, the World name box and the Export button" width="560">
+<img src="../images/manual/after-export-choices.png" alt="The After export part of Export World: Do nothing is selected, and two of the three playtest choices have a lock" width="560">
 
-**A:** The button for the game's folder. **B:** The **World name** box. **C:** The **Export** button. Your folder will be different.
+The three choices are below **Do nothing**, which only exports the world. A lock marks a choice that is unavailable now. Point at it to see why.
 
 ## Open the world in the game
 
@@ -66,7 +66,9 @@ This choice updates only the changed parts of a save that is already open in the
 4. Click **Export**. Read the warning, which shows the number of chunks, the save name, the number of areas, and how far the farthest area is from the player.
 5. Click **Rebuild** to continue, or click **Cancel** to stop the export and leave the save alone.
 
-<!-- Picture: The rebuild warning dialog, pointing to the chunk count, the save name, the distance from the player and **Rebuild**. -->
+<img src="../images/manual/rebuild-warning.png" alt="The warning before a rebuild, which says that player buildings, loot, bedrolls and land claims will be lost" width="555">
+
+**A:** The number of chunks. **B:** The save name. **C:** The number of areas and the distance from the player. **D:** **Rebuild**. The number of backups comes from your settings, so yours can be different.
 
 After you click **Rebuild**, the game saves your progress, goes to the main menu, makes a backup, and opens the save again. The player returns to the same place at the new ground height. Chunks near the player are made at once, and the rest are made when the player goes there.
 

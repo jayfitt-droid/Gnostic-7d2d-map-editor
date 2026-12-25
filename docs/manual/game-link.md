@@ -43,7 +43,9 @@ Game Link works with game versions 3.4 and 2.6, including Undead Legacy on 2.6.
 
 When Game Link is installed, a plug icon appears in the status bar. Point at the icon to read the connection status.
 
-<!-- Picture: The status bar with the Game Link plug icon and its status tooltip. -->
+<img src="../images/manual/game-link-plug.png" alt="The end of the status bar with the green plug icon, below the Game Link section of the Issues tab" width="437">
+
+**A:** The plug icon. It is green here, and its tooltip says "Game Link connected: the game has this world loaded."
 
 | Plug colour | What it means |
 | --- | --- |
@@ -152,7 +154,9 @@ Save the project to keep your paths. A world folder does not keep them.
 
 When the plug icon is green, player buttons appear at the bottom right of the map. They stay visible while **Show player** is on or while a trail exists.
 
-<!-- Picture: The map seen from above with a purple player arrow, a yellow trail line and the player buttons at the bottom right. -->
+<img src="../images/manual/player-and-trail.png" alt="A purple player arrow on a yellow trail across the map, with four player buttons at the bottom right" width="1000">
+
+**A:** The trail. **B:** The player arrow. **C:** The player buttons. From top to bottom: **Show player**, **Follow player**, **Show trail** and **Clear trail**.
 
 - **Show player:** Draws a purple arrow showing where you are and which way you look, updated about once a second. In a vehicle, it follows your view too.
 - **Follow player:** Keeps the player arrow in view. Moving or zooming the map turns it off.
@@ -168,7 +172,9 @@ When the plug icon is green, player buttons appear at the bottom right of the ma
 
 Playtest pins let you mark places while you play so you can fix them later in the editor.
 
-<!-- Picture: Pin markers on the map and the **Pins** list on the **Issues** tab, pointing to **Teleport** and **Delete**. -->
+<img src="../images/manual/pins.png" alt="A pin on the map and the Pins list with three pins" width="1000">
+
+**A:** A pin on the map with its note. **B:** **Teleport**. **C:** **Delete**.
 
 1. In the game, press **F1** and type `pin Check the bridge` to leave a note, or type `pin` on its own.
 2. In the editor, open the project for that world. The **Issues** tab lists **Pins** with each pin's note, coordinates and time, and markers appear on the map.
