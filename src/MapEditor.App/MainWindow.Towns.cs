@@ -159,7 +159,9 @@ public partial class MainWindow
             $"Planned {planned} with seed {options.Seed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
             $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""));
         ShowRunStatus("Towns planned. Check them on the map, then Build. Nothing has changed in the world yet.");
-        _ = _genTools.ShowPlanAsync(stages);
+        // In a run of all stages the towns are built next.
+        if (batch is null) _ = _genTools.ShowPlanAsync(stages);
+        else _genTools.Refresh();
         return true;
     }
 
@@ -208,7 +210,8 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _townTools.Refresh();
-        _ = _genTools.ShowPlanAsync(stages);
+        if (batch is null) _ = _genTools.ShowPlanAsync(stages);
+        else _genTools.Refresh();
         string planned = GenerateSettingsText.TownsAndGroups(towns.Count, result.GroupSites.Count);
         string planStatus = takenDown + run.Changes.Groups > 0
             ? $"Took {GenerateSettingsText.TownsAndGroups(takenDown, run.Changes.Groups, "built")} down and planned "
@@ -266,12 +269,14 @@ public partial class MainWindow
         var library = _vm.Prefabs;
         var stages = StagesFor(world, gen);
         var cells = TownCellsNow(world);
+        _genTools.StopPlanningStreets();
         var outcome = await RunStageAsync(world, "Build towns", "Building the towns...", canCancel: false,
             (session, _, cancel) => stages.Towns(session, cells, cancel),
             session => NoteGeneratorState(session, $"seed {gen.Towns.Seed}"), batch);
         if (outcome is null)
         {
             TownSiteStage.MarkBuilt(world, library, gen.Sites);
+            _ = _genTools.ShowPlanAsync(stages);
             return false;
         }
         var (run, ran, sw) = outcome;

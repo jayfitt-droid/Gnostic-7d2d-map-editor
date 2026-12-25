@@ -26,6 +26,12 @@ public static class OutskirtStage
     /// <summary>The deepest a main street may cut into the ground, and the highest its bank may be, in metres.</summary>
     private const float DeepestCut = 10;
 
+    /// <summary>
+    /// How far beyond the land the ground is recorded: the bank of a main street that ends at its edge, and the blend round
+    /// a lot there.
+    /// </summary>
+    private const int Beyond = 52;
+
     /// <summary>What was built, and the plan it was built from.</summary>
     public sealed record Result(TownOutskirts Built, OutskirtPlan Plan);
 
@@ -39,9 +45,7 @@ public static class OutskirtStage
     {
         Result? result = null;
         var area = land.Concat(tiles).Aggregate(GridRect.Empty, (r, c) => r.Union(c)).Clamp(world.Size, world.Size);
-        // Level ground round a lot at the edge is blended out beyond it.
-        var reach = new GridRect(area.X0 - 40, area.Z0 - 40, area.X1 + 40, area.Z1 + 40);
-        var ground = GroundRecord.Capture(world, [reach], () =>
+        var ground = GroundRecord.Capture(world, [Reach(area)], () =>
         {
             if (Plan(world, library, mixer, biomes, township, seed, tiles, land, roads, session) is not { } plan) return;
             OutskirtBuilder.Apply(world, library, plan, session);
@@ -58,18 +62,72 @@ public static class OutskirtStage
     /// <summary>
     /// Builds the planned outskirts of a town the Town tool has just put into the world, on the rest of its box, and adds
     /// them to <paramref name="drawn"/> so that roads made later leave from their edge. <see cref="OutskirtDraft"/> makes the plan.
+    /// Call it for an ordinary town too: a town that it replaced comes off the list.
     /// </summary>
     public static void BuildDrawn(World world, PrefabLibrary library, TownPlan town, GridRect box, List<TownOutskirts> drawn, EditSession session)
     {
+        ForgetGone(world, library, drawn, session, town.Prefabs);
         if (town.Outskirts is not { } plan) return;
-        DrawMainStreets(world, library, plan.MainStreets, session);
-        OutskirtBuilder.Apply(world, library, plan, session);
+        var ground = GroundRecord.Capture(world, [Reach(box)], () =>
+        {
+            DrawMainStreets(world, library, plan.MainStreets, session);
+            OutskirtBuilder.Apply(world, library, plan, session);
+        });
         session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
-        // A town drawn over an older one takes its place.
-        drawn.RemoveAll(o => o.Area.X0 < box.X1 && o.Area.X1 > box.X0 && o.Area.Z0 < box.Z1 && o.Area.Z1 > box.Z0);
-        // No stage takes a town drawn by hand down, so its prefabs and ground need no record.
-        drawn.Add(new() { Area = box, Style = plan.Options.Method, Gates = [.. plan.Gates, .. LinkGates(town, box)] });
+        drawn.Add(new()
+        {
+            Area = box, Style = plan.Options.Method, Gates = [.. plan.Gates, .. LinkGates(town, box)], Ground = ground,
+            Tiles = [.. town.Tiles.Select(t => new[] { t.X0, t.Z0 })],
+            Prefabs = [.. plan.Lots.Select(l => l.Poi).Concat(plan.Parts).Select(PlacedPrefab.Of)],
+        });
     }
+
+    /// <summary>The drawn outskirts whose town still stands, not counting the prefabs in <paramref name="except"/>.</summary>
+    internal static List<TownOutskirts> Standing(World world, PrefabLibrary library, IReadOnlyCollection<TownOutskirts> drawn,
+        IEnumerable<PrefabInstance>? except = null)
+    {
+        if (drawn.Count == 0) return [];
+        var tiles = StreetTiles(world.Prefabs.Except(except ?? []), world, library).Select(t => t.Rect).ToList();
+        return [.. drawn.Where(o => tiles.Any(o.Owns))];
+    }
+
+    /// <summary>Takes the drawn towns that no longer stand off the list. A new town on the same cells isn't the old one.</summary>
+    internal static void ForgetGone(World world, PrefabLibrary library, List<TownOutskirts> drawn, EditSession session, IEnumerable<PrefabInstance>? newer = null)
+    {
+        var standing = Standing(world, library, drawn, newer);
+        if (standing.Count == drawn.Count) return;
+        session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
+        drawn.RemoveAll(o => !standing.Contains(o));
+    }
+
+    /// <summary>
+    /// The drawn organic towns that a new town in <paramref name="box"/> takes the place of: those with every tile that still
+    /// stands inside it. Gives their tiles and the prefabs of their outskirts too.
+    /// </summary>
+    internal static (List<TownOutskirts> Towns, List<GridRect> Tiles, HashSet<PrefabInstance> Prefabs) ReplacedBy(World world, PrefabLibrary library,
+        IReadOnlyCollection<TownOutskirts> drawn, GridRect box)
+    {
+        var towns = new List<TownOutskirts>();
+        var tiles = new List<GridRect>();
+        var prefabs = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
+        if (drawn.Count == 0) return (towns, tiles, prefabs);
+        var standing = StreetTiles(world.Prefabs, world, library).Select(t => t.Rect).ToList();
+        foreach (var town in drawn)
+        {
+            var own = standing.Where(town.Owns).ToList();
+            if (own.Count == 0 || own.Any(t => t.X0 < box.X0 || t.Z0 < box.Z0 || t.X1 > box.X1 || t.Z1 > box.Z1)) continue;
+            towns.Add(town);
+            tiles.AddRange(own);
+            prefabs.UnionWith(PlacedPrefab.FindMatches(world.Prefabs, town.Prefabs).Select(m => m.Prefab));
+        }
+        return (towns, tiles, prefabs);
+    }
+
+    private static IEnumerable<(PrefabInstance Prefab, GridRect Rect)> StreetTiles(IEnumerable<PrefabInstance> prefabs, World world, PrefabLibrary library) =>
+        prefabs.Where(p => p.Group is null && library.Find(p.Name) is { IsStreetTile: true }).Select(p => (p, PrefabPlacer.Footprint(world, p, library)));
+
+    /// <summary>The ground that outskirts on <paramref name="land"/> can change.</summary>
+    internal static GridRect Reach(GridRect land) => new(land.X0 - Beyond, land.Z0 - Beyond, land.X1 + Beyond, land.Z1 + Beyond);
 
     /// <summary>Where the link roads leave the box, so that highways can go on from there as from a main street.</summary>
     private static IEnumerable<OutskirtGate> LinkGates(TownPlan town, GridRect box)

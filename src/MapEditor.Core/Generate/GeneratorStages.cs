@@ -105,6 +105,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // by hand, spawn points (#302).
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
+        if (!_addOnly) OutskirtStage.ForgetGone(world, data.Prefabs, settings.DrawnOutskirts, session);
         // After the towns and prefabs: a loose prefab still in the world keeps its ground (#814).
         int features = FeatureStage.TakeDown(world, settings.PlacedFeatures, oldFeatures, data.Stamps, session, data.Prefabs, sitesStillLevel);
         var mode = settings.BiomeMode;
@@ -141,7 +142,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         GridRect? selectedMetres = area?.Clamp(tiles, tiles).Scale(TerrainStage.TileSize);
         var biomeProgress = progress is null ? null : new TerrainProgress(progress, 0.9, 0.1);
         int biomeSeed = settings.Biomes?.Seed ?? settings.WorldSeed;
-        var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
+        var bands = byHeight ? BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, AllSites(),
             session, options.Seed, blendRegion, progress: biomeProgress,
             cancel: cancel, seaLevel: settings.SeaLevel, blendWidth: blendWidth) : null;
         if (blendLayout || blendCurrentStamps)
@@ -156,7 +157,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             bool AtStamp(int target, int source) => stampCells.Contains(target) || stampCells.Contains(source);
             if (!stampsOnly || stampCells.Count > 0)
             {
-                var (protectedCells, _, _) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites, grid, cell, cells);
+                var (protectedCells, _, _) = BiomeHeightStage.ProtectTowns(world, data.Prefabs, AllSites(), grid, cell, cells);
                 BiomeBlend.Apply(grid, (float)blendWidth / cell, 1, biomeSeed, session, cells, protectedCells, cell,
                     biomeProgress, cancel, (i, source, old, set) =>
                     {
@@ -214,7 +215,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int blendWidth = Math.Clamp(settings.BiomeBlendWidth, 0, 256);
         if (mode == TerrainBiomeMode.CurrentLayout) return new(0, 0, 0);
         if (mode == TerrainBiomeMode.ByHeight)
-            return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, settings.Sites,
+            return BiomeHeightStage.Run(world, settings.BiomeBands, data.Stamps, data.Prefabs, AllSites(),
                 session, settings.Terrain.Seed, mask: mask, progress: progress, cancel: cancel, seaLevel: settings.SeaLevel,
                 blendWidth: blendWidth, protectTowns: !settings.RepaintUnderTowns);
 
@@ -226,9 +227,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int cell = Math.Max(1, world.Size / grid.Width);
         var cells = BiomeHeightStage.CellsIn(grid, cell, null);
         var (protectedCells, towns, townArea) = settings.RepaintUnderTowns ? default
-            : BiomeHeightStage.ProtectTowns(world, data.Prefabs, settings.Sites, grid, cell, cells);
+            : BiomeHeightStage.ProtectTowns(world, data.Prefabs, AllSites(), grid, cell, cells);
         var townBiomes = settings.RepaintUnderTowns
-            ? BiomeHeightStage.CaptureTownBiomes(world, data.Prefabs, settings.Sites, layer, cell, cancel) : [];
+            ? BiomeHeightStage.CaptureTownBiomes(world, data.Prefabs, AllSites(), layer, cell, cancel) : [];
         var shape = settings.GeneratedLand ?? settings.Terrain.Shape;
         var plan = layout is null ? null : TerrainBiomeStage.PlanFor(layout, mode, shape.Kind);
         var land = plan is null ? null : LandShapes.Build(world.Size, shape);
@@ -260,7 +261,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     private GroupSiteStage.Result PlanGroups(TownSiteOptions options, IReadOnlyList<TownSite> keep, CancellationToken cancel) =>
-        GroupSiteStage.Plan(world, data, options, settings.TerrainPlan, keep, bridges, settings.PlacedRoads,
+        GroupSiteStage.Plan(world, data, options, settings.TerrainPlan, WithDrawnTowns(keep), bridges, settings.PlacedRoads,
             settings.PlacedFeatures, cancel);
 
     /// <summary>The planned POI groups whose site reaches into <paramref name="region"/>, which a terrain run there drops.</summary>
@@ -286,20 +287,16 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>The outskirts drawn with the Town tool whose town still stands: it can be deleted by hand.</summary>
-    private List<TownOutskirts> DrawnOutskirts()
-    {
-        if (settings.DrawnOutskirts.Count == 0) return [];
-        var tiles = world.Prefabs.Where(p => p.Group is null && data.Prefabs.Find(p.Name) is { IsStreetTile: true })
-            .Select(p => PrefabPlacer.Footprint(world, p, data.Prefabs)).ToList();
-        return [.. settings.DrawnOutskirts.Where(o => tiles.Any(t => GroupGroundEdit.Overlaps(t, o.Area)))];
-    }
+    private List<TownOutskirts> DrawnOutskirts() => OutskirtStage.Standing(world, data.Prefabs, settings.DrawnOutskirts);
 
     /// <summary>
     /// The towns for the stages that build round them: the sites, and the organic towns drawn with the Town tool, whose
     /// outskirts are theirs to keep clear just the same.
     /// </summary>
-    private List<TownSite> AllSites() =>
-        [.. settings.Sites, .. DrawnOutskirts().Select(o => new TownSite { Outskirts = o, Land = [.. TownCells.Touched([o.Area]).Select(c => new[] { c.Cx, c.Cz })] })];
+    public List<TownSite> AllSites() => WithDrawnTowns(settings.Sites);
+
+    private List<TownSite> WithDrawnTowns(IEnumerable<TownSite> sites) =>
+        [.. sites, .. DrawnOutskirts().Select(o => new TownSite { Built = true, Outskirts = o, Land = [.. TownCells.Touched([o.Area]).Select(c => new[] { c.Cx, c.Cz })] })];
 
     private int TakeDownGroups(GridRect? region, EditSession session) => TownOutput.TakeDownGroups(world, data.Prefabs,
         TownOutput.GroupsUnder(world, data.Prefabs, region), session, bridges, settings);

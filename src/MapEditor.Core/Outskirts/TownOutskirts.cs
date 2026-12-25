@@ -23,7 +23,13 @@ public sealed class TownOutskirts
 
     public List<OutskirtGate> Gates { get; set; } = [];
 
-    /// <summary>The POIs and parts, as placed. Empty for a town drawn by hand, which no stage takes down.</summary>
+    /// <summary>
+    /// The south-west corners (x, z in grid metres) of the street tiles of a town drawn with the Town tool: the outskirts are
+    /// a town's for as long as one of them stands. Empty for a town of the stage, whose site has its cells.
+    /// </summary>
+    public List<int[]> Tiles { get; set; } = [];
+
+    /// <summary>The POIs and parts, as placed.</summary>
     public List<PlacedPrefab> Prefabs { get; set; } = [];
 
     /// <summary>The ground and roads they changed (see <see cref="GroundRecord"/>).</summary>
@@ -31,8 +37,12 @@ public sealed class TownOutskirts
 
     public TownOutskirts Clone() => new()
     {
-        Area = Area, Style = Style, Gates = [.. Gates], Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground,
+        Area = Area, Style = Style, Gates = [.. Gates], Tiles = [.. Tiles.Select(t => (int[])t.Clone())],
+        Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground,
     };
+
+    /// <summary>Whether a street tile is one of the town's own.</summary>
+    internal bool Owns(GridRect tile) => Tiles.Any(t => t[0] == tile.X0 && t[1] == tile.Z0);
 
     /// <summary>Saved as [x0, z0, x1, z1].</summary>
     private sealed class GridRectConverter : JsonConverter<GridRect>

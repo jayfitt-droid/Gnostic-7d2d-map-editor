@@ -233,10 +233,10 @@ public sealed class OrganicTownTests : IDisposable
 
     private static readonly GridRect Box = new(1500, 1500, 2550, 2550);
 
-    private TownPlan Drawn(World world, GridRect box, int seed = 4)
+    private TownPlan Drawn(World world, GridRect box, int seed = 4, List<TownOutskirts>? drawn = null)
     {
         var town = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, box,
-            new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed) { Organic = true });
+            new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed) { Organic = true, Drawn = drawn ?? [] });
         town.Outskirts = new OutskirtDraft(world, town, box).Plan(_library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
         return town;
     }
@@ -311,11 +311,14 @@ public sealed class OrganicTownTests : IDisposable
     {
         var world = Land();
         Run(world, s => RoadOp.Draw(world, new RoadPath([new(200, 2025), new(1200, 2025)], RoadType.Asphalt, 6), s, library: _library));
+        world.Water = new Grid<byte>(Size, Size);
         var town = Drawn(world, Box);
         Assert.NotEmpty(town.Roads);
         var draft = new OutskirtDraft(world, town, Box);
         // The user goes on while it plans.
         Array.Fill(world.Height.Data, World.MetresToHeight(200));
+        Array.Fill(world.Water!.Data, (byte)220);
+        world.Biomes!.Palette[0] = BiomeLayout.SnowColor;
         world.Prefabs.Add(new PrefabInstance { Name = "house_00", Position = new Int3(world.GridToWorld(1700), 59, world.GridToWorld(1700)) });
         town.Roads.Clear();
 
@@ -372,6 +375,169 @@ public sealed class OrganicTownTests : IDisposable
         // Every one at the edge of the box, on a road.
         Assert.All(gates, g => Assert.True(Math.Min(Math.Min(g.EndX - Box.X0, Box.X1 - g.EndX), Math.Min(g.EndZ - Box.Z0, Box.Z1 - g.EndZ)) < 3));
         Assert.All(gates, g => Assert.True(RoadPaint.IsRoad(world.Roads![(int)g.EndX, (int)g.EndZ])));
+    }
+
+    private void Draw(World world, TownPlan town, GridRect box, List<TownOutskirts> drawn) => Run(world, s =>
+    {
+        TownGenerator.Apply(world, _library, town, s);
+        OutskirtStage.BuildDrawn(world, _library, town, box, drawn, s);
+    });
+
+    private static List<string> Prefabs(World world) => [.. world.Prefabs.Select(p => $"{p.Name} {p.Position} {p.Rotation}").Order(StringComparer.Ordinal)];
+
+    [Fact]
+    public void A_town_drawn_over_an_organic_one_takes_its_place_with_nothing_left_of_it()
+    {
+        // The level ground of the first town's centre stays, as under any town. Nothing else does.
+        var clean = Land();
+        var tiles = Drawn(clean, Box);
+        Run(clean, s => TownGenerator.Apply(clean, _library, tiles, s));
+        clean.Prefabs.Clear();
+        Draw(clean, Drawn(clean, Box, seed: 5), Box, []);
+
+        var world = Land();
+        var drawn = new List<TownOutskirts>();
+        Draw(world, Drawn(world, Box), Box, drawn);
+        var first = Prefabs(world);
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+        Draw(world, Drawn(world, Box, seed: 5, drawn), Box, drawn);
+
+        Assert.Equal(Prefabs(clean), Prefabs(world));
+        Assert.Equal(clean.Roads!.Data, world.Roads.Data);
+        Assert.Equal(clean.Height.Data, world.Height.Data);
+        Assert.Single(drawn);
+
+        _undo.Undo();
+        Assert.Equal(first, Prefabs(world));
+        Assert.Equal(roads, world.Roads.Data);
+        Assert.Equal(height, world.Height.Data);
+        Assert.Single(drawn);
+    }
+
+    [Fact]
+    public void An_ordinary_town_drawn_over_an_organic_one_takes_its_streets_away_too()
+    {
+        var world = Land();
+        var drawn = new List<TownOutskirts>();
+        Draw(world, Drawn(world, Box), Box, drawn);
+        var town = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
+            new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
+        Draw(world, town, Box, drawn);
+
+        Assert.Empty(drawn);
+        Assert.Equal(town.Prefabs.Count, world.Prefabs.Count);
+        Assert.DoesNotContain(world.Roads!.Data, RoadPaint.IsRoad);
+    }
+
+    [Fact]
+    public void An_organic_town_beside_another_leaves_that_one_and_its_land_alone()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: false);
+        var drawn = settings.DrawnOutskirts;
+        Draw(world, Drawn(world, Box), Box, drawn);
+        int before = world.Prefabs.Count;
+        var beside = new GridRect(Box.X1 - 150, Box.Z0, Box.X1 + 900, Box.Z1);
+        var town = Drawn(world, beside, seed: 5, drawn);
+        Assert.Empty(town.Replaced);
+        Draw(world, town, beside, drawn);
+
+        Assert.Equal([Box, beside], drawn.Select(o => o.Area));
+        Assert.True(world.Prefabs.Count > before);
+        Run(world, s => stages.ReplanTowns(s));
+        Run(world, s => stages.Towns(s));
+        Run(world, s => stages.Highways(s));
+        Assert.NotEmpty(settings.PlacedRoads);
+        foreach (var p in settings.PlacedRoads.SelectMany(r => Geometry.Resample([.. r.Points.Select(p => new Vector2(p[0], p[1]))], 5)))
+            Assert.False(p.X > Box.X0 + 15 && p.X < Box.X1 - 15 && p.Y > Box.Z0 + 15 && p.Y < Box.Z1 - 15, $"A highway runs through the first town at {p}");
+    }
+
+    [Fact]
+    public void Another_town_on_the_land_of_a_deleted_one_is_not_that_town()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: false);
+        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+        Assert.Contains(stages.AllSites(), t => t.Built && t.Outskirts?.Area == Box);
+
+        world.Prefabs.Clear();
+        world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_residential_t", Position = new Int3(world.GridToWorld(Box.X0 + 40), 48, world.GridToWorld(Box.Z0 + 40)) });
+
+        Assert.DoesNotContain(stages.AllSites(), t => t.Outskirts is not null);
+    }
+
+    [Fact]
+    public void New_terrain_forgets_a_drawn_town()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: false);
+        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+
+        Run(world, s => stages.Terrain(s));
+
+        Assert.Empty(settings.DrawnOutskirts);
+        _undo.Undo();
+        Assert.Single(settings.DrawnOutskirts);
+    }
+
+    [Fact]
+    public void Repainting_biomes_keeps_the_biome_of_a_drawn_towns_outskirts()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: false);
+        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+        settings.BiomeMode = TerrainBiomeMode.OneBiome;
+        settings.OneBiomeColor = BiomeLayout.SnowColor;
+
+        Run(world, s => stages.RepaintBiomes(s));
+
+        uint At(int x, int z) => world.Biomes!.Palette[world.Biomes.Indices[x / 8, z / 8]];
+        Assert.Equal(BiomeLayout.SnowColor, At(5000, 5000));
+        Assert.All(settings.DrawnOutskirts[0].Prefabs, p => Assert.Equal(BiomeLayout.DesertColor, At(world.WorldToGrid(p.X), world.WorldToGrid(p.Z))));
+    }
+
+    [Fact]
+    public void The_outskirts_of_a_generated_town_go_with_the_next_plan_also_when_its_tiles_were_deleted_by_hand()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: true);
+        Run(world, s => stages.ReplanTowns(s));
+        Run(world, s => stages.Towns(s));
+        var outskirts = settings.Sites.Where(t => t.Organic).SelectMany(t => t.Outskirts!.Prefabs).ToList();
+        Assert.NotEmpty(outskirts);
+        world.Prefabs.RemoveAll(p => !outskirts.Any(o => o.Matches(p)));
+        TownSiteStage.MarkBuilt(world, _library, settings.Sites);
+
+        Run(world, s => stages.ReplanTowns(s));
+
+        Assert.Empty(world.Prefabs);
+        Assert.DoesNotContain(world.Roads!.Data, RoadPaint.IsRoad);
+    }
+
+    [Fact]
+    public void Taking_outskirts_down_puts_back_all_the_ground_they_changed()
+    {
+        var world = Land();
+        // Records hold blocks of 64 m: here the banks end just past the edge of one.
+        var box = new GridRect(1515, 1515, 2565, 2565);
+        // Steep ground from the edge of the land on, where the banks of the main streets reach furthest.
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                world.Height[x, z] = World.MetresToHeight(60 + Math.Min(120, 10 * Geometry.Distance(box, new Vector2(x, z))));
+        var town = Drawn(world, box);
+        Run(world, s => TownGenerator.Apply(world, _library, town, s));
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+
+        OutskirtStage.Result? built = null;
+        Run(world, s => built = OutskirtStage.Build(world, _library, Mixer, BiomeTable.Vanilla, town.Township, 4, [.. town.Tiles.Select(t => t.Cells)], [box], [], s));
+        Assert.NotEmpty(built!.Plan.MainStreets);
+        Assert.NotEqual(height, world.Height.Data);
+        Run(world, s => OutskirtStage.TakeDown(world, _library, built.Built, s));
+
+        Assert.Equal(roads, world.Roads.Data);
+        Assert.Equal(height, world.Height.Data);
     }
 
     [Fact]
