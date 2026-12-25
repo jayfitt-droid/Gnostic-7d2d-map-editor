@@ -10,6 +10,7 @@ public sealed class TownPreset
     public float EdgeMargin { get; set; } = 0.1f;
     public TraderMode Traders { get; set; } = TraderMode.RwgCaps;
     public bool CrossBorders { get; set; }
+    public bool Organic { get; set; }
 
     /// <summary>Copies the stage's settings apart from its seed.</summary>
     public static TownPreset From(TownSiteOptions options, string name) => new()
@@ -19,6 +20,7 @@ public sealed class TownPreset
         EdgeMargin = options.EdgeMargin,
         Traders = options.Traders,
         CrossBorders = options.CrossBorders,
+        Organic = options.Organic,
     };
 
     /// <summary>
@@ -50,5 +52,6 @@ public sealed class TownPreset
         options.EdgeMargin = EdgeMargin;
         options.Traders = Traders;
         options.CrossBorders = CrossBorders;
+        options.Organic = Organic;
     }
 }

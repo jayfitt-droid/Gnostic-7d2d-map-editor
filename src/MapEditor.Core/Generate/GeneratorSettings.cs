@@ -1,5 +1,6 @@
 using System.Text.Json.Serialization;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Generate;
 
@@ -129,6 +130,12 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
 
     /// <summary>The planned and built towns.</summary>
     public List<TownSite> Sites { get; set; } = [];
+
+    /// <summary>
+    /// The outskirts of organic towns drawn with the Town tool, so that roads leave from their edges. Filled in place, as
+    /// <see cref="PlacedFeatures"/>. A town of the stage keeps its own (<see cref="TownSite.Outskirts"/>).
+    /// </summary>
+    public List<TownOutskirts> DrawnOutskirts { get; set; } = [];
 
     /// <summary>Where the planned POI groups go. Built groups are in the world's prefab list and no longer here.</summary>
     public List<GroupSite> GroupSites { get; set; } = [];
@@ -335,6 +342,7 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         BiomeMask = BiomeMask?.Clone(),
         Towns = Towns.Clone(),
         Sites = [.. Sites.Select(t => t.Clone())],
+        DrawnOutskirts = [.. DrawnOutskirts.Select(o => o.Clone())],
         GroupSites = [.. GroupSites],
         Features = Features.Clone(),
         PlacedFeatures = [.. PlacedFeatures.Select(f => f.Clone())],

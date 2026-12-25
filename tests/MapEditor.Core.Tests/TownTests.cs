@@ -131,6 +131,30 @@ public sealed class TownTests
         AssertTileGround(world, tile, 40);
     }
 
+    [Fact]
+    public void An_organic_town_opens_streets_out_all_round_its_core()
+    {
+        var world = TestWorlds.Flat(2048);
+        List<(int, int)> core = [.. from z in new[] { 5, 6, 7 } from x in new[] { 5, 6, 7 } select (x, z)];
+        var room = (from z in Enumerable.Range(4, 5) from x in Enumerable.Range(4, 5) select (x, z)).ToHashSet();
+        List<(int X, int Z, int Dir)> Out(bool organic)
+        {
+            var plan = TownGenerator.PlanCells(world, Library, Mixer, Biomes, core, room, new TownOptions(Town, 5) { NoOutskirts = true, Organic = organic });
+            return [.. from t in plan.Tiles where !t.IsGateway from dir in Enumerable.Range(0, 4)
+                where (t.Exits & 1 << dir) != 0 && At(plan, t.Cx + Dirs[dir].X, t.Cz + Dirs[dir].Z) is null select (t.Cx, t.Cz, dir)];
+        }
+
+        Assert.Empty(Out(false));
+        var open = Out(true);
+        Assert.InRange(open.Count, 5, 9);
+        // On every side of the town.
+        Assert.Equal(4, open.Select(e => e.Dir).Distinct().Count());
+
+        // But not towards land the town can't use.
+        room.RemoveWhere(c => c.x == 8);
+        Assert.DoesNotContain(Out(true), e => e.Dir == 1);
+    }
+
     private static PrefabInstance StreetTileAt(World world, TownTile tile, int ground)
     {
         var info = Library.Find("rwg_tile_downtown_cap")!;

@@ -1,0 +1,205 @@
+using System.Numerics;
+using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
+using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
+
+namespace MapEditor.Core.Outskirts;
+
+/// <summary>
+/// Builds the outskirts of an organic town that stands in the world, for the Towns stage and the Town tool. Each
+/// gateway that no road leaves yet gets a straight main street to the edge of the land first, so that highways built
+/// later can go on from there. The outskirts' streets then grow round these and round the roads that are there.
+/// </summary>
+public static class OutskirtStage
+{
+    /// <summary>The land one POI takes up on average, streets included, in square metres.</summary>
+    private const float LandPerPoi = 10_000;
+
+    /// <summary>A street reaches this much further than <see cref="OutskirtOptions.Reach"/> where the ragged edge is widest.</summary>
+    private const float RaggedEdge = 1.28f;
+
+    /// <summary>The steepest a main street may be, as rise over run, and how near the world's edge it may end, in metres.</summary>
+    private const float SteepestMain = 0.2f, WorldEdge = 90;
+
+    /// <summary>The deepest a main street may cut into the ground, and the highest its bank may be, in metres.</summary>
+    private const float DeepestCut = 10;
+
+    /// <summary>What was built, and the plan it was built from.</summary>
+    public sealed record Result(TownOutskirts Built, OutskirtPlan Plan);
+
+    /// <summary>
+    /// Builds outskirts on <paramref name="land"/> (cells in grid metres) round the street tiles <paramref name="tiles"/>.
+    /// Null when no town stands there.
+    /// </summary>
+    /// <param name="roads">Known roads near the town, such as its link roads: streets branch off them.</param>
+    public static Result? Build(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownshipType township, int seed,
+        IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads, EditSession session)
+    {
+        Result? result = null;
+        var area = land.Concat(tiles).Aggregate(GridRect.Empty, (r, c) => r.Union(c)).Clamp(world.Size, world.Size);
+        // Level ground round a lot at the edge is blended out beyond it.
+        var reach = new GridRect(area.X0 - 40, area.Z0 - 40, area.X1 + 40, area.Z1 + 40);
+        var ground = GroundRecord.Capture(world, [reach], () =>
+        {
+            if (Plan(world, library, mixer, biomes, township, seed, tiles, land, roads, session) is not { } plan) return;
+            OutskirtBuilder.Apply(world, library, plan, session);
+            result = new(new TownOutskirts
+            {
+                Area = area, Style = plan.Options.Method, Gates = [.. plan.Gates],
+                Prefabs = [.. plan.Lots.Select(l => l.Poi).Concat(plan.Parts).Select(PlacedPrefab.Of)],
+            }, plan);
+        });
+        if (result is not null) result.Built.Ground = ground;
+        return result;
+    }
+
+    /// <summary>
+    /// Builds the planned outskirts of a town the Town tool has just put into the world, on the rest of its box, and adds
+    /// them to <paramref name="drawn"/> so that roads made later leave from their edge. <see cref="OutskirtDraft"/> makes the plan.
+    /// </summary>
+    public static void BuildDrawn(World world, PrefabLibrary library, TownPlan town, GridRect box, List<TownOutskirts> drawn, EditSession session)
+    {
+        if (town.Outskirts is not { } plan) return;
+        DrawMainStreets(world, library, plan.MainStreets, session);
+        OutskirtBuilder.Apply(world, library, plan, session);
+        session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
+        // A town drawn over an older one takes its place.
+        drawn.RemoveAll(o => o.Area.X0 < box.X1 && o.Area.X1 > box.X0 && o.Area.Z0 < box.Z1 && o.Area.Z1 > box.Z0);
+        // No stage takes a town drawn by hand down, so its prefabs and ground need no record.
+        drawn.Add(new() { Area = box, Style = plan.Options.Method, Gates = [.. plan.Gates, .. LinkGates(town, box)] });
+    }
+
+    /// <summary>Where the link roads leave the box, so that highways can go on from there as from a main street.</summary>
+    private static IEnumerable<OutskirtGate> LinkGates(TownPlan town, GridRect box)
+    {
+        foreach (var road in town.Roads)
+        {
+            var from = (from t in town.Tiles from d in Enumerable.Range(0, 4) where Vector2.Distance(t.ExitPoint(d), road.Points[0]) < 20 select (Tile: t, Dir: d)).FirstOrDefault();
+            var line = Geometry.Resample(road.Points, 2);
+            int last = line.FindIndex(p => p.X < box.X0 + 1 || p.Y < box.Z0 + 1 || p.X > box.X1 - 1 || p.Y > box.Z1 - 1);
+            if (from.Tile is null || last < 0) continue;
+            var end = line[last];
+            int heading = end.Y > box.Z1 - 1 ? 0 : end.X > box.X1 - 1 ? 1 : end.Y < box.Z0 + 1 ? 2 : 3;
+            yield return new(from.Tile.Cells.X0, from.Tile.Cells.Z0, from.Dir, heading, end.X, end.Y);
+        }
+    }
+
+    private static void DrawMainStreets(World world, PrefabLibrary library, IEnumerable<RoadPath> streets, EditSession session)
+    {
+        foreach (var street in streets) RoadOp.Draw(world, street, session, library: library);
+    }
+
+    /// <summary>Draws the main streets and plans the rest. Nothing else in the world changes. Null when no town stands there.</summary>
+    internal static OutskirtPlan? Plan(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
+        TownshipType township, int seed, IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads,
+        EditSession session, CancellationToken cancel = default)
+    {
+        var town = HighwayStage.ReadTowns(world, library, mixer, []).FirstOrDefault(t => t.Tiles.Any(x => tiles.Contains(x.Rect)));
+        if (town is null) return null;
+        var core = town.Tiles.Where(t => !t.Gateway).Select(t => t.Rect).DefaultIfEmpty(town.Tiles[0].Rect).Aggregate((a, b) => a.Union(b));
+        var area = land.Concat(tiles).Aggregate((a, b) => a.Union(b)).Clamp(world.Size, world.Size);
+        // The side with the most room: where there is less, the land itself is the limit.
+        int room = Math.Max(Math.Max(core.X0 - area.X0, area.X1 - core.X1), Math.Max(core.Z0 - area.Z0, area.Z1 - core.Z1));
+        float free = land.Except(tiles).Sum(Size) - (land.Count == 1 ? tiles.Sum(Size) : 0);
+        var options = new OutskirtOptions(OrganicTown.StyleFor(seed), township, seed)
+        {
+            Land = [.. land],
+            Reach = Math.Max(60, (room - 30) / RaggedEdge),
+            MaxPois = Math.Min(OrganicTown.MostPois(town.Tiles.Count(t => !t.Gateway)), (int)(free / LandPerPoi)),
+        };
+        var gates = new List<OutskirtGate>();
+        var all = roads.ToList();
+        OutskirtSite? ground = null;
+        var footprints = world.Prefabs.Where(p => library.Find(p.Name) is not { IsPart: true }).Select(p => PrefabPlacer.Footprint(world, p, library))
+            .Where(r => !tiles.Any(t => t.X0 <= r.X0 && t.Z0 <= r.Z0 && t.X1 >= r.X1 && t.Z1 >= r.Z1)).ToList();
+        foreach (var exit in town.Exits.Where(e => e.Tile.Gateway && !roads.Any(r => r.Points.Any(p => Vector2.Distance(p, e.Point) < 20))))
+        {
+            if ((MainStreet(world, library, exit, area, footprints) ?? BendingStreet(exit)) is not var (street, heading)) continue;
+            cancel.ThrowIfCancellationRequested();
+            all.Add(street);
+            gates.Add(new(exit.Tile.Rect.X0, exit.Tile.Rect.Z0, exit.Dir, heading, street.Points[^1].X, street.Points[^1].Y));
+        }
+        var mainStreets = all.GetRange(roads.Count, all.Count - roads.Count);
+        DrawMainStreets(world, library, mainStreets, session);
+        var plan = OutskirtPlanner.Plan(world, library, mixer, biomes, town, all, options, cancel);
+        plan.MainStreets = mainStreets;
+        plan.Gates = gates;
+        return plan;
+
+        // Round what is straight ahead: the easiest way to the edge of the land, and square out of it.
+        (RoadPath, int)? BendingStreet(HighwayStage.Exit exit)
+        {
+            ground ??= new OutskirtSite(world, town, library, [], _ => 0, options);
+            var ahead = HighwayStage.Outward(exit.Dir);
+            float radius = StreetRadius(world, library, exit);
+            var start = exit.Point + ahead * 48;
+            bool Allowed(Vector2 p) => ground.IsOpen((int)p.X, (int)p.Y) && ground.TileDistance(p) >= 30 && !WetGround.At(world, (int)p.X, (int)p.Y)
+                && !all.Any(r => Geometry.DistanceTo(r.Points, p) < 60);
+            int? Side(Vector2 p) => area.Z1 - p.Y < 9 ? 0 : area.X1 - p.X < 9 ? 1 : p.Y - area.Z0 < 9 ? 2 : p.X - area.X0 < 9 ? 3 : null;
+            for (int i = 1; i <= 4; i++)
+                if (!ground.IsOpen((int)(exit.Point + ahead * 12 * i).X, (int)(exit.Point + ahead * 12 * i).Y)) return null;
+            if (new StreetRouter(ground, allowed: Allowed).Find(start, p => Side(p) is not null, 1500) is not { } route || Side(route[^1]) is not { } side) return null;
+            var line = StreetRouter.Smoothed(route);
+            // Even, wide curves for a road this wide, then straight to the edge.
+            var points = new List<Vector2> { exit.Point, exit.Point + ahead * 24 };
+            points.AddRange(line.Where((p, i) => i % 4 == 2 && i < line.Count - 4));
+            var end = side switch { 0 => new Vector2(line[^1].X, area.Z1 - 1), 1 => new(area.X1 - 1, line[^1].Y), 2 => new(line[^1].X, area.Z0 + 1), _ => new(area.X0 + 1, line[^1].Y) };
+            if (NearWorldEdge(world, end)) return null;
+            points.Add(end - HighwayStage.Outward(side) * 30);
+            points.Add(end);
+            var street = new RoadPath(points, RoadType.Asphalt, radius);
+            return Suits(world, street, footprints) ? (street, side) : null;
+        }
+
+        static float Size(GridRect r) => (float)(r.X1 - r.X0) * (r.Z1 - r.Z0);
+    }
+
+    /// <summary>A straight road from a gateway to the edge of the land, or null where water, a steep hill or a prefab is in the way.</summary>
+    private static (RoadPath Street, int Heading)? MainStreet(World world, PrefabLibrary library, HighwayStage.Exit exit, GridRect area, List<GridRect> footprints)
+    {
+        var ahead = HighwayStage.Outward(exit.Dir);
+        var from = exit.Point;
+        float length = MathF.Floor(exit.Dir switch { 0 => area.Z1 - from.Y, 1 => area.X1 - from.X, 2 => from.Y - area.Z0, _ => from.X - area.X0 }) - 1;
+        if (length < 30) return null;
+        var to = from + ahead * length;
+        if (NearWorldEdge(world, to)) return null;
+        var street = new RoadPath([from, to], RoadType.Asphalt, StreetRadius(world, library, exit));
+        return Suits(world, street, footprints) ? (street, exit.Dir) : null;
+    }
+
+    private static bool NearWorldEdge(World world, Vector2 p) =>
+        p.X < WorldEdge || p.Y < WorldEdge || p.X > world.Size - WorldEdge || p.Y > world.Size - WorldEdge;
+
+    /// <summary>Half the width of the gateway's own street, which its main street goes on with.</summary>
+    private static float StreetRadius(World world, PrefabLibrary library, HighwayStage.Exit exit)
+    {
+        var tile = world.Prefabs.FirstOrDefault(p => library.Find(p.Name) is { IsStreetTile: true } && PrefabPlacer.Footprint(world, p, library) == exit.Tile.Rect);
+        return (tile is null ? null : TownGenerator.StreetAt(library, tile, exit.Dir, []))?.Radius ?? HighwayStage.HighwayRadius;
+    }
+
+    /// <summary>Whether a main street keeps dry, clear of prefabs and not too steep.</summary>
+    private static bool Suits(World world, RoadPath street, List<GridRect> footprints)
+    {
+        var line = RoadOp.Centreline(street.Points, RoadOp.CornerRounding(street.Type));
+        var heights = RoadOp.HeightProfile(world, line, street.Type);
+        for (int i = 1; i < line.Count; i++)
+        {
+            if (WetGround.At(world, (int)line[i].X, (int)line[i].Y)) return false;
+            if (MathF.Abs(heights[i] - heights[i - 1]) > SteepestMain * Math.Max(1, Vector2.Distance(line[i], line[i - 1]))) return false;
+            // Straight through a hill the road itself is level enough, but at the bottom of a deep cut.
+            if (MathF.Abs(heights[i] - World.HeightToMetres(world.Height[(int)line[i].X, (int)line[i].Y])) > DeepestCut) return false;
+            if (footprints.Any(r => Geometry.Distance(r, line[i]) < street.Radius + 8)) return false;
+        }
+        return true;
+    }
+
+    /// <summary>Removes the outskirts' prefabs and puts back the ground and roads they replaced.</summary>
+    internal static void TakeDown(World world, PrefabLibrary library, TownOutskirts outskirts, EditSession session)
+    {
+        session.TouchList(world.Prefabs, p => p.Clone(), outskirts.Area.Clamp(world.Size, world.Size));
+        PlacedPrefab.RemoveMatches(world.Prefabs, outskirts.Prefabs);
+        GroundRecord.Restore(world, outskirts.Ground, session, tiles: new StreetTileLevels(world, library));
+    }
+}

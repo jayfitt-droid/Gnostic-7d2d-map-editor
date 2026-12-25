@@ -87,7 +87,7 @@ public partial class MainWindow
                 return false;
             }
         }, batch);
-        if (ok) _genTools.Refresh();
+        if (ok) _ = _genTools.ShowPlanAsync(StagesFor(world, gen));
     }
 
     private async void TownsPlan_Click(object sender, RoutedEventArgs e) => await PlanTownSitesAsync();
@@ -159,7 +159,7 @@ public partial class MainWindow
             $"Planned {planned} with seed {options.Seed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
             $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""));
         ShowRunStatus("Towns planned. Check them on the map, then Build. Nothing has changed in the world yet.");
-        _genTools.Refresh();
+        _ = _genTools.ShowPlanAsync(stages);
         return true;
     }
 
@@ -208,7 +208,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _townTools.Refresh();
-        _genTools.Refresh();
+        _ = _genTools.ShowPlanAsync(stages);
         string planned = GenerateSettingsText.TownsAndGroups(towns.Count, result.GroupSites.Count);
         string planStatus = takenDown + run.Changes.Groups > 0
             ? $"Took {GenerateSettingsText.TownsAndGroups(takenDown, run.Changes.Groups, "built")} down and planned "

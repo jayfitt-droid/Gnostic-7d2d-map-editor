@@ -6,6 +6,7 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.App.Editing;
 
@@ -101,6 +102,7 @@ public sealed class GenerateToolController
     /// </summary>
     public void Refresh()
     {
+        if (!ReferenceEquals(_streetsOf, G.Planned)) StopPlanningStreets();
         if (World is null || _vm.SelectedTool != EditorTool.GenerateArea)
             _dragStart = null;
         if (_dragStart is null) _drag = null;
@@ -113,7 +115,11 @@ public sealed class GenerateToolController
         bool show = _vm.ShowSidePanel && _vm.SidePanelTab == MainViewModel.GenerateTab
                     || _vm.SelectedTool is EditorTool.GenerateArea or EditorTool.Features;
         var previews = G.Planned.Select(t => TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, t.Plan,
-            t.Plan.Tiles.Where(tile => tile.District is not null), Rect.Empty)).ToList();
+            t.Plan.Tiles.Where(tile => tile.District is not null), Rect.Empty) with
+            {
+                // Where an organic town's streets and POIs will go, until they are planned.
+                Cells = [.. (t.Plan.Outskirts is null ? t.Site.Land ?? [] : []).Select(c => new Rect(c[0] * TownSiteStage.Cell, world.Size - (c[1] + 1) * TownSiteStage.Cell, TownSiteStage.Cell, TownSiteStage.Cell))],
+            }).ToList();
         if (G.PlannedGroups.Count == 0)
         {
             _groupOutlines.Clear();
@@ -135,6 +141,50 @@ public sealed class GenerateToolController
         }
         else _map.TerrainTiles = null;
         _map.TownPreviews = previews;
+    }
+
+    private CancellationTokenSource? _planningStreets;
+    private IReadOnlyList<PlannedTown>? _streetsOf; // the plan they are planned for
+
+    /// <summary>
+    /// Shows the planned towns, and plans the streets and POIs round the organic ones in the background. Each town's show
+    /// as they are ready.
+    /// </summary>
+    public async Task ShowPlanAsync(GeneratorStages stages)
+    {
+        Refresh();
+        StopPlanningStreets();
+        var towns = G.Planned;
+        using var request = new CancellationTokenSource();
+        var cancel = request.Token;
+        try
+        {
+            if (stages.DraftOutskirts(towns) is not { } draft) return;
+            (_planningStreets, _streetsOf) = (request, towns);
+            var planned = new Progress<(PlannedTown Town, OutskirtPlan Outskirts)>(p =>
+            {
+                if (cancel.IsCancellationRequested || !ReferenceEquals(towns, G.Planned)) return;
+                G.ShowOutskirts(p.Town, p.Outskirts);
+                Refresh();
+            });
+            await Task.Run(() => draft.Plan(planned, cancel), cancel);
+        }
+        catch (Exception) when (cancel.IsCancellationRequested) { }
+        catch (Exception ex)
+        {
+            // The squares stay on the map, and Build plans the towns again.
+            App.LogError(ex);
+        }
+        finally
+        {
+            if (ReferenceEquals(_planningStreets, request)) (_planningStreets, _streetsOf) = (null, null);
+        }
+    }
+
+    private void StopPlanningStreets()
+    {
+        _planningStreets?.Cancel();
+        (_planningStreets, _streetsOf) = (null, null);
     }
 
     private readonly Dictionary<(PoiGroup Group, int Turn), Geometry> _groupOutlines = [];

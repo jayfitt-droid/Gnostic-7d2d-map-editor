@@ -138,6 +138,9 @@ public sealed record TownPreview(
     public IReadOnlyList<IReadOnlyList<Point>> OffRoads { get; init; } = [];
     public bool Handles { get; init; }
 
+    /// <summary>The streets round an organic town's tiles.</summary>
+    public IReadOnlyList<IReadOnlyList<Point>> Streets { get; init; } = [];
+
     /// <summary>Planned POI groups, drawn in their real shape.</summary>
     public IReadOnlyList<GroupPreview> Groups { get; init; } = [];
 }

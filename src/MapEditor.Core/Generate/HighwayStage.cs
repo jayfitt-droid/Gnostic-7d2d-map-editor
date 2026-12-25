@@ -5,6 +5,7 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Generate;
 
@@ -178,8 +179,15 @@ public static partial class HighwayStage
     {
         public Tile Tile { get; } = tile;
         public int Dir { get; } = dir;
-        public Vector2 Point => Tile.ExitPoint(Dir);
-        public Vector2 LeadPoint => Point + Outward(Dir) * Lead;
+        public Vector2 Point => End ?? Tile.ExitPoint(Dir);
+
+        /// <summary>Where an organic town's main street from this exit ends, at the edge of its outskirts (#699). Roads start there.</summary>
+        internal Vector2? End { get; init; }
+
+        /// <summary>The way a road goes on: 0 north, 1 east, 2 south, 3 west. A main street that bends can end another way than <see cref="Dir"/>.</summary>
+        internal int Heading { get; init; } = dir;
+
+        public Vector2 LeadPoint => Point + Outward(Heading) * Lead;
         public bool Used { get; set; }
     }
 
@@ -191,6 +199,9 @@ public static partial class HighwayStage
         public bool SpawnGateway { get; set; }
         public bool Big { get; set; }
         public Vector2 Centre { get; set; }
+
+        /// <summary>The land of an organic town's outskirts, which roads go round; empty for other towns.</summary>
+        internal GridRect Outskirts { get; set; } = GridRect.Empty;
         public Dictionary<Town, int> Links { get; } = [];
 
         /// <summary>The towns its streets run straight into: a placed group and what stands against it.</summary>
@@ -275,6 +286,7 @@ public static partial class HighwayStage
     /// </summary>
     public static List<Town> ReadTowns(World world, PrefabLibrary library, RwgMixer mixer, IEnumerable<TownSite> sites)
     {
+        sites = [.. sites];
         var tiles = ReadStreetTiles(world, library);
         Func<(int, int), bool> hasTile = tiles.ContainsKey;
         Tile? Neighbour(Tile t, int dir) => AdjacentStreetTile(t.Rect, dir, hasTile) is { } pos ? tiles[pos].Tile : null;
@@ -339,6 +351,9 @@ public static partial class HighwayStage
             if (best is { } b) town.Exits.Add(new Exit(b.Tile, b.Dir));
         }
 
+        foreach (var outskirts in sites.Select(s => s.Outskirts).OfType<TownOutskirts>())
+            LeaveFromMainStreets(towns, outskirts);
+
         foreach (var town in towns.Where(t => t.Tiles[0].Group is not null))
             foreach (var t in town.Tiles)
                 foreach (var n in StreetsMetOutside(t, tiles))
@@ -368,6 +383,30 @@ public static partial class HighwayStage
             towns.Add(town);
         }
     }
+
+    /// <summary>
+    /// Makes the roads of an organic town leave from the ends of its main streets, as its POIs and streets are in the way
+    /// nearer the tiles. Its other exits belong to the outskirts.
+    /// </summary>
+    private static void LeaveFromMainStreets(List<Town> towns, TownOutskirts outskirts)
+    {
+        foreach (var town in towns)
+        {
+            var ends = (from e in town.Exits
+                        from g in outskirts.Gates
+                        where g.X == e.Tile.Rect.X0 && g.Z == e.Tile.Rect.Z0 && g.Dir == e.Dir
+                        select new Exit(e.Tile, e.Dir) { End = new Vector2(g.EndX, g.EndZ), Heading = g.Heading }).ToList();
+            if (ends.Count == 0) continue;
+            town.Outskirts = outskirts.Area;
+            town.Exits.Clear();
+            town.Exits.AddRange(ends);
+            return;
+        }
+    }
+
+    /// <summary><paramref name="keepClear"/> with the land of the organic towns: roads go round it, not through its streets.</summary>
+    private static IReadOnlyList<GridRect> RoundOutskirts(List<Town> towns, IReadOnlyList<GridRect>? keepClear) =>
+        [.. keepClear ?? [], .. towns.Select(t => t.Outskirts).Where(r => !r.IsEmpty)];
 
     /// <summary>The tiles outside a group's tile's own group whose street meets its street.</summary>
     private static IEnumerable<Tile> StreetsMetOutside(Tile tile, Dictionary<(int X, int Z), (PrefabInstance Prefab, Tile Tile)> tiles)
@@ -1498,7 +1537,7 @@ public static partial class HighwayStage
             notes.Add("There are no towns to join: build towns first.");
             return new(options.Seed, options.DeckWrecks, [], [], [.. notes]);
         }
-        grid = CreatePlanGrid(world, library, options, keepClear);
+        grid = CreatePlanGrid(world, library, options, RoundOutskirts(towns, keepClear));
         var kit = options.Bridges ? BridgeKit.From(library) : null;
         if (options.Bridges && kit is null)
             notes.Add($"No bridges: the game's {BridgeTile} and {BridgeEnd} prefabs weren't found. Check the game folder.");

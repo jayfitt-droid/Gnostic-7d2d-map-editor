@@ -7,7 +7,14 @@ public readonly record struct FactRun(string Text, bool Strong = false);
 
 /// <summary>A planned town, as the map card tells it.</summary>
 public readonly record struct TownFactValues(string Township, int MinTiles, int MaxTiles, int Tiles, int Pois, int Traders, int Parts,
-    int Ground, int Replaced, int Roads, int RoadsOff);
+    int Ground, int Replaced, int Roads, int RoadsOff)
+{
+    /// <summary>The length of the streets round an organic town's street tiles, in metres. Null for a town of street tiles alone.</summary>
+    public float? OutskirtStreets { get; init; }
+
+    /// <summary>The streets round an organic town's street tiles are still being planned.</summary>
+    public bool PlanningStreets { get; init; }
+}
 
 /// <summary>Facts for the map card, and text for build controls. <see cref="ToolCards"/> has the instructions.</summary>
 public static class ToolCardText
@@ -66,7 +73,11 @@ public static class ToolCardText
             lines.Add([new(Count(town.Roads, "link road") + (town.RoadsOff > 0 ? $", {town.RoadsOff} turned off" : ""))]);
         else if (town.RoadsOff > 0)
             lines.Add([new($"{Count(town.RoadsOff, "link road")} turned off")]);
-        if (town.Tiles < town.MinTiles || town.Tiles > town.MaxTiles)
+        if (town.OutskirtStreets is { } streets)
+            lines.Add([new($"{streets / 1000:0.0} km of streets round the tiles")]);
+        else if (town.PlanningStreets)
+            lines.Add([new("Planning the streets round the tiles…")]);
+        else if (town.Tiles < town.MinTiles || town.Tiles > town.MaxTiles)
             lines.Add([new($"RWG makes a {town.Township} {(town.MinTiles == town.MaxTiles ? $"{town.MinTiles}" : $"{town.MinTiles}–{town.MaxTiles}")} tiles on a world this size.")]);
         return lines;
     }

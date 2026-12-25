@@ -43,6 +43,12 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     public LinkRoadStyle LinkStyle { get; init; } = LinkRoadStyle.JoinedRoad;
 
     /// <summary>
+    /// An organic town (#699): only a core of street tiles, with streets out all round it, for outskirts that go on beyond
+    /// the tiles (<see cref="Outskirts.OutskirtStage"/>). In a selection, the core takes the middle.
+    /// </summary>
+    public bool Organic { get; init; }
+
+    /// <summary>
     /// Multiplies rwgmixer's caps on street tiles (maxtiles) and POIs (max_count), for cities bigger than RWG makes,
     /// so they don't run out of tiles and lots. 1 keeps RWG's caps.
     /// </summary>
@@ -120,6 +126,9 @@ public sealed class TownPlan
 
     public List<string> Warnings { get; } = [];
 
+    /// <summary>The planned outskirts of an organic town, for the preview.</summary>
+    public Outskirts.OutskirtPlan? Outskirts { get; set; }
+
     internal IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
 
     public int PoiCount { get; set; }
@@ -130,6 +139,22 @@ public sealed class TownPlan
     public int Blend => Tiles.Count <= 2 ? PrefabPlacer.StreetTileBlend : 110;
 
     public GridRect Bounds => Tiles.Aggregate(GridRect.Empty, (r, t) => r.Union(t.Cells));
+
+    /// <summary>The same plan with lists of its own, so that link roads can be turned off here while the copy is in use.</summary>
+    internal TownPlan Copy()
+    {
+        var copy = new TownPlan
+        {
+            Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas,
+            PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
+        };
+        copy.Tiles.AddRange(Tiles);
+        copy.Prefabs.AddRange(Prefabs);
+        copy.Removed.AddRange(Removed);
+        copy.Roads.AddRange(Roads);
+        copy.Warnings.AddRange(Warnings);
+        return copy;
+    }
 }
 
 /// <summary>
@@ -279,7 +304,9 @@ public static class TownGenerator
             {
                 Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas,
             };
-            town = valid.Count == 0 ? [] : LayOut(plan, mixer, valid, township, options.Seed, world, biomes: biomes);
+            var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
+            town = valid.Count == 0 || core is { Count: 0 } ? []
+                : LayOut(plan, mixer, valid, township, options.Seed, world, core, noOutskirts: options.Organic, biomes);
             if (plan.Tiles.Count == 0 || streetTiles.Count == 0) break;
             var area = plan.Tiles.Select(t => t.Cells).ToList();
             var buffers = streetTiles.Where(t => !options.ReplacePrefabs || !area.Any(a => Overlaps(a, t)))
@@ -299,19 +326,29 @@ public static class TownGenerator
             return plan;
         }
 
-        if (plan.Tiles.Count == 0) return plan;
+        if (plan.Tiles.Count == 0)
+        {
+            if (options.Organic)
+                plan.Warnings.Add(Outskirts.OrganicTown.CoreIn(clamped).Count > 0 ? "no 150 m cell in the middle can take a street tile"
+                    : $"an organic town needs at least {Outskirts.OrganicTown.SmallestBox} × {Outskirts.OrganicTown.SmallestBox} tiles");
+            return plan;
+        }
 
         if (plan.Ground == 0) plan.Ground = TownGround(world, CentreTile(plan.Tiles));
 
         if (options.ReplacePrefabs)
         {
             var area = plan.Tiles.Select(t => t.Cells).ToList();
-            plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && area.Any(a => Overlaps(a, f.Rect))).Select(f => f.Prefab));
+            // The outskirts take the rest of the box, but leave other towns whole.
+            bool InTheWay(PrefabInstance p, GridRect rect) => area.Any(a => Overlaps(a, rect))
+                || options.Organic && Overlaps(clamped, rect) && !bridgeAreas.Any(b => Overlaps(b, rect)) && !streetTiles.Any(t => Overlaps(t, rect));
+            plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && InTheWay(f.Prefab, f.Rect)).Select(f => f.Prefab));
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
         var removed = plan.Removed.ToHashSet();
         var roads = options.ConnectRoads ? RoadPixels(world, plan, town) : [];
         OpenGateways(plan, town, roads);
+        if (options.Organic) OpenOuterEdges(plan, town, world, clamped.Contains);
         // Tiles are picked before the link roads are routed, so a road can take the width of the street it leaves.
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         if (options.ConnectRoads)
@@ -331,10 +368,11 @@ public static class TownGenerator
         var plan = new TownPlan { Township = options.Township, Seed = options.Seed };
         var usable = new HashSet<(int, int)>(valid);
         usable.UnionWith(core);
-        var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts, biomes);
+        var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts || options.Organic, biomes);
         if (plan.Tiles.Count == 0) return plan;
         if (plan.Ground == 0) plan.Ground = TownGround(world, CentreTile(plan.Tiles));
         OpenGateways(plan, town, []);
+        if (options.Organic) OpenOuterEdges(plan, town, world, (x, z) => usable.Contains((x / Tile, z / Tile)));
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         return plan;
     }
@@ -822,6 +860,30 @@ public static class TownGenerator
     }
 
     /// <summary>
+    /// Opens three in four of the core's outer edges, each the farthest from the exits that are open already, so the
+    /// streets out go all round the town.
+    /// </summary>
+    private static void OpenOuterEdges(TownPlan plan, Dictionary<(int, int), TownTile> town, World world, Func<int, int, bool> free)
+    {
+        // A street needs dry, free ground for its first stretch.
+        bool HasRoom(TownTile tile, int dir) => Enumerable.Range(1, 6).All(i =>
+        {
+            var p = tile.ExitPoint(dir) + HighwayStage.Outward(dir) * 10 * i;
+            return p.X >= 0 && p.Y >= 0 && p.X < world.Size && p.Y < world.Size && free((int)p.X, (int)p.Y) && !WetGround.At(world, (int)p.X, (int)p.Y);
+        });
+        var open = OpenExits(town, plan.Tiles).Select(e => e.Tile.ExitPoint(e.Dir)).ToList();
+        var edges = plan.Tiles.Where(t => !t.IsGateway).SelectMany(t => Enumerable.Range(0, 4).Select(dir => (Tile: t, Dir: dir)))
+            .Where(e => (e.Tile.Exits & (1 << e.Dir)) == 0 && Neighbour(town, e.Tile, e.Dir) is null && HasRoom(e.Tile, e.Dir)).ToList();
+        for (int i = edges.Count * 3 / 4; i > 0; i--)
+        {
+            var next = edges.MaxBy(e => open.Count == 0 ? 0 : open.Min(o => Vector2.Distance(o, e.Tile.ExitPoint(e.Dir))));
+            edges.Remove(next);
+            next.Tile.Exits |= 1 << next.Dir;
+            open.Add(next.Tile.ExitPoint(next.Dir));
+        }
+    }
+
+    /// <summary>
     /// Joins each open exit to the nearest road ahead of it. A link road takes the surface and width of the road
     /// it joins, or of the tile's street where it leaves the town (<see cref="TownOptions.LinkStyle"/>). The
     /// township's own style is only the fallback when neither can be measured.
@@ -861,7 +923,8 @@ public static class TownGenerator
             !(end.X >= r.X0 && end.X <= r.X1 && end.Y >= r.Z0 && end.Y <= r.Z1) && SegmentHits(a, b, r, Clearance(style)));
 
         int missing = 0, blocked = 0;
-        foreach (var (tile, dir) in OpenExits(town, plan.Tiles))
+        // An organic town's other exits are where its outskirts' streets start.
+        foreach (var (tile, dir) in OpenExits(town, plan.Tiles).Where(e => !options.Organic || e.Tile.IsGateway))
         {
             var start = tile.ExitPoint(dir);
             var outward = Outward(dir);
@@ -982,8 +1045,13 @@ public static class TownGenerator
     /// </summary>
     private static (RoadType Type, float Radius)? TileStreet(PrefabLibrary library, TownTile tile, int dir,
         Dictionary<(string, int), PrefabTopView?> views)
+        => tile.Prefab is { } prefab ? StreetAt(library, prefab, dir, views) : null;
+
+    /// <summary>As above, for a street tile that stands in the world.</summary>
+    internal static (RoadType Type, float Radius)? StreetAt(PrefabLibrary library, PrefabInstance prefab, int dir,
+        Dictionary<(string, int), PrefabTopView?> views)
     {
-        if (tile.Prefab is not { } prefab || library.Find(prefab.Name) is not { } info) return null;
+        if (library.Find(prefab.Name) is not { } info) return null;
         var key = (prefab.Name, prefab.Rotation);
         if (!views.TryGetValue(key, out var view))
             views[key] = view = PrefabTopViewReader.Read(Path.Combine(info.Folder, info.Name + ".tts"), info.YOffset)?.Turned(prefab.Rotation);

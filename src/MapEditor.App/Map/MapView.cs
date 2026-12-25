@@ -1494,6 +1494,9 @@ public sealed partial class MapView : FrameworkElement
             if ((t.Exits & 4) != 0) dc.DrawLine(TownStreetPen, centre, new Point(centre.X, s.Bottom));
             if ((t.Exits & 8) != 0) dc.DrawLine(TownStreetPen, centre, new Point(s.Left, centre.Y));
         }
+        foreach (var street in town.Streets)
+            for (int i = 1; i < street.Count; i++)
+                dc.DrawLine(TownStreetPen, MapToScreen(street[i - 1]), MapToScreen(street[i]));
         foreach (var road in town.Roads)
             for (int i = 1; i < road.Count; i++)
                 dc.DrawLine(TownRoadPen, MapToScreen(road[i - 1]), MapToScreen(road[i]));
