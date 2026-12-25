@@ -193,7 +193,7 @@ public sealed partial class MainViewModel : ObservableObject
     [
         new(EditorTool.Select, "Select", "V", Icons.Cursor, "Click a POI, trader, street tile or spawn point to select it, drag it to move it. Q/E turn it, PgUp/PgDn raise or lower it, Del removes it. Right drag to pan."),
         new(EditorTool.MultiSelect, "Multi-select", "M", Icons.MultiSelect, "Drag a box around items. Shift+drag adds items and Shift+click toggles one. Drag a selected item to move the group. Q/E turn it, PgUp/PgDn change prefab height, and Del removes it."),
-        new(EditorTool.CameraPath, "Camera path", "J", Icons.CameraPath, "Click to add points, drag to move them, or right-click or press Del to remove a point."),
+        new(EditorTool.CameraPath, "Camera path", "J", Icons.CameraPath, "Click to add points, drag to move them, or right-click or press Del to remove a point. Click a grey line to select that path."),
         new(EditorTool.Ruler, "Ruler", "K", Icons.Ruler, "Click to add points or drag to measure one line. Double-click or Enter finishes. Backspace removes a point. Esc clears the ruler."),
     ];
 

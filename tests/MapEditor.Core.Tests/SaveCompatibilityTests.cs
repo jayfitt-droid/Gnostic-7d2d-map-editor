@@ -26,24 +26,106 @@ public sealed class SaveCompatibilityTests : IDisposable
     public void OldProjectLoadsWithAnEmptyCameraPathAndDefaultOptions()
     {
         ProjectStore.Load(SamplePath("v2.7.1" + ProjectStore.Extension), out var settings);
-        Assert.Empty(settings.CameraPath.Points);
-        Assert.Equal((40, 15), (settings.CameraPath.Height, settings.CameraPath.Speed));
+        var path = Assert.Single(settings.CameraPaths.Paths);
+        Assert.Empty(path.Points);
+        Assert.Equal(("Path 1", 40, 15), (path.Name, path.Height, path.Speed));
+        Assert.Same(path, settings.CameraPaths.Current);
     }
 
     [Fact]
-    public void CameraPathSurvivesProjectSaveAndReload()
+    public void CameraPathsSurviveProjectSaveAndReload()
     {
         var world = ProjectStore.Load(SamplePath("v2.7.1" + ProjectStore.Extension), out var settings);
         CameraPathPoint[] points = [new(12.5, 34.75), new(56, 78)];
-        settings.CameraPath = new() { Points = [.. points], Height = 90, Speed = 22 };
+        settings.CameraPaths.Current.Points.Add(new(5, 6));
+        var harbour = settings.CameraPaths.Add();
+        (harbour.Name, harbour.Points, harbour.Height, harbour.Speed) = ("Harbour", [.. points], 90, 22);
+        settings.CameraPaths.Add();
+        settings.CameraPaths.Select(harbour);
         var snapshot = settings.Clone();
-        settings.CameraPath.Points.Clear();
+        harbour.Points.Clear();
+        harbour.Name = "Later";
+        settings.CameraPaths.Selected = 0;
+        settings.CameraPaths.Paths.RemoveAt(2);
         string path = Path.Combine(_dir, "flight" + ProjectStore.Extension);
         ProjectStore.Save(world, path, snapshot);
 
         ProjectStore.Load(path, out var loaded);
-        Assert.Equal(points, loaded.CameraPath.Points);
-        Assert.Equal((90, 22), (loaded.CameraPath.Height, loaded.CameraPath.Speed));
+        Assert.Equal(["Path 1", "Harbour", "Path 2"], loaded.CameraPaths.Paths.Select(p => p.Name));
+        Assert.Equal([new CameraPathPoint(5, 6)], loaded.CameraPaths.Paths[0].Points);
+        var read = loaded.CameraPaths.Current;
+        Assert.Equal(points, read.Points);
+        Assert.Equal(("Harbour", 90, 22), (read.Name, read.Height, read.Speed));
+    }
+
+    [Theory]
+    [InlineData("v2.9.0", "DrawnWorldSettings")]
+    [InlineData("v2.2.0", "Settings")]
+    public void Format_twelve_camera_path_becomes_path_1(string release, string section)
+    {
+        string old = EditedSample(release, manifest =>
+        {
+            manifest["Format"] = 12;
+            manifest[section]!["CameraPath"] = JsonNode.Parse(
+                """{ "Points": [{ "X": 12.5, "Y": 34.75 }, { "X": 56, "Y": 78 }, { "X": 999, "Y": 1 }], "Height": 90, "Speed": 22 }""");
+        });
+        var world = ProjectStore.Load(old, out var settings);
+        Check(settings);
+        string resaved = Path.Combine(_dir, "resaved" + ProjectStore.Extension);
+        ProjectStore.Save(world, resaved, settings);
+        using (var manifest = ReadManifest(resaved))
+            Assert.False(manifest.RootElement.GetProperty(section).TryGetProperty("CameraPath", out _));
+        ProjectStore.Load(resaved, out var again);
+        Check(again);
+
+        static void Check(ProjectStore.ProjectSettings settings)
+        {
+            var path = Assert.Single(settings.CameraPaths.Paths);
+            Assert.Equal(("Path 1", 90, 22), (path.Name, path.Height, path.Speed));
+            // The point outside the map is dropped, as before.
+            Assert.Equal<CameraPathPoint>([new(12.5, 34.75), new(56, 78)], path.Points);
+            Assert.Equal(0, settings.CameraPaths.Selected);
+        }
+    }
+
+    [Theory]
+    [InlineData("null", new[] { "Path 1" }, 0)]
+    [InlineData("""{ "Paths": null, "Selected": 3 }""", new[] { "Path 1" }, 0)]
+    [InlineData("""{ "Paths": [], "Selected": -1 }""", new[] { "Path 1" }, 0)]
+    [InlineData("""{ "Paths": [null, { "Name": " " }, { "Name": "path 1", "Points": null, "Height": 999, "Speed": 0 }], "Selected": 9 }""",
+        new[] { "Path 2", "path 1" }, 1)]
+    public void Damaged_camera_paths_load_as_a_valid_list(string json, string[] names, int selected)
+    {
+        string path = EditedSample("v2.9.0", manifest =>
+        {
+            manifest["Format"] = 13;
+            manifest["DrawnWorldSettings"]!["CameraPaths"] = JsonNode.Parse(json);
+        });
+        ProjectStore.Load(path, out var settings);
+        Assert.Equal(names, settings.CameraPaths.Paths.Select(p => p.Name));
+        Assert.Equal(selected, settings.CameraPaths.Selected);
+        Assert.All(settings.CameraPaths.Paths, p =>
+        {
+            Assert.Empty(p.Points);
+            Assert.InRange(p.Height, 5, 300);
+            Assert.InRange(p.Speed, 2, 60);
+        });
+    }
+
+    /// <summary>A copy of a sample with changes in its project.json.</summary>
+    private string EditedSample(string release, Action<JsonNode> edit)
+    {
+        string path = Path.Combine(_dir, "edited" + ProjectStore.Extension);
+        File.Copy(SamplePath(release + ProjectStore.Extension), path);
+        using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
+        var entry = zip.GetEntry("project.json")!;
+        JsonNode manifest;
+        using (var stream = entry.Open()) manifest = JsonNode.Parse(stream)!;
+        edit(manifest);
+        entry.Delete();
+        using var updated = zip.CreateEntry("project.json").Open();
+        JsonSerializer.Serialize(updated, manifest);
+        return path;
     }
 
     public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
@@ -68,6 +150,9 @@ public sealed class SaveCompatibilityTests : IDisposable
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
     private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
     private const string DrawnBiomeLayoutPath = "$.DrawnWorldSettings.Generator.Biomes.Layout";
+
+    // Format 13 moves the one camera path to CameraPaths.
+    private const string DrawnCameraPath = "$.DrawnWorldSettings.CameraPath";
 
     /// <summary>
     /// Saved values that change on purpose when a sample is saved again, by sample and JSON path. For paths other
@@ -109,9 +194,12 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.7.0-rc.2"] = ["$.Format"],
         ["v2.7.0"] = ["$.Format"],
         ["v2.7.1"] = ["$.Format"],
-        ["v2.8.0-rc.1"] = ["$.Format"],
-        ["v2.8.0"] = ["$.Format"],
-        ["v2.8.1"] = ["$.Format"],
+        // Format 13 moves the camera path to a list of named paths.
+        ["v2.8.0-rc.1"] = ["$.Format", DrawnCameraPath],
+        ["v2.8.0"] = ["$.Format", DrawnCameraPath],
+        ["v2.8.1"] = ["$.Format", DrawnCameraPath],
+        ["v2.9.0-rc.1"] = ["$.Format", DrawnCameraPath],
+        ["v2.9.0"] = ["$.Format", DrawnCameraPath],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -333,14 +421,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_twelve()
+    public void New_project_declares_format_thirteen()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(12, ProjectStore.FormatVersion);
-        Assert.Equal(12, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(13, ProjectStore.FormatVersion);
+        Assert.Equal(13, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]
@@ -860,6 +948,8 @@ public sealed class SaveCompatibilityTests : IDisposable
             case JsonValueKind.Object:
                 foreach (var prop in old.EnumerateObject())
                 {
+                    // The one saved value that a migration removes. Other migrated values must still be saved.
+                    if ($"{path}.{prop.Name}" == DrawnCameraPath && migrated.Contains(DrawnCameraPath)) continue;
                     // Old town plans can contain this retired flag. Loading skips it and saving drops it.
                     if (type == typeof(TownSite) && prop.Name == "Pinned") continue;
                     Type? child = null;

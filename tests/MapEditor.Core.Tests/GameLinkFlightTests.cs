@@ -26,6 +26,26 @@ public sealed class GameLinkFlightTests : IDisposable
     }
 
     [Fact]
+    public void MapLineFollowsTheFlightInMapMetres()
+    {
+        var world = FlatWorld();
+        var line = GameLinkFlightPath.MapLine(world, new() { Points = [new(24, 40), new(104, 40)] });
+
+        Assert.True(line.Count > 2);
+        Assert.Equal((new Vector2(24, 40), new Vector2(104, 40)), (line[0], line[^1]));
+        Assert.Equal([new Vector2(20, 30)], GameLinkFlightPath.MapLine(world, new() { Points = [new(20, 30), new(20, 30)] }));
+        Assert.Empty(GameLinkFlightPath.MapLine(world, new()));
+    }
+
+    [Fact]
+    public void MapLineOfATooLongPathJoinsItsPoints()
+    {
+        var points = Enumerable.Range(0, 320).Select(i => new CameraPathPoint(i % 2 == 0 ? 0 : 127, 64)).ToList();
+        var line = GameLinkFlightPath.MapLine(FlatWorld(), new() { Points = points });
+        Assert.Equal(points.Select(p => new Vector2((float)p.X, (float)p.Y)), line);
+    }
+
+    [Fact]
     public void CurvePassesThroughTheKnotsAndRoundsTheBend()
     {
         var path = GameLinkFlightPath.Build(FlatWorld(),

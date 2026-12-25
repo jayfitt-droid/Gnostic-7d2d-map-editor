@@ -6,11 +6,12 @@ namespace MapEditor.Core.GameLink;
 /// <summary>Control points in north-up map metres from the north-west corner.</summary>
 public sealed class CameraPathSettings
 {
+    public string Name { get; set; } = "";
     public List<CameraPathPoint> Points { get; set; } = [];
     public int Height { get; set; } = 40;
     public int Speed { get; set; } = 15;
 
-    public CameraPathSettings Clone() => new() { Points = [.. Points], Height = Height, Speed = Speed };
+    public CameraPathSettings Clone() => new() { Name = Name, Points = [.. Points], Height = Height, Speed = Speed };
 
     internal void Normalize(int size)
     {
@@ -116,6 +117,24 @@ public sealed record GameLinkFlightPath(IReadOnlyList<Vector3> Points, double Le
             double y = ground[previous] + fraction * (ground[next] - ground[previous]);
             return elevationIntegral[previous] + leg * (ground[previous] + y) / 2;
         }
+    }
+
+    /// <summary>
+    /// The path's line in north-up map metres, for the map. A path that is too long to fly has straight lines between its
+    /// points. A path with one distinct point gives that point.
+    /// </summary>
+    public static IReadOnlyList<Vector2> MapLine(World world, CameraPathSettings settings)
+    {
+        var flight = Build(world, settings);
+        if (flight.Points.Count > 0) return flight.MapPoints(world);
+        return [.. settings.Points.Take(flight.TooLong ? int.MaxValue : 1).Select(p => new Vector2((float)p.X, (float)p.Y))];
+    }
+
+    /// <summary>The flown points in north-up map metres.</summary>
+    public IReadOnlyList<Vector2> MapPoints(World world)
+    {
+        int half = world.Size / 2;
+        return [.. Points.Select(p => new Vector2(half + p.X, world.Size - (half + p.Z)))];
     }
 
     private static float GroundHeight(Grid<ushort> height, Vector2 at)

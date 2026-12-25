@@ -29,6 +29,40 @@ public partial class MainWindow
     private string CameraPathInstallMessage() =>
         $"Install {GameLinkInstallation.PackageName(_install?.MajorVersion ?? 3)} to fly a camera path.";
 
+    private void CameraPathPicker_DropDownClosed(object sender, EventArgs e) => Map.Focus();
+
+    private void NewCameraPath_Click(object sender, RoutedEventArgs e)
+    {
+        _cameraPathTools.AddPath();
+        Map.Focus();
+    }
+
+    private void RenameCameraPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_cameraPathTools.CanEdit) return;
+        var paths = _projectSettings.CameraPaths;
+        var path = paths.Current;
+        var dialog = new GroupNameDialog("Rename Camera Path", "Rename", path.Name, _ => Task.CompletedTask, _vm.IsModernTheme,
+            name => paths.NameError(name, path)) { Owner = this };
+        // The controller does nothing if the path is not in the open project any more.
+        if (dialog.ShowDialog() == true) _cameraPathTools.RenamePath(path, dialog.GroupName);
+        Map.Focus();
+    }
+
+    private void DeleteCameraPath_Click(object sender, RoutedEventArgs e)
+    {
+        if (!_cameraPathTools.CanDeletePath) return;
+        var path = _projectSettings.CameraPaths.Current;
+        if (path.Points.Count == 0 || ThemedMessageBox.Show(this, new("Delete this camera path?", "", path.Name, " leaves the project.")
+            {
+                Box = "Undo does not bring it back.",
+            },
+            "Delete Camera Path", MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Delete", "Cancel"],
+            defaultResult: MessageBoxResult.Cancel, dismissResult: MessageBoxResult.Cancel) == MessageBoxResult.OK)
+            _cameraPathTools.DeletePath(path);
+        Map.Focus();
+    }
+
     private void ClearCameraPath_Click(object sender, RoutedEventArgs e)
     {
         _cameraPathTools.Clear();

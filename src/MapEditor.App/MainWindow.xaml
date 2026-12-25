@@ -5083,6 +5083,33 @@
                         <!-- Camera path (#776). The controller's: set by the window. -->
                         <StackPanel Visibility="{Binding IsCameraPathTool, Converter={StaticResource BoolToVisibility}}">
                             <StackPanel x:Name="CameraPathOptions">
+                                <StackPanel Margin="12,14,12,15" IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
+                                    <TextBlock Text="Path" Style="{StaticResource ToolPanelPickerLabel}" />
+                                    <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
+                                              ToolTip="{Binding SelectedChoice.Name}" DropDownClosed="CameraPathPicker_DropDownClosed" AutomationProperties.Name="Path">
+                                        <ComboBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+                                            </DataTemplate>
+                                        </ComboBox.ItemTemplate>
+                                    </ComboBox>
+                                    <!-- The columns follow the words: equal ones would cut off Rename. -->
+                                    <Grid Margin="0,6,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="5*" />
+                                            <ColumnDefinition Width="4" />
+                                            <ColumnDefinition Width="7*" />
+                                            <ColumnDefinition Width="4" />
+                                            <ColumnDefinition Width="6*" />
+                                        </Grid.ColumnDefinitions>
+                                        <Button Content="New" Style="{StaticResource ToolPanelButton}" Click="NewCameraPath_Click"
+                                                ToolTip="Add an empty camera path and select it" />
+                                        <Button Grid.Column="2" Content="Rename" Style="{StaticResource ToolPanelButton}" Click="RenameCameraPath_Click"
+                                                ToolTip="Rename the selected camera path" />
+                                        <Button Grid.Column="4" Content="Delete" Style="{StaticResource ToolPanelDeleteButton}" IsEnabled="{Binding CanDeletePath}"
+                                                Click="DeleteCameraPath_Click" ToolTip="Delete the selected camera path. Undo does not bring it back." />
+                                    </Grid>
+                                </StackPanel>
                                 <Border Style="{StaticResource ToolPanelSection}">
                                     <StackPanel IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
                                         <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
