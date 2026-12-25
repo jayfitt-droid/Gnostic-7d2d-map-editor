@@ -2,7 +2,7 @@
 
 Gnostic Game Link is a small mod for 7 Days to Die 3.4 and 2.6, including Undead Legacy on 2.6. Use `GnosticGameLink-1.6.0.zip` for game 3.4 or `GnosticGameLink-1.6.0-game2.zip` for game 2.6. A program on the same PC can use it to open or leave a save, rebuild chunks in a save, get the player's position, teleport the player, add a temporary waypoint to a POI, take a picture, fly the camera along a path, list the POIs in a loaded world, collect playtest pins, and collect requests to show a game position in the editor. Gnostic - 7D2D Map Editor uses it, and any other tool can use it too.
 
-This guide is for developers. To install and use the mod with the editor, see the [user manual](USER-MANUAL.md#use-gnostic-game-link).
+This guide is for developers. To install and use the mod with the editor, see the [user manual](manual/game-link.md).
 
 ## Overview
 

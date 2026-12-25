@@ -18,13 +18,13 @@ Use **Generate all** to make a world in one run, or run each stage yourself. The
 
 Gnostic Game Link connects the editor to 7 Days to Die 3.4 or 2.6 on the same PC. It also works with Undead Legacy on 2.6. Use it to teleport, check validation issues one by one, show your player on the editor map, jump the editor map to your place from the game, add a temporary waypoint to a POI, take raised overview pictures of POIs, map spots, and validation issues, or collect playtest pins from the game. This editor works with Gnostic Game Link 1.2.0 or later. Install 1.6.0 for all features on both game versions, including camera flights and the comparison of loaded POIs with the exported world.
 
-After export, start or continue the playtest save at the centre of the editor map view. You can also rebuild the changed chunks in the open save. [Open the world in the game](docs/USER-MANUAL.md#open-the-world-in-the-game) · [Rebuild changed chunks in the open save](docs/USER-MANUAL.md#rebuild-changed-chunks-in-the-open-save)
+After export, start or continue the playtest save at the centre of the editor map view. You can also rebuild the changed chunks in the open save. [Open the world in the game](docs/manual/playtest-and-rebuild.md#open-the-world-in-the-game) · [Rebuild changed chunks in the open save](docs/manual/playtest-and-rebuild.md#rebuild-changed-chunks-in-the-open-save)
 
 1. Close the game. Download `GnosticGameLink-1.6.0.zip` for game 3.4 or `GnosticGameLink-1.6.0-game2.zip` for game 2.6 from the editor's [release page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/latest).
 2. Extract the `GnosticGameLink` folder into `%AppData%\7DaysToDie\Mods`. Create the `Mods` folder if you need it.
 3. Start the game with Easy Anti-Cheat (EAC) off. Play in single-player or host the game on this PC.
 
-Keep the same world open in the game and the editor. [Use Gnostic Game Link](docs/USER-MANUAL.md#use-gnostic-game-link).
+Keep the same world open in the game and the editor. [Use Gnostic Game Link](docs/manual/game-link.md).
 
 Your own tools can use Game Link too. The [developer guide](docs/GAME-LINK.md) describes the protocol.
 
@@ -63,7 +63,7 @@ The info card shows the selected prefab's picture, tier and details. To swap it 
 
 **New World** can paint one biome over the whole map, or generate a layout of all biomes the way the game's world generator does: pick where they start (forest or wasteland in the middle, a ring, two rings, or a line) and each biome's share of the map. A world with several islands can also have **one biome per island**: forest at the start, harder biomes farther out, for a sense of progression, with each biome's land close to its share. The same seed gives the same layout. As in the game, a biome in the middle keeps off the map's edges, so it can end up a little under its share. You can repaint biomes afterwards as usual. Select **By height** to paint biome bands when you generate the terrain.
 
-The **Generate** panel makes a complete world in six stages, the way the game's world generator does: terrain, town sites, lakes and rivers, highways, wilderness POIs and spawns. Re-roll any stage with a new seed and the rest stay as they are; each run is one undo step. A new world can be land to the edges, one island, a chain of islands or a peninsula, and the Highways stage can join islands with bridges. Eleven built-in presets (Big cities, Frontier, Rugged, Waterways and more) change the game's numbers for your world size, or save your own. The [user manual](docs/USER-MANUAL.md#7-the-six-stages) explains each stage.
+The **Generate** panel makes a complete world in six stages, the way the game's world generator does: terrain, town sites, lakes and rivers, highways, wilderness POIs and spawns. Re-roll any stage with a new seed and the rest stay as they are; each run is one undo step. A new world can be land to the edges, one island, a chain of islands or a peninsula, and the Highways stage can join islands with bridges. Eleven built-in presets (Big cities, Frontier, Rugged, Waterways and more) change the game's numbers for your world size, or save your own. The [user manual](docs/manual/generate.md) explains each stage.
 
 The editor shows the game's own names, such as Pine Forest and Old West, for biomes, towns, traders and POIs. Search finds a POI by its game name or its file name.
 

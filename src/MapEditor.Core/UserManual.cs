@@ -1,23 +1,23 @@
-using System.Text;
-
 namespace MapEditor.Core;
 
 public static class UserManual
 {
     public const string Repository = "https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor";
 
-    public const string TerrainHeading = "Stage 1: Terrain";
-    public const string TownHeading = "Stage 2: Town sites";
-    public const string FeatureHeading = "Stage 3: Water & landforms (lakes, rivers, canyons, craters)";
-    public const string HighwayHeading = "Stage 4: Highways";
-    public const string WildernessHeading = "Stage 5: Wilderness POIs (POIs and gravel roads)";
-    public const string SpawnHeading = "Stage 6: Spawn points";
+    // The pages in docs/manual that the Generate stages open.
+    public const string TerrainPage = "stage-1-terrain.md";
+    public const string TownPage = "stage-2-town-sites.md";
+    public const string FeaturePage = "stage-3-water-and-landforms.md";
+    public const string HighwayPage = "stage-4-highways.md";
+    public const string WildernessPage = "stage-5-wilderness-pois.md";
+    public const string SpawnPage = "stage-6-spawn-points.md";
 
-    public static string Url(string version, string? heading = null)
+    /// <summary>One page of the manual, or the contents page.</summary>
+    public static string Url(string version, string? page = null)
     {
         string reference = ReleaseTag(version) ?? "main";
-        string fragment = heading is null ? "" : $"#{Anchor(heading)}";
-        return $"{Repository}/blob/{reference}/docs/USER-MANUAL.md{fragment}";
+        string file = page is null ? "USER-MANUAL.md" : $"manual/{page}";
+        return $"{Repository}/blob/{reference}/docs/{file}";
     }
 
     /// <summary>The release page of this version, or the list of releases for a build that was not released (#782).</summary>
@@ -28,19 +28,5 @@ public static class UserManual
     {
         version = version.Split('+', 2)[0].Trim();
         return version.Length == 0 || version.Contains("-dev", StringComparison.OrdinalIgnoreCase) ? null : $"v{version}";
-    }
-
-    public static string Anchor(string heading)
-    {
-        var anchor = new StringBuilder(heading.Length);
-        foreach (Rune character in heading.ToLowerInvariant().EnumerateRunes())
-        {
-            if (character.Value == ' ')
-                anchor.Append('-');
-            else if (Rune.IsLetterOrDigit(character) || character.Value is '-' or '_')
-                anchor.Append(character.ToString());
-        }
-
-        return anchor.ToString();
     }
 }
