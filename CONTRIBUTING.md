@@ -33,7 +33,14 @@ CI also starts the editor and fails if it doesn't come up cleanly (`build/smoke-
 - Every change goes through a pull request. Make one branch per issue off an up-to-date `main`, for example `issue-39-teleport-copy`.
 - Tests must pass, and CI (`build`) must pass, before a merge. PRs are rebase-merged, so each commit lands on `main` as written: keep commits tidy, and commit changes that share no files separately.
 - Refer to an issue as `(#39)`. Don't write closing keywords such as `Fixes #39`: issues close when the release that fixes them is out.
-- A change that players will notice also updates `docs/USER-MANUAL.md` (written in Simplified Technical English) and, if it fits there, the README.
+- A change that players will notice also updates the page for it in the user manual (`docs/USER-MANUAL.md` is the contents page, the pages are in `docs/manual/`) and, if it fits there, the README.
+
+### The user manual
+
+- Write plain, natural English to "you". Use full, short sentences with one idea each and common words, because many readers don't have English as their first language. Don't use idioms, and explain an editor or game word the first time a page uses it.
+- Give each step one action, then say what the reader sees. Use the exact names from the editor in **bold**.
+- Describe a tool or stage in this order: what it does, a picture, the normal steps, a table of settings with their defaults, then **Good to know** for the rare cases.
+- `UserManualTests` checks the links between the pages and the pages that the editor opens.
 
 ## Releases
 
