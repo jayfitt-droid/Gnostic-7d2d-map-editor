@@ -1,3 +1,4 @@
+using System.Buffers;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Model;
 
@@ -36,12 +37,18 @@ public readonly record struct BrushTip(float Radius, BrushShape Shape = BrushSha
         GridRect.AroundCircle(cx, cz, Shape == BrushShape.Square ? Radius * 1.41422f : Radius);
 
     /// <summary>Distance of offset (dx, dz) from the centre as a fraction of the radius; 1 or more is outside.</summary>
-    public float Distance(float dx, float dz)
+    public float Distance(float dx, float dz) => Distance(dx, dz, Turn);
+
+    /// <summary>The sine and cosine of the rotation (a circle has none), to work out once for many cells.</summary>
+    internal (float Sin, float Cos) Turn =>
+        Shape == BrushShape.Circle ? (0, 1) : MathF.SinCos(RotationDegrees * MathF.PI / 180f);
+
+    /// <summary><see cref="Distance(float, float)"/> with this tip's <see cref="Turn"/> already worked out.</summary>
+    internal float Distance(float dx, float dz, (float Sin, float Cos) turn)
     {
         if (Shape == BrushShape.Circle) return MathF.Sqrt(dx * dx + dz * dz) / Radius;
         // RotationDegrees is clockwise on the north-up map, as for stamps; undo it to get tip-space (u, v).
-        var (sin, cos) = MathF.SinCos(RotationDegrees * MathF.PI / 180f);
-        float u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+        float u = dx * turn.Cos - dz * turn.Sin, v = dx * turn.Sin + dz * turn.Cos;
         return Math.Max(MathF.Abs(u), MathF.Abs(v)) / Radius;
     }
 
@@ -90,32 +97,54 @@ public static class TerrainBrush
         if (rect.IsEmpty || s.Radius <= 0) return GridRect.Empty;
         session.Touch(height, rect);
 
-        float[]? smoothed = s.Mode == BrushMode.Smooth ? BoxBlur(height, rect, Math.Max(1, (int)(s.Radius / 12))) : null;
         noise ??= s.Mode == BrushMode.Noise ? new Noise(s.NoiseSeed) : null;
-        int w = rect.X1 - rect.X0;
-
-        for (int z = rect.Z0; z < rect.Z1; z++)
+        var turn = tip.Turn;
+        int width = rect.X1 - rect.X0;
+        // Noise costs far more per cell, so it gains from more threads much sooner.
+        bool parallel = (long)width * (rect.Z1 - rect.Z0) >= (s.Mode == BrushMode.Noise ? 4_096 : 32_768);
+        // The blur is read from a table made before the first write, so the rows don't depend on each other.
+        var blur = s.Mode == BrushMode.Smooth ? new BlurTable(height, rect, Math.Max(1, (int)(s.Radius / 12)), parallel) : null;
+        try
         {
-            var row = height.Row(z);
-            float dz = z - cz;
-            for (int x = rect.X0; x < rect.X1; x++)
-            {
-                float weight = tip.Weight(tip.Distance(x - cx, dz));
-                if (weight <= 0) continue;
-                float h = row[x] / 257f;
-                h = s.Mode switch
-                {
-                    BrushMode.Raise => h + MaxStepMetres * s.Strength * weight,
-                    BrushMode.Lower => h - MaxStepMetres * s.Strength * weight,
-                    BrushMode.Flatten => h + (s.TargetHeight - h) * Math.Min(1f, s.Strength * weight),
-                    BrushMode.Smooth => h + (smoothed![(x - rect.X0) + (z - rect.Z0) * w] - h) * Math.Min(1f, s.Strength * weight),
-                    BrushMode.Noise => h + MaxStepMetres * s.Strength * weight * noise!.Fbm(x / s.NoiseScale, z / s.NoiseScale),
-                    _ => h,
-                };
-                row[x] = ToRaw(h);
-            }
+            ForEach(rect.Z0, rect.Z1, parallel, z => DabRow(height, rect, z, cx, cz, s, tip, turn, noise, blur));
+        }
+        finally
+        {
+            blur?.Dispose();
         }
         return rect;
+    }
+
+    private static void DabRow(Grid<ushort> height, GridRect rect, int z, float cx, float cz, BrushSettings s, BrushTip tip,
+        (float Sin, float Cos) turn, Noise? noise, BlurTable? blur)
+    {
+        var row = height.Row(z);
+        float dz = z - cz;
+        for (int x = rect.X0; x < rect.X1; x++)
+        {
+            float distance = tip.Distance(x - cx, dz, turn);
+            if (distance >= 1) continue;
+            float weight = tip.Weight(distance);
+            if (weight <= 0) continue;
+            float h = row[x] / 257f;
+            h = s.Mode switch
+            {
+                BrushMode.Raise => h + MaxStepMetres * s.Strength * weight,
+                BrushMode.Lower => h - MaxStepMetres * s.Strength * weight,
+                BrushMode.Flatten => h + (s.TargetHeight - h) * Math.Min(1f, s.Strength * weight),
+                BrushMode.Smooth => h + (blur!.Average(x, z) - h) * Math.Min(1f, s.Strength * weight),
+                BrushMode.Noise => h + MaxStepMetres * s.Strength * weight * noise!.Fbm(x / s.NoiseScale, z / s.NoiseScale),
+                _ => h,
+            };
+            row[x] = ToRaw(h);
+        }
+    }
+
+    private static void ForEach(int from, int to, bool parallel, Action<int> action)
+    {
+        if (parallel) Parallel.For(from, to, action);
+        else
+            for (int i = from; i < to; i++) action(i);
     }
 
     /// <summary>Smooth 1 at the centre to 0 at the rim.</summary>
@@ -127,35 +156,64 @@ public static class TerrainBrush
 
     public static ushort ToRaw(float metres) => (ushort)Math.Clamp(MathF.Round(metres * 257f), 0, MaxHeight * 257f);
 
-    /// <summary>Box-blurred heights (metres) for the cells of <paramref name="rect"/>, using a summed-area table.</summary>
-    private static float[] BoxBlur(Grid<ushort> height, GridRect rect, int k)
+    /// <summary>
+    /// Box-blurred heights (metres) for the cells of a rectangle, from a summed-area table of the heights as they were
+    /// when it was made. The table is a rented buffer: a large brush would otherwise allocate tens of megabytes per dab.
+    /// </summary>
+    private sealed class BlurTable : IDisposable
     {
-        // Pad by k so the blur near the rect edge still sees real neighbours.
-        var outer = new GridRect(rect.X0 - k, rect.Z0 - k, rect.X1 + k, rect.Z1 + k).Clamp(height.Width, height.Height);
-        int ow = outer.X1 - outer.X0, oh = outer.Z1 - outer.Z0;
-        var sat = new double[(ow + 1) * (oh + 1)];
-        for (int z = 0; z < oh; z++)
+        private const int BandColumns = 256;
+        private readonly GridRect _outer;
+        private readonly int _reach, _width, _height, _stride;
+        private readonly double[] _sums;
+
+        public BlurTable(Grid<ushort> height, GridRect rect, int reach, bool parallel)
         {
-            double rowSum = 0;
-            var row = height.Row(outer.Z0 + z);
-            for (int x = 0; x < ow; x++)
+            // Pad by the reach so the blur near the rect edge still sees real neighbours.
+            _outer = new GridRect(rect.X0 - reach, rect.Z0 - reach, rect.X1 + reach, rect.Z1 + reach).Clamp(height.Width, height.Height);
+            _reach = reach;
+            _width = _outer.X1 - _outer.X0;
+            _height = _outer.Z1 - _outer.Z0;
+            _stride = _width + 1;
+            _sums = ArrayPool<double>.Shared.Rent(_stride * (_height + 1));
+            Array.Clear(_sums, 0, _stride);
+
+            // First the running sum along each row, then down each column. Every cell gets the same additions in the
+            // same order as in one pass, so the threads don't change the rounding.
+            ForEach(0, _height, parallel, z =>
             {
-                rowSum += row[outer.X0 + x] / 257.0;
-                sat[(x + 1) + (z + 1) * (ow + 1)] = sat[(x + 1) + z * (ow + 1)] + rowSum;
-            }
+                var row = height.Row(_outer.Z0 + z).Slice(_outer.X0, _width);
+                var sums = _sums.AsSpan((z + 1) * _stride, _stride);
+                double rowSum = 0;
+                sums[0] = 0;
+                for (int x = 0; x < row.Length; x++)
+                {
+                    rowSum += row[x] / 257.0;
+                    sums[x + 1] = rowSum;
+                }
+            });
+            ForEach(0, (_stride + BandColumns - 1) / BandColumns, parallel, band =>
+            {
+                int x0 = band * BandColumns, columns = Math.Min(BandColumns, _stride - x0);
+                for (int z = 1; z <= _height; z++)
+                {
+                    var above = _sums.AsSpan((z - 1) * _stride + x0, columns);
+                    var sums = _sums.AsSpan(z * _stride + x0, columns);
+                    for (int x = 0; x < sums.Length; x++) sums[x] = above[x] + sums[x];
+                }
+            });
         }
 
-        int w = rect.X1 - rect.X0, h = rect.Z1 - rect.Z0;
-        var result = new float[w * h];
-        for (int z = 0; z < h; z++)
-            for (int x = 0; x < w; x++)
-            {
-                int gx = rect.X0 + x - outer.X0, gz = rect.Z0 + z - outer.Z0;
-                int x0 = Math.Max(gx - k, 0), x1 = Math.Min(gx + k + 1, ow);
-                int z0 = Math.Max(gz - k, 0), z1 = Math.Min(gz + k + 1, oh);
-                double sum = sat[x1 + z1 * (ow + 1)] - sat[x0 + z1 * (ow + 1)] - sat[x1 + z0 * (ow + 1)] + sat[x0 + z0 * (ow + 1)];
-                result[x + z * w] = (float)(sum / ((x1 - x0) * (z1 - z0)));
-            }
-        return result;
+        public float Average(int x, int z)
+        {
+            int gx = x - _outer.X0, gz = z - _outer.Z0;
+            int x0 = Math.Max(gx - _reach, 0), x1 = Math.Min(gx + _reach + 1, _width);
+            int z0 = Math.Max(gz - _reach, 0), z1 = Math.Min(gz + _reach + 1, _height);
+            int south = z0 * _stride, north = z1 * _stride;
+            double sum = _sums[x1 + north] - _sums[x0 + north] - _sums[x1 + south] + _sums[x0 + south];
+            return (float)(sum / ((x1 - x0) * (z1 - z0)));
+        }
+
+        public void Dispose() => ArrayPool<double>.Shared.Return(_sums);
     }
 }
