@@ -1452,9 +1452,19 @@ The game rebuilds only the chunks that your map changes touch. A chunk is a squa
 
 The editor keeps a list of changed chunks for each export folder that the game uses. This includes worlds in `GeneratedWorlds` and mod worlds in `Mods` inside the user data folder. The editor adds the changed chunks to the list before it writes the world files. This applies to all options under **After export**. If the editor cannot save the list, the export continues and the status bar shows a warning.
 
-The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder and the list is empty. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` (a developer tool) does not add to the list.
+The rebuild resets all the chunks on the list. When the rebuild is complete, the editor removes the rebuilt chunks from the list. Changes from an export during the rebuild stay on the list. If the rebuild fails or you cancel it, the editor keeps the list. Thus you can export with **Do nothing** now and rebuild later with no new edit. The option is unavailable only when the map has no changes since the last export to that folder, the list is empty, and you did not restore the world from a backup after that export. The list is for the export folder, not for one save: after you rebuild one save, other saves of the same world can keep old chunks. The `export` command of `mapeditor-cli` (a developer tool) does not add to the list.
 
 If the editor cannot read the list, it rebuilds all the chunks of the map. If the export folder has no earlier export but the game has saves of that world, the editor also counts all the chunks of the map as changed.
+
+**File > Back Up World... > Restore...** also changes the list, because the restored ground can be different from the ground in the save:
+
+- If you restore the world and its saves, the editor uses the list from the backup.
+- If you restore only the world, the editor adds the chunks that are different between the replaced world and the restored world. If it cannot compare the two worlds, it counts all the chunks of the map. It also does this when there was no world to replace, or when the size of a changed POI is not known.
+- If you restore only the saves, the next rebuild covers the whole map.
+- If you restore a backup from version 2.9.0 or earlier with its saves, the next rebuild covers the whole map, because the backup has no list.
+- If the game has no save of the world after the restore, the editor clears the list.
+
+After you restore a world, you can select **Rebuild changed chunks in the open save** for each project that exports to that folder, also with no new edit. This applies until the next export to the folder is complete.
 
 If an export fails and the world files stay as they were, the editor removes the chunks that this export added to the list. If the editor cannot restore the world files, it keeps the chunks on the list.
 
@@ -1484,7 +1494,7 @@ To restore a backup:
 
 ### Back up worlds and saves
 
-**File > Back Up World...** copies worlds from the `GeneratedWorlds` folder into zip files. You do not have to open a world. Each world gets one zip. The name of the zip has the world name and the date and time, for example `My World 2026-11-29 142530.zip`. The zip holds all files of the world. It can also hold all saves of the world.
+**File > Back Up World...** copies worlds from the `GeneratedWorlds` folder into zip files. You do not have to open a world. Each world gets one zip. The name of the zip has the world name and the date and time, for example `My World 2026-11-29 142530.zip`. The zip holds all files of the world. It can also hold all saves of the world. A zip with a world and its saves also holds the list of changed chunks that the editor keeps for **Rebuild changed chunks in the open save**. If the list is too long for the zip, the editor does not include it.
 
 The backup copies the files on the disk. It does not include changes in the editor that you did not export.
 
@@ -1515,6 +1525,8 @@ To restore a backup:
 6. If the world was open in the editor, open it again to see the restored version.
 
 Keep the game closed until the restore is complete. Before it replaces any files, the editor puts the current files in a new zip in the backup folder. The name contains **before restore**. To undo the replacement, select that zip in **Restore...** and restore the world or saves that it contains. If your `Saves` or `GeneratedWorlds` folder is a link to a different drive, Restore cannot replace the files in it.
+
+A restore also updates the list of changed chunks for the world, so that a later rebuild includes the chunks that do not match the restored files. After a restore of only the saves, or of a backup from version 2.9.0 or earlier with its saves, the next rebuild covers the whole map. The same applies to a backup that has no list. See [Rebuild changed chunks in the open save](#rebuild-changed-chunks-in-the-open-save). If the editor cannot save the list, the restore is still complete, and the window tells you that a later rebuild can miss chunks. A cancelled restore does not change the list.
 
 ### Export a picture of the map
 
