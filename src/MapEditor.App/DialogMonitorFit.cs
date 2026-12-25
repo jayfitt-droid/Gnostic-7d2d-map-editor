@@ -42,15 +42,47 @@ internal sealed class DialogMonitorFit
         };
     }
 
-    private void LimitToMonitor(Window window)
+    /// <summary>
+    /// Opens a resizable window inside its monitor's work area. After that the user can size and move it freely.
+    /// </summary>
+    public static void FitOnOpen(Window window)
+    {
+        window.SourceInitialized += (_, _) => FitSize(window.Owner ?? window);
+        window.Loaded += (_, _) =>
+        {
+            if (FitSize(window) is not { } area) return;
+            var dpi = VisualTreeHelper.GetDpi(window);
+            var corner = window.PointToScreen(new Point());
+            double left = Math.Clamp(corner.X, area.Left, Math.Max(area.Left, area.Right - window.Width * dpi.DpiScaleX));
+            double top = Math.Clamp(corner.Y, area.Top, Math.Max(area.Top, area.Bottom - window.Height * dpi.DpiScaleY));
+            if (Math.Abs(left - corner.X) >= 1) window.Left += (left - corner.X) / dpi.DpiScaleX;
+            if (Math.Abs(top - corner.Y) >= 1) window.Top += (top - corner.Y) / dpi.DpiScaleY;
+        };
+
+        MonitorRect? FitSize(Window onMonitor)
+        {
+            if (WorkAreaOf(onMonitor) is not { } area) return null;
+            var dpi = VisualTreeHelper.GetDpi(onMonitor);
+            window.Width = Math.Min(window.Width, (area.Right - area.Left) / dpi.DpiScaleX);
+            window.Height = Math.Min(window.Height, (area.Bottom - area.Top) / dpi.DpiScaleY);
+            return area;
+        }
+    }
+
+    private static MonitorRect? WorkAreaOf(Window window)
     {
         nint handle = new WindowInteropHelper(window).Handle;
-        if (handle == 0) return;
+        if (handle == 0) return null;
         nint monitor = MonitorFromWindow(handle, 2); // MONITOR_DEFAULTTONEAREST
         var info = new MonitorInfo { Size = Marshal.SizeOf<MonitorInfo>() };
-        if (!GetMonitorInfo(monitor, ref info)) return;
-        _workArea = info.WorkArea;
-        _dialog.MaxHeight = (info.WorkArea.Bottom - info.WorkArea.Top) / VisualTreeHelper.GetDpi(_dialog).DpiScaleY;
+        return GetMonitorInfo(monitor, ref info) ? info.WorkArea : null;
+    }
+
+    private void LimitToMonitor(Window window)
+    {
+        if (WorkAreaOf(window) is not { } area) return;
+        _workArea = area;
+        _dialog.MaxHeight = (area.Bottom - area.Top) / VisualTreeHelper.GetDpi(_dialog).DpiScaleY;
     }
 
     private void MoveInside()
