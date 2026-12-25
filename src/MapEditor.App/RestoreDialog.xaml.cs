@@ -168,7 +168,9 @@ public sealed partial class RestoreDialog : Window
         {
             var sinceReport = Stopwatch.StartNew();
             RestorePhase? last = null;
-            var result = await Task.Run(() => WorldRestore.Restore(zip, worlds, savesDir, _folder, saves, DateTime.Now,
+            var pending = _main.RebuildPending;
+            var library = _main.PrefabLibrary;
+            var result = await Task.Run(() => WorldRestore.Restore(zip, worlds, savesDir, pending, library, _folder, saves, DateTime.Now,
                 GameWindow.IsRunning, progress =>
                 {
                     if (last == progress.Phase && sinceReport.ElapsedMilliseconds < 100) return;
@@ -177,6 +179,7 @@ public sealed partial class RestoreDialog : Window
                     Dispatcher.Invoke(() => ShowProgress(progress));
                 }, restore.Token));
             DidRestore = true;
+            if (result.ListError is { } listError) App.LogError(listError);
             if (result.WorldFolder is { } folder) await _main.WorldFolderRestoredAsync(folder);
             Status.Text = RestorePickerText.Completed(result);
             if (result.SafetyZip is { } safetyZip)
@@ -195,8 +198,13 @@ public sealed partial class RestoreDialog : Window
         catch (Exception error) when (IsFileError(error))
         {
             Status.Text = "Couldn't restore the backup. " + error.Message;
-            if (error is RestoreRollbackException)
+            if (error is RestoreRollbackException rollback)
             {
+                if (rollback.ListError is { } listError)
+                {
+                    App.LogError(listError);
+                    Status.Text += "\n" + RestorePickerText.ListWarning;
+                }
                 // The folder can hold either version now, so nothing may count it as unchanged.
                 DidRestore = true;
                 if (zip.HasWorld) await _main.WorldFolderRestoredAsync(target.WorldFolder);
@@ -219,6 +227,7 @@ public sealed partial class RestoreDialog : Window
         Status.Text = progress.Phase switch
         {
             RestorePhase.Checking => "Checking the backup...",
+            RestorePhase.Comparing => "Comparing the worlds...",
             RestorePhase.BackingUp => "Backing up the current files...",
             _ => "Replacing the files...",
         };

@@ -23,8 +23,11 @@ public static class GameLinkMapChanges
     /// <remarks>
     /// Layer images are compared by what the game reads from each pixel, so other channels don't count. Spawn points,
     /// map_info.xml, main.ttw and extra files are not compared: they hold nothing that the game stores per chunk.
+    /// A changed POI that the library doesn't know marks one block, or the whole map with
+    /// <paramref name="unknownPoiMarksAll"/>.
     /// </remarks>
-    public static HashSet<(int X, int Z)> Find(string folder, World world, PrefabLibrary? library, Func<bool> hasSaves)
+    public static HashSet<(int X, int Z)> Find(string folder, World world, PrefabLibrary? library, Func<bool> hasSaves,
+        bool unknownPoiMarksAll = false, CancellationToken cancel = default)
     {
         var marks = new Marks(world);
         if (!File.Exists(Path.Combine(folder, WorldFiles.Height)))
@@ -36,9 +39,9 @@ public static class GameLinkMapChanges
         List<PrefabInstance> previous;
         try
         {
-            if (!CompareHeights(folder, world, marks)) return marks.MarkAll().ToSet();
+            if (!CompareHeights(folder, world, marks, cancel)) return marks.MarkAll().ToSet();
             foreach (string file in WorldWriter.LayerFiles)
-                if (!CompareImage(folder, file, world, marks)) return marks.MarkAll().ToSet();
+                if (!CompareImage(folder, file, world, marks, cancel)) return marks.MarkAll().ToSet();
             string prefabs = Path.Combine(folder, WorldFiles.Prefabs);
             previous = File.Exists(prefabs) ? WorldXml.ReadPrefabs(prefabs) : [];
         }
@@ -61,7 +64,11 @@ public static class GameLinkMapChanges
         }
         foreach (var (count, prefab) in counts.Values)
             if (count != 0)
-                marks.Mark(GameLinkRebuild.PrefabFootprint(prefab, library?.Find(prefab.Name)));
+            {
+                var info = library?.Find(prefab.Name);
+                if (info is null && unknownPoiMarksAll) return marks.MarkAll().ToSet();
+                marks.Mark(GameLinkRebuild.PrefabFootprint(prefab, info));
+            }
 
         return GameLinkRebuildArea.Grow(marks.ToSet(), marks.Bounds, footprints);
 
@@ -73,7 +80,25 @@ public static class GameLinkMapChanges
         }
     }
 
-    private static bool HasSaves(Func<bool> hasSaves)
+    /// <summary>
+    /// The chunks that differ between two world folders, for a restore that replaces the one with the other (#838). The
+    /// whole map if they can't be compared for any reason, so only <paramref name="cancel"/> can stop the restore.
+    /// </summary>
+    public static GameLinkPendingChunks Between(string oldFolder, string newFolder, PrefabLibrary? library, CancellationToken cancel)
+    {
+        try
+        {
+            var world = WorldReader.Read(newFolder);
+            cancel.ThrowIfCancellationRequested();
+            var found = Find(oldFolder, world, library, () => true, unknownPoiMarksAll: true, cancel);
+            return found.Count >= GameLinkRebuildArea.ChunkCount(GameLinkRebuild.Bounds(world))
+                ? GameLinkPendingChunks.All : new(false, found);
+        }
+        catch (Exception ex) when (ex is not OperationCanceledException) { return GameLinkPendingChunks.All; }
+    }
+
+    /// <summary>What <paramref name="hasSaves"/> says. An error counts as saves.</summary>
+    internal static bool HasSaves(Func<bool> hasSaves)
     {
         try { return hasSaves(); }
         catch (Exception ex) when (FileErrors.IsBadInput(ex) || ex is System.Security.SecurityException) { return true; }
@@ -90,7 +115,7 @@ public static class GameLinkMapChanges
     }
 
     /// <summary>Marks the chunks where dtm.raw changes. False if the old heightmap has another size.</summary>
-    private static bool CompareHeights(string folder, World world, Marks marks)
+    private static bool CompareHeights(string folder, World world, Marks marks, CancellationToken cancel)
     {
         int size = world.Size;
         using var stream = new FileStream(Path.Combine(folder, WorldFiles.Height), FileMode.Open, FileAccess.Read,
@@ -99,6 +124,7 @@ public static class GameLinkMapChanges
         var buffer = new byte[size * 2];
         for (int z = 0; z < size; z++)
         {
+            cancel.ThrowIfCancellationRequested();
             stream.ReadExactly(buffer);
             ReadOnlySpan<ushort> before = MemoryMarshal.Cast<byte, ushort>(buffer);
             ReadOnlySpan<ushort> after = world.Height.Row(z);
@@ -114,7 +140,7 @@ public static class GameLinkMapChanges
     /// paint, water or radiation image counts as an empty one. False if the change can't be placed: a different size,
     /// or a biome map added or removed.
     /// </summary>
-    private static bool CompareImage(string folder, string file, World world, Marks marks)
+    private static bool CompareImage(string folder, string file, World world, Marks marks, CancellationToken cancel)
     {
         string path = Path.Combine(folder, file);
         var value = GameValue(file);
@@ -143,6 +169,7 @@ public static class GameLinkMapChanges
 
         Png.ReadRows(path, PngPixelFormat.Rgba8, null, (y, row) =>
         {
+            cancel.ThrowIfCancellationRequested();
             rows(y, expected);
             MarkRow(row, expected, y);
         });

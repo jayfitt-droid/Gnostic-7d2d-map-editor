@@ -47,11 +47,14 @@ public static class RestorePickerText
         };
     }
 
+    public const string ListWarning = "Couldn't update the list of changed chunks, so a later rebuild can miss them.";
+
     public static string Completed(RestoreResult result)
     {
         string message = $"Restored {result.World}.";
         if (result.SafetyZip is { } safetyZip) message += $"\nThe files it replaced are in: {Path.GetFileName(safetyZip)}";
         if (result.LeftoverFolder is { } folder) message += $"\nCouldn't delete the restore folder. Delete it yourself: {folder}";
+        if (result.ListError is not null) message += "\n" + ListWarning;
         return message;
     }
 }

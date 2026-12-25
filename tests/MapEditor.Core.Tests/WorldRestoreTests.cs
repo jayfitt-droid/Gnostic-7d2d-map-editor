@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.IO.Compression;
+using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
 
 namespace MapEditor.Core.Tests;
@@ -11,6 +12,7 @@ public sealed class WorldRestoreTests : IDisposable
     private string Worlds => Path.Combine(_root, "GeneratedWorlds");
     private string Saves => Path.Combine(_root, "Saves");
     private string Backups => Path.Combine(_root, "Backups");
+    private GameLinkRebuildPending Pending => new(Path.Combine(_root, "pending"));
     private string World => Path.Combine(Worlds, "Valley");
     private string WorldSaves => Path.Combine(Saves, "Valley");
     private CancellationToken Token => TestContext.Current.CancellationToken;
@@ -152,7 +154,7 @@ public sealed class WorldRestoreTests : IDisposable
         ChangeCurrent();
         string invalidFolder = Put(_root, "backup-is-file", "blocked");
 
-        Assert.ThrowsAny<IOException>(() => WorldRestore.Restore(zip, Worlds, Saves, invalidFolder, true, Time,
+        Assert.ThrowsAny<IOException>(() => WorldRestore.Restore(zip, Worlds, Saves, Pending, null, invalidFolder, true, Time,
             () => false, null, Token));
 
         CurrentIntact();
@@ -372,14 +374,14 @@ public sealed class WorldRestoreTests : IDisposable
         Put(WorldSaves, "First/main.ttw", "original save");
         Directory.CreateDirectory(Path.Combine(WorldSaves, "Second"));
         var completed = new List<BackupZip>();
-        WorldBackup.Write(["Valley"], Worlds, Saves, Backups, true, Time, () => false, completed, null, Token);
+        WorldBackup.Write(["Valley"], Worlds, Saves, Pending, Backups, true, Time, () => false, completed, null, Token);
         return WorldRestore.Read(Assert.Single(completed).Path, Token);
     }
 
     private RestoreResult Restore(RestoreZip zip, bool saves = false, Func<bool>? gameRunning = null,
         Action<RestoreProgress>? progress = null, CancellationToken? cancel = null, Func<string, long?>? free = null,
         Action<string, string>? move = null) =>
-        WorldRestore.Restore(zip, Worlds, Saves, Backups, saves, Time.AddSeconds(2), gameRunning ?? (() => false),
+        WorldRestore.Restore(zip, Worlds, Saves, Pending, null, Backups, saves, Time.AddSeconds(2), gameRunning ?? (() => false),
             progress, cancel ?? Token, free ?? (_ => null), move ?? Directory.Move);
 
     private void ChangeCurrent()

@@ -684,7 +684,7 @@ internal sealed class DocumentController
         bool movePlayer = true;
         var dialog = new ExportDialog(name, location, issues, BoxFormNote(world), install,
             _settings.AfterExport ?? AfterExportAction.None, gameStatus, _vm.IsModernTheme,
-            Document.ExportFolder, Document.ExportHasChanges, folder => !_host.RebuildPending.Read(folder).IsEmpty, gameError)
+            Document.ExportFolder, Document.ExportHasChanges, _host.RebuildPending.CanNeedRebuild, gameError)
         {
             Owner = _window,
             ExportClicked = () =>

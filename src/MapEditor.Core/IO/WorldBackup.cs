@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using MapEditor.Core.GameLink;
 
 namespace MapEditor.Core.IO;
 
@@ -89,16 +90,18 @@ public static class WorldBackup
 
     /// <summary>
     /// Writes one zip for each world, one after the other, and adds each complete one to <paramref name="completed"/>.
-    /// Those stay when a later world fails or is cancelled; the incomplete zip is deleted.
+    /// Those stay when a later world fails or is cancelled; the incomplete zip is deleted. A zip with a world and its
+    /// saves also holds the world's list of chunks to rebuild from <paramref name="pending"/>, as the zip comment:
+    /// older editors refuse a zip with any other entry (#838).
     /// </summary>
     /// <exception cref="IOException">A file can't be read or written, the disk is too full, or the game is running.</exception>
     /// <exception cref="ArgumentException">The backup folder or a world name can't be used.</exception>
-    public static void Write(IReadOnlyList<string> worlds, string worldsDir, string savesDir, string backupFolder,
+    public static void Write(IReadOnlyList<string> worlds, string worldsDir, string savesDir, GameLinkRebuildPending pending, string backupFolder,
         bool includeSaves, DateTime time, Func<bool> gameRunning, ICollection<BackupZip> completed,
         Action<BackupProgress>? progress, CancellationToken cancel) =>
-        Write(worlds, worldsDir, savesDir, backupFolder, includeSaves, time, gameRunning, completed, progress, cancel, FreeSpace);
+        Write(worlds, worldsDir, savesDir, pending, backupFolder, includeSaves, time, gameRunning, completed, progress, cancel, FreeSpace);
 
-    internal static void Write(IReadOnlyList<string> worlds, string worldsDir, string savesDir, string backupFolder,
+    internal static void Write(IReadOnlyList<string> worlds, string worldsDir, string savesDir, GameLinkRebuildPending pending, string backupFolder,
         bool includeSaves, DateTime time, Func<bool> gameRunning, ICollection<BackupZip> completed,
         Action<BackupProgress>? progress, CancellationToken cancel, Func<string, long?> freeSpace,
         bool beforeRestore = false, bool includeWorld = true)
@@ -153,6 +156,10 @@ public static class WorldBackup
                 {
                     made = true;
                     using var zip = new ZipArchive(stream, ZipArchiveMode.Create);
+                    if (items.Any(item => item.Entry.StartsWith(WorldsEntry + "/", StringComparison.Ordinal))
+                        && items.Any(item => item.Entry.StartsWith(SavesEntry + "/", StringComparison.Ordinal))
+                        && pending.ToZipComment(System.IO.Path.Combine(worldsDir, world)) is { } list)
+                        zip.Comment = list;
                     foreach (var item in items)
                     {
                         cancel.ThrowIfCancellationRequested();

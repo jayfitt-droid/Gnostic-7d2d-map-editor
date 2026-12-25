@@ -63,7 +63,7 @@ public partial class MainWindow
                 return null;
             }
             if (GameLinkRebuild.UnavailableReason(folder, install, current, GameLinkExportFolder, ExportHasChanges,
-                currentReply.Error, f => !_rebuildPending.Read(f).IsEmpty) is { } unavailable)
+                currentReply.Error, _rebuildPending.CanNeedRebuild) is { } unavailable)
             {
                 _vm.Status = "Export cancelled. " + unavailable;
                 return null;
