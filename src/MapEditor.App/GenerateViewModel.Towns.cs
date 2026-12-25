@@ -45,7 +45,7 @@ public sealed partial class GenerateViewModel
         }
     }
 
-    /// <summary>About half of the towns get streets and POIs round their street tiles (#699).</summary>
+    /// <summary>Each town has an even chance to get streets and POIs round its street tiles (#699).</summary>
     public bool OrganicTowns
     {
         get => _settings.Towns.Organic;
