@@ -1268,11 +1268,15 @@ public static class TownGenerator
             {
                 var (shape, rotations) = ShapeFor(t.Exits);
                 var rand = new Random(SeedHash.Mix(_options.Seed, t.Cx, t.Cz, 1));
-                var info = PickTile("rwg_tile_" + t.District!.PrefabName + ShapeNames[shape], tileCounts, rand)
-                           ?? PickTile("rwg_tile_" + ShapeNames[shape], tileCounts, rand);
+                bool offCentre = false;
+                var info = PickTile("rwg_tile_" + t.District!.PrefabName, shape, tileCounts, rand, ref offCentre)
+                           ?? PickTile("rwg_tile_", shape, tileCounts, rand, ref offCentre);
                 if (info is null)
                 {
-                    _plan.Warnings.Add($"no rwg_tile_{t.District.PrefabName}{ShapeNames[shape]} prefab");
+                    string name = $"rwg_tile_{t.District.PrefabName}{ShapeNames[shape]}";
+                    string warning = offCentre ? $"cells left empty: the streets of {name} tiles don't meet the middle of the tile edge"
+                        : $"no {name} prefab";
+                    if (!_plan.Warnings.Contains(warning)) _plan.Warnings.Add(warning);
                     continue;
                 }
                 int y = PrefabPlacer.PrefabY(info, _plan.Ground);
@@ -1361,16 +1365,29 @@ public static class TownGenerator
             return best?.Info;
         }
 
-        private PrefabInfo? PickTile(string prefix, Dictionary<string, int> counts, Random rand) =>
-            _library.All
+        /// <summary>
+        /// A random tile whose name starts with <paramref name="prefix"/> and the shape. Tiles with a street clearly off
+        /// the middle of an open edge are passed over, as it can't meet the next tile's; <paramref name="offCentre"/> is
+        /// set when there were any. They are checked best first, so only tiles that may be used have to be read.
+        /// </summary>
+        private PrefabInfo? PickTile(string prefix, int shape, Dictionary<string, int> counts, Random rand, ref bool offCentre)
+        {
+            prefix += ShapeNames[shape];
+            var ranked = _library.All
                 .Where(p => p.Name.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)
                             && (!_mixer.TileCounts.TryGetValue(p.Name, out var c) || counts.GetValueOrDefault(p.Name) < Scaled(c.Max)))
                 .OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
                 .Select(p => (p, Key: (_mixer.TileCounts.TryGetValue(p.Name, out var c) ? c.Min : 0) + rand.NextDouble()))
                 .ToList()
                 .OrderByDescending(e => e.Key)
-                .Select(e => e.p)
-                .FirstOrDefault();
+                .Select(e => e.p);
+            foreach (var tile in ranked)
+            {
+                if (!TileStreets.OffCentre(tile, shape)) return tile;
+                offCentre = true;
+            }
+            return null;
+        }
 
         private void FillMarkers(TownTile tile, PrefabInfo parent, PrefabSpot spot, int depth, float densityLeft,
             List<(int X0, int Z0, int X1, int Z1)> taken)
