@@ -181,7 +181,7 @@ public sealed class GroundRecordTests
 
         var keep = GroundRecord.HandOn(world, [older], [records]);
 
-        Assert.Equal(3 + 4 * Size, Assert.Single(keep));
+        Assert.Equal(3 + 4 * Size, Assert.Single(keep.Cells));
         // The newer height run now starts from the ground before both (0 to 40000), and the older road change is added.
         Assert.Equal("040400000003000000010000000000409C05040000000300000001000000000200", Convert.ToHexString(Inflate(Assert.Single(records))));
     }

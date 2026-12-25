@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -447,22 +448,12 @@ public static class RoadOp
                 var area = Intersect(rect, SegmentBounds(a, line[i + 1], tileReach));
                 if (area.IsEmpty) continue;
                 float startHeight = profile[i], rise = profile[i + 1] - startHeight;
-                float ax = a.X, ay = a.Y, abx = ab.X, aby = ab.Y;
                 for (int z = area.Z0; z < area.Z1; z++)
                 {
-                    float pz = z + 0.5f;
-                    float py = pz - ay;
                     int rowBase = (z - z0) * width - x0;
                     for (int x = area.X0; x < area.X1; x++)
                     {
-                        float px0 = x + 0.5f;
-                        float px = px0 - ax;
-                        float t = (px * abx + py * aby) * inverseLengthSq;
-                        if (t < 0) t = 0;
-                        else if (t > 1) t = 1;
-                        float dx = px0 - (ax + abx * t);
-                        float dy = pz - (ay + aby * t);
-                        float d = dx * dx + dy * dy;
+                        float d = DistanceSq(x, z, a, ab, inverseLengthSq, out float t);
                         int cell = x + rowBase;
                         if (d >= distances[cell]) continue;
                         distances[cell] = d;
@@ -518,19 +509,8 @@ public static class RoadOp
                     // Keep existing road pixels in the bank and keep asphalt under a gravel road (#34).
                     if (!road.Grade || !grade || protectedCells[cell] || (!onRoad && existing is RoadType.Gravel or RoadType.Asphalt)
                         || (road.Type != RoadType.Asphalt && existing == RoadType.Asphalt)) continue;
-                    float roadHeight = roadHeights[cell];
-                    float delta = World.HeightToMetres(height[key]) - roadHeight;
-                    float bankHeight = 0;
-                    if (!onRoad)
-                    {
-                        float distance = MathF.Sqrt(distanceSq) - road.Radius;
-                        // Use the footprint boundary, so the bank reaches the original ground at the tile edge.
-                        float bankLimit = nearbyStreetTiles is null ? maximum
-                            : distance + StreetTileEdgeDistance(x + 0.5f, z + 0.5f, nearbyStreetTiles);
-                        bankHeight = BankHeight(distance, delta, minimum, maximum, bankLimit);
-                    }
-                    if (bankHeight == delta) continue;
-                    ushort raw = TerrainBrush.ToRaw(roadHeight + bankHeight);
+                    float fromEdge = onRoad ? 0 : MathF.Sqrt(distanceSq) - road.Radius;
+                    ushort raw = Graded(road, height[key], roadHeights[cell], fromEdge, x, z, nearbyStreetTiles);
                     if (raw == height[key]) continue;
                     if (!touchedHeight)
                     {
@@ -585,6 +565,51 @@ public static class RoadOp
                 for (int tx = rect.X0 / tileSize; tx <= (rect.X1 - 1) / tileSize; tx++)
                     yield return tx + tz * tilesAcross;
         }
+    }
+
+    /// <summary>
+    /// The squared distance from a cell's centre to the segment from <paramref name="a"/> over <paramref name="ab"/>, and
+    /// how far along it (0 to 1) the nearest point lies.
+    /// </summary>
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static float DistanceSq(int x, int z, Vector2 a, Vector2 ab, float inverseLengthSq, out float t)
+    {
+        float px = x + 0.5f, pz = z + 0.5f;
+        t = ((px - a.X) * ab.X + (pz - a.Y) * ab.Y) * inverseLengthSq;
+        if (t < 0) t = 0;
+        else if (t > 1) t = 1;
+        float dx = px - (a.X + ab.X * t);
+        float dy = pz - (a.Y + ab.Y * t);
+        return dx * dx + dy * dy;
+    }
+
+    /// <summary>
+    /// Where a cell lies on a straight road, as <see cref="Draw"/> measures it: whether it is on the painted surface, its
+    /// distance from the surface's edge, and how far along the road (0 to 1) it is.
+    /// </summary>
+    internal static (bool OnRoad, float FromEdge, float Along) Locate(RoadPath road, int x, int z)
+    {
+        var a = road.Points[0];
+        var ab = road.Points[1] - a;
+        float distanceSq = DistanceSq(x, z, a, ab, 1 / Math.Max(ab.LengthSquared(), 1e-6f), out float t);
+        return (distanceSq <= road.Radius * road.Radius, MathF.Sqrt(distanceSq) - road.Radius, t);
+    }
+
+    /// <summary>
+    /// The height grading gives a cell at <paramref name="ground"/>, <paramref name="fromEdge"/> metres out from the road's
+    /// surface (0 on it), where the road is at <paramref name="roadHeight"/> metres.
+    /// </summary>
+    internal static ushort Graded(RoadPath road, ushort ground, float roadHeight, float fromEdge, int x, int z, List<GridRect>? streetTiles)
+    {
+        float delta = World.HeightToMetres(ground) - roadHeight, bankHeight = 0;
+        if (fromEdge > 0)
+        {
+            float maximum = road.MaxBlendDistance;
+            // Use the footprint boundary, so the bank reaches the original ground at the tile edge.
+            float bankLimit = streetTiles is null ? maximum : fromEdge + StreetTileEdgeDistance(x + 0.5f, z + 0.5f, streetTiles);
+            bankHeight = BankHeight(fromEdge, delta, road.BlendDistance, maximum, bankLimit);
+        }
+        return bankHeight == delta ? ground : TerrainBrush.ToRaw(roadHeight + bankHeight);
     }
 
     // A cell is sampled at its centre (x + 0.5, z + 0.5).
