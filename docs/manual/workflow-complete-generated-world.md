@@ -4,7 +4,9 @@ Create a full 7 Days to Die world with terrain, biomes, towns, roads, places to 
 
 You need 7 Days to Die installed. The editor usually finds it through Steam.
 
-<!-- Picture: Start screen, pointing to **New world...** and the **Quick world** card. -->
+<img src="../images/manual/start-screen.png" alt="The cards on the start screen: Quick world, New world, Draw your own land, Open and Guided tours" width="800">
+
+**A:** The **Quick world** card makes a world in one click. **B:** **New world...** lets you choose the settings.
 
 ## Create and generate the world
 
@@ -13,12 +15,14 @@ You need 7 Days to Die installed. The editor usually finds it through Steam.
 3. Choose **Size (metres)**, from 2k to 16k (such as "6144 (6k)"). The default is 6k, and bigger worlds take longer.
 4. Leave **Preset**, **Land shape**, **Biomes** and **Layout** on their defaults. They work well for a first world.
 
-<!-- Picture: The **New World** dialog, pointing to the main settings and **Create & Generate**. -->
+<img src="../images/manual/new-world-dialog.png" alt="The New World dialog with its default settings and the Create &amp; Generate button at the bottom" width="460">
 
 5. Click **Create & Generate**. Six stages run: terrain, town sites, water and landforms, highways, wilderness POIs and spawn points. A POI (point of interest) is a building or place.
 6. Wait until all six stages finish. The **Generate** tab shows progress and **Cancel**, and the status bar shows the current stage. A green check means done. An outlined circle means a stage ran and placed nothing.
 
-<!-- Picture: The **Generate** tab with green checks and the status bar. -->
+<img src="../images/manual/world-generated.png" alt="The editor with a finished world on the map and six green checks on the Generate tab" width="1000">
+
+**A:** The six stages, each with a green check when it is done. **B:** The status bar. Click the picture to see it larger.
 
 ## Save, check and play
 
@@ -30,7 +34,9 @@ You need 7 Days to Die installed. The editor usually finds it through Steam.
 12. Check the **World name** box.
 13. Click **Export**.
 
-<!-- Picture: The **Export World** dialog, pointing to the folder button, the **World name** box and **Export**. -->
+<img src="../images/manual/export-world-dialog.png" alt="The Export World dialog with the folder button, the World name box and the Export button" width="560">
+
+**A:** The button for the game's folder. **B:** The **World name** box. **C:** The **Export** button. Your folder will be different.
 
 14. Start 7 Days to Die and click **New Game** to find your world.
 

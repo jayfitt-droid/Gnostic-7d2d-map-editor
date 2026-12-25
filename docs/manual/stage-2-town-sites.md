@@ -2,7 +2,9 @@
 
 This stage plans towns and cities, then builds them using the game's town types and counts for your world size. It does not make roads between towns. [Stage 4: Highways](stage-4-highways.md) connects towns with roads.
 
-<!-- Picture: Planned town outlines on the map seen from above, pointing to the **Districts** legend, **Plan towns** and **Build towns**. -->
+<img src="../images/manual/stage-2-town-plan.png" alt="Planned towns on the map, coloured by district, with the Districts legend" width="1000">
+
+**A:** The **Districts** legend. **B:** **Build towns**. Before you plan, this button is **Plan towns**.
 
 ## Plan and build towns
 

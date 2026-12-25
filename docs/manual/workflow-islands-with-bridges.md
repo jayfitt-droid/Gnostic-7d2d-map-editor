@@ -15,8 +15,6 @@ You need 7 Days to Die installed.
 7. Select **Select boxes** and click a box to change **Fill** and **Roughness**.
 8. Use **Brush** and **Erase** for the details.
 
-<!-- Picture: Island boxes drawn in Land mode seen from above, pointing to **Rectangle**, **Select boxes** and **Build World**. -->
-
 9. Press **Ctrl+S** to save the drawing.
 10. Click **Build World** to build the ground, beaches, ocean and biomes. This finishes [Stage 1: Terrain](stage-1-terrain.md). A stage is one step in [the Generate panel](generate.md).
 
@@ -29,7 +27,9 @@ You need 7 Days to Die installed.
 15. Click **Plan roads**. The plan shows the bridges between islands.
 16. Change the plan if you like, then click **Build roads**.
 
-<!-- Picture: Planned roads and straight bridges joining islands in stage 4 seen from above. -->
+<img src="../images/manual/islands-road-plan.png" alt="Three islands with planned roads, joined by two straight bridges" width="1000">
+
+**A:** A planned bridge between two islands. **B:** **Build roads**.
 
 17. Run [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) and [Stage 6: Spawn points](stage-6-spawn-points.md). A POI (point of interest) is a building or place in the game, and spawn points are where players start.
 

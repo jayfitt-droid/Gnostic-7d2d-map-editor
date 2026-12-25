@@ -19,7 +19,9 @@ You need 7 Days to Die installed.
 8. Choose the kind of town in **Township**, for example a big city or **Organic town**. An **Organic town** has a centre of street tiles with curved streets and needs at least 900 by 900 m. A street tile is a 150 m square of town streets.
 9. Look at the plan on the map. Click **Re-roll** for another layout, or drag an edge or corner to resize the rectangle.
 
-<!-- Picture: A city rectangle dragged with the **Town** tool on flat ground seen from above, pointing to **Township**, **Re-roll** and **Build**. -->
+<img src="../images/manual/town-tool.png" alt="A town rectangle on the map with coloured district tiles, the Town panel on the left and the Districts legend" width="1000">
+
+**A:** The **Town** panel, with **Build** at the bottom. **B:** The map card, with the counts for this plan. **C:** The planned town. **D:** A green link road. **E:** The **Districts** legend.
 
 10. Click **Build** or press **Enter**.
 
@@ -30,8 +32,6 @@ You need 7 Days to Die installed.
 13. Open [Stage 3: Water & landforms](stage-3-water-and-landforms.md) and click **Generate features** if you want lakes, rivers, canyons and craters.
 14. Open [Stage 4: Highways](stage-4-highways.md) and click **Plan roads**. Highways connect your city to the other towns. With no other town, there is nothing to connect.
 15. Check the red lines on the map, then click **Build roads**.
-
-<!-- Picture: Planned red lines from stage 4 connecting your city to the other towns seen from above. -->
 
 16. Open [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) and click **Generate POIs**. A POI (point of interest) is a building or place in the game.
 17. Open [Stage 6: Spawn points](stage-6-spawn-points.md) and click **Generate spawns**. Spawn points are where players start.

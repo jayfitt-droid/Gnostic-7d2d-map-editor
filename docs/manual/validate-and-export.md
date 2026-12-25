@@ -9,7 +9,9 @@ Check your world for problems, export it to a world folder for the game, and ins
 3. Double-click a row, or press **Enter**, to go to that spot on the map.
 4. Click **Fix** if the row has one. The editor fixes the problem and validates again. Press **Ctrl+Z** to undo a fix.
 
-<!-- Picture: The **Issues** tab with grouped errors and warnings, pointing to **Validate**, a selected row and a **Fix** button. -->
+<img src="../images/manual/issues-tab.png" alt="The Issues tab with four warnings in three groups, one of them open" width="400">
+
+**A:** **Validate**, or press **F7**. **B:** A selected row with its full text. **C:** The **Fix** button of this issue, called **Level road**.
 
 Issues have two levels:
 
@@ -57,7 +59,9 @@ Other issues need your decision, so they have no **Fix** button.
 6. Under **After export**, choose what happens next. The default is **Do nothing**, and your choice is remembered.
 7. Click **Export**, or **Export anyway** when there are errors. The world appears in the game under **New Game**.
 
-<!-- Picture: The export dialog, pointing to **Use the game's GeneratedWorlds folder**, **World name**, **Location**, **Validation**, **After export** and **Export**. -->
+<img src="../images/manual/export-world-dialog.png" alt="The Export World dialog with the folder button, the World name box and the Export button" width="560">
+
+**A:** The button for the game's folder. **B:** The **World name** box. **C:** The **Export** button. Your folder will be different.
 
 For the other **After export** choices, see [Playtest and rebuild](playtest-and-rebuild.md):
 

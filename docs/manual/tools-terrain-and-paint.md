@@ -20,8 +20,6 @@ These tools shape the ground, add water, and paint biomes and radiation on your 
 
 Drag on the map with **Raise** (**R**), **Lower** (**L**), **Flatten** (**F**), **Smooth** (**S**), **Roughen** (**N**) or **Erode** (**P**) to shape the ground.
 
-<!-- Picture: The **Flatten** brush dragging across terrain on the map seen from above, pointing to the brush outline on the map and the **Brush** section. -->
-
 ### Common brush controls
 
 All terrain brushes share the **Brush** section. It has controls for size, **Strength**, **Shape** and **Edge**.
@@ -75,7 +73,9 @@ The dialog keeps your choices until you close the editor.
 
 **Stamp** (**T**) presses one of the game's terrain stamps into the ground.
 
-<!-- Picture: A terrain stamp preview over the map seen from above, pointing to the **Stamp** list, **Rotation**, **Additive** and **Fill water**. -->
+<img src="../images/manual/stamp-tool.png" alt="A mountain pressed into the ground with the Stamp tool, and the Stamp panel on the left" width="900">
+
+**A:** The **Stamp** list. **B:** The stamp on the map. The line inside it shows its rotation.
 
 1. Click **Stamp** or press **T**.
 2. Select a stamp in the **Stamp** list.
@@ -100,7 +100,9 @@ After each stamp, the status bar reports how much the ground went up or down and
 
 **Mountain range** (**X**) adds a mountain range, hills or a highland inside an area you trace on the map.
 
-<!-- Picture: A traced outline with a mountain range preview on the map seen from above, pointing to **Type**, **Height** and **Build**. -->
+<img src="../images/manual/mountain-range.png" alt="A traced outline on the map with a preview of the new mountains inside it" width="1000">
+
+**A:** The **Type** list, with the other settings below it. **B:** **Build**. **C:** Your outline, with the preview inside.
 
 1. Click **Mountain range** or press **X**.
 2. Hold the left mouse button and trace the area you want on the map.
@@ -131,7 +133,9 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 
 **Paint biome** (**B**) paints biomes onto the map. A biome sets the landscape type of an area in the game. The tool paints in cells of 8 m.
 
-<!-- Picture: Painted biome areas on the map seen from above showing sharp, blended and wavy edges, pointing to the **Biome** list, **Blend** and **Jitter**. -->
+<img src="../images/manual/paint-biome.png" alt="Three strips of forest painted on snow, each with a different edge" width="900">
+
+**A:** The **Biome** list. **B:** A sharp edge. **C:** An edge with **Blend**. **D:** An edge with **Jitter**.
 
 1. Click **Paint biome** or press **B**.
 2. Select a biome in the **Biome** list. Scroll if the list is long.

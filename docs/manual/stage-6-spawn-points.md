@@ -6,8 +6,6 @@ First, it places spawn points along the gravel roads from [Stage 5: Wilderness P
 
 Then it places more in the free cells nearest a trader until there are enough.
 
-<!-- Picture: Spawn points placed along gravel roads near a forest trader, seen from above, pointing to **Generate spawns**. -->
-
 ## Place the spawn points
 
 1. Run [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) first, so there are gravel roads on the map.

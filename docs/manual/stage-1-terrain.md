@@ -4,7 +4,9 @@ This stage creates plains, hills and mountains. It divides the map into tiles of
 
 **Important:** Generating new terrain removes what is built on the new ground. See [What new terrain removes](#what-new-terrain-removes) below.
 
-<!-- Picture: Generated terrain seen from above with plains, hills and mountains, pointing to **Terrain mix**, **Generate on** and **Generate terrain**. -->
+<img src="../images/manual/stage-1-terrain.png" alt="A new world after stage 1, with plains, hills and mountains in five biomes" width="1000">
+
+**A:** **Terrain mix**. **B:** **Generate terrain**.
 
 ## Make the terrain
 
@@ -53,8 +55,6 @@ The edges are made again only when you generate on **Whole map**.
 ## Choose the biomes
 
 After **New World**, the biome choice is **Current layout**, because **New World** already painted the biomes. If you chose **By height** in **New World**, it starts on **By height** instead.
-
-<!-- Picture: Biome settings and coloured biome dots, pointing to **Blend borders**, **Repaint biomes** and the **Biomes** choices. -->
 
 You can choose from these options:
 

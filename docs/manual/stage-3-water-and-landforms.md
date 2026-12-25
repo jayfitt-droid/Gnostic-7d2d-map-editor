@@ -2,7 +2,9 @@
 
 This stage presses lakes, rivers, canyons and craters into the ground, using the game's counts for your world size.
 
-<!-- Picture: Lakes, a long river, a canyon and a crater on the map seen from above, pointing to the **Features** table and **Generate features**. -->
+<img src="../images/manual/stage-3-water.png" alt="Lakes, winding rivers and canyons on the map after stage 3" width="1000">
+
+**A:** The **Features** table. **B:** **Generate features**.
 
 ## Make lakes, rivers, canyons and craters
 

@@ -97,7 +97,9 @@ Press **Shift+Esc** in the editor to stop a group of pictures. Pressing **Esc** 
 
 The **Camera path** tool draws a route on the map, and the game camera flies along it. You can use it to look at your world from the air, or to record a video with your own recording program.
 
-<!-- Picture: The map seen from above with a camera path and its points, other paths as thin grey lines, the map card showing flight length and time, and the **Camera path** tool panel pointing to **Path**, **Height above ground**, **Speed** and **Play in game**. -->
+<img src="../images/manual/camera-path.png" alt="A camera path across the map with the Camera path panel on the left and the map card" width="1000">
+
+**A:** The **Path** list, with **Height above ground** and **Speed** below it. **B:** **Play in game**, grey here because no game is connected. **C:** The length and time of the flight. **D:** Another path. **E:** The selected path.
 
 1. Export the world and open a save of it in the game. Wait until the plug icon is green.
 2. Select **Camera path** (or press **J**) in the editor.

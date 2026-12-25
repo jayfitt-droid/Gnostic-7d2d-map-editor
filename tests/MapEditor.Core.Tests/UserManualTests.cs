@@ -55,7 +55,7 @@ public sealed partial class UserManualTests
         foreach (string file in files)
             foreach (Match link in LinkPattern().Matches(File.ReadAllText(file)))
             {
-                string target = link.Groups[1].Value;
+                string target = link.Groups["target"].Value;
                 if (target.Contains(':')) continue;
                 string[] parts = target.Split('#', 2);
                 string path = parts[0].Length == 0 ? file : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, parts[0]));
@@ -64,6 +64,17 @@ public sealed partial class UserManualTests
             }
 
         Assert.Empty(broken);
+    }
+
+    /// <summary>Each picture says what it shows, for readers who can't see it, and each picture file is used.</summary>
+    [Fact]
+    public void PicturesHaveAltTextAndAreUsed()
+    {
+        string docs = Path.Combine(Root, "docs");
+        string text = string.Concat(Directory.GetFiles(Path.Combine(docs, "manual"), "*.md").Select(File.ReadAllText));
+        Assert.Equal(Regex.Count(text, "<img "), Regex.Count(text, @"<img src=""[^""]+"" alt=""[^""]{10,}"" width=""\d+"">"));
+        Assert.All(Directory.GetFiles(Path.Combine(docs, "images", "manual")),
+            file => Assert.Contains($"/images/manual/{Path.GetFileName(file)}\"", text));
     }
 
     /// <summary>A note for a picture that is still to come is an HTML comment, so readers don't see it.</summary>
@@ -115,6 +126,6 @@ public sealed partial class UserManualTests
         return anchor.ToString();
     }
 
-    [GeneratedRegex(@"\]\(([^)\s]+)\)")]
+    [GeneratedRegex(@"\]\((?<target>[^)\s]+)\)|<img src=""(?<target>[^""]+)""")]
     private static partial Regex LinkPattern();
 }

@@ -35,7 +35,9 @@ Run the stages in order from 1 to 6, because a later stage uses the result of ea
 
 ## The parts of the panel
 
-<!-- Picture: The **Generate** panel, pointing to the six stage buttons and status marks at the top, **Seed**, **Help**, the status line, closed setting groups and the stage buttons at the bottom. -->
+<img src="../images/manual/generate-panel.png" alt="The Generate panel with six stage buttons at the top and the settings of the Terrain stage below" width="400">
+
+**A:** The six stages, each with its status mark. **B:** The stage's **Seed**, with **Help** beside it and the status line below. **C:** The stage's buttons.
 
 Click a stage at the top to open it. With the keyboard, press **Tab** to move to the stage selector, then use the arrow keys.
 

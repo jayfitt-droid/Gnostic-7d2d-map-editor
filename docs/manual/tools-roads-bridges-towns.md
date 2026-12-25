@@ -6,7 +6,9 @@ Use the **Road** (**O**), **Bridge** (**U**) and **Town** (**G**) tools to draw 
 
 The **Road** tool draws asphalt and gravel roads on the map.
 
-<!-- Picture: A road being drawn on the map seen from above, pointing to the path points, a bridge end where it snaps and the **Road** panel. -->
+<img src="../images/manual/road-tool.png" alt="A road being drawn on the map with five points, and the Road panel on the left" width="900">
+
+**A:** The **Road** panel. **B:** The points of the new road.
 
 1. Click on the map to add points along the road.
 2. Press **Enter** or double-click to finish the road.
@@ -46,7 +48,9 @@ While drawing, press **Backspace** to remove the last point. Press **Esc** to ca
 
 The **Bridge** tool builds straight bridges over water or land, together with their footings and ramp roads.
 
-<!-- Picture: A bridge preview over water seen from above, pointing to the deck, the two ramp roads, an orange warning ramp and the **Bridge** settings. -->
+<img src="../images/manual/bridge-tool.png" alt="A bridge preview over a lake, with its length, deck height and ramps" width="800">
+
+**A:** The **Bridge** panel. **B:** The deck. **C:** A ramp road. There is one at each end.
 
 1. Click where the bridge starts, then click where it ends. The bridge locks to north-south or east-west, whichever is nearer, in whole 9 m pieces with at least two pieces.
 2. Look at the preview. It shows the number of pieces, length, deck height, and a ramp road at each end with its length and grade (average slope in percent).
@@ -84,7 +88,9 @@ Click **Rebuild all** to build every bridge again with the current rules as one 
 
 The **Town** tool makes a whole town with streets, districts, POIs, traders and flat ground.
 
-<!-- Picture: A planned town rectangle seen from above, pointing to the coloured district tiles, green link roads, the map card and the **Build** button. -->
+<img src="../images/manual/town-tool.png" alt="A town rectangle on the map with coloured district tiles, the Town panel on the left and the Districts legend" width="1000">
+
+**A:** The **Town** panel, with **Build** at the bottom. **B:** The map card, with the counts for this plan. **C:** The planned town. **D:** A green link road. **E:** The **Districts** legend.
 
 1. Drag a rectangle on the map that is at least 150 m each way. It snaps to the world's 150 m grid, which [Stage 2: Town sites](stage-2-town-sites.md) uses too, so towns line up. Select **Layers > World grid** to see the grid.
 2. Select a town type in **Township**.
@@ -120,7 +126,9 @@ You can change the plan before building:
 
 Selecting **Organic town** in the **Township** list creates a centre of street tiles with curved streets around it. POIs outside the centre stand along these curved streets on flat ground. Each outer POI gets a short road from its own drive or car park to the street.
 
-<!-- Picture: An organic town seen from above, pointing to the centre of street tiles, the curved outer streets and outer POIs with short roads. -->
+<img src="../images/manual/organic-town.png" alt="An organic town with street tiles in the middle and curved streets around them" width="640">
+
+**A:** A curved street. **B:** The centre of street tiles. **C:** POIs along the curved streets.
 
 1. Drag a rectangle of at least 6 by 6 tiles (900 by 900 m). The centre uses the tiles in the middle.
 2. Select **Organic town** in **Township**.
