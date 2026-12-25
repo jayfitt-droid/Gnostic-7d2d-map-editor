@@ -1,8 +1,10 @@
+using System.Text;
+using System.Text.RegularExpressions;
 using MapEditor.Core;
 
 namespace MapEditor.Core.Tests;
 
-public sealed class UserManualTests
+public sealed partial class UserManualTests
 {
     [Theory]
     [InlineData("2.8.0", "v2.8.0")]
@@ -30,30 +32,89 @@ public sealed class UserManualTests
     }
 
     [Theory]
-    [InlineData(UserManual.FeatureHeading, "stage-3-water--landforms-lakes-rivers-canyons-craters")]
-    [InlineData(UserManual.WildernessHeading, "stage-5-wilderness-pois-pois-and-gravel-roads")]
-    [InlineData("A_B - C\tD", "a_b---cd")]
-    public void AnchorKeepsSpacesHyphensAndUnderscores(string heading, string anchor)
+    [InlineData(UserManual.TerrainPage, "Stage 1: Terrain")]
+    [InlineData(UserManual.TownPage, "Stage 2: Town sites")]
+    [InlineData(UserManual.FeaturePage, "Stage 3: Water & landforms")]
+    [InlineData(UserManual.HighwayPage, "Stage 4: Highways")]
+    [InlineData(UserManual.WildernessPage, "Stage 5: Wilderness POIs")]
+    [InlineData(UserManual.SpawnPage, "Stage 6: Spawn points")]
+    public void StageHelpOpensItsPage(string page, string title)
     {
-        Assert.Equal(anchor, UserManual.Anchor(heading));
-        Assert.Equal($"{UserManual.Url("2.8.0")}#{anchor}", UserManual.Url("2.8.0", heading));
+        Assert.Equal($"{UserManual.Repository}/blob/v2.10.0/docs/manual/{page}", UserManual.Url("2.10.0", page));
+        Assert.Equal($"# {title}", File.ReadLines(Path.Combine(Root, "docs", "manual", page)).First());
+    }
+
+    /// <summary>Every relative link in the README and the docs leads to a file, and to a heading in it.</summary>
+    [Fact]
+    public void LinksInTheDocsWork()
+    {
+        string docs = Path.Combine(Root, "docs");
+        string[] files = [Path.Combine(Root, "README.md"), .. Directory.GetFiles(docs, "*.md"),
+            .. Directory.GetFiles(Path.Combine(docs, "manual"), "*.md")];
+        var broken = new List<string>();
+        foreach (string file in files)
+            foreach (Match link in LinkPattern().Matches(File.ReadAllText(file)))
+            {
+                string target = link.Groups[1].Value;
+                if (target.Contains(':')) continue;
+                string[] parts = target.Split('#', 2);
+                string path = parts[0].Length == 0 ? file : Path.GetFullPath(Path.Combine(Path.GetDirectoryName(file)!, parts[0]));
+                bool works = parts.Length == 1 ? Path.Exists(path) : File.Exists(path) && Anchors(path).Contains(parts[1]);
+                if (!works) broken.Add($"{Path.GetFileName(file)}: {target}");
+            }
+
+        Assert.Empty(broken);
+    }
+
+    /// <summary>A note for a picture that is still to come is an HTML comment, so readers don't see it.</summary>
+    [Fact]
+    public void PictureNotesAreHidden() =>
+        Assert.All(Directory.GetFiles(Path.Combine(Root, "docs", "manual"), "*.md"),
+            page => Assert.DoesNotContain("**Picture:**", File.ReadAllText(page)));
+
+    [Fact]
+    public void ContentsPageLinksToEveryPage()
+    {
+        string contents = File.ReadAllText(Path.Combine(Root, "docs", "USER-MANUAL.md"));
+        Assert.All(Directory.GetFiles(Path.Combine(Root, "docs", "manual"), "*.md"),
+            page => Assert.Contains($"](manual/{Path.GetFileName(page)})", contents));
     }
 
     [Theory]
-    [InlineData(UserManual.TerrainHeading)]
-    [InlineData(UserManual.TownHeading)]
-    [InlineData(UserManual.FeatureHeading)]
-    [InlineData(UserManual.HighwayHeading)]
-    [InlineData(UserManual.WildernessHeading)]
-    [InlineData(UserManual.SpawnHeading)]
-    public void StageHeadingExistsInTheManual(string heading)
+    [InlineData("Stage 3: Water & landforms", "stage-3-water--landforms")]
+    [InlineData("A_B - C\tD", "a_b---cd")]
+    public void AnchorKeepsSpacesHyphensAndUnderscores(string heading, string anchor) => Assert.Equal(anchor, Anchor(heading));
+
+    private static string Root { get; } = FindRoot();
+
+    private static string FindRoot()
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "MapEditor.slnx")))
             directory = directory.Parent;
 
         Assert.NotNull(directory);
-        string manualPath = Path.Combine(directory.FullName, "docs", "USER-MANUAL.md");
-        Assert.Contains($"### {heading}", File.ReadLines(manualPath));
+        return directory.FullName;
     }
+
+    private static HashSet<string> Anchors(string path) =>
+        [.. File.ReadLines(path).Where(line => line.StartsWith('#')).Select(line => Anchor(line.TrimStart('#').Trim()))];
+
+    /// <summary>The anchor that GitHub gives a heading.</summary>
+    private static string Anchor(string heading)
+    {
+        var anchor = new StringBuilder(heading.Length);
+        foreach (Rune character in heading.ToLowerInvariant().EnumerateRunes())
+        {
+            if (character.Value == ' ')
+                anchor.Append('-');
+            else if (Rune.IsLetterOrDigit(character) || character.Value is '-' or '_')
+                anchor.Append(character.ToString());
+        }
+
+        return anchor.ToString();
+    }
+
+    [GeneratedRegex(@"\]\(([^)\s]+)\)")]
+    private static partial Regex LinkPattern();
 }

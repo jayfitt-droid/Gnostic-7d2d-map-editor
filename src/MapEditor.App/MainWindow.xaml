@@ -3246,7 +3246,7 @@
                                             <TextBlock Text="Current layout keeps your biome layout. With a layout choice, Selected area keeps the existing layout. Mountain stamps can change the biomes they cover. Repaint biomes paints on the current ground. Select Also repaint under towns to paint the biomes under existing towns." Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                             <TextBlock Text="By height uses the Plains, Hills and Mountains values. It paints the bands after making the ground. Band heights start at the project's sea level. With a layout, you can set a mix for each biome in Biome overrides." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,6,0,0" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TerrainHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TerrainPage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <DockPanel Margin="0,8,0,8">
@@ -3514,7 +3514,7 @@
                                             <TextBlock Text="How many towns of each type, and how big each can grow. Size is counted in street tiles (one tile is 150 m); the estimate shows roughly how wide that is. Starts at the game's numbers for this world size." Style="{StaticResource HintText}" TextWrapping="Wrap" Margin="0,0,0,4" />
                                             <TextBlock Text="Apart and Biomes are in Spacing &amp; biomes. Apart: the fewest street tiles to another town. Biomes: where a town may start (forest, burntforest, desert, snow, wasteland); empty for the game's list." Style="{StaticResource HintText}" TextWrapping="Wrap" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TownHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.TownPage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel>
                                             <StackPanel IsEnabled="{Binding Generate.CanEdit}">
@@ -3769,7 +3769,7 @@
                                                     Visibility="{Binding IsChecked, ElementName=FeatureHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="The table starts with the game's counts and scales for this world size. If a feature does not fit, the editor leaves it out." Style="{StaticResource SettingsHint}" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.FeatureHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.FeaturePage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <Grid Margin="0,4,0,8">
@@ -3891,7 +3891,7 @@
                                                     Visibility="{Binding IsChecked, ElementName=HighwayHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="Joins the towns the game's way: each gateway to the cheapest of its three nearest towns, rings round big cities, gravel roads from towns without gateways." Style="{StaticResource SettingsHint}" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.HighwayHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.HighwayPage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <TextBlock Text="Connections" Style="{StaticResource SettingsHeading}" Margin="0,4,0,8" />
@@ -3942,7 +3942,7 @@
                                                     Visibility="{Binding IsChecked, ElementName=WildernessHelpToggle, Converter={StaticResource BoolToVisibility}}">
                                             <TextBlock Text="The game's way: in each biome, free 150 m cells far from towns go first, each getting the best scoring wilderness POI that fits on dry, flat-enough ground of one biome." Style="{StaticResource SettingsHint}" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.WildernessHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.WildernessPage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}" Margin="0,0,0,8">
                                             <Grid Margin="0,4,0,8">
@@ -4077,7 +4077,7 @@
                                             <TextBlock Text="The game's way: along stage 5's gravel roads, next to tier 0 and 1 POIs, near a trader of the same biome, 60 m apart; then the free cells nearest a trader until there are enough. Traders come from Build towns in stage 2." Style="{StaticResource SettingsHint}" Margin="0,0,0,4" />
                                             <TextBlock Text="The gravel roads from stage 5 get spawns first, often more than the minimum. Set Maximum to limit them." Style="{StaticResource SettingsHint}" />
                                             <Button Content="Read more in the manual" Style="{StaticResource SettingsLinkButton}"
-                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.SpawnHeading}" Click="UserManual_Click" />
+                                                    HorizontalAlignment="Left" Tag="{x:Static core:UserManual.SpawnPage}" Click="UserManual_Click" />
                                         </StackPanel>
                                         <StackPanel IsEnabled="{Binding Generate.CanEdit}">
                                             <Grid Margin="0,4,0,8">

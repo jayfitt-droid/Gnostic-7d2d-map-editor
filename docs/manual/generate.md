@@ -1,0 +1,132 @@
+# The Generate panel
+
+The **Generate** tab makes a world in six stages, the way the game's world generator does.
+
+## Make the whole world in one run
+
+1. Check the game folder under **Edit > Game Folder**.
+2. Set the options of the stages you want.
+3. Click **Generate all** at the top of the panel.
+4. If the editor asks to replace the terrain, click **Generate terrain**.
+
+The status bar shows the current stage. Click **Cancel** to stop the run. Finished steps stay. Press **Ctrl+Z** to undo one step.
+
+When some stages are done, the button says **Generate remaining**. Clicking it runs the stages that still need to run, including stages that an earlier stage made out of date.
+
+### Good to know: Make the whole world in one run
+
+- **Stage 1 and Stage 2:** [Stage 1: Terrain](stage-1-terrain.md) uses the whole map. [Stage 2: Town sites](stage-2-town-sites.md) plans and builds in two undo steps, and builds an existing town plan as it is.
+- **Existing road plan:** An existing road plan from [Stage 4: Highways](stage-4-highways.md) is built with your changes, unless an earlier stage must run and clears it.
+- **Stages that placed nothing:** A stage that ran and placed nothing counts as done.
+- **Skipped stages:** The run skips town sites if all counts of towns and POI groups (sets of ready-made buildings placed as one piece) are zero. It skips water and landforms if all counts are zero. It skips wilderness POIs (points of interest: buildings or places in the game) if **Multiplier** is 0%.
+
+## The six stages
+
+Run the stages in order from 1 to 6, because a later stage uses the result of earlier ones. If a stage cannot run, a message says why.
+
+| Stage | What it makes | What it needs | When you can skip it |
+| --- | --- | --- | --- |
+| [Stage 1: Terrain](stage-1-terrain.md) | Plains, hills and mountains. | A biome map (the environment types across the world). | Keep the existing ground or shape it yourself. |
+| [Stage 2: Town sites](stage-2-town-sites.md) | Towns and cities with traders. | Nothing. | No towns, or draw them with the [**Town**](tools-roads-bridges-towns.md) tool. |
+| [Stage 3: Water & landforms](stage-3-water-and-landforms.md) | Lakes, rivers, canyons and craters. | Nothing. | None of these, or use **Water fill**. |
+| [Stage 4: Highways](stage-4-highways.md) | Asphalt highways between towns. | Towns in the world (Stage 2, the **Town** tool or an opened world). | No highways, or draw roads yourself. |
+| [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) | POIs outside towns, with gravel roads. | Nothing. Its gravel roads join any road. | None, or place POIs yourself. |
+| [Stage 6: Spawn points](stage-6-spawn-points.md) | Where players start. | Traders in the world (Stage 2, the **Trader** tool or an opened world) for spawns along gravel roads. | Place spawn points yourself. |
+
+## The parts of the panel
+
+<!-- Picture: The **Generate** panel, pointing to the six stage buttons and status marks at the top, **Seed**, **Help**, the status line, closed setting groups and the stage buttons at the bottom. -->
+
+Click a stage at the top to open it. With the keyboard, press **Tab** to move to the stage selector, then use the arrow keys.
+
+Point at a stage to read its status. Each stage shows one of three marks:
+
+- Green check: **Done**
+- Amber exclamation mark: **Needs attention**
+- Outlined circle: **Nothing placed**
+
+Below the stage selector, you see the stage's **Seed** and **Help**. In **Help**, **Read more in the manual** opens the page for that stage.
+
+Next is a status line showing what the stage did last. Point at it to read the full text.
+
+Below the status line are the stage's settings. Closed groups show a summary. The stage buttons stay at the bottom.
+
+Settings and buttons are unavailable while the editor is busy running a stage, saving or working on a heightmap. You can still choose a stage and read its help.
+
+### Good to know: The parts of the panel
+
+- **When a stage changes others:** A stage can change other stages. For example, new terrain takes down towns. The full text of every stage that changed goes to the **Messages** panel. Undo and redo do not repeat it.
+- **Stage 4 mark with no towns:** If [Stage 4: Highways](stage-4-highways.md) placed nothing because there are no towns, running an earlier stage that builds no town does not change its mark.
+
+## Buttons that most stages have
+
+| Button | What it does |
+| --- | --- |
+| **Generate terrain**, **Generate features**, **Generate POIs**, **Generate spawns** | Removes the last result of the stage and makes a new one as one undo step. Items you placed by hand with a stage's map tool stay. ([Stage 2: Town sites](stage-2-town-sites.md) and [Stage 4: Highways](stage-4-highways.md) plan first, then build.) |
+| **Re-roll** | Does the same as the generate button with a new seed. |
+| Remove command under **More actions** (**...**) | Removes the stage's result and puts back the ground as one undo step. In [Stage 3: Water & landforms](stage-3-water-and-landforms.md), it also removes features placed by hand. |
+| **Reset to game values** | Sets the stage to the game's values for this world size. Keeps the seed. |
+| **Cancel** | Stops a running stage. A progress bar shows while it runs. |
+
+## Seeds
+
+A seed controls random choices. The same seeds and settings always make the same world.
+
+- **All stages at once:** Open **World settings** at the top of the panel (it is closed at first). Changing **World seed** or clicking **Re-roll** there sets the seed of every stage.
+- **One stage at a time:** A stage's own **Seed** and **Re-roll** change only that stage.
+- **Cancelling and undoing:** If you cancel a run, the old seed stays. Undo restores the previous seed, even when the run placed nothing.
+
+## Presets
+
+A preset is a saved set of **Generate** settings under **World settings > World preset**.
+
+### Use a preset
+
+1. Open **World settings** at the top of the panel.
+2. Select a preset in **World preset**.
+3. Click **Use**. Your seeds and map edges stay.
+
+### Save, replace or delete a preset
+
+Click **World preset actions** (**...**) to manage saved presets:
+
+- **Save as new preset...:** Type a name, then click **Save** or press **Enter**. Click **Cancel** or press **Esc** to close.
+- **Replace saved preset:** Replaces the selected saved preset with the current settings.
+- **Delete preset:** Deletes the selected saved preset.
+
+### Built-in presets
+
+Built-in presets start from the game's settings for your world size. A street tile is a square piece of a town's street layout. A causeway is a low bank of ground carrying a road over water.
+
+| Preset | What it sets |
+| --- | --- |
+| **Game defaults** | The game's own settings. |
+| **Big cities** | Half the towns, each with up to 2.5 times the street tiles. |
+| **Many cities** | 2.5 times the towns, with the game's street tile limits. |
+| **Many small towns** | 150% of the towns and roadside stops. The largest size is 60% of the game's limit, never below the minimum. |
+| **Road trip** | Twice the roadside stops, highways with more bends, two highways allowed between the same towns, and shortcut bridges. |
+| **Frontier** | Half the towns, 150% of the roadside stops, more and harder wilderness POIs, and gravel roads up to 1.5 km. |
+| **Easy start** | Easier wilderness POIs, a trader in each town, and at least 20 spawns in all biomes, near roads and within 1.2 km of a trader. |
+| **Hardcore** | 70% of the towns, more and harder wilderness POIs, and twice the craters. |
+| **Rugged** | Plains 1, hills 3 and mountains 6. Adds lakes on mountains and three times the canyons. |
+| **Flatlands** | Plains 7, hills 3 and no mountains. Half the canyons. |
+| **Waterways** | Long rivers of up to 12 stamps, twice the lakes and rivers, and causeways up to 100 m. |
+
+### Good to know: Presets
+
+- **Protected built-in presets:** Built-in presets cannot be replaced or deleted. A new preset needs a different name from any built-in preset, and upper-case and lower-case letters count as the same.
+- **Matching names:** A saved preset with the name of a built-in preset gets ` (saved)` added to its name.
+
+## Use stages and tools together
+
+Stages and map tools change the same world, in any mix.
+
+For example, you can:
+
+- Generate terrain, then use **Raise** and **Smooth** on one area.
+- Draw a city with [**Town**](tools-roads-bridges-towns.md), then run [Stage 4: Highways](stage-4-highways.md) to connect it.
+- Place a trader, then run [Stage 6: Spawn points](stage-6-spawn-points.md) so spawns use it.
+- Draw a road, then run [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) so its gravel roads join your road.
+- Open a world from the game and run only Stage 6 for new spawns.
+
+You can run a stage again later without losing other stages or your own work. [Stage 1: Terrain](stage-1-terrain.md) is different: new terrain removes what stands on it.
