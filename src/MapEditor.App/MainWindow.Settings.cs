@@ -44,8 +44,11 @@ public partial class MainWindow
             Window owner = app.Windows.OfType<Window>().FirstOrDefault(window => window.IsActive)
                 ?? (_settingsDialog is { IsVisible: true } dialog ? dialog : this);
             var answer = ThemedMessageBox.Show(owner,
-                $"This game folder has extra prefabs: {string.Join(" and ", sources)}. Should the editor use them? "
-                + "If you don't use them, the generator doesn't place them and the prefab list doesn't show them. To change this later, open Edit > Settings... > Prefabs.",
+                new("Use the extra prefabs?", $"This game folder has extra prefabs: {string.Join(" and ", sources)}.")
+                {
+                    Body = "If you don't use them, the generator doesn't place them and the prefab list doesn't show them. "
+                        + "To change this later, open Edit > Settings... > Prefabs.",
+                },
                 "Prefab Sources", MessageBoxButton.YesNo, MessageBoxImage.Question, ["Use them", "Don't use them"],
                 defaultResult: MessageBoxResult.Yes, dismissResult: MessageBoxResult.Yes);
             var enabled = PrefabSources.All;
@@ -87,7 +90,7 @@ public partial class MainWindow
         if (dialog.ShowDialog(owner) != true) return;
         if (WorldBackup.FolderError(dialog.FolderName, UserData.GeneratedWorldsDir, UserData.SavesDir) is { } error)
         {
-            ThemedMessageBox.Show(owner, error, "World Backup Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageBox.Show(owner, new("Can't use this backup folder", "The backup folder wasn't changed.") { Box = error }, "World Backup Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
         _settings.WorldBackupFolder = WorldFiles.SameFolder(dialog.FolderName, WorldBackup.DefaultFolder())
@@ -132,7 +135,7 @@ public partial class MainWindow
 
         // The restart and any save prompt run after the Settings dialog closes.
         if (theme == AppSettings.ModernTheme == _vm.IsModernTheme) return false;
-        if (ThemedMessageBox.Show(owner, $"The {theme} theme starts when the editor restarts. Restart now?", "Theme",
+        if (ThemedMessageBox.Show(owner, new("Restart the editor now?", "The ", theme, " theme starts when the editor restarts."), "Theme",
                 MessageBoxButton.YesNo, MessageBoxImage.Question, ["Restart now", "Later"]) != MessageBoxResult.Yes)
             return false;
         if (!_documentController.Activity.MustWaitToClose) return true;

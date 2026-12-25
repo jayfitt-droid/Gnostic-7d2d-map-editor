@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text;
 using System.Xml;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Messages;
 
 namespace MapEditor.Core.IO;
 
@@ -159,18 +160,16 @@ public static class MapBundle
                 StringComparison.OrdinalIgnoreCase));
 
     /// <summary>The save confirmation for excluded prefabs, or null when no prefabs were excluded.</summary>
-    public static string? LeftOutWarning(IReadOnlyList<LeftOutMod> leftOut)
+    public static MessageBoxContent? LeftOutWarning(IReadOnlyList<LeftOutMod> leftOut)
     {
         if (leftOut.Count == 0) return null;
-        var text = new StringBuilder("The package will leave out prefabs from:\n");
-        foreach (var group in leftOut)
+        return new("Package the maps anyway?", "Some prefabs won't be in the package.")
         {
-            int count = group.Prefabs.Count;
-            text.Append($"\n{group.Label} ({count} prefab{(count == 1 ? "" : "s")})");
-        }
-        if (leftOut.Any(group => group.Mod is not null))
-            text.Append("\n\nPlayers must install the listed mods.");
-        return text.Append("\n\nPackage the maps anyway?").ToString();
+            BoxTitle = "The package will leave out prefabs from:",
+            Box = string.Join("\n", leftOut.Select(group =>
+                $"{group.Label} ({group.Prefabs.Count} prefab{(group.Prefabs.Count == 1 ? "" : "s")})")),
+            Body = leftOut.Any(group => group.Mod is not null) ? "Players must install the listed mods." : "",
+        };
     }
 
     /// <summary>Every file in the prefab's folder that shares its base name (name.tts, name.xml, name.blocks.nim ...).</summary>

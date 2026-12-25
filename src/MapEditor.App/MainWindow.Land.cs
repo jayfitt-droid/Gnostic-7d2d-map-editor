@@ -105,8 +105,11 @@ public partial class MainWindow
     {
         var builtDrawing = _projectSettings.Generator?.Terrain.Shape.Drawing;
         if (_landTools.UndoName is null && _projectSettings.LandDraft?.SameLand(builtDrawing) != false) return true;
-        return ThemedMessageBox.Show(this, "Discard the changes in Land mode?", "Land Mode",
-            MessageBoxButton.OKCancel, MessageBoxImage.Question) == MessageBoxResult.OK;
+        return ThemedMessageBox.Show(this, new("Discard your land edits?",
+                _newLandWorld ? "This closes Land mode and the new world." : "This closes Land mode.")
+            {
+                BoxTitle = "The changes to the land drawing will be lost.",
+            }, "Land Mode", MessageBoxButton.OKCancel, MessageBoxImage.Question, ["Discard edits", "Keep editing"]) == MessageBoxResult.OK;
     }
 
     private void LandHistoryChanged(object? sender, EventArgs e)
@@ -133,7 +136,7 @@ public partial class MainWindow
             Filter = "PNG and JPEG pictures|*.png;*.jpg;*.jpeg",
         };
         if (dialog.ShowDialog(this) != true) return;
-        if (_landTools.HasPicture && !ConfirmPictureChange("Replace the current guide picture?")) return;
+        if (_landTools.HasPicture && !ConfirmPictureChange("Replace the guide picture?", "The new picture takes the place of the current one.", "Replace picture")) return;
         try
         {
             if (await _landTools.ImportPicture(dialog.FileName)) Map.Focus();
@@ -141,11 +144,14 @@ public partial class MainWindow
         catch (Exception ex) when (ex is InvalidDataException or UnauthorizedAccessException
             or IOException)
         {
-            ThemedMessageBox.Show(this, ex.Message, "Import Picture", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageBox.Show(this, new("Couldn't import the picture", "There was a problem with ", Path.GetFileName(dialog.FileName), ".")
+            {
+                Box = ex.Message,
+            }, "Import Picture", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
         catch (Exception ex) when (LandToolController.IsDecodeError(ex))
         {
-            ThemedMessageBox.Show(this, "Could not read the picture. Choose a valid PNG or JPEG.",
+            ThemedMessageBox.Show(this, new("Couldn't read the picture", "Choose a valid PNG or JPEG."),
                 "Import Picture", MessageBoxButton.OK, MessageBoxImage.Warning);
         }
     }
@@ -172,12 +178,12 @@ public partial class MainWindow
 
     private void RemoveLandPicture_Click(object sender, RoutedEventArgs e)
     {
-        if (ConfirmPictureChange("Remove the guide picture?")) _landTools.RemovePicture();
+        if (ConfirmPictureChange("Remove the guide picture?", "The land you drew stays.", "Remove picture")) _landTools.RemovePicture();
     }
 
-    private bool ConfirmPictureChange(string message) =>
-        ThemedMessageBox.Show(this, message, "Guide Picture", MessageBoxButton.OKCancel,
-            MessageBoxImage.Question) == MessageBoxResult.OK;
+    private bool ConfirmPictureChange(string question, string line, string action) =>
+        ThemedMessageBox.Show(this, new(question, line), "Guide Picture", MessageBoxButton.OKCancel,
+            MessageBoxImage.Question, [action, "Cancel"]) == MessageBoxResult.OK;
 
     private void RerollLandBox_Click(object sender, RoutedEventArgs e) => _landTools.Reroll();
 

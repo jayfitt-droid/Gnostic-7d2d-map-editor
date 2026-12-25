@@ -154,7 +154,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         var install = GameInstall.Open(Game);
         string folder = Path.Combine(_root, name);
 
-        string? warning = install.UserDataFolderWarning(folder + Path.DirectorySeparatorChar);
+        string? warning = install.UserDataFolderWarning(folder + Path.DirectorySeparatorChar)?.ToText();
 
         Assert.NotNull(warning);
         Assert.Contains($"\"{folder}\" is a Mods folder", warning);
@@ -167,8 +167,8 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         var install = GameInstall.Open(Game);
         string child = Path.Combine(Game.ToUpperInvariant(), "Data", "Saves");
 
-        Assert.Contains($"\"{Game}\" is the game folder", install.UserDataFolderWarning(Game));
-        string? warning = install.UserDataFolderWarning(child + Path.DirectorySeparatorChar);
+        Assert.Contains($"\"{Game}\" is the game folder", install.UserDataFolderWarning(Game)!.ToText());
+        string? warning = install.UserDataFolderWarning(child + Path.DirectorySeparatorChar)?.ToText();
         Assert.NotNull(warning);
         Assert.Contains($"\"{child}\" is inside the game folder \"{Game}\"", warning);
         Assert.Contains($"The default user data folder is \"{GameUserData.Default.Root}\"", warning);
@@ -182,7 +182,7 @@ public sealed class GameInstallCompatibilityTests : IDisposable
 
         Assert.Null(install.UserDataFolderWarning(Game));
         Assert.Contains($"The Mod Launcher uses the game folder \"{Game}\"",
-            install.UserDataFolderWarning(install.ModsDir));
+            install.UserDataFolderWarning(install.ModsDir)!.ToText());
     }
 
     [Fact]
@@ -194,9 +194,9 @@ public sealed class GameInstallCompatibilityTests : IDisposable
         Write(Path.Combine(otherConfig, "rwgmixer.xml"), "<rwgmixer />");
         var install = GameInstall.Open(Game);
 
-        Assert.Contains($"\"{otherGame}\" is another game's folder", install.UserDataFolderWarning(otherGame));
+        Assert.Contains($"\"{otherGame}\" is another game's folder", install.UserDataFolderWarning(otherGame)!.ToText());
         Assert.Contains($"inside the game folder \"{otherGame}\"",
-            install.UserDataFolderWarning(Path.Combine(otherGame, "player data", "nested")));
+            install.UserDataFolderWarning(Path.Combine(otherGame, "player data", "nested"))!.ToText());
     }
 
     [Fact]

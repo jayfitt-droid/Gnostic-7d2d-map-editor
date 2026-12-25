@@ -94,7 +94,8 @@ public partial class MainWindow
             {
                 _vm.Report("Export cancelled. Could not calculate the rebuild area.", MessageKind.Error);
                 if (!_closeWhenIdle)
-                    ThemedMessageBox.Show(this, ex.Message, "Rebuild changed chunks in the open save",
+                    ThemedMessageBox.Show(this, new("Couldn't calculate the rebuild area", "The export was cancelled.") { Box = ex.Message },
+                        "Rebuild changed chunks in the open save",
                         MessageBoxButton.OK, MessageBoxImage.Error);
                 return null;
             }

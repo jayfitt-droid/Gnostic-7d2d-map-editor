@@ -196,18 +196,21 @@ public sealed partial class PackageDialog : Window
         var worlds = SelectedWorlds();
         var info = Info();
         if (_plan.Missing.Count > 0 && ThemedMessageBox.Show(this,
-                $"{_plan.Missing.Count} prefab{(_plan.Missing.Count == 1 ? " is" : "s are")} used by the maps but found nowhere:\n\n"
-                + string.Join(", ", _plan.Missing) + "\n\nPackage the maps anyway?",
-                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                new("Package the maps anyway?", "Some prefabs won't be in the package.")
+                {
+                    BoxTitle = $"{_plan.Missing.Count} prefab{(_plan.Missing.Count == 1 ? " is" : "s are")} used by the maps but found nowhere:",
+                    Box = string.Join(", ", _plan.Missing),
+                },
+                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning, ["Package anyway", "Cancel"]) != MessageBoxResult.Yes) return;
 
         if (MapBundle.LeftOutWarning(_plan.LeftOut) is { } warning && ThemedMessageBox.Show(this, warning,
-                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+                "Package Maps", MessageBoxButton.YesNo, MessageBoxImage.Warning, ["Package anyway", "Cancel"]) != MessageBoxResult.Yes) return;
 
         string? config = ConfigBox.Text.Trim() is { Length: > 0 } c ? c : null;
         string? configFolder = WorldPickerRow.NormalizeFolder(config);
         if (config is not null && !Directory.Exists(configFolder))
         {
-            ThemedMessageBox.Show(this, "The Config folder doesn't exist.", "Package Maps", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new("The Config folder doesn't exist", "Choose another folder, or clear the field.") { Box = config }, "Package Maps", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
 

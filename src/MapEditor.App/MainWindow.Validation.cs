@@ -93,7 +93,10 @@ public partial class MainWindow
         catch (Exception ex) when (IsWriteError(ex))
         {
             _vm.Report("Teleport list not saved", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Save Teleport List", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new("Couldn't save the teleport list", "There was a problem with ", Path.GetFileName(save.FileName), ".")
+            {
+                Box = ex.Message,
+            }, "Save Teleport List", MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }
 

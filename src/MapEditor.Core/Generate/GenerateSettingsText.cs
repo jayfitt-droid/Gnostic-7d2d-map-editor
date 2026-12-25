@@ -1,3 +1,5 @@
+using MapEditor.Core.Messages;
+
 namespace MapEditor.Core.Generate;
 
 public sealed record WildernessRequestRow(string Biome, int Count, double Fraction);
@@ -113,10 +115,16 @@ public static class GenerateSettingsText
             + (groups.Count > 0 ? " in the towns." : ".");
     }
 
-    /// <summary>What the question before a new town plan says about the built towns and groups; empty for none.</summary>
-    public static string TakeDownForPlan(int towns, int groups) => towns + groups == 0 ? ""
-        : $"The editor will take down {TownsAndGroups(towns, groups, "built")}. "
-          + (groups > 0 ? "POI groups you placed by hand stay. " : "");
+    /// <summary>The question before a new town plan takes down the built towns and groups, and the later stages.</summary>
+    public static MessageBoxContent ReplanTownsQuestion(int towns, int groups, bool reroll) =>
+        new(reroll ? "Re-roll the towns?" : "Plan the towns again?", "Undo (Ctrl+Z) puts everything back.")
+        {
+            BoxTitle = "The editor will remove:",
+            Box = (towns + groups == 0 ? "" : $"• {TownsAndGroups(towns, groups, "built")}\n")
+                + "• Generated lakes, rivers, canyons and craters\n"
+                + "• Any highways, wilderness POIs and spawns placed by Generate",
+            Body = $"Features{(groups > 0 ? " and POI groups" : "")} you placed by hand stay.",
+        };
 
     /// <summary>"2 towns and 1 POI group were taken down", or empty for none.</summary>
     public static string TownsDown(int towns, int groups, string did, string kind = "") => towns + groups == 0 ? ""

@@ -221,7 +221,8 @@ public partial class MainWindow
     {
         if (FeatureStage.Order.All(k => _vm.Stamps.WithPrefix(FeatureStage.StampPrefix(k)).Count == 0))
         {
-            ThemedMessageBox.Show(this, "Features are made from the game's own lake, river, canyon and crater stamps, and none were found. Set the game folder under Edit > Game Folder.",
+            ThemedMessageBox.Show(this, new("Couldn't find the feature stamps",
+                    "Features are made from the game's own lake, river, canyon and crater stamps.") { Body = "Set the game folder under Edit > Game Folder." },
                 "Features", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
@@ -478,7 +479,10 @@ public partial class MainWindow
     {
         if (!_vm.GeneratorPrefabs.All.Any(p => p.HasTag("wilderness")))
         {
-            ThemedMessageBox.Show(this, "No enabled prefabs have the wilderness tag. Check Edit > Settings... > Prefabs or set the game folder under Edit > Game Folder.",
+            ThemedMessageBox.Show(this, new("Couldn't find any wilderness POIs", "No enabled prefabs have the wilderness tag.")
+                {
+                    Body = "Check Edit > Settings... > Prefabs or set the game folder under Edit > Game Folder.",
+                },
                 "Wilderness POIs", MessageBoxButton.OK, MessageBoxImage.Information);
             return false;
         }
@@ -774,12 +778,13 @@ public partial class MainWindow
         var areaSites = area is null ? null : gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region);
         // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
         bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
-        string? question = TerrainRunQuestion.Build(new(action, builtTowns, plannedToClear, areaSites,
+        var question = TerrainRunQuestion.Build(new(world.Name, builtTowns, plannedToClear, areaSites,
             hasFeatures, hasRoads, hasWild, spawnsLater, hasOther,
             world.Prefabs.Any(p => p.Group is { } placed && !groupsDown.Contains(placed)))
-            { BuiltGroups = groupsDown.Count, PlannedGroups = groupSites });
+            { BuildsWorld = drawing is not null, BuiltGroups = groupsDown.Count, PlannedGroups = groupSites });
         if (question is not null && ThemedMessageBox.Show(this, question,
-                drawing is null ? "Generate Terrain" : action, MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                drawing is null ? "Generate Terrain" : action, MessageBoxButton.OKCancel, MessageBoxImage.Question, [action, "Cancel"],
+                artwork: drawing is null ? MessageArtwork.Mountains : MessageArtwork.OfKind) != MessageBoxResult.OK)
             return false;
         if (!CanResumeWorldWork(world, ownsBusyState: batch is not null)) return false;
         var seeds = reroll?.Invoke(GeneratorSeeds.Of(g.Settings));
@@ -878,7 +883,10 @@ public partial class MainWindow
         var stamps = _vm.Stamps;
         if (stamps.WithPrefix("plains").Count + stamps.WithPrefix("hills").Count + stamps.WithPrefix("mountains").Count > 0)
             return true;
-        ThemedMessageBox.Show(this, "The terrain is made from the game's own stamps, and none were found. Set the game folder under Edit > Game Folder.",
+        ThemedMessageBox.Show(this, new("Couldn't find the terrain stamps", "The terrain is made from the game's own stamps.")
+            {
+                Body = "Set the game folder under Edit > Game Folder.",
+            },
             "Generate Terrain", MessageBoxButton.OK, MessageBoxImage.Information);
         return false;
     }

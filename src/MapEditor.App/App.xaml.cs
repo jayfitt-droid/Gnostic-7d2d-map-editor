@@ -72,7 +72,10 @@ public partial class App : Application
         // A failing render repeats every frame; tell the user once rather than flooding them with dialogs.
         if (_reportedError) return;
         _reportedError = true;
-        ThemedMessageBox.Show(MainWindow, $"Something went wrong:\n\n{e.Exception.Message}\n\nDetails were written to {CrashLogPath}.",
-            ProductName, MessageBoxButton.OK, MessageBoxImage.Error);
+        ThemedMessageBox.Show(MainWindow, new("Something went wrong", "The editor ran into an unexpected error.")
+            {
+                Box = e.Exception.Message,
+                Body = $"Details were written to {CrashLogPath}.",
+            }, ProductName, MessageBoxButton.OK, MessageBoxImage.Error);
     }
 }

@@ -161,7 +161,7 @@ public partial class MainWindow
         {
             _vm.Status = string.Empty;
             Activate();
-            ThemedMessageBox.Show(this, message, "Gnostic Game Link", MessageBoxButton.OK, MessageBoxImage.Warning);
+            ThemedMessageBox.Show(this, new("Couldn't connect to the game", message), "Gnostic Game Link", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -170,12 +170,17 @@ public partial class MainWindow
 
     private bool ConfirmGameLinkWorld(string? exportFolder, string runningWorld, string title, string action)
     {
-        string world = runningWorld.Length == 0 ? "an unnamed world" : $"'{runningWorld}'";
-        string message = GameLinkWorld.ExportName(exportFolder) is { } exported
-            ? $"The game has {world} open. This world was last exported to '{exported}'."
-            : $"The game has {world} open. This project has no export folder yet.";
+        const string heading = "Use the world that's open in the game?";
+        var content = (runningWorld.Length == 0
+            ? new MessageBoxContent(heading, "The game has an unnamed world open.")
+            : new MessageBoxContent(heading, "The game has ", runningWorld, " open.")) with
+        {
+            BoxTitle = GameLinkWorld.ExportName(exportFolder) is { } exported
+                ? $"This world was last exported to '{exported}'."
+                : "This project has no export folder yet.",
+        };
         Activate();
-        return ThemedMessageBox.Show(this, message, title, MessageBoxButton.OKCancel,
+        return ThemedMessageBox.Show(this, content, title, MessageBoxButton.OKCancel,
             MessageBoxImage.Warning, [action, "Cancel"]) == MessageBoxResult.OK;
     }
 

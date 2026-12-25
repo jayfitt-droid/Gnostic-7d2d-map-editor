@@ -262,12 +262,17 @@ public partial class ExportDialog : Window
         if (CurrentFolder() is not { } folder) return;
         ExportClicked?.Invoke();
         if (_hasErrors &&
-            ThemedMessageBox.Show(this, "The world has errors, so the game may not load it properly. Export it anyway?", "Export World",
-                MessageBoxButton.OKCancel, MessageBoxImage.Warning) != MessageBoxResult.OK)
+            ThemedMessageBox.Show(this, new("Export the world anyway?", "The world has errors.")
+                {
+                    BoxTitle = "The game may not load it properly.",
+                }, "Export World", MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Export anyway", "Cancel"]) != MessageBoxResult.OK)
             return;
         if (File.Exists(Path.Combine(folder, WorldFiles.Height)) &&
-            ThemedMessageBox.Show(this, $"Replace the world in '{Path.GetFileName(folder)}'?", "Export World",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+            ThemedMessageBox.Show(this, new("Replace the world?", "There's already a world in ", Path.GetFileName(folder), ".")
+                {
+                    BoxTitle = "The export replaces the world in this folder:",
+                    Box = folder,
+                }, "Export World", MessageBoxButton.OKCancel, MessageBoxImage.Question, ["Replace world", "Cancel"]) != MessageBoxResult.OK)
             return;
         Folder = folder;
         DialogResult = true;

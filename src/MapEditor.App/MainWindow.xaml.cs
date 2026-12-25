@@ -465,7 +465,10 @@ public partial class MainWindow : Window
 
         if (!GameInstall.IsValid(dialog.FolderName))
         {
-            ThemedMessageBox.Show(owner, "That folder has no Data\\Config\\biomes.xml, so it doesn't look like a 7 Days to Die install.",
+            ThemedMessageBox.Show(owner, new("This doesn't look like the game folder", "That folder has no Data\\Config\\biomes.xml.")
+                {
+                    Body = "Select the 7 Days to Die folder that contains Data.",
+                },
                 "Game Folder", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
@@ -707,7 +710,10 @@ public partial class MainWindow : Window
     {
         if (_install is null)
         {
-            ThemedMessageBox.Show(this, "Set the game folder first (Edit > Game Folder), so the editor can find the game's prefabs and installed mods.",
+            ThemedMessageBox.Show(this, new("Set the game folder first", "The editor needs it to find the game's prefabs and installed mods.")
+                {
+                    Body = "Set the game folder under Edit > Game Folder.",
+                },
                 "Package Maps", MessageBoxButton.OK, MessageBoxImage.Information);
             return;
         }
@@ -930,7 +936,10 @@ public partial class MainWindow : Window
         {
             reading = false;
             _vm.Report("Heightmap import failed", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Import Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new("Couldn't import the heightmap", "There was a problem with ", Path.GetFileName(path), ".")
+            {
+                Box = ex.Message,
+            }, "Import Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
             return;
         }
         finally
@@ -975,7 +984,10 @@ public partial class MainWindow : Window
         {
             exporting = false;
             _vm.Report("Heightmap export failed", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Export Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new("Couldn't export the heightmap", "There was a problem with ", Path.GetFileName(path), ".")
+            {
+                Box = ex.Message,
+            }, "Export Heightmap", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {
@@ -1020,7 +1032,10 @@ public partial class MainWindow : Window
         catch (Exception ex) when (IsWriteError(ex) || ex is OutOfMemoryException)
         {
             _vm.Report("Map image export failed", MessageKind.Error);
-            ThemedMessageBox.Show(this, ex.Message, "Export Map Image", MessageBoxButton.OK, MessageBoxImage.Error);
+            ThemedMessageBox.Show(this, new("Couldn't export the map image", "There was a problem with ", Path.GetFileName(path), ".")
+            {
+                Box = ex.Message,
+            }, "Export Map Image", MessageBoxButton.OK, MessageBoxImage.Error);
         }
         finally
         {

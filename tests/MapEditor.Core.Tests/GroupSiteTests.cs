@@ -789,19 +789,24 @@ public sealed class GroupSiteTests
         Assert.Equal("1 town and 3 POI groups planned: 4 street tiles, 9 POIs, 1 traders in the towns.", GenerateSettingsText.TownPlan(1, 4, 9, 1, sites));
         Assert.Equal("3 POI groups planned: 2 Mall, Port.", GenerateSettingsText.TownPlan(0, 0, 0, 0, sites));
 
-        Assert.Equal("", GenerateSettingsText.TakeDownForPlan(0, 0));
-        Assert.Equal("The editor will take down 1 built town. ", GenerateSettingsText.TakeDownForPlan(1, 0));
-        Assert.Equal("The editor will take down 2 built towns and 1 built POI group. POI groups you placed by hand stay. ", GenerateSettingsText.TakeDownForPlan(2, 1));
-        Assert.Equal("1 planned POI group is not built yet. Roads join only built towns and POI groups.",
-            RoadTownQuestion.Build([], hasBuiltTowns: false, buildPlan: false, plannedGroups: 1)!.Text);
+        const string laterStages = "• Generated lakes, rivers, canyons and craters\n• Any highways, wilderness POIs and spawns placed by Generate";
+        var replan = GenerateSettingsText.ReplanTownsQuestion(0, 0, reroll: false);
+        Assert.Equal(("Plan the towns again?", laterStages), (replan.Heading, replan.Box));
+        Assert.Equal("Undo (Ctrl+Z) puts everything back.", replan.Line);
+        Assert.Equal("Features you placed by hand stay.", replan.Body);
+        replan = GenerateSettingsText.ReplanTownsQuestion(2, 1, reroll: true);
+        Assert.Equal(("Re-roll the towns?", "• 2 built towns and 1 built POI group\n" + laterStages), (replan.Heading, replan.Box));
+        Assert.Equal("Features and POI groups you placed by hand stay.", replan.Body);
+        Assert.Equal("1 planned POI group isn't built yet. Roads join only built towns and POI groups.",
+            RoadTownQuestion.Build([], hasBuiltTowns: false, buildPlan: false, plannedGroups: 1)!.Content.Line);
 
         TerrainRunQuestionInput Input(IReadOnlyList<TownSite>? area, int built, int planned, bool stay = false) =>
-            new("Generate", 0, false, area, false, false, false, false, false, stay) { BuiltGroups = built, PlannedGroups = planned };
+            new("Valley", 0, false, area, false, false, false, false, false, stay) { BuiltGroups = built, PlannedGroups = planned };
         Assert.Null(TerrainRunQuestion.Build(Input(null, 0, 0)));
-        Assert.Contains(": 2 built POI groups will be taken down and the town plan cleared.", TerrainRunQuestion.Build(Input(null, 2, 1)));
-        Assert.Contains("all planned POI groups will be cleared", TerrainRunQuestion.Build(Input(null, 0, 1)));
-        Assert.StartsWith("Other placed groups and prefabs on them will stay.", TerrainRunQuestion.Build(Input(null, 1, 0, stay: true)));
-        Assert.Contains("in or near the area, 1 built POI group will be taken down for good and 2 planned POI groups will be dropped",
-            TerrainRunQuestion.Build(Input([], 1, 2)));
+        Assert.Equal("• 2 built POI groups will be taken down and the town plan cleared.", TerrainRunQuestion.Build(Input(null, 2, 1))!.Box);
+        Assert.Contains("All planned POI groups will be cleared", TerrainRunQuestion.Build(Input(null, 0, 1))!.Box);
+        Assert.Equal("Other placed groups and prefabs on them will stay.", TerrainRunQuestion.Build(Input(null, 1, 0, stay: true))!.Body);
+        Assert.Equal("In or near the area:\n• 1 built POI group will be taken down for good.\n• 2 planned POI groups will be dropped.",
+            TerrainRunQuestion.Build(Input([], 1, 2))!.Box);
     }
 }

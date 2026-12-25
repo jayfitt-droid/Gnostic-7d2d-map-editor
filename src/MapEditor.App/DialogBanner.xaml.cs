@@ -48,7 +48,23 @@ public partial class DialogBanner : UserControl
         }
     }
 
+    /// <summary>A banner with artwork that grows with its text, for a heading and subtitle of any length.</summary>
+    public bool GrowsWithText
+    {
+        get => _growsWithText;
+        set
+        {
+            _growsWithText = value;
+            if (!value) return;
+            Height = double.NaN;
+            MinHeight = 126;
+            HeadingText.TextWrapping = TextWrapping.Wrap;
+            TextPanel.Margin = new Thickness(24, 18, 180, 18);
+        }
+    }
+
     private bool _isCompact;
+    private bool _growsWithText;
 
     public DialogBanner()
     {
@@ -58,7 +74,7 @@ public partial class DialogBanner : UserControl
 
     private void FitCaption()
     {
-        if (!_isCompact || Window.GetWindow(this) is not { } window || WindowChrome.GetWindowChrome(window) is not { } shared) return;
+        if (!(_isCompact || _growsWithText) || Window.GetWindow(this) is not { } window || WindowChrome.GetWindowChrome(window) is not { } shared) return;
         var chrome = (WindowChrome)shared.Clone();
         chrome.CaptionHeight = ActualHeight;
         WindowChrome.SetWindowChrome(window, chrome);

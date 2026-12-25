@@ -28,7 +28,7 @@ public partial class MainWindow
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
         {
-            ThemedMessageBox.Show(owner, $"Could not open your web browser. Open this address:\n\n{url}",
+            ThemedMessageBox.Show(owner, new("Couldn't open your web browser", "Open this address yourself:") { Body = url },
                 title, MessageBoxButton.OK, MessageBoxImage.Error);
         }
     }

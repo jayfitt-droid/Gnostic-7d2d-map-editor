@@ -69,13 +69,20 @@ public partial class MainWindow
                 return null;
             }
 
-            string message = startNew
-                ? $"The game will save '{status.Save}' and go to the main menu. Then the editor makes a backup of '{save}' and " +
-                    $"deletes it, and the game starts a new '{save}'. The playtest player starts new."
-                : $"The game will save '{status.Save}' and go to the main menu, then open '{save}'.";
+            var message = startNew
+                ? new MessageBoxContent("Start a new playtest save?", "The game will save ", status.Save, " and go to the main menu.")
+                {
+                    BoxTitle = $"Then the editor makes a backup of '{save}' and deletes it.",
+                    Box = $"The game starts a new '{save}'. The playtest player starts new.",
+                }
+                : new MessageBoxContent("Open the playtest save?", "The game will save ", status.Save, " and go to the main menu.")
+                {
+                    Body = $"Then it opens '{save}'.",
+                };
             if (ThemedMessageBox.Show(this, message,
                 startNew ? "Start a new playtest save in the game" : "Open the playtest save in the game",
-                MessageBoxButton.OKCancel, MessageBoxImage.Question) != MessageBoxResult.OK)
+                MessageBoxButton.OKCancel, MessageBoxImage.Question,
+                [startNew ? "Start new save" : "Open save", "Cancel"]) != MessageBoxResult.OK)
             {
                 _vm.Status = "Export cancelled.";
                 return null;
