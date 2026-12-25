@@ -57,8 +57,8 @@ public static class ToolCards
         ("Raise / lower prefabs", "PgUp PgDn"), Remove);
 
     public static ToolCard CameraPath { get; } = ToolCard.Of(
-        "**Click** to add points. **Drag** a point to move it.", ("Remove point", "Right-click or Del"),
-        ("Select another path", "Click its line"));
+        "**Click** to add points. **Drag** a point to move it. **Click** a grey line to select that path.",
+        ("Remove point", "Right-click or Del"));
 
     public static ToolCard Ruler { get; } = ToolCard.Of(
         "**Click** to add points or **drag** to measure a single line.",

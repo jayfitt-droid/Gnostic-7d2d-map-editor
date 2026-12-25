@@ -1,3 +1,4 @@
+using System.Reflection;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
@@ -28,6 +29,22 @@ public class ToolCardTests
         Assert.Equal([new("Double-click"), new("Enter", "or")], card.Rows[2].Keys);
     }
 
+    /// <summary>Text in a row is split at its spaces, so a hint written as words would show each word as a key.</summary>
+    [Fact]
+    public void Every_card_key_is_a_real_key_or_mouse_action()
+    {
+        string[] real = ["Q", "E", "Z", "[", "]", "Del", "Esc", "Enter", "Backspace", "PgUp", "PgDn", "Shift", "Ctrl", "Alt",
+            "Click", "Right-click", "Double-click", "Drag"];
+        // The fields hold every card, also those of the properties and of the methods that pick one. Only Water makes its own.
+        var cards = typeof(ToolCards).GetFields(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic)
+            .Where(field => field.FieldType == typeof(ToolCard)).Select(field => (ToolCard)field.GetValue(null)!)
+            .Append(ToolCards.Water(51)).ToList();
+        Assert.Contains(ToolCards.CameraPath, cards);
+        Assert.Contains(ToolCards.Trader(any: true), cards);
+        Assert.DoesNotContain(cards.SelectMany(card => card.Rows).SelectMany(row => row.Keys, (row, key) => (row.Label, key.Text)),
+            key => !real.Contains(key.Text));
+    }
+
     [Fact]
     public void Navigate_and_spawn_cards_say_what_the_design_says()
     {
@@ -36,6 +53,8 @@ public class ToolCardTests
         Assert.Equal("*Drag* a box around items to select them. *Drag* a selected item to move the group.\n"
                      + "Add to selection: Shift + Drag\nToggle one item: Shift + Click\nRotate group: Q E\n"
                      + "Raise / lower prefabs: PgUp PgDn\nRemove: Del", Text(ToolCards.MultiSelect));
+        Assert.Equal("*Click* to add points. *Drag* a point to move it. *Click* a grey line to select that path.\n"
+                     + "Remove point: Right-click or Del", Text(ToolCards.CameraPath));
         Assert.Equal("*Click* to add points or *drag* to measure a single line.\n"
                      + "Finish: Double-click or Enter\nRemove last point: Backspace\nClear ruler: Esc", Text(ToolCards.Ruler));
         Assert.Equal("*Click* to add a spawn point. *Drag* to move it.\nRotate: Q E\nRemove: Del", Text(ToolCards.Spawn));
