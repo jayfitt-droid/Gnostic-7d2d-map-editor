@@ -89,7 +89,6 @@ Click **Advanced** to open these settings.
 - **One biome per island:** The editor tries to match each biome's share of the land. Forest goes near the middle, followed outwards by burnt forest, desert, snow and wasteland so harder biomes sit farther out. With enough islands, every biome with a share above 0 gets at least one island.
 - **Seeds:** The same seed always gives the same layout. The coast's seed comes from the world seed.
 - **Biome shares:** A biome placed in the middle stays away from the map edges, so it can get a little less than its share. On an island world, shares are shares of the land.
-- **"No main.ttw template was found":** Generate any world in the game once before you export.
 
 ## Open a world or project
 

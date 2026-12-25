@@ -40,7 +40,7 @@ Other issues need your decision, so they have no **Fix** button.
 - **Road steps:** There is more than one block of height between two neighbouring metres of road, so vehicles cannot drive over it. Use **Smooth** there.
 - **Dry ground under distant water:** From about 30 m away, the game shows one flat water surface over each 16 m chunk with water, so lower dry ground in that chunk looks flooded. This check skips a narrow strip of shore, roads and prefab footprints.
 - **Traders:** Shows a warning if there is none.
-- **Other checks:** Also checks for overlapping prefabs, prefabs outside the map, flooded prefabs, world size (the game expects a multiple of 512) and `main.ttw`.
+- **Other checks:** Also checks for overlapping prefabs, prefabs outside the map, flooded prefabs, world size (the game expects a multiple of 512) and a wrong `main.ttw`. The game shows no ground with a wrong `main.ttw`. Export the world to replace the file.
 
 ### Good to know: Validate the world
 
@@ -90,7 +90,8 @@ POIs with no match stay in the world and are listed in **Messages**. One **Ctrl+
 - **Suggested location:** The dialog suggests the last export folder or the world you opened. If that is in another known game's `GeneratedWorlds` folder, it suggests the current game's folder instead, unless both use the same folder. Your own locations and the suggested name stay when you change the game folder.
 - **No spawn points:** If there are no spawn points, the editor adds one on the dry ground nearest the centre. **Undo** removes it after the export. If there is no dry ground, an error stops the export, so make dry ground first.
 - **World ID:** The file `main.ttw` in the world folder holds the world ID. If the export folder already has a readable `main.ttw` with the same game version and format, the export keeps that ID, also when you export back to the original folder after a copy. Upper and lower case in the folder name count as the same.
-- **Exporting from game 3.x to a folder for game 2.x:** A `main.ttw` that is too new is replaced. The editor keeps the folder's ID if there is a matching file there, or gives the world a new ID. It uses a fitting template from `GeneratedWorlds`, or writes a new file.
+- **Wrong `main.ttw`:** If the game shows no ground with the world's `main.ttw`, the export replaces the file. The world keeps its ID when you export to the folder that you opened or last exported to. In another folder, the export keeps the ID of the wrong or matching `main.ttw` there. If there is no ID to keep, the world gets a new one. **Messages** tells you what happened.
+- **Exporting from game 3.x to a folder for game 2.x:** A `main.ttw` that is too new is replaced. The editor keeps the folder's ID if there is a matching file there, or gives the world a new ID. It copies a fitting `main.ttw` from `GeneratedWorlds`, or writes a new file.
 
 ## Check the world inside the game
 
