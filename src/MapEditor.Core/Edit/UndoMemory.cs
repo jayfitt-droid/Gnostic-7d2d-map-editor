@@ -1,6 +1,7 @@
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Edit;
 
@@ -36,6 +37,9 @@ internal static class UndoMemory
                 AddShared(shared, town.Outskirts?.Ground);
                 return 104 + PairBytes * (town.Cells.Count + (long)town.Reserve.Count + (town.Land?.Count ?? 0))
                     + PlacedPrefabBytes * (town.Outskirts?.Prefabs.Count ?? 0);
+            case TownOutskirts outskirts:
+                AddShared(shared, outskirts.Ground);
+                return 128 + PairBytes * (outskirts.Gates.Count + (long)outskirts.Tiles.Count) + PlacedPrefabBytes * outskirts.Prefabs.Count;
             default:
                 return 64;
         }

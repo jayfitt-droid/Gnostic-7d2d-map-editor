@@ -346,6 +346,7 @@ public sealed class TownToolController
             LinkStyle = _vm.TownLinkStyle,
             AddParts = _vm.TownParts,
             Traders = _vm.TownTraders,
+            Drawn = _vm.Generate.Settings.DrawnOutskirts,
         };
         _plan = TownGenerator.Plan(world, _vm.GeneratorPrefabs, _vm.Mixer, _vm.Biomes, selection, options);
         _offRoads.Clear();

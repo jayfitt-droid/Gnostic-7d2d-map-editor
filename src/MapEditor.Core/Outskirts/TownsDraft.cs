@@ -12,6 +12,9 @@ namespace MapEditor.Core.Outskirts;
 /// </summary>
 public sealed class TownsDraft
 {
+    /// <summary>As in <see cref="OutskirtDraft"/>.</summary>
+    private static readonly Lock OneAtATime = new();
+
     private readonly GeneratorData _data;
     private readonly IReadOnlyList<PlannedTown> _towns;
     private readonly IReadOnlyList<PrefabInstance> _groups;
@@ -36,7 +39,11 @@ public sealed class TownsDraft
     /// <exception cref="OperationCanceledException"/>
     public void Plan(IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel = default)
     {
-        var world = _ground.Open();
+        lock (OneAtATime) Plan(_ground.Open(cancel), planned, cancel);
+    }
+
+    private void Plan(World world, IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel)
+    {
         world.Prefabs.AddRange(_groups);
         var session = new EditSession("Plan outskirts", world);
         foreach (var town in _towns)

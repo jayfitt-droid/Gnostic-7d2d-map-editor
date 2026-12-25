@@ -359,7 +359,7 @@ public partial class MainWindow
         if (!_edits.Run(world, "Place " + FeatureStage.StampPrefix(kind), session =>
             {
                 NoteGeneratorState(session);
-                made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, gen.Sites,
+                made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, StagesFor(world, gen).AllSites(),
                     gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset, gen, _projectSettings.Bridges);
                 if (made.Any(f => f.Drawn)) GeneratorStages.ClearRoadPlan(gen, session);
             }))

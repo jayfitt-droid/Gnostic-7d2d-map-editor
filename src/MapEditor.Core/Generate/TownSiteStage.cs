@@ -688,13 +688,15 @@ public static class TownSiteStage
 
     /// <summary>
     /// Sets each site's Built flag from the world: built when a street tile stands on one of its cells. Keeps the
-    /// flags right after undo or redo of a build or a take-down.
+    /// flags right after undo or redo of a build or a take-down. An organic town whose tiles were deleted by hand is there for
+    /// as long as a POI of its outskirts is, so that a stage can still take the rest of it down.
     /// </summary>
     public static void MarkBuilt(World world, PrefabLibrary library, IEnumerable<TownSite> sites)
     {
         var tiles = world.Prefabs.Where(p => p.Group is null && p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
             .Select(p => CellOf(world, p, library)).ToHashSet();
-        foreach (var s in sites) s.Built = s.Core.Any(tiles.Contains);
+        foreach (var s in sites)
+            s.Built = s.Core.Any(tiles.Contains) || s.Outskirts is { } outskirts && PlacedPrefab.FindMatches(world.Prefabs, outskirts.Prefabs).Any();
     }
 
     /// <summary>The 150 m cell that holds the centre of the prefab's footprint.</summary>

@@ -181,7 +181,8 @@ public sealed class GenerateToolController
         }
     }
 
-    private void StopPlanningStreets()
+    /// <summary>Stops planning streets for the map, also before a build, which plans them itself.</summary>
+    public void StopPlanningStreets()
     {
         _planningStreets?.Cancel();
         (_planningStreets, _streetsOf) = (null, null);

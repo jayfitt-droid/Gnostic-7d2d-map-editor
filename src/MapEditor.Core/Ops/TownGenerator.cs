@@ -48,6 +48,9 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     /// </summary>
     public bool Organic { get; init; }
 
+    /// <summary>The organic towns drawn before. One with all its street tiles in the selection is replaced as a whole.</summary>
+    public IReadOnlyCollection<Outskirts.TownOutskirts> Drawn { get; init; } = [];
+
     /// <summary>
     /// Multiplies rwgmixer's caps on street tiles (maxtiles) and POIs (max_count), for cities bigger than RWG makes,
     /// so they don't run out of tiles and lots. 1 keeps RWG's caps.
@@ -131,6 +134,9 @@ public sealed class TownPlan
 
     internal IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
 
+    /// <summary>The drawn organic towns this one takes the place of. Their prefabs are among <see cref="Removed"/>.</summary>
+    internal IReadOnlyList<Outskirts.TownOutskirts> Replaced { get; init; } = [];
+
     public int PoiCount { get; set; }
     public int PartCount { get; set; }
     public int TraderCount { get; set; }
@@ -146,7 +152,7 @@ public sealed class TownPlan
         var copy = new TownPlan
         {
             Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas,
-            PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
+            Replaced = Replaced, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
         copy.Prefabs.AddRange(Prefabs);
@@ -281,6 +287,8 @@ public static class TownGenerator
             .Where(r => !r.IsEmpty).ToArray() ?? [];
         var streetTiles = footprints.Where(f => Overlaps(clamped, TownBuffer(f.Rect))
             && library.Find(f.Prefab.Name) is { IsStreetTile: true }).Select(f => f.Rect).ToList();
+        var old = Outskirts.OutskirtStage.ReplacedBy(world, library, options.ReplacePrefabs ? options.Drawn : [], clamped);
+        streetTiles.RemoveAll(old.Tiles.Contains);
         var valid = new HashSet<(int, int)>();
         int wet = 0, taken = 0, bridges = 0;
         foreach (var cell in CellsIn(world, selection))
@@ -303,6 +311,7 @@ public static class TownGenerator
             plan = new TownPlan
             {
                 Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas,
+                Replaced = old.Towns,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
             town = valid.Count == 0 || core is { Count: 0 } ? []
@@ -340,7 +349,7 @@ public static class TownGenerator
         {
             var area = plan.Tiles.Select(t => t.Cells).ToList();
             // The outskirts take the rest of the box, but leave other towns whole.
-            bool InTheWay(PrefabInstance p, GridRect rect) => area.Any(a => Overlaps(a, rect))
+            bool InTheWay(PrefabInstance p, GridRect rect) => area.Any(a => Overlaps(a, rect)) || old.Prefabs.Contains(p) || old.Tiles.Any(t => Overlaps(t, rect))
                 || options.Organic && Overlaps(clamped, rect) && !bridgeAreas.Any(b => Overlaps(b, rect)) && !streetTiles.Any(t => Overlaps(t, rect));
             plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && InTheWay(f.Prefab, f.Rect)).Select(f => f.Prefab));
         }
@@ -1030,6 +1039,8 @@ public static class TownGenerator
             for (int x = area.X0; x < area.X1; x += 2)
             {
                 if (row[x] is not ((byte)RoadType.Asphalt or (byte)RoadType.Gravel)) continue;
+                // The streets of a town that this one replaces go, with their round ends just past its edge.
+                if (plan.Replaced.Any(o => Outskirts.Geometry.Distance(o.Area, new Vector2(x, z)) < 16)) continue;
                 if (x >= plan.OriginX && z >= plan.OriginZ
                     && town.ContainsKey(((x - plan.OriginX) / Tile, (z - plan.OriginZ) / Tile))) continue;
                 found.Add(new Vector2(x, z));
@@ -1541,6 +1552,13 @@ public static class TownGenerator
         var prefabArea = plan.Removed.Aggregate(bounds, (r, p) => r.Union(PrefabPlacer.Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), prefabArea.Clamp(world.Size, world.Size));
         world.Prefabs.RemoveAll(p => p.Group is null && removed.Contains(p));
+
+        // A replaced organic town leaves the ground and roads as they were before its streets, the newest first.
+        foreach (var old in plan.Replaced.Reverse())
+        {
+            GroundRecord.Restore(world, old.Ground, session, tiles: new StreetTileLevels(world, library));
+            changed = changed.Union(Outskirts.OutskirtStage.Reach(old.Area).Clamp(world.Size, world.Size));
+        }
 
         // RWG leaves splat3 empty under towns (the tiles carry their own streets), so old roads there go.
         if (world.Roads is { } roads)

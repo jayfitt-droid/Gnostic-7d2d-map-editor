@@ -18,6 +18,9 @@ public sealed class OutskirtDraft
     /// </summary>
     internal const int Margin = 200;
 
+    /// <summary>A plan on a big map holds much memory, so a new one waits until the one it replaces has stopped.</summary>
+    private static readonly Lock OneAtATime = new();
+
     private readonly GroundCopy _ground;
     private readonly TownPlan _town;
     private readonly GridRect _land;
@@ -27,7 +30,7 @@ public sealed class OutskirtDraft
         _town = town.Copy();
         _land = land;
         var near = town.Roads.SelectMany(r => r.Points).Aggregate(land.Union(town.Bounds), (r, p) => r.Union(new((int)p.X, (int)p.Y, (int)p.X + 1, (int)p.Y + 1)));
-        _ground = new GroundCopy(world, [near], Margin);
+        _ground = new GroundCopy(world, [near, .. town.Replaced.Select(o => o.Area)], Margin);
     }
 
     /// <summary>The planned outskirts, or null when the plan has no town. The world isn't changed.</summary>
@@ -35,7 +38,11 @@ public sealed class OutskirtDraft
     public OutskirtPlan? Plan(PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, CancellationToken cancel = default)
     {
         if (_town.Tiles.Count == 0) return null;
-        var world = _ground.Open();
+        lock (OneAtATime) return Plan(_ground.Open(cancel), library, mixer, biomes, cancel);
+    }
+
+    private OutskirtPlan? Plan(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, CancellationToken cancel)
+    {
         var session = new EditSession("Plan outskirts", world);
         TownGenerator.Apply(world, library, _town, session);
         return OutskirtStage.Plan(world, library, mixer, biomes, _town.Township, _town.Seed, [.. _town.Tiles.Select(t => t.Cells)], [_land], _town.Roads, session, cancel);
