@@ -112,7 +112,9 @@ Game Link is a small mod that connects the editor to the running game. To instal
 
 Click **Teleport** in an issue's row to go there in the game. This needs the game answering Game Link and the player alive in the world. Issues without a place have no **Teleport** button.
 
-<!-- Picture: The **Issues** tab with **Step through**, **Enable in-game shortcuts**, **Check in game** and a **Teleport** button pointed out. -->
+<img src="../images/manual/step-through.png" alt="The Issues tab while the game is connected, with a selected issue and the Game Link section at the bottom" width="437">
+
+**A:** **Check in game**. **B:** **Teleport** for the selected issue. **C:** The **Step through** list. **D:** **Enable in-game shortcuts**.
 
 **Step through:** Choose **Issues**, **Traders**, **Spawn points**, **Tier 5 POIs** or **Towns**, then click **Teleport** on a row. The editor selects the row when you arrive, and opens its group if it is closed.
 
