@@ -334,7 +334,16 @@ The player stays in place during the flight. Do not use the mouse or the keys: t
 
 The camera height follows the ground in the editor. Export the world again after you change the ground. The camera does not go above buildings: in a city, set a larger height.
 
-Save the project to keep the path. Use **Clear path** to remove all points. Undo does not change the path.
+A project can have several camera paths, for example one for each shot of the map. Each path has its own points, height and speed. Use the **Path** list in the tool panel to select a path. **Play in game** flies the selected path.
+
+- **New** adds an empty path and selects it.
+- **Rename** changes the name of the selected path. A name can have up to 40 characters. Two paths cannot have the same name.
+- **Delete** removes the selected path. The editor asks first if the path has points. You cannot undo this. You cannot delete the only path.
+- **Clear path** removes all points of the selected path. The other paths do not change.
+
+The map shows the other paths as thin grey lines. A path with one point shows as a grey dot. Click a line or a dot to select that path.
+
+Save the project to keep the paths. Undo does not change camera paths. If you open a project from an older version, its path has the name "Path 1".
 
 #### Show the player on the map
 
@@ -554,7 +563,7 @@ Click a tool on the ribbon, or press its key.
 |---|---|---|
 | **Select** | V | Selects a POI, trader, street tile or spawn point. See [Select and move items](#select-and-move-items). |
 | **Multi-select** | M | Selects and edits a group of items on the map. See [Multi-select](#multi-select). |
-| **Camera path** | J | Draws a route for the game camera. See [Fly the camera along a path](#fly-the-camera-along-a-path). |
+| **Camera path** | J | Draws one or more routes for the game camera. See [Fly the camera along a path](#fly-the-camera-along-a-path). |
 | **Ruler** | K | Measures distance, height change, and slope. See [Ruler](#ruler). |
 
 ### Terrain
