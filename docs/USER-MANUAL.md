@@ -805,6 +805,18 @@ When the map shows the town plan, the **Districts** legend in the top-right corn
 
 A warning about the plan shows above the **Build** button. If the editor cannot plan a town in the rectangle, **Build** is grey. **Cancel** stays available.
 
+**Organic town**
+
+Select **Organic town** in the **Township** list to make a town with a street-tile centre and curved streets round it. The POIs outside the centre stand beside the curved streets. Each of these POIs has flat ground, and a short road joins its own drive or car park to the street.
+
+- Drag a rectangle of at least 6 × 6 tiles (900 × 900 m). The centre uses the tiles in the middle. The streets and the other POIs use the remaining area.
+- The editor uses the districts and the POI rules of a game town type that fits the biome and the size.
+- The seed sets the pattern of the streets. Click **Re-roll** for a different pattern.
+- The tiles show first. The streets and POIs round them show when their plan is ready. In a large town, this can take a few seconds. If you click **Build** before that, the editor builds the town when the plan is ready.
+- On steep ground or beside water, the town gets fewer streets and POIs.
+
+The Generate stages do not build on the area of an organic town. New highways start at the ends of its main streets.
+
 Hold **Alt** when you start to drag to start the grid at the mouse position. Use this to put a town tightly against a road.
 The Town tool leaves a gap of at least 150 m from street tiles that stay in the world.
 It also leaves out cells that overlap a bridge or a ramp built with the Bridge tool, even when **Replace prefabs in the way** is on.
@@ -1023,6 +1035,9 @@ Towns have a gap of at least one 150 m cell between them.
 - **Let towns cross biome borders**:
   - Off: the game's rules. The editor plans all street tiles of a town in one biome.
   - On: a town can be on two biomes. Each lot gets POIs and traders for the biome under it. A POI group can have up to half of its site in a different biome.
+- **Organic towns**:
+  - Off: the game's rules. The editor makes all towns from street tiles only.
+  - On: each town has an even chance to be an organic town, with a smaller street-tile centre and curved streets with POIs round it. **Old West** towns and roadside stops do not change. If there is not sufficient free land for an organic town, the editor makes a usual town. The town plan first shows the area for the curved streets as white squares. The streets and POIs replace the squares when their plan is ready. On a large map, this can take a few seconds.
 - **POI groups**: saved groups and groups from installed mods. See [POI groups in the town plan](#poi-groups-in-the-town-plan).
 - At the bottom of the settings, the estimate shows the number of towns and POI groups you requested. It also shows the approximate tile count and area of the towns.
 
