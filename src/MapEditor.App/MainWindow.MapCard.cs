@@ -19,7 +19,8 @@ public partial class MainWindow
         _vm.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName is nameof(MainViewModel.MapCard) or nameof(MainViewModel.CardFacts)
-                or nameof(MainViewModel.MapCardCollapsed) or nameof(MainViewModel.WorldMiniMapVisible))
+                or nameof(MainViewModel.ShowMapCard) or nameof(MainViewModel.MapCardCollapsed)
+                or nameof(MainViewModel.WorldMiniMapVisible))
                 QueueMapCard();
             if (e.PropertyName == nameof(MainViewModel.SelectedTool)) ToolPanelScroll.ScrollToTop();
         };
@@ -40,8 +41,12 @@ public partial class MainWindow
     private void UpdateMapCard()
     {
         _mapCardPending = false;
-        ShowMapCardText();
-        ShowMapCardFacts();
+        bool shown = _vm.ShowMapCard;
+        if (shown)
+        {
+            ShowMapCardText();
+            ShowMapCardFacts();
+        }
         double width = Map.ActualWidth, height = Map.ActualHeight;
         bool text = !_vm.MapCard.IsEmpty, facts = _vm.CardFacts.Length > 0;
         bool small = MapCardLayout.IsSmallMap(width, height), fits = false;
@@ -50,16 +55,16 @@ public partial class MainWindow
         MapCard.MaxWidth = cardWidth;
         MapCard.Margin = new Thickness(MapCardLayout.Inset, MapCardLayout.Inset, 0, bottom);
 
-        if (text && !small)
+        if (shown && text && !small)
         {
             // Lay out the full card, to see whether it fits. Nothing is drawn before the right parts show.
-            ShowMapCardParts(MapCardLayout.Parts(text, facts, collapsed: false, small, fits: true), cardWidth);
+            ShowMapCardParts(MapCardLayout.Parts(shown, text, facts, collapsed: false, small, fits: true), cardWidth);
             MapCard.UpdateLayout();
             var size = MapCard.DesiredSize;
             fits = MapCardLayout.Fits(width, height, size.Width - MapCard.Margin.Left,
                 size.Height - MapCard.Margin.Top - bottom, bottom, Map.LegendSize.Width, Map.LegendSize.Height);
         }
-        ShowMapCardParts(MapCardLayout.Parts(text, facts, _vm.MapCardCollapsed, small, fits), cardWidth);
+        ShowMapCardParts(MapCardLayout.Parts(shown, text, facts, _vm.MapCardCollapsed, small, fits), cardWidth);
     }
 
     /// <summary>The header, the instruction with its mouse actions strong, and the keys.</summary>

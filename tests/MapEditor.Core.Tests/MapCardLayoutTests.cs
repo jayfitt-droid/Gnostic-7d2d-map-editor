@@ -76,6 +76,25 @@ public class MapCardLayoutTests
         Assert.Equal(new(Header: true, Text: false, Facts: true, Chevron: false), Parts(text: false, facts: true));
     }
 
-    private static MapCardParts Parts(bool text = true, bool facts = false, bool collapsed = false, bool small = false, bool fits = true) =>
-        MapCardLayout.Parts(text, facts, collapsed, small, fits);
+    /// <summary>Each mix of text, facts, collapsed and small map.</summary>
+    public static TheoryData<bool, bool, bool, bool> Mixes()
+    {
+        var mixes = new TheoryData<bool, bool, bool, bool>();
+        for (int i = 0; i < 16; i++) mixes.Add((i & 1) != 0, (i & 2) != 0, (i & 4) != 0, (i & 8) != 0);
+        return mixes;
+    }
+
+    [Theory]
+    [MemberData(nameof(Mixes))]
+    public void CardThatIsTurnedOffShowsNothing(bool text, bool facts, bool collapsed, bool small)
+    {
+        foreach (bool fits in new[] { false, true })
+            Assert.Equal(default, Parts(text, facts, collapsed, small, fits, shown: false));
+        // Turned on again, the same card is back.
+        Assert.Equal(small ? facts : text || facts, Parts(text, facts, collapsed, small).Any);
+    }
+
+    private static MapCardParts Parts(bool text = true, bool facts = false, bool collapsed = false, bool small = false, bool fits = true,
+        bool shown = true) =>
+        MapCardLayout.Parts(shown, text, facts, collapsed, small, fits);
 }
