@@ -768,6 +768,13 @@ Use **Select** and click any piece to select the whole group. Drag it to move it
 
 The info card shows the group's name, size, ground height and number of pieces. Click **Ungroup** to edit the pieces one at a time. The land stays level. Use **Ctrl+Z** to put the group back.
 
+If a group has prefabs that are not in the game folder, the info card shows how many pieces are missing, their names and the number of copies. You can fix them without **Ungroup**:
+
+- Click **Replace missing...** to replace them. The window has one row for each missing prefab. Each list shows the prefabs of the same type that fit in the same space. The editor selects the most similar prefab if there is one. To find a prefab, open the list and type the start of its name. To keep a missing prefab, select **Leave as it is**. Click **Replace** to replace all copies in this group.
+- Click **Remove missing pieces** to delete only the missing pieces. Separate parts on a missing piece go with it. All other pieces of the group stay, also parts that are pieces of the group. If every piece is missing, this button is off. Press **Del** to delete the group.
+
+The group keeps its site and its level ground after these changes. Each change is one undo step.
+
 To save a group from the map, select it and click **Save as group...** on the info card. You can also save prefabs with **Multi-select**. The editor leaves out bridge pieces, unknown prefabs and spawn points. It keeps the height of each loose POI relative to its ground. Parts on another prefab move with it. Street tiles stay level, and pieces in a placed group keep their heights relative to one another.
 
 Right-click a saved group in the list or focus it and press **Shift+F10**. Click **Rename...** to change its name. Click **Delete...** to move the file to the Recycle Bin. Copies on the map stay. To share the group, use **Show in folder** and send the XML file. The other user needs the same prefabs and can open the XML with **Load group from file...**.
@@ -1332,7 +1339,7 @@ Click an issue to see the full text and the **Fix** and **Teleport** buttons whe
 
 Validate also checks:
 
-- **Prefabs that are not in the game folder**: the game skips them. Validate shows one warning for each copy. Double-click a warning to go to the prefab on the map. Click **Teleport** to go to its position in the game. To replace or delete the prefab, select it on the map.
+- **Prefabs that are not in the game folder**: the game skips them. Validate shows one warning for each copy. Double-click a warning to go to the prefab on the map. Click **Teleport** to go to its position in the game. To replace or delete the prefab, select it on the map. If the prefab is a piece of a placed POI group, the warning gives the name of the group. Select the group and use **Replace missing...** or **Remove missing pieces** on its info card (see [POI groups](#poi-groups)).
 - **Bridges**: steps at the deck ends, roads to each end, steep approaches, ground under the deck, footings and the room under the beams.
 - **Dead ends**: a street tile exit with no road or street tile in front of it, or an exit that faces the closed side of the next street tile. The check skips airport tiles, runways, taxiways, and exits that lead into their own placed POI group. In the game, the street stops at the exit. Double-click the warning to go to the exit.
 - **The opening quest's trader**: the game's first quest sends each new player to one forest trader. Validate warns if there is no such trader, or if a spawn is 750 m or more from it.
