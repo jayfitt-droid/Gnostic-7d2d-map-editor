@@ -115,6 +115,9 @@ public sealed class AppSettings
     /// <summary>Whether View > Mini Map is on.</summary>
     public bool ShowMiniMap { get; set; } = true;
 
+    /// <summary>Whether View > Map Card is on (#920).</summary>
+    public bool ShowMapCard { get; set; } = true;
+
     /// <summary>Whether the Dead ends layer is on.</summary>
     public bool ShowDeadEnds { get; set; }
 

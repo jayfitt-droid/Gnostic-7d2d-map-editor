@@ -828,6 +828,7 @@
                             <CheckBox Content="Side bar on the right" IsChecked="{Binding SideBarOnRight}" Margin="0,3" />
                             <CheckBox Content="Tool panel on the right" IsChecked="{Binding ToolPanelOnRight}" Margin="0,3" />
                             <CheckBox Content="Mini map" IsChecked="{Binding ShowMiniMap}" Margin="0,3" />
+                            <CheckBox Content="Map card" IsChecked="{Binding ShowMapCard}" Margin="0,3" />
                         </StackPanel>
                     </Border>
                 </Popup>
@@ -880,6 +881,7 @@
                     <MenuItem Header="Zoom _Out" InputGestureText="-" Click="ZoomOut_Click" />
                     <Separator />
                     <MenuItem Header="_Mini Map" IsCheckable="True" IsChecked="{Binding ShowMiniMap}" />
+                    <MenuItem Header="Map _Card" IsCheckable="True" IsChecked="{Binding ShowMapCard}" />
                     <MenuItem Header="_Side Panel" IsCheckable="True" IsChecked="{Binding ShowSidePanel}" />
                     <MenuItem Header="M_essages" IsCheckable="True" IsChecked="{Binding ShowMessages}" InputGestureText="Ctrl+M" />
                     <MenuItem x:Name="SideBarOnRightItem" Header="Side Panel on the Ri_ght" IsCheckable="True" IsChecked="{Binding SideBarOnRight}" />

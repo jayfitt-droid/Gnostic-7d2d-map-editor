@@ -1051,6 +1051,9 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(MapCard))]
     private ToolCard _landCard = ToolCard.Empty;
 
+    /// <summary>Whether the map card can show, in World and Land mode (#920).</summary>
+    [ObservableProperty] private bool _showMapCard = true;
+
     /// <summary>Whether the map card shows only its header and facts, for every tool (#911).</summary>
     [ObservableProperty] private bool _mapCardCollapsed;
 

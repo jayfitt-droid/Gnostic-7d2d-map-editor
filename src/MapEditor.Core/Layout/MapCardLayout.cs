@@ -42,11 +42,12 @@ public static class MapCardLayout
     }
 
     /// <summary>
-    /// The parts to show. A collapsed card, or one that doesn't fit, keeps its header and facts. The chevron shows only
-    /// while there is text that it can show or hide.
+    /// The parts to show: none while the user keeps the card off (<paramref name="shown"/>). A collapsed card, or one
+    /// that doesn't fit, keeps its header and facts. The chevron shows only while there is text that it can show or hide.
     /// </summary>
-    public static MapCardParts Parts(bool hasText, bool hasFacts, bool collapsed, bool smallMap, bool fits)
+    public static MapCardParts Parts(bool shown, bool hasText, bool hasFacts, bool collapsed, bool smallMap, bool fits)
     {
+        if (!shown) return default;
         if (smallMap) return new(false, false, hasFacts, false);
         bool canShowText = hasText && fits;
         return new(hasText || hasFacts, canShowText && !collapsed, hasFacts, canShowText);
