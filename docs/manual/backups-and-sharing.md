@@ -8,8 +8,6 @@ This tool copies worlds from `GeneratedWorlds` into zip files, one zip file for 
 
 The backup copies the files that are already on disk. Export your world first if the editor has newer changes.
 
-<!-- Picture: The backup window, pointing to **Worlds in GeneratedWorlds**, **Include game saves**, **Backup folder** and **Back up**. -->
-
 1. Close the game if you want to include saves.
 2. Click **File > Back Up World...**. When a world is open, you can also click **Backup** on the ribbon.
 3. Select the worlds you want under **Worlds in GeneratedWorlds**. The list shows each world's size, the number and size of its saves, and when it was last modified.
@@ -65,8 +63,6 @@ This saves a PNG image of the whole map, with north at the top and without edito
 ## Package maps as a mod
 
 Packaging puts one or more exported maps into a mod zip file so you can share them. It includes the prefabs and parts that those maps use from `LocalPrefabs`. A prefab is a ready-made building or object placed in a world. Players install the mod by unzipping it into the game's `Mods` folder.
-
-<!-- Picture: The package window, pointing to **Maps in GeneratedWorlds**, the **Prefabs** list, **Display name** and **Save as...**. -->
 
 1. Set the game folder.
 2. Click **Package** or **World > Package Maps...**. You do not need to have a world open.

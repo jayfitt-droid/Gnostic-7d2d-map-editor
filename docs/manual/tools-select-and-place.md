@@ -15,7 +15,9 @@ These tools let you select, move, measure and place items on your map. A POI (po
 
 With **Select** (**V**), you can inspect and edit a single POI, trader, street tile or spawn point.
 
-<!-- Picture: A selected POI on the map seen from above and its info card, pointing to the facing icon and the turn, raise, lower, replace and delete buttons. -->
+<img src="../images/manual/poi-card.png" alt="A selected POI on the map with its info card, which has a picture, facts and the Replace and Delete buttons" width="800">
+
+**A:** The way the front faces. **B:** The **Replace...** button. **C:** The selected POI on the map. Its arrow points to the front.
 
 - **Select:** Click an item. Clicking selects it without moving it.
 - **Move:** Drag the item on the map.
@@ -63,7 +65,9 @@ Click **Back** or press **Esc** to cancel. Changing the tool or selecting anothe
 
 **Multi-select** (**M**) lets you select and edit several items at the same time. Each group edit is one undo step.
 
-<!-- Picture: Several selected POIs and street tiles on the map seen from above and the selection card, pointing to **Save as group...**. -->
+<img src="../images/manual/multi-select.png" alt="Part of a town selected in blue, with a card that says 84 prefabs selected" width="800">
+
+**A:** **Save as group...** on the selection card. **B:** The selected items.
 
 ### Select items
 
@@ -103,7 +107,9 @@ You can find the saved group under **Prefabs > Groups** in any project. Saving a
 
 **Ruler** (**K**) measures distance, height change and slope on the map. Using it does not change the map.
 
-<!-- Picture: A multi-point path measured with **Ruler** on the map seen from above, pointing to a segment's length, height change and slope, and **Total**. -->
+<img src="../images/manual/ruler.png" alt="A path measured with Ruler in three parts, each with a label" width="640">
+
+**A:** The length, height change and slope of one part. **B:** The total length.
 
 - Click on the map to add points along a path.
 - Double-click or press **Enter** to finish. The path stays on the map until you click again or press **Esc**.
@@ -119,7 +125,9 @@ Lengths are horizontal. Heights come from the nearest terrain cell. Slope is hei
 
 Use the **Prefabs** tab to browse, filter and place prefabs on your map.
 
-<!-- Picture: The **Prefabs** tab with the search box, filter lists, favourite star and source sections, alongside a prefab snapping to a street tile on the map seen from above. -->
+<img src="../images/manual/place-prefab.png" alt="A house ready to be placed in an empty lot of a town, with the Prefabs tab on the right" width="1000">
+
+**A:** The prefab fits itself into the empty lot and faces the street. **B:** The search box, with the filters below it. **C:** The heading of a source section.
 
 1. Open the **Prefabs** tab, or press **I**.
 2. Find a prefab. Press **Ctrl+F** to search by name, tag or zone, or filter by category, tier or size.
@@ -190,7 +198,9 @@ A POI group is a set of prefabs that you place, move and turn as one piece. This
 
 ### Place a group
 
-<!-- Picture: Placing a POI group on the map seen from above, pointing to the group preview, red boxes on prefabs that will be replaced, and the map card showing ground height, cut and fill, and water. -->
+<img src="../images/manual/place-poi-group.png" alt="A POI group ready to be placed on the map, with one prefab marked in red" width="800">
+
+**A:** The map card, with ground height, cut and fill. **B:** The group. **C:** A red box marks a prefab that will be replaced.
 
 1. Open the **Prefabs** tab and select **Groups** in the category list.
 2. Select a group in the list, or click **Load group from file...** to open an XML file.

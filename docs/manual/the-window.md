@@ -4,7 +4,9 @@ Learn your way around the editor window, how to move around the map, and where t
 
 ## The parts of the window
 
-<!-- Picture: The whole window with a world open, with the ribbon, tool panel, side panel, status bar, mini map and **Messages** panel numbered. -->
+<img src="../images/manual/window-parts.png" alt="The whole editor window with a finished world on the map" width="1000">
+
+**A:** The ribbon. **B:** The tool panel. **C:** The **Messages** panel. **D:** The status bar. **E:** The mini map. **F:** The side panel. Click the picture to see it larger.
 
 - **Ribbon (top):** Holds the tools in four groups (Navigate, Terrain, Paint and Build), then **Layers**, **Generate**, **Validate**, **Export**, **Package** and **Backup**. In a short window, it shows one row of icons.
 - **Tool panel (left of the map):** Shows the settings and buttons of the current tool.
@@ -29,7 +31,9 @@ The editor shows the game's names (**Pine Forest**, **Old West**) instead of fil
 
 ## Tool panel and map card
 
-<!-- Picture: The tool panel on the left and the map card at the bottom left of the map, pointing to the tool name, the buttons at the bottom of the tool panel, and the arrow at the top right of the map card. -->
+<img src="../images/manual/tool-panel-and-map-card.png" alt="The Mountain range tool panel and its map card" width="480">
+
+**A:** The tool name. **B:** The buttons of the tool. **C:** The arrow that folds the map card.
 
 ### Tool panel
 
@@ -64,7 +68,9 @@ Use **View > Map Card** to turn the map card on or off in both themes. It is on 
 
 **Layers** on the ribbon chooses what the map shows.
 
-<!-- Picture: The map seen from above with **POI tiers** turned on, pointing to **Layers** on the ribbon and the tier legend. -->
+<img src="../images/manual/poi-tiers.png" alt="The map with every POI coloured by its tier and the POI tiers legend" width="1000">
+
+**A:** **Layers** on the ribbon. **B:** The tier legend.
 
 | Layer | What it shows | Default |
 | --- | --- | --- |
@@ -94,8 +100,6 @@ The editor remembers **Dead ends**, **Town districts** and **POI tiers**.
 
 The status bar shows only the latest message. When a world is open, the **Messages** panel shows all messages of this session, each with its time and the newest at the bottom. It keeps the last 1,000 messages and is not saved in the project (`.7dmap`).
 
-<!-- Picture: The **Messages** panel under the map, pointing to the line count and warning counts in the header, the icons, and the **Copy** and **Clear** buttons. -->
-
 Show or hide the panel with **View > Messages**, the **Messages** button in the status bar, or **Ctrl+M**. Drag its top edge to change its height. Whether it is open and its height are remembered, and it always leaves room for the map.
 
 The header shows the number of lines, and also the warnings and errors if there are any. Progress uses one line that updates. After a Generate stage, the panel shows the status bar message, then the full status of each stage that changed, starting with the stage name.
@@ -121,7 +125,9 @@ Click **Copy** to copy all lines. To copy only certain lines, select them first 
 
 The editor has two themes. **Flat** (the default) uses the ribbon and side panel that this manual describes. **Modern** uses a slim title bar, one row of tools and a side bar with icons. Tools and panels do the same work in both themes.
 
-<!-- Picture: The editor in the **Modern** theme, pointing to the title bar with **Side bar** and **Layout**, the toolbar, the side bar with icons, and the error and warning counts in the status bar. -->
+<img src="../images/manual/modern-theme.png" alt="The editor in the Modern theme, with tools in one row at the top and a side bar on the left" width="1000">
+
+**A:** The side bar with icons. **B:** The error and warning counts. **C:** The toolbar. **D:** The **Side bar** and **Layout** buttons.
 
 To change the theme:
 

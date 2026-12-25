@@ -6,7 +6,9 @@ A **world folder** is what the game loads. A **project** (`.7dmap`) is what you 
 
 From the start screen, you can create a world, open an existing one or view help.
 
-<!-- Picture: The start screen, pointing to the **Quick world** card, **New world...**, **Draw your own land...**, **Open...**, **Guided tours...**, **User manual** and the **Recent** list. -->
+<img src="../images/manual/start-screen.png" alt="The cards on the start screen: Quick world, New world, Draw your own land, Open and Guided tours" width="800">
+
+**A:** The **Quick world** card makes a world in one click. **B:** **New world...** lets you choose the settings.
 
 The start screen has these options:
 
@@ -40,7 +42,7 @@ Right-click an entry for more actions:
 
 Use the **New World** dialog to choose the size, land shape, biomes and starting settings for a new world. Biomes are the game's land types, such as forest, burnt forest, desert, snow and wasteland.
 
-<!-- Picture: The **New World** dialog, pointing to the main settings, the closed **Advanced** section and **Create & Generate**. -->
+<img src="../images/manual/new-world-dialog.png" alt="The New World dialog with its default settings and the Create &amp; Generate button at the bottom" width="460">
 
 1. Click **New world...** on the start screen, or press **Ctrl+N**.
 2. Adjust the settings you want.
@@ -157,7 +159,9 @@ Press **Ctrl+Z** to undo and **Ctrl+Y** to redo. Each stroke, placed item and st
 
 The **History** tab lists what you have done to the world so you can review changes or jump back to an earlier point. In Modern, click the clock icon to open it.
 
-<!-- Picture: The **History** tab, pointing to the filter box, an entry with a map area and the **Undo to here** and **Redo to here** buttons. -->
+<img src="../images/manual/history-tab.png" alt="The History tab with a list of changes and their times" width="400">
+
+**A:** The filter box. **B:** **Redo to here**. **C:** **Undo to here**. **D:** An entry with a map area. Click it to go there.
 
 The newest entry is at the top. Type in the filter box to filter the list. Click an entry that has a map area to jump to that part of the map.
 
@@ -180,7 +184,9 @@ The current state has no button. Each undo or redo adds a new entry to the list.
 
 The **World** tab shows a summary of the world's land, biomes, placed features, roads and files. You can also open it with **View > World Info**.
 
-<!-- Picture: The **World** tab, pointing to the **Land** and **Water** bar, the **Biomes** ring chart, **Placed features**, **Road length (estimate)** and **Game folder**. -->
+<img src="../images/manual/world-tab.png" alt="The World tab with land and water, biomes, placed features and POIs by tier" width="400">
+
+**A:** The **Land** and **Water** bar. **B:** The **Biomes** ring chart. **C:** **Placed features**. **Road length** and **Game folder** are further down.
 
 - **Land** and **Water** bar: Shows the percent of the whole map that is land and water.
 - **Height range**: Shows the lowest and highest ground.

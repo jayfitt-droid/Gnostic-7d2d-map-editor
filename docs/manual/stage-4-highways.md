@@ -8,7 +8,9 @@ Big cities also get ring roads between gateways. A town without a gateway, or a 
 
 First the editor draws a plan on the map. Nothing in the world changes yet. Then you build the plan.
 
-<!-- Picture: Planned red roads between towns, pointing to **Highways**, **Plan roads** and **Build roads**. -->
+<img src="../images/manual/stage-4-road-plan.png" alt="Planned roads between the towns, drawn as red lines on the map" width="1000">
+
+**A:** The **Highways** stage. **B:** **Build roads**. Before you plan, this button is **Plan roads**.
 
 ## Plan and build roads
 
@@ -30,7 +32,9 @@ You can undo any change to the plan with **Ctrl+Z**.
 
 The map shows the new route while you drag. Release to keep it, or press **Esc** to cancel. If no route reaches your pointer, an orange dashed line shows instead.
 
-<!-- Picture: Editing a plan, pointing to a blue selected road, a round handle and an orange dashed line. -->
+<img src="../images/manual/edit-road-plan.png" alt="Two views of a road plan: a selected road with its handle, and the same road while it is dragged to a place it cannot reach" width="800">
+
+**A:** The selected road. **B:** Its round handle. **C:** The orange dashed line shows when no route reaches your pointer.
 
 ### Plan again or clear roads
 
@@ -84,8 +88,6 @@ After **Build towns, then plan roads**, check the new plan, then click **Build r
 - **If you build anyway:** A town without a road stays without a highway. A road with an open end becomes a dead end.
 - **How to solve it:** Drag from the town to a planned road, delete the open-ended road with **Del**, or press **Ctrl+Z**. The mark goes away when the end meets a road again.
 
-<!-- Picture: Panel warning and yellow marks on a town with no road and an open road end. -->
-
 ### Editing tips and limits
 
 - **Returning to the plan:** After another tool, choose **Select** and click a planned road away from any prefab or spawn point.
@@ -134,7 +136,9 @@ Bridges run straight north-south or east-west using the game's bridge sections. 
 
 Islands without a straight crossing within **Longest bridge** stay unconnected. The status line notes this.
 
-<!-- Picture: Straight bridge between two islands seen from above, pointing to the deck, approaches and two shores. -->
+<img src="../images/manual/bridge-between-islands.png" alt="A long straight bridge over the sea between two islands" width="800">
+
+**A:** The road to the bridge, called an approach. **B:** The bridge deck.
 
 ### POI groups and airports
 

@@ -10,7 +10,9 @@ A saved game keeps the chunks it has already made. A chunk is a 16 by 16 m squar
 | **Open the playtest save in the game** | You want to continue your test save. |
 | **Rebuild changed chunks in the open save** | You want to update a save that you play, only where the map changed. |
 
-<!-- Picture: The **Export World** dialog, pointing to the three choices under **After export** and **Export**. -->
+<img src="../images/manual/export-world-dialog.png" alt="The Export World dialog with the folder button, the World name box and the Export button" width="560">
+
+**A:** The button for the game's folder. **B:** The **World name** box. **C:** The **Export** button. Your folder will be different.
 
 ## Open the world in the game
 

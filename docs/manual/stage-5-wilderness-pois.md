@@ -4,8 +4,6 @@ This stage puts POIs outside the towns and connects them to the roads with grave
 
 In each biome, the stage first uses free 150 m cells far from towns. Each cell gets the wilderness POI that fits best. The ground must be dry, flat enough and in one biome.
 
-<!-- Picture: Wilderness POIs placed outside towns and connected by gravel roads, seen from above, pointing to the **POI count** chart and **Generate POIs**. -->
-
 ## Place the POIs
 
 1. Set how many POIs you want and how hard they should be in **Settings**.

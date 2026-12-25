@@ -27,7 +27,9 @@ Choose only the changes you need.
 3. Choose another prefab in **Prefabs**. A prefab is an object from the game that you can put on the map, such as a POI or street tile.
 4. Click **Replace**.
 
-<!-- Picture: A selected POI on the map seen from above, pointing to its card and **Replace…**. -->
+<img src="../images/manual/poi-card.png" alt="A selected POI on the map with its info card, which has a picture, facts and the Replace and Delete buttons" width="800">
+
+**A:** The way the front faces. **B:** The **Replace...** button. **C:** The selected POI on the map. Its arrow points to the front.
 
 ### Add a POI
 

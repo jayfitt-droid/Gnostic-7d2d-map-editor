@@ -4,8 +4,6 @@ Land mode is a drawing board for the coast. You draw land and water shapes, and 
 
 The map card shows what to do with each Land tool. The Land panel holds the settings.
 
-<!-- Picture: Land mode seen from above, pointing to the map card, the toolbar, the Land panel and **Build World**. -->
-
 You can open Land mode in three ways:
 
 - Click **Draw your own land...** on the start screen. See [Worlds and projects](worlds-and-projects.md).
@@ -16,7 +14,9 @@ You can open Land mode in three ways:
 
 Use boxes, outlines and brushes to shape islands, bays and coastlines.
 
-<!-- Picture: Drawing a coast in Land mode, pointing to a selected box with handles, a coast preview, an outline and **Grid layer** in the toolbar. -->
+<img src="../images/manual/land-mode-coast.png" alt="Land mode with three boxes of land, one of them selected, and a small island drawn by hand" width="1000">
+
+**A:** A selected box with its handles. The coast inside it is a preview. **B:** **Grid layer** is on. **C:** An island drawn with **Outline**.
 
 - **Rectangle:** Drag a box on the map to preview its coast while you draw. Several boxes make islands, and where coasts meet, the land joins. Drag to the map edge to let land run off the map.
 - **Water box:** Hold **Alt** while dragging with **Rectangle** to draw a water box, for a bay or an inland sea.
@@ -45,7 +45,9 @@ When a box is selected, these settings appear in the Land panel.
 
 You can load an image and trace its coast into Land mode.
 
-<!-- Picture: Tracing a picture in Land mode, pointing to the traced preview over the picture, **Find land by**, **Coastline** and **Apply trace**. -->
+<img src="../images/manual/land-mode-trace.png" alt="A picture of three islands traced in Land mode, with land in green and sea in blue" width="1000">
+
+**A:** The preview over the picture, with land in green and sea in blue. **B:** **Find land by**. **C:** The **Coastline** settings. **D:** **Apply trace**.
 
 1. Click **Import picture...** in the **Picture** section and choose a PNG or JPEG image. Click **Import...** later to replace it.
 2. Select **Picture** in the toolbar to position the image. Drag to move it, drag a corner to resize it, or click **Fit to map** to fit it to the map.
