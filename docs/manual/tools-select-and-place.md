@@ -193,6 +193,7 @@ The **Placed** tab uses the same source sections as the prefab list, plus **Not 
 - Opening and closing sections and keyboard navigation work the same way as in the prefab list. Each heading shows the number of copies that match.
 - Point at the biome in a line to see its colour code from `biomes.xml`.
 - Closing a section keeps the current copy.
+- After you click in the list, **PgUp** and **PgDn** scroll it. Click the map to change the height of the selected prefab with them again. **Del**, **Q** and **E** still act on the prefab selected on the map.
 
 ## POI groups
 
