@@ -168,8 +168,10 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     private void PreviewMove(World world)
     {
         var (dx, dz) = DragDelta();
-        var layout = _moving!.Layout(dx, dz, _turns, SnapDistance(map));
-        ShowSelection(world, layout: layout with { Prefabs = layout.Prefabs.Where(t => _prefabs.Contains(t.Prefab)).ToArray() });
+        var preview = _moving!.Preview(dx, dz, _turns, SnapDistance(map));
+        var layout = preview.Layout;
+        ShowSelection(world, layout: layout with { Prefabs = layout.Prefabs.Where(t => _prefabs.Contains(t.Prefab)).ToArray() },
+            replaced: preview.Replaced.Values);
     }
 
     /// <summary>Redraws the drag preview from the last pointer position after Alt is pressed or released.</summary>
@@ -193,8 +195,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             else if (edits.Commit(session))
             {
                 Redraw(session);
-                if (group.MovingPrefabs.Any(p => p.Group is not null))
-                    vm.Status = $"Moved selection. Replaced {group.ReplacedCount} prefab{(group.ReplacedCount == 1 ? "" : "s")}.";
+                if (group.DescribeMove("selection") is { } moved) vm.Status = moved;
             }
         }
         ShowSelection(world);
@@ -275,11 +276,12 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     internal static int SnapDistance(MapView map) =>
         Keyboard.Modifiers.HasFlag(ModifierKeys.Alt) ? 0 : (int)Math.Clamp(Math.Round(10 / map.Scale), 1, 20);
 
-    internal void ShowPastePreview(World world, GroupLayout layout) => ShowSelection(world, layout: layout);
+    internal void ShowPastePreview(World world, GroupDropPreview preview) =>
+        ShowSelection(world, layout: preview.Layout, replaced: preview.Replaced.Values);
 
     internal void HidePastePreview() => map.MultiSelection = null;
 
-    private void ShowSelection(World world, Rect? box = null, GroupLayout? layout = null)
+    private void ShowSelection(World world, Rect? box = null, GroupLayout? layout = null, IEnumerable<GridRect>? replaced = null)
     {
         vm.SelectedPrefabCount = _prefabs.Count;
         if (layout is null && box is null && _prefabs.Count + _spawns.Count == 0)
@@ -304,6 +306,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
                     t.Prefab.Group?.Facts?.GetValueOrDefault(t.Prefab.Name)?.Footprint(t.Spot.Rotation) ?? (1, 1);
                 return (map.FootprintMapRect(t.Spot.X, t.Spot.Z, sx, sz), t.Prefab.Group is null ? info?.FrontDirection(t.Spot.Rotation) ?? -1 : -1);
             }).ToArray(),
-            spawns.Select(s => (new Point(s.X + half, world.Size - (s.Z + half)), s.Rotation)).ToArray());
+            spawns.Select(s => (new Point(s.X + half, world.Size - (s.Z + half)), s.Rotation)).ToArray(),
+            replaced?.Select(r => new Rect(r.X0, world.Size - r.Z1, r.X1 - r.X0, r.Z1 - r.Z0)).ToArray());
     }
 }

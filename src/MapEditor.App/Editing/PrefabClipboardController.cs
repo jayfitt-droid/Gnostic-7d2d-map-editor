@@ -142,7 +142,7 @@ internal sealed class PrefabClipboardController
             return;
         }
         var (dx, dz) = DeltaTo(group, world, point);
-        _multiSelect.ShowPastePreview(world, group.Layout(dx, dz, _turns, MultiSelectToolController.SnapDistance(_map)));
+        _multiSelect.ShowPastePreview(world, group.Preview(dx, dz, _turns, MultiSelectToolController.SnapDistance(_map)));
     }
 
     private bool OnToolInput(ToolInputEventArgs e)
@@ -173,7 +173,7 @@ internal sealed class PrefabClipboardController
         _vm.SelectedTool = single ? EditorTool.Select : EditorTool.MultiSelect;
         if (single) _select.SelectPasted(pasted.GroupSelection ?? pasted.Prefabs.SingleOrDefault(), pasted.Spawns.SingleOrDefault());
         else _multiSelect.SelectPasted(pasted);
-        _vm.Status = "Pasted " + ItemCount(count) + (_skipped == 0 ? "" : "; " + SkippedPrefabs());
+        _vm.Status = pasted.Describe(_skipped);
         return true;
     }
 

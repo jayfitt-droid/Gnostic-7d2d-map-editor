@@ -381,10 +381,9 @@ public sealed class PrefabToolController
             _groupEdit ??= _edits.Begin(world, "Move " + group.Name);
             _dragAt = grid;
             _groupDelta = ((int)Math.Round(grid.X - _groupStart.X), (int)Math.Round(grid.Y - _groupStart.Y));
-            var layout = _groupDrag.Layout(_groupDelta.X, _groupDelta.Z, _dragTurns);
             var preview = _groupDrag.Preview(_groupDelta.X, _groupDelta.Z, _dragTurns);
             _map.HiddenPrefabs = _groupDrag.MovingPrefabs;
-            ShowGroup(world, layout, preview.Replaced.Values);
+            ShowGroup(world, preview.Layout, preview.Replaced.Values);
             ShowDragStatus(preview.Problem ?? $"Moving {group.Name}.");
             return;
         }
@@ -427,7 +426,7 @@ public sealed class PrefabToolController
                 else if (Commit(edit))
                 {
                     PrefabMoved?.Invoke(this, EventArgs.Empty);
-                    _vm.Status = $"Moved {p.Group!.Name}. Replaced {drag.ReplacedCount} prefab{(drag.ReplacedCount == 1 ? "" : "s")}.";
+                    if (drag.DescribeMove(p.Group!.Name) is { } text) _vm.Status = text;
                 }
             }
             Select(world.Prefabs.Contains(p) ? p : null);
