@@ -663,6 +663,102 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Equal(world.GridToWorld(1670), Assert.Single(world.Prefabs).Position.Z);
     }
 
+    /// <summary>Hills, so that the streets and lots of outskirts change the ground.</summary>
+    private static World Hills()
+    {
+        var world = Land();
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++) world.Height[x, z] = World.MetresToHeight(60 + 9 * MathF.Sin(x / 170f) + 7 * MathF.Cos(z / 130f));
+        return world;
+    }
+
+    /// <summary>Places a street tile on a cell as the Place tool does, and a house on it that is not in a lot.</summary>
+    private (PrefabInstance Tile, PrefabInstance House, ushort Level) PlaceTile(World world, (int Cx, int Cz) cell)
+    {
+        var info = _library.Find("rwg_tile_residential_straight")!;
+        var house = _library.Find("house_00")!;
+        var area = new GridRect(cell.Cx, cell.Cz, cell.Cx + 1, cell.Cz + 1).Scale(TownSiteStage.Cell);
+        int ground = PrefabPlacer.MedianGround(world, area);
+        PrefabInstance tile = null!, loose = null!;
+        Run(world, s =>
+        {
+            tile = PrefabPlacer.Place(world, info, new PrefabSpot(world.GridToWorld(area.X0), PrefabPlacer.PrefabY(info, ground), world.GridToWorld(area.Z0), 0), true, s, library: _library);
+            loose = PrefabPlacer.Place(world, house, new PrefabSpot(world.GridToWorld(area.X0 + 60), PrefabPlacer.PrefabY(house, ground), world.GridToWorld(area.Z0 + 20), 0), false, s, library: _library);
+        });
+        Assert.Equal(area, PrefabPlacer.Footprint(world, tile, _library));
+        return (tile, loose, World.MetresToHeight(ground));
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Planning_again_keeps_a_street_tile_placed_by_hand_in_the_outskirts(int seed)
+    {
+        var world = Hills();
+        var (settings, stages) = Stages(world, organic: true, seed);
+        Run(world, s => stages.ReplanTowns(s));
+        var bare = (ushort[])world.Height.Data.Clone();
+        Run(world, s => stages.Towns(s));
+        var built = world.Prefabs.Select(p => PrefabPlacer.Footprint(world, p, _library)).ToList();
+        // Of the free land, the cell whose ground the outskirts changed most: there the record has most to put back.
+        int Changed((int Cx, int Cz) c)
+        {
+            int count = 0;
+            for (int z = c.Cz * TownSiteStage.Cell; z < (c.Cz + 1) * TownSiteStage.Cell; z++)
+                for (int x = c.Cx * TownSiteStage.Cell; x < (c.Cx + 1) * TownSiteStage.Cell; x++)
+                    if (world.Height[x, z] != bare[x + z * Size]) count++;
+            return count;
+        }
+        var cell = settings.Sites.Where(s => s.Organic).SelectMany(s => s.Land!).Select(c => (Cx: c[0], Cz: c[1]))
+            .Where(c => new GridRect(c.Cx, c.Cz, c.Cx + 1, c.Cz + 1).Scale(TownSiteStage.Cell) is var r
+                && !built.Any(f => f.X0 < r.X1 && f.X1 > r.X0 && f.Z0 < r.Z1 && f.Z1 > r.Z0))
+            .MaxBy(Changed);
+        Assert.True(Changed(cell) > 1000, $"{Changed(cell)} cells changed");
+        var (tile, house, level) = PlaceTile(world, cell);
+        var before = Prefabs(world);
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+
+        Run(world, s => stages.ReplanTowns(s));
+
+        Assert.Equal(new[] { tile, house }.Select(Told).Order(), world.Prefabs.Select(Told).Order());
+        // A street keeps its paint only where the ground was changed after it, here by the tile.
+        for (int i = 0; i < world.Roads.Data.Length; i++)
+            if (RoadPaint.IsRoad(world.Roads.Data[i])) Assert.Equal(cell, (i % Size / TownSiteStage.Cell, i / Size / TownSiteStage.Cell));
+        for (int z = cell.Cz * TownSiteStage.Cell; z < (cell.Cz + 1) * TownSiteStage.Cell; z++)
+            for (int x = cell.Cx * TownSiteStage.Cell; x < (cell.Cx + 1) * TownSiteStage.Cell; x++)
+                Assert.Equal(level, world.Height[x, z]);
+        Assert.DoesNotContain(settings.Sites.SelectMany(s => s.AllCells), c => c == cell);
+
+        _undo.Undo();
+        Assert.Equal(before, Prefabs(world));
+        Assert.Equal(height, world.Height.Data);
+        Assert.Equal(roads, world.Roads.Data);
+        Assert.Contains(settings.Sites, s => s.Built && s.Outskirts is not null);
+
+        static string Told(PrefabInstance p) => $"{p.Name} {p.Position} {p.Rotation}";
+    }
+
+    [Theory]
+    [InlineData(1650)]
+    [InlineData(1690)]
+    public void Taking_a_town_down_leaves_the_parts_of_a_kept_tile_beside_it(int tileAt)
+    {
+        var world = Land();
+        var library = PrefabLibrary.Of([.. _library.All, new PrefabInfo("part_driveway_01", _dir, new Int3(12, 1, 1), 0, 0, 0, ["part"], null)]);
+        PrefabInstance At(string name, int x, int z) => new() { Name = name, Position = new Int3(world.GridToWorld(x), 48, world.GridToWorld(z)) };
+        // The kept tile stands right at the town's edge, or 40 m from it with a driveway of the town between them.
+        PrefabInstance[] kept = [At("rwg_tile_residential_straight", 1500, tileAt), At("part_driveway_01", 1560, tileAt), At("part_driveway_01", 1560, tileAt + 60)];
+        world.Prefabs.AddRange([At("rwg_tile_residential_straight", 1500, 1500), At("part_driveway_01", 1560, 1600), At("part_driveway_01", 1560, 1649), .. kept]);
+        if (tileAt > 1650) world.Prefabs.Add(At("part_driveway_01", 1560, 1650));
+        var site = new TownSite { Township = "town", Cells = [[10, 10]], Land = [[10, 11], [10, 12]], Built = true };
+
+        Run(world, s => TownSiteStage.TakeDown(world, library, [site], null, s));
+
+        Assert.Equal(kept, world.Prefabs);
+    }
+
     [Fact]
     public void A_box_too_small_for_outskirts_says_so()
     {

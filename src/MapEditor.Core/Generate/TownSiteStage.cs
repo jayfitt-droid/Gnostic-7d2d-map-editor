@@ -105,8 +105,11 @@ public sealed class TownSite
     [JsonIgnore] public bool Organic => Land is not null;
 
     public IEnumerable<(int Cx, int Cz)> Core => Cells.Select(c => (c[0], c[1]));
-    public IEnumerable<(int Cx, int Cz)> AllCells => Core.Concat(Reserve.Select(c => (c[0], c[1])))
-        .Concat(Land?.Select(c => (c[0], c[1])) ?? []);
+
+    /// <summary>The cells the town's own street tiles stand on: <see cref="AllCells"/> without <see cref="Land"/>.</summary>
+    internal IEnumerable<(int Cx, int Cz)> TileCells => Core.Concat(Reserve.Select(c => (c[0], c[1])));
+
+    public IEnumerable<(int Cx, int Cz)> AllCells => TileCells.Concat(Land?.Select(c => (c[0], c[1])) ?? []);
 
     public TownSite Clone() => new()
     {
@@ -629,17 +632,21 @@ public static class TownSiteStage
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
         if (down.Count == 0) return 0;
         // Every town prefab stands on a street tile. A cell the town skipped has none (towns built before #700 still
-        // list such cells), so the prefabs placed by hand there stay.
+        // list such cells), so the prefabs placed by hand there stay. So does a street tile on an organic town's land, with
+        // what stands on it: the stage builds only POIs and streets there, which the outskirts' own record takes down (#950).
         var tiles = world.Prefabs.Where(p => p.Group is null && p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
-            .Select(p => CellOf(world, p, library)).ToHashSet();
-        var cells = down.SelectMany(s => s.AllCells).Where(tiles.Contains).ToHashSet();
+            .Select(p => (Cell: CellOf(world, p, library), Area: PrefabPlacer.Footprint(world, p, library))).ToList();
+        var standing = tiles.Select(t => t.Cell).ToHashSet();
+        var cells = down.SelectMany(s => s.TileCells).Where(standing.Contains).ToHashSet();
         session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
         var riders = PlacedGroupSites.Riders(world, library);
-        // At the edge of a town stands no next tile, so a driveway just past the edge is on none of them.
-        var edges = down.SelectMany(s => s.AllCells).Where(tiles.Contains)
+        // A driveway just past the edge of a town is on none of its tiles. On another tile that stays, it is that tile's.
+        var others = tiles.Where(t => !cells.Contains(t.Cell)).Select(t => t.Area).ToList();
+        var edges = cells
             .Select(c => new GridRect(c.Cx * Cell - 2, c.Cz * Cell - 2, (c.Cx + 1) * Cell + 2, (c.Cz + 1) * Cell + 2)).ToList();
         bool OverEdge(PrefabInstance p) => edges.Count > 0 && library.Find(p.Name) is { IsPart: true }
-            && PrefabPlacer.Footprint(world, p, library) is var f && edges.Any(r => Overlaps(r, f));
+            && PrefabPlacer.Footprint(world, p, library) is var f && edges.Any(r => Overlaps(r, f))
+            && !others.Any(r => r.Contains((f.X0 + f.X1) / 2, (f.Z0 + f.Z1) / 2));
         world.Prefabs.RemoveAll(p => p.Group is null && !riders.Contains(p) && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)));
         foreach (var s in down)
         {
