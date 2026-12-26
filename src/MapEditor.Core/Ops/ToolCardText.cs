@@ -87,7 +87,7 @@ public static class ToolCardText
     {
         string all = string.Join("; ", warnings);
         if (tiles == 0) return ($"Can't plan a town here: {all}.", true);
-        return (all, false);
+        return (all.Length == 0 ? "" : char.ToUpperInvariant(all[0]) + all[1..], false);
     }
 
     public static IReadOnlyList<IReadOnlyList<FactRun>> BridgeFacts(BridgeLine line, int deckLevel) =>

@@ -57,6 +57,18 @@ public class ToolCardTextTests
             ToolCardText.TownWarning(0, ["6 cells left out for water"]));
     }
 
+    [Theory]
+    [InlineData("No road within 2 km of 4 town exits", "no road within 2 km of 4 town exits")]
+    [InlineData("No traders; no road within 2 km of 1 town exit", "no traders", "no road within 2 km of 1 town exit")]
+    [InlineData("2 lots found no POI; no traders", "2 lots found no POI", "no traders")]
+    public void Town_warning_starts_with_a_capital(string expected, params string[] warnings) =>
+        Assert.Equal((expected, false), ToolCardText.TownWarning(18, warnings));
+
+    [Fact]
+    public void Town_warning_keeps_its_case_after_the_start_of_the_sentence() =>
+        Assert.Equal(("Can't plan a town here: no gateway district in rwgmixer.xml; no traders.", true),
+            ToolCardText.TownWarning(0, ["no gateway district in rwgmixer.xml", "no traders"]));
+
     [Fact]
     public void Bridge_facts_give_pieces_length_direction_and_deck()
     {
