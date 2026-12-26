@@ -134,6 +134,7 @@ public partial class MainWindow : Window
         _vm.PropertyChanged += Vm_PropertyChanged;
         InitializeMapCard();
         RootDock.SizeChanged += (_, e) => _vm.SidePanelLayoutWidth = e.NewSize.Width;
+        MessagesPanel.SizeChanged += (_, e) => _vm.MessagesPanelWidth = e.NewSize.Width;
         // The automatic ribbon goes compact below this height (DIPs): 1366×768 at 100%, or 1080p at 150%.
         SizeChanged += (_, _) =>
         {

@@ -5477,6 +5477,14 @@
                         </DataTrigger>
                     </Style.Triggers>
                 </Style>
+                <Style x:Key="MessagesActionText" TargetType="TextBlock">
+                    <Setter Property="Margin" Value="8,0,0,0" />
+                    <Style.Triggers>
+                        <DataTrigger Binding="{Binding CompactMessagesHeader}" Value="True">
+                            <Setter Property="Visibility" Value="Collapsed" />
+                        </DataTrigger>
+                    </Style.Triggers>
+                </Style>
             </Border.Resources>
             <Grid>
                 <DockPanel>
@@ -5515,15 +5523,15 @@
                                     <Button Style="{StaticResource MessagesAction}" IsEnabled="{Binding Messages.HasLines}" Click="CopyMessages_Click"
                                             ToolTip="Copy the selected lines, or all lines, as text" AutomationProperties.Name="Copy messages">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Data="{x:Static local:Icons.Copy}" Style="{StaticResource IconPath}" Width="15" Height="15" Margin="0,0,8,0" />
-                                            <TextBlock Text="Copy" />
+                                            <Path Data="{x:Static local:Icons.Copy}" Style="{StaticResource IconPath}" Width="15" Height="15" />
+                                            <TextBlock Text="Copy" Style="{StaticResource MessagesActionText}" />
                                         </StackPanel>
                                     </Button>
                                     <Button Style="{StaticResource MessagesAction}" IsEnabled="{Binding Messages.HasLines}" Click="ClearMessages_Click"
                                             ToolTip="Remove all lines" AutomationProperties.Name="Clear messages">
                                         <StackPanel Orientation="Horizontal">
-                                            <Path Data="{x:Static local:Icons.Broom}" Style="{StaticResource IconPath}" Width="15" Height="15" Margin="0,0,8,0" />
-                                            <TextBlock Text="Clear" />
+                                            <Path Data="{x:Static local:Icons.Broom}" Style="{StaticResource IconPath}" Width="15" Height="15" />
+                                            <TextBlock Text="Clear" Style="{StaticResource MessagesActionText}" />
                                         </StackPanel>
                                     </Button>
                                     <Border Style="{StaticResource MessagesDivider}" Margin="2,0,8,0" />
