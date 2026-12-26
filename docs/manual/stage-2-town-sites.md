@@ -85,7 +85,7 @@ Features you placed by hand stay. Press **Ctrl+Z** to put everything back.
 ### Good to know: Plan again after a build
 
 - **Re-roll with no built towns:** **Re-roll** also asks and removes later stages when there is no built town.
-- **Placed POIs:** If a town skipped a cell because of a POI you placed, that POI stays when the town is taken down.
+- **Placed POIs:** If a town skipped a cell because of a POI you placed, that POI stays when the town is taken down. A street tile that you placed on free land in the outskirts of an organic town also stays, with everything that stands on it.
 
 ## POI groups in the town plan
 
