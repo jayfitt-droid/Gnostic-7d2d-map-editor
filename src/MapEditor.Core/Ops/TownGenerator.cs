@@ -108,6 +108,9 @@ public sealed class TownPlan
     public required TownshipType Township { get; init; }
     public int Seed { get; init; }
 
+    /// <summary>The town gets street furniture and props, its outskirts too (<see cref="TownOptions.AddParts"/>).</summary>
+    public bool AddParts { get; init; } = true;
+
     /// <summary>Grid metres of the south-west corner of cell (0, 0): the selection's corner.</summary>
     public int OriginX { get; init; }
     public int OriginZ { get; init; }
@@ -152,7 +155,7 @@ public sealed class TownPlan
         var copy = new TownPlan
         {
             Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas,
-            Replaced = Replaced, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
+            Replaced = Replaced, AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
         copy.Prefabs.AddRange(Prefabs);
@@ -311,7 +314,7 @@ public static class TownGenerator
             plan = new TownPlan
             {
                 Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas,
-                Replaced = old.Towns,
+                Replaced = old.Towns, AddParts = options.AddParts,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
             town = valid.Count == 0 || core is { Count: 0 } ? []
@@ -377,7 +380,7 @@ public static class TownGenerator
     public static TownPlan PlanCells(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
         IReadOnlyCollection<(int Cx, int Cz)> core, IReadOnlySet<(int Cx, int Cz)> valid, TownOptions options)
     {
-        var plan = new TownPlan { Township = options.Township, Seed = options.Seed };
+        var plan = new TownPlan { Township = options.Township, Seed = options.Seed, AddParts = options.AddParts };
         var usable = new HashSet<(int, int)>(valid);
         usable.UnionWith(core);
         var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts || options.Organic, biomes);
