@@ -331,11 +331,11 @@ public sealed class WildernessStageTests
             return road;
         });
         SeededFingerprint.Check(GeneratorStage.Wilderness,
-            ("heights", SeededFingerprint.Raster(world.Height), "5A8361DE993C57C513F63BDE1A604A55F6F0A84E8C8700E3C19EA2D86F6AC843"),
-            ("roads", SeededFingerprint.Raster(world.Roads!), "1CD8A16199CE195D0D051993ECEA3B99EAC23D8515F2A418FDA4CFF170BDEFA3"),
+            ("heights", SeededFingerprint.Raster(world.Height), "129965E661F76D76FE9EA9ACFF02C8394D5E8E9BC7F848CA93C6DCFA9C193092"),
+            ("roads", SeededFingerprint.Raster(world.Roads!), "729E4D23EADCCE10D9DBA9262F99B1119D5AEAB3342307E9FB47CEA01CD7F746"),
             ("prefabs", SeededFingerprint.Record(world.Prefabs), "4E0D9ED478E4080389D3B6E3CAA0F7D0A8DAA186038BB44D11F3D0D7723AFC84"),
             ("wilderness POI records", SeededFingerprint.Record(records), "D580AAE173B6A10BB5B8FCAE103F906AB63EB95DD1EA4117663B24E35EF165BE"),
-            ("wilderness road records", SeededFingerprint.Record(roads), "EA8245532F3D357E448FC12C7CDB88457A73ABC866DCEA4DEA193CFF200E0E2C"));
+            ("wilderness road records", SeededFingerprint.Record(roads), "E437E56A296DE57850D03824140F165F1481648ECBDE0C4B05978E39023EF895"));
     }
 
     [Fact]
@@ -409,6 +409,119 @@ public sealed class WildernessStageTests
         Assert.Contains(r2.Notes, n => n.Contains("more than 200 m"));
         Assert.Contains(few, p => p.Name is "cabin_01" or "farm_01" && p.Road is null);
         Assert.True(asphalt > 0);
+    }
+
+    /// <summary>How many gravel pixels no unbroken road paint joins to the asphalt, or with no asphalt to the first gravel.</summary>
+    private static int CutOffGravel(World world)
+    {
+        var roads = world.Roads!;
+        var reached = new bool[roads.Data.Length];
+        var open = new Stack<int>();
+        for (int i = 0; i < reached.Length; i++)
+            if (roads.Data[i] == (byte)RoadType.Asphalt) { reached[i] = true; open.Push(i); }
+        if (open.Count == 0)
+        {
+            int first = Array.IndexOf(roads.Data, (byte)RoadType.Gravel);
+            reached[first] = true;
+            open.Push(first);
+        }
+        while (open.TryPop(out int i))
+            foreach (int next in new[] { i - 1, i + 1, i - world.Size, i + world.Size })
+                if (next >= 0 && next < reached.Length && !reached[next] && RoadPaint.IsRoad(roads.Data[next]))
+                {
+                    reached[next] = true;
+                    open.Push(next);
+                }
+        return Enumerable.Range(0, reached.Length).Count(i => roads.Data[i] == (byte)RoadType.Gravel && !reached[i]);
+    }
+
+    private static PrefabLibrary ExitLibrary(params int[] widths) => PrefabLibrary.Of(
+        [.. widths.Select(w => Poi($"exit_{w}", 30, 1, ["wilderness"], new PrefabMarker(new Int3(12, 0, 0), new Int3(w, 1, 1), MarkerType.RoadExit)))]);
+
+    private static void PlaceByHand(World world, PrefabLibrary library, List<WildernessPoi> pois) =>
+        WildernessStage.Run(world, new WildernessOptions { CountScale = 0 }, pois, library, Mixer, BiomeTable.Vanilla, [],
+            new EditSession("Wilderness", world));
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(5)]
+    [InlineData(9)]
+    public void A_gravel_road_meets_the_highway_wherever_it_lies_on_the_grid(int exitWidth)
+    {
+        var library = ExitLibrary(exitWidth);
+        var gaps = new List<int>();
+        for (int offset = 0; offset < 10; offset++)
+        {
+            var world = Land(1024);
+            Highway(world, 600 + offset);
+            var poi = new WildernessPoi
+            {
+                Name = $"exit_{exitWidth}", X = world.GridToWorld(435), Z = world.GridToWorld(450), Seed = 5, ByHand = true,
+            };
+            PlaceByHand(world, library, [poi]);
+            Assert.NotNull(poi.Road);
+            if (CutOffGravel(world) > 0) gaps.Add(offset);
+        }
+        Assert.Empty(gaps);
+    }
+
+    [Fact]
+    public void Gravel_roads_meet_the_gravel_roads_laid_before_them()
+    {
+        var library = ExitLibrary(3, 5);
+        var gaps = new List<string>();
+        int joined = 0;
+        for (int seed = 0; seed < 5; seed++)
+        {
+            var world = Land(1024);
+            Highway(world, 900);
+            var random = new Random(seed);
+            var pois = new List<WildernessPoi>();
+            for (int z = 150; z < 750; z += 150)
+                for (int x = 300; x < 700; x += 150)
+                    pois.Add(new WildernessPoi
+                    {
+                        Name = random.Next(2) == 0 ? "exit_3" : "exit_5", Rotation = random.Next(4), Seed = 5, ByHand = true,
+                        X = world.GridToWorld(x + random.Next(60)), Z = world.GridToWorld(z + random.Next(60)),
+                    });
+            PlaceByHand(world, library, pois);
+            joined += pois.Count(p => p.Road is { } road && road.Points[^1][1] < 880);
+            if (CutOffGravel(world) is > 0 and var cut) gaps.Add($"{seed}: {cut}");
+        }
+        Assert.True(joined > 0);
+        Assert.True(gaps.Count == 0, string.Join(", ", gaps));
+    }
+
+    [Fact]
+    public void A_gravel_road_joins_farther_along_where_the_nearest_pavement_is_too_high()
+    {
+        var library = ExitLibrary(3);
+        var world = Land(1024);
+        Array.Fill(world.Height.Data, TerrainBrush.ToRaw(40));
+        // The pavement ends at z 404, so it only clips the cells from z 400, whose centres stay on the low ground.
+        Highway(world, 395);
+        for (int z = 380; z < 410; z++)
+            for (int x = 400; x < 500; x++)
+                if (RoadPaint.IsRoad(world.Roads![x, z])) world.Height[x, z] = TerrainBrush.ToRaw(52);
+        var poi = new WildernessPoi { Name = "exit_3", X = world.GridToWorld(435), Z = world.GridToWorld(450), Seed = 5, ByHand = true };
+        PlaceByHand(world, library, [poi]);
+        Assert.NotNull(poi.Road);
+        Assert.False(poi.Road.Points[^1][0] is >= 400 and < 500);
+        Assert.Equal(0, CutOffGravel(world));
+    }
+
+    [Fact]
+    public void With_no_roads_the_first_gravel_road_runs_to_another_poi_and_the_rest_join_it()
+    {
+        var library = ExitLibrary(3);
+        var world = Land(1024);
+        List<WildernessPoi> pois = [.. new[] { (250, 300), (520, 330), (380, 610) }.Select(at => new WildernessPoi
+        {
+            Name = "exit_3", X = world.GridToWorld(at.Item1), Z = world.GridToWorld(at.Item2), Seed = 5, ByHand = true,
+        })];
+        PlaceByHand(world, library, pois);
+        Assert.All(pois, p => Assert.NotNull(p.Road));
+        Assert.Equal(0, CutOffGravel(world));
     }
 
     [Fact]
