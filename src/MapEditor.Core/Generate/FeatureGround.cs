@@ -8,7 +8,8 @@ namespace MapEditor.Core.Generate;
 /// <summary>
 /// The ground when features go in or come out. The loose prefabs placed on features that come out keep the level they were
 /// given, and the ground around them slopes to what the features took off (#814). The ground records of roads, POIs and bridges
-/// follow the ground both ways (#811).
+/// follow the ground both ways (#811). A feature that a terrain run takes out keeps a record of the ground held level, for when it
+/// is drawn again (#820).
 /// </summary>
 internal static class FeatureGround
 {
@@ -87,7 +88,7 @@ internal static class FeatureGround
             draw();
             return;
         }
-        var change = new Change(GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
+        var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
         var tooLow = new Dictionary<int, int>();
         if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
 
@@ -125,12 +126,144 @@ internal static class FeatureGround
             return;
         }
 
-        var change = new Change(GroundRecord.SnapshotBeforeAfter(world, reaches, putBack, heightsOnly: true));
+        var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, putBack, heightsOnly: true));
         foreach (var s in standing.Where(s => s.Poi is null)) Hold(world, change, s, null);
         // The cells a POI holds back, with the height they have without the POIs.
         var held = new Dictionary<int, (ushort Without, WildernessPoi Poi)>();
         foreach (var s in standing.Where(s => s.Poi is not null)) Hold(world, change, s, held);
         if (onRecords || held.Count > 0) MoveRecords(world, change, layers, held, reaches, session);
+    }
+
+    /// <summary>
+    /// Puts back all the ground of <paramref name="features"/> (already touched for undo) for a terrain run. The result gives the
+    /// prefabs standing on them their level ground again, to run after the terrain. Each feature placed by hand records its share
+    /// in <see cref="Feature.Held"/>, so it can come back, or be dropped, without the others.
+    /// </summary>
+    internal static Action TakeOut(World world, PrefabLibrary library, IReadOnlyList<(Feature Feature, Action PutBack)> features)
+    {
+        GridRect[] reaches = [.. features.Select(f => f.Feature.Reach(world.Size))];
+        var standing = FindStanding(world, library, [], reaches);
+        if (standing.Count == 0)
+        {
+            foreach (var (_, putBack) in features) putBack();
+            return () => { };
+        }
+
+        var parts = new List<Part>();
+        var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, () =>
+        {
+            foreach (var (feature, putBack) in features)
+            {
+                var part = new Part(feature, feature.Reach(world.Size));
+                part.Add(world.Height, 1);
+                putBack();
+                part.Add(world.Height, -1);
+                parts.Add(part);
+            }
+        }, heightsOnly: true));
+        return () =>
+        {
+            // One hold for all of them, as in PutBack: held one by one, the edge of one beside a prefab on another is a cliff.
+            var ground = new MovedGround(world, change);
+            foreach (var s in standing) Hold(world, ground, s, null);
+            foreach (var (key, cell) in ground.Cells.OrderBy(c => c.Key))
+            {
+                int x = key % world.Size, z = key / world.Size;
+                Split(parts, x, z, cell.Held, cell.Near);
+                world.Height[x, z] = (ushort)(world.Height[x, z] + cell.Held);
+            }
+            foreach (var part in parts)
+                if (part.Feature.ByHand && part.Held.Count > 0) part.Feature.Held = part.Held;
+        };
+    }
+
+    /// <summary>
+    /// Splits the height a cell is held by over the features, in proportion to what each changed there. At a prefab's own
+    /// cells each gets exactly what it changed. Where one feature raised the ground and another lowered it, the total can be
+    /// near 0 and say little about the shares, so they follow <paramref name="near"/> there: 1 at a prefab, 0 at the end of its
+    /// slope. The shares always add up to <paramref name="held"/>.
+    /// </summary>
+    private static void Split(List<Part> parts, int x, int z, int held, float near)
+    {
+        long total = 0, size = 0;
+        foreach (var part in parts)
+        {
+            int amount = part.At(x, z);
+            total += amount;
+            size += Math.Abs(amount);
+        }
+        if (size == 0) return;
+        double rest = (held - (double)near * total) / size;
+        long amounts = 0, sizes = 0;
+        int given = 0;
+        foreach (var part in parts)
+        {
+            int amount = part.At(x, z);
+            if (amount == 0) continue;
+            amounts += amount;
+            sizes += Math.Abs(amount);
+            int sum = (int)Math.Round((double)near * amounts + rest * sizes), share = sum - given;
+            given = sum;
+            if (share != 0) part.Held.Add([x, z, share]);
+        }
+    }
+
+    /// <summary>Takes away what <paramref name="feature"/> holds level for prefabs (already touched for undo).</summary>
+    internal static void GiveBack(World world, Feature feature, PlacedGroupSites? sites = null)
+    {
+        foreach (var c in feature.Held ?? [])
+            if (sites is null || sites.IsEmpty || !sites.Contains(c[0], c[1]))
+                world.Height[c[0], c[1]] = (ushort)Math.Clamp(world.Height[c[0], c[1]] - c[2], 0, ushort.MaxValue);
+        feature.Held = null;
+    }
+
+    /// <summary>
+    /// Takes away what the features in <paramref name="back"/> hold level, before they are drawn again. Drawing them levels that
+    /// ground. The result, to run after that, holds the same prefabs where it doesn't: the terrain floor can stop a feature
+    /// from digging as deep as before.
+    /// </summary>
+    internal static Action GiveBack(World world, PrefabLibrary library, IReadOnlyList<Feature> back, EditSession session)
+    {
+        var given = back.SelectMany(f => f.Held ?? []).Select(c => (c[0], c[1])).ToHashSet();
+        if (given.Count == 0) return () => { };
+        GridRect[] reaches = [.. back.Select(f => f.Reach(world.Size))];
+        // A prefab placed since on other ground isn't held: the feature goes on top of it.
+        var standing = FindStanding(world, library, [], reaches).Where(s => s.Cells.Any(given.Contains)).ToList();
+        var before = Heights();
+        foreach (var f in back.Where(f => f.Held is not null))
+        {
+            session.Touch(world.Height, f.Reach(world.Size));
+            GiveBack(world, f);
+        }
+        return () =>
+        {
+            if (standing.All(s => s.Cells.All(c => world.Height[c.X, c.Z] == s.Level))) return;
+            var drawn = Heights();
+            var change = new Change(world, before with { HeightAfter = drawn.HeightAfter });
+            foreach (var s in standing) Hold(world, change, s, null);
+
+            // Part of the features now, so taking them out again puts back the right ground.
+            var cells = new Dictionary<int, List<int[]>>();
+            for (int i = 0; i < drawn.Rects.Length; i++)
+            {
+                var r = drawn.Rects[i];
+                int at = 0;
+                for (int z = r.Z0; z < r.Z1; z++)
+                    for (int x = r.X0; x < r.X1; x++, at++)
+                    {
+                        int amount = world.Height[x, z] - drawn.HeightAfter[i][at];
+                        // The last one, as in PressIn: the others have put their ground back before it takes this off.
+                        int owner = amount == 0 ? -1 : Array.FindLastIndex(reaches, reach => reach.Contains(x, z));
+                        if (owner < 0) continue;
+                        if (!cells.TryGetValue(owner, out var list)) cells[owner] = list = [];
+                        list.Add([x, z, amount]);
+                    }
+            }
+            foreach (var (owner, list) in cells) back[owner].Clipped = [.. back[owner].Clipped, .. list];
+        };
+
+        GroundRecord.Snapshot Heights() =>
+            GroundRecord.SnapshotBeforeAfter(world, standing.Count == 0 ? [] : reaches, () => { }, heightsOnly: true);
     }
 
     /// <summary>
@@ -182,12 +315,12 @@ internal static class FeatureGround
     /// cell stays between its height before and the one that came back, so the land outside the features doesn't change and
     /// their edges get no step. Where slopes meet, a cell keeps the height nearest to the one it had.
     /// </summary>
-    private static void Hold(World world, Change change, Standing standing, Dictionary<int, (ushort Without, WildernessPoi Poi)>? held)
+    private static void Hold(World world, HeldGround change, Standing standing, Dictionary<int, (ushort Without, WildernessPoi Poi)>? held)
     {
         int difference = 0;
         foreach (var (x, z) in standing.Cells)
         {
-            var (before, full) = change.At(world, x, z);
+            var (before, full) = change.At(x, z);
             difference = Math.Max(difference, Math.Abs(full - before));
         }
         if (difference == 0) return;
@@ -200,7 +333,7 @@ internal static class FeatureGround
         for (int z = area.Z0; z < area.Z1; z++)
             for (int x = area.X0; x < area.X1; x++)
             {
-                var (before, full) = change.At(world, x, z);
+                var (before, full) = change.At(x, z);
                 if (before != full) difference = Math.Max(difference, Math.Abs(full - standing.Level));
             }
         width = WidthFor(difference);
@@ -208,26 +341,27 @@ internal static class FeatureGround
         var nearest = NearestCells.Find(area, standing.Cells)!;
         for (int z = area.Z0; z < area.Z1; z++)
         {
-            var row = world.Height.Row(z);
             for (int x = area.X0; x < area.X1; x++)
             {
-                var (before, full) = change.At(world, x, z);
-                if (before == full) continue;
                 float share = nearest.Fraction(x, z, width);
                 if (share >= 1) continue;
+                change.Reach(x, z, 1 - share);
+                var (before, full) = change.At(x, z);
+                if (before == full) continue;
                 int slope = standing.Level + (int)MathF.Round((full - standing.Level) * share);
                 int height = Math.Clamp(slope, Math.Min(before, full), Math.Max(before, full));
-                if (Math.Abs(height - before) >= Math.Abs(row[x] - before)) continue;
+                int now = change[x, z];
+                if (Math.Abs(height - before) >= Math.Abs(now - before)) continue;
                 if (held is not null)
                 {
                     int key = x + z * world.Size;
-                    held[key] = (held.TryGetValue(key, out var had) ? had.Without : row[x], standing.Poi!);
+                    held[key] = (held.TryGetValue(key, out var had) ? had.Without : (ushort)now, standing.Poi!);
                 }
-                row[x] = (ushort)height;
+                change[x, z] = height;
             }
         }
 
-        int WidthFor(int raw) => Math.Max(standing.Blend, (int)MathF.Ceiling(World.HeightToMetres((ushort)raw) * SlopeRun));
+        int WidthFor(int raw) => Math.Max(standing.Blend, (int)MathF.Ceiling(World.HeightToMetres((ushort)Math.Min(raw, ushort.MaxValue)) * SlopeRun));
         GridRect AreaFor(int reach) =>
             new GridRect(f.X0 - reach, f.Z0 - reach, f.X1 + reach, f.Z1 + reach).Clamp(world.Size, world.Size);
     }
@@ -258,7 +392,7 @@ internal static class FeatureGround
             foreach (int key in (layer.Poi is null ? [] : slopes[layer.Poi]).Where(key => !moved!.Contains(key)).Order())
             {
                 int x = key % world.Size, z = key / world.Size;
-                ushort was = change.At(world, x, z).Before;
+                ushort was = (ushort)change.At(x, z).Before;
                 if (!under.TryGetValue(key, out var cell)) cell = new(was, world.Height[x, z]);
                 int without = Math.Clamp(cell.Was + held[key].Without - was, 0, ushort.MaxValue);
                 added.Add(new(x, z, (ushort)without, (ushort)cell.Now));
@@ -273,32 +407,103 @@ internal static class FeatureGround
 
         (ushort Before, ushort Now, ushort Without)? HeightsAt(int x, int z)
         {
-            ushort was = change.At(world, x, z).Before, now = world.Height[x, z];
+            ushort was = (ushort)change.At(x, z).Before, now = world.Height[x, z];
             if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.Contains(cell.Poi) ? cell.Without : now);
             return was == now ? null : (was, now, now);
         }
     }
 
-    /// <summary>The heights before the features went in or came out, and right after.</summary>
-    private sealed class Change
+    /// <summary>The ground a prefab is held on: before the features went in or came out, right after, and with the prefabs held so far.</summary>
+    private abstract class HeldGround
     {
+        internal abstract (int Before, int Full) At(int x, int z);
+        internal abstract int this[int x, int z] { get; set; }
+
+        /// <summary>A prefab's slope reaches this cell: <paramref name="near"/> is 1 at the prefab and 0 at the slope's end.</summary>
+        internal virtual void Reach(int x, int z, float near) { }
+    }
+
+    /// <summary>
+    /// A feature that came out for a terrain run: what the ground was higher with it than without, and its share of what is
+    /// held for prefabs, as [x, z, raw amount].
+    /// </summary>
+    private sealed class Part(Feature feature, GridRect area)
+    {
+        private readonly int[] _amounts = new int[(area.X1 - area.X0) * (area.Z1 - area.Z0)];
+
+        internal Feature Feature => feature;
+        internal List<int[]> Held { get; } = [];
+        internal int At(int x, int z) => area.Contains(x, z) ? _amounts[(z - area.Z0) * (area.X1 - area.X0) + x - area.X0] : 0;
+
+        internal void Add(Grid<ushort> height, int sign)
+        {
+            int i = 0;
+            for (int z = area.Z0; z < area.Z1; z++)
+                foreach (ushort h in height.Row(z)[area.X0..area.X1]) _amounts[i++] += sign * h;
+        }
+    }
+
+    /// <summary>
+    /// The ground after features came out and new terrain went in. "Before" is worked out from the ground now, so the terrain
+    /// moves it and "after" alike and the features' edges get no step. What is held is kept aside, not written to the world.
+    /// </summary>
+    private sealed class MovedGround(World world, Change change) : HeldGround
+    {
+        /// <summary>By cell (x + z * the world's size): how much higher it is held, and how near the closest prefab is.</summary>
+        internal Dictionary<int, (int Held, float Near)> Cells { get; } = [];
+
+        internal override (int Before, int Full) At(int x, int z)
+        {
+            var (before, full) = change.At(x, z);
+            int now = world.Height[x, z];
+            return (now + before - full, now);
+        }
+
+        internal override int this[int x, int z]
+        {
+            get => world.Height[x, z] + Cells.GetValueOrDefault(x + z * world.Size).Held;
+            set => Cells[x + z * world.Size] = Cells[x + z * world.Size] with { Held = value - world.Height[x, z] };
+        }
+
+        internal override void Reach(int x, int z, float near)
+        {
+            if (!change.Has(x, z)) return;
+            int key = x + z * world.Size;
+            var cell = Cells.GetValueOrDefault(key);
+            if (near > cell.Near) Cells[key] = cell with { Near = near };
+        }
+    }
+
+    /// <summary>The heights before the features went in or came out, and right after.</summary>
+    private sealed class Change : HeldGround
+    {
+        private readonly World _world;
         private readonly GroundRecord.Snapshot _snapshot;
         private readonly Dictionary<(int, int), int> _blocks = [];
 
-        internal Change(GroundRecord.Snapshot snapshot)
+        internal Change(World world, GroundRecord.Snapshot snapshot)
         {
+            _world = world;
             _snapshot = snapshot;
             for (int i = 0; i < snapshot.Rects.Length; i++)
                 _blocks[(snapshot.Rects[i].X0 / GroundRecord.Block, snapshot.Rects[i].Z0 / GroundRecord.Block)] = i;
         }
 
-        internal (ushort Before, ushort Full) At(World world, int x, int z)
+        internal bool Has(int x, int z) => _blocks.ContainsKey((x / GroundRecord.Block, z / GroundRecord.Block));
+
+        internal override (int Before, int Full) At(int x, int z)
         {
             if (!_blocks.TryGetValue((x / GroundRecord.Block, z / GroundRecord.Block), out int block))
-                return (world.Height[x, z], world.Height[x, z]);
+                return (_world.Height[x, z], _world.Height[x, z]);
             var rect = _snapshot.Rects[block];
             int i = (z - rect.Z0) * (rect.X1 - rect.X0) + x - rect.X0;
             return (_snapshot.HeightBefore[block][i], _snapshot.HeightAfter[block][i]);
+        }
+
+        internal override int this[int x, int z]
+        {
+            get => _world.Height[x, z];
+            set => _world.Height[x, z] = (ushort)value;
         }
     }
 }

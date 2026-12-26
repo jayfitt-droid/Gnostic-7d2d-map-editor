@@ -100,6 +100,13 @@ public sealed class Feature
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public IReadOnlyList<int[]>? SparedGround { get; set; }
 
+    /// <summary>
+    /// Set while a feature placed by hand is out of the world: what keeps the prefabs on it level, as [x, z, raw amount] added
+    /// to the ground without the feature. It goes back before the feature is drawn again (#820).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IReadOnlyList<int[]>? Held { get; set; }
+
     /// <summary>A copy that shares the record lists.</summary>
     public Feature Clone() => new()
     {
@@ -118,6 +125,7 @@ public sealed class Feature
         Water = Water,
         Clipped = Clipped,
         SparedGround = SparedGround,
+        Held = Held,
     };
 
     public StampPlacement Placement => new(X, Z, Size, Rotation, 1, Additive: true, HeightOffset: -BaseHeight);
@@ -318,6 +326,14 @@ public static class FeatureStage
         int removed = gone.Count;
         features.RemoveAll(f => !f.ByHand);
 
+        // Features placed by hand that a terrain run took out come back too. The ground held level for prefabs on them goes back
+        // first: placing features and their water levels depend on the ground.
+        var sitesOnGround = PlacedGroupSites.Read(world, library);
+        var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
+            .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
+        if (back.Any(f => f.Held is not null)) groups = groups.LiftMore(session, back.Select(f => f.Reach(world.Size)));
+        var holdAgain = FeatureGround.GiveBack(world, library, back, session);
+
         var cells = FeatureCells.Build(world, library, sites, terrainPlan, features);
         var added = new List<Feature>();
         var shortfalls = new List<string>();
@@ -350,10 +366,7 @@ public static class FeatureStage
             if (placed < row.Count) shortfalls.Add($"Placed {placed} of {row.Count} {Plural(row.Kind)}.");
         }
 
-        // Features placed by hand that a terrain run took out come back too, filling to the new ground's level.
-        var sitesOnGround = PlacedGroupSites.Read(world, library);
-        var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
-            .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
+        // The features that come back fill to the new ground's level.
         foreach (var f in back.Where(f => f.Chain == 0))
             f.WaterLevel = WaterLevelFor(world, f, stamps.Get(f.Stamp), options, f.BaseHeight, features.Where(e => e.Drawn), LakeLevel(groundOffset));
         foreach (var chain in back.Where(f => f.Chain != 0).GroupBy(f => f.Chain))
@@ -361,6 +374,7 @@ public static class FeatureStage
         var toDraw = back.Concat(added).ToList();
         groups = groups.LiftMore(session, toDraw.Select(f => f.Reach(world.Size)));
         Draw(world, toDraw, stamps, session, progress, cancel, groundOffset, library);
+        holdAgain();
         groups.LevelAgain(session, cancel: cancel);
         features.AddRange(added);
         return new FeatureResult(added, shortfalls, removed);
@@ -439,10 +453,21 @@ public static class FeatureStage
 
     /// <summary>
     /// Takes out every drawn feature reaching <paramref name="area"/> (world metres; null for all), for a terrain run.
-    /// Features placed by hand stay in the list, ready to draw again; the rest are dropped. Returns how many came out.
+    /// Features placed by hand stay in the list, ready to draw again; the rest are dropped. The prefabs on them keep their level
+    /// ground. Returns how many came out.
     /// </summary>
-    public static int TakeDown(World world, List<Feature> features, GridRect? area, StampLibrary stamps, EditSession session, PrefabLibrary? library = null) =>
-        TakeDown(world, features, UnderArea(world, features, area), stamps, session, library ?? PrefabLibrary.Empty, null);
+    public static int TakeDown(World world, List<Feature> features, GridRect? area, StampLibrary stamps, EditSession session, PrefabLibrary? library = null)
+    {
+        library ??= PrefabLibrary.Empty;
+        var hit = UnderArea(world, features, area);
+        var heldOut = HeldUnderArea(world, features, area, hit);
+        var groups = GroupGroundEdit.Find(world, library, changed: hit.Concat(heldOut).Select(f => f.Reach(world.Size)));
+        groups.Lift(session, []);
+        int count = TakeDown(world, features, hit, heldOut, stamps, session, library, groups.StandingSites, out var hold);
+        hold();
+        groups.LevelAgain(session);
+        return count;
+    }
 
     internal static List<Feature> UnderArea(World world, List<Feature> features, GridRect? area)
     {
@@ -452,14 +477,45 @@ public static class FeatureStage
         return features.Where(f => f.Drawn && (hit.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain))).ToList();
     }
 
-    internal static int TakeDown(World world, List<Feature> features, List<Feature> hit, StampLibrary stamps,
-        EditSession session, PrefabLibrary library, PlacedGroupSites? sites)
+    /// <summary>
+    /// The features that are out already, with ground held level for prefabs, and reach <paramref name="area"/>. Overlapping
+    /// features share what is held, so those that overlap one of these or of <paramref name="hit"/> come along.
+    /// </summary>
+    internal static List<Feature> HeldUnderArea(World world, List<Feature> features, GridRect? area, List<Feature> hit)
     {
-        if (hit.Count == 0) return 0;
+        var left = features.Where(f => !f.Drawn && f.Held is not null).ToList();
+        List<GridRect> reaches = [.. hit.Select(f => f.Reach(world.Size)), area ?? new GridRect(0, 0, world.Size, world.Size)];
+        var found = new HashSet<Feature>();
+        for (int i = 0; i < reaches.Count; i++)
+            foreach (var f in left.Where(f => !found.Contains(f) && Overlaps(f.Reach(world.Size), reaches[i])).ToList())
+            {
+                found.Add(f);
+                reaches.Add(f.Reach(world.Size));
+            }
+        return left.Where(found.Contains).ToList();
+    }
+
+    /// <summary>
+    /// Takes out <paramref name="hit"/>, and puts back the ground that <paramref name="heldOut"/>, out already, hold for prefabs.
+    /// All the ground comes back, so new terrain can go on it. After that, <paramref name="hold"/> must run: it gives the
+    /// prefabs that still stand on the features their level ground again.
+    /// </summary>
+    internal static int TakeDown(World world, List<Feature> features, List<Feature> hit, List<Feature> heldOut, StampLibrary stamps,
+        EditSession session, PrefabLibrary library, PlacedGroupSites sites, out Action hold)
+    {
+        hold = () => { };
+        if (hit.Count == 0 && heldOut.Count == 0) return 0;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        if (sites is null) TakeOut(world, hit, stamps, session, library, comeBack: true);
-        else TakeOut(world, hit, stamps, session, sites, library, comeBack: true);
-        foreach (var f in hit) f.Drawn = false;
+        foreach (var f in hit.Concat(heldOut)) session.Touch(world.Height, f.Reach(world.Size));
+        var parts = hit
+            .Select(f => (f, (Action)(() => Uncarve(world.Height, f, stamps.Get(f.Stamp), sites))))
+            .Concat(heldOut.Select(f => (f, (Action)(() => FeatureGround.GiveBack(world, f, sites)))));
+        hold = FeatureGround.TakeOut(world, library, [.. parts]);
+        foreach (var f in hit)
+        {
+            ClearWater(world, f, session, sites);
+            f.Drawn = false;
+        }
         features.RemoveAll(f => !f.ByHand && !f.Drawn);
         return hit.Count;
     }
@@ -467,8 +523,9 @@ public static class FeatureStage
     /// <summary>Clears drawn feature records and water after the ground has been replaced, keeping hand placements.</summary>
     public static void Forget(World world, List<Feature> features, EditSession session)
     {
-        if (!features.Any(f => f.Drawn || !f.ByHand)) return;
+        if (!features.Any(f => f.Drawn || !f.ByHand || f.Held is not null)) return;
         session.TouchList(features, f => f.Clone(), new GridRect(0, 0, world.Size, world.Size));
+        foreach (var f in features) f.Held = null;
         foreach (var f in features.Where(f => f.Drawn))
         {
             ClearWater(world, f, session);
@@ -895,31 +952,25 @@ public static class FeatureStage
     }
 
     /// <summary>Takes a drawn feature out: puts back the ground it lowered and clears the water it filled, if still its.</summary>
-    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PrefabLibrary library,
-        bool comeBack = false)
+    private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PrefabLibrary library)
     {
         if (features.Count == 0) return;
         var groups = GroupGroundEdit.Find(world, library, changed: features.Select(f => f.Reach(world.Size)));
         groups.Lift(session, []);
-        TakeOut(world, features, stamps, session, groups.StandingSites, library, comeBack: comeBack);
+        TakeOut(world, features, stamps, session, groups.StandingSites, library);
         groups.LevelAgain(session);
     }
 
-    // Loose prefabs that stay keep their level ground, so take out the ones that go before this. With comeBack, the features
-    // placed by hand are drawn again later: all their ground goes back, so drawing them levels it under the prefabs again.
+    // Loose prefabs that stay keep their level ground, so take out the ones that go before this.
     private static void TakeOut(World world, List<Feature> features, StampLibrary stamps, EditSession session, PlacedGroupSites sites,
-        PrefabLibrary library, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null, bool comeBack = false)
+        PrefabLibrary library, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null)
     {
         if (features.Count == 0) return;
         foreach (var f in features) session.Touch(world.Height, f.Reach(world.Size));
-        var gone = features.Where(f => !comeBack || !f.ByHand).ToList();
-        if (gone.Count > 0)
-            FeatureGround.PutBack(world, library, stages, bridges, [.. gone.Select(f => f.Reach(world.Size))], session, () =>
-            {
-                foreach (var f in gone) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
-            });
-        // Last, as a prefab's ground must still be level when the others go.
-        foreach (var f in features.Except(gone)) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
+        FeatureGround.PutBack(world, library, stages, bridges, [.. features.Select(f => f.Reach(world.Size))], session, () =>
+        {
+            foreach (var f in features) Uncarve(world.Height, f, stamps.Get(f.Stamp), sites);
+        });
         foreach (var f in features) ClearWater(world, f, session, sites);
     }
 

@@ -458,15 +458,15 @@ public sealed class EditTransactionTests
     public void Feature_edits_share_the_records_they_do_not_change()
     {
         const int Steps = 20;
-        // At least 48 bytes for each water, height and spared record, and 40 for each cell.
-        const long RecordBytes = 48 * 3000 + 40 * 100;
+        // At least 48 bytes for each water, height, spared and held record, and 40 for each cell.
+        const long RecordBytes = 48 * 4000 + 40 * 100;
         var world = TestWorlds.Flat(16);
         var features = new List<Feature>
         {
             new()
             {
                 Cells = Enumerable.Range(0, 100).Select(i => new[] { i, 0 }).ToList(),
-                Water = Records(1000), Clipped = Records(1000), SparedGround = Records(1000),
+                Water = Records(1000), Clipped = Records(1000), SparedGround = Records(1000), Held = Records(1000),
             }
         };
         // Room for the records of two steps if each had its own.

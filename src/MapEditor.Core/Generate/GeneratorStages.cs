@@ -81,8 +81,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // The stage's own groups come out first, while everything built after them still stands. Groups placed by hand stay.
         int groupsDown = _addOnly ? 0 : TakeDownGroups(blendRegion, session);
         var oldFeatures = _addOnly ? [] : FeatureStage.UnderArea(world, settings.PlacedFeatures, blendRegion);
+        var heldFeatures = _addOnly ? [] : FeatureStage.HeldUnderArea(world, settings.PlacedFeatures, blendRegion, oldFeatures);
         var groupGround = LiftForTakeDown(GeneratorStage.Highways, session, takeBridges: true,
-            oldFeatures.Select(f => f.Reach(world.Size)).Prepend(region));
+            oldFeatures.Concat(heldFeatures).Select(f => f.Reach(world.Size)).Prepend(region));
         var sitesStillLevel = groupGround.StandingSites;
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session, sitesStillLevel);
         // A Bridge tool bridge fits the old shores, so new ground takes it down for good; bridges further away are built
@@ -106,8 +107,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var built = (_addOnly ? new BuiltTakenDown(0, 0, false) : TerrainStage.TakeDownBuilt(world, data.Prefabs, region, session))
             with { Bridges = bridgesDown };
         if (!_addOnly) OutskirtStage.ForgetGone(world, data.Prefabs, settings.DrawnOutskirts, session);
-        // After the towns and prefabs: a loose prefab still in the world keeps its ground (#814).
-        int features = FeatureStage.TakeDown(world, settings.PlacedFeatures, oldFeatures, data.Stamps, session, data.Prefabs, sitesStillLevel);
+        // After the towns and prefabs: a loose prefab still in the world keeps its ground (#814). It gets it back on the new
+        // terrain, and not before, as the slope around it can reach into the blend band (#820).
+        int features = FeatureStage.TakeDown(world, settings.PlacedFeatures, oldFeatures, heldFeatures, data.Stamps, session, data.Prefabs,
+            sitesStillLevel, out var holdPrefabs);
         var mode = settings.BiomeMode;
         bool byHeight = mode == TerrainBiomeMode.ByHeight;
         BiomeLayoutSettings? replan = null;
@@ -127,7 +130,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var terrainProgress = (byHeight || blendLayout || blendCurrentStamps) && progress is not null
             ? new TerrainProgress(progress, 0, 0.9) : progress;
         var result = TerrainStage.Run(world, options, data.Stamps, data.Mixer, area, previousMask ?? settings.BiomeMask, session, terrainProgress,
-            cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs, groupGround);
+            cancel, replan, byHeight, oneBiome, mode, settings.SeaLevel, settings.GroundOffset, data.Prefabs, data.StoredPrefabs, groupGround,
+            holdPrefabs);
         cancel.ThrowIfCancellationRequested();
         changes = RestoreBridges(taken, session, changes with { Features = features, Towns = towns, Groups = groupsDown });
 

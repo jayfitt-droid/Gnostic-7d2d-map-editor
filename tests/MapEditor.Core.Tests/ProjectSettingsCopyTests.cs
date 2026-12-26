@@ -62,9 +62,11 @@ public sealed class ProjectSettingsCopyTests
                 "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground", // GroundRecord encodes replacement buffers.
             // The feature stage replaces a feature's record lists, and never edits a list or a row.
             IReadOnlyList<int[]> => path is "Generator.PlacedFeatures[].Cells" or "Generator.PlacedFeatures[].Water" or
-                "Generator.PlacedFeatures[].Clipped" or "Generator.PlacedFeatures[].SparedGround",
+                "Generator.PlacedFeatures[].Clipped" or "Generator.PlacedFeatures[].SparedGround" or
+                "Generator.PlacedFeatures[].Held",
             int[] => path is "Generator.PlacedFeatures[].Cells[]" or "Generator.PlacedFeatures[].Water[]" or
-                "Generator.PlacedFeatures[].Clipped[]" or "Generator.PlacedFeatures[].SparedGround[]",
+                "Generator.PlacedFeatures[].Clipped[]" or "Generator.PlacedFeatures[].SparedGround[]" or
+                "Generator.PlacedFeatures[].Held[]",
             _ => false,
         };
     }

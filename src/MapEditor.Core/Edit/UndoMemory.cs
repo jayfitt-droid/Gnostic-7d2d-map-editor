@@ -26,6 +26,7 @@ internal static class UndoMemory
                 AddShared(shared, feature.Water);
                 AddShared(shared, feature.Clipped);
                 AddShared(shared, feature.SparedGround);
+                AddShared(shared, feature.Held);
                 return 144;
             case HighwayRoad road:
                 AddShared(shared, road.Ground);

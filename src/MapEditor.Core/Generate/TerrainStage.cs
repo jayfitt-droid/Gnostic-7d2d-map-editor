@@ -280,7 +280,7 @@ public static class TerrainStage
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress, CancellationToken cancel, BiomeLayoutSettings? replanBiomes,
         bool biomesByHeight, uint? oneBiome, TerrainBiomeMode biomeMode, byte seaLevel, int groundOffset, PrefabLibrary? prefabs,
-        IReadOnlyList<StoredPrefabInfo>? storedPrefabs, GroupGroundEdit? alreadyLifted)
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs, GroupGroundEdit? alreadyLifted, Action? beforeGroups = null)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -486,6 +486,7 @@ public static class TerrainStage
             progress?.Report(1);
         }
         cancel.ThrowIfCancellationRequested();
+        beforeGroups?.Invoke();
         groupGround.LevelAgain(session, terrain: region, cancel: cancel, stored: storedPrefabs);
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
     }

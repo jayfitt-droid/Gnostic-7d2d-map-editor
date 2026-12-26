@@ -617,8 +617,8 @@ public sealed class SaveCompatibilityTests : IDisposable
         var generator = JsonSerializer.Deserialize<GeneratorSettings>($$"""
             { "PlacedFeatures": [
                 { "Kind": "River", "Drawn": true, {{Records}}, "SparedGround": [[300,205,207]] },
-                { "Kind": "Lake" },
-                { "Kind": "Lake", "Cells": null, "Water": null, "Clipped": null, "SparedGround": null }
+                { "Kind": "Lake", "Pinned": true, "Held": [[40,50,-900],[41,50,12]] },
+                { "Kind": "Lake", "Cells": null, "Water": null, "Clipped": null, "SparedGround": null, "Held": null }
             ] }
             """)!;
         string path = Path.Combine(_dir, "records" + ProjectStore.Extension);
@@ -630,6 +630,8 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Equal([[300, 200, 310], [301, 200, 311]], river.Water);
         Assert.Equal([[200, 300, 12], [200, 300, -40]], river.Clipped);
         Assert.Equal([[300, 205, 207]], river.SparedGround!);
+        Assert.Null(river.Held);
+        Assert.Equal([[40, 50, -900], [41, 50, 12]], settings.Generator.PlacedFeatures[1].Held!);
 
         string resaved = Path.Combine(_dir, "records-again" + ProjectStore.Extension);
         ProjectStore.Save(world, resaved, settings);
@@ -638,7 +640,7 @@ public sealed class SaveCompatibilityTests : IDisposable
             using var saved = ReadManifest(file);
             var features = saved.RootElement.GetProperty("Settings").GetProperty("Generator").GetProperty("PlacedFeatures");
             Assert.Contains(Records + ",\"SparedGround\":[[300,205,207]]", JsonSerializer.Serialize(features[0]));
-            Assert.Contains("\"Cells\":[],\"Water\":[],\"Clipped\":[],\"Placement\"", JsonSerializer.Serialize(features[1]));
+            Assert.Contains("\"Cells\":[],\"Water\":[],\"Clipped\":[],\"Held\":[[40,50,-900],[41,50,12]],\"Placement\"", JsonSerializer.Serialize(features[1]));
             Assert.Contains("\"Cells\":null,\"Water\":null,\"Clipped\":null,\"Placement\"", JsonSerializer.Serialize(features[2]));
         }
     }
