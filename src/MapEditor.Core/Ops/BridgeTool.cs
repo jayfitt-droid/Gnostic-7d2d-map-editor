@@ -487,20 +487,28 @@ public static class BridgeTool
     /// <summary>
     /// Takes a bridge down and removes it from <paramref name="bridges"/>. Ground a newer bridge was built on is handed
     /// on to it (<see cref="StandingBridges"/>), so it stays until that bridge comes down too. <paramref name="stages"/> holds the
-    /// generated roads and POIs, which may stand on the ground of a placed group.
+    /// generated roads and POIs, which may stand on the ground of a placed group. With <paramref name="stamps"/>, its features fill
+    /// where the bridge's banks stood in their water (#825).
     /// </summary>
     public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session,
-        PrefabLibrary? library = null, GeneratorSettings? stages = null)
+        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null)
     {
         library ??= PrefabLibrary.Empty;
         if (!bridges.Contains(bridge)) throw new ArgumentException("The bridge isn't in the list.", nameof(bridge));
         var groups = AffectedGroups(world, library, [bridge]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
+        var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
         TakeDown(world, bridge, session, new StandingBridges(world, library, bridges, session, after: bridge).HandOn(bridge.Grounds), groups.StandingSites, new(world, library));
         bridges.Remove(bridge);
+        fill();
         groups.LevelAgain(session);
     }
+
+    private static Action FillAfterTakeDown(World world, List<PlacedBridge> bridges, EditSession session, GeneratorSettings? stages,
+        StampLibrary? stamps, GroupGroundEdit groups) => stages is null || stamps is null
+        ? () => { }
+        : FeatureStage.FillAfterTakeDown(world, stages.PlacedFeatures, null, bridges, stamps, session, groups.StandingSites);
 
     private static GroupGroundEdit AffectedGroups(World world, PrefabLibrary library, IReadOnlyList<PlacedBridge> bridges)
     {
@@ -515,15 +523,17 @@ public static class BridgeTool
     /// Clears the road plan if generator settings are supplied.
     /// </summary>
     public static PlacedBridge Replace(World world, BridgeKit kit, List<PlacedBridge> bridges, PlacedBridge old, BridgeLine line, int y,
-        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null)
     {
         if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
         var library = kit.Library ?? PrefabLibrary.Empty;
         var groups = AffectedGroups(world, library, [old]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
+        var fill = FillAfterTakeDown(world, bridges, session, generator, stamps, groups);
         TakeDown(world, old, session, new StandingBridges(world, library, bridges, session, after: old).HandOn(old.Grounds), groups.StandingSites, new(world, library));
         bridges.Remove(old);
+        fill();
         groups.LevelAgain(session);
         var made = Place(world, kit, line, y, session, wrecks: wrecks);
         bridges.Add(made);
@@ -537,9 +547,9 @@ public static class BridgeTool
     /// Clears the road plan if generator settings are supplied.
     /// </summary>
     public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges,
-        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null)
     {
-        var taken = TakeDownAll(world, bridges, session, kit?.Library, generator);
+        var taken = TakeDownAll(world, bridges, session, kit?.Library, generator, stamps);
         int dropped = RebuildAll(world, kit, bridges, taken, session, wrecks);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return (taken.Count - dropped, dropped);
@@ -564,13 +574,15 @@ public static class BridgeTool
     /// the stage's own edit. The records stay in the list, to be replaced by <see cref="RebuildAll"/>; returns them.
     /// </summary>
     public static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session,
-        PrefabLibrary? library = null, GeneratorSettings? stages = null)
+        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null)
     {
         library ??= PrefabLibrary.Empty;
         if (bridges.Count == 0) return [];
         var groups = AffectedGroups(world, library, bridges);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
+        var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
         var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites);
+        fill();
         groups.LevelAgain(session);
         return taken;
     }

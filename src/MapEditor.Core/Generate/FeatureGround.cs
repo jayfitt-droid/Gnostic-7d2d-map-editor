@@ -71,7 +71,11 @@ internal static class FeatureGround
         return layers;
     }
 
-    private static bool IsOn(byte[] ground, IReadOnlyList<GridRect> reaches) =>
+    /// <summary>The ground records of the roads, POIs and tool bridges, newest first.</summary>
+    internal static List<byte[]> RecordsOf(GeneratorSettings? stages, List<PlacedBridge>? bridges) =>
+        [.. LayersOf(stages, bridges).Select(l => l.Read())];
+
+    internal static bool IsOn(byte[] ground, IReadOnlyList<GridRect> reaches) =>
         ground.Length > 0 && reaches.Any(r => GroupGroundEdit.Overlaps(r, GroundRecord.BoundsOf(ground)));
 
     /// <summary>

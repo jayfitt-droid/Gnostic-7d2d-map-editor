@@ -90,6 +90,9 @@ public sealed class StampLibrary
         ?? names.FirstOrDefault(n => n.StartsWith("mountains", StringComparison.Ordinal))
         ?? names.FirstOrDefault();
 
+    /// <summary>The stamp, or null if the game folder doesn't have it.</summary>
+    public StampImage? Find(string name) => _files.ContainsKey(name) ? Get(name) : null;
+
     public StampImage Get(string name)
     {
         lock (_lock)

@@ -754,6 +754,19 @@ public static class FeatureStage
         if (rect.IsEmpty) return [];
         var water = world.Water ??= new Grid<byte>(world.Size, world.Size);
         session.Touch(water, rect);
+        var runs = DryRuns(world, water, f, stamp, sites, above: false);
+        foreach (var run in runs) water.Row(run[0])[run[1]..run[2]].Fill(f.WaterLevel);
+        return runs;
+    }
+
+    /// <summary>
+    /// The cells of the feature's water mask that have no water, with the ground <paramref name="above"/> its surface or not,
+    /// as runs [z, x0, x1).
+    /// </summary>
+    private static List<int[]> DryRuns(World world, Grid<byte> water, Feature f, StampImage stamp, PlacedGroupSites sites, bool above)
+    {
+        var rect = f.Reach(world.Size);
+        if (rect.IsEmpty) return [];
         var coordinates = new StampCoordinates(f, stamp);
         byte level = f.WaterLevel;
         var rows = new List<int[]>[rect.Z1 - rect.Z0];
@@ -767,12 +780,9 @@ public static class FeatureStage
             int start = -1;
             for (int x = rect.X0; x <= rect.X1; x++)
             {
-                bool wet = false;
-                if (x < rect.X1 && (sites.IsEmpty || !sites.Contains(x, z)) && w[x] == 0 && h[x] / 257f - 0.5f <= level)
-                    wet = InWaterMask(stamp, coordinates.At(x - f.X, dz));
-                if (wet)
+                if (x < rect.X1 && (sites.IsEmpty || !sites.Contains(x, z)) && w[x] == 0 && IsAbove(h[x], level) == above
+                    && InWaterMask(stamp, coordinates.At(x - f.X, dz)))
                 {
-                    w[x] = level;
                     if (start < 0) start = x;
                 }
                 else if (start >= 0)
@@ -784,6 +794,99 @@ public static class FeatureStage
             rows[z - rect.Z0] = runs;
         });
         return [.. rows.SelectMany(r => r)];
+    }
+
+    private static bool IsAbove(ushort height, byte level) => height / 257f - 0.5f > level;
+
+    /// <summary>
+    /// Call before roads, POIs or tool bridges come down, and run the result when all of them are down: it fills the water of
+    /// <paramref name="features"/> where a bank stood above it (#825). <paramref name="stages"/> and <paramref name="bridges"/>
+    /// hold what may come down. Ground that is under the surface and dry already, or that the feature filled once, was dried by
+    /// hand and stays dry, and so does a strip in a lake that was drained. A feature whose stamp isn't in the game folder is left as it is.
+    /// </summary>
+    internal static Action FillAfterTakeDown(World world, List<Feature> features, GeneratorSettings? stages, List<PlacedBridge>? bridges,
+        StampLibrary stamps, EditSession session, PlacedGroupSites sites)
+    {
+        if (world.Water is not { } water || !features.Any(f => f.Drawn && f.WaterLevel > 0)) return () => { };
+        var records = FeatureGround.RecordsOf(stages, bridges);
+        var banks = new List<(Feature Feature, List<int[]> Runs)>();
+        foreach (var f in features.Where(f => f.Drawn && f.WaterLevel > 0))
+        {
+            GridRect[] reach = [f.Reach(world.Size)];
+            if (!records.Any(r => FeatureGround.IsOn(r, reach)) || stamps.Find(f.Stamp) is not { } stamp) continue;
+            var runs = DryRuns(world, water, f, stamp, sites, above: true);
+            if (runs.Count > 0) banks.Add((f, runs));
+        }
+        if (banks.Count == 0) return () => { };
+
+        return () =>
+        {
+            // In list order, as they were drawn, so where features overlap the first one fills the cell.
+            foreach (var (f, runs) in banks)
+            {
+                var filled = UnderWaterNow(f, runs);
+                if (filled.Count == 0) continue;
+                session.TouchList(features, x => x.Clone(), GridRect.Empty);
+                session.Touch(water, f.Reach(world.Size));
+                foreach (var run in filled) water.Row(run[0])[run[1]..run[2]].Fill(f.WaterLevel);
+                f.Water = [.. f.Water, .. filled];
+            }
+        };
+
+        List<int[]> UnderWaterNow(Feature f, List<int[]> runs)
+        {
+            var cells = new HashSet<(int Z, int X)>();
+            foreach (var run in runs)
+            {
+                var w = water.Row(run[0]);
+                var h = world.Height.Row(run[0]);
+                for (int x = run[1]; x < run[2]; x++)
+                    if (w[x] == 0 && !IsAbove(h[x], f.WaterLevel)) cells.Add((run[0], x));
+            }
+            if (cells.Count == 0) return [];
+
+            // What each feature filled, by row. It has other water now, or none, where it was changed by hand.
+            var records = features.Where(x => x.Drawn).SelectMany(x => x.Water.Select(run => (Run: run, x.WaterLevel))).ToLookup(r => r.Run[0]);
+            cells.RemoveWhere(c => RecordedAt(c.Z, c.X) is not null);
+            DropDrained(cells);
+
+            var filled = new List<int[]>();
+            foreach (var (z, x) in cells.Order())
+                if (filled.Count > 0 && filled[^1] is var last && last[0] == z && last[2] == x) last[2]++;
+                else filled.Add([z, x, x + 1]);
+            return filled;
+
+            byte? RecordedAt(int z, int x)
+            {
+                foreach (var (run, level) in records[z])
+                    if (x >= run[1] && x < run[2]) return level;
+                return null;
+            }
+
+            // A strip stays dry when all the features' water around it was drained or set to another level by hand.
+            void DropDrained(HashSet<(int Z, int X)> strips)
+            {
+                var left = new HashSet<(int Z, int X)>(strips);
+                foreach (var start in strips.ToArray())
+                {
+                    if (!left.Remove(start)) continue;
+                    var strip = new List<(int Z, int X)> { start };
+                    bool changed = false, full = false;
+                    for (int i = 0; i < strip.Count; i++)
+                    {
+                        var (z, x) = strip[i];
+                        foreach (var next in new[] { (Z: z, X: x - 1), (Z: z, X: x + 1), (Z: z - 1, X: x), (Z: z + 1, X: x) })
+                            if (left.Remove(next)) strip.Add(next);
+                            else if (!strips.Contains(next) && RecordedAt(next.Z, next.X) is { } level)
+                            {
+                                if (water[next.X, next.Z] == level) full = true;
+                                else changed = true;
+                            }
+                    }
+                    if (changed && !full) strips.ExceptWith(strip);
+                }
+            }
+        }
     }
 
     /// <summary>Depth of a long river's channel below the water level, in metres.</summary>
