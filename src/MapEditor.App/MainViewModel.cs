@@ -1183,7 +1183,11 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>Whether the tool panel is on the right of the map, in both themes (#773).</summary>
     [ObservableProperty] private bool _toolPanelOnRight;
 
-    public const double ToolPanelWidth = 176;
+    /// <summary>
+    /// The tool panel's width (DIPs). The longest township name, "Burnt forest village", sets it: the Town tool's picker
+    /// shows all of it, also beside the scroll bar (#963).
+    /// </summary>
+    public const double ToolPanelWidth = 224;
 
     /// <summary>The Modern theme's activity bar width (DIPs). It stays on screen when the side bar is closed.</summary>
     public const double ActivityBarWidth = 48;
@@ -1223,6 +1227,12 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Show the size under the town name when a separate estimate column would crowd the table.</summary>
     public bool CompactTownTable => ShownSidePanelWidth < 440;
+
+    /// <summary>The Messages panel's width (DIPs), as laid out.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(CompactMessagesHeader))] private double _messagesPanelWidth;
+
+    /// <summary>Show only the icons on Copy and Clear when their words would cut off the Messages title.</summary>
+    public bool CompactMessagesHeader => MessagesPanelWidth < 370;
 
     public const int PrefabsTab = 0, PlacedTab = 1, IssuesTab = 2, WorldTab = 3, GenerateTab = 4, HistoryTab = 5;
 
