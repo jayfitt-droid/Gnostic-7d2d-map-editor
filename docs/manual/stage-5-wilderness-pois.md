@@ -35,5 +35,6 @@ Click **Reset to game values** to restore the default settings. This keeps the s
 - **Fewer POIs than asked for:** If some POIs do not fit, there are fewer than you asked for.
 - **Height difference near towns:** A POI higher or lower than a town stays farther away. It keeps an extra 4 m for each metre of height difference, plus 6 m. This gives a road room to climb between them.
 - **Gravel roads on steep hills:** A gravel road goes around a steep hill when it can. Where it is still too steep, the stage cuts into the hill and fills the dips, so the road rises at most 1 m in 4 m (25%).
+- **POIs you changed:** A POI that you turned, moved or put in the place of another one stays when the stage's POIs are removed. It keeps its level ground, and the ground around it slopes to the restored ground.
 - **POIs with no road:** If every route is too steep, the POI gets no road. The status line says how many have none.
 - **Steps on gravel roads:** A step across a gravel road becomes a short ramp, as in [Stage 4: Highways](stage-4-highways.md).
