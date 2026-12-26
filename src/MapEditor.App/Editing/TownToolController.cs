@@ -550,7 +550,7 @@ public sealed class TownToolController
             : !NoTownship ? ("", false)
             : (_vm.Prefabs.Count == 0
                 ? "No game data: set the game folder under Edit > Game Folder to plan towns."
-                : "rwgmixer.xml lists no townships to build.", true);
+                : "No townships to build in rwgmixer.xml.", true);
         _vm.TownWarningCritical = critical;
         _vm.TownWarning = warning;
 

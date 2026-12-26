@@ -415,7 +415,7 @@ public static class TownGenerator
             // Roadside stops are gateway tiles only (DistrictPlanner.GenerateGateway).
             if (gateway is null)
             {
-                plan.Warnings.Add("rwgmixer.xml has no gateway district");
+                plan.Warnings.Add("no gateway district in rwgmixer.xml");
                 return town;
             }
             foreach (var c in fixedCore is null ? order : order.Where(fixedCore.Contains))
@@ -481,7 +481,7 @@ public static class TownGenerator
             districts.RemoveAll(d => d.Name.Contains("wasteland", StringComparison.Ordinal));
         if (districts.Count == 0)
         {
-            plan.Warnings.Add($"rwgmixer.xml has no districts for {township.Name}");
+            plan.Warnings.Add($"no districts for {township.Name} in rwgmixer.xml");
             plan.Tiles.Clear();
             town.Clear();
             return town;
