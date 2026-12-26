@@ -39,7 +39,7 @@ public static class OutskirtBuilder
 
         var locked = RoadSteps.UnderPrefab(world, library);
         var nearExit = RoadSteps.NearStreetExit(world, library);
-        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library);
+        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.Options.BridgeAreas);
         foreach (var road in plan.Streets.Concat(plan.Lots.SelectMany(l => l.Drives)))
             changed = changed.Union(RoadSteps.Ease(world, road.Line, road.Radius, library, session, locked, nearExit, streetTiles));
         return changed;
@@ -52,7 +52,7 @@ public static class OutskirtBuilder
             float reach = path.MaxReach + 1;
             var (x0, x1, z0, z1) = (road.Line.Min(p => p.X) - reach, road.Line.Max(p => p.X) + reach, road.Line.Min(p => p.Y) - reach, road.Line.Max(p => p.Y) + reach);
             var near = keep.Where(r => r.X0 < x1 && r.X1 > x0 && r.Z0 < z1 && r.Z1 > z0).ToArray();
-            return RoadOp.Draw(world, path, [.. road.Line], [.. road.Heights], session, library, key =>
+            return RoadOp.Draw(world, path, [.. road.Line], [.. road.Heights], session, library, TownGenerator.KeepBridges(world, plan.Options.BridgeAreas, key =>
             {
                 int x = key % world.Size, z = key / world.Size;
                 foreach (var r in near)
@@ -65,7 +65,7 @@ public static class OutskirtBuilder
                 // Where it meets a road that is there, that road keeps its height, and asphalt covers its shoulder.
                 byte existing = before.Data[key];
                 return RoadPaint.IsRoad(existing) ? (existing != (byte)RoadType.Asphalt, false) : (true, true);
-            }, prefabs);
+            }), prefabs);
         }
     }
 

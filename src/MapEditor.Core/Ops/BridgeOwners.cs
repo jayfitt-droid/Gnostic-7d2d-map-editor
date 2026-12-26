@@ -1,9 +1,34 @@
+using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
+
+/// <summary>A ramp of a standing bridge, which a road can go on from.</summary>
+/// <param name="Foot">The end of its line, on the ground.</param>
+/// <param name="Out">The way from the deck to the foot.</param>
+/// <param name="Raised">Its raised part in slices, with how high each stands above the foot.</param>
+internal sealed record BridgeRamp(Vector2 Foot, Vector2 Out, IReadOnlyList<(GridRect Rect, float Rise)> Raised)
+{
+    /// <summary>How far beside the ramp's line a road can come and still run on into it, in metres.</summary>
+    private const float Beside = 3;
+
+    /// <summary>Whether a place lies straight ahead of the foot, beyond the ramp's round tip (or on its last metre).</summary>
+    public bool IsAhead(Vector2 p) => Vector2.Dot(p - Foot, Out) > BridgeOp.Width / 2f - 1.5f && FromLine(p) <= Beside;
+
+    /// <summary>Whether an area lies along the ramp's line, as the ramp and its deck do.</summary>
+    public bool IsAlong(GridRect r) => FromLine(new((r.X0 + r.X1) / 2f, (r.Z0 + r.Z1) / 2f)) < 1;
+
+    private float FromLine(Vector2 p) => MathF.Abs((p.X - Foot.X) * Out.Y - (p.Y - Foot.Y) * Out.X);
+
+    /// <summary>
+    /// How far from a slice of a ramp the middle of a road must stay: room for the ramp's bank (about 1:2) and the road's
+    /// own, which shrink with the ramp towards its foot.
+    /// </summary>
+    public static float Clearance(float rise, float radius, float blend) => radius + Math.Min(rise * 10, rise * 2 + 5 + blend);
+}
 
 /// <summary>The bridges recorded by the Bridge tool and the Highways stage.</summary>
 public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<HighwayRoad>? roads)
@@ -54,10 +79,10 @@ public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<
     }
 
     /// <summary>
-    /// The raised part of each built ramp, in slices, with how high each stands above the foot. A road can join a ramp
-    /// only beyond them, near the foot, where the ramp is close to the ground.
+    /// The built ramps, each with its raised part in slices. A road can join a ramp only beyond them, near the foot, where the
+    /// ramp is close to the ground.
     /// </summary>
-    internal IEnumerable<(GridRect Rect, float Rise)> RaisedRamps(World world, PrefabLibrary library)
+    internal IEnumerable<BridgeRamp> Ramps(World world, PrefabLibrary library)
     {
         const int Slices = 20;
         foreach (var bridge in bridges)
@@ -67,11 +92,14 @@ public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<
                 float length = BridgeTool.RampLength(world, library, bridge, atStart);
                 if (length <= 0) continue;
                 float foot = HeightAt(length);
+                var raised = new List<(GridRect Rect, float Rise)>();
                 for (int i = 0; i < Slices; i++)
                 {
                     float from = length * i / Slices, rise = MathF.Abs(HeightAt(from) - foot);
-                    if (rise >= 0.5f) yield return (Along(line, atStart, from, length * (i + 1) / Slices), rise);
+                    if (rise >= 0.5f) raised.Add((Along(line, atStart, from, length * (i + 1) / Slices), rise));
                 }
+                float outwards = atStart ? -1 : 1;
+                yield return new(line.At(atStart ? line.Start - length : line.End + length), line.AlongZ ? new(0, outwards) : new(outwards, 0), raised);
 
                 float HeightAt(float along)
                 {

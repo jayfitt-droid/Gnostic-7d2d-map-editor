@@ -25,6 +25,9 @@ internal sealed class StreetGraph
     private readonly Dictionary<(int, int), List<int>> _buckets = [];
     private const float Bucket = 48;
 
+    /// <summary>Whether a street can't be led straight from one place to another to join a street there.</summary>
+    public Func<Vector2, Vector2, bool>? Barred { get; init; }
+
     public int Count => _at.Count;
     public Vector2 At(int node) => _at[node];
     public IReadOnlyList<int> Next(int node) => _next[node];
@@ -233,7 +236,7 @@ internal sealed class StreetGraph
         // Join at a junction that is already there rather than right beside it.
         foreach (int end in new[] { a, b })
             if (_next[end].Count > 2 && Vector2.Distance(_at[end], at) < Step) at = _at[end];
-        if (Vector2.Distance(_at[from], at) < 2 || !RoomFor(from, at)) return (Growth.Blocked, from);
+        if (Vector2.Distance(_at[from], at) < 2 || !RoomFor(from, at) || Barred?.Invoke(_at[from], at) == true) return (Growth.Blocked, from);
         var back = Vector2.Normalize(_at[from] - at);
         if (Vector2.Dot(back, Vector2.Normalize(_at[a] - at + back * 0.001f)) > SharpestCos && Vector2.Distance(_at[a], at) > 0.5f
             || Vector2.Dot(back, Vector2.Normalize(_at[b] - at + back * 0.001f)) > SharpestCos && Vector2.Distance(_at[b], at) > 0.5f)

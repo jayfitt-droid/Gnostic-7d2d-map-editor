@@ -273,7 +273,7 @@ public static class RoadOp
         }
     }
 
-    private static float SmoothStep(float t)
+    internal static float SmoothStep(float t)
     {
         t = Math.Clamp(t, 0, 1);
         return t * t * (3 - 2 * t);

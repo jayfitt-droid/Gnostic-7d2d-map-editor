@@ -51,9 +51,10 @@ public sealed class OrganicTownTests : IDisposable
 
     public void Dispose() => Directory.Delete(_dir, true);
 
-    private static World Land()
+    private static World Land(Func<int, float>? ground = null)
     {
         var world = TestWorlds.Flat(Size, 60, roads: true);
+        for (int z = 0; ground is not null && z < Size; z++) Array.Fill(world.Height.Data, World.MetresToHeight(ground(z)), z * Size, Size);
         world.Biomes = new IndexedLayer(new Grid<byte>(Size / 8, Size / 8), [BiomeLayout.DesertColor]);
         return world;
     }
@@ -275,6 +276,175 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Empty(drawn);
         Assert.Single(world.Prefabs);
         Assert.Equal(height, world.Height.Data);
+    }
+
+    /// <summary>
+    /// Builds a bridge and then an organic town in <see cref="Box"/> with no link roads, checks that the bridge and its ramps
+    /// keep their ground and paint, that no wall stands at their edge, that no side street comes near them and that Undo puts
+    /// everything back. Gives the world as it was built.
+    /// </summary>
+    private (World World, TownPlan Town, GridRect[] Bridge) TownByBridge(BridgeLine line, int rise, int seed, Func<int, float>? ground = null, GridRect? within = null)
+    {
+        var box = within ?? Box;
+        var library = PrefabLibrary.Of([.. _library.All,
+            new PrefabInfo(BridgeOp.Tile, _dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
+            new PrefabInfo(BridgeOp.End, _dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null)]);
+        var world = Land(ground);
+        var bridges = new List<PlacedBridge>();
+        int foot = (int)MathF.Round(World.HeightToMetres(world.Height[(int)line.At(line.Start).X, (int)line.At(line.Start).Y]));
+        Run(world, s => BridgeTool.Add(world, BridgeKit.From(library)!, bridges, line, foot + rise - BridgeOp.Deck, s, wrecks: false));
+        var owners = new BridgeOwners(bridges, null);
+        var areas = owners.Areas(world, library).ToArray();
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+        int prefabs = world.Prefabs.Count;
+        var town = TownGenerator.Plan(world, library, Mixer, BiomeTable.Vanilla, box, new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed)
+        {
+            Organic = true, ConnectRoads = false, Bridges = owners,
+        });
+        town.Outskirts = new OutskirtDraft(world, town, box).Plan(library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
+
+        Run(world, s =>
+        {
+            TownGenerator.Apply(world, library, town, s, owners);
+            OutskirtStage.BuildDrawn(world, library, town, box, [], s);
+        });
+
+        Assert.NotEmpty(town.Outskirts!.Lots);
+        float most = 0;
+        int repainted = 0;
+        foreach (var r in areas)
+            for (int z = r.Z0; z < r.Z1; z++)
+                for (int x = r.X0; x < r.X1; x++)
+                {
+                    int i = x + z * Size;
+                    most = Math.Max(most, MathF.Abs(World.HeightToMetres(world.Height.Data[i]) - World.HeightToMetres(height[i])));
+                    if (roads[i] != 0 && roads[i] != world.Roads.Data[i]) repainted++;
+                }
+        Assert.True(most == 0 && repainted == 0, $"The bridge's ground changed by up to {most} m, and {repainted} cells of its road");
+        var (wall, x0, z0) = WorstWall();
+        Assert.True(wall <= 0.25f, $"A new step of {wall} m at {x0}, {z0}, beside the bridge");
+        foreach (var street in town.Outskirts.Streets)
+            Assert.DoesNotContain(Geometry.Resample([.. street.Line], 2), p => areas.Any(r => Geometry.Distance(r, p) < street.Radius + 2));
+
+        var built = new World { Name = "Built", Size = Size, Height = world.Height.Clone(), Roads = world.Roads.Clone() };
+        _undo.Undo();
+        Assert.Equal(height, world.Height.Data);
+        Assert.Equal(roads, world.Roads.Data);
+        Assert.Equal(prefabs, world.Prefabs.Count);
+        return (built, town, areas);
+
+        // The most that a step between the bridge's own ground and the ground beside it grew.
+        (float Step, int X, int Z) WorstWall()
+        {
+            (float Step, int X, int Z) worst = default;
+            foreach (var r in areas)
+                for (int z = r.Z0 - 1; z <= r.Z1; z++)
+                    for (int x = r.X0 - 1; x <= r.X1; x++)
+                        foreach (int next in new[] { 1, Size })
+                        {
+                            int i = x + z * Size, j = i + next;
+                            if (areas.Any(a => a.Contains(x, z)) == areas.Any(a => a.Contains(j % Size, j / Size))) continue;
+                            float grew = Step(world.Height.Data, i, j) - Step(height, i, j);
+                            if (grew > worst.Step) worst = (grew, x, z);
+                        }
+            return worst;
+        }
+
+        static float Step(ushort[] heights, int i, int j) => MathF.Abs(World.HeightToMetres(heights[i]) - World.HeightToMetres(heights[j]));
+    }
+
+    [Theory]
+    [InlineData(3)]
+    [InlineData(6)]
+    public void A_main_street_joins_the_ramp_of_a_bridge_without_changing_it(int rise)
+    {
+        // The box ends about half-way up the ramp, straight ahead of the north gateway.
+        int middle = (int)Drawn(Land(), Box, seed: 1).Outskirts!.MainStreets.MaxBy(s => s.Points[^1].Y)!.Points[^1].X;
+        var line = new BridgeLine(true, middle, Box.Z1 + rise * 8, 6);
+
+        var (world, town, bridge) = TownByBridge(line, rise, seed: 1);
+
+        Assert.Empty(town.Roads);
+        var street = Assert.Single(town.Outskirts!.MainStreets, s => bridge.Any(r => r.Contains((int)s.Points[^1].X, (int)s.Points[^1].Y)));
+        Assert.True(World.HeightToMetres(world.Height[middle, Box.Z1 - 1]) > 60 + rise / 4f, "The street doesn't reach up the ramp");
+        // One road without a step from the gateway to the deck.
+        for (int z = (int)street.Points[0].Y; z < line.Start - 1; z++)
+        {
+            Assert.True(RoadPaint.IsRoad(world.Roads![middle, z]), $"No road at {z}");
+            for (int x = middle - 6; x <= middle + 6; x++)
+                Assert.InRange(MathF.Abs(World.HeightToMetres(world.Height[x, z + 1]) - World.HeightToMetres(world.Height[x, z])), 0, 0.25f);
+        }
+    }
+
+    [Theory]
+    [InlineData(0f, 1)]
+    [InlineData(0.25f, 1)]
+    [InlineData(0.5f, 1)]
+    [InlineData(0.75f, 1)]
+    [InlineData(0.5f, 2)]
+    public void On_a_gentle_slope_a_main_street_meets_the_foot_of_a_ramp_without_a_step(float above, int seed)
+    {
+        float Ground(int z) => 60 + above + (z - Box.Z0) * 0.005f;
+        int middle = (int)Drawn(Land(Ground), Box, seed).Outskirts!.MainStreets.MaxBy(s => s.Points[^1].Y)!.Points[^1].X;
+        var line = new BridgeLine(true, middle, Box.Z1 + 24, 6);
+
+        var (world, town, bridge) = TownByBridge(line, 3, seed, Ground);
+
+        var street = Assert.Single(town.Outskirts!.MainStreets, s => bridge.Any(r => r.Contains((int)s.Points[^1].X, (int)s.Points[^1].Y)));
+        // Beyond the edge of the gateway, which is level on its own.
+        for (int z = (int)street.Points[0].Y + 1; z < line.Start - 1; z++)
+            for (int x = middle - 6; x <= middle + 6; x++)
+                Assert.InRange(MathF.Abs(World.HeightToMetres(world.Height[x, z + 1]) - World.HeightToMetres(world.Height[x, z])), 0, 0.15f);
+    }
+
+    [Theory]
+    // The box ends short of the ramp's side, or inside it.
+    [InlineData(5, 6)]
+    [InlineData(8, 6)]
+    [InlineData(-4, 6)]
+    // The bank of a high ramp reaches further.
+    [InlineData(25, 12)]
+    public void A_main_street_leaves_no_wall_beside_a_ramp(int gap, int rise)
+    {
+        int middle = (int)Drawn(Land(), Box, seed: 1).Outskirts!.MainStreets.MaxBy(s => s.Points[^1].Y)!.Points[^1].X;
+
+        var (_, town, bridge) = TownByBridge(new BridgeLine(false, Box.Z1 + gap + BridgeOp.Width / 2, middle + 15, 4), rise, seed: 1);
+
+        Assert.DoesNotContain(town.Outskirts!.MainStreets.SelectMany(s => Geometry.Resample(s.Points, 2)), p => bridge.Any(r => Geometry.Distance(r, p) < 19));
+    }
+
+    [Fact]
+    public void No_side_street_joins_the_part_of_a_main_street_that_is_a_ramp()
+    {
+        // The foot of this ramp lies deep in the outskirts, where a side street looks for another to end on.
+        var (_, town, bridge) = TownByBridge(new BridgeLine(true, 1875, 1422, 6), 7, seed: 21, within: new(1500, 1500, 2650, 2650));
+
+        Assert.Single(town.Outskirts!.MainStreets, s => bridge.Any(r => r.Contains((int)s.Points[^1].X, (int)s.Points[^1].Y)));
+    }
+
+    [Fact]
+    public void A_main_street_goes_round_a_bridge_in_its_way()
+    {
+        var (_, town, _) = TownByBridge(new BridgeLine(false, 2510, 1895, 6), 6, seed: 1);
+
+        var north = Assert.Single(town.Outskirts!.MainStreets, s => s.Points[1].Y > s.Points[0].Y + 10);
+        Assert.True(north.Points.Count > 2);
+    }
+
+    [Theory]
+    // Beside the side streets and lots.
+    [InlineData(false, 1676, 2228, 2, 1)]
+    [InlineData(true, 1624, 1638, 2, 2)]
+    // Across the way of the north main street.
+    [InlineData(false, 2510, 1895, 6, 1)]
+    public void The_outskirts_keep_off_a_bridge_and_its_ramps(bool alongZ, int across, int start, int pieces, int seed)
+    {
+        var (_, town, bridge) = TownByBridge(new BridgeLine(alongZ, across, start, pieces), 6, seed);
+
+        var streets = town.Outskirts!.Streets.Select(s => (s.Line, s.Radius)).Concat(town.Outskirts.MainStreets.Select(s => (Line: s.Points, s.Radius)));
+        foreach (var (line, radius) in streets)
+            Assert.DoesNotContain(Geometry.Resample([.. line], 2), p => bridge.Any(r => Geometry.Distance(r, p) < radius));
     }
 
     [Fact]
