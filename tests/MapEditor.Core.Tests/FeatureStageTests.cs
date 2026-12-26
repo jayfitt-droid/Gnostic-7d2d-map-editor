@@ -2152,4 +2152,353 @@ public sealed class FeatureStageTests : IDisposable
         Assert.Empty(s.World.Prefabs);
         AssertGrids(start, s);
     }
+
+    // ---- Roads, POIs and bridges that kept a feature's water out (#825) ----
+
+    /// <summary>Lake or river water where the feature has it: its cells, without how the runs are split.</summary>
+    private static HashSet<(int, int)> Cells(Feature f)
+    {
+        var cells = f.Water.SelectMany(r => Enumerable.Range(r[1], r[2] - r[1]).Select(x => (x, r[0]))).ToList();
+        Assert.Equal(cells.Count, cells.Distinct().Count());
+        return [.. cells];
+    }
+
+    /// <summary>The same water, records of it and ground as in <paramref name="alone"/>, which never had anything on the feature.</summary>
+    private static void AssertAsAlone(Site alone, Site s)
+    {
+        Assert.Equal(alone.World.Height.Data, s.World.Height.Data);
+        AssertWaterAsAlone(alone, s);
+    }
+
+    private static void AssertWaterAsAlone(Site alone, Site s)
+    {
+        Assert.Equal(alone.World.Water!.Data, s.World.Water!.Data);
+        Assert.Equal(alone.Settings.PlacedFeatures.Select(Cells), s.Settings.PlacedFeatures.Select(Cells));
+    }
+
+    private static void AssertDryStrip(Site alone, Site s) =>
+        Assert.InRange(Wet(s.World), 1, Wet(alone.World) - 100);
+
+    private static void AddBridge(Site s, BridgeLine line, int raise = 5) => Assert.True(s.Edits.Run(s.World, "Bridge", session =>
+        BridgeTool.Add(s.World, BridgeKit.From(Loose)!, s.Bridges, line, BridgeTool.AutoY(s.World, line) + raise, session, generator: s.Settings)));
+
+    private void RemoveBridge(Site s) => Assert.True(s.Edits.Run(s.World, "Remove bridge", session =>
+        BridgeTool.Remove(s.World, s.Bridges, Assert.Single(s.Bridges), session, Loose, s.Settings, _stamps)));
+
+    private static void RunHighways(Site s) => Assert.True(s.Edits.Run(s.World, "Generate highways", session =>
+        s.Stages.Highways(session, cancel: TestContext.Current.CancellationToken)));
+
+    private static void Set<T>(Site s, Grid<T> grid, GridRect area, T value) where T : unmanaged =>
+        Assert.True(s.Edits.Run(s.World, "By hand", session =>
+        {
+            session.Touch(grid, area);
+            for (int z = area.Z0; z < area.Z1; z++) grid.Row(z)[area.X0..area.X1].Fill(value);
+        }));
+
+    private Site Alone(FeatureKind kind)
+    {
+        var s = OnLowGround();
+        Press(s, kind);
+        return s;
+    }
+
+    [Theory]
+    [InlineData(FeatureKind.Lake, false)]
+    [InlineData(FeatureKind.Lake, true)]
+    [InlineData(FeatureKind.River, false)]
+    [InlineData(FeatureKind.River, true)]
+    public void A_feature_placed_on_a_highway_is_full_once_the_highway_goes(FeatureKind kind, bool runAgain)
+    {
+        var alone = Alone(kind);
+        var s = OnLowGround();
+        var start = Take(s);
+        RunAndUndo(s,
+            () => LayHighways(s, kind == FeatureKind.Lake ? 6 : 10, (new(60, 470), new(960, 540))),
+            () =>
+            {
+                Press(s, kind);
+                AssertDryStrip(alone, s);
+            },
+            () =>
+            {
+                if (runAgain) RunHighways(s);
+                else RemoveStage(s, GeneratorStage.Highways);
+                AssertAsAlone(alone, s);
+            },
+            () =>
+            {
+                DropAll(s);
+                AssertGrids(start, s);
+            });
+        AssertGrids(start, s);
+    }
+
+    [Theory]
+    [InlineData(FeatureKind.Lake)]
+    [InlineData(FeatureKind.River)]
+    public void A_feature_placed_on_a_tool_bridge_is_full_once_the_bridge_goes(FeatureKind kind)
+    {
+        var alone = Alone(kind);
+        var s = OnLowGround();
+        var start = Take(s);
+        RunAndUndo(s,
+            () => AddBridge(s, new(false, 500, 455, 10), kind == FeatureKind.Lake ? 5 : 14),
+            () =>
+            {
+                Press(s, kind);
+                AssertDryStrip(alone, s);
+            },
+            () =>
+            {
+                RemoveBridge(s);
+                AssertAsAlone(alone, s);
+            },
+            () =>
+            {
+                DropAll(s);
+                AssertGrids(start, s);
+            });
+    }
+
+    [Theory]
+    [InlineData("move")]
+    [InlineData("rebuild")]
+    [InlineData("highways")]
+    public void A_bridge_that_is_built_again_leaves_the_lake_full_where_it_stood(string how)
+    {
+        var alone = Alone(FeatureKind.Lake);
+        var s = OnLowGround();
+        if (how == "highways") LayHighways(s, 4, (new(480, 60), new(560, 960)));
+        AddBridge(s, new(false, 500, 455, 10));
+        Press(s, FeatureKind.Lake);
+        AssertDryStrip(alone, s);
+        var kit = BridgeKit.From(Loose)!;
+
+        RunAndUndo(s,
+            () =>
+            {
+                if (how == "highways") RunHighways(s);
+                else
+                    Assert.True(s.Edits.Run(s.World, how, session =>
+                    {
+                        if (how == "rebuild") BridgeTool.RebuildEvery(s.World, kit, s.Bridges, session, generator: s.Settings, stamps: _stamps);
+                        else BridgeTool.Replace(s.World, kit, s.Bridges, s.Bridges[0], new(false, 560, 455, 10), 50, session, generator: s.Settings, stamps: _stamps);
+                    }));
+                Assert.Single(s.Bridges);
+                AssertWaterAsAlone(alone, s);
+            },
+            () =>
+            {
+                RemoveBridge(s);
+                AssertAsAlone(alone, s);
+            });
+    }
+
+    [Theory]
+    [InlineData(440, false)] // The POI in the lake.
+    [InlineData(90, false)] // Only its road.
+    [InlineData(440, true)]
+    public void A_lake_placed_on_a_wilderness_poi_and_its_road_is_full_once_they_go(int x, bool withHighways)
+    {
+        var alone = Alone(FeatureKind.Lake);
+        var s = OnLowGround();
+        var start = Take(s);
+        BuildWilderness(s, x);
+        Press(s, FeatureKind.Lake);
+        AssertDryStrip(alone, s);
+
+        RunAndUndo(s,
+            () =>
+            {
+                RemoveStage(s, withHighways ? GeneratorStage.Highways : GeneratorStage.Wilderness);
+                AssertAsAlone(alone, s);
+            },
+            () =>
+            {
+                DropAll(s);
+                AssertGrids(start, s);
+            });
+    }
+
+    [Fact]
+    public void Water_and_ground_edited_by_hand_stay_when_the_highway_goes()
+    {
+        var alone = Alone(FeatureKind.Lake);
+        var s = OnLowGround();
+        LayHighways(s, 6, (new(60, 500), new(960, 500)));
+        Press(s, FeatureKind.Lake);
+        int bank = Enumerable.Range(465, 35).First(x => s.World.Water![x, 500] == 0 && alone.World.Water![x, 500] > 0);
+        GridRect island = new(bank, 498, bank + 6, 504), erased = new(490, 525, 510, 530);
+        Assert.Equal(100, CountWet(erased));
+        Set(s, s.World.Height, island, TerrainBrush.ToRaw(60));
+        Set(s, s.World.Water!, erased, (byte)0);
+
+        // The second highway raises the ground the water was taken off, and goes too.
+        LayHighways(s, 16, (new(60, 540), new(960, 540)));
+        Assert.True(Metres(s, 500, 527) > 31);
+        RemoveStage(s, GeneratorStage.Highways);
+
+        for (int z = 0; z < s.World.Size; z++)
+            for (int x = 0; x < s.World.Size; x++)
+                if (island.Contains(x, z) || erased.Contains(x, z)) Assert.Equal(0, s.World.Water![x, z]);
+                else if (alone.World.Water![x, z] != s.World.Water![x, z]) Assert.Fail($"Water differs at {x}, {z}");
+
+        int CountWet(GridRect r) => Enumerable.Range(r.Z0, r.Z1 - r.Z0).Sum(z => s.World.Water!.Row(z)[r.X0..r.X1].ToArray().Count(w => w > 0));
+    }
+
+    [Theory]
+    [InlineData(0, true)] // Drained.
+    [InlineData(28, true)] // Filled again to a lower level.
+    [InlineData(0, false)] // Drained on one side of the road only.
+    public void A_lake_whose_water_was_changed_by_hand_gets_no_strip_of_its_old_water(byte level, bool bothSides)
+    {
+        var alone = Alone(FeatureKind.Lake);
+        var s = OnLowGround();
+        LayHighways(s, 6, (new(60, 500), new(960, 500)));
+        var lake = Press(s, FeatureKind.Lake);
+        AssertDryStrip(alone, s);
+        Assert.True(s.Edits.Run(s.World, "Water", session =>
+        {
+            var water = s.World.Water!;
+            session.Touch(water, new(0, 0, s.World.Size, s.World.Size));
+            for (int z = 0; z < (bothSides ? s.World.Size : 500); z++)
+                foreach (ref byte w in water.Row(z)) if (w > 0) w = level;
+        }));
+        var before = (byte[])s.World.Water!.Data.Clone();
+        var record = Cells(lake);
+
+        RemoveStage(s, GeneratorStage.Highways);
+
+        if (bothSides)
+        {
+            Assert.Equal(before, s.World.Water.Data);
+            Assert.Equal(record, Cells(s.Settings.PlacedFeatures[0]));
+        }
+        else Assert.Equal(Wet(alone.World) - record.Count(c => c.Item2 < 500), Wet(s.World));
+    }
+
+    [Fact]
+    public void Two_overlapping_lakes_at_different_levels_are_full_once_the_highway_goes()
+    {
+        void PressBoth(Site s)
+        {
+            var options = new FeatureOptions { Rows = [new FeatureRow { Kind = FeatureKind.Lake, Count = 1, ScaleMin = 3, ScaleMax = 3 }] };
+            foreach (var (x, offset) in new[] { (420, 0), (620, 4) })
+                Assert.True(s.Edits.Run(s.World, "Lake", session => FeatureStage.PlaceByHand(s.World, FeatureKind.Lake, x, 500, options,
+                    s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, 40, 1, session, offset, s.Settings, s.Bridges)));
+        }
+        var alone = OnLowGround();
+        PressBoth(alone);
+        Assert.Equal(2, alone.Settings.PlacedFeatures.Select(f => f.WaterLevel).Distinct().Count());
+        var s = OnLowGround();
+        var start = Take(s);
+        LayHighways(s, 6, (new(60, 500), new(960, 500)));
+        PressBoth(s);
+        AssertDryStrip(alone, s);
+
+        RemoveStage(s, GeneratorStage.Highways);
+        Assert.Equal(alone.World.Height.Data, s.World.Height.Data);
+        // Full everywhere. Where both lakes cover the strip, the first one fills it.
+        Assert.Equal(alone.World.Water!.Data.Select(w => w > 0), s.World.Water!.Data.Select(w => w > 0));
+        var (first, second) = (s.Settings.PlacedFeatures[0], s.Settings.PlacedFeatures[1]);
+        Assert.Empty(Cells(first).Intersect(Cells(second)));
+        foreach (var f in s.Settings.PlacedFeatures)
+            Assert.All(Cells(f), c => Assert.Equal(f.WaterLevel, s.World.Water[c.Item1, c.Item2]));
+        Assert.Equal(Wet(s.World), Cells(first).Count + Cells(second).Count);
+        DropAll(s);
+        AssertGrids(start, s);
+    }
+
+    [Fact]
+    public void A_long_river_placed_on_a_highway_is_full_once_the_highway_goes()
+    {
+        Site Build(bool withRoad)
+        {
+            var s = OnUnevenGround((x, _) => 60 - x / 100f);
+            s.World.Water = new Grid<byte>(s.World.Size, s.World.Size);
+            s.World.Roads = new Grid<byte>(s.World.Size, s.World.Size);
+            if (withRoad) LayHighways(s, 10, (new(372, 552), new(960, 552)));
+            var options = Options(lakes: 0);
+            options.LongRivers = true;
+            options.RiverSegments = 1;
+            Assert.True(s.Edits.Run(s.World, "River", session => FeatureStage.PlaceByHand(s.World, FeatureKind.River, 225, 525, options,
+                s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, 38, 4, session, stages: s.Settings, bridges: s.Bridges)));
+            return s;
+        }
+        var alone = Build(false);
+        var s = Build(true);
+        Assert.True(s.Settings.PlacedFeatures.Count > 1);
+        Assert.Equal(alone.Settings.PlacedFeatures.Select(f => (f.X, f.Z, f.WaterLevel)), s.Settings.PlacedFeatures.Select(f => (f.X, f.Z, f.WaterLevel)));
+        AssertDryStrip(alone, s);
+
+        RemoveStage(s, GeneratorStage.Highways);
+        AssertWaterAsAlone(alone, s);
+        DropAll(s);
+        Assert.Equal(0, Wet(s.World));
+        Assert.Equal(0, DifferentCells(s));
+    }
+
+    [Fact]
+    public void A_group_beside_the_highway_keeps_its_ground_when_the_lake_fills()
+    {
+        Site Build(bool withRoad)
+        {
+            var s = OnLowGround();
+            if (withRoad) LayHighways(s, 6, (new(60, 500), new(960, 500)));
+            Press(s, FeatureKind.Lake);
+            return s;
+        }
+        var alone = Build(false);
+        var s = Build(true);
+        AssertDryStrip(alone, s);
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test",
+            [new("shop", new Int3(0, 41, 0), 0), new("shop", new Int3(45, 41, 0), 0)]), Loose);
+        Assert.True(s.Edits.Run(s.World, "Group", session => new PoiGroupPlacer(s.World, Loose).Place(group, 500, 510, 0, session)));
+
+        RemoveStage(s, GeneratorStage.Highways);
+        foreach (var prefab in s.World.Prefabs)
+        {
+            AssertLevel(s, prefab);
+            var f = PrefabPlacer.Footprint(s.World, prefab, Loose);
+            Assert.Equal(0, s.World.Water![f.X0 + 5, f.Z0 + 5]);
+        }
+        Assert.True(s.Edits.Run(s.World, "Delete group", session =>
+            new PrefabGroup(s.World, Loose, [s.World.Prefabs[0]], []).Delete(session)));
+        AssertAsAlone(alone, s);
+    }
+
+    [Fact]
+    public void Reading_the_ground_under_a_tool_bridge_for_a_road_plan_leaves_no_trace()
+    {
+        var alone = Alone(FeatureKind.Lake);
+        var s = OnLowGround();
+        AddBridge(s, new(false, 500, 455, 10));
+        var lake = Press(s, FeatureKind.Lake);
+        AssertDryStrip(alone, s);
+        s.Settings.RoadPlan = new RoadPlan(1, true, [], [], []);
+        var before = Take(s);
+        var records = lake.Water;
+
+        using (s.Stages.PrepareRoadEdit(null)) { }
+
+        AssertGrids(before, s);
+        Assert.Equal(before.Records, Take(s).Records);
+        Assert.Same(lake, Assert.Single(s.Settings.PlacedFeatures));
+        Assert.Same(records, lake.Water);
+    }
+
+    [Fact]
+    public void Highways_come_out_from_under_a_lake_without_the_game_folder()
+    {
+        var s = OnLowGround();
+        LayHighways(s, 6, (new(60, 500), new(960, 500)));
+        Press(s, FeatureKind.Lake);
+        var water = (byte[])s.World.Water!.Data.Clone();
+        var stages = new GeneratorStages(s.World, s.Settings, new(StampLibrary.Empty, Mixer, Loose, BiomeTable.Vanilla), s.Bridges);
+
+        Assert.True(s.Edits.Run(s.World, "Remove highways", session => stages.Remove(GeneratorStage.Highways, session)));
+
+        Assert.Empty(s.Settings.PlacedRoads);
+        Assert.Equal(water, s.World.Water.Data);
+    }
 }
