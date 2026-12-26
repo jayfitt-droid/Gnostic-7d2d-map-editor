@@ -15,7 +15,19 @@ public sealed record GroupLayout(
 public sealed record GroupPasteResult(string? Problem, IReadOnlyList<PrefabInstance> Prefabs, IReadOnlyList<SpawnPoint> Spawns)
 {
     public PrefabInstance? GroupSelection { get; init; }
+
+    /// <summary>How many prefabs the paste removed.</summary>
+    public int Replaced { get; init; }
+
+    /// <summary>The status message, with the number of prefabs that were left out of the copy.</summary>
+    public string Describe(int skipped) =>
+        "Pasted " + ToolCardText.Count(Prefabs.Count + Spawns.Count, "item") +
+        (skipped == 0 ? "" : $"; skipped {ToolCardText.Count(skipped, "prefab")} this world can't use") +
+        (Replaced == 0 ? "" : ". " + PrefabGroup.ReplacedText(Replaced));
 }
+
+/// <summary>What a drop would do: where the items go, the reason it is blocked, and the prefabs it would remove with their footprints.</summary>
+public sealed record GroupDropPreview(GroupLayout Layout, string? Problem, IReadOnlyDictionary<PrefabInstance, GridRect> Replaced);
 
 /// <summary>Captures a map selection and its riders before any of them move.</summary>
 public sealed class PrefabGroup
@@ -33,6 +45,12 @@ public sealed class PrefabGroup
     private readonly BridgeOwners? _bridges;
     private readonly List<WildernessPoi>? _wilderness;
     private readonly Dictionary<(PlacedPoiGroup Group, int Turns), PlacedGroupSites.Site> _sites = new();
+
+    // The last preview, and the world it was made for. A drop never uses them.
+    private readonly List<Standing> _seen = [];
+    private int _seenHeight = -1;
+    private (GroupDropPreview Preview, int Steps, bool InPlace)? _lastPreview;
+    private (PlacedPoiGroup[] Groups, GroupGroundEdit.GroundPreview? Ground)? _restored;
 
     public PrefabGroup(World world, PrefabLibrary library, IEnumerable<PrefabInstance> prefabs, IEnumerable<SpawnPoint> spawns,
         Func<PrefabInstance, bool>? isBridgePiece = null, BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null,
@@ -178,16 +196,35 @@ public sealed class PrefabGroup
         var roots = prefabs.Where(t => !_riders.ContainsKey(t.Prefab))
             .Select(t => (t.Spot, Info: _library.Find(t.Prefab.Name))).ToArray();
         int half = _world.Size / 2;
+        var tiles = TilesNear(roots.Where(r => r.Info is not null)
+            .Select(r => PrefabPlacer.Footprint(_world, r.Info!, r.Spot.X, r.Spot.Z, r.Spot.Rotation)), snap, ignore);
+        if (tiles.Count == 0) return (0, 0);
         foreach (var (spot, info) in roots)
             if (info is { IsStreetTile: true } && PrefabPlacer.SnapTileCorner(_world, _library,
-                    spot.X + half + PrefabPlacer.StreetTileSize / 2f, spot.Z + half + PrefabPlacer.StreetTileSize / 2f, ignore)
+                    spot.X + half + PrefabPlacer.StreetTileSize / 2f, spot.Z + half + PrefabPlacer.StreetTileSize / 2f, null, tiles)
                 is { } corner)
                 return (corner.X - spot.X, corner.Z - spot.Z);
         foreach (var (spot, info) in roots)
-            if (info is not null && PrefabPlacer.SnapToTileEdge(_world, _library, info, spot, snap, ignore) is { } edge &&
+            if (info is not null && PrefabPlacer.SnapToTileEdge(_world, _library, info, spot, snap, null, tiles) is { } edge &&
                 (edge.X != spot.X || edge.Z != spot.Z))
                 return (edge.X - spot.X, edge.Z - spot.Z);
         return (0, 0);
+    }
+
+    /// <summary>The standing street tiles close enough to snap one of the roots, found in one pass through the world.</summary>
+    private List<PrefabInstance> TilesNear(IEnumerable<GridRect> roots, int snap, HashSet<PrefabInstance>? ignore)
+    {
+        var tiles = new List<PrefabInstance>();
+        var area = roots.Aggregate(GridRect.Empty, (bounds, r) => bounds.Union(r));
+        if (area.IsEmpty) return tiles;
+        // A street tile follows the grid of a tile whose centre is up to two tiles away.
+        int reach = Math.Max(snap, 3 * PrefabPlacer.StreetTileSize);
+        area = new GridRect(area.X0 - reach, area.Z0 - reach, area.X1 + reach, area.Z1 + reach);
+        foreach (var p in _world.Prefabs)
+            if (PrefabPlacer.KindOf(p, _library.Find(p.Name)) == true && ignore?.Contains(p) != true &&
+                GroupGroundEdit.Overlaps(area, PlacedGroupSites.Footprint(_world, p, _library)))
+                tiles.Add(p);
+        return tiles;
     }
 
     private sealed record Target(PrefabInstance Prefab, PrefabSpot Spot, PrefabInfo Info, GridRect Cells);
@@ -230,17 +267,62 @@ public sealed class PrefabGroup
         }).ToArray();
     }
 
-    /// <summary>Checks a placed group's drag destination without writing to the world.</summary>
-    public (string? Problem, IReadOnlyDictionary<PrefabInstance, GridRect> Replaced) Preview(int dx, int dz, int turns)
+    /// <summary>
+    /// Shows what a drop there that replaces covered prefabs would do, without writing to the world. A blocked drop
+    /// replaces nothing.
+    /// </summary>
+    public GroupDropPreview Preview(int dx, int dz, int turns, int snap = 0)
     {
-        if (MovementProblem() is { } problem) return (problem, new Dictionary<PrefabInstance, GridRect>());
-        var landings = GroupLandings(Targets(Layout(dx, dz, turns)), turns, _prefabHeightOffsets is null ? _prefabs : []);
-        return (landings.Select(l => l.Plan.Blocked).FirstOrDefault(p => p is not null),
-            landings.SelectMany(l => l.Plan.Replaced).DistinctBy(t => t.Key).ToDictionary());
+        ForgetStalePreview();
+        var layout = Layout(dx, dz, turns, snap);
+        bool inPlace = dx == 0 && dz == 0;
+        // The pointer often moves less than a metre, and a snapped group stays where it is.
+        if (_lastPreview is { } last && last.Steps == turns && last.InPlace == inPlace &&
+            last.Preview.Layout.Prefabs.SequenceEqual(layout.Prefabs) && last.Preview.Layout.Spawns.SequenceEqual(layout.Spawns))
+            return last.Preview;
+        var (problem, drop) = Check(layout, dx, dz, turns, replaceCovered: true, paste: _prefabHeightOffsets is not null);
+        var replaced = new Dictionary<PrefabInstance, GridRect>();
+        if (drop is not null)
+            foreach (var p in drop.Removed) replaced.Add(p, PlacedGroupSites.Footprint(_world, p, _library));
+        var preview = new GroupDropPreview(layout, problem, replaced);
+        _lastPreview = (preview, turns, inPlace);
+        return preview;
+    }
+
+    private readonly record struct Standing(PrefabInstance Prefab, string Name, Int3 Position, int Rotation, PlacedPoiGroup? Group)
+    {
+        internal bool Is(PrefabInstance p) => ReferenceEquals(Prefab, p) && Position == p.Position && Rotation == p.Rotation &&
+            ReferenceEquals(Group, p.Group) && Name == p.Name;
+    }
+
+    /// <summary>Drops the last preview if a prefab or the ground has changed since.</summary>
+    private void ForgetStalePreview()
+    {
+        var prefabs = _world.Prefabs;
+        bool same = _seenHeight == _world.Height.Version && _seen.Count == prefabs.Count;
+        for (int i = 0; same && i < prefabs.Count; i++) same = _seen[i].Is(prefabs[i]);
+        if (same) return;
+        ForgetPreview();
+        _seenHeight = _world.Height.Version;
+        _seen.AddRange(prefabs.Select(p => new Standing(p, p.Name, p.Position, p.Rotation, p.Group)));
+    }
+
+    private void ForgetPreview()
+    {
+        _seen.Clear();
+        _seenHeight = -1;
+        _lastPreview = null;
+        _restored = null;
     }
 
     public IReadOnlySet<PrefabInstance> MovingPrefabs => _prefabs;
     public int ReplacedCount { get; private set; }
+
+    internal static string ReplacedText(int count) => $"Replaced {ToolCardText.Count(count, "prefab")}.";
+
+    /// <summary>The status message after a move, or null when there is nothing to say: only loose items moved, and they replaced nothing.</summary>
+    public string? DescribeMove(string moved) => ReplacedCount > 0 || _prefabs.Any(p => p.Group is not null)
+        ? $"Moved {moved}. {ReplacedText(ReplacedCount)}" : null;
 
     /// <summary>Moves or turns the whole group in one edit. Returns the reason if the destination is blocked.</summary>
     public string? Apply(int dx, int dz, int steps, bool flatten, bool replaceCovered, EditSession session, int snap = 0) =>
@@ -256,125 +338,210 @@ public sealed class PrefabGroup
         var sourceGroups = _prefabs.Select(GroupOf).Distinct().ToArray();
         return new GroupPasteResult(problem, prefabs, spawns)
         {
+            Replaced = ReplacedCount,
             GroupSelection = spawns.Count == 0 && sourceGroups is [not null] ? prefabs.FirstOrDefault(p => p.Group is not null) : null,
         };
     }
 
     private PlacedPoiGroup? GroupOf(PrefabInstance p) => p.Group ?? _riders.GetValueOrDefault(p)?.Group;
 
-    private string? Land(int dx, int dz, int steps, bool flatten, bool replaceCovered, EditSession session, int snap,
-        List<PrefabInstance>? pastedPrefabs, List<SpawnPoint>? pastedSpawns)
+    /// <summary>A drop that nothing blocks.</summary>
+    /// <param name="Covered">What the footprints and sites cover. <paramref name="Removed"/> adds what stands on it.</param>
+    /// <param name="WholeGroups">The placed groups that the landing groups replace.</param>
+    /// <param name="Turning">The groups that turn about their own centre.</param>
+    /// <param name="Levels">Each landing group's plan at its new height.</param>
+    private sealed record Drop((SpawnPoint Spawn, double X, double Z, float Rotation)[] Spawns, Target[] Targets, Target[] Loose,
+        Landing[] Landings, HashSet<PrefabInstance> Covered, HashSet<PrefabInstance> Removed, HashSet<PlacedPoiGroup> WholeGroups,
+        HashSet<PlacedPoiGroup> Restoring, HashSet<PlacedPoiGroup> Turning, HashSet<PrefabInstance> Leaving, GroupGroundEdit Edit,
+        IReadOnlyDictionary<PlacedPoiGroup, PoiGroupPlan> Levels);
+
+    // A group that turns about its own centre keeps its height, and the band that height needs.
+    private static int BlendOf(Landing landing, HashSet<PlacedPoiGroup> turning) => turning.Contains(landing.Group)
+        ? Math.Max(landing.Group.Blend, PrefabPlacer.StreetTileBlend) : PrefabPlacer.StreetTileBlend;
+
+    /// <summary>
+    /// The checks of a drop, for the preview and the drop itself. Writes nothing. Returns the reason if the drop is
+    /// blocked, or neither a reason nor a drop when nothing would move.
+    /// </summary>
+    private (string? Problem, Drop? Drop) Check(GroupLayout layout, int dx, int dz, int steps, bool replaceCovered, bool paste)
     {
-        ReplacedCount = 0;
-        bool paste = pastedPrefabs is not null;
         bool turnInPlace = !paste && dx == 0 && dz == 0;
-        if (!paste && dx == 0 && dz == 0 && steps % (_prefabs.Count > 0 ? 4 : 8) == 0) return null;
-        if (!paste && MovementProblem() is { } problem) return problem;
-        var layout = Layout(dx, dz, steps, snap);
+        if (turnInPlace && steps % (_prefabs.Count > 0 ? 4 : 8) == 0) return default;
+        if (!paste && MovementProblem() is { } problem) return (problem, null);
         // A spawn point is stored as a float. Round first, so the bounds check and the terrain lookup use the stored place.
         var spawns = layout.Spawns.Select(t => (t.Spawn, X: (double)(float)t.X, Z: (double)(float)t.Z, t.Rotation)).ToArray();
         // Snapping can bring the group back to where it started: that is no move, so leave heights and undo alone.
         if (!paste && layout.Prefabs.All(t => t.Spot.X == t.Prefab.Position.X && t.Spot.Z == t.Prefab.Position.Z &&
                                               t.Spot.Rotation == t.Prefab.Rotation) &&
             spawns.All(t => t.X == t.Spawn.X && t.Z == t.Spawn.Z && t.Rotation == t.Spawn.RotationY))
-            return null;
+            return default;
         var moving = paste ? [] : _prefabs;
         double half = _world.Size / 2;
         if (spawns.Any(t => t.X + half < 0 || t.Z + half < 0 ||
                             t.X + half >= _world.Size || t.Z + half >= _world.Size))
-            return paste ? "The paste would put a spawn point outside the map." : "The selection would move a spawn point outside the map.";
+            return (paste ? "The paste would put a spawn point outside the map." : "The selection would move a spawn point outside the map.", null);
 
         var targets = Targets(layout);
         if (targets.Any(t => t.Cells != t.Cells.Clamp(_world.Size, _world.Size)))
-            return paste ? "The paste would put a prefab outside the map." : "The selection would move a prefab outside the map.";
+            return (paste ? "The paste would put a prefab outside the map." : "The selection would move a prefab outside the map.", null);
 
         var landings = GroupLandings(targets, steps, moving, replaceCovered);
-        if (landings.Select(l => l.Plan.Blocked).FirstOrDefault(p => p is not null) is { } blocked) return blocked;
+        if (landings.Select(l => l.Plan.Blocked).FirstOrDefault(p => p is not null) is { } blocked) return (blocked, null);
         var covered = landings.SelectMany(l => l.Plan.Replaced.Keys).ToHashSet();
         if (!replaceCovered && covered.Count > 0)
         {
             var blockers = covered.Select(p => (object?)p.Group ?? p).Distinct().ToArray();
             string first = blockers[0] is PlacedPoiGroup group ? group.Name : ((PrefabInstance)blockers[0]).Name;
             string more = blockers.Length > 1 ? $" and {blockers.Length - 1} more" : "";
-            return $"The group would turn onto {first}{more}. Drag the group and press Q or E to place it turned.";
+            return ($"The group would turn onto {first}{more}. Drag the group and press Q or E to place it turned.", null);
         }
         var loose = targets.Where(t => GroupOf(t.Prefab) is null).ToArray();
+        var standing = StandingUnder(loose, moving);
         if (replaceCovered)
-            foreach (var t in loose)
-                covered.UnionWith(PrefabPlacer.Covered(_world, _library, t.Info, t.Spot, moving));
+            covered.UnionWith(standing.SelectMany(s => s.Targets.Where(i => s.Tile is { } tile && !loose[i].Info.IsPart &&
+                    loose[i].Info.IsStreetTile == tile && PrefabPlacer.CentreInside(s.KnownCells, loose[i].Cells))
+                .Select(i => (Target: i, s.Prefab))).OrderBy(t => t.Target).Select(t => t.Prefab));
         var wholeGroups = landings.SelectMany(l => l.Plan.Replaced.Keys).Select(p => p.Group).OfType<PlacedPoiGroup>().ToHashSet();
         if (covered.FirstOrDefault(p => p.Group is { } group && !wholeGroups.Contains(group)) is { } member)
-            return PrefabPlacer.GroupBlocked(member.Group!);
+            return (PrefabPlacer.GroupBlocked(member.Group!), null);
 
         PrefabInstance? turnBlocker = null;
-        if (targets.Length > 0)
-            foreach (var p in _world.Prefabs)
-            {
-                if (moving.Contains(p)) continue;
-                var cells = PrefabPlacer.Footprint(_world, p, _library);
-                if (!loose.Any(t => Overlaps(t.Cells, cells))) continue;
-                if (_isBridgePiece(p)) return "The selection would overlap a bridge.";
-                var info = _library.Find(p.Name);
-                if (info?.IsBridge == true &&
-                    (!covered.Contains(p) || !targets.Any(t => !t.Info.IsStreetTile && !t.Info.IsPart && Contains(t.Cells, cells))))
-                    return "The selection would overlap a bridge.";
-                if (!replaceCovered && !covered.Contains(p) && info?.IsStreetTile != true)
-                    turnBlocker ??= p;
-            }
+        foreach (var (p, info, cells, _, _, under) in standing)
+        {
+            if (!under.Any(i => Overlaps(loose[i].Cells, cells))) continue;
+            if (_isBridgePiece(p)) return ("The selection would overlap a bridge.", null);
+            if (info?.IsBridge == true &&
+                (!covered.Contains(p) || !targets.Any(t => !t.Info.IsStreetTile && !t.Info.IsPart && Contains(t.Cells, cells))))
+                return ("The selection would overlap a bridge.", null);
+            if (!replaceCovered && !covered.Contains(p) && info?.IsStreetTile != true)
+                turnBlocker ??= p;
+        }
 
-        var ignore = new HashSet<PrefabInstance>(moving);
-        ignore.UnionWith(covered);
-        foreach (var t in loose)
-            if (PrefabPlacer.TileInTheWay(_world, _library, t.Info, t.Spot, ignore) is { } tile)
-                return $"The selection would partly overlap {tile.Name}.";
+        var clash = standing.Where(s => s.Tile == true && !covered.Contains(s.Prefab))
+            .SelectMany(s => s.Targets.Where(i => loose[i].Info.IsStreetTile && Overlaps(loose[i].Cells, s.KnownCells))
+                .Select(i => (Target: i, s.Prefab))).OrderBy(t => t.Target).FirstOrDefault().Prefab;
+        if (clash is not null) return ($"The selection would partly overlap {clash.Name}.", null);
         if (turnBlocker is not null)
-            return $"The selection would turn onto {turnBlocker.Name}.";
+            return ($"The selection would turn onto {turnBlocker.Name}.", null);
 
         var removed = new HashSet<PrefabInstance>(covered);
         removed.UnionWith(PlacedGroupSites.CaptureRiders(_world, _library, _world.Prefabs, covered).Keys);
         removed.ExceptWith(moving);
         if (removed.Any(_isBridgePiece))
-            return "The selection would replace part of a bridge.";
+            return ("The selection would replace part of a bridge.", null);
 
-        var roots = loose.Where(t => !_riders.ContainsKey(t.Prefab)).OrderBy(t => t.Info.IsStreetTile).ToArray();
-        var looseOffsets = roots.ToDictionary(t => t.Prefab, t => HeightOffset(t.Prefab, t.Info));
         var leaving = moving.Concat(removed).ToHashSet();
         var restoring = paste ? wholeGroups : wholeGroups.Concat(landings.Select(l => l.Group)).ToHashSet();
-        var placer = new PoiGroupPlacer(_world, _library, bridges: _bridges);
-        // A group that turns about its own centre keeps its height, and the band that height needs.
         var turning = turnInPlace ? landings.Where(StaysPut).Select(l => l.Group).ToHashSet() : [];
-        int BlendOf(Landing l) => turning.Contains(l.Group) ? Math.Max(l.Group.Blend, PrefabPlacer.StreetTileBlend) : PrefabPlacer.StreetTileBlend;
         var edit = GroupGroundEdit.Find(_world, _library, restoring, leaving,
-            landings.Select(l => (l.Site, BlendOf(l))), bridges: _bridges, covered: removed);
-        var layers = placer.Layers(_wilderness);
+            landings.Select(l => (l.Site, BlendOf(l, turning))), bridges: _bridges, covered: removed);
+        var placer = new PoiGroupPlacer(_world, _library, bridges: _bridges);
         var levels = new Dictionary<PlacedPoiGroup, PoiGroupPlan>();
         foreach (var landing in landings)
         {
             bool stays = turning.Contains(landing.Group);
-            var restored = stays ? null : edit.Preview(landing.Site.Bounds, layers);
             var level = placer.AtGround(landing.Plan, landing.Site, landing.Group.Ground,
-                targets.Where(t => GroupOf(t.Prefab) == landing.Group).Select(t => t.Prefab.Position.Y), restored,
-                keepGround: stays ? landing.Group.Ground : null);
-            if (level.Blocked is { } heightProblem) return heightProblem;
+                targets.Where(t => GroupOf(t.Prefab) == landing.Group).Select(t => t.Prefab.Position.Y),
+                stays ? null : RestoredGround(edit, placer), keepGround: stays ? landing.Group.Ground : null);
+            if (level.Blocked is { } heightProblem) return (heightProblem, null);
             levels.Add(landing.Group, level);
         }
-        edit.Lift(session, layers);
+        return (null, new Drop(spawns, targets, loose, landings, covered, removed, wholeGroups, restoring, turning, leaving, edit, levels));
+    }
+
+    /// <summary>The ground without the groups in <paramref name="edit"/>. It is the same for every place that lifts the same groups.</summary>
+    private GroupGroundEdit.GroundPreview? RestoredGround(GroupGroundEdit edit, PoiGroupPlacer placer)
+    {
+        var groups = edit.Entries.Select(e => e.Group).ToArray();
+        if (_restored is { } last && last.Groups.SequenceEqual(groups)) return last.Ground;
+        var records = edit.Records.Select(GroundRecord.BoundsOf).Aggregate(GridRect.Empty, (a, b) => a.Union(b));
+        var ground = edit.Preview(records, placer.Layers(_wilderness));
+        _restored = (groups, ground);
+        return ground;
+    }
+
+    /// <param name="Cells">One cell when the library doesn't have the prefab. <paramref name="KnownCells"/> then has the size its group saved.</param>
+    /// <param name="Tile">See <see cref="PrefabPlacer.KindOf"/>.</param>
+    /// <param name="Targets">The indices of the landing prefabs it touches.</param>
+    private sealed record StandingPrefab(PrefabInstance Prefab, PrefabInfo? Info, GridRect Cells, GridRect KnownCells, bool? Tile, List<int> Targets);
+
+    /// <summary>The prefabs that the landing ones may cover or overlap, in the order of the world, found in one pass through it.</summary>
+    private List<StandingPrefab> StandingUnder(Target[] landing, HashSet<PrefabInstance> moving)
+    {
+        var found = new List<StandingPrefab>();
+        if (landing.Length == 0) return found;
+        const int bucket = 64;
+        var area = landing.Aggregate(GridRect.Empty, (bounds, t) => bounds.Union(t.Cells));
+        var buckets = new Dictionary<(int X, int Z), List<int>>();
+        for (int i = 0; i < landing.Length; i++)
+        {
+            var r = landing[i].Cells;
+            for (int z = r.Z0 / bucket; z <= r.Z1 / bucket; z++)
+                for (int x = r.X0 / bucket; x <= r.X1 / bucket; x++)
+                {
+                    if (!buckets.TryGetValue((x, z), out var list)) buckets[(x, z)] = list = [];
+                    list.Add(i);
+                }
+        }
+
+        foreach (var p in _world.Prefabs)
+        {
+            var info = _library.Find(p.Name);
+            var cells = PrefabPlacer.Footprint(_world, p, _library);
+            var known = info is null ? PlacedGroupSites.Footprint(_world, p, _library) : cells;
+            var near = new GridRect(Math.Max(known.X0, area.X0), Math.Max(known.Z0, area.Z0),
+                Math.Min(known.X1, area.X1), Math.Min(known.Z1, area.Z1));
+            if (near.X0 > near.X1 || near.Z0 > near.Z1 || moving.Contains(p)) continue;
+            List<int>? touched = null;
+            for (int z = near.Z0 / bucket; z <= near.Z1 / bucket; z++)
+                for (int x = near.X0 / bucket; x <= near.X1 / bucket; x++)
+                    if (buckets.TryGetValue((x, z), out var list))
+                        foreach (int i in list)
+                        {
+                            var r = landing[i].Cells;
+                            if (r.X0 <= known.X1 && r.X1 >= known.X0 && r.Z0 <= known.Z1 && r.Z1 >= known.Z0 && touched?.Contains(i) != true)
+                                (touched ??= []).Add(i);
+                        }
+            if (touched is not null) found.Add(new(p, info, cells, known, PrefabPlacer.KindOf(p, info), touched));
+        }
+        return found;
+    }
+
+    private string? Land(int dx, int dz, int steps, bool flatten, bool replaceCovered, EditSession session, int snap,
+        List<PrefabInstance>? pastedPrefabs, List<SpawnPoint>? pastedSpawns)
+    {
+        ReplacedCount = 0;
+        ForgetPreview();
+        bool paste = pastedPrefabs is not null;
+        var (problem, drop) = Check(Layout(dx, dz, steps, snap), dx, dz, steps, replaceCovered, paste);
+        if (drop is null) return problem;
+        var (spawns, targets, loose, landings, covered, removed, wholeGroups, restoring, turning, leaving, edit, levels) = drop;
+        var moving = paste ? [] : _prefabs;
+        double half = _world.Size / 2;
+        var ignore = new HashSet<PrefabInstance>(moving);
+        ignore.UnionWith(covered);
+
+        var roots = loose.Where(t => !_riders.ContainsKey(t.Prefab)).OrderBy(t => t.Info.IsStreetTile).ToArray();
+        var looseOffsets = roots.ToDictionary(t => t.Prefab, t => HeightOffset(t.Prefab, t.Info));
+        var placer = new PoiGroupPlacer(_world, _library, bridges: _bridges);
+        edit.Lift(session, placer.Layers(_wilderness));
         edit.LevelAgain(session, restoring, extraProtected: landings.SelectMany(l => l.Site.Areas));
         long order = GroupGroundEdit.NextOrder(_world);
         var identities = new Dictionary<PlacedPoiGroup, PlacedPoiGroup>();
         foreach (var landing in landings)
         {
             var level = levels[landing.Group].Ground;
+            int blend = BlendOf(landing, turning);
             var record = placer.Level(landing.Site, level, leaving, session, extraProtected: landings
                 .Where(other => other != landing).SelectMany(other => other.Site.Areas),
-                blend: BlendOf(landing), sparedRoads: turning.Contains(landing.Group) ? edit.SparedRoads(landing.Group) : null);
+                blend: blend, sparedRoads: turning.Contains(landing.Group) ? edit.SparedRoads(landing.Group) : null);
             var identity = landing.Group with
             {
                 Id = paste ? Guid.NewGuid() : landing.Group.Id,
                 Ground = level,
                 GroundRecord = record,
                 Order = order,
-                Blend = BlendOf(landing),
+                Blend = blend,
                 // A copy is the user's own, so taking down the towns leaves it.
                 Stage = paste ? null : landing.Group.Stage is { } stage ? stage with { Turn = stage.Turn + steps & 3 } : null,
                 Facts = PlacedGroupSites.Facts(targets.Where(t => t.Prefab.Group == landing.Group).Select(t => t.Info)),

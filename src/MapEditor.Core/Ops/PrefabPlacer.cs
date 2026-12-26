@@ -321,11 +321,11 @@ public static class PrefabPlacer
     /// nearest street tile within two tiles, else null.
     /// </summary>
     private static (int X, int Z)? TileGridOffset(World world, PrefabLibrary library, float gx, float gz,
-        IReadOnlyCollection<PrefabInstance>? ignore)
+        IReadOnlyCollection<PrefabInstance>? ignore, IReadOnlyList<PrefabInstance>? among = null)
     {
         (int, int)? best = null;
         float bestD = 2f * StreetTileSize * 2 * StreetTileSize;
-        foreach (var p in world.Prefabs)
+        foreach (var p in among ?? world.Prefabs)
         {
             if (ignore?.Contains(p) == true || library.Find(p.Name) is not { IsStreetTile: true }) continue;
             int x = world.WorldToGrid(p.Position.X), z = world.WorldToGrid(p.Position.Z);
@@ -337,10 +337,11 @@ public static class PrefabPlacer
         return best;
     }
 
+    /// <param name="among">The prefabs to look through, when the caller already has the street tiles; null for the whole world.</param>
     internal static (int X, int Z)? SnapTileCorner(World world, PrefabLibrary library, float gx, float gz,
-        IReadOnlyCollection<PrefabInstance>? ignore)
+        IReadOnlyCollection<PrefabInstance>? ignore, IReadOnlyList<PrefabInstance>? among = null)
     {
-        if (TileGridOffset(world, library, gx, gz, ignore) is not { } offset) return null;
+        if (TileGridOffset(world, library, gx, gz, ignore, among) is not { } offset) return null;
         int tx = (int)MathF.Floor((gx - offset.X) / StreetTileSize) * StreetTileSize + offset.X;
         int tz = (int)MathF.Floor((gz - offset.Z) / StreetTileSize) * StreetTileSize + offset.Z;
         return (world.GridToWorld(tx), world.GridToWorld(tz));
@@ -399,16 +400,21 @@ public static class PrefabPlacer
         return new PrefabSpot(wx, PrefabY(info, at), wz, rotation);
     }
 
+    /// <summary>True for a street tile, false for a POI, and null for a part or a prefab that isn't known.</summary>
+    internal static bool? KindOf(PrefabInstance p, PrefabInfo? info)
+    {
+        var facts = info is null ? p.Group?.Facts?.GetValueOrDefault(p.Name) : null;
+        return (info?.IsPart ?? facts?.IsPart) == false ? info?.IsStreetTile ?? facts?.IsStreetTile : null;
+    }
+
     /// <summary>Placed prefabs that are street tiles (<paramref name="tiles"/>) or POIs (not tiles or parts), with their footprints.</summary>
     private static IEnumerable<(PrefabInstance Prefab, GridRect Cells)> PlacedAround(World world, PrefabLibrary library, bool tiles,
-        IReadOnlyCollection<PrefabInstance>? ignore)
+        IReadOnlyCollection<PrefabInstance>? ignore, IReadOnlyList<PrefabInstance>? among = null)
     {
-        foreach (var p in world.Prefabs)
+        foreach (var p in among ?? world.Prefabs)
         {
             if (ignore?.Contains(p) == true) continue;
-            var info = library.Find(p.Name);
-            var facts = p.Group?.Facts?.GetValueOrDefault(p.Name);
-            if ((info?.IsPart ?? facts?.IsPart) != false || (info?.IsStreetTile ?? facts?.IsStreetTile) != tiles) continue;
+            if (KindOf(p, library.Find(p.Name)) != tiles) continue;
             yield return (p, PlacedGroupSites.Footprint(world, p, library));
         }
     }
@@ -430,7 +436,7 @@ public static class PrefabPlacer
     }
 
     internal static (int X, int Z)? SnapToTileEdge(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
-        int snap, IReadOnlyCollection<PrefabInstance>? ignore)
+        int snap, IReadOnlyCollection<PrefabInstance>? ignore, IReadOnlyList<PrefabInstance>? among = null)
     {
         if (info.IsStreetTile || info.IsPart || snap <= 0) return null;
         var r = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
@@ -439,7 +445,7 @@ public static class PrefabPlacer
         {
             if (Math.Abs(delta) <= snap && (best is null || Math.Abs(delta) < Math.Abs(best.Value))) best = delta;
         }
-        foreach (var (_, o) in PlacedAround(world, library, tiles: true, ignore))
+        foreach (var (_, o) in PlacedAround(world, library, tiles: true, ignore, among))
         {
             // How far apart the two are across each axis (0 or less when their ranges overlap).
             int gapX = Math.Max(o.X0 - r.X1, r.X0 - o.X1), gapZ = Math.Max(o.Z0 - r.Z1, r.Z0 - o.Z1);
@@ -471,11 +477,15 @@ public static class PrefabPlacer
         if (info.IsPart) return [];
         var r = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
         return PlacedAround(world, library, info.IsStreetTile, ignore)
-            .Where(o => o.Cells.X0 + o.Cells.X1 >= 2 * r.X0 && o.Cells.X0 + o.Cells.X1 < 2 * r.X1
-                        && o.Cells.Z0 + o.Cells.Z1 >= 2 * r.Z0 && o.Cells.Z0 + o.Cells.Z1 < 2 * r.Z1)
+            .Where(o => CentreInside(o.Cells, r))
             .Select(o => o.Prefab)
             .ToList();
     }
+
+    /// <summary>Whether a prefab on <paramref name="cells"/> is covered by one on <paramref name="cover"/>.</summary>
+    internal static bool CentreInside(GridRect cells, GridRect cover) =>
+        cells.X0 + cells.X1 >= 2 * cover.X0 && cells.X0 + cells.X1 < 2 * cover.X1 &&
+        cells.Z0 + cells.Z1 >= 2 * cover.Z0 && cells.Z0 + cells.Z1 < 2 * cover.Z1;
 
     /// <summary>
     /// The street tile a tile at <paramref name="spot"/> would partly overlap, which stops it being placed there (one
