@@ -1574,14 +1574,17 @@ public static class TownGenerator
         var removed = plan.Removed.ToHashSet();
         var prefabArea = plan.Removed.Aggregate(bounds, (r, p) => r.Union(PrefabPlacer.Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), prefabArea.Clamp(world.Size, world.Size));
+        var kept = plan.Replaced.Count == 0 ? null : KeptGround.Find(world, library, plan.Replaced.Select(o => o.Ground), removed,
+            new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).SelectMany(l => l.Grounds));
         world.Prefabs.RemoveAll(p => p.Group is null && removed.Contains(p));
 
         // A replaced organic town leaves the ground and roads as they were before its streets, the newest first.
         foreach (var old in plan.Replaced.Reverse())
         {
-            GroundRecord.Restore(world, old.Ground, session, tiles: new StreetTileLevels(world, library));
+            GroundRecord.Restore(world, old.Ground, session, tiles: new StreetTileLevels(world, library), kept: kept);
             changed = changed.Union(Outskirts.OutskirtStage.Reach(old.Area).Clamp(world.Size, world.Size));
         }
+        kept?.Level(session);
 
         // RWG leaves splat3 empty under towns (the tiles carry their own streets), so old roads there go.
         if (world.Roads is { } roads)

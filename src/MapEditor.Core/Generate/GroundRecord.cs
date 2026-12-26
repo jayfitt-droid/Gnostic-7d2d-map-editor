@@ -413,9 +413,10 @@ internal static class GroundRecord
     /// which a newer record has taken over (see <see cref="HandOn"/>). Legacy records restore without checking.
     /// Ground at the level of a street tile in <paramref name="tiles"/> stays: a cell can have the recorded height by chance
     /// after a town was built over it (#841). Its road paint still goes, as a road ends on the tile's street.
+    /// <paramref name="kept"/> is told what goes back, to hold the ground of the prefabs that stay after the last record.
     /// </summary>
     internal static void Restore(World world, byte[] ground, EditSession session, HandedOn? keep = null,
-        Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null)
+        Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null, KeptGround? kept = null)
     {
         if (ground.Length == 0) return;
         if (protectedCell is null)
@@ -439,13 +440,22 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
-                        if (Keep(x, z)) continue;
-                        if (keep?.Heights.TryGetValue(x + z * world.Size, out ushort bank) == true) row[x] = bank;
-                        else if (row[x] == after)
+                        if (Keep(x, z))
                         {
-                            if (before != after && tiles?.Keeps(x, z, row[x]) != true) row[x] = (ushort)before;
+                            kept?.Fix(x, z, row[x], stays: true);
+                            continue;
                         }
-                        else (changedHeights ??= []).Add(x + z * world.Size);
+                        if (keep?.Heights.TryGetValue(x + z * world.Size, out ushort bank) == true)
+                        {
+                            kept?.Fix(x, z, row[x], stays: false);
+                            row[x] = bank;
+                            continue;
+                        }
+                        bool stays = row[x] != after || tiles?.Keeps(x, z, row[x]) == true;
+                        if (row[x] != after) (changedHeights ??= []).Add(x + z * world.Size);
+                        if (before == after) continue;
+                        kept?.Add(x, z, row[x], before, after, stays);
+                        if (!stays) row[x] = (ushort)before;
                     }
                 }
                 else
@@ -453,7 +463,14 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         int delta = ReadValue(r, kind);
-                        if (!Keep(x, z) && tiles?.Keeps(x, z, row[x]) != true) row[x] = (ushort)Math.Clamp(row[x] + delta, 0, ushort.MaxValue);
+                        if (Keep(x, z))
+                        {
+                            kept?.Fix(x, z, row[x], stays: true);
+                            continue;
+                        }
+                        bool stays = tiles?.Keeps(x, z, row[x]) == true;
+                        if (delta != 0) kept?.Add(x, z, row[x], row[x] + delta, row[x], stays);
+                        if (!stays) row[x] = (ushort)Math.Clamp(row[x] + delta, 0, ushort.MaxValue);
                     }
                 }
             }
@@ -465,7 +482,10 @@ internal static class GroundRecord
                 {
                     byte before = r.ReadByte(), after = r.ReadByte();
                     if (water is not null && water[x, z] == after && protectedCell?.Invoke(x, z) != true)
+                    {
                         water[x, z] = before;
+                        kept?.AddWater(x, z, after, before);
+                    }
                 }
             }
             else
@@ -480,7 +500,11 @@ internal static class GroundRecord
                         int before = ReadValue(r, kind), after = ReadValue(r, kind);
                         int key = x + z * world.Size;
                         // A later road can regrade a cell while leaving the same paint on it.
-                        if (row[x] == after && changedHeights?.Contains(key) != true && !Keep(x, z)) row[x] = (byte)before;
+                        if (row[x] == after && changedHeights?.Contains(key) != true && !Keep(x, z))
+                        {
+                            row[x] = (byte)before;
+                            if (RoadPaint.IsRoad((byte)after) && !RoadPaint.IsRoad((byte)before)) kept?.RemoveRoad(x, z);
+                        }
                     }
                 }
                 else
@@ -488,7 +512,9 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         byte before = (byte)ReadValue(r, kind);
-                        if (!Keep(x, z)) row[x] = before;
+                        if (Keep(x, z)) continue;
+                        if (RoadPaint.IsRoad(row[x]) && !RoadPaint.IsRoad(before)) kept?.RemoveRoad(x, z);
+                        row[x] = before;
                     }
                 }
             }

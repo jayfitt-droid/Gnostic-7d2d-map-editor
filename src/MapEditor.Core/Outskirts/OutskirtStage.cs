@@ -337,11 +337,14 @@ public static class OutskirtStage
         return true;
     }
 
-    /// <summary>Removes the outskirts' prefabs and puts back the ground and roads they replaced.</summary>
-    internal static void TakeDown(World world, PrefabLibrary library, TownOutskirts outskirts, EditSession session)
+    /// <summary>
+    /// Removes the outskirts' prefabs and puts back the ground and roads they replaced. The caller levels <paramref name="kept"/>
+    /// once all towns are down.
+    /// </summary>
+    internal static void TakeDown(World world, PrefabLibrary library, TownOutskirts outskirts, EditSession session, KeptGround? kept = null)
     {
         session.TouchList(world.Prefabs, p => p.Clone(), outskirts.Area.Clamp(world.Size, world.Size));
         PlacedPrefab.RemoveMatches(world.Prefabs, outskirts.Prefabs);
-        GroundRecord.Restore(world, outskirts.Ground, session, tiles: new StreetTileLevels(world, library));
+        GroundRecord.Restore(world, outskirts.Ground, session, tiles: new StreetTileLevels(world, library), kept: kept);
     }
 }
