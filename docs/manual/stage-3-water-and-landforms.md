@@ -44,7 +44,7 @@ Features you placed by hand stay when you click **Generate features** or **Re-ro
 
 ## Good to know
 
-- **POIs inside removed features:** When a feature is removed, a POI on level ground inside it keeps its height and level ground. The ground around it slopes to the restored ground, with a wider slope for a larger height difference.
+- **POIs inside removed features:** When a feature is removed, a POI on level ground inside it keeps its height and level ground. The ground around it slopes to the restored ground, with a wider slope for a larger height difference. This also happens when new terrain removes a feature you placed by hand. The next **Generate features** puts the feature back around the POI.
 - **Long rivers after new terrain:** If new terrain removes a long river you placed by hand, the next run puts it back. Its water follows the new ground.
 - **Craters and canyons touching water:** A crater or canyon that touches water fills with water, as in the game.
 - **Sea tiles:** No feature starts in the sea of an island or peninsula.
