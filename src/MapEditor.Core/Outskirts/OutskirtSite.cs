@@ -25,6 +25,10 @@ internal sealed class OutskirtSite
     private readonly int _width, _depth;
     private readonly GridRect _area;
     private readonly List<GridRect> _tiles, _core;
+
+    /// <summary>The bridges and their ramps, with the room that streets and lots leave round them.</summary>
+    private readonly List<GridRect> _bridges;
+
     private readonly Noise _noise;
     private readonly float _reach;
     private readonly bool[] _open;
@@ -37,7 +41,7 @@ internal sealed class OutskirtSite
     /// <summary>Stops the planning, for a preview nobody waits for any more.</summary>
     public CancellationToken Cancel { get; init; }
 
-    public StreetGraph Graph { get; } = new();
+    public StreetGraph Graph { get; }
     public List<StreetStart> Starts { get; } = [];
 
     private readonly Dictionary<int, float> _exitRadius = [];
@@ -56,6 +60,11 @@ internal sealed class OutskirtSite
     {
         _world = world;
         Options = options;
+        const int blend = PrefabPlacer.PoiBlend;
+        _bridges = [.. options.BridgeAreas.Select(r => Round(r, blend)), .. options.Ramps.SelectMany(r => r.Raised).Select(r => Round(r.Rect,
+            (int)MathF.Ceiling(BridgeRamp.Clearance(r.Rise, OutskirtPlanner.MainRadius, RoadPath.BlendFor(RoadType.Asphalt)))))];
+        // A street is led to another over ground that isn't looked at else.
+        Graph = new() { Barred = (a, b) => _bridges.Count > 0 && Geometry.Resample([a, b], 2).Any(p => _bridges.Any(r => r.Contains((int)p.X, (int)p.Y))) };
         _reach = options.Reach;
         _tiles = [.. town.Tiles.Select(t => t.Rect)];
         _core = [.. town.Tiles.Where(t => !t.Gateway).Select(t => t.Rect)];
@@ -123,8 +132,8 @@ internal sealed class OutskirtSite
     }
 
     /// <summary>
-    /// The metres the outskirts may use: inside their land, free of radiation, and clear of the prefabs round the town, whose
-    /// level ground they leave alone.
+    /// The metres the outskirts may use: inside their land, free of radiation, and clear of the bridges and prefabs round the
+    /// town, whose ground they leave alone.
     /// </summary>
     private bool[] OpenGround(PrefabLibrary library)
     {
@@ -144,9 +153,9 @@ internal sealed class OutskirtSite
         {
             if (library.Find(p.Name) is { IsPart: true }) continue;
             var f = PrefabPlacer.Footprint(_world, p, library);
-            if (!_tiles.Any(t => f.X0 < t.X1 && f.X1 > t.X0 && f.Z0 < t.Z1 && f.Z1 > t.Z0)) Set(new(f.X0 - blend, f.Z0 - blend, f.X1 + blend, f.Z1 + blend), false);
+            if (!_tiles.Any(t => f.X0 < t.X1 && f.X1 > t.X0 && f.Z0 < t.Z1 && f.Z1 > t.Z0)) Set(Round(f, blend), false);
         }
-        foreach (var r in PlacedGroupSites.Read(_world, library).Areas) Set(new(r.X0 - blend, r.Z0 - blend, r.X1 + blend, r.Z1 + blend), false);
+        foreach (var r in PlacedGroupSites.Read(_world, library).Areas.Select(r => Round(r, blend)).Concat(_bridges)) Set(r, false);
         return open;
 
         void Set(GridRect r, bool value)
@@ -155,6 +164,8 @@ internal sealed class OutskirtSite
                 if (Math.Min(r.X1, _area.X1) - Math.Max(r.X0, _area.X0) is > 0 and var n) Array.Fill(open, value, Math.Max(r.X0, _area.X0) - _area.X0 + (z - _area.Z0) * width, n);
         }
     }
+
+    private static GridRect Round(GridRect r, int by) => new(r.X0 - by, r.Z0 - by, r.X1 + by, r.Z1 + by);
 
     /// <summary>Whether the outskirts may use a metre of ground.</summary>
     public bool IsOpen(int x, int z) => _area.Contains(x, z) && _open[x - _area.X0 + (z - _area.Z0) * (_area.X1 - _area.X0)];

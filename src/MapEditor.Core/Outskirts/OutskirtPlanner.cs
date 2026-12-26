@@ -14,7 +14,8 @@ namespace MapEditor.Core.Outskirts;
 public static class OutskirtPlanner
 {
     /// <summary>Half the width of each class of street, in metres, shoulders included.</summary>
-    private const float MainRadius = 5.5f, StreetRadius = 4.5f, LaneRadius = 4f, GravelRadius = 3.5f;
+    internal const float MainRadius = 5.5f;
+    private const float StreetRadius = 4.5f, LaneRadius = 4f, GravelRadius = 3.5f;
 
     /// <summary>A street that carries at least this much street beyond it, in metres, is a main street.</summary>
     private const float MainFlow = 900;

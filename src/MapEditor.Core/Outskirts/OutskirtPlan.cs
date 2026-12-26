@@ -23,6 +23,12 @@ public sealed record OutskirtOptions(OutskirtMethod Method, TownshipType Townshi
     /// <summary>The cells they may use, in grid metres; empty for all the ground within reach.</summary>
     public IReadOnlyList<GridRect> Land { get; init; } = [];
 
+    /// <summary>The bridges and their ramps, which keep their own ground and roads. No street or POI goes near them but a main street.</summary>
+    public IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
+
+    /// <summary>The ramps of those bridges.</summary>
+    internal IReadOnlyList<BridgeRamp> Ramps { get; init; } = [];
+
     /// <summary>The most POIs the outskirts get.</summary>
     public int MaxPois { get; init; } = 150;
 

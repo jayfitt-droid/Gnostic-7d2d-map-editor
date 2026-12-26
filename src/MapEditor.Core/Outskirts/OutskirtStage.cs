@@ -26,6 +26,15 @@ public static class OutskirtStage
     /// <summary>The deepest a main street may cut into the ground, and the highest its bank may be, in metres.</summary>
     private const float DeepestCut = 10;
 
+    /// <summary>How far back from a bridge's ramp a main street eases from the ramp's height to its own, in metres.</summary>
+    private const float RampEase = 50;
+
+    /// <summary>
+    /// How much more room a main street's way round a bridge leaves than it needs, in metres: its curves cut the corners
+    /// of the way, and its last stretch runs straight to the edge of the land.
+    /// </summary>
+    private const float RouteSlack = 16;
+
     /// <summary>
     /// How far beyond the land the ground is recorded: the bank of a main street that ends at its edge, and the blend round
     /// a lot there.
@@ -72,7 +81,7 @@ public static class OutskirtStage
         var ground = GroundRecord.Capture(world, [Reach(box), .. links], () =>
         {
             TownGenerator.DrawLinks(world, library, town, session);
-            DrawMainStreets(world, library, plan.MainStreets, session);
+            DrawMainStreets(world, library, plan.MainStreets, plan.Options, session);
             OutskirtBuilder.Apply(world, library, plan, session);
         });
         session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
@@ -146,16 +155,60 @@ public static class OutskirtStage
         }
     }
 
-    private static void DrawMainStreets(World world, PrefabLibrary library, IEnumerable<RoadPath> streets, EditSession session)
+    private static void DrawMainStreets(World world, PrefabLibrary library, IEnumerable<RoadPath> streets, OutskirtOptions options, EditSession session)
     {
-        foreach (var street in streets) RoadOp.Draw(world, street, session, library: library);
+        var cellEdits = TownGenerator.KeepBridges(world, options.BridgeAreas);
+        foreach (var street in streets)
+        {
+            var (line, heights) = Surface(world, street, options.BridgeAreas);
+            RoadOp.Draw(world, street, line, heights, session, library, cellEdits);
+        }
     }
+
+    /// <summary>The line a main street is drawn along, and its height at each point.</summary>
+    private static (List<Vector2> Line, float[] Heights) Surface(World world, RoadPath street, IReadOnlyList<GridRect> bridges)
+    {
+        var line = UpToBridge(RoadOp.Centreline(street.Points, RoadOp.CornerRounding(street.Type)), bridges);
+        var heights = RoadOp.HeightProfile(world, line, street.Type);
+        if (!On(bridges, line[^1])) return (line, heights);
+        // On a gentle slope the profile is levelled to a whole metre, which the ramp's foot isn't.
+        float off = World.HeightToMetres(world.Height[(int)line[^1].X, (int)line[^1].Y]) - heights[^1], away = 0;
+        float ease = Math.Min(RampEase, RoadOp.Length(line));
+        for (int i = line.Count - 1; i >= 0 && away < ease; i--)
+        {
+            heights[i] += off * (1 - RoadOp.SmoothStep(away / ease));
+            if (i > 0) away += Vector2.Distance(line[i], line[i - 1]);
+        }
+        return (line, heights);
+    }
+
+    /// <summary>The part of a main street that is drawn: where it joins a bridge's ramp, the ramp goes on as the road from its edge.</summary>
+    private static List<Vector2> UpToBridge(List<Vector2> line, IReadOnlyList<GridRect> bridges)
+    {
+        int joins = line.FindIndex(p => On(bridges, p));
+        if (joins <= 0) return line;
+        var end = line[joins];
+        var back = Vector2.Normalize(line[joins - 1] - end) / 2;
+        for (int i = 0; i < 2 * RoadOp.SampleSpacing && On(bridges, end + back); i++) end += back;
+        return [.. line.Take(joins), end];
+    }
+
+    /// <summary>A main street without the part on a ramp, for the planner: its streets join only what is drawn.</summary>
+    private static RoadPath OffBridge(RoadPath street, IReadOnlyList<GridRect> bridges)
+    {
+        var line = UpToBridge(RoadOp.Centreline(street.Points, RoadOp.CornerRounding(street.Type)), bridges);
+        return On(bridges, line[^1]) ? street with { Points = line } : street;
+    }
+
+    private static bool On(IReadOnlyList<GridRect> areas, Vector2 p) => areas.Any(r => r.Contains((int)p.X, (int)p.Y));
 
     /// <summary>Draws the main streets and plans the rest. Nothing else in the world changes. Null when no town stands there.</summary>
     /// <param name="addParts">Add the props the POIs' part markers call for.</param>
+    /// <param name="bridges">The bridges that stand near the town, with their ramps.</param>
+    /// <param name="ramps">Those ramps, which a main street can join at the foot.</param>
     internal static OutskirtPlan? Plan(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
         TownshipType township, int seed, IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads,
-        EditSession session, CancellationToken cancel = default, bool addParts = true)
+        EditSession session, CancellationToken cancel = default, bool addParts = true, IReadOnlyList<GridRect>? bridges = null, IReadOnlyList<BridgeRamp>? ramps = null)
     {
         var town = HighwayStage.ReadTowns(world, library, mixer, []).FirstOrDefault(t => t.Tiles.Any(x => tiles.Contains(x.Rect)));
         if (town is null) return null;
@@ -169,7 +222,7 @@ public static class OutskirtStage
             Land = [.. land],
             Reach = Math.Max(60, (room - 30) / RaggedEdge),
             MaxPois = Math.Min(OrganicTown.MostPois(town.Tiles.Count(t => !t.Gateway)), (int)(free / LandPerPoi)),
-            AddParts = addParts,
+            AddParts = addParts, BridgeAreas = bridges ?? [], Ramps = ramps ?? [],
         };
         var gates = new List<OutskirtGate>();
         var all = roads.ToList();
@@ -178,14 +231,14 @@ public static class OutskirtStage
             .Where(r => !tiles.Any(t => t.X0 <= r.X0 && t.Z0 <= r.Z0 && t.X1 >= r.X1 && t.Z1 >= r.Z1)).ToList();
         foreach (var exit in town.Exits.Where(e => e.Tile.Gateway && !roads.Any(r => r.Points.Any(p => Vector2.Distance(p, e.Point) < 20))))
         {
-            if ((MainStreet(world, library, exit, area, footprints) ?? BendingStreet(exit)) is not var (street, heading)) continue;
+            if ((MainStreet(world, library, exit, area, footprints, options) ?? BendingStreet(exit)) is not var (street, heading)) continue;
             cancel.ThrowIfCancellationRequested();
             all.Add(street);
             gates.Add(new(exit.Tile.Rect.X0, exit.Tile.Rect.Z0, exit.Dir, heading, street.Points[^1].X, street.Points[^1].Y));
         }
         var mainStreets = all.GetRange(roads.Count, all.Count - roads.Count);
-        DrawMainStreets(world, library, mainStreets, session);
-        var plan = OutskirtPlanner.Plan(world, library, mixer, biomes, town, all, options, cancel);
+        DrawMainStreets(world, library, mainStreets, options, session);
+        var plan = OutskirtPlanner.Plan(world, library, mixer, biomes, town, [.. roads, .. mainStreets.Select(s => OffBridge(s, options.BridgeAreas))], options, cancel);
         plan.MainStreets = mainStreets;
         plan.Gates = gates;
         return plan;
@@ -198,7 +251,7 @@ public static class OutskirtStage
             float radius = StreetRadius(world, library, exit);
             var start = exit.Point + ahead * 48;
             bool Allowed(Vector2 p) => ground.IsOpen((int)p.X, (int)p.Y) && ground.TileDistance(p) >= 30 && !WetGround.At(world, (int)p.X, (int)p.Y)
-                && !all.Any(r => Geometry.DistanceTo(r.Points, p) < 60);
+                && !all.Any(r => Geometry.DistanceTo(r.Points, p) < 60) && !NearBridge(options, p, radius + RouteSlack);
             int? Side(Vector2 p) => area.Z1 - p.Y < 9 ? 0 : area.X1 - p.X < 9 ? 1 : p.Y - area.Z0 < 9 ? 2 : p.X - area.X0 < 9 ? 3 : null;
             for (int i = 1; i <= 4; i++)
                 if (!ground.IsOpen((int)(exit.Point + ahead * 12 * i).X, (int)(exit.Point + ahead * 12 * i).Y)) return null;
@@ -212,14 +265,15 @@ public static class OutskirtStage
             points.Add(end - HighwayStage.Outward(side) * 30);
             points.Add(end);
             var street = new RoadPath(points, RoadType.Asphalt, radius);
-            return Suits(world, street, footprints) ? (street, side) : null;
+            return Suits(world, street, footprints, options) ? (street, side) : null;
         }
 
         static float Size(GridRect r) => (float)(r.X1 - r.X0) * (r.Z1 - r.Z0);
     }
 
-    /// <summary>A straight road from a gateway to the edge of the land, or null where water, a steep hill or a prefab is in the way.</summary>
-    private static (RoadPath Street, int Heading)? MainStreet(World world, PrefabLibrary library, HighwayStage.Exit exit, GridRect area, List<GridRect> footprints)
+    /// <summary>A straight road from a gateway to the edge of the land, or null where water, a steep hill, a prefab or a bridge is in the way.</summary>
+    private static (RoadPath Street, int Heading)? MainStreet(World world, PrefabLibrary library, HighwayStage.Exit exit, GridRect area, List<GridRect> footprints,
+        OutskirtOptions options)
     {
         var ahead = HighwayStage.Outward(exit.Dir);
         var from = exit.Point;
@@ -228,7 +282,7 @@ public static class OutskirtStage
         var to = from + ahead * length;
         if (NearWorldEdge(world, to)) return null;
         var street = new RoadPath([from, to], RoadType.Asphalt, StreetRadius(world, library, exit));
-        return Suits(world, street, footprints) ? (street, exit.Dir) : null;
+        return Suits(world, street, footprints, options) ? (street, exit.Dir) : null;
     }
 
     private static bool NearWorldEdge(World world, Vector2 p) =>
@@ -241,18 +295,44 @@ public static class OutskirtStage
         return (tile is null ? null : TownGenerator.StreetAt(library, tile, exit.Dir, []))?.Radius ?? HighwayStage.HighwayRadius;
     }
 
-    /// <summary>Whether a main street keeps dry, clear of prefabs and not too steep.</summary>
-    private static bool Suits(World world, RoadPath street, List<GridRect> footprints)
+    /// <summary>
+    /// Whether a main street with this radius would spoil a bridge or its ramps at <paramref name="p"/>: its bank would end at
+    /// a wall there. The way straight ahead of the ramp it <paramref name="joins"/> is free.
+    /// </summary>
+    private static bool NearBridge(OutskirtOptions options, Vector2 p, float radius, BridgeRamp? joins = null)
     {
+        float blend = RoadPath.BlendFor(RoadType.Asphalt);
+        bool ahead = joins?.IsAhead(p) == true;
+        return options.BridgeAreas.Any(r => Geometry.Distance(r, p) < radius + blend && !(ahead && joins!.IsAlong(r)))
+            || options.Ramps.SelectMany(r => r.Raised).Any(r => Geometry.Distance(r.Rect, p) < BridgeRamp.Clearance(r.Rise, radius, blend) && !(ahead && joins!.IsAlong(r.Rect)));
+    }
+
+    /// <summary>
+    /// Whether a main street keeps dry, clear of prefabs and bridges, and not too steep. It may join a bridge's ramp only at
+    /// the foot, straight ahead of it.
+    /// </summary>
+    private static bool Suits(World world, RoadPath street, List<GridRect> footprints, OutskirtOptions options)
+    {
+        var bridges = options.BridgeAreas;
         var line = RoadOp.Centreline(street.Points, RoadOp.CornerRounding(street.Type));
-        var heights = RoadOp.HeightProfile(world, line, street.Type);
+        var (drawn, heights) = Surface(world, street, bridges);
+        BridgeRamp? ramp = null;
+        if (line.FindIndex(p => On(bridges, p)) is >= 0 and var joins)
+        {
+            if (joins == 0 || line.Skip(joins).Any(p => !On(bridges, p))) return false;
+            var way = Vector2.Normalize(line[joins] - line[joins - 1]);
+            ramp = options.Ramps.FirstOrDefault(r => Vector2.Dot(way, r.Out) < -0.99f && r.IsAhead(drawn[^1]));
+            if (ramp is null) return false;
+        }
+        if (drawn.Any(p => NearBridge(options, p, street.Radius, ramp))) return false;
         for (int i = 1; i < line.Count; i++)
         {
             if (WetGround.At(world, (int)line[i].X, (int)line[i].Y)) return false;
-            if (MathF.Abs(heights[i] - heights[i - 1]) > SteepestMain * Math.Max(1, Vector2.Distance(line[i], line[i - 1]))) return false;
-            // Straight through a hill the road itself is level enough, but at the bottom of a deep cut.
-            if (MathF.Abs(heights[i] - World.HeightToMetres(world.Height[(int)line[i].X, (int)line[i].Y])) > DeepestCut) return false;
             if (footprints.Any(r => Geometry.Distance(r, line[i]) < street.Radius + 8)) return false;
+            if (i >= drawn.Count) continue;
+            if (MathF.Abs(heights[i] - heights[i - 1]) > SteepestMain * Math.Max(1, Vector2.Distance(drawn[i], drawn[i - 1]))) return false;
+            // Straight through a hill the road itself is level enough, but at the bottom of a deep cut.
+            if (MathF.Abs(heights[i] - World.HeightToMetres(world.Height[(int)drawn[i].X, (int)drawn[i].Y])) > DeepestCut) return false;
         }
         return true;
     }

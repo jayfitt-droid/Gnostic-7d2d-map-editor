@@ -137,6 +137,9 @@ public sealed class TownPlan
 
     internal IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
 
+    /// <summary>The ramps of those bridges.</summary>
+    internal IReadOnlyList<BridgeRamp> Ramps { get; init; } = [];
+
     /// <summary>The drawn organic towns this one takes the place of. Their prefabs are among <see cref="Removed"/>.</summary>
     internal IReadOnlyList<Outskirts.TownOutskirts> Replaced { get; init; } = [];
 
@@ -154,7 +157,7 @@ public sealed class TownPlan
     {
         var copy = new TownPlan
         {
-            Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas,
+            Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas, Ramps = Ramps,
             Replaced = Replaced, AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
@@ -313,7 +316,7 @@ public static class TownGenerator
         {
             plan = new TownPlan
             {
-                Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas,
+                Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas, Ramps = options.Bridges?.Ramps(world, library).ToList() ?? [],
                 Replaced = old.Towns, AddParts = options.AddParts,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
@@ -924,13 +927,11 @@ public static class TownGenerator
         // The road and the ground it grades must miss prefabs that stay; past the lead it must miss this town too.
         static float Clearance((RoadType Type, float Radius) s) => s.Radius + new RoadPath([], s.Type, s.Radius).BlendDistance;
         var own = plan.Tiles.Select(t => t.Cells).ToList();
-        var ramps = options.Bridges?.RaisedRamps(world, library).ToList() ?? [];
+        var ramps = plan.Ramps.SelectMany(r => r.Raised).ToList();
         bool Clear(Vector2 a, Vector2 b, bool missTown, (RoadType Type, float Radius) style)
         {
             float clearance = Clearance(style), blend = clearance - style.Radius;
-            // Room for the ramp's bank (about 1:2) and the road's own, which shrink with the ramp towards its foot.
-            float RampClearance(float rise) => style.Radius + Math.Min(rise * 10, rise * 2 + 5 + blend);
-            return !obstacles.Any(r => SegmentHits(a, b, r, clearance)) && !ramps.Any(r => SegmentHits(a, b, r.Rect, RampClearance(r.Rise)))
+            return !obstacles.Any(r => SegmentHits(a, b, r, clearance)) && !ramps.Any(r => SegmentHits(a, b, r.Rect, BridgeRamp.Clearance(r.Rise, style.Radius, blend)))
                 && (!missTown || !own.Any(r => SegmentHits(a, b, r, clearance)));
         }
         // A link ends at a bridge's ramp or stays off it: one that ran across would cut into it or stand above it.
@@ -1613,13 +1614,7 @@ public static class TownGenerator
     internal static GridRect DrawLinks(World world, PrefabLibrary library, TownPlan plan, EditSession session)
     {
         var changed = GridRect.Empty;
-        // A link road can join a bridge's ramp: the ramp keeps its own ground and paint.
-        Func<int, (bool Paint, bool Grade)>? cellEdits = plan.BridgeAreas.Count == 0 ? null : key =>
-        {
-            int x = key % world.Size, z = key / world.Size;
-            bool onBridge = plan.BridgeAreas.Any(r => x >= r.X0 && x < r.X1 && z >= r.Z0 && z < r.Z1);
-            return (!onBridge || world.Roads!.Data[key] == 0, !onBridge);
-        };
+        var cellEdits = KeepBridges(world, plan.BridgeAreas);
         foreach (var road in plan.Roads)
         {
             var line = RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type));
@@ -1627,6 +1622,14 @@ public static class TownGenerator
         }
         return changed;
     }
+
+    /// <summary>
+    /// The cell limits (<see cref="RoadOp.Draw"/>) for a town's road that can join a bridge's ramp: the ramp keeps its own
+    /// ground and paint. The other cells follow <paramref name="elsewhere"/>, or have no limits without it.
+    /// </summary>
+    internal static Func<int, (bool Paint, bool Grade)>? KeepBridges(World world, IReadOnlyList<GridRect> areas,
+        Func<int, (bool Paint, bool Grade)>? elsewhere = null) => areas.Count == 0 ? elsewhere : key =>
+        areas.Any(r => r.Contains(key % world.Size, key / world.Size)) ? (world.Roads!.Data[key] == 0, false) : elsewhere?.Invoke(key) ?? (true, true);
 
     // ---- helpers ---------------------------------------------------------------
 
