@@ -2,7 +2,9 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Media;
 using MapEditor.App.Editing;
+using MapEditor.Core.Shortcuts;
 
 namespace MapEditor.App;
 
@@ -25,9 +27,43 @@ public partial class MainWindow
         _shortcuts.Show();
     }
 
-    /// <summary>Whether Enter belongs to the focused control: a button, a menu or a list. A check box lets it build.</summary>
-    private static bool FocusKeepsEnter() => Keyboard.FocusedElement
-        is (ButtonBase and not CheckBox) or MenuItem or ListBoxItem or ComboBoxItem or ComboBox { IsDropDownOpen: true };
+    /// <summary>
+    /// Whether Enter belongs to the focused control: a button or a list row. A check box lets it build. An open menu or
+    /// drop-down list has already taken it (<see cref="FocusPlace"/>).
+    /// </summary>
+    private static bool FocusKeepsEnter() => Keyboard.FocusedElement is (ButtonBase and not CheckBox) or ListBoxItem;
+
+    /// <summary>Where the focus is, for the plain keys that the focused control can keep from the map (#958).</summary>
+    private ShortcutFocus FocusPlace()
+    {
+        // A menu opened with the mouse has the focus itself until one of its items is picked.
+        if (Keyboard.FocusedElement is MenuItem or System.Windows.Controls.ContextMenu or ComboBoxItem or ComboBox { IsDropDownOpen: true })
+            return ShortcutFocus.OpenMenu;
+        if (MessagesPanel.IsKeyboardFocusWithin) return ShortcutFocus.MessagesPanel;
+        return IsFocusInSidePanelList() ? ShortcutFocus.SidePanelList : ShortcutFocus.Map;
+    }
+
+    /// <summary>
+    /// Whether a list in the side panel, or anything in it, has the focus. The toolbar's tool groups and the tool panel's
+    /// presets are lists too, but outside the side panel. Generate's stage buttons are a list that doesn't scroll.
+    /// </summary>
+    private bool IsFocusInSidePanelList()
+    {
+        if (!SidePanel.IsKeyboardFocusWithin || GeneratePanel.IsKeyboardFocusWithin) return false;
+        for (var element = Keyboard.FocusedElement as DependencyObject; element is not null && element != SidePanel;
+             element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
+        {
+            if (element is ListBox) return true;
+        }
+        return false;
+    }
+
+    private static ShortcutKeyKind KindOf(Key key) => key switch
+    {
+        Key.F1 or Key.F12 => ShortcutKeyKind.Window,
+        Key.PageUp or Key.PageDown or Key.Enter => ShortcutKeyKind.ListKey,
+        _ => ShortcutKeyKind.Other,
+    };
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -93,8 +129,8 @@ public partial class MainWindow
         if (Keyboard.Modifiers != ModifierKeys.None &&
             !(Keyboard.Modifiers == ModifierKeys.Shift && (e.Key == Key.Escape && _tools.IsStroking ||
                 _vm.IsRoadTool && e.Key is Key.OemOpenBrackets or Key.OemCloseBrackets or Key.Q or Key.E))) return;
-        // In the Messages panel the keys scroll and select its lines (#393): of the keys below, only F1 and F12 still act.
-        if (MessagesPanel.IsKeyboardFocusWithin && e.Key is not (Key.F1 or Key.F12)) return;
+        // An open menu, the Messages panel (#393) and the side panel's lists (#958) get their own keys, also while busy.
+        if (FocusPlace().Keeps(KindOf(e.Key))) return;
         if (_vm.SelectedTool == EditorTool.RoadPlan && e.Key == Key.Escape && _roadPlanTools.IsDragging)
         {
             _roadPlanTools.Escape();
@@ -109,8 +145,6 @@ public partial class MainWindow
 
         if (e.Key == Key.Escape)
         {
-            // An open list or menu closes itself with Esc.
-            if (Keyboard.FocusedElement is ComboBoxItem or MenuItem or ComboBox { IsDropDownOpen: true }) return;
             var box = townSeedKey ? TownSeedBox : deckKey ? BridgeDeckBox : null;
             // What was typed goes, so that it isn't taken up when the box loses the focus.
             box?.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
