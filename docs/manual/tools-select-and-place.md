@@ -35,11 +35,13 @@ Clicking a bridge deck or ramp selects the bridge and switches to the **Bridge**
 ### Paste copied items
 
 1. Press **Ctrl+V** after copying with **Ctrl+C**.
-2. Move the pointer to the place on the map where you want the copy.
+2. Move the pointer to the place on the map where you want the copy. Red boxes mark prefabs that will be replaced.
 3. Press **Q** or **E** to turn it.
 4. Click to place it, or press **Esc** to cancel.
 
-You can paste into another project or editor window. Prefabs that are not in the library are skipped. After pasting, the status bar reports how many items were placed and how many were skipped.
+You can paste into another project or editor window. Prefabs that are not in the library are skipped. After pasting, the status bar reports how many items were placed, how many were skipped and how many prefabs were replaced.
+
+A copy of a placed POI group clears its whole site, not only the ground under its buildings. The site includes the small gaps between the buildings, and the places where missing pieces were removed. If the site touches another placed group, that whole group is replaced.
 
 ### Good to know: Select and move
 
@@ -100,7 +102,7 @@ You can find the saved group under **Prefabs > Groups** in any project. Saving a
 - **Heights for street tiles and groups:** Street tiles stay level, and the POIs on them move along with them. A placed POI group keeps its shape and brings its ground with it.
 - **Heights for other POIs and spawn points:** Other POIs stay the same number of blocks above or below the ground, also after a turn. Spawn points go on the ground.
 - **Map edges and overlaps:** The editor stops a move or turn if a prefab would go outside the map. It also stops a turn if a prefab would overlap a POI outside the selection.
-- **Replacing and bridges:** Dropping items replaces the prefabs they cover. A drop is stopped if a street tile would partly overlap another street tile, or if the items overlap a bridge. Bridges from the **Bridge** tool (see [Roads, bridges and towns](tools-roads-bridges-towns.md)) or [Stage 4: Highways](stage-4-highways.md) stay in place.
+- **Replacing and bridges:** Dropping items replaces the prefabs they cover. A placed POI group clears its whole site, not only the ground under its buildings. While you drag or paste, red boxes mark the prefabs that will be replaced. If a drop is not allowed there, no red boxes show. A drop is stopped if a street tile would partly overlap another street tile, or if the items overlap a bridge. Bridges from the **Bridge** tool (see [Roads, bridges and towns](tools-roads-bridges-towns.md)) or [Stage 4: Highways](stage-4-highways.md) stay in place.
 - **Rules when copying and pasting:** The same move and overlap rules apply to a paste. Copying skips pieces of bridges from the **Bridge** tool or Stage 4.
 
 ## Ruler
@@ -257,7 +259,7 @@ Right-click a saved group in the list (or press **Shift+F10**) for these actions
 - **Red outline when placing:** If the outline is red, read the reason on the map card or status bar. The group must fit inside the map and stay clear of bridges. To replace a street tile, one of the group's street tiles must cover its centre.
 - **Loading from a file:** **Load group from file...** saves a copy in **Documents > Gnostic Groups**. If the group is already in the list, the editor selects it.
 - **Missing or turned off prefabs in the list:** Missing or turned off prefabs are listed below the group list and left out when placing. A group with no available pieces cannot be placed.
-- **Moving and turning a placed group:** Moving a placed group puts back the old ground and water and uses the ground height at the new place. Turning it in place keeps its height.
+- **Moving and turning a placed group:** Moving a placed group puts back the old ground and water and uses the ground height at the new place. Turning it in place keeps its height. A moved group clears its whole new site, and red boxes mark the prefabs that will be replaced while you drag it.
 - **Turning when something is in the way:** If something blocks a turn in place, drag the group and press **Q** or **E** before you drop it. Press **Esc** during a drag to cancel the move.
 - **Hand-edited land and roads beside a group:** Land you changed by hand beside a group, and roads you drew there, follow the ground when you move, raise, lower or delete the group.
 - **Replacing a group or one piece:** A new group can replace a whole placed group. To replace one piece with a separate prefab, ungroup or delete the group first.
