@@ -54,7 +54,7 @@ Press **F1** in the editor to open the **Keyboard Shortcuts** window. Type an ac
 | **Enter** | Finish a road or ruler path, or build a planned town, bridge or mountain range. |
 | **Backspace** | Remove the last point of a road or ruler path. |
 | **Del** | Remove the selected item, or the selected point of a camera path. |
-| **PgUp** and **PgDn** | Move the selected prefab one block up or down. |
+| **PgUp** and **PgDn** | Move the selected prefab one block up or down. In a side panel list, they scroll the list instead. |
 | **Esc** | Cancel what the tool is doing or clear the ruler. Press it again to go back to **Select**. In **Select**, it clears the selection. |
 | **Ctrl+C** and **Ctrl+V** | Copy and paste in **Select** and **Multi-select**. |
 
