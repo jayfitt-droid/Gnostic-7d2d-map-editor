@@ -152,9 +152,10 @@ public static class OutskirtStage
     }
 
     /// <summary>Draws the main streets and plans the rest. Nothing else in the world changes. Null when no town stands there.</summary>
+    /// <param name="addParts">Add the props the POIs' part markers call for.</param>
     internal static OutskirtPlan? Plan(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
         TownshipType township, int seed, IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads,
-        EditSession session, CancellationToken cancel = default)
+        EditSession session, CancellationToken cancel = default, bool addParts = true)
     {
         var town = HighwayStage.ReadTowns(world, library, mixer, []).FirstOrDefault(t => t.Tiles.Any(x => tiles.Contains(x.Rect)));
         if (town is null) return null;
@@ -168,6 +169,7 @@ public static class OutskirtStage
             Land = [.. land],
             Reach = Math.Max(60, (room - 30) / RaggedEdge),
             MaxPois = Math.Min(OrganicTown.MostPois(town.Tiles.Count(t => !t.Gateway)), (int)(free / LandPerPoi)),
+            AddParts = addParts,
         };
         var gates = new List<OutskirtGate>();
         var all = roads.ToList();

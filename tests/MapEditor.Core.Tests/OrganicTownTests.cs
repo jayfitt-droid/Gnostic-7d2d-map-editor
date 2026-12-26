@@ -277,6 +277,55 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Equal(height, world.Height.Data);
     }
 
+    [Fact]
+    public void Without_street_furniture_and_props_the_outskirts_get_none_either()
+    {
+        // A light on every street tile, and a car on every POI.
+        var library = PrefabLibrary.Of(
+        [
+            .. _library.All.Select(p => p with
+            {
+                Markers = [new PrefabMarker(new Int3(10, p.IsStreetTile ? 12 : 1, 10), new Int3(1, 1, 1), MarkerType.PartSpawn, "prop", Part: p.IsStreetTile ? "part_light" : "part_car")],
+            }),
+            new PrefabInfo("part_light", _dir, new Int3(1, 4, 1), 0, 0, 0, ["part"], null),
+            new PrefabInfo("part_car", _dir, new Int3(3, 2, 5), 0, 0, 0, ["part"], null),
+        ]);
+        var (with, built) = Build(addParts: true);
+        var (without, bare) = Build(addParts: false);
+
+        Assert.NotEmpty(with.Parts);
+        Assert.Contains(built.Prefabs, p => p.Name == "part_light");
+        Assert.Contains(built.Prefabs, p => p.Name == "part_car");
+        Assert.Empty(without.Parts);
+        Assert.DoesNotContain(bare.Prefabs, p => library.Find(p.Name) is { IsPart: true });
+        // Only the props differ.
+        Assert.NotEmpty(without.Lots);
+        Assert.Equal(Told(with), Told(without));
+        Assert.Equal(built.Roads!.Data, bare.Roads!.Data);
+        Assert.Equal(built.Height.Data, bare.Height.Data);
+
+        (OutskirtPlan Plan, World World) Build(bool addParts)
+        {
+            var world = Land();
+            var town = TownGenerator.Plan(world, library, Mixer, BiomeTable.Vanilla, Box,
+                new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, Box)!, 4) { Organic = true, AddParts = addParts });
+            town.Outskirts = new OutskirtDraft(world, town, Box).Plan(library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
+            Run(world, s =>
+            {
+                TownGenerator.Apply(world, library, town, s);
+                OutskirtStage.BuildDrawn(world, library, town, Box, [], s);
+            });
+            return (town.Outskirts!, world);
+        }
+    }
+
+    /// <summary>The lots, gates and streets of a plan, as text to compare.</summary>
+    private static List<string> Told(OutskirtPlan p) =>
+    [
+        .. p.Lots.Select(l => $"{l.Poi.Name} {l.Poi.Position} {l.Poi.Rotation} {l.Ground}"), .. p.Gates.Select(g => $"{g}"),
+        .. p.Streets.SelectMany(s => s.Line.Zip(s.Heights, (at, height) => $"{at} {height} {s.Radius}")),
+    ];
+
     [Theory]
     [InlineData(1)]
     [InlineData(4)]
@@ -298,12 +347,6 @@ public sealed class OrganicTownTests : IDisposable
 
         Assert.NotEmpty(whole!.Lots);
         Assert.Equal(Told(whole), Told(town.Outskirts!));
-
-        static List<string> Told(OutskirtPlan p) =>
-        [
-            .. p.Lots.Select(l => $"{l.Poi.Name} {l.Poi.Position} {l.Poi.Rotation} {l.Ground}"), .. p.Gates.Select(g => $"{g}"),
-            .. p.Streets.SelectMany(s => s.Line.Zip(s.Heights, (at, height) => $"{at} {height} {s.Radius}")),
-        ];
     }
 
     [Fact]

@@ -45,7 +45,7 @@ public sealed class OutskirtDraft
     {
         var session = new EditSession("Plan outskirts", world);
         TownGenerator.Apply(world, library, _town, session);
-        return OutskirtStage.Plan(world, library, mixer, biomes, _town.Township, _town.Seed, [.. _town.Tiles.Select(t => t.Cells)], [_land], _town.Roads, session, cancel);
+        return OutskirtStage.Plan(world, library, mixer, biomes, _town.Township, _town.Seed, [.. _town.Tiles.Select(t => t.Cells)], [_land], _town.Roads, session, cancel, _town.AddParts);
     }
 
     /// <summary>Reads what the planning needs of every POI ahead, so that the first plan doesn't wait for it.</summary>
