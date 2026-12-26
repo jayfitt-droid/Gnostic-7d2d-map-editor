@@ -879,34 +879,80 @@ public static class WildernessStage
                     .OrderBy(o => Vector2.DistanceSquared(o.Lead, lead)).Take(3).Select(o => grid.CellOf(o.Lead))];
             }
             if (goals.Count == 0) { tooFar++; continue; }
-            if (HighwayStage.FindPath(grid, start, goals, country: true, climb: HighwayStage.GravelClimb) is not { } cells) { noPath++; continue; }
-            var end = grid.Centre(cells[^1]);
-            var points = new List<Vector2> { exit, lead };
-            points.AddRange(cells.Select(grid.Centre).Where(c => Vector2.Distance(c, lead) >= 20 && Vector2.Distance(c, end) >= 20));
-            points.Add(end);
-            float length = 0;
-            for (int k = 1; k < points.Count; k++) length += Vector2.Distance(points[k - 1], points[k]);
-            if (length > maxRoad * 1.25f) { tooFar++; continue; }
+            // Where the ground a road must keep to (round a prefab, or the road it joins) is too steep on the way to one
+            // goal, another may still have a drivable way.
+            (List<Vector2> Points, RoadPath Path, List<Vector2> Line, float[] Profile)? laid = null;
+            bool tooLong = false, tooSteep = false;
+            while (laid is null && goals.Count > 0)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (HighwayStage.FindPath(grid, start, goals, country: true, climb: HighwayStage.GravelClimb) is not { } cells) break;
+                // With no roads yet the goal is another POI's lead, so there is no paint to end on.
+                var end = anyRoad ? RoadPointIn(world, grid, cells[^1]) : grid.Centre(cells[^1]);
+                var points = new List<Vector2> { exit, lead };
+                points.AddRange(cells.Select(grid.Centre).Where(c => Vector2.Distance(c, lead) >= 20 && Vector2.Distance(c, end) >= 20));
+                points.Add(end);
+                float length = 0;
+                for (int k = 1; k < points.Count; k++) length += Vector2.Distance(points[k - 1], points[k]);
+                if (length > maxRoad * 1.25f) { tooLong = !tooSteep; break; }
 
-            HighwayStage.RoundOffCorners(points, true);
-            var path = new RoadPath(points, RoadType.Gravel, radius);
-            var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
-            // Where the ground the road must keep to (round a prefab, or an earlier road) is too steep, there is no drivable way.
-            var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
-            if (!drivable) { noPath++; continue; }
-            var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. points.Select(v => new[] { v.X, v.Y })] };
-            roadLayer.Lay(road, path, line, profile);
+                HighwayStage.RoundOffCorners(points, true);
+                var path = new RoadPath(points, RoadType.Gravel, radius);
+                var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
+                var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
+                if (drivable) laid = (points, path, line, profile);
+                else
+                {
+                    tooSteep = true;
+                    goals.RemoveAll(g => g == cells[^1]);
+                }
+            }
+            if (laid is not { } way)
+            {
+                if (tooLong) tooFar++;
+                else noPath++;
+                continue;
+            }
+            var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. way.Points.Select(v => new[] { v.X, v.Y })] };
+            roadLayer.Lay(road, way.Path, way.Line, way.Profile);
             poi.Road = road;
             poi.RoadOrder = ctx.NextOrder++;
-            grid.MarkLaidRoad(cells);
-            foreach (int c in cells)
+            // The drawn line cuts corners, so it can miss cells of the route. Mark the cells it runs through: they hold paint.
+            var painted = way.Line.Select(grid.CellOf).Distinct().ToList();
+            grid.MarkLaidRoad(painted);
+            foreach (int c in painted)
                 hasRoadBlock[(c % w) / roadBlock + (c / w) / roadBlock * blocksAcross] = true;
             anyRoad = true;
-            UpdateDistance(grid, nearest, cells);
+            UpdateDistance(grid, nearest, painted);
         }
         if (noExit > 0) notes.Add($"{noExit} POI{(noExit == 1 ? " has" : "s have")} no road exit, so no road.");
         if (tooFar > 0) notes.Add($"{tooFar} POI{(tooFar == 1 ? " is" : "s are")} more than {maxRoad:0} m from a road, so no road.");
         if (noPath > 0) notes.Add($"{noPath} POI{(noPath == 1 ? " has" : "s have")} no way to a road that is not blocked or too steep, so no road.");
+    }
+
+    /// <summary>
+    /// Where a gravel road ends in a road cell: its centre if that is on road paint, else the cell's road pixel nearest to
+    /// it, since a road can touch only the cell's edge and a narrow track would stop short of it (#840).
+    /// </summary>
+    private static Vector2 RoadPointIn(World world, HighwayStage.PathGrid grid, int cell)
+    {
+        const int step = HighwayStage.Step;
+        var centre = grid.Centre(cell);
+        if (world.Roads is not { } roads || RoadPaint.IsRoad(roads[(int)centre.X, (int)centre.Y])) return centre;
+        var nearest = centre;
+        float best = float.MaxValue;
+        int x0 = cell % grid.Width * step, z0 = cell / grid.Width * step;
+        for (int z = z0; z < z0 + step; z++)
+            for (int x = x0; x < x0 + step; x++)
+            {
+                if (!RoadPaint.IsRoad(roads[x, z])) continue;
+                var pixel = new Vector2(x + 0.5f, z + 0.5f);
+                float distance = Vector2.DistanceSquared(pixel, centre);
+                if (distance >= best) continue;
+                best = distance;
+                nearest = pixel;
+            }
+        return nearest;
     }
 
     /// <summary>Each cell's distance, in cells, to the nearest road cell (a breadth-first spread, 4-way).</summary>
