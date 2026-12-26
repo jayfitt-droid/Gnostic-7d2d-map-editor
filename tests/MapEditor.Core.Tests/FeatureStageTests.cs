@@ -845,7 +845,9 @@ public sealed class FeatureStageTests : IDisposable
     }
 
     /// <summary>No two neighbouring cells within 200 m of the prefab differ by more than <paramref name="most"/> metres.</summary>
-    private static void AssertNoStep(Site s, PrefabInstance prefab, float most = 0.75f)
+    private static void AssertNoStep(Site s, PrefabInstance prefab, float most = 0.75f) => Assert.InRange(WorstStep(s, prefab), 0, most);
+
+    private static float WorstStep(Site s, PrefabInstance prefab)
     {
         var f = PrefabPlacer.Footprint(s.World, prefab, Loose);
         var area = new GridRect(f.X0 - 200, f.Z0 - 200, f.X1 + 200, f.Z1 + 200).Clamp(s.World.Size - 1, s.World.Size - 1);
@@ -853,7 +855,7 @@ public sealed class FeatureStageTests : IDisposable
         for (int z = area.Z0; z < area.Z1; z++)
             for (int x = area.X0; x < area.X1; x++)
                 worst = Math.Max(worst, Math.Max(Math.Abs(Metres(s, x, z) - Metres(s, x + 1, z)), Math.Abs(Metres(s, x, z) - Metres(s, x, z + 1))));
-        Assert.InRange(worst, 0, most);
+        return worst;
     }
 
     private static int DifferentCells(Site s, GridRect? outside = null)
@@ -1231,6 +1233,428 @@ public sealed class FeatureStageTests : IDisposable
 
         AssertLevel(s, shop);
         AssertNoStep(s, shop, 0.55f);
+    }
+
+    // ---- Loose prefabs on a feature placed by hand, out of the world after a terrain run (#820) ----
+
+    private static readonly GridRect Corner = new(0, 0, 1, 1);
+    private static readonly GridRect CornerRegion = TerrainStage.RunRegion(Corner, 1024);
+
+    private static void NewTerrain(Site s, GridRect? area = null, int seed = 1) =>
+        Assert.True(s.Edits.Run(s.World, "Terrain", session => s.Stages.Terrain(session, new TerrainOptions { Seed = seed },
+            area ?? Corner, cancel: TestContext.Current.CancellationToken)));
+
+    /// <summary>Runs the features stage without any generated features.</summary>
+    private static void DrawAgain(Site s)
+    {
+        s.Settings.Features.Rows = NoneGenerated();
+        Assert.True(s.Edits.Run(s.World, "Features", session =>
+            s.Stages.Features(session, cancel: TestContext.Current.CancellationToken)));
+    }
+
+    private static List<FeatureRow> NoneGenerated() => [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 0 })];
+
+    private static void AssertSameOutside(ushort[] expected, Site s, GridRect region)
+    {
+        for (int i = 0; i < expected.Length; i++)
+            if (expected[i] != s.World.Height.Data[i] && !region.Contains(i % s.World.Size, i / s.World.Size))
+                Assert.Fail($"{expected[i]} became {s.World.Height.Data[i]} at {i % s.World.Size}, {i / s.World.Size}");
+    }
+
+    private static ushort[] Heights(Site s) => (ushort[])s.World.Height.Data.Clone();
+
+    [Theory]
+    [InlineData(FeatureKind.Crater, 60)]
+    [InlineData(FeatureKind.Lake, 60)]
+    [InlineData(FeatureKind.Crater, 1)] // The slope reaches into the terrain run's blend band.
+    [InlineData(FeatureKind.Lake, 1)]
+    public void A_poi_on_a_feature_placed_by_hand_stays_level_when_new_terrain_takes_the_feature_out(FeatureKind kind, int fromEdge)
+    {
+        var s = OnUnevenGround();
+        var feature = Press(s, kind);
+        var shop = Stand(s, CornerRegion.X1 + fromEdge, 300);
+        var before = Heights(s);
+
+        NewTerrain(s);
+
+        Assert.False(feature.Drawn);
+        Assert.NotEmpty(feature.Held!);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        var held = Heights(s);
+
+        Drop(s, feature);
+        Assert.Empty(s.Settings.PlacedFeatures);
+        Assert.Equal(held, s.World.Height.Data);
+        Assert.NotNull(s.Undo.Undo());
+
+        DrawAgain(s);
+        feature = Assert.Single(s.Settings.PlacedFeatures);
+        Assert.True(feature.Drawn);
+        Assert.Null(feature.Held);
+        AssertSameOutside(before, s, CornerRegion);
+        AssertNoStep(s, shop);
+
+        Drop(s, feature);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void New_terrain_twice_holds_the_poi_again_or_puts_the_ground_back_if_it_is_gone(bool deletePoi)
+    {
+        var s = OnUnevenGround();
+        var crater = Press(s, FeatureKind.Crater);
+        var shop = Stand(s, CornerRegion.X1 + 1, 300);
+        var before = Heights(s);
+
+        NewTerrain(s);
+        if (deletePoi)
+            Assert.True(s.Edits.Run(s.World, "Delete", session =>
+            {
+                session.TouchList(s.World.Prefabs, p => p.Clone(), GridRect.Empty);
+                s.World.Prefabs.Clear();
+            }));
+        int taken = -1;
+        Assert.True(s.Edits.Run(s.World, "Terrain", session => taken = s.Stages.Terrain(session, new TerrainOptions { Seed = 2 }, Corner,
+            cancel: TestContext.Current.CancellationToken).Changes.Features));
+
+        Assert.Equal(0, taken);
+        if (deletePoi) Assert.Null(crater.Held);
+        else
+        {
+            Assert.NotEmpty(crater.Held!);
+            AssertLevel(s, shop);
+            AssertNoStep(s, shop);
+        }
+        DrawAgain(s);
+        AssertSameOutside(before, s, CornerRegion);
+        if (!deletePoi) AssertNoStep(s, shop);
+    }
+
+    [Fact]
+    public void A_poi_deleted_while_its_feature_is_out_leaves_no_mark_when_the_feature_comes_back()
+    {
+        var s = OnUnevenGround();
+        Press(s, FeatureKind.Crater);
+        Stand(s, CornerRegion.X1 + 60, 300);
+        var before = Heights(s);
+        NewTerrain(s);
+        s.World.Prefabs.Clear();
+
+        DrawAgain(s);
+
+        AssertSameOutside(before, s, CornerRegion);
+    }
+
+    [Theory]
+    [InlineData(0, false)]
+    [InlineData(1, false)]
+    [InlineData(0, true)]
+    [InlineData(1, true)]
+    public void A_poi_on_two_features_stays_level_when_one_goes_while_both_are_out(int gone, bool generated)
+    {
+        var s = OnUnevenGround();
+        Press(s, FeatureKind.Crater, 480, 460);
+        Press(s, FeatureKind.Lake, 560, 520);
+        var shop = Stand(s, CornerRegion.X1 + 80, 470);
+        var before = Heights(s);
+        if (generated) s.Settings.PlacedFeatures[gone].ByHand = false;
+
+        NewTerrain(s);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        if (!generated) Drop(s, s.Settings.PlacedFeatures[gone]);
+        AssertLevel(s, shop);
+        DrawAgain(s);
+
+        var left = Assert.Single(s.Settings.PlacedFeatures);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        Drop(s, left);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop);
+        for (int i = generated ? 2 : 3; i > 0; i--) Assert.NotNull(s.Undo.Undo());
+        if (generated) return;
+        // With both still there, everything comes back.
+        DrawAgain(s);
+        AssertSameOutside(before, s, CornerRegion);
+    }
+
+    [Theory]
+    [InlineData(2, true, true)]
+    [InlineData(8, true, true)]
+    [InlineData(25, true, true)]
+    [InlineData(2, false, true)]
+    [InlineData(8, false, true)]
+    [InlineData(25, false, true)]
+    [InlineData(2, true, false)]
+    [InlineData(2, false, false)]
+    public void A_poi_in_a_crater_beside_the_wall_of_a_canyon_gets_no_cliff_when_both_come_out(int gap, bool canyonByHand, bool craterByHand)
+    {
+        // 15 m deep with a flat floor, and a wall about 4 m wide.
+        WriteStamp("canyon_01", 128, d => d < 60 / 64f ? (0, 0.375f, 0) : (0, 0, 0));
+        var s = OnUnevenGround();
+        var canyon = Press(s, FeatureKind.Canyon, 380);
+        int edge = Enumerable.Range(380, 400).First(x => s.World.Height[x, 500] == s.Ground[x + 500 * s.World.Size]);
+        var crater = Press(s, FeatureKind.Crater, 640);
+        var shop = Stand(s, edge + gap, 488);
+        var before = Heights(s);
+        Drop(s, canyon, crater);
+        float most = WorstStep(s, shop) + 0.05f;
+        Assert.InRange(most, 0, 0.75f);
+        Assert.NotNull(s.Undo.Undo());
+        s.Settings.PlacedFeatures[0].ByHand = canyonByHand;
+        s.Settings.PlacedFeatures[1].ByHand = craterByHand;
+
+        NewTerrain(s);
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop, most);
+        if (!canyonByHand || !craterByHand)
+        {
+            DrawAgain(s);
+            AssertLevel(s, shop);
+            return;
+        }
+        NewTerrain(s, seed: 2);
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop, most);
+        DrawAgain(s);
+        AssertLevel(s, shop);
+        AssertSameOutside(before, s, CornerRegion);
+        Assert.NotNull(s.Undo.Undo());
+        for (int gone = 0; gone < 2; gone++)
+        {
+            Drop(s, s.Settings.PlacedFeatures[gone]);
+            DrawAgain(s);
+            AssertLevel(s, shop);
+            Drop(s, s.Settings.PlacedFeatures[0]);
+            AssertLevel(s, shop);
+            for (int i = 0; i < 3; i++) Assert.NotNull(s.Undo.Undo());
+        }
+    }
+
+    [Theory]
+    [InlineData(2)]
+    [InlineData(8)]
+    [InlineData(25)]
+    public void New_terrain_that_reaches_only_one_of_two_features_that_are_out_leaves_no_cliff(int gap)
+    {
+        WriteStamp("canyon_01", 128, d => d < 60 / 64f ? (0, 0.375f, 0) : (0, 0, 0));
+        var s = OnUnevenGround();
+        var canyon = Press(s, FeatureKind.Canyon, 480);
+        int edge = Enumerable.Range(480, 400).First(x => s.World.Height[x, 500] == s.Ground[x + 500 * s.World.Size]);
+        var crater = Press(s, FeatureKind.Crater, 790);
+        // Both come out together, as the stamps of a long river do.
+        canyon.Chain = crater.Chain = 1;
+        Assert.True(canyon.Reach(s.World.Size).X0 < CornerRegion.X1 && crater.Reach(s.World.Size).X0 >= CornerRegion.X1);
+        var shop = Stand(s, edge + gap, 488);
+        var before = Heights(s);
+
+        NewTerrain(s);
+        AssertLevel(s, shop);
+        float most = WorstStep(s, shop) + 0.05f;
+        Assert.InRange(most, 0, 0.75f);
+        NewTerrain(s, seed: 2);
+
+        AssertLevel(s, shop);
+        AssertNoStep(s, shop, most);
+        DrawAgain(s);
+        AssertSameOutside(before, s, CornerRegion);
+    }
+
+    [Fact]
+    public void A_poi_on_a_feature_that_lowers_the_ground_and_one_that_raises_it_is_level_when_either_goes()
+    {
+        for (int gone = 0; gone < 2; gone++)
+        {
+            var s = OnUnevenGround();
+            // The crater stamp is 20 m high, so on a base of 2 m it raises the ground.
+            Press(s, FeatureKind.Lake, 460, 460, baseHeight: 30);
+            Press(s, FeatureKind.Crater, 560, 460, baseHeight: 2);
+            var shop = Stand(s, CornerRegion.X1 + 80, 448);
+            var before = Heights(s);
+
+            NewTerrain(s);
+            AssertLevel(s, shop);
+            AssertNoStep(s, shop);
+            Drop(s, s.Settings.PlacedFeatures[gone]);
+            DrawAgain(s);
+            AssertLevel(s, shop);
+            // The two nearly cancel out at the POI, so the slope is only as wide as a normal blend.
+            AssertNoStep(s, shop, 1.3f);
+
+            Assert.NotNull(s.Undo.Undo());
+            Assert.NotNull(s.Undo.Undo());
+            DrawAgain(s);
+            AssertSameOutside(before, s, CornerRegion);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_poi_in_a_long_river_placed_by_hand_stays_level_and_every_step_undoes(bool pastTheEndOfAStamp)
+    {
+        var s = OnUnevenGround((x, _) => 85 - x / 40f);
+        s.World.Water = new Grid<byte>(s.World.Size, s.World.Size);
+        s.World.Roads = new Grid<byte>(s.World.Size, s.World.Size);
+        Assert.True(s.Edits.Run(s.World, "River", session => FeatureStage.PlaceByHand(s.World, FeatureKind.River, 225, 375,
+            new FeatureOptions { LongRivers = true, RiverSegments = 4, Rows = [new FeatureRow { Kind = FeatureKind.River, Count = 1, ScaleMin = 1, ScaleMax = 1 }] },
+            s.Settings.PlacedFeatures, _stamps, Mixer, Loose, [], null, 38, 4, session, stages: s.Settings, bridges: s.Bridges)));
+        var river = s.Settings.PlacedFeatures;
+        Assert.True(river.Count > 2, $"{river.Count} stamps");
+        Assert.All(river, f => Assert.Equal(1, f.Chain));
+        var ground = Heights(s);
+        // On the river's lowered ground outside the run's region.
+        int spot = Enumerable.Range(0, ground.Length).Where(i => i % 1024 is > 390 and < 900 && i / 1024 is > 100 and < 900)
+            .MaxBy(i => s.Ground[i] - ground[i]);
+        var (standX, standZ) = (spot % 1024 - 15, spot / 1024 - 12);
+        if (pastTheEndOfAStamp)
+        {
+            // The stamps are 180 m long, and each starts inside the one before it.
+            var (from, to) = (new Vector2(river[1].X, river[1].Z), new Vector2(river[2].X, river[2].Z));
+            var spotPast = from + Vector2.Normalize(to - from) * 112;
+            (standX, standZ) = ((int)spotPast.X - 15, (int)spotPast.Y - 12);
+            Assert.True(s.Ground[(int)spotPast.X + (int)spotPast.Y * 1024] > ground[(int)spotPast.X + (int)spotPast.Y * 1024]);
+        }
+        var shop = Stand(s, Math.Max(CornerRegion.X1 + 1, standX), standZ);
+        var before = Heights(s);
+        var water = (byte[])s.World.Water!.Data.Clone();
+
+        // The test stamp has upright banks. What is left of them when the river is dropped while it is drawn is the measure.
+        Drop(s, river[0]);
+        float banks = WorstStep(s, shop) + 0.75f;
+        Assert.NotNull(s.Undo.Undo());
+        s.Settings.Features.Rows = NoneGenerated();
+
+        RunAndUndo(s,
+            () =>
+            {
+                NewTerrain(s);
+                Assert.All(river, f => Assert.False(f.Drawn));
+                Assert.Contains(river, f => f.Held is { Count: > 0 });
+                AssertLevel(s, shop);
+                AssertNoStep(s, shop, banks);
+            },
+            () =>
+            {
+                NewTerrain(s, seed: 2);
+                AssertLevel(s, shop);
+            },
+            () =>
+            {
+                DrawAgain(s);
+                Assert.All(river, f => Assert.Null(f.Held));
+                AssertLevel(s, shop);
+                AssertSameOutside(before, s, CornerRegion);
+            },
+            () =>
+            {
+                Drop(s, river[0]);
+                Assert.Empty(river);
+                AssertLevel(s, shop);
+                AssertNoStep(s, shop, banks);
+            });
+        Assert.Equal(before, s.World.Height.Data);
+        Assert.Equal(water, s.World.Water!.Data);
+    }
+
+    [Fact]
+    public void Held_ground_is_saved_with_the_project()
+    {
+        var s = OnUnevenGround();
+        Press(s, FeatureKind.Crater);
+        Stand(s, CornerRegion.X1 + 60, 300);
+        var before = Heights(s);
+        NewTerrain(s);
+        string path = Path.Combine(_dir, "held" + ProjectStore.Extension);
+        ProjectStore.Save(s.World, path, new ProjectStore.ProjectSettings { Generator = s.Settings });
+
+        var world = ProjectStore.Load(path, out var saved);
+        var settings = saved.Generator!;
+        Assert.NotEmpty(Assert.Single(settings.PlacedFeatures).Held!);
+        var loaded = new Site(world, settings, new GeneratorStages(world, settings, new(_stamps, Mixer, Loose, BiomeTable.Vanilla)),
+            s.Undo, s.Edits, s.Ground);
+        DrawAgain(loaded);
+
+        AssertSameOutside(before, loaded, CornerRegion);
+    }
+
+    [Fact]
+    public void Importing_a_heightmap_forgets_the_ground_held_for_a_feature_that_is_out()
+    {
+        var s = OnUnevenGround();
+        var crater = Press(s, FeatureKind.Crater);
+        Stand(s, CornerRegion.X1 + 60, 300);
+        NewTerrain(s);
+        var held = crater.Held;
+        Assert.NotEmpty(held!);
+
+        var imported = TestWorlds.Flat(s.World.Size, metres: 60).Height;
+        Assert.True(s.Edits.Run(s.World, "Import", session => HeightmapFile.ApplyImported(s.World, imported, s.Settings, Loose, session)));
+        Assert.Null(crater.Held);
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Same(held, Assert.Single(s.Settings.PlacedFeatures).Held);
+        Assert.NotNull(s.Undo.Redo());
+        Assert.Null(Assert.Single(s.Settings.PlacedFeatures).Held);
+    }
+
+    [Fact]
+    public void A_poi_under_a_feature_placed_by_hand_is_not_held()
+    {
+        var s = OnUnevenGround();
+        var shop = Stand(s, CornerRegion.X1 + 60, 300);
+        var ground = Heights(s);
+        var crater = Press(s, FeatureKind.Crater);
+        var before = Heights(s);
+
+        NewTerrain(s);
+        Assert.Null(crater.Held);
+        AssertSameOutside(ground, s, CornerRegion);
+        AssertLevel(s, shop);
+
+        // New terrain finds it level now. The crater still goes on top of it.
+        NewTerrain(s, seed: 2);
+        DrawAgain(s);
+        AssertSameOutside(before, s, CornerRegion);
+    }
+
+    [Fact]
+    public void A_poi_raised_from_a_crater_floor_is_level_after_each_terrain_and_features_run()
+    {
+        // The crater digs down to the terrain floor, so drawn on its own it goes below the POI.
+        var s = OnUnevenGround((x, _) => 14 + x * 0.004f);
+        var crater = Press(s, FeatureKind.Crater, baseHeight: 45);
+        Assert.NotEmpty(crater.Clipped);
+        int middle = 480;
+        var info = Loose.Find("shop")!;
+        PrefabInstance shop = null!;
+        Assert.True(s.Edits.Run(s.World, "Raised", session => shop = PrefabPlacer.Place(s.World, info,
+            new PrefabSpot(s.World.GridToWorld(middle), PrefabPlacer.PrefabY(info, 6), s.World.GridToWorld(middle), 0), true, session, library: Loose)));
+        AssertLevel(s, shop);
+
+        ushort[]? first = null;
+        for (int round = 0; round < 2; round++)
+        {
+            NewTerrain(s);
+            AssertLevel(s, shop);
+            DrawAgain(s);
+            AssertLevel(s, shop);
+            AssertNoStep(s, shop);
+            if (first is null) first = Heights(s);
+            else AssertSameOutside(first, s, CornerRegion);
+        }
+        s.World.Prefabs.Clear();
+        Drop(s, crater);
+        // Without the POI, all that is left is the ground its own blend changed.
+        for (int z = 0; z < 1024; z++)
+            for (int x = 384; x < 1024; x++)
+                if (x < middle - 30 || z < middle - 30 || x > middle + 60 || z > middle + 60)
+                    Assert.Equal(s.Ground[x + z * 1024], s.World.Height[x, z]);
     }
 
     // ---- Roads and bridges under and on a feature placed by hand (#811) ----
