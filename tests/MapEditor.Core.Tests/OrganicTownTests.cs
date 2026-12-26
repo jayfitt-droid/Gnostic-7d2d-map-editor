@@ -860,10 +860,11 @@ public sealed class OrganicTownTests : IDisposable
     }
 
     [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public void Planning_again_keeps_a_street_tile_placed_by_hand_in_the_outskirts(int seed)
+    [InlineData(1, false)]
+    [InlineData(2, false)]
+    [InlineData(3, false)]
+    [InlineData(3, true)]
+    public void Planning_again_keeps_a_street_tile_placed_by_hand_in_the_outskirts(int seed, bool raised)
     {
         var world = Hills();
         var (settings, stages) = Stages(world, organic: true, seed);
@@ -886,6 +887,8 @@ public sealed class OrganicTownTests : IDisposable
             .MaxBy(Changed);
         Assert.True(Changed(cell) > 1000, $"{Changed(cell)} cells changed");
         var (tile, house, level) = PlaceTile(world, cell);
+        // Page Up leaves the ground as it is.
+        if (raised) Run(world, s => PrefabPlacer.Move(world, _library, tile, new PrefabSpot(tile.Position.X, tile.Position.Y + 1, tile.Position.Z, tile.Rotation), false, s));
         var before = Prefabs(world);
         var height = (ushort[])world.Height.Data.Clone();
         var roads = (byte[])world.Roads!.Data.Clone();
@@ -900,6 +903,7 @@ public sealed class OrganicTownTests : IDisposable
             for (int x = cell.Cx * TownSiteStage.Cell; x < (cell.Cx + 1) * TownSiteStage.Cell; x++)
                 Assert.Equal(level, world.Height[x, z]);
         Assert.DoesNotContain(settings.Sites.SelectMany(s => s.AllCells), c => c == cell);
+        AssertNoStep(world, new GridRect(cell.Cx, cell.Cz, cell.Cx + 1, cell.Cz + 1).Scale(TownSiteStage.Cell), built.Where(f => f.X1 - f.X0 == TownSiteStage.Cell));
 
         _undo.Undo();
         Assert.Equal(before, Prefabs(world));
@@ -908,6 +912,171 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Contains(settings.Sites, s => s.Built && s.Outskirts is not null);
 
         static string Told(PrefabInstance p) => $"{p.Name} {p.Position} {p.Rotation}";
+    }
+
+    /// <summary>The level ground of a town's own tiles in <paramref name="except"/> stays too, at its own height, and other blends ease in over 6 m beside it.</summary>
+    private static void AssertNoStep(World world, GridRect kept, IEnumerable<GridRect>? except = null)
+    {
+        var steepest = KeptGroundTests.SteepestAt(world, new(kept.X0 - 60, kept.Z0 - 60, kept.X1 + 60, kept.Z1 + 60), except);
+        Assert.True(steepest.Step < KeptGroundTests.NoStep, $"A step of {steepest} m beside {kept}");
+    }
+
+    /// <summary>
+    /// Turns or moves a POI of the outskirts, or puts another in its place, then runs <paramref name="takeDown"/>. The ground must
+    /// be level under the POI, and past its slope as without it.
+    /// </summary>
+    private void EditAndTakeDown(World world, IReadOnlyList<PlacedPrefab> outskirts, ushort[] bare, string edit, Func<GridRect, bool> usable, Action takeDown)
+    {
+        // The POI on the ground that comes back furthest from level.
+        var poi = PlacedPrefab.FindMatches(world.Prefabs, outskirts).Select(m => m.Prefab).Where(p => usable(PrefabPlacer.Footprint(world, p, _library)))
+            .MaxBy(p => Most(PrefabPlacer.Footprint(world, p, _library)))!;
+        Assert.True(Most(PrefabPlacer.Footprint(world, poi, _library)) > World.MetresToHeight(1.5f));
+        Run(world, s =>
+        {
+            if (edit == "replace") poi = PrefabPlacer.Replace(world, _library, poi, _library.Find("fenced_01")!, true, s).Prefab;
+            else PrefabPlacer.Move(world, _library, poi, new PrefabSpot(poi.Position.X + (edit == "move" ? 9 : 0), poi.Position.Y, poi.Position.Z,
+                edit.StartsWith("turn") ? poi.Rotation + 1 & 3 : poi.Rotation), true, s);
+            // Page Up leaves the ground as it is.
+            if (edit.EndsWith("raise")) PrefabPlacer.Move(world, _library, poi, new PrefabSpot(poi.Position.X, poi.Position.Y + 1, poi.Position.Z, poi.Rotation), false, s);
+        });
+        var kept = PrefabPlacer.Footprint(world, poi, _library);
+        ushort level = world.Height[kept.X0, kept.Z0];
+        var height = (ushort[])world.Height.Data.Clone();
+        var roads = (byte[])world.Roads!.Data.Clone();
+        var before = Prefabs(world);
+
+        // What the take-down gives without the POI.
+        Run(world, s => PrefabPlacer.Delete(world, _library, poi, s));
+        takeDown();
+        var without = (ushort[])world.Height.Data.Clone();
+        var paint = (byte[])world.Roads.Data.Clone();
+        _undo.Undo();
+        _undo.Undo();
+        Assert.Equal(before, Prefabs(world));
+
+        takeDown();
+
+        Assert.Contains($"{poi.Name} {poi.Position} {poi.Rotation}", Prefabs(world));
+        Assert.Equal(paint, world.Roads.Data);
+        AssertNoStep(world, kept);
+        var slope = new GridRect(kept.X0 - 50, kept.Z0 - 50, kept.X1 + 50, kept.Z1 + 50);
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                if (kept.Contains(x, z)) Assert.Equal(level, world.Height[x, z]);
+                else if (!slope.Contains(x, z) && without[x + z * Size] != world.Height[x, z]) Assert.Fail($"The ground differs at {x}, {z}");
+        _undo.Undo();
+        Assert.Equal(before, Prefabs(world));
+        Assert.Equal(height, world.Height.Data);
+        Assert.Equal(roads, world.Roads.Data);
+
+        int Most(GridRect r) => (from z in Enumerable.Range(r.Z0, r.Z1 - r.Z0) from x in Enumerable.Range(r.X0, r.X1 - r.X0)
+            select Math.Abs(world.Height[x, z] - bare[x + z * Size])).Max();
+    }
+
+    [Theory]
+    [InlineData("turn")]
+    [InlineData("move")]
+    [InlineData("replace")]
+    [InlineData("turn, raise")]
+    public void Planning_again_keeps_the_level_ground_of_an_edited_poi(string edit)
+    {
+        var world = Hills();
+        var (settings, stages) = Stages(world, organic: true);
+        Run(world, s => stages.ReplanTowns(s));
+        var bare = (ushort[])world.Height.Data.Clone();
+        Run(world, s => stages.Towns(s));
+
+        EditAndTakeDown(world, [.. settings.Sites.SelectMany(s => s.Outskirts?.Prefabs ?? [])], bare, edit, _ => true,
+            () => Run(world, s => stages.ReplanTowns(s)));
+    }
+
+    /// <summary>The heights after the built towns are taken down, with nothing done for the prefabs that stay.</summary>
+    private ushort[] TakenDownBare(World world, GeneratorSettings settings)
+    {
+        var towns = settings.Sites.Where(s => s.Built).ToList();
+        Run(world, s =>
+        {
+            s.TouchList(world.Prefabs, p => p.Clone(), GridRect.Empty);
+            var gone = TownSiteStage.PrefabsOf(world, _library, towns);
+            world.Prefabs.RemoveAll(gone.Contains);
+            foreach (var town in towns.Where(t => t.Outskirts is not null))
+                GroundRecord.Restore(world, town.Outskirts!.Ground, s, tiles: new StreetTileLevels(world, _library));
+        });
+        var heights = (ushort[])world.Height.Data.Clone();
+        _undo.Undo();
+        return heights;
+    }
+
+    [Theory]
+    [InlineData(4284, 1163, 9, 0)]
+    [InlineData(4244, 1575, 0, 1)]
+    public void Planning_again_leaves_a_road_drawn_from_an_edited_poi_as_it_was(int atX, int atZ, int move, int turn)
+    {
+        var world = Hills();
+        var (settings, stages) = Stages(world, organic: true, 3);
+        Run(world, s => stages.ReplanTowns(s));
+        Run(world, s => stages.Towns(s));
+        var poi = world.Prefabs.Single(p => _library.Find(p.Name) is { IsStreetTile: false } && PrefabPlacer.Footprint(world, p, _library) is var r && r.X0 == atX && r.Z0 == atZ);
+        Run(world, s => PrefabPlacer.Move(world, _library, poi, new PrefabSpot(poi.Position.X + move, poi.Position.Y, poi.Position.Z, poi.Rotation + turn & 3), true, s));
+        var kept = PrefabPlacer.Footprint(world, poi, _library);
+        var from = new Vector2(kept.X1 + 4, (kept.Z0 + kept.Z1) / 2);
+        var paint = (byte[])world.Roads!.Data.Clone();
+        Run(world, s => RoadOp.Draw(world, new RoadPath([from, from + new Vector2(60, 20), from + new Vector2(130, 70)], RoadType.Gravel, 4), s, library: _library));
+        var road = Enumerable.Range(0, Size * Size).Where(i => RoadPaint.IsRoad(world.Roads.Data[i]) && !RoadPaint.IsRoad(paint[i])).ToHashSet();
+        var built = (ushort[])world.Height.Data.Clone();
+        var bare = TakenDownBare(world, settings);
+
+        Run(world, s => stages.ReplanTowns(s));
+
+        Assert.NotEmpty(road);
+        // What the records leave of the road stays, and it gets no steeper.
+        Assert.All(road, i => Assert.True(bare[i] != built[i] || world.Height.Data[i] == built[i], $"The road moved at {i % Size}, {i / Size}"));
+        float before = StepOn(bare), after = StepOn(world.Height.Data);
+        Assert.True(after < before + 0.05f, $"A step of {after} m on the road, {before} m without the POI");
+
+        float StepOn(ushort[] heights) => World.HeightToMetres((ushort)road.SelectMany(i => new[] { i + 1, i + Size }.Where(road.Contains).Select(j => Math.Abs(heights[i] - heights[j]))).Max());
+    }
+
+    [Theory]
+    [InlineData(1, 3080, 750)]
+    [InlineData(3, 2320, 3000)]
+    [InlineData(3, 3530, 1875)]
+    public void Planning_again_leaves_the_ground_of_a_town_drawn_beside_an_organic_one_alone(int seed, int x, int z)
+    {
+        var world = Hills();
+        var (settings, stages) = Stages(world, organic: true, seed);
+        Run(world, s => stages.ReplanTowns(s));
+        Run(world, s => stages.Towns(s));
+        var beside = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, new(x, z, x + 600, z + 600),
+            new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), seed));
+        // More than two tiles are levelled with a blend of 110 m.
+        Assert.True(beside.Tiles.Count > 2);
+        Run(world, s => TownGenerator.Apply(world, _library, beside, s));
+        var bare = TakenDownBare(world, settings);
+
+        Run(world, s => stages.ReplanTowns(s));
+
+        Assert.True(bare.AsSpan().SequenceEqual(world.Height.Data), "The ground of the town changed");
+    }
+
+    [Theory]
+    [InlineData("turn")]
+    [InlineData("move")]
+    [InlineData("replace")]
+    public void A_town_drawn_over_an_organic_one_keeps_the_level_ground_of_an_edited_poi(string edit)
+    {
+        var world = Hills();
+        var bare = (ushort[])world.Height.Data.Clone();
+        var drawn = new List<TownOutskirts>();
+        Draw(world, Drawn(world, Box), Box, drawn);
+        TownPlan Plan() => TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
+            new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
+        // Clear of the new town and its blend of 110 m.
+        var tiles = Plan().Tiles.Select(t => t.Cells).ToList();
+
+        EditAndTakeDown(world, drawn[0].Prefabs, bare, edit,
+            r => tiles.All(t => r.X0 - t.X1 > 130 || t.X0 - r.X1 > 130 || r.Z0 - t.Z1 > 130 || t.Z0 - r.Z1 > 130),
+            () => Draw(world, Plan(), Box, drawn));
     }
 
     [Theory]

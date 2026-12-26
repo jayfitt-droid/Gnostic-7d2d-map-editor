@@ -627,10 +627,43 @@ public static class TownSiteStage
     /// Takes built towns down: removes the prefabs standing on their cells, for a terrain run or a new town plan. The
     /// sites stay in the list, unbuilt, and the caller keeps or drops them. Returns the towns taken down.
     /// </summary>
-    public static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session)
+    /// <param name="leaving">Other prefabs that go later in the same edit: their ground doesn't stay level.</param>
+    public static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session,
+        IReadOnlySet<PrefabInstance>? leaving = null)
     {
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
         if (down.Count == 0) return 0;
+        session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
+        var onTiles = OnTiles(world, library, down);
+        // Every town goes before the ground is levelled again under what stays, so towns side by side leave no step.
+        KeptGround? kept = null;
+        if (down.Any(s => s.Outskirts is not null))
+            kept = KeptGround.Find(world, library, down.Where(s => s.Outskirts is not null).Select(s => s.Outskirts!.Ground),
+                onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet());
+        world.Prefabs.RemoveAll(onTiles.Contains);
+        foreach (var s in down)
+        {
+            if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, library, outskirts, session, kept);
+            s.Outskirts = null;
+            s.Built = false;
+        }
+        kept?.Level(session);
+        return down.Count;
+    }
+
+    /// <summary>The prefabs that <see cref="TakeDown"/> removes with these built towns.</summary>
+    internal static HashSet<PrefabInstance> PrefabsOf(World world, PrefabLibrary library, IReadOnlyList<TownSite> down)
+    {
+        var prefabs = InOutskirts(world, down);
+        if (down.Count > 0) prefabs.UnionWith(OnTiles(world, library, down));
+        return prefabs;
+    }
+
+    private static HashSet<PrefabInstance> InOutskirts(World world, IReadOnlyList<TownSite> down) =>
+        [.. PlacedPrefab.FindMatches(world.Prefabs, down.SelectMany(s => s.Outskirts?.Prefabs ?? [])).Select(m => m.Prefab)];
+
+    private static HashSet<PrefabInstance> OnTiles(World world, PrefabLibrary library, IReadOnlyList<TownSite> down)
+    {
         // Every town prefab stands on a street tile. A cell the town skipped has none (towns built before #700 still
         // list such cells), so the prefabs placed by hand there stay. So does a street tile on an organic town's land, with
         // what stands on it: the stage builds only POIs and streets there, which the outskirts' own record takes down (#950).
@@ -638,7 +671,6 @@ public static class TownSiteStage
             .Select(p => (Cell: CellOf(world, p, library), Area: PrefabPlacer.Footprint(world, p, library))).ToList();
         var standing = tiles.Select(t => t.Cell).ToHashSet();
         var cells = down.SelectMany(s => s.TileCells).Where(standing.Contains).ToHashSet();
-        session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
         var riders = PlacedGroupSites.Riders(world, library);
         // A driveway just past the edge of a town is on none of its tiles. On another tile that stays, it is that tile's.
         var others = tiles.Where(t => !cells.Contains(t.Cell)).Select(t => t.Area).ToList();
@@ -647,14 +679,7 @@ public static class TownSiteStage
         bool OverEdge(PrefabInstance p) => edges.Count > 0 && library.Find(p.Name) is { IsPart: true }
             && PrefabPlacer.Footprint(world, p, library) is var f && edges.Any(r => Overlaps(r, f))
             && !others.Any(r => r.Contains((f.X0 + f.X1) / 2, (f.Z0 + f.Z1) / 2));
-        world.Prefabs.RemoveAll(p => p.Group is null && !riders.Contains(p) && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)));
-        foreach (var s in down)
-        {
-            if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, library, outskirts, session);
-            s.Outskirts = null;
-            s.Built = false;
-        }
-        return down.Count;
+        return [.. world.Prefabs.Where(p => p.Group is null && !riders.Contains(p) && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)))];
     }
 
     /// <summary>

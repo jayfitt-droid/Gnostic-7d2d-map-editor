@@ -724,13 +724,13 @@ public static class WildernessStage
         TakeDown(world, pois, session, PrefabLibrary.Empty, null);
 
     internal static int TakeDown(World world, List<WildernessPoi> pois, EditSession session, PrefabLibrary library, PlacedGroupSites? sites,
-        List<PlacedBridge>? standing = null)
+        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null)
     {
         var drawn = pois.Where(p => p.Drawn).ToList();
         if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
         if (sites is null) TakeOutWithGroups(world, library, pois, drawn, session);
-        else TakeOut(world, library, drawn, session, sites, standing);
+        else TakeOut(world, library, drawn, session, sites, standing, leaving);
         pois.RemoveAll(p => !p.ByHand);
         return drawn.Count;
     }
@@ -764,9 +764,9 @@ public static class WildernessStage
         groups.LevelAgain(session);
     }
 
-    // standing: the tool bridges, if they are not down for a stage.
+    // standing: the tool bridges, if they are not down for a stage. leaving: other prefabs that go later in the same edit.
     private static void TakeOut(World world, PrefabLibrary library, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null)
+        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null)
     {
         if (which.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -778,11 +778,15 @@ public static class WildernessStage
         }
         var tiles = new StreetTileLevels(world, library);
         var bridges = new StandingBridges(world, library, standing, session);
-        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
-            GroundRecord.Restore(world, ground, session, bridges.HandOn(ground), sites.Contains, tiles);
-
-        // Each placed prefab takes out one prefab that matches it exactly.
+        // Each placed prefab takes out one prefab that matches it exactly. The others stay, also one that was moved or turned.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();
+        var gone = PlacedPrefab.FindMatches(world.Prefabs, wanted).Select(m => m.Prefab).ToHashSet();
+        if (leaving is not null) gone.UnionWith(leaving);
+        var kept = KeptGround.Find(world, library, pieces.Select(x => x.Ground), gone);
+        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
+            GroundRecord.Restore(world, ground, session, bridges.HandOn(ground), sites.Contains, tiles, kept);
+        kept?.Level(session);
+
         PlacedPrefab.RemoveMatches(world.Prefabs, wanted);
         foreach (var p in which)
         {

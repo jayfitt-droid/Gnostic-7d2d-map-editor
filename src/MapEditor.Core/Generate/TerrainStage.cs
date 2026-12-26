@@ -194,23 +194,7 @@ public static class TerrainStage
         region = region.Clamp(world.Size, world.Size);
         int prefabs = 0, spawns = 0;
         bool roads = false;
-        var doomed = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
-        var bounds = GridRect.Empty;
-        var reaching = new List<PrefabInstance>();
-        var loose = OtherBuiltPrefabs(world, library).ToHashSet();
-        foreach (var p in loose)
-        {
-            var r = PrefabPlacer.Footprint(world, p, library);
-            if (!Overlaps(r, region)) continue;
-            doomed.Add(p);
-            bounds = bounds.Union(r);
-            if (r.X0 < region.X0 || r.Z0 < region.Z0 || r.X1 > region.X1 || r.Z1 > region.Z1) reaching.Add(p);
-        }
-        // What lies on a prefab that reaches out of the region goes with it, as Delete takes it; what lies on one
-        // wholly inside is inside too.
-        foreach (var p in reaching)
-            foreach (var on in PrefabPlacer.Contents(world, library, p))
-                if (loose.Contains(on) && doomed.Add(on)) bounds = bounds.Union(PrefabPlacer.Footprint(world, on, library));
+        var (doomed, bounds) = PrefabsOn(world, library, region);
         if (doomed.Count > 0)
         {
             session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
@@ -232,6 +216,29 @@ public static class TerrainStage
             }
         }
         return new(prefabs, spawns, roads);
+    }
+
+    /// <summary>The prefabs that <see cref="TakeDownBuilt"/> takes down for <paramref name="region"/>, and the box round them.</summary>
+    internal static (HashSet<PrefabInstance> Prefabs, GridRect Bounds) PrefabsOn(World world, PrefabLibrary library, GridRect region)
+    {
+        var doomed = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
+        var bounds = GridRect.Empty;
+        var reaching = new List<PrefabInstance>();
+        var loose = OtherBuiltPrefabs(world, library).ToHashSet();
+        foreach (var p in loose)
+        {
+            var r = PrefabPlacer.Footprint(world, p, library);
+            if (!Overlaps(r, region)) continue;
+            doomed.Add(p);
+            bounds = bounds.Union(r);
+            if (r.X0 < region.X0 || r.Z0 < region.Z0 || r.X1 > region.X1 || r.Z1 > region.Z1) reaching.Add(p);
+        }
+        // What lies on a prefab that reaches out of the region goes with it, as Delete takes it; what lies on one
+        // wholly inside is inside too.
+        foreach (var p in reaching)
+            foreach (var on in PrefabPlacer.Contents(world, library, p))
+                if (loose.Contains(on) && doomed.Add(on)) bounds = bounds.Union(PrefabPlacer.Footprint(world, on, library));
+        return (doomed, bounds);
     }
 
     /// <summary>The parts of <paramref name="region"/>, in undo-sized blocks, that hold a road pixel.</summary>
