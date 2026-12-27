@@ -39,7 +39,7 @@ Run the stages in order from 1 to 6, because a later stage uses the result of ea
 
 **A:** The six stages, each with its status mark. **B:** The stage's **Seed**, with **Help** beside it and the status line below. **C:** The stage's buttons.
 
-Click a stage at the top to open it. With the keyboard, press **Tab** to move to the stage selector, then use the arrow keys.
+Click a stage at the top to open it. With the keyboard, press **Tab** to move to the stage selector, then use the arrow keys. When you make or open a world, the panel opens on [Stage 1: Terrain](stage-1-terrain.md).
 
 Point at a stage to read its status. Each stage shows one of three marks:
 
@@ -88,13 +88,15 @@ A preset is a saved set of **Generate** settings under **World settings > World 
 2. Select a preset in **World preset**.
 3. Click **Use**. Your seeds and map edges stay.
 
+For a new world, **World preset** shows the preset you made it with. A world that has no saved **Generate** settings yet shows **Game defaults**. When you open a project with saved settings, the box shows **Choose a preset**, because the project does not store which preset you used. **Use** is off until you select a preset.
+
 ### Save, replace or delete a preset
 
 Click **World preset actions** (**...**) to manage saved presets:
 
 - **Save as new preset...:** Type a name, then click **Save** or press **Enter**. Click **Cancel** or press **Esc** to close.
 - **Replace saved preset:** Replaces the selected saved preset with the current settings.
-- **Delete preset:** Deletes the selected saved preset.
+- **Delete preset:** Deletes the selected saved preset. The box then shows **Choose a preset**.
 
 ### Built-in presets
 

@@ -57,6 +57,6 @@ For a faster start, pick **Size** and **Preset** on the **Quick world** card of 
 ## Good to know
 
 - **Game folder not found:** If "Set the game folder first" appears, set it under **Edit > Game Folder**.
-- **Remembered choices:** The **New World** dialog remembers your last choices, except name and seed.
+- **Remembered choices:** The **New World** dialog remembers your last choices, except the name, the preset and the seed. **Preset** always starts on **Game defaults**.
 - **Stopping a run:** **Cancel** stops generation and keeps finished stages. Click **Generate remaining** at the top of the **Generate** tab to continue.
 - **Errors on export:** The **Export World** dialog lists errors and changes the button to **Export anyway**.

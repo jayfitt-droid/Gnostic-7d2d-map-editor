@@ -51,6 +51,8 @@ Click **Reset to game values** to restore the game's values for your world size.
 
 Select a preset from the **Town preset** list and click **Use**. A preset sets the town table, trader and biome border settings, edge margin, spacing and biomes. The town seed, **POI groups** and other stages stay unchanged.
 
+The box shows **Choose a preset** when you make or open a world, and **Use** is off until you select a preset. The box also goes back to **Choose a preset** when you click **Reset to game values**, or when you use a world preset, because the town table then no longer comes from a town preset.
+
 The editor includes 12 starter presets:
 
 - For 6K, 8K and 10K maps: **Many towns** (the counts the game uses when towns are set to Many), **Countryside** (more villages, fewer cities) and **Cities** (more and bigger cities).
