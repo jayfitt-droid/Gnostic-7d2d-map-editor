@@ -29,6 +29,7 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     private GeneratorSettings _settings = new();
+    private GeneratePanelState _state = new();
 
     public GeneratorSettings Settings => _settings;
     public GeneratorSeedFields Seeds { get; }
@@ -52,22 +53,48 @@ public sealed partial class GenerateViewModel : ObservableObject
         NoteEdit();
     }
 
-    /// <summary>Shows another world's settings (or a fresh world's).</summary>
+    /// <summary>Sets a value of <see cref="GeneratePanelState"/> and raises its change, and the changes of <paramref name="alsoChanged"/>.</summary>
+    private bool SetState<T>(T oldValue, T newValue, Action<GeneratePanelState, T> set, string[]? alsoChanged = null,
+        [System.Runtime.CompilerServices.CallerMemberName] string? name = null)
+    {
+        if (!SetProperty(oldValue, newValue, _state, set, name)) return false;
+        foreach (string other in alsoChanged ?? []) OnPropertyChanged(other);
+        return true;
+    }
+
+    /// <summary>
+    /// Raises by name the state values that code listens to by name, after the whole state was replaced. The bindings
+    /// follow the change with the empty name.
+    /// </summary>
+    private void NotifyStateReplaced()
+    {
+        OnPropertyChanged(nameof(OpenStage));
+        OnPropertyChanged(nameof(HasPlan));
+        OnPropertyChanged(nameof(PlannedRoads));
+    }
+
+    /// <summary>Shows another world's settings (or a fresh world's), with the rest of the panel as at the start.</summary>
     public void Load(GeneratorSettings settings, int worldSize)
     {
         _settings = settings;
+        _state = new() { LastPlan = settings.TerrainPlan };
         if (UsesBiomeShares) settings.EnsureBiomeLayout(_biomeTable);
         WorldSize = worldSize;
         // Tile types painted by hand are gone (#115): the Terrain tools change the ground instead.
         settings.PaintedTerrain = null;
-        LastPlan = settings.TerrainPlan;
-        Area = null;
-        WholeMap = true;
-        HidePlan();
-        SelectedFeature = null;
         RefreshTownRows();
         ShapeChanged();
         Refresh();
+        NotifyStateReplaced();
+    }
+
+    /// <summary>No world is open: drops what the panel kept for the closed one.</summary>
+    internal void Clear()
+    {
+        HasWorld = false;
+        _state = new();
+        OnPropertyChanged(string.Empty);
+        NotifyStateReplaced();
     }
 
     /// <summary>Raises a change for every field, after the settings changed underneath.</summary>
@@ -183,7 +210,17 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     /// <summary>What the terrain stage did last, or that it hasn't run.</summary>
-    [ObservableProperty] private string _terrainStatus = "Not run yet.";
+    public string TerrainStatus
+    {
+        get => _state.TerrainStatus;
+        set
+        {
+            if (!SetState(_state.TerrainStatus, value, (state, v) => state.TerrainStatus = v)) return;
+            TerrainStatusShort = null;
+            OnPropertyChanged(nameof(TerrainStatusLine));
+            RefreshDone();
+        }
+    }
 
     /// <summary>
     /// The panel's settings and actions are available. Each control that can't be used while the editor is busy binds
@@ -481,7 +518,17 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     /// <summary>What the wilderness stage did last.</summary>
-    [ObservableProperty] private string _wildernessStatus = "Not run yet.";
+    public string WildernessStatus
+    {
+        get => _state.WildernessStatus;
+        set
+        {
+            if (!SetState(_state.WildernessStatus, value, (state, v) => state.WildernessStatus = v)) return;
+            WildernessStatusShort = null;
+            OnPropertyChanged(nameof(WildernessStatusLine));
+            RefreshDone();
+        }
+    }
 
     public bool HasWilderness => _settings.PlacedWilderness.Count > 0;
     public bool CanRemoveWilderness => CanEdit && HasWilderness;
@@ -557,7 +604,17 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     /// <summary>What the spawns stage did last.</summary>
-    [ObservableProperty] private string _spawnStatus = "Not run yet.";
+    public string SpawnStatus
+    {
+        get => _state.SpawnStatus;
+        set
+        {
+            if (!SetState(_state.SpawnStatus, value, (state, v) => state.SpawnStatus = v)) return;
+            SpawnStatusShort = null;
+            OnPropertyChanged(nameof(SpawnStatusLine));
+            RefreshDone();
+        }
+    }
 
     public bool HasSpawns => _settings.PlacedSpawns.Count > 0;
     public bool CanRemoveSpawns => CanEdit && HasSpawns;
@@ -589,106 +646,76 @@ public sealed partial class GenerateViewModel : ObservableObject
     }
 
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TerrainStatusLine))]
-    private string? _terrainStatusShort;
+    public string? TerrainStatusShort
+    {
+        get => _state.TerrainStatusShort;
+        set => SetState(_state.TerrainStatusShort, value, (state, v) => state.TerrainStatusShort = v, [nameof(TerrainStatusLine)]);
+    }
 
     public string TerrainStatusLine => TerrainStatusShort ?? FirstSentence(TerrainStatus);
 
     public bool TerrainDone => _settings.Done.Contains(GeneratorStage.Terrain);
     public bool TerrainNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Terrain) == StageMark.NothingPlaced;
 
-    partial void OnTerrainStatusChanged(string value)
-    {
-        TerrainStatusShort = null;
-        OnPropertyChanged(nameof(TerrainStatusLine));
-        RefreshDone();
-    }
-
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(TownStatusLine))]
-    private string? _townStatusShort;
+    public string? TownStatusShort
+    {
+        get => _state.TownStatusShort;
+        set => SetState(_state.TownStatusShort, value, (state, v) => state.TownStatusShort = v, [nameof(TownStatusLine)]);
+    }
 
     public string TownStatusLine => TownStatusShort ?? FirstSentence(TownStatus);
 
     public bool TownDone => _settings.Done.Contains(GeneratorStage.TownSites);
     public bool TownNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.TownSites) == StageMark.NothingPlaced;
 
-    partial void OnTownStatusChanged(string value)
-    {
-        TownStatusShort = null;
-        OnPropertyChanged(nameof(TownStatusLine));
-        RefreshDone();
-    }
-
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(FeatureStatusLine))]
-    private string? _featureStatusShort;
+    public string? FeatureStatusShort
+    {
+        get => _state.FeatureStatusShort;
+        set => SetState(_state.FeatureStatusShort, value, (state, v) => state.FeatureStatusShort = v, [nameof(FeatureStatusLine)]);
+    }
 
     public string FeatureStatusLine => FeatureStatusShort ?? FirstSentence(FeatureStatus);
 
     public bool FeatureDone => _settings.Done.Contains(GeneratorStage.Features);
     public bool FeatureNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Features) == StageMark.NothingPlaced;
 
-    partial void OnFeatureStatusChanged(string value)
-    {
-        FeatureStatusShort = null;
-        OnPropertyChanged(nameof(FeatureStatusLine));
-        RefreshDone();
-    }
-
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HighwayStatusLine))]
-    private string? _highwayStatusShort;
+    public string? HighwayStatusShort
+    {
+        get => _state.HighwayStatusShort;
+        set => SetState(_state.HighwayStatusShort, value, (state, v) => state.HighwayStatusShort = v, [nameof(HighwayStatusLine)]);
+    }
 
     public string HighwayStatusLine => PlannedRoads is not null ? RoadPlanSummary : HighwayStatusShort ?? FirstSentence(HighwayStatus);
 
     public bool HighwayDone => _settings.Done.Contains(GeneratorStage.Highways);
     public bool HighwayNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Highways) == StageMark.NothingPlaced;
 
-    partial void OnHighwayStatusChanged(string value)
-    {
-        HighwayStatusShort = null;
-        OnPropertyChanged(nameof(HighwayStatusLine));
-        RefreshDone();
-    }
-
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(WildernessStatusLine))]
-    private string? _wildernessStatusShort;
+    public string? WildernessStatusShort
+    {
+        get => _state.WildernessStatusShort;
+        set => SetState(_state.WildernessStatusShort, value, (state, v) => state.WildernessStatusShort = v, [nameof(WildernessStatusLine)]);
+    }
 
     public string WildernessStatusLine => WildernessStatusShort ?? FirstSentence(WildernessStatus);
 
     public bool WildernessDone => _settings.Done.Contains(GeneratorStage.Wilderness);
     public bool WildernessNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Wilderness) == StageMark.NothingPlaced;
 
-    partial void OnWildernessStatusChanged(string value)
-    {
-        WildernessStatusShort = null;
-        OnPropertyChanged(nameof(WildernessStatusLine));
-        RefreshDone();
-    }
-
     /// <summary>The short line on the selected stage header; null shows the status's first sentence. Cleared when the status changes.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(SpawnStatusLine))]
-    private string? _spawnStatusShort;
+    public string? SpawnStatusShort
+    {
+        get => _state.SpawnStatusShort;
+        set => SetState(_state.SpawnStatusShort, value, (state, v) => state.SpawnStatusShort = v, [nameof(SpawnStatusLine)]);
+    }
 
     public string SpawnStatusLine => SpawnStatusShort ?? FirstSentence(SpawnStatus);
 
     public bool SpawnDone => _settings.Done.Contains(GeneratorStage.Spawns);
     public bool SpawnNothingPlaced => GeneratorPlan.Mark(_settings, GeneratorStage.Spawns) == StageMark.NothingPlaced;
-
-    partial void OnSpawnStatusChanged(string value)
-    {
-        SpawnStatusShort = null;
-        OnPropertyChanged(nameof(SpawnStatusLine));
-        RefreshDone();
-    }
 
     public string StageProgress =>
         $"{GeneratorRunner.Order.Count(stage => GeneratorPlan.IsComplete(_settings, stage))} of {GeneratorRunner.Order.Count} stages complete";
@@ -723,9 +750,54 @@ public sealed partial class GenerateViewModel : ObservableObject
 
     public ObservableCollection<GeneratorPreset> Presets { get; } = [];
 
-    [ObservableProperty] private string _presetName = "";
+    /// <summary>The hint in an empty preset box.</summary>
+    private const string ChoosePreset = "Choose a preset";
+
+    /// <summary>The preset in the World preset box; null when the editor doesn't know which one the world uses.</summary>
+    public GeneratorPreset? SelectedPreset
+    {
+        get => _state.SelectedPreset;
+        set => SetState(_state.SelectedPreset, value, (state, v) => state.SelectedPreset = v, [nameof(HasSelectedPreset), nameof(PresetHint)]);
+    }
+
+    public bool HasSelectedPreset => SelectedPreset is not null;
+    public string PresetHint => HasSelectedPreset ? "" : ChoosePreset;
+
+    public string PresetName
+    {
+        get => _state.PresetName;
+        set => SetState(_state.PresetName, value, (state, v) => state.PresetName = v);
+    }
+
+    /// <summary>The row that asks for a new world preset's name is open.</summary>
+    public bool IsNamingPreset
+    {
+        get => _state.IsNamingPreset;
+        set => SetState(_state.IsNamingPreset, value, (state, v) => state.IsNamingPreset = v);
+    }
 
     public ObservableCollection<TownPreset> TownPresets { get; } = [];
 
-    [ObservableProperty] private string _townPresetName = "";
+    /// <summary>The preset in the Town preset box; null when the town table doesn't come from one the user picked.</summary>
+    public TownPreset? SelectedTownPreset
+    {
+        get => _state.SelectedTownPreset;
+        set => SetState(_state.SelectedTownPreset, value, (state, v) => state.SelectedTownPreset = v, [nameof(HasSelectedTownPreset), nameof(TownPresetHint)]);
+    }
+
+    public bool HasSelectedTownPreset => SelectedTownPreset is not null;
+    public string TownPresetHint => HasSelectedTownPreset ? "" : ChoosePreset;
+
+    public string TownPresetName
+    {
+        get => _state.TownPresetName;
+        set => SetState(_state.TownPresetName, value, (state, v) => state.TownPresetName = v);
+    }
+
+    /// <summary>The row that asks for a new town preset's name is open.</summary>
+    public bool IsNamingTownPreset
+    {
+        get => _state.IsNamingTownPreset;
+        set => SetState(_state.IsNamingTownPreset, value, (state, v) => state.IsNamingTownPreset = v);
+    }
 }

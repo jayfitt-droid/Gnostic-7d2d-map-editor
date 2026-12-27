@@ -255,8 +255,7 @@ public sealed class AppSettingsTests : IDisposable
             Assert.Equal("Hardcore (saved)", preset.Name);
             Assert.Equal(0.4f, preset.Highways.Wiggle);
             Assert.False(preset.Highways.Bridges);
-            Assert.Equal("Hardcore (saved)", s.NewWorld!.PresetName);
-            Assert.Equal(4096, s.NewWorld.Size);
+            Assert.Equal(4096, s.NewWorld!.Size);
             Assert.False(s.Autosave);
             Assert.Equal(300, s.SidePanelWidth);
             Assert.Equal((1200, 800), (s.WindowWidth, s.WindowHeight));
@@ -303,11 +302,13 @@ public sealed class AppSettingsTests : IDisposable
     public void Saving_migrates_a_preset_name_that_an_older_window_wrote_after_the_load()
     {
         var settings = Load();
-        File.WriteAllText(FilePath, """{"GeneratorPresets":[{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore"}}""");
+        File.WriteAllText(FilePath, """{"GeneratorPresets":[{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore","Size":4096}}""");
         Save(settings);
 
         Assert.Equal("Hardcore (saved)", Assert.Single(settings.GeneratorPresets).Name);
-        Assert.Equal("Hardcore (saved)", Saved()["NewWorld"]!["PresetName"]!.GetValue<string>());
+        var newWorld = Saved()["NewWorld"]!.AsObject();
+        Assert.Equal(4096, newWorld["Size"]!.GetValue<int>());
+        Assert.False(newWorld.ContainsKey("PresetName"));
     }
 
     [Fact]

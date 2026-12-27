@@ -104,9 +104,8 @@ public sealed class PresetTests
         var expected = JsonSerializer.SerializeToNode(preset)!;
         expected["Name"] = newName;
 
-        Assert.True(BuiltInPresets.RenameClashes(saved, out var renamed));
+        BuiltInPresets.RenameClashes(saved);
 
-        Assert.Equal(newName, renamed[oldName]);
         Assert.True(JsonNode.DeepEquals(expected, JsonSerializer.SerializeToNode(Assert.Single(saved))));
     }
 
@@ -115,9 +114,8 @@ public sealed class PresetTests
     {
         List<GeneratorPreset> saved = [new() { Name = "My preset" }];
 
-        Assert.False(BuiltInPresets.RenameClashes(saved, out var renamed));
+        BuiltInPresets.RenameClashes(saved);
 
-        Assert.Empty(renamed);
         Assert.Equal("My preset", Assert.Single(saved).Name);
     }
 
@@ -129,10 +127,9 @@ public sealed class PresetTests
             new() { Name = "Hardcore" }, new() { Name = "HARDCORE (saved) " }, new() { Name = "hardcore" },
         ];
 
-        Assert.True(BuiltInPresets.RenameClashes(saved, out var renamed));
+        BuiltInPresets.RenameClashes(saved);
 
         Assert.Equal(new[] { "Hardcore (saved 2)", "HARDCORE (saved) ", "hardcore (saved 3)" }, saved.Select(p => p.Name));
-        Assert.Equal("Hardcore (saved 2)", renamed["hardcore"]);
     }
 
     [Fact]
@@ -246,10 +243,9 @@ public sealed class PresetTests
     [Theory]
     [InlineData("Border towns")]
     [InlineData("Wasteland heavy")]
-    public void Removed_preset_names_fall_back_to_game_defaults(string name)
+    public void Removed_preset_names_are_free_for_saved_presets(string name)
     {
         Assert.False(BuiltInPresets.IsBuiltIn(name));
-        Assert.Equal("Game defaults", NewWorldPreferences.FindPreset(name, BuiltInPresets.All).Name);
     }
 
     [Fact]

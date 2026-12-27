@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.Generate;
 
 namespace MapEditor.App;
@@ -92,20 +91,29 @@ public sealed partial class GenerateViewModel
     }
 
     /// <summary>What the highways stage did last.</summary>
-    [ObservableProperty] private string _highwayStatus = "Not run yet.";
+    public string HighwayStatus
+    {
+        get => _state.HighwayStatus;
+        set
+        {
+            if (!SetState(_state.HighwayStatus, value, (state, v) => state.HighwayStatus = v)) return;
+            HighwayStatusShort = null;
+            OnPropertyChanged(nameof(HighwayStatusLine));
+            RefreshDone();
+        }
+    }
 
     public bool HasHighways => _settings.PlacedRoads.Count > 0;
     public bool CanRemoveRoads => CanEdit && HasHighways;
 
-    public RoadPlan? PlannedRoads { get; private set; }
+    public RoadPlan? PlannedRoads => _state.PlannedRoads;
     public bool HasRoadPlan => PlannedRoads is not null;
     public bool CanEditRoadPlan => CanEdit && HasRoadPlan;
 
     public string RouteSettingsSummary => GenerateSettingsText.RouteSettings(WigglePercent, CausewayMax, SecondRoad);
 
-    private (string? Title, string? Detail) _roadPlanWarning;
-    public string? RoadPlanWarningTitle => _roadPlanWarning.Title;
-    public string? RoadPlanWarningDetail => _roadPlanWarning.Detail;
+    public string? RoadPlanWarningTitle => _state.RoadPlanWarning.Title;
+    public string? RoadPlanWarningDetail => _state.RoadPlanWarning.Detail;
     public string? RoadPlanWarning => RoadPlanWarningTitle is { } title ? $"{title}. {RoadPlanWarningDetail}" : null;
 
     internal void UpdateOpenRoadWarning(IReadOnlyList<(int RoadIndex, RoadPlanPoint End)> openEnds)
@@ -113,10 +121,8 @@ public sealed partial class GenerateViewModel
         var roads = openEnds.Select(end => end.RoadIndex).Distinct().ToArray();
         HighwayKind? kind = roads.Length == 1 ? PlannedRoads?.Roads[roads[0]].Kind : null;
         var warning = GenerateSettingsText.RoadPlanWarning(PlannedRoads?.Unconnected.Length ?? 0, roads.Length, openEnds.Count, kind);
-        if (!SetProperty(ref _roadPlanWarning, warning, nameof(RoadPlanWarning))) return;
-        OnPropertyChanged(nameof(RoadPlanWarningTitle));
-        OnPropertyChanged(nameof(RoadPlanWarningDetail));
-        OnPropertyChanged(nameof(HighwaySelector));
+        SetState(_state.RoadPlanWarning, warning, (state, v) => state.RoadPlanWarning = v,
+            [nameof(RoadPlanWarningTitle), nameof(RoadPlanWarningDetail), nameof(HighwaySelector)], nameof(RoadPlanWarning));
     }
 
     public string RoadPlanSummary
@@ -134,7 +140,7 @@ public sealed partial class GenerateViewModel
         OnPropertyChanged(nameof(CanRemoveRoads));
         if (ReferenceEquals(PlannedRoads, _settings.RoadPlan)) return;
         bool hadPlan = PlannedRoads is not null;
-        PlannedRoads = _settings.RoadPlan;
+        _state.PlannedRoads = _settings.RoadPlan;
         if (PlannedRoads is { } plan)
             HighwayStatus = RoadPlanSummary + "." + (plan.Notes.IsEmpty ? "" : " " + string.Join(" ", plan.Notes));
         else if (hadPlan)

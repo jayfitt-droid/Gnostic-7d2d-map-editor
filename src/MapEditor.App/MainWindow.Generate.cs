@@ -22,21 +22,11 @@ public partial class MainWindow
     private void LoadGeneratorSettings(GeneratorPreset? preset = null)
     {
         if (_world is not { } world) return;
+        bool hasSavedSettings = _projectSettings.Generator is not null;
         var settings = _projectSettings.Generator ??= GeneratorSettings.ForNewWorld(Random.Shared.Next(1, 1_000_000),
             [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land], 35);
-        if (preset is not null)
-        {
-            // Fresh settings already use the game's defaults. Keep their feature rows implicit.
-            if (!ReferenceEquals(preset, BuiltInPresets.All[0])) settings.ApplyNewWorldPreset(preset, _vm.Mixer);
-            var presets = _vm.Generate.Presets;
-            var listed = presets.FirstOrDefault(p => string.Equals(p.Name, preset.Name, StringComparison.OrdinalIgnoreCase));
-            if (listed is null)
-            {
-                presets.Add(preset);
-                listed = preset;
-            }
-            PresetBox.SelectedItem = listed;
-        }
+        // Fresh settings already use the game's defaults. Keep their feature rows implicit.
+        if (preset is not null && !ReferenceEquals(preset, BuiltInPresets.All[0])) settings.ApplyNewWorldPreset(preset, _vm.Mixer);
         if (settings.Towns.Rows.Count == 0) settings.Towns.Rows = TownSiteStage.DefaultRows(_vm.Mixer);
         _townCells = null;
         var g = _vm.Generate;
@@ -44,6 +34,12 @@ public partial class MainWindow
         bool RanEmpty(GeneratorStage stage) => GeneratorPlan.Mark(settings, stage) == StageMark.NothingPlaced;
 
         g.Load(settings, world.Size);
+        if (PresetRules.ShownFor(preset, hasSavedSettings) is { } used)
+        {
+            var listed = g.Presets.FirstOrDefault(p => string.Equals(p.Name, used.Name, StringComparison.OrdinalIgnoreCase));
+            if (listed is null) g.Presets.Add(listed = used);
+            g.SelectedPreset = listed;
+        }
         _vm.SeaLevel = settings.SeaLevel;
         _vm.WaterLevel = settings.SeaLevel;
         g.HasWorld = true;

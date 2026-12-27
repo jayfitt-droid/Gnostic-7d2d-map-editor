@@ -1,4 +1,3 @@
-using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Ops;
@@ -145,9 +144,11 @@ public sealed partial class GenerateViewModel
     // ---- area ----------------------------------------------------------------
 
     /// <summary>Generate the whole map (true) or only <see cref="Area"/>.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(IsArea))]
-    private bool _wholeMap = true;
+    public bool WholeMap
+    {
+        get => _state.WholeMap;
+        set => SetState(_state.WholeMap, value, (state, v) => state.WholeMap = v, [nameof(CanGenerate), nameof(IsArea)]);
+    }
 
     public bool IsArea
     {
@@ -156,9 +157,11 @@ public sealed partial class GenerateViewModel
     }
 
     /// <summary>The tiles to generate when not the whole map, in 256 m tiles (z from the south).</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(CanGenerate), nameof(AreaText))]
-    private GridRect? _area;
+    public GridRect? Area
+    {
+        get => _state.Area;
+        set => SetState(_state.Area, value, (state, v) => state.Area = v, [nameof(CanGenerate), nameof(AreaText)]);
+    }
 
     public string AreaText => Area is { } a
         ? $"{(a.X1 - a.X0) * TerrainStage.TileSize} × {(a.Z1 - a.Z0) * TerrainStage.TileSize} m ({(a.X1 - a.X0) * (a.Z1 - a.Z0)} tiles)"
@@ -167,5 +170,9 @@ public sealed partial class GenerateViewModel
     // ---- tile types -----------------------------------------------------------
 
     /// <summary>The types the last terrain run gave each tile.</summary>
-    public TerrainType[]? LastPlan { get; set; }
+    public TerrainType[]? LastPlan
+    {
+        get => _state.LastPlan;
+        set => _state.LastPlan = value;
+    }
 }

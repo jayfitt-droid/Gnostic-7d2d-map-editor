@@ -19,7 +19,7 @@ public partial class NewWorldDialog : Window
         DialogAppearance.SetIsModernTheme(this, isModernTheme);
         InitializeComponent();
         DialogMonitorFit.Attach(this);
-        var settings = (preferences ?? new NewWorldPreferences()).Normalize(biomes, presets);
+        var settings = (preferences ?? new NewWorldPreferences()).Normalize(biomes);
         var sizes = NewWorldPreferences.Sizes.ToList();
         NameBox.Text = "My World";
         SizeBox.ItemsSource = sizes.Select(SizeLabel).ToList();
@@ -32,7 +32,7 @@ public partial class NewWorldDialog : Window
         KeepGroundBox.Unchecked += KeepGroundChanged;
         SeedBox.Text = NewSeed().ToString(CultureInfo.InvariantCulture);
         PresetBox.ItemsSource = presets;
-        PresetBox.SelectedItem = NewWorldPreferences.FindPreset(settings.PresetName, presets);
+        PresetBox.SelectedItem = BuiltInPresets.All[0];
 
         var choices = AvailableBiomes(biomes).ToList();
         BiomeBox.ItemsSource = choices;
@@ -197,7 +197,6 @@ public partial class NewWorldDialog : Window
             Layout = ((BiomeLayoutChoice)LayoutBox.SelectedItem).Kind,
             BiomeBlendWidth = (int)BlendBordersSlider.Value,
             BiomeShares = _shares.Rows.ToDictionary(s => s.Name, s => s.Weight),
-            PresetName = Preset.Name,
             BaseHeight = Options.BaseHeight,
             SeaLevel = Options.SeaLevel,
             KeepGroundHeight = Options.KeepGroundHeight,

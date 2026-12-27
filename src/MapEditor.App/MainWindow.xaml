@@ -2712,6 +2712,23 @@
                                     <Setter Property="FontSize" Value="13" />
                                     <Setter Property="TextWrapping" Value="Wrap" />
                                 </Style>
+                                <!-- Lies over an empty preset box, where the box draws its own text. The right margin leaves room for the arrow. -->
+                                <Style x:Key="PresetBoxHint" TargetType="TextBlock">
+                                    <Setter Property="Foreground" Value="{DynamicResource TextFillColorSecondaryBrush}" />
+                                    <Setter Property="TextTrimming" Value="CharacterEllipsis" />
+                                    <Setter Property="VerticalAlignment" Value="Center" />
+                                    <Setter Property="IsHitTestVisible" Value="False" />
+                                    <Setter Property="FontSize" Value="14" />
+                                    <Setter Property="Margin" Value="12,0,32,2" />
+                                </Style>
+                                <Style x:Key="PresetSummary" TargetType="TextBlock" BasedOn="{StaticResource SettingsHint}">
+                                    <Setter Property="Margin" Value="0,8,0,0" />
+                                    <Style.Triggers>
+                                        <Trigger Property="Text" Value="">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
                                 <Style x:Key="SettingsSegments" TargetType="UniformGrid">
                                     <Setter Property="Columns" Value="2" />
                                     <Setter Property="Background" Value="{DynamicResource SubtleFillColorSecondaryBrush}" />
@@ -3080,12 +3097,17 @@
                                                             </Button.ContextMenu>
                                                         </Button>
                                                         <Button DockPanel.Dock="Right" MinWidth="60" Content="Use" Margin="8,0,0,0" Click="PresetUse_Click"
+                                                                IsEnabled="{Binding Generate.HasSelectedPreset}"
                                                                 ToolTip="Take the chosen preset's settings. The seeds and edges stay this world's." />
-                                                        <ComboBox x:Name="PresetBox" ItemsSource="{Binding Generate.Presets}" DisplayMemberPath="Name" MinWidth="0"
-                                                                  HorizontalAlignment="Stretch" AutomationProperties.Name="World preset" />
+                                                        <Grid>
+                                                            <ComboBox x:Name="PresetBox" ItemsSource="{Binding Generate.Presets}" SelectedItem="{Binding Generate.SelectedPreset}"
+                                                                      DisplayMemberPath="Name" MinWidth="0" HorizontalAlignment="Stretch" AutomationProperties.Name="World preset"
+                                                                      AutomationProperties.HelpText="{Binding Generate.PresetHint}" />
+                                                            <local:SightedHint Text="{Binding Generate.PresetHint}" Style="{StaticResource PresetBoxHint}" />
+                                                        </Grid>
                                                     </DockPanel>
-                                                    <TextBlock Text="{Binding SelectedItem.Summary, ElementName=PresetBox}" Style="{StaticResource SettingsHint}" Margin="0,8,0,0" />
-                                                    <DockPanel x:Name="PresetNameEditor" Margin="0,8,0,0" Visibility="Collapsed" PreviewKeyDown="PresetNameEditor_PreviewKeyDown">
+                                                    <TextBlock Text="{Binding Generate.SelectedPreset.Summary}" Style="{StaticResource PresetSummary}" />
+                                                    <DockPanel x:Name="PresetNameEditor" Margin="0,8,0,0" Visibility="{Binding Generate.IsNamingPreset, Converter={StaticResource BoolToVisibility}}" PreviewKeyDown="PresetNameEditor_PreviewKeyDown">
                                                         <Button DockPanel.Dock="Right" Content="Cancel" Padding="6,4" MinWidth="0" Margin="8,0,0,0" Click="PresetCancel_Click" />
                                                         <Button DockPanel.Dock="Right" Content="Save" Padding="6,4" MinWidth="0" Margin="8,0,0,0" Click="PresetSave_Click"
                                                                 ToolTip="Save the settings under this name" />
@@ -3540,11 +3562,16 @@
                                                         </Button.ContextMenu>
                                                     </Button>
                                                     <Button DockPanel.Dock="Right" MinWidth="60" Content="Use" Margin="8,0,0,0" Click="TownPresetUse_Click"
+                                                            IsEnabled="{Binding Generate.HasSelectedTownPreset}"
                                                             ToolTip="Take the chosen preset's town settings. The town seed stays the same." />
-                                                    <ComboBox x:Name="TownPresetBox" ItemsSource="{Binding Generate.TownPresets}" DisplayMemberPath="Name" MinWidth="0"
-                                                              HorizontalAlignment="Stretch" AutomationProperties.Name="Town preset" />
+                                                    <Grid>
+                                                        <ComboBox x:Name="TownPresetBox" ItemsSource="{Binding Generate.TownPresets}" SelectedItem="{Binding Generate.SelectedTownPreset}"
+                                                                  DisplayMemberPath="Name" MinWidth="0" HorizontalAlignment="Stretch" AutomationProperties.Name="Town preset"
+                                                                  AutomationProperties.HelpText="{Binding Generate.TownPresetHint}" />
+                                                        <local:SightedHint Text="{Binding Generate.TownPresetHint}" Style="{StaticResource PresetBoxHint}" />
+                                                    </Grid>
                                                 </DockPanel>
-                                                <DockPanel x:Name="TownPresetNameEditor" Margin="0,8,0,0" Visibility="Collapsed" PreviewKeyDown="PresetNameEditor_PreviewKeyDown">
+                                                <DockPanel x:Name="TownPresetNameEditor" Margin="0,8,0,0" Visibility="{Binding Generate.IsNamingTownPreset, Converter={StaticResource BoolToVisibility}}" PreviewKeyDown="PresetNameEditor_PreviewKeyDown">
                                                     <Button DockPanel.Dock="Right" Content="Cancel" Padding="6,4" MinWidth="0" Margin="8,0,0,0" Click="TownPresetCancel_Click" />
                                                     <Button DockPanel.Dock="Right" Content="Save" Padding="6,4" MinWidth="0" Margin="8,0,0,0" Click="TownPresetSave_Click"
                                                             ToolTip="Save the settings under this name" />

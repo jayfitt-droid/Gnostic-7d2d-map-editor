@@ -3,7 +3,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Generate;
 
-/// <summary>The last accepted New World settings. The name and seed belong to each world.</summary>
+/// <summary>The last accepted New World settings. The name and seed belong to each world, and each starts from Game defaults.</summary>
 public sealed record NewWorldPreferences
 {
     private static readonly LandShape DefaultShape = new();
@@ -23,20 +23,12 @@ public sealed record NewWorldPreferences
     public BiomeLayoutKind Layout { get; init; } = BiomeLayoutKind.CenterForest;
     public int BiomeBlendWidth { get; init; }
     public Dictionary<string, int> BiomeShares { get; init; } = [];
-    public string PresetName { get; init; } = BuiltInPresets.All[0].Name;
     public float BaseHeight { get; init; } = 35;
     public int SeaLevel { get; init; } = StampOp.DefaultWaterLevel;
     public bool KeepGroundHeight { get; init; }
     public EdgeStyle[] Edges { get; init; } = [EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land, EdgeStyle.Land];
 
-    public static GeneratorPreset FindPreset(string? name, IEnumerable<GeneratorPreset> presets) =>
-        presets.FirstOrDefault(p => string.Equals(p.Name, name, StringComparison.OrdinalIgnoreCase))
-        ?? BuiltInPresets.All[0];
-
-    public NewWorldPreferences FollowPresetRename(IReadOnlyDictionary<string, string> renamed) =>
-        renamed.TryGetValue(PresetName, out var name) ? this with { PresetName = name } : this;
-
-    public NewWorldPreferences Normalize(BiomeTable biomes, IEnumerable<GeneratorPreset> presets)
+    public NewWorldPreferences Normalize(BiomeTable biomes)
     {
         var defaults = new NewWorldPreferences();
         var shape = Enum.IsDefined(Shape) ? Shape : defaults.Shape;
@@ -65,7 +57,6 @@ public sealed record NewWorldPreferences
                 ? Layout : defaults.Layout,
             BiomeBlendWidth = BiomeBlendWidth is >= 0 and <= 256 ? BiomeBlendWidth : defaults.BiomeBlendWidth,
             BiomeShares = weights,
-            PresetName = FindPreset(PresetName, presets).Name,
             BaseHeight = BaseHeight is >= 2 and <= 250 ? BaseHeight : defaults.BaseHeight,
             SeaLevel = SeaLevel is >= GeneratorSettings.MinSeaLevel and <= GeneratorSettings.MaxSeaLevel ? SeaLevel : defaults.SeaLevel,
             Edges = Edges is { Length: 4 }

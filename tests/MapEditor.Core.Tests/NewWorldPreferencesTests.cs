@@ -1,36 +1,31 @@
 using System.Text.Json;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
 public sealed class NewWorldPreferencesTests
 {
-    [Theory]
-    [InlineData("HARDCORE", "Hardcore (saved)")]
-    [InlineData("My preset", "My preset")]
-    public void Remembered_name_follows_a_saved_preset_rename(string oldName, string newName)
-    {
-        List<GeneratorPreset> saved = [new() { Name = "Hardcore" }];
-        var preferences = new NewWorldPreferences { PresetName = oldName, Size = 8192 };
-        BuiltInPresets.RenameClashes(saved, out var renamed);
-
-        var result = preferences.FollowPresetRename(renamed);
-
-        Assert.Equal(preferences with { PresetName = newName }, result);
-    }
-
     [Fact]
-    public void Remembered_name_stays_on_the_preset_that_already_has_the_saved_suffix()
+    public void Old_settings_with_a_preset_name_keep_every_other_value()
     {
-        List<GeneratorPreset> saved = [new() { Name = "Hardcore" }, new() { Name = "Hardcore (saved)" }];
-        var preferences = new NewWorldPreferences { PresetName = "Hardcore (saved)" };
+        var expected = new NewWorldPreferences
+        {
+            Size = 8192, Shape = LandShapeKind.Archipelago, Islands = 9, BiomeName = "snow", BiomeBlendWidth = 64,
+            BaseHeight = 42.5f, SeaLevel = 50, KeepGroundHeight = true,
+        };
+        var old = JsonSerializer.SerializeToNode(expected)!.AsObject();
+        old["PresetName"] = "Many cities";
+        var notes = new List<string>();
 
-        var result = BuiltInPresets.MigrateSavedPresetNames(saved, preferences);
+        var loaded = TolerantJson.Read<NewWorldPreferences>(old.ToJsonString(), notes)!;
 
-        Assert.Equal("Hardcore (saved 2)", saved[0].Name);
-        Assert.Equal("Hardcore (saved)", result!.PresetName);
+        Assert.Empty(notes);
+        Assert.Equal(expected with { BiomeShares = loaded.BiomeShares, Edges = loaded.Edges }, loaded);
+        Assert.Equal(expected.Edges, loaded.Edges);
+        Assert.False(JsonSerializer.SerializeToNode(loaded)!.AsObject().ContainsKey("PresetName"));
     }
 
     [Theory]
@@ -42,7 +37,7 @@ public sealed class NewWorldPreferencesTests
     {
         var preferences = new NewWorldPreferences { SeaLevel = saved, KeepGroundHeight = true };
 
-        var result = preferences.Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
+        var result = preferences.Normalize(BiomeTable.Vanilla);
 
         Assert.Equal(expected, result.SeaLevel);
         Assert.True(result.KeepGroundHeight);
@@ -59,7 +54,7 @@ public sealed class NewWorldPreferencesTests
     {
         var saved = JsonSerializer.Deserialize<NewWorldPreferences>(json)!;
 
-        Assert.Equal(expected, saved.Normalize(BiomeTable.Vanilla, BuiltInPresets.All).BiomeBlendWidth);
+        Assert.Equal(expected, saved.Normalize(BiomeTable.Vanilla).BiomeBlendWidth);
     }
 
     [Fact]
@@ -76,12 +71,11 @@ public sealed class NewWorldPreferencesTests
             BiomeName = "underwater",
             Layout = BiomeLayoutKind.PerIsland,
             BiomeShares = new() { ["pine_forest"] = 51, ["snow"] = 5, ["removed_biome"] = 20 },
-            PresetName = "Deleted preset",
             BaseHeight = float.NaN,
             Edges = [EdgeStyle.None, (EdgeStyle)99, EdgeStyle.Water, EdgeStyle.Land],
         };
 
-        var result = settings.Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
+        var result = settings.Normalize(BiomeTable.Vanilla);
 
         Assert.Equal(6144, result.Size);
         Assert.Equal(LandShapeKind.Edges, result.Shape);
@@ -94,16 +88,13 @@ public sealed class NewWorldPreferencesTests
         Assert.Equal(13, result.BiomeShares["pine_forest"]);
         Assert.Equal(5, result.BiomeShares["snow"]);
         Assert.DoesNotContain("removed_biome", result.BiomeShares.Keys);
-        Assert.Equal("Game defaults", result.PresetName);
         Assert.Equal(35f, result.BaseHeight);
         Assert.Equal(new[] { EdgeStyle.None, EdgeStyle.Land, EdgeStyle.Water, EdgeStyle.Land }, result.Edges);
     }
 
     [Fact]
-    public void Keeps_valid_choices_and_finds_user_presets_without_matching_case()
+    public void Keeps_valid_choices()
     {
-        var custom = new GeneratorPreset { Name = "My preset" };
-        GeneratorPreset[] presets = [.. BuiltInPresets.All, custom];
         var settings = new NewWorldPreferences
         {
             Size = 8192,
@@ -116,15 +107,13 @@ public sealed class NewWorldPreferencesTests
             BiomeName = "snow",
             Layout = BiomeLayoutKind.PerIsland,
             BiomeShares = new() { ["pine_forest"] = 0, ["snow"] = 50 },
-            PresetName = "MY PRESET",
             BaseHeight = 42.5f,
             Edges = [EdgeStyle.None, EdgeStyle.Water, EdgeStyle.Water, EdgeStyle.Land],
         };
 
-        var result = settings.Normalize(BiomeTable.Vanilla, presets);
+        var result = settings.Normalize(BiomeTable.Vanilla);
 
-        Assert.Same(custom, NewWorldPreferences.FindPreset(settings.PresetName, presets));
-        Assert.Equal(settings with { PresetName = custom.Name, BiomeShares = result.BiomeShares, Edges = result.Edges }, result);
+        Assert.Equal(settings with { BiomeShares = result.BiomeShares, Edges = result.Edges }, result);
         Assert.Equal(settings.Edges, result.Edges);
         Assert.Equal(0, result.BiomeShares["pine_forest"]);
         Assert.Equal(50, result.BiomeShares["snow"]);
@@ -139,7 +128,7 @@ public sealed class NewWorldPreferencesTests
             Edges = [EdgeStyle.Water],
         };
 
-        var result = settings.Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
+        var result = settings.Normalize(BiomeTable.Vanilla);
 
         foreach (var biome in BiomeLayout.DefaultShares(BiomeTable.Vanilla))
             Assert.Equal(biome.Weight, result.BiomeShares[biome.Name]);

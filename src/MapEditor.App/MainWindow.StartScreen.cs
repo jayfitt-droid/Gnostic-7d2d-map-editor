@@ -37,10 +37,8 @@ public partial class MainWindow
 
     private void RefreshQuickWorldPresets()
     {
-        var selectedName = (QuickWorldPreset.SelectedItem as GeneratorPreset)?.Name;
-        var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
-        QuickWorldPreset.ItemsSource = presets;
-        QuickWorldPreset.SelectedItem = NewWorldPreferences.FindPreset(selectedName, presets);
+        QuickWorldPreset.ItemsSource = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
+        QuickWorldPreset.SelectedItem = BuiltInPresets.All[0];
     }
 
     private async void QuickWorld_Executed(object sender, ExecutedRoutedEventArgs e)

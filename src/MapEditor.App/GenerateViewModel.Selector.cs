@@ -4,15 +4,13 @@ namespace MapEditor.App;
 
 public partial class GenerateViewModel
 {
-    private int _openStage = 1;
-
     /// <summary>The selected Generate stage, from 1 to 6.</summary>
     public int OpenStage
     {
-        get => _openStage;
+        get => _state.OpenStage;
         set
         {
-            if (value is >= 1 and <= 6) SetProperty(ref _openStage, value);
+            if (value is >= 1 and <= 6) SetState(_state.OpenStage, value, (state, v) => state.OpenStage = v);
         }
     }
 
