@@ -1,5 +1,4 @@
 using System.Collections.ObjectModel;
-using CommunityToolkit.Mvvm.ComponentModel;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 
@@ -75,15 +74,31 @@ public sealed partial class GenerateViewModel
     public IReadOnlyList<FeatureKind> FeatureKinds { get; } = FeatureStage.Order;
 
     /// <summary>What a click on empty ground places with the Place features tool.</summary>
-    [ObservableProperty] private FeatureKind _placeKind = FeatureKind.Lake;
+    public FeatureKind PlaceKind
+    {
+        get => _state.PlaceKind;
+        set => SetState(_state.PlaceKind, value, (state, v) => state.PlaceKind = v);
+    }
 
     /// <summary>What the features stage did last.</summary>
-    [ObservableProperty] private string _featureStatus = "Not run yet.";
+    public string FeatureStatus
+    {
+        get => _state.FeatureStatus;
+        set
+        {
+            if (!SetState(_state.FeatureStatus, value, (state, v) => state.FeatureStatus = v)) return;
+            FeatureStatusShort = null;
+            OnPropertyChanged(nameof(FeatureStatusLine));
+            RefreshDone();
+        }
+    }
 
     /// <summary>The feature picked on the map.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasSelectedFeature), nameof(SelectedFeatureText))]
-    private Feature? _selectedFeature;
+    public Feature? SelectedFeature
+    {
+        get => _state.SelectedFeature;
+        set => SetState(_state.SelectedFeature, value, (state, v) => state.SelectedFeature = v, [nameof(HasSelectedFeature), nameof(SelectedFeatureText)]);
+    }
 
     public bool HasSelectedFeature => SelectedFeature is not null;
 

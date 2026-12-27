@@ -231,6 +231,8 @@ public partial class MainWindow
         if (_projectSettings.Generator is not { } gen) return;
         gen.Towns.Rows = TownSiteStage.DefaultRows(_vm.Mixer);
         _vm.Generate.RefreshTownRows();
+        // The table no longer comes from a preset.
+        _vm.Generate.SelectedTownPreset = null;
         MarkSettingsChanged();
     }
 

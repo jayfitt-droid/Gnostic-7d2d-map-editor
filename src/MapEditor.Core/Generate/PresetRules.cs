@@ -4,6 +4,13 @@ public enum PresetNameRefusal { None, Empty, BuiltIn, AlreadySaved }
 
 public static class PresetRules
 {
+    /// <summary>
+    /// The preset that the World preset box shows for a newly shown world, or null for none. Settings that weren't saved
+    /// are made with the game's numbers. For saved ones, the editor doesn't know which preset they came from.
+    /// </summary>
+    public static GeneratorPreset? ShownFor(GeneratorPreset? madeWith, bool hasSavedSettings) =>
+        madeWith ?? (hasSavedSettings ? null : BuiltInPresets.All[0]);
+
     public static bool CanChange(GeneratorPreset? selected) => selected is { BuiltIn: false };
 
     public static bool CanChange(TownPreset? selected) => selected is not null;

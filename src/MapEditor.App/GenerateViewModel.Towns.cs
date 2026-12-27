@@ -59,9 +59,11 @@ public sealed partial class GenerateViewModel
     /// <summary>One row per township in the settings, for the panel's table.</summary>
     public ObservableCollection<TownRowViewModel> TownRows { get; } = [];
 
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(ShowTownCountAndSize))]
-    private bool _showTownSpacing;
+    public bool ShowTownSpacing
+    {
+        get => _state.ShowTownSpacing;
+        set => SetState(_state.ShowTownSpacing, value, (state, v) => state.ShowTownSpacing = v, [nameof(ShowTownCountAndSize)]);
+    }
 
     public bool ShowTownCountAndSize
     {
@@ -150,14 +152,18 @@ public sealed partial class GenerateViewModel
     }
 
     /// <summary>The towns planned and not yet built, as the map shows them.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText))]
-    private IReadOnlyList<PlannedTown> _planned = [];
+    public IReadOnlyList<PlannedTown> Planned
+    {
+        get => _state.Planned;
+        set => SetState(_state.Planned, value, (state, v) => state.Planned = v, [nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText)]);
+    }
 
     /// <summary>The POI groups planned and not yet built, as the map shows them.</summary>
-    [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText))]
-    private IReadOnlyList<GroupSite> _plannedGroups = [];
+    public IReadOnlyList<GroupSite> PlannedGroups
+    {
+        get => _state.PlannedGroups;
+        set => SetState(_state.PlannedGroups, value, (state, v) => state.PlannedGroups = v, [nameof(HasPlan), nameof(CanEditTownPlan), nameof(PlanText)]);
+    }
 
     /// <summary>Shows a town plan with the saved sites of its groups.</summary>
     internal void ShowPlan(IReadOnlyList<PlannedTown> towns)
@@ -191,5 +197,15 @@ public sealed partial class GenerateViewModel
         Planned.Sum(t => t.Plan.PoiCount + (t.Plan.Outskirts?.Lots.Count ?? 0)), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);
 
     /// <summary>What the town sites stage did last.</summary>
-    [ObservableProperty] private string _townStatus = "Not run yet.";
+    public string TownStatus
+    {
+        get => _state.TownStatus;
+        set
+        {
+            if (!SetState(_state.TownStatus, value, (state, v) => state.TownStatus = v)) return;
+            TownStatusShort = null;
+            OnPropertyChanged(nameof(TownStatusLine));
+            RefreshDone();
+        }
+    }
 }

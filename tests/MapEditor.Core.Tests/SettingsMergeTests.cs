@@ -158,7 +158,7 @@ public sealed class SettingsMergeTests
     {
         var presets = settings["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
         var preferences = settings["NewWorld"]?.Deserialize<NewWorldPreferences>();
-        preferences = BuiltInPresets.MigrateSavedPresetNames(presets, preferences);
+        BuiltInPresets.RenameClashes(presets);
         var migrated = (JsonObject)settings.DeepClone();
         migrated["GeneratorPresets"] = JsonSerializer.SerializeToNode(presets);
         migrated["NewWorld"] = JsonSerializer.SerializeToNode(preferences);
@@ -172,7 +172,6 @@ public sealed class SettingsMergeTests
         var oldFile = new JsonObject
         {
             ["GeneratorPresets"] = JsonSerializer.SerializeToNode(new[] { preset, new GeneratorPreset { Name = "Other" } }),
-            ["NewWorld"] = JsonSerializer.SerializeToNode(new NewWorldPreferences { PresetName = "HARDCORE" }),
         };
         var baseline = MigrateSavedPresets(oldFile);
 
@@ -181,7 +180,6 @@ public sealed class SettingsMergeTests
         var stored = merged["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
         Assert.Equal(new[] { "Hardcore (saved)", "Other" }, stored.Select(p => p.Name));
         Assert.Equal(0.4f, stored[0].Highways.Wiggle);
-        Assert.Equal("Hardcore (saved)", merged["NewWorld"]!["PresetName"]!.GetValue<string>());
     }
 
     [Theory]
@@ -189,7 +187,7 @@ public sealed class SettingsMergeTests
     [InlineData(true)]
     public void Stale_migrated_window_keeps_other_windows_preset_and_new_world_changes(bool deletePreset)
     {
-        var oldFile = Parse("""{"GeneratorPresets":[{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore"}}""");
+        var oldFile = Parse("""{"GeneratorPresets":[{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore","Size":4096}}""");
         var baseline = MigrateSavedPresets(oldFile);
         var otherWindow = MigrateSavedPresets(oldFile);
         var presets = otherWindow["GeneratorPresets"]!.AsArray();
@@ -202,7 +200,6 @@ public sealed class SettingsMergeTests
         {
             Size = 8192,
             Shape = LandShapeKind.Archipelago,
-            PresetName = "Road trip",
         });
         var latest = SettingsMerge.Merge(baseline, otherWindow, MigrateSavedPresets(oldFile), maxRecentFiles: 10);
 
@@ -217,14 +214,16 @@ public sealed class SettingsMergeTests
     {
         var baseline = MigrateSavedPresets(Parse("""{"GeneratorPresets":[{"Name":"Hardcore (saved)"}]}"""));
         var latest = Parse("""
-            {"GeneratorPresets":[{"Name":"Hardcore (saved)"},{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore"}}
+            {"GeneratorPresets":[{"Name":"Hardcore (saved)"},{"Name":"Hardcore"}],"NewWorld":{"PresetName":"Hardcore","Size":4096}}
             """);
 
         var merged = SettingsMerge.Merge(baseline, baseline, MigrateSavedPresets(latest), maxRecentFiles: 10);
 
         var stored = merged["GeneratorPresets"]!.Deserialize<List<GeneratorPreset>>()!;
         Assert.Equal(new[] { "Hardcore (saved)", "Hardcore (saved 2)" }, stored.Select(p => p.Name));
-        Assert.Equal("Hardcore (saved 2)", merged["NewWorld"]!["PresetName"]!.GetValue<string>());
+        // The preset name of an older version goes; the rest of the remembered settings stays.
+        Assert.Equal(4096, merged["NewWorld"]!["Size"]!.GetValue<int>());
+        Assert.False(merged["NewWorld"]!.AsObject().ContainsKey("PresetName"));
     }
 
     [Fact]
@@ -235,7 +234,6 @@ public sealed class SettingsMergeTests
         mine["NewWorld"] = JsonSerializer.SerializeToNode(new NewWorldPreferences
         {
             Size = 8192,
-            PresetName = "Frontier",
             BiomeShares = new() { ["pine_forest"] = 30 },
         });
         var latest = Parse("""{"WindowWidth":1000}""");
@@ -246,7 +244,6 @@ public sealed class SettingsMergeTests
 
         Assert.Equal(1000, staleSave["WindowWidth"]!.GetValue<int>());
         Assert.Equal(8192, saved.Size);
-        Assert.Equal("Frontier", saved.PresetName);
         Assert.Equal(30, saved.BiomeShares["pine_forest"]);
     }
 

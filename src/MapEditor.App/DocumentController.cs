@@ -182,8 +182,7 @@ internal sealed class DocumentController
         _settings.NewWorld = (_settings.NewWorld ?? new NewWorldPreferences()) with { Size = size };
         _settings.Save();
 
-        var presets = BuiltInPresets.All.Concat(_settings.GeneratorPresets).ToList();
-        var preset = NewWorldPreferences.FindPreset(_settings.NewWorld?.PresetName, presets);
+        var preset = BuiltInPresets.All[0];
         var options = NewWorldGenerator.PresetOptions(_vm.Biomes, LandShapeKind.Drawn, size, preset);
         return new NewWorldRequest(options, preset, Generate: false, OfferTour: TourOffer.ForNewWorld(false));
     }

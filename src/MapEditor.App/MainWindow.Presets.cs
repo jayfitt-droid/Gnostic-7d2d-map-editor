@@ -7,17 +7,18 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
-    private void LoadTownPresets()
+    /// <summary>Fills the Town preset list again, and selects the preset named <paramref name="selected"/>.</summary>
+    private void LoadTownPresets(string? selected = null)
     {
         var presets = _vm.Generate.TownPresets;
         presets.Clear();
         foreach (var preset in _settings.TownPresets) presets.Add(preset);
-        TownPresetBox.SelectedIndex = presets.Count > 0 ? 0 : -1;
+        _vm.Generate.SelectedTownPreset = presets.FirstOrDefault(p => p.Name.Equals(selected, StringComparison.OrdinalIgnoreCase));
     }
 
     private void TownPresetUse_Click(object sender, RoutedEventArgs e)
     {
-        if (TownPresetBox.SelectedItem is not TownPreset preset || _projectSettings.Generator is not { } gen) return;
+        if (_vm.Generate.SelectedTownPreset is not { } preset || _projectSettings.Generator is not { } gen) return;
         preset.ApplyTo(gen.Towns, _vm.Mixer);
         _vm.Generate.RefreshTownSettings();
         MarkSettingsChanged();
@@ -56,31 +57,21 @@ public partial class MainWindow
             _vm.Status = $"A saved {kind} already uses that name in another editor window. Use Replace saved preset there or pick another name.";
             return;
         }
-        ReloadPresetSelection(town, name);
+        LoadPresetList(town, name);
         ClosePresetNameEditor(town);
         _vm.Status = saved ? $"Saved the {kind} {name}."
             : $"Added the {kind} {name}, but couldn't save the editor's settings, so it will be lost when the editor closes. Details are in crash.log.";
     }
 
-    private void ReloadPresetSelection(bool town, string name)
+    private void LoadPresetList(bool town, string selected)
     {
-        if (town)
-        {
-            LoadTownPresets();
-            TownPresetBox.SelectedItem = _vm.Generate.TownPresets.FirstOrDefault(p =>
-                p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        }
-        else
-        {
-            LoadPresets();
-            PresetBox.SelectedItem = _vm.Generate.Presets.FirstOrDefault(p =>
-                p.Name.Equals(name, StringComparison.OrdinalIgnoreCase));
-        }
+        if (town) LoadTownPresets(selected);
+        else LoadPresets(selected);
     }
 
     private void TownPresetReplace_Click(object sender, RoutedEventArgs e)
     {
-        if (!_vm.Generate.CanEdit || TownPresetBox.SelectedItem is not TownPreset preset ||
+        if (!_vm.Generate.CanEdit || _vm.Generate.SelectedTownPreset is not { } preset ||
             !PresetRules.CanChange(preset) || _projectSettings.Generator is not { } gen) return;
         int index = _settings.TownPresets.FindIndex(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
@@ -94,7 +85,7 @@ public partial class MainWindow
 
     private void PresetReplace_Click(object sender, RoutedEventArgs e)
     {
-        if (!_vm.Generate.CanEdit || PresetBox.SelectedItem is not GeneratorPreset preset || !PresetRules.CanChange(preset)) return;
+        if (!_vm.Generate.CanEdit || _vm.Generate.SelectedPreset is not { } preset || !PresetRules.CanChange(preset)) return;
         int index = _settings.GeneratorPresets.FindIndex(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
         if (index < 0)
         {
@@ -108,7 +99,7 @@ public partial class MainWindow
     private void SaveReplacement(bool town, string name)
     {
         bool saved = _settings.Save();
-        ReloadPresetSelection(town, name);
+        LoadPresetList(town, name);
         string kind = town ? "town preset" : "preset";
         _vm.Status = saved ? $"Replaced the {kind} {name}."
             : $"Replaced the {kind} {name} for this session, but couldn't save the editor's settings. Details are in crash.log.";
@@ -116,7 +107,7 @@ public partial class MainWindow
 
     private void TownPresetDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (!_vm.Generate.CanEdit || TownPresetBox.SelectedItem is not TownPreset preset || !PresetRules.CanChange(preset)) return;
+        if (!_vm.Generate.CanEdit || _vm.Generate.SelectedTownPreset is not { } preset || !PresetRules.CanChange(preset)) return;
         _settings.TownPresets.RemoveAll(p => p.Name.Equals(preset.Name, StringComparison.OrdinalIgnoreCase));
         bool saved = _settings.Save();
         LoadTownPresets();
@@ -124,19 +115,22 @@ public partial class MainWindow
             : $"Removed the town preset {preset.Name}, but couldn't save the editor's settings. Details are in crash.log.";
     }
 
-    private void LoadPresets()
+    /// <summary>Fills the World preset list again, and selects the preset named <paramref name="selected"/>.</summary>
+    private void LoadPresets(string? selected = null)
     {
         var presets = _vm.Generate.Presets;
         presets.Clear();
         foreach (var p in BuiltInPresets.All) presets.Add(p);
         foreach (var p in _settings.GeneratorPresets) presets.Add(p);
-        PresetBox.SelectedIndex = 0;
+        _vm.Generate.SelectedPreset = presets.FirstOrDefault(p => p.Name.Equals(selected, StringComparison.OrdinalIgnoreCase));
     }
 
     private void PresetUse_Click(object sender, RoutedEventArgs e)
     {
-        if (PresetBox.SelectedItem is not GeneratorPreset preset) return;
+        if (_vm.Generate.SelectedPreset is not { } preset) return;
         _vm.Generate.Settings.Apply(preset, _vm.Mixer);
+        // The town table now comes from the world preset.
+        _vm.Generate.SelectedTownPreset = null;
         _vm.Generate.RefreshTownRows();
         _vm.Generate.RefreshFeatureRows(_vm.Mixer);
         _vm.Generate.Refresh();
@@ -149,8 +143,8 @@ public partial class MainWindow
         if (sender is ContextMenu menu)
         {
             menu.Tag = _vm.Generate.CanEdit && (ReferenceEquals(menu.PlacementTarget, TownPresetActions)
-                ? PresetRules.CanChange(TownPresetBox.SelectedItem as TownPreset)
-                : PresetRules.CanChange(PresetBox.SelectedItem as GeneratorPreset));
+                ? PresetRules.CanChange(_vm.Generate.SelectedTownPreset)
+                : PresetRules.CanChange(_vm.Generate.SelectedPreset));
         }
     }
 
@@ -161,9 +155,9 @@ public partial class MainWindow
     private void ShowPresetNameEditor(bool town)
     {
         if (!_vm.Generate.CanEdit) return;
-        var editor = town ? TownPresetNameEditor : PresetNameEditor;
         var nameBox = town ? TownPresetNameBox : PresetNameBox;
-        editor.Visibility = Visibility.Visible;
+        if (town) _vm.Generate.IsNamingTownPreset = true;
+        else _vm.Generate.IsNamingPreset = true;
         // The menu has to finish closing before focus can move back into the panel.
         _ = Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, () =>
         {
@@ -180,10 +174,10 @@ public partial class MainWindow
     {
         if (town) _vm.Generate.TownPresetName = "";
         else _vm.Generate.PresetName = "";
-        var editor = town ? TownPresetNameEditor : PresetNameEditor;
         var actions = town ? TownPresetActions : PresetActions;
         actions.Focus();
-        editor.Visibility = Visibility.Collapsed;
+        if (town) _vm.Generate.IsNamingTownPreset = false;
+        else _vm.Generate.IsNamingPreset = false;
     }
 
     private void PresetNameEditor_PreviewKeyDown(object sender, KeyEventArgs e)
@@ -198,7 +192,7 @@ public partial class MainWindow
 
     private void PresetDelete_Click(object sender, RoutedEventArgs e)
     {
-        if (!_vm.Generate.CanEdit || PresetBox.SelectedItem is not GeneratorPreset preset) return;
+        if (!_vm.Generate.CanEdit || _vm.Generate.SelectedPreset is not { } preset) return;
         if (!PresetRules.CanChange(preset))
         {
             _vm.Status = $"{preset.Name} comes with the editor and can't be deleted.";

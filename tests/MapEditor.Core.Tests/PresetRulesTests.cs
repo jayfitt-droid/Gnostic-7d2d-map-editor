@@ -5,6 +5,15 @@ namespace MapEditor.Core.Tests;
 public sealed class PresetRulesTests
 {
     [Fact]
+    public void A_newly_shown_world_shows_only_a_preset_that_the_editor_knows_it_uses()
+    {
+        var mine = new GeneratorPreset { Name = "Mine" };
+        Assert.Same(mine, PresetRules.ShownFor(madeWith: mine, hasSavedSettings: true));
+        Assert.Same(BuiltInPresets.All[0], PresetRules.ShownFor(madeWith: null, hasSavedSettings: false));
+        Assert.Null(PresetRules.ShownFor(madeWith: null, hasSavedSettings: true));
+    }
+
+    [Fact]
     public void Only_selected_saved_presets_can_be_replaced_or_deleted()
     {
         Assert.False(PresetRules.CanChange((GeneratorPreset?)null));

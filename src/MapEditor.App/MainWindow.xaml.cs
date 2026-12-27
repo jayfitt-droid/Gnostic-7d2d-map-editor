@@ -769,10 +769,6 @@ public partial class MainWindow : Window
         ResetPins();
         _vm.History = null;
         foreach (var tool in _mapTools!) tool.SetWorld?.Invoke(null);
-        _vm.Generate.HasWorld = false;
-        // The planning of organic towns holds the world: the refresh stops it once their plan is gone.
-        _vm.Generate.HidePlan();
-        _genTools.Refresh();
         _vm.Issues.Clear();
         ResetIssueSteps();
         _fixedIssues.Clear();
@@ -785,6 +781,9 @@ public partial class MainWindow : Window
         Map.Renderer = null;
         // Clear the renderer before the camera refresh reads it.
         _cameraPathTools.ResetSelection();
+        _vm.Generate.Clear();
+        // The planning of organic towns holds the world: the refresh stops it once their plan is gone.
+        _genTools.Refresh();
         Overview.SetRenderer(null, _vm.Layers);
         _vm.HasWorld = false;
         UpdateTitle();

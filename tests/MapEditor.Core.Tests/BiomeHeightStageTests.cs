@@ -541,7 +541,7 @@ public sealed class BiomeHeightStageTests
         Assert.False(oldPreferences.BiomesByHeight);
         var preferences = oldPreferences with { BiomesByHeight = true, GeneratesBiomes = false, Shape = LandShapeKind.Peninsula };
         preferences = JsonSerializer.Deserialize<NewWorldPreferences>(JsonSerializer.Serialize(preferences))!
-            .Normalize(BiomeTable.Vanilla, BuiltInPresets.All);
+            .Normalize(BiomeTable.Vanilla);
         Assert.True(preferences.BiomesByHeight);
 
         var shape = new LandShape { Kind = preferences.Shape };
