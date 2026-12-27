@@ -96,13 +96,35 @@ public sealed record PrefabInfo(
     public bool IsPart => HasTag("part");
 
     /// <summary>A bridge (Navezgane's, or the modular rwg_bridge sections), which stands over water by design.</summary>
-    public bool IsBridge => !IsPart && Name.Contains("bridge", StringComparison.OrdinalIgnoreCase);
+    public bool IsBridge => HasBridgeName(Name, IsPart);
+
+    /// <summary>
+    /// The one rule for which prefabs are bridges: the name has the word "bridge", with no letter right before or after it,
+    /// so a pub named St Bridget's isn't one (#976). Parts aren't bridges, nor are street tiles with a bridge on them.
+    /// </summary>
+    internal static bool HasBridgeName(string name, bool isPart)
+    {
+        const string Word = "bridge";
+        if (isPart || name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)) return false;
+        for (int at = 0; (at = name.IndexOf(Word, at, StringComparison.OrdinalIgnoreCase)) >= 0; at++)
+        {
+            int end = at + Word.Length;
+            if ((at == 0 || !char.IsLetter(name[at - 1])) && (end == name.Length || !char.IsLetter(name[end]))) return true;
+        }
+        return false;
+    }
+
+    /// <summary>The same for a prefab with nothing but its name known: the game's parts are named part_*.</summary>
+    internal static bool HasBridgeName(string name) => HasBridgeName(name, name.StartsWith("part_", StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>A modular bridge section, which hangs from its deck: it has no ground of its own, as the other bridges do.</summary>
+    public bool IsBridgeSection => Name.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase);
 
     /// <summary>
     /// The heightmap value roads meet the prefab at, for a prefab whose bottom is at <paramref name="y"/>: the modular
     /// bridge sections' deck (its top block, 12 up), or for anything else its ground (the bottom less one and its YOffset).
     /// </summary>
-    public int RoadLevelAbove(int y) => Name.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase) ? y + 12 : y - 1 - YOffset;
+    public int RoadLevelAbove(int y) => IsBridgeSection ? y + 12 : y - 1 - YOffset;
 
     /// <summary>Prefabs the game only uses for testing or navigation, not for placing in worlds.</summary>
     public bool IsInternal => HasTag("testonly") || HasTag("navonly")

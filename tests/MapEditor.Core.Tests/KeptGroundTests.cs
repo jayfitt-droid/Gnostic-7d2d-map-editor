@@ -19,7 +19,8 @@ public sealed class KeptGroundTests
     private static readonly PrefabInfo Cabin = new("cabin", "POIs", new Int3(30, 12, 40), -1, 0, 0, [], null) { Markers = [Exit] };
     private static readonly PrefabInfo Shop = new("shop", "POIs", new Int3(36, 12, 34), -1, 0, 0, [], null);
     private static readonly PrefabInfo Pub = Shop with { Name = "st_bridgets_pub" };
-    private static readonly PrefabLibrary Library = PrefabLibrary.Of([Cabin, Shop, Pub]);
+    private static readonly PrefabLibrary Library = PrefabLibrary.Of([Cabin, Shop, Pub,
+        Shop with { Name = "bridge_wood1" }, Shop with { Name = "rwg_bridge_tile_01" }]);
 
     private readonly World _world = TestWorlds.Flat(Size, water: true, roads: true);
     private readonly List<WildernessPoi> _pois = [];
@@ -149,6 +150,27 @@ public sealed class KeptGroundTests
         _undo.Undo();
         Assert.Equal(built, _world.Height.Data);
         Assert.Equal(paint, _world.Roads.Data);
+    }
+
+    [Theory]
+    [InlineData("st_bridgets_pub", true)]
+    [InlineData("bridge_wood1", true)]
+    [InlineData("rwg_bridge_tile_01", false)]
+    public void Only_a_bridge_section_has_no_level_ground_to_keep(string name, bool keeps)
+    {
+        Place(480, 480, 61);
+        var stays = At(Library.Find(name)!, 480, 480, 61);
+        Run(s =>
+        {
+            s.TouchList(_world.Prefabs, p => p.Clone(), GridRect.Empty);
+            _world.Prefabs.Add(stays);
+        });
+
+        TakeDown();
+
+        Assert.Same(stays, Assert.Single(_world.Prefabs));
+        if (keeps) AssertLevel(new GridRect(480, 480, 510, 514), 61);
+        else Assert.Equal(_bare, _world.Height.Data);
     }
 
     /// <summary>The blend of the second one changes more than half of the first one's level ground.</summary>

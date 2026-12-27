@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
@@ -195,8 +198,6 @@ public sealed class PoiCompatibilityTests
     {
         var world = WithPrefabs("RWG_BRIDGE_old", "bridge_navezgane", "old");
         var stored = Capture(world, Poi("RWG_BRIDGE_old"), Poi("bridge_navezgane"), Poi("old"));
-        // An older facts table lacks the bridge flag.
-        stored[0] = stored[0] with { IsBridge = false };
         var replacement = Poi("new", x: 11);
         var library = PrefabLibrary.Of([Poi("bridge_new"), replacement]);
 
@@ -204,6 +205,100 @@ public sealed class PoiCompatibilityTests
             poi => Assert.Null(poi.Replacement),
             poi => Assert.Same(replacement, poi.Replacement),
             poi => Assert.Null(poi.Replacement));
+    }
+
+    [Theory]
+    [InlineData("bridge_wood1", true)]
+    [InlineData("bridge_concrete_1", true)]
+    [InlineData("departure_bridge_01", true)]
+    [InlineData("perishton_bridge", true)]
+    [InlineData("rwg_bridge_tile_01", true)]
+    [InlineData("rwg_bridge_end_01", true)]
+    [InlineData("RWG_BRIDGE_old", true)]
+    [InlineData("pgz_canyon_bridge_concrete_01", true)]
+    [InlineData("xcpv_Monkey_Bridge_Morfitall", true)]
+    [InlineData("old-bridge 2", true)]
+    [InlineData("2bridge2", true)]
+    [InlineData("StBridgets_bridge", true)]
+    [InlineData("StBridgets_Pub_Fluffy_Panda", false)]
+    [InlineData("BridgeHouse_by_MPLogue", false)]
+    [InlineData("xcpv_Bridgeside_Apartments_Batman", false)]
+    [InlineData("rwg_tile_gateway_straight_xcpv_bridge_01", false)]
+    [InlineData("part_pedestrian_bridge", false)]
+    [InlineData("house", false)]
+    public void Only_a_whole_word_bridge_in_the_name_makes_a_bridge(string name, bool bridge)
+    {
+        var info = Poi(name) with { Tags = name.StartsWith("part_") ? ["part"] : [] };
+        Assert.Equal(bridge, info.IsBridge);
+        Assert.Equal(bridge, PoiCompatibility.FactsFor(info).IsBridge);
+
+        // A standing prefab that is in the library, that only has saved facts, and that has neither.
+        var shop = Poi("shop");
+        var group = new PoiGroup(new PoiGroupFile("rwg_group_test.xml", "Test", [new("shop", new(0, 30, 0), 0)]), PrefabLibrary.Of([shop]));
+        var world = WithPrefabs(name);
+        world.Prefabs[0].Position = new(0, 30, 0);
+        foreach (var placer in new[]
+                 {
+                     new PoiGroupPlacer(world, PrefabLibrary.Of([shop, info])),
+                     new PoiGroupPlacer(world, PrefabLibrary.Of([shop]), [PoiCompatibility.FactsFor(info)]),
+                     new PoiGroupPlacer(world, PrefabLibrary.Of([shop])),
+                 })
+            Assert.Equal(bridge, placer.Plan(group, 128, 128, 0).Blocked == "The group would overlap a bridge.");
+    }
+
+    [Fact]
+    public void Old_saves_with_a_wrong_or_missing_bridge_flag_give_the_right_answer()
+    {
+        PrefabInfo pub = Poi("StBridgets_Pub_Fluffy_Panda"), wooden = Poi("bridge_wood1"), concrete = Poi("bridge_concrete_1");
+        PrefabInfo[] lost = [pub, wooden, concrete];
+        var world = WithPrefabs([.. lost.Select(p => p.Name)]);
+        var group = new PlacedPoiGroup(Guid.NewGuid(), "Village", 30, [], PlacedGroupSites.Facts(lost));
+        world.Prefabs.AddRange(lost.Select(p => new PrefabInstance { Name = p.Name, Position = new(20, 30, 20), Group = group }));
+        var dir = Directory.CreateTempSubdirectory();
+        try
+        {
+            string path = Path.Combine(dir.FullName, "old.7dmap");
+            ProjectStore.Save(world, path, new ProjectStore.ProjectSettings { PrefabFacts = Capture(world, lost) });
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var entry = zip.GetEntry("project.json")!;
+                JsonObject manifest;
+                using (var input = entry.Open()) manifest = JsonNode.Parse(input)!.AsObject();
+                var facts = manifest["Settings"]!["PrefabFacts"]!.AsArray();
+                var members = manifest["Groups"]![0]!["Facts"]!;
+                foreach (var info in lost.SelectMany((p, i) => new[] { facts[i]!, members[p.Name]! }).Select(n => n.AsObject()))
+                {
+                    string name = (string)info["Name"]!;
+                    // Older versions still read the flag, so it is written.
+                    Assert.Equal(name != pub.Name, (bool)info["IsBridge"]!);
+                    if (name == pub.Name) info["IsBridge"] = true;
+                    else if (name == wooden.Name) info["IsBridge"] = false;
+                    else info.Remove("IsBridge");
+                }
+                entry.Delete();
+                using var output = zip.CreateEntry("project.json").Open();
+                JsonSerializer.Serialize(output, manifest);
+            }
+
+            var loaded = ProjectStore.Load(path, out var settings);
+
+            Assert.Empty(loaded.Warnings);
+            var saved = Assert.IsType<PlacedPoiGroup>(loaded.Prefabs[^1].Group);
+            Assert.Equal([false, true, true], settings.PrefabFacts.Select(p => p.IsBridge));
+            Assert.Equal([false, true, true], lost.Select(p => saved.Facts![p.Name].IsBridge));
+
+            var inn = Poi("inn");
+            var library = PrefabLibrary.Of([inn]);
+            string?[] expected = [null, null, inn.Name];
+            Assert.Equal(expected, PoiCompatibility.FindMissing(loaded, library, settings.PrefabFacts).Select(p => p.Replacement?.Name));
+            var missing = MissingGroupPieces.Find(saved, loaded.Prefabs.Where(p => p.Group == saved), library, library, []);
+            Assert.Equal(expected, missing.Select(p => p.Replacement?.Name));
+            Assert.Equal([1, 1, 2], MissingGroupPieces.Rows(missing, library).Select(row => row.Choices.Count));
+        }
+        finally
+        {
+            dir.Delete(recursive: true);
+        }
     }
 
     [Theory]

@@ -74,9 +74,7 @@ internal sealed class KeptGround
         KeptGround? kept = null;
         foreach (var prefab in loose)
         {
-            if (library.Find(prefab.Name) is not { IsPart: false } info) continue;
-            // Not IsBridge, which a pub named St Bridget's passes too.
-            if (prefab.Name.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase)) continue;
+            if (library.Find(prefab.Name) is not { IsPart: false, IsBridgeSection: false } info) continue;
             var footprint = PrefabPlacer.Footprint(world, prefab, library).Clamp(world.Size, world.Size);
             if (footprint.IsEmpty) continue;
             int blend = info.IsStreetTile ? PrefabPlacer.StreetTileBlend : PrefabPlacer.PoiBlend;
