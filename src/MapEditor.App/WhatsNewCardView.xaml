@@ -9,12 +9,8 @@
                 <ColumnDefinition Width="*" />
             </Grid.ColumnDefinitions>
             <Viewbox Width="83" HorizontalAlignment="Left" VerticalAlignment="Center">
-                <Canvas Width="{x:Static local:WhatsNewCardArtwork.Width}" Height="{x:Static local:WhatsNewCardArtwork.Height}">
-                    <Rectangle x:Name="Picture" Width="{x:Static local:WhatsNewCardArtwork.Width}"
-                               Height="{x:Static local:WhatsNewCardArtwork.Height}" />
-                    <Path x:Name="Selection" Data="{x:Static local:WhatsNewCardArtwork.Selection}" StrokeThickness="2"
-                          Stroke="{DynamicResource AccentTextFillColorPrimaryBrush}" Visibility="Collapsed" />
-                </Canvas>
+                <Rectangle x:Name="Picture" Width="{x:Static local:WhatsNewCardArtwork.Width}"
+                           Height="{x:Static local:WhatsNewCardArtwork.Height}" />
             </Viewbox>
             <StackPanel Grid.Column="1" VerticalAlignment="Center">
                 <TextBlock x:Name="CardTitle" Style="{StaticResource DialogSectionTitle}" Margin="0,0,0,4" TextWrapping="Wrap"

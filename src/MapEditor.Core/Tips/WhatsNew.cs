@@ -1,6 +1,6 @@
 namespace MapEditor.Core.Tips;
 
-public enum WhatsNewPicture { PoiGroup, BiomeUnderTown, WorldBackup }
+public enum WhatsNewPicture { OrganicTown, CameraPaths, WorldBackup }
 
 public enum WhatsNewLink { None, BackUpWorld }
 
@@ -13,12 +13,12 @@ public enum StartupDialog { None, WhatsNew, QuickTip }
 public static class WhatsNew
 {
     /// <summary>Raise this by one when the cards change, so the dialog shows once again. Never lower it.</summary>
-    public const int Edition = 1;
+    public const int Edition = 2;
 
     public static IReadOnlyList<WhatsNewCard> Cards { get; } = Array.AsReadOnly<WhatsNewCard>(
     [
-        new("Place a whole POI group", "In **Prefabs › Groups**, choose a saved group or one from a mod. Place, move or rotate the entire group at once.", WhatsNewPicture.PoiGroup),
-        new("Change the biome under a town", "In **Terrain**, turn on **Also repaint under towns**. Repaint the biome and keep the streets, traders and POIs in place.", WhatsNewPicture.BiomeUnderTown),
+        new("Build organic towns", "In the **Town** tool, set **Township** to **Organic town**. Curved streets and more POIs surround a small centre of street tiles.", WhatsNewPicture.OrganicTown),
+        new("Keep several camera paths", "In the **Camera path** tool, click **New** to add a path. Each path has its own points, height and speed.", WhatsNewPicture.CameraPaths),
         new("Back up and restore worlds", "Open **File › Back Up World...** to back up a world with or without its saves. Restore it from the same window.", WhatsNewPicture.WorldBackup, WhatsNewLink.BackUpWorld),
     ]);
 
