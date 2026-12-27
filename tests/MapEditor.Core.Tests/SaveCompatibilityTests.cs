@@ -128,24 +128,27 @@ public sealed class SaveCompatibilityTests : IDisposable
         return path;
     }
 
-    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     /// <summary>Samples made with a playtest pin and its receipt (the sample tool adds them from v2.4.0 on).</summary>
-    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    private static readonly HashSet<string> PinSamples = ["v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     /// <summary>Samples made with Land mode data and an empty stage mark, from v2.6.0 on.</summary>
-    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    private static readonly HashSet<string> LandSamples = ["v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     /// <summary>Samples made with the generated land and erosion on, from v2.7.0-rc.1 on.</summary>
-    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    private static readonly HashSet<string> GeneratedLandSamples = ["v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     /// <summary>Samples with game details, a Land draft and a road plan. The sample tool adds them from v2.8.0 on.</summary>
-    private static readonly HashSet<string> ProjectDataSamples = ["v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    private static readonly HashSet<string> ProjectDataSamples = ["v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     /// <summary>Samples with placed POI groups, a planned group site and a group request, from v2.9.0 on.</summary>
-    private static readonly HashSet<string> GroupSamples = ["v2.9.0-rc.1", "v2.9.0"];
+    private static readonly HashSet<string> GroupSamples = ["v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
-    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0"];
+    /// <summary>Samples with two camera paths, from v2.10.0-rc.1 on.</summary>
+    private static readonly HashSet<string> CameraPathSamples = ["v2.10.0-rc.1"];
+
+    public static TheoryData<string> PresetSamples => ["v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1"];
 
     // Format 10 migrates out-of-date per-island plans on land shapes other than Several islands.
     private const string BiomeLayoutPath = "$.Settings.Generator.Biomes.Layout";
@@ -281,6 +284,8 @@ public sealed class SaveCompatibilityTests : IDisposable
             Assert.Equal(("store_book_01", true, (int?)null), (book.Name, book.GroundLevel, book.GroundLevelOffset));
         }
 
+        if (CameraPathSamples.Contains(release)) AssertSampleCameraPaths(settings);
+
         if (GroupSamples.Contains(release)) AssertSampleGroups(world, settings);
         else Assert.All(world.Prefabs, p => Assert.Null(p.Group));
 
@@ -307,6 +312,15 @@ public sealed class SaveCompatibilityTests : IDisposable
             if (release.StartsWith("v1.")) Assert.Null(settings.Generator);
             else Assert.Empty(Assert.IsType<GeneratorSettings>(settings.Generator).RanEmpty);
         }
+    }
+
+    private static void AssertSampleCameraPaths(ProjectStore.ProjectSettings settings)
+    {
+        Assert.Equal(["Path 1", "Harbour"], settings.CameraPaths.Paths.Select(p => p.Name));
+        Assert.Equal([new CameraPathPoint(5, 6)], settings.CameraPaths.Paths[0].Points);
+        var harbour = settings.CameraPaths.Current;
+        Assert.Equal(("Harbour", 90, 22), (harbour.Name, harbour.Height, harbour.Speed));
+        Assert.Equal<CameraPathPoint>([new(12.5, 34.75), new(56, 78)], harbour.Points);
     }
 
     private static void AssertSampleGroups(World world, ProjectStore.ProjectSettings settings)

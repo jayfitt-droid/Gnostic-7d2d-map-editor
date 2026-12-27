@@ -6,6 +6,7 @@
 // NO_PROJECT_DATA marks v2.7.1 and older: they have no saved game details, Land draft or road plan, or their sample was
 // made before the tool added them (and before StoredPrefabInfo.IsTrader).
 // NO_GROUPS marks v2.8.1 and older, before placed POI groups (format 12).
+// NO_CAMERA_PATHS marks v2.9.0 and older, before several camera paths (format 13).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -156,6 +157,13 @@ var pin = new GameLinkPin(new Guid("5a3c0e7d-2f4b-4e61-9d8a-1b2c3d4e5f60"), -18.
     new DateTimeOffset(2026, 11, 23, 12, 34, 56, TimeSpan.Zero), "Check the \"café\".");
 settings.Pins.Add(pin);
 settings.PendingPinAcks.Add(GameLinkPins.WorldKey(pin.World), pin.Id);
+#endif
+#if !NO_CAMERA_PATHS
+// Format 13: two camera paths, with the second one selected.
+settings.CameraPaths.Current.Points.Add(new(5, 6));
+var harbour = settings.CameraPaths.Add();
+(harbour.Name, harbour.Height, harbour.Speed) = ("Harbour", 90, 22);
+harbour.Points.AddRange([new(12.5, 34.75), new(56, 78)]);
 #endif
 ProjectStore.Save(world, args[0], settings);
 #if !NO_GENERATOR
