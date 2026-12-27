@@ -2,19 +2,19 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.9.0
+## New in v2.10.0
 
-**Place whole POI groups.** Put an airport, a mall or another large group from a mod on your map with one click. The editor levels the ground, and you can move, turn or delete the group as one item. Generate can place groups too, and join them to the roads.
+**Organic towns.** Build towns with curved streets that follow the ground, around a small centre of street tiles. Draw one with the **Town** tool, or turn on **Organic towns** in the generator.
 
-**Save your own groups.** Select some prefabs, click **Save as group...** and use the group in every project. A group is one file, so you can share it.
+**More than one camera path.** Draw several camera paths in one project, each with its own height and speed. The game camera flies the path that you select.
 
-**A panel for each tool.** Each tool with settings now has its own panel beside the map. A card on the map tells you what to do.
+**Repair POI groups.** Is a mod or a prefab missing? The editor lists the missing pieces of a group. Replace them or remove them, and keep the rest of the group.
 
-**Back up and restore worlds.** Copy your worlds, with or without their saves, to zip files. Restore them from the same window.
+**Large brushes without pauses.** The terrain brushes do not freeze the editor any more, also at the largest size on an 8k world.
 
-**Repaint biomes under towns.** Change the biome under built towns and keep their POIs, streets and traders.
+**A new user manual.** Short pages in plain English, with pictures. The editor also shows a quick tip when it starts.
 
-Also new: Game Link settings, and a side panel on the left or right in both themes. The editor uses less memory: a 16k world opens with less than half of the memory that it used before. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also new: one design for all dialogs and messages, a **Backup** button on the toolbar, and a search in the keyboard shortcuts. A big fix: a new world could have no ground in the game, and the player fell through the map. To repair such a world, export it again. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -49,12 +49,12 @@ Also new: Game Link settings, and a side panel on the left or right in both them
 - Place, move, turn, raise and replace POIs, traders and street tiles. They snap to street tiles and sit level with the road.
 - Select a group of POIs, traders, street tiles and spawns in a box, and move, turn, raise or delete them together.
 - Copy and paste a POI, a spawn or a whole group, also into another project.
-- Draw a whole town on the 150 m street-tile grid.
+- Draw a whole town on the 150 m street-tile grid, or an organic town with curved streets.
 - Place large POI groups from mods, or save your own groups and use them in every project.
 - Place player spawn points.
 
 **Play-test in the game**
-- Install the optional Gnostic Game Link 1.6.0 mod. Then start or open the playtest save from Export, fly the game camera along a path that you draw, check that the game placed each POI where the export says, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
+- Install the optional Gnostic Game Link 1.6.0 mod. Then start or open the playtest save from Export, fly the game camera along the paths that you draw, check that the game placed each POI where the export says, teleport to any spot or issue, step through the traders, spawns or towns, add a waypoint to a POI, take pictures of POIs from above, drop `pin` notes in the game, and see your player and trail on the map.
 - **Rebuild changed chunks in the open save** changes your save. Game Link makes a backup of the save first. The Game Link page explains how to restore it. Use the playtest save when you can.
 
 **Safe to use**
@@ -66,12 +66,12 @@ Also new: Game Link settings, and a side panel on the left or right in both them
 - Export writes all files first and only then replaces the old ones, so a failed export never breaks a world.
 
 **Easy to learn**
-- Two layouts: Flat (ribbon, palette and side panel) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
+- Two layouts: Flat (ribbon and side panel) and Modern (one row of tools and a side bar). Both have light and dark modes: follow Windows, or pick one.
 - Guided tours in the Help menu, a Ruler (K) for length and slope, and world statistics on the World tab.
 - Export the whole map as a PNG picture.
 - Package your maps and your own prefabs (from LocalPrefabs) as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md).
 
 ---
 
@@ -88,9 +88,9 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 
 - Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
 - If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
-- You put a POI on a lake or crater that you placed by hand. If you then generate terrain for a **Selected area** that touches the feature, the POI can end up under the ground. **Generate features** puts the feature and the level ground back. ([#820](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/820))
-- You place a lake or river by hand on a road, then remove the roads. A dry strip can stay in the water. To fix it, remove the lake or river and place it again. ([#825](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/825))
-- A narrow gravel road from a wilderness POI can stop up to 3 m before the highway. To close the gap, paint it with the **Road** tool. ([#840](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/840))
+- A road can start with a step of 1 m at the edge of a town on sloping ground. To repair it, smooth the ground there. ([#973](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/973))
+- A street tile less than about 4 m from a bridge ramp can leave a step of 1.5 to 3 m between them. Leave more space between a town and a ramp. ([#972](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/972))
+- After you start a playtest, **Change...** in Settings can do nothing for up to 5 minutes while the editor waits for the game, and **Shift+Esc** can stop working. To change the folder, open **Export World** and cancel it first. ([#988](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/988))
 - Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
 
 ## Install
@@ -118,7 +118,7 @@ The editor finds the game through Steam. If it can't, use **Edit > Game Folder**
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.9.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
