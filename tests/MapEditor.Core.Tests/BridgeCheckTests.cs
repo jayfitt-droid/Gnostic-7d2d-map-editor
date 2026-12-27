@@ -23,6 +23,7 @@ public sealed class BridgeCheckTests
         // A deck wreck: a small POI the game never picks for a world.
         new PrefabInfo("player_start1", "POIs", new Int3(4, 2, 6), -1, 0, 0, ["navonly"], null),
         new PrefabInfo("plain_poi", "POIs", new Int3(10, 8, 10), -1, 0, 1, [], null),
+        new PrefabInfo("StBridgets_Pub_Fluffy_Panda", "POIs", new Int3(10, 8, 10), -1, 0, 1, [], null),
     ]);
 
     private static readonly BridgeKit Kit = BridgeKit.From(Library)!;
@@ -447,6 +448,19 @@ public sealed class BridgeCheckTests
         var issues = WorldValidator.Validate(world, Library);
         Assert.Contains(issues, i => i.Message.StartsWith("plain_poi is") && i.Message.Contains("under water"));
         Assert.Contains(issues, i => i.Message.Contains("overlaps plain_poi"));
+    }
+
+    [Fact]
+    public void A_pub_with_bridge_inside_a_word_of_its_name_is_flagged_as_under_water()
+    {
+        var world = Strait();
+        var pub = Piece(world, "StBridgets_Pub_Fluffy_Panda", 450, 300, 0, 28);
+        world.Prefabs.Add(pub);
+
+        Assert.Contains(WorldValidator.Validate(world, Library), i => i.Message == "StBridgets_Pub_Fluffy_Panda is 100% under water.");
+        var spot = new PrefabSpot(pub.Position.X, pub.Position.Y, pub.Position.Z, 0);
+        Assert.Contains("100% under water", PrefabPlacer.Check(world, Library, Library.Find(pub.Name)!, spot, [pub]));
+        Assert.DoesNotContain(PrefabPlacer.Check(world, Library, Library.Find("bridge_concrete1")!, spot, [pub]), p => p.EndsWith("under water"));
     }
 
     // ---- the report ----

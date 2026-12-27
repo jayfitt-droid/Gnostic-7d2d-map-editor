@@ -7,8 +7,14 @@ namespace MapEditor.Core.Ops;
 /// <summary>Prefab facts saved with a project for use when a different game install lacks the prefab.</summary>
 public sealed record StoredPrefabInfo(string Name, Int3 Size, int YOffset, int RotationToFaceNorth,
     IReadOnlyList<string> Zoning, int DifficultyTier, bool HasDifficultyTier, bool IsPart, bool IsStreetTile,
-    bool IsBridge = false, bool IsTrader = false)
+    bool IsTrader = false)
 {
+    /// <summary>
+    /// Worked out from the name. Projects hold it too, but the value there is never read: older versions saved a wrong one
+    /// for some prefabs, or none (#976).
+    /// </summary>
+    public bool IsBridge => PrefabInfo.HasBridgeName(Name ?? "", IsPart);
+
     public (int X, int Z) Footprint(int rotation) => (rotation & 1) == 0 ? (Size.X, Size.Z) : (Size.Z, Size.X);
 }
 
@@ -27,7 +33,7 @@ public static class PoiCompatibility
 {
     internal static StoredPrefabInfo FactsFor(PrefabInfo info) =>
         new(info.Name, info.Size, info.YOffset, info.RotationToFaceNorth, [.. info.Zoning],
-            info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsBridge, info.IsTrader);
+            info.DifficultyTier, info.HasDifficultyTier, info.IsPart, info.IsStreetTile, info.IsTrader);
 
     public static List<StoredPrefabInfo> Capture(World world, PrefabLibrary library, IEnumerable<StoredPrefabInfo> previous)
     {
@@ -63,19 +69,16 @@ public static class PoiCompatibility
             var original = originals.GetValueOrDefault(group.Key);
             bool isTrader = original?.IsTrader == true || PrefabInfo.HasTraderName(group.Key);
             PrefabInfo? replacement = null;
-            if (original is { IsPart: false } && !IsStreetTile(original) && !IsBridge(original))
+            if (original is { IsPart: false } && !IsStreetTile(original) && !original.IsBridge)
                 replacement = Closest(original, candidates[(original.HasDifficultyTier, original.DifficultyTier, isTrader)]);
             result.Add(new(group.Key, group.Count(), original, replacement, isTrader));
         }
         return result;
     }
 
-    // Older or incomplete facts can lack the flags, so the names count too.
+    // Older or incomplete facts can lack the flag, so the name counts too.
     internal static bool IsStreetTile(StoredPrefabInfo info) =>
         info.IsStreetTile || info.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase);
-
-    internal static bool IsBridge(StoredPrefabInfo info) =>
-        info.IsBridge || info.Name.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase);
 
     internal static Dictionary<string, StoredPrefabInfo> Index(IEnumerable<StoredPrefabInfo> stored)
     {

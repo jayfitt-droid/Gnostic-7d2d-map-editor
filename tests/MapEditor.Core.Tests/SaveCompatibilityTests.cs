@@ -356,7 +356,8 @@ public sealed class SaveCompatibilityTests : IDisposable
             },
             house =>
             {
-                Assert.Equal(("house_old_01", new Int3(17, 9, 21), -2, 3, 0, false, true, true, true, true),
+                // The older samples say that it is a bridge, but the name decides (#976).
+                Assert.Equal(("house_old_01", new Int3(17, 9, 21), -2, 3, 0, false, true, true, false, true),
                     (house.Name, house.Size, house.YOffset, house.RotationToFaceNorth, house.DifficultyTier, house.HasDifficultyTier,
                         house.IsPart, house.IsStreetTile, house.IsBridge, house.IsTrader));
                 Assert.Equal<string>(["residential"], house.Zoning);

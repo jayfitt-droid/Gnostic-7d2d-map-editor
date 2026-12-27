@@ -71,7 +71,7 @@ public static class MissingGroupPieces
     /// </summary>
     internal static IReadOnlyList<PrefabInfo> Fitting(MissingPoi missing, PrefabLibrary available)
     {
-        if (missing.Original is not { } original || PoiCompatibility.IsBridge(original)) return [];
+        if (missing.Original is not { IsBridge: false } original) return [];
         bool tile = !original.IsPart && PoiCompatibility.IsStreetTile(original);
         var zoning = new HashSet<string>(original.Zoning, StringComparer.OrdinalIgnoreCase);
         long area = (long)original.Size.X * original.Size.Z;

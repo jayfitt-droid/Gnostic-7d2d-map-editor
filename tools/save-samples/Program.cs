@@ -121,9 +121,9 @@ settings.GameVersion = "V 2.6 (b6)";
 settings.PrefabFacts =
 [
     new("store_gun_01", new Int3(25, 14, 30), -4, 1, ["commercial", "downtown"], 2,
-        HasDifficultyTier: true, IsPart: false, IsStreetTile: false, IsBridge: false),
+        HasDifficultyTier: true, IsPart: false, IsStreetTile: false),
     new("house_old_01", new Int3(17, 9, 21), -2, 3, ["residential"], 0,
-        HasDifficultyTier: false, IsPart: true, IsStreetTile: true, IsBridge: true, IsTrader: true),
+        HasDifficultyTier: false, IsPart: true, IsStreetTile: true, IsTrader: true),
 ];
 settings.LandDraft = new LandDrawing
 {

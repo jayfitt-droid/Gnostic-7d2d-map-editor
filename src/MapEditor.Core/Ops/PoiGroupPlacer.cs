@@ -350,7 +350,7 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
 
     private bool IsBridge(PrefabInstance p) =>
         (p.Group is null && (library.Find(p.Name)?.IsBridge ?? _stored?.GetValueOrDefault(p.Name)?.IsBridge ??
-            p.Name.StartsWith("rwg_bridge_", StringComparison.OrdinalIgnoreCase))) ||
+            PrefabInfo.HasBridgeName(p.Name))) ||
         bridges?.IsBridgePiece(p) == true;
 
     private GridRect Footprint(PrefabInstance p)
