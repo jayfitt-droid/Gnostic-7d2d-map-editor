@@ -11,11 +11,12 @@ internal sealed class StreetTileLevels
     private const int Bucket = 128;
     private readonly Dictionary<(int, int), List<(GridRect Cells, ushort Level)>> _buckets = [];
 
-    internal StreetTileLevels(World world, PrefabLibrary library)
+    /// <param name="leaving">Prefabs that go in the same edit: their tiles keep nothing.</param>
+    internal StreetTileLevels(World world, PrefabLibrary library, IReadOnlySet<PrefabInstance>? leaving = null)
     {
         foreach (var prefab in world.Prefabs)
         {
-            if (prefab.Group is not null) continue;
+            if (prefab.Group is not null || leaving?.Contains(prefab) == true) continue;
             if (library.Find(prefab.Name) is not { } info) continue;
             if (TownGroups.StreetTileFootprint(world, prefab, info)?.Clamp(world.Size, world.Size) is not { IsEmpty: false } cells) continue;
             ushort level = World.MetresToHeight(PrefabPlacer.GroundUnder(info, prefab.Position.Y + (prefab.NeedsGroundLevelOffset ? info.YOffset : 0)));
