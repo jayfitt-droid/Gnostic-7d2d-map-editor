@@ -296,7 +296,7 @@ public partial class MainWindow
             .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => $"{x.Key} {x.Count()}").ToList();
         SetStageStatus(GeneratorStage.TownSites,
             $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}, in {sw.Elapsed.TotalSeconds:0.0} s."
-            + (featuresOut > 0 ? $" {featuresOut} feature stamp{(featuresOut == 1 ? " was" : "s were")} in the way and came out." : "")
+            + GenerateSettingsText.FeaturesInTheWay(featuresOut)
             + string.Concat(run.Result.GroupNotes.Select(note => " " + note)),
             $"Built {builtText}, {pois:N0} POIs, {traders} traders" + (run.Result.GroupNotes.Count > 0 ? "; some groups were skipped" : ""));
         g.RefreshFeatures();

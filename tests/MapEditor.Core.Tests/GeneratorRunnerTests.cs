@@ -899,6 +899,96 @@ public sealed class GeneratorRunnerTests : IDisposable
         Assert.Equal(38, Assert.Single(run.Result.Towns).Plan.Ground);
     }
 
+    /// <summary>Takes the pit out as new terrain does, so that it waits for the next features run (#953).</summary>
+    private static void LeaveWaiting(World world, GeneratorSettings settings, GeneratorStages generator, EditRunner edits)
+    {
+        settings.Features.Rows = [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 0 })];
+        Assert.True(edits.Run(world, "Terrain", session =>
+            generator.Terrain(session, new TerrainOptions { Seed = 1 }, cancel: TestContext.Current.CancellationToken)));
+        Assert.All(settings.PlacedFeatures, f => Assert.False(f.Drawn));
+        Assert.NotEmpty(settings.PlacedFeatures);
+        // Even, dry land again: the town must find a site on it.
+        world.Height.Data.AsSpan().Fill(World.MetresToHeight(35));
+        if (world.Water is { } water) water.Data.AsSpan().Clear();
+        settings.TerrainPlan = [.. settings.TerrainPlan!.Select(_ => TerrainType.Plains)];
+    }
+
+    private static void GenerateFeatures(World world, GeneratorStages generator, EditRunner edits) =>
+        Assert.True(edits.Run(world, "Features", session => generator.Features(session, cancel: TestContext.Current.CancellationToken)));
+
+    [Fact]
+    public void A_crater_that_waits_does_not_come_back_through_a_town_built_there_since()
+    {
+        var (world, settings, generator, pit, edits, undo) = WithPit(675, 375);
+        LeaveWaiting(world, settings, generator, edits);
+        settings.Sites.Add(new TownSite { Township = "town", Cells = [[4, 2]], Exact = true });
+        var before = world.Height.Data.ToArray();
+        StageRun<TownBuildResult>? run = null;
+
+        Assert.True(edits.Run(world, "Build towns", session => run = generator.Towns(session)));
+
+        Assert.True(settings.Sites[0].Built);
+        var town = world.Height.Data.ToArray();
+        GenerateFeatures(world, generator, edits);
+        Assert.Equal(town, world.Height.Data);
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.Equal(1, run!.Result.FeaturesInTheWay);
+        // It was not on the map, so nothing came off it.
+        Assert.Equal(0, run.Changes.Features);
+        Assert.NotNull(undo.Undo());
+
+        Assert.NotNull(undo.Undo());
+        var back = Assert.Single(settings.PlacedFeatures);
+        Assert.False(back.Drawn);
+        Assert.Equal((pit.X, pit.Z, pit.Stamp), (back.X, back.Z, back.Stamp));
+        Assert.Equal(before, world.Height.Data);
+        Assert.NotNull(undo.Redo());
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.Equal(town, world.Height.Data);
+    }
+
+    [Fact]
+    public void A_waiting_long_river_goes_as_a_whole_when_planned_outskirts_take_one_of_its_cells()
+    {
+        // The river's first stamp is in cell (5, 2), which only the planned outskirts hold; its second is far from the town.
+        var (world, settings, generator, pit, edits, undo) = WithPit(825, 375, outskirts: true);
+        pit.Chain = 1;
+        var further = pit.Clone();
+        (further.X, further.Z, further.Cells) = (225, 825, [[1, 5]]);
+        settings.PlacedFeatures.Add(further);
+        // Each is drawn as the same pit, and only the terrain run after this takes them out.
+        LeaveWaiting(world, settings, generator, edits);
+        Assert.Equal(2, settings.PlacedFeatures.Count);
+        var site = new TownSite { Township = "town", Cells = [[4, 2]] };
+        settings.Sites.Add(site);
+        StageRun<TownBuildResult>? run = null;
+
+        Assert.True(edits.Run(world, "Build towns", session => run = generator.Towns(session)));
+
+        Assert.Contains(site.Reserve, c => c[0] == 5 && c[1] == 2);
+        Assert.Equal(1, run!.Result.FeaturesInTheWay);
+        Assert.Empty(settings.PlacedFeatures);
+        Assert.NotNull(undo.Undo());
+        Assert.Equal(2, settings.PlacedFeatures.Count);
+    }
+
+    [Fact]
+    public void A_waiting_crater_away_from_a_new_town_stays_and_comes_back()
+    {
+        var (world, settings, generator, _, edits, _) = WithPit(225, 825);
+        LeaveWaiting(world, settings, generator, edits);
+        settings.Sites.Add(new TownSite { Township = "town", Cells = [[4, 2]], Exact = true });
+        StageRun<TownBuildResult>? run = null;
+
+        Assert.True(edits.Run(world, "Build towns", session => run = generator.Towns(session)));
+
+        Assert.Equal(0, run!.Result.FeaturesInTheWay);
+        Assert.False(Assert.Single(settings.PlacedFeatures).Drawn);
+        GenerateFeatures(world, generator, edits);
+        Assert.True(Assert.Single(settings.PlacedFeatures).Drawn);
+        Assert.InRange(World.HeightToMetres(world.Height[225, 825]), 14, 16);
+    }
+
     [Theory]
     [InlineData(GeneratorStage.Features, 1, 0, 0, 0)]
     [InlineData(GeneratorStage.Highways, 0, 1, 1, 1)]

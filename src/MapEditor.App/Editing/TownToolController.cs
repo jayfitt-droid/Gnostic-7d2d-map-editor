@@ -432,13 +432,17 @@ public sealed class TownToolController
         string name = Organic ? "organic town" : plan.Township.Name;
         var session = _edits.Begin(world, $"Build {name}");
         var changed = GridRect.Empty;
+        int featuresOut = 0;
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
             {
                 changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s, Bridges?.Invoke(), _vm.Generate.Settings.PlacedWilderness);
                 if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
                 if (!changed.IsEmpty && _selection is { } box)
+                {
                     OutskirtStage.BuildDrawn(world, _vm.GeneratorPrefabs, plan, box, _vm.Generate.Settings.DrawnOutskirts, s);
+                    featuresOut = FeatureStage.DropWaiting(_vm.Generate.Settings.PlacedFeatures, plan, box, s);
+                }
             })) return true;
         _map.InvalidateRegion(changed);
         _map.InvalidateRegion(session.Bounds);
@@ -446,7 +450,8 @@ public sealed class TownToolController
         _vm.Status = $"Built {(Organic ? "an" : "a")} {name}: {plan.Tiles.Count} tiles, {plan.PoiCount + (plan.Outskirts?.Lots.Count ?? 0)} POIs"
                      + (plan.TraderCount > 0 ? $" ({plan.TraderCount} trader{(plan.TraderCount == 1 ? "" : "s")})" : "")
                      + (plan.Roads.Count > 0 ? $", {plan.Roads.Count} link road{(plan.Roads.Count == 1 ? "" : "s")}" : "")
-                     + (plan.Removed.Count > 0 ? $"; replaced {plan.Removed.Count} prefabs." : ".");
+                     + (plan.Removed.Count > 0 ? $"; replaced {plan.Removed.Count} prefabs." : ".")
+                     + GenerateSettingsText.FeaturesInTheWay(featuresOut);
         Clear();
         return true;
     }

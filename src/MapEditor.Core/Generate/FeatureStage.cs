@@ -130,6 +130,8 @@ public sealed class Feature
 
     public StampPlacement Placement => new(X, Z, Size, Rotation, 1, Additive: true, HeightOffset: -BaseHeight);
 
+    internal bool Holds(IReadOnlySet<(int Cx, int Cz)> cells) => Cells.Any(c => cells.Contains((c[0], c[1])));
+
     /// <summary>Where the stamp can reach, in world metres.</summary>
     public GridRect Reach(int worldSize) => StampOp.Reach(Placement, worldSize, worldSize);
 }
@@ -454,6 +456,28 @@ public static class FeatureStage
         else TakeOut(world, drawn, stamps, session, sites, library, stages, bridges);
         features.RemoveAll(gone.Contains);
     }
+
+    /// <summary>
+    /// Drops the features placed by hand that wait to be drawn again and hold one of <paramref name="cells"/>, where a town
+    /// was built: drawn again, they would dig up its ground (#953). A long river goes as a whole. The ground stays as it is,
+    /// also what they hold level for prefabs. Returns how many stamps were in the way.
+    /// </summary>
+    internal static int DropWaiting(List<Feature> features, IReadOnlySet<(int Cx, int Cz)> cells, EditSession session)
+    {
+        var inTheWay = features.Where(f => !f.Drawn && f.Holds(cells)).ToList();
+        if (inTheWay.Count == 0) return 0;
+        session.TouchList(features, f => f.Clone(), GridRect.Empty);
+        var gone = WithChains(features, inTheWay);
+        features.RemoveAll(gone.Contains);
+        return inTheWay.Count;
+    }
+
+    /// <summary>
+    /// The same for a town drawn with the Town tool in <paramref name="box"/>. Its outskirts have the whole box, as later
+    /// stages see it. Features that are drawn stay: the town was planned on their ground.
+    /// </summary>
+    public static int DropWaiting(List<Feature> features, TownPlan town, GridRect box, EditSession session) =>
+        DropWaiting(features, TownCells.Touched(town.Tiles.Select(t => t.Cells).Concat(town.Outskirts is null ? [] : [box])), session);
 
     /// <summary>
     /// Takes out every drawn feature reaching <paramref name="area"/> (world metres; null for all), for a terrain run.

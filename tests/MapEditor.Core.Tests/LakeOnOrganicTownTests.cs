@@ -540,6 +540,58 @@ public sealed class DroppedLakeOnTownTests : LakeOnOrganicTownTests
     }
 }
 
+/// <summary>A lake placed by hand that waits to be drawn again while the Town tool builds over its place (#953).</summary>
+public sealed class WaitingLakeUnderDrawnTownTests : LakeOnOrganicTownTests
+{
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_town_drawn_over_a_waiting_lake_drops_it_and_keeps_its_ground(bool organic)
+    {
+        var s = new Site(this, 1);
+        // The lakes are about 540 m wide, and the second is well outside the box. In the corner of the box are only outskirts.
+        var town = s.Plan(4, organic);
+        var tile = town.Tiles[0].Centre;
+        s.Press(organic ? new(Box.X0 - 100, Box.Z0 - 100) : tile);
+        s.Press(new(4500, 4500));
+        s.Run(session => FeatureStage.TakeDown(s.World, s.Settings.PlacedFeatures, null, _stamps, session, _library));
+        Assert.All(s.Settings.PlacedFeatures, f => Assert.False(f.Drawn));
+        if (organic) Assert.DoesNotContain(s.Settings.PlacedFeatures[0].Cells, c => town.Tiles.Any(t => t.X0 == c[0] * 150 && t.Z0 == c[1] * 150));
+
+        // A plan alone drops nothing.
+        town = s.Plan(4, organic);
+        Assert.Equal(2, s.Settings.PlacedFeatures.Count);
+        var before = s.Take();
+        int dropped = 0;
+        s.Run(session =>
+        {
+            TownGenerator.Apply(s.World, _library, town, session);
+            OutskirtStage.BuildDrawn(s.World, _library, town, Box, s.Settings.DrawnOutskirts, session);
+            dropped = FeatureStage.DropWaiting(s.Settings.PlacedFeatures, town, Box, session);
+        });
+        AssertUndoAndRedo(before, s);
+
+        var built = s.Take();
+        s.Run(session => s.Stages.Features(session, cancel: TestContext.Current.CancellationToken));
+        AssertSameGrids(built, s.Take(), s.Settings.PlacedFeatures[^1].Reach(Size).Contains);
+        var other = Assert.Single(s.Settings.PlacedFeatures);
+        Assert.Equal((4500, true), (other.X, other.Drawn));
+        Assert.Equal(1, dropped);
+    }
+
+    [Fact]
+    public void A_town_drawn_over_a_lake_on_the_map_leaves_it_there()
+    {
+        var s = new Site(this, 1);
+        var lake = s.Press(new(2025, 2025));
+        var town = s.Draw(4, organic: false);
+
+        s.Run(session => Assert.Equal(0, FeatureStage.DropWaiting(s.Settings.PlacedFeatures, town, Box, session)));
+
+        Assert.Same(lake, Assert.Single(s.Settings.PlacedFeatures));
+    }
+}
+
 /// <summary>New terrain reaches the town or the lake.</summary>
 public sealed class LakeOnTownTerrainTests : LakeOnOrganicTownTests
 {
