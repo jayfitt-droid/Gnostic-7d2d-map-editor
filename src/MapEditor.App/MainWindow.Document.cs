@@ -59,7 +59,7 @@ public partial class MainWindow : IDocumentHost
     }
 
     bool IDocumentHost.IsNewLandWorld => IsNewLandWorld;
-    bool IDocumentHost.PlaytestSaveStepRunning => _startingNewPlaytest;
+    bool IDocumentHost.PlaytestSaveStepRunning => _gameWait.ReplacingSave;
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
 

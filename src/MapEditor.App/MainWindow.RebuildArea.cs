@@ -9,7 +9,6 @@ namespace MapEditor.App;
 
 public partial class MainWindow
 {
-    private bool _rebuildWaitActive;
     private string? _rebuildResultStatus;
     private bool ShowingRebuildResult => _rebuildResultStatus is not null && _vm.Status == _rebuildResultStatus;
 
@@ -144,14 +143,12 @@ public partial class MainWindow
     }
 
     private void StartRebuild(RebuildExport rebuild, string exportFolder) =>
-        StartExportGameWait(wait => RebuildAreaAsync(rebuild, exportFolder, wait));
+        StartExportGameWait(GameWaitStep.Rebuilding, wait => RebuildAreaAsync(rebuild, exportFolder, wait));
 
-    private async Task RebuildAreaAsync(RebuildExport rebuild, string exportFolder, CancellationTokenSource wait)
+    private async Task RebuildAreaAsync(RebuildExport rebuild, string exportFolder, GameWait.Run wait)
     {
         var target = rebuild.Target;
-        string rebuilding = $"Rebuilding the changed chunks in '{target.Save}'... Press Shift-Esc to stop waiting.";
-        _vm.Status = rebuilding;
-        _rebuildWaitActive = true;
+        _vm.Status = $"Rebuilding the changed chunks in '{target.Save}'... Press Shift-Esc to stop waiting.";
         try
         {
             var reply = await _gameLink.RebuildAsync(target.World, target.Save, target.Player!, rebuild.Chunks, rebuild.BackupsKept,
@@ -198,14 +195,13 @@ public partial class MainWindow
                 { State: GameLinkWaitState.Failed, Reason: "reset_failed" } =>
                     $"The game could not complete the chunk reset in '{target.Save}'. See the game log.",
                 { State: GameLinkWaitState.Failed, Reason: not "timeout" } => PlaytestFailure(result.Reason),
+                { State: GameLinkWaitState.GameClosed } =>
+                    $"The game closed before it reported the rebuild in '{target.Save}' complete.",
                 _ => $"The game did not report the rebuild in '{target.Save}' complete in time.",
             } + backup;
             if (result.State == GameLinkWaitState.Rebuilt) GameWindow.TryActivate();
         }
-        catch (OperationCanceledException) when (wait.IsCancellationRequested)
-        {
-            if (_vm.Status == rebuilding) _vm.Status = "Stopped waiting for the game.";
-        }
+        catch (OperationCanceledException) when (wait.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsBadInput(ex) || ex is InvalidOperationException)
         {
             _vm.Report($"Could not rebuild the changed chunks in '{target.Save}'. {ex.Message}", MessageKind.Error);
@@ -213,8 +209,6 @@ public partial class MainWindow
         finally
         {
             _rebuildResultStatus = _vm.Status;
-            _rebuildWaitActive = false;
-            _openInGameWait = null;
             wait.Dispose();
             EndPlaytestAction();
         }

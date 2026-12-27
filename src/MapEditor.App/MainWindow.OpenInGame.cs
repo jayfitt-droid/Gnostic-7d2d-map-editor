@@ -13,12 +13,8 @@ public partial class MainWindow
 {
     private static readonly TimeSpan PlaytestTimeout = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan PlaytestPollInterval = TimeSpan.FromSeconds(1.5);
-    private CancellationTokenSource? _openInGameWait;
-    private CancellationTokenSource? _leaveWait;
+    private readonly GameWait _gameWait = new();
     private Task _openInGameTask = Task.CompletedTask;
-    private string? _openInGameStatus;
-    private string _openInGameCancelReason = "";
-    private bool _startingNewPlaytest;
 
     private (int X, int Z)? PlaytestDestination(World world)
     {
@@ -119,8 +115,7 @@ public partial class MainWindow
     {
         string waiting = $"Waiting for the game to save '{save}' and return to the main menu... Press Shift-Esc to stop waiting.";
         _vm.Status = waiting;
-        using var wait = new CancellationTokenSource();
-        _leaveWait = wait;
+        using var wait = _gameWait.Start(GameWaitStep.Leaving);
         try
         {
             var leave = await _gameLink.LeaveAsync(wait.Token);
@@ -131,7 +126,7 @@ public partial class MainWindow
             }
 
             var (result, _) = await PollPlaytestAsync(
-                (game, expired) => GameLinkPlaytest.WaitForMenu(game, id, expired), wait.Token, stopWhenGameCloses: true);
+                (game, expired) => GameLinkPlaytest.WaitForMenu(game, id, expired), wait.Token, stopOnMissedReplies: true);
             if (result.State == GameLinkWaitState.AtMenu) return true;
             _vm.Status = result.State switch
             {
@@ -142,39 +137,26 @@ public partial class MainWindow
             };
             return null;
         }
-        catch (OperationCanceledException) when (wait.IsCancellationRequested)
+        catch (OperationCanceledException) when (wait.Token.IsCancellationRequested)
         {
             _vm.Status = "Export cancelled. Stopped waiting for the game.";
             return null;
         }
-        finally
-        {
-            _leaveWait = null;
-        }
-    }
-
-    /// <summary>Stops the wait for the game to save and go to the main menu, so the export does not write the world.</summary>
-    private bool CancelLeaveWait()
-    {
-        if (_leaveWait is not { IsCancellationRequested: false } wait) return false;
-        wait.Cancel();
-        return true;
     }
 
     private void StartOpenInGame(GameInstall install, string world, string save, bool startNew, bool movePlayer,
         (int X, int Z)? destination, string exportFolder)
-        => StartExportGameWait(wait => OpenInGameAsync(install, world, save, startNew, movePlayer, destination, exportFolder, wait));
+        => StartExportGameWait(GameWaitStep.Sending, wait => OpenInGameAsync(install, world, save, startNew, movePlayer, destination, exportFolder, wait));
 
-    private void StartExportGameWait(Func<CancellationTokenSource, Task> run)
+    private void StartExportGameWait(GameWaitStep step, Func<GameWait.Run, Task> run)
     {
-        var wait = new CancellationTokenSource();
-        _openInGameWait = wait;
+        var wait = _gameWait.Start(step);
         BeginPlaytestAction();
         _openInGameTask = run(wait);
     }
 
     private async Task OpenInGameAsync(GameInstall install, string world, string save, bool startNew, bool movePlayer,
-        (int X, int Z)? destination, string exportFolder, CancellationTokenSource wait)
+        (int X, int Z)? destination, string exportFolder, GameWait.Run wait)
     {
         string arrival = destination is { } planned ? $" at {planned.X}, {planned.Z}" : "";
         string opening = $"Opening '{save}' in the game{arrival}...";
@@ -186,7 +168,7 @@ public partial class MainWindow
             if (launched)
             {
                 if (OpenInGameStopped(save, wait.Token)) return;
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait.Token)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait)) return;
                 _vm.Status = opening;
                 var start = new ProcessStartInfo(Path.Combine(install.Root, "7DaysToDie.exe"))
                 {
@@ -222,7 +204,7 @@ public partial class MainWindow
                 }
 
                 if (OpenInGameStopped(save, wait.Token)) return;
-                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait.Token)) return;
+                if (startNew && !await StartNewPlaytestSaveAsync(world, save, install.UserData, wait)) return;
                 _vm.Status = opening;
                 bool create = !GameLinkPlaytest.SaveExists(install.UserData.SavesDir, world);
                 var open = await _gameLink.OpenAsync(world, save, create, wait.Token);
@@ -235,8 +217,8 @@ public partial class MainWindow
             }
 
             wait.Token.ThrowIfCancellationRequested();
-            _openInGameCancelReason = destination is null ? "The game can still open the save." : "Automatic teleport cancelled.";
-            _vm.Status = _openInGameStatus = (destination is null
+            wait.Step = destination is null ? GameWaitStep.Opening : GameWaitStep.OpeningToTeleport;
+            _vm.Status = (destination is null
                 ? "Press Shift-Esc to stop waiting. " : "Press Shift-Esc to cancel the automatic teleport. ") + opening;
 
             var (result, linked) = await PollPlaytestAsync(
@@ -247,7 +229,7 @@ public partial class MainWindow
             switch (result.State)
             {
                 case GameLinkWaitState.Teleport when destination is { } point:
-                    _openInGameStatus = null;
+                    wait.Step = GameWaitStep.Sending;
                     _vm.Status = $"Moving the player to {point.X}, {point.Z}...";
                     var reply = await _gameLink.TeleportAsync(point.X, point.Z, null, wait.Token);
                     wait.Token.ThrowIfCancellationRequested();
@@ -265,6 +247,11 @@ public partial class MainWindow
                 case GameLinkWaitState.Blocked:
                     _vm.Status = BlockedPlaytestMessage(save, result.Reason);
                     break;
+                case GameLinkWaitState.GameClosed:
+                    // Without Game Link, the save can have been open.
+                    _vm.Status = linked ? $"The game closed before it opened '{save}'."
+                        : $"The game closed. Stopped waiting for it to open '{save}'.";
+                    break;
                 case GameLinkWaitState.Failed when result.Reason != "timeout":
                     _vm.Report(PlaytestFailure(result.Reason), MessageKind.Error);
                     break;
@@ -278,15 +265,13 @@ public partial class MainWindow
             }
             _playerStatusText.KeepResult(_vm.Status);
         }
-        catch (OperationCanceledException) when (wait.IsCancellationRequested) { }
+        catch (OperationCanceledException) when (wait.Token.IsCancellationRequested) { }
         catch (Exception ex) when (IsBadInput(ex) || ex is Win32Exception or InvalidOperationException)
         {
             _vm.Report($"Could not open '{save}' in the game. {ex.Message}", MessageKind.Error);
         }
         finally
         {
-            _openInGameWait = null;
-            _openInGameStatus = null;
             wait.Dispose();
             EndPlaytestAction();
         }
@@ -314,12 +299,13 @@ public partial class MainWindow
     /// Returns false, after a message, if the game must not open the save: the old save stays, the step was cancelled,
     /// or the editor is closing.
     /// </summary>
-    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, GameUserData userData, CancellationToken cancel)
+    private async Task<bool> StartNewPlaytestSaveAsync(string world, string save, GameUserData userData, GameWait.Run wait)
     {
+        var cancel = wait.Token;
         _vm.Status = "Backing up the playtest save... Press Shift-Esc to cancel.";
         var time = DateTime.Now;
         GameLinkPlaytestReset reset;
-        _startingNewPlaytest = true;
+        wait.Step = GameWaitStep.ReplacingSave;
         int keep = _settings.SaveBackupsToKeep;
         try
         {
@@ -327,7 +313,7 @@ public partial class MainWindow
         }
         finally
         {
-            _startingNewPlaytest = false;
+            wait.Step = GameWaitStep.Sending;
             CloseIfWaiting();
         }
         if (reset.Cancelled)
@@ -356,23 +342,14 @@ public partial class MainWindow
         return !OpenInGameStopped(save, cancel);
     }
 
-    /// <summary>Shift-Esc while the old playtest save is backed up and deleted: the game does not open the save (#395).</summary>
-    private bool CancelNewPlaytestSave()
-    {
-        if (!_startingNewPlaytest || _openInGameWait is not { IsCancellationRequested: false } wait) return false;
-        _vm.Status = "Cancelling...";
-        wait.Cancel();
-        return true;
-    }
-
     private async Task<(GameLinkWaitResult Result, bool Linked)> PollPlaytestAsync(
         Func<GameLinkStatus?, bool, GameLinkWaitResult> decide, CancellationToken cancel = default,
-        bool stopWhenGameCloses = false, TimeSpan? timeout = null)
+        bool stopOnMissedReplies = false, TimeSpan? timeout = null)
     {
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancel);
         deadline.CancelAfter(timeout ?? PlaytestTimeout);
         bool linked = false;
-        var missed = new GameLinkMissedReplies();
+        var closed = new GameCloseCheck(stopOnMissedReplies);
         try
         {
             while (!_closeWhenIdle)
@@ -380,9 +357,7 @@ public partial class MainWindow
                 var reply = await _gameLink.GetStatusAsync(deadline.Token);
                 ShowGameLinkStatus(reply.Status, reply.Error);
                 linked |= reply.Status is not null;
-                if (missed.Record(reply.Status is not null) && stopWhenGameCloses)
-                    return (new(GameLinkWaitState.GameClosed), linked);
-                var result = decide(reply.Status, false);
+                var result = closed.Check(decide(reply.Status, false), reply.Status is not null, GameWindow.IsRunning());
                 if (result.State != GameLinkWaitState.Waiting) return (result, linked);
                 await Task.Delay(PlaytestPollInterval, deadline.Token);
             }
@@ -404,13 +379,10 @@ public partial class MainWindow
         UpdateIssueStepControls();
     }
 
-    private bool CancelOpenInGameWait(string reason)
-    {
-        if (_openInGameWait is not { IsCancellationRequested: false } wait) return false;
-        _vm.Status = $"Stopped waiting for the game. {reason}";
-        wait.Cancel();
-        return true;
-    }
+    private bool CancelOpenInGameWait(string reason) => _gameWait.CancelAfterExport(reason, text => _vm.Status = text);
+
+    /// <summary>Shift+Esc: stops the wait for the game, whatever the status bar shows (#988).</summary>
+    private bool StopGameWait() => _gameWait.TryStop(text => _vm.Status = text);
 
     private string PlaytestFailure(string reason) => PlaytestError(reason switch
     {

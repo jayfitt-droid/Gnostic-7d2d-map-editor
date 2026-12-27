@@ -462,14 +462,14 @@ public partial class MainWindow : Window
 
     internal async Task BrowseGameFolderAsync(Window owner)
     {
-        if (!CanChangeGameFolder()) return;
+        if (!CanChangeGameFolder(owner, "Game Folder")) return;
 
         var dialog = new OpenFolderDialog
         {
             Title = "Select the 7 Days to Die game folder (the one containing Data)",
             InitialDirectory = _settings.GameFolder ?? "",
         };
-        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder()) return;
+        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder(owner, "Game Folder")) return;
 
         if (!GameInstall.IsValid(dialog.FolderName))
         {
@@ -508,16 +508,16 @@ public partial class MainWindow : Window
         if (sender is MenuItem { Tag: string path } item)
         {
             item.IsChecked = WorldFiles.SameFolder(path, _install?.Root);
-            await SelectRecentGameFolderAsync(path);
+            await SelectRecentGameFolderAsync(this, path);
         }
     }
 
     internal IReadOnlyList<RecentGameFolder> GetRecentGameFolders() =>
         RecentGameFolder.ForDisplay(_settings.RecentGameFolders, _install?.Root);
 
-    internal async Task SelectRecentGameFolderAsync(string path)
+    internal async Task SelectRecentGameFolderAsync(Window owner, string path)
     {
-        if (!WorldFiles.SameFolder(path, _install?.Root) && CanChangeGameFolder() && GameInstall.IsValid(path))
+        if (!WorldFiles.SameFolder(path, _install?.Root) && CanChangeGameFolder(owner, "Game Folder") && GameInstall.IsValid(path))
             await ChangeGameFolderAsync(path);
     }
 
@@ -530,13 +530,13 @@ public partial class MainWindow : Window
 
     internal async Task ChangeUserDataFolderAsync(Window owner)
     {
-        if (!CanChangeGameFolder() || _install is not { } install) return;
+        if (!CanChangeGameFolder(owner, "User Data Folder") || _install is not { } install) return;
         var dialog = new OpenFolderDialog
         {
             Title = "Select the user data folder for this game",
             InitialDirectory = install.UserData.Root,
         };
-        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder()) return;
+        if (dialog.ShowDialog(owner) != true || !CanChangeGameFolder(owner, "User Data Folder")) return;
         string folder = WorldFiles.NormalizeFolder(dialog.FolderName);
         bool isDetectedFolder = WorldFiles.SameFolder(folder, install.DetectedUserData.Root);
         if (!isDetectedFolder && install.UserDataFolderWarning(folder) is { } warning &&
@@ -547,15 +547,20 @@ public partial class MainWindow : Window
         await ReloadGameDataAsync();
     }
 
-    private bool CanChangeGameFolder()
+    /// <summary>
+    /// Checks that no work uses the current folders. Settings covers the status bar, so it shows the reason in a box,
+    /// and the status bar keeps the line of the work that runs (#988).
+    /// </summary>
+    private bool CanChangeGameFolder(Window owner, string title)
     {
-        if (RefuseWhileBusy()) return false;
-        if (!_gameDataLoad.IsCompleted || _gameLinkActionRunning || !_openInGameTask.IsCompleted)
-        {
+        bool loading = !_gameDataLoad.IsCompleted;
+        if (!_vm.IsBusy && !loading && !_gameLinkActionRunning && _openInGameTask.IsCompleted) return true;
+        if (owner != this)
+            ThemedMessageBox.Show(owner, _gameWait.FolderChangeRefusal(loading, _vm.IsBusy), title,
+                MessageBoxButton.OK, MessageBoxImage.Information);
+        else if (!RefuseWhileBusy())
             _vm.Status = "Wait for the current game operation to finish.";
-            return false;
-        }
-        return true;
+        return false;
     }
 
     private async Task ReloadGameDataAsync(bool refreshWorld = true, bool rememberFolder = false)
