@@ -126,6 +126,10 @@ public static class GenerateSettingsText
             Body = $"Features{(groups > 0 ? " and POI groups" : "")} you placed by hand stay.",
         };
 
+    /// <summary>What a new town took off the map, or off the list of features to draw again. Starts with a space; empty for none.</summary>
+    public static string FeaturesInTheWay(int stamps) => stamps == 0 ? ""
+        : $" {stamps} feature stamp{(stamps == 1 ? " was" : "s were")} in the way and {(stamps == 1 ? "was" : "were")} removed.";
+
     /// <summary>"2 towns and 1 POI group were taken down", or empty for none.</summary>
     public static string TownsDown(int towns, int groups, string did, string kind = "") => towns + groups == 0 ? ""
         : $"{TownsAndGroups(towns, groups, kind)} {(towns + groups == 1 ? "was" : "were")} {did}";

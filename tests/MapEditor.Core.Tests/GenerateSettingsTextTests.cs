@@ -33,6 +33,13 @@ public sealed class GenerateSettingsTextTests
     public void Route_summary_shows_the_requested_values(int wiggle, int causeway, bool secondRoad, string expected) =>
         Assert.Equal(expected, GenerateSettingsText.RouteSettings(wiggle, causeway, secondRoad));
 
+    [Theory]
+    [InlineData(0, "")]
+    [InlineData(1, " 1 feature stamp was in the way and was removed.")]
+    [InlineData(3, " 3 feature stamps were in the way and were removed.")]
+    public void Features_in_a_towns_way_make_a_sentence(int stamps, string expected) =>
+        Assert.Equal(expected, GenerateSettingsText.FeaturesInTheWay(stamps));
+
     [Fact]
     public void Shared_game_counts_ignore_missing_counts_and_differences_in_default_count()
     {

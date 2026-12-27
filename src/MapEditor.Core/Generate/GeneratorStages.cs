@@ -23,7 +23,7 @@ public sealed record StageRun<T>(T Result, StageChanges Changes, int Added, IRea
 /// <summary>The site plan and the towns planned on it.</summary>
 public sealed record TownPlanResult(TownSiteResult SitePlan, List<PlannedTown> Towns);
 
-/// <summary>The towns built and the number of feature stamps directly in their way.</summary>
+/// <summary>The towns built and the number of feature stamps directly in their way, with those that waited to be drawn again.</summary>
 public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheWay)
 {
     /// <summary>The POI groups placed.</summary>
@@ -429,7 +429,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         bool TakeOutFeatures()
         {
             var townCells = sites.SelectMany(s => s.AllCells).Concat(groupCells).ToHashSet();
-            var inTheWay = settings.PlacedFeatures.Where(f => f.Drawn && f.Cells.Any(c => townCells.Contains((c[0], c[1])))).ToList();
+            var inTheWay = settings.PlacedFeatures.Where(f => f.Drawn && f.Holds(townCells)).ToList();
             featuresInTheWay += inTheWay.Count;
             var gone = FeatureStage.WithChains(settings.PlacedFeatures, inTheWay);
             groups = groups.LiftMore(session, FeatureAreas(gone));
@@ -457,6 +457,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         int placed = PlaceGroups(ready, groupNotes, session, cancel);
         TownSiteStage.Build(world, data.Prefabs, towns, session, cancel);
         BuildOutskirts(towns, session, cancel);
+        // Features that wait to be drawn again change no ground, so they go last, when the cells in use are known. One on a
+        // POI group can stay: it waits until the group is gone.
+        if (!_addOnly)
+            featuresInTheWay += FeatureStage.DropWaiting(settings.PlacedFeatures, sites.Where(s => s.Built).SelectMany(s => s.AllCells).ToHashSet(), session);
         changes = RestoreBridges(taken, session, changes);
         if (featuresOut > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
         settings.GroupSites = [];
