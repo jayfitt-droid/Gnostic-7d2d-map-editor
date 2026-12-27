@@ -5,6 +5,7 @@ using System.Windows.Input;
 using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
+using MapEditor.Core.IO;
 using MapEditor.Core.Settings;
 using MapEditor.Core.Theming;
 

@@ -1,21 +1,22 @@
-using System.IO;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Text.Json.Serialization;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
-using MapEditor.Core.IO;
 
-namespace MapEditor.App;
+namespace MapEditor.Core.IO;
 
-/// <summary>Per-user settings, stored as JSON in %APPDATA%\7D2DMapEditor.</summary>
+/// <summary>Per-user settings, stored as JSON in the file given to <see cref="Load"/>.</summary>
 public sealed class AppSettings
 {
-    private static readonly string FilePath = Path.Combine(
-        CacheFolders.SettingsFolder, "settings.json");
     private static readonly JsonSerializerOptions WriteOptions = new() { WriteIndented = true };
     private static readonly TimeSpan LockTimeout = TimeSpan.FromMilliseconds(500);
+
+    // Set by Load only. There is no default path, so an instance made another way can't write over the user's file.
+    private string? _filePath;
+    private Action<Exception>? _logError;
+    private Action<string>? _logNote;
 
     private JsonObject? _baseline;
     private bool _offerStarterPresets;
@@ -250,22 +251,32 @@ public sealed class AppSettings
 
     /// <summary>
     /// Reads the settings. A value that can't be read uses its default and the others are kept (#246); each reset is
-    /// written to crash.log, with a copy of the file as it was.
+    /// given to <paramref name="logNote"/>, with a copy of the file as it was.
     /// </summary>
-    public static AppSettings Load()
+    /// <param name="filePath">The settings file, which <see cref="Save()"/> writes too. It need not exist yet.</param>
+    /// <param name="logError">Gets each error that <see cref="Load"/> or <see cref="Save()"/> doesn't throw.</param>
+    /// <param name="logNote">Gets a line for each value that was reset.</param>
+    /// <param name="findGameFolders">Finds game installs when the saved folder is missing or not valid; null for
+    /// <see cref="GameInstall.FindCandidates"/>.</param>
+    public static AppSettings Load(string filePath, Action<Exception> logError, Action<string> logNote,
+        Func<IEnumerable<string>>? findGameFolders = null)
     {
+        filePath = Path.GetFullPath(filePath);
         AppSettings settings;
         var notes = new List<string>();
         try
         {
-            settings = TolerantJson.ReadFile<AppSettings>(FilePath, notes);
+            settings = TolerantJson.ReadFile<AppSettings>(filePath, notes);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
-            App.LogError(ex);
+            logError(ex);
             settings = new AppSettings();
         }
-        foreach (string note in notes) App.LogNote(note);
+        foreach (string note in notes) logNote(note);
+        settings._filePath = filePath;
+        settings._logError = logError;
+        settings._logNote = logNote;
 
         // Compare edits with the names this window saw. Apply the same migration to the latest file under the save lock.
         settings.NewWorld = BuiltInPresets.MigrateSavedPresetNames(settings.GeneratorPresets, settings.NewWorld);
@@ -281,7 +292,7 @@ public sealed class AppSettings
         }
 
         if (settings.GameFolder is null || !GameInstall.IsValid(settings.GameFolder))
-            settings.GameFolder = GameInstall.FindCandidates().FirstOrDefault();
+            settings.GameFolder = (findGameFolders ?? GameInstall.FindCandidates)().FirstOrDefault();
         settings._migrateRecentFiles = settings.MigrateRecentFiles();
         if (settings._migrateRecentFiles)
             settings._baseline[nameof(RecentFiles)] = JsonSerializer.SerializeToNode(settings.RecentFiles);
@@ -302,6 +313,7 @@ public sealed class AppSettings
     /// (which <see cref="Load"/> would read as defaults). A failure is logged, not thrown: it must never turn a
     /// save, export or open that worked into a reported failure (#18). Returns whether the settings were written.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The settings didn't come from <see cref="Load"/>.</exception>
     public bool Save() => Save(null, out _);
 
     /// <summary>Checks the new name against changes saved by other windows under the same lock as the write.</summary>
@@ -310,13 +322,15 @@ public sealed class AppSettings
     private bool Save((string Name, bool Town)? newPreset, out PresetNameRefusal refusal)
     {
         refusal = PresetNameRefusal.None;
-        string temp = FilePath + ".tmp";
+        if (_filePath is not { } filePath || _logError is not { } logError || _logNote is not { } logNote)
+            throw new InvalidOperationException("These settings have no file to save to: only settings from AppSettings.Load can be saved.");
+        string temp = filePath + ".tmp";
         var notes = new List<string>();
         try
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(FilePath)!);
-            using var settingsLock = LockFile();
-            var latest = TolerantJson.ReadFile<AppSettings>(FilePath, notes, failOnInvalidJson: true);
+            Directory.CreateDirectory(Path.GetDirectoryName(filePath)!);
+            using var settingsLock = LockFile(filePath);
+            var latest = TolerantJson.ReadFile<AppSettings>(filePath, notes, failOnInvalidJson: true);
             latest.NewWorld = BuiltInPresets.MigrateSavedPresetNames(latest.GeneratorPresets, latest.NewWorld);
             if (_offerStarterPresets) StarterTownPresets.AddNew(latest.TownPresets, latest.OfferedTownPresets);
             if (newPreset is { } candidate)
@@ -326,13 +340,13 @@ public sealed class AppSettings
                 if (refusal != PresetNameRefusal.None) return false;
             }
             if (_migrateRecentFiles) latest.MigrateRecentFiles();
-            var merged = SettingsMerge.Merge(_baseline ?? Snapshot(new AppSettings()), Snapshot(this), Snapshot(latest),
+            var merged = SettingsMerge.Merge(_baseline!, Snapshot(this), Snapshot(latest),
                 MaxRecentFiles, _openedRecentFiles, _removedRecentFiles, _openedGameFolders, _removedGameFolders);
             var saved = merged.Deserialize<AppSettings>()!;
             try
             {
                 File.WriteAllText(temp, merged.ToJsonString(WriteOptions));
-                File.Move(temp, FilePath, overwrite: true);
+                File.Move(temp, filePath, overwrite: true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -356,12 +370,12 @@ public sealed class AppSettings
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or JsonException)
         {
-            App.LogError(ex);
+            logError(ex);
             return false;
         }
         finally
         {
-            foreach (string note in notes) App.LogNote(note);
+            foreach (string note in notes) logNote(note);
         }
     }
 
@@ -374,12 +388,12 @@ public sealed class AppSettings
     }
 
     /// <summary>Opens a persistent lock file exclusively, retrying Windows sharing and lock violations.</summary>
-    private static FileStream LockFile()
+    private static FileStream LockFile(string filePath)
     {
         var start = System.Diagnostics.Stopwatch.StartNew();
         while (true)
         {
-            try { return new FileStream(FilePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
+            try { return new FileStream(filePath + ".lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
             catch (IOException ex) when ((ex.HResult & 0xffff) is 32 or 33 && start.Elapsed < LockTimeout)
             {
                 System.Threading.Thread.Sleep(25);

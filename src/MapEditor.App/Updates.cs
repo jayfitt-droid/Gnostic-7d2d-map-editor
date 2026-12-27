@@ -1,5 +1,6 @@
 using System.Net.Http;
 using MapEditor.Core;
+using MapEditor.Core.IO;
 using MapEditor.Core.Messages;
 using Velopack;
 using Velopack.Sources;
