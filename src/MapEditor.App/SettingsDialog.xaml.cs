@@ -219,7 +219,7 @@ public partial class SettingsDialog : Window
             _closingGameFolders = false;
             if (!IsVisible || _refreshingGameFolders || _changingGameFolders || _changingPrefabSources ||
                 GameFolders.SelectedItem is not RecentGameFolder { IsCurrent: false } folder) return;
-            await ChangeFoldersAsync(() => _main.SelectRecentGameFolderAsync(folder.Path));
+            await ChangeFoldersAsync(() => _main.SelectRecentGameFolderAsync(this, folder.Path));
         });
     }
 
