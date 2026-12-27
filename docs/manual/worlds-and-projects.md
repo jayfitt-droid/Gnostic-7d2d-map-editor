@@ -20,7 +20,7 @@ The start screen has these options:
 - **User manual**: Opens this manual.
 - **Recent**: Lists worlds and projects you opened before.
 
-When you use **Draw your own land...**, the world is named **My World**, and you can change the name when you save. It uses the **Blend borders** value from the last New World preset. The **Quick world** card uses the **Blend borders** value of the preset chosen on that card.
+When you use **Draw your own land...**, the world is named **My World**, and you can change the name when you save. It uses the **Game defaults** preset, so **Blend borders** is 0 m. The **Quick world** card uses the **Blend borders** value of the preset chosen on that card. Its **Preset** list goes back to **Game defaults** each time the start screen shows.
 
 ### The Recent list
 
@@ -51,7 +51,7 @@ Use the **New World** dialog to choose the size, land shape, biomes and starting
    - Click **Create blank** to make the world with your settings so you can run each stage or shape it yourself.
    - Click **Start drawing land** when **Land shape** is set to **Draw your own**. This button replaces the other two and opens [Draw land in Land mode](land-mode.md).
 
-The **New World** dialog remembers your settings, except **Name** and **Seed**. It always opens with **Advanced** closed.
+The **New World** dialog remembers your settings, except **Name**, **Preset** and **Seed**. It always opens with **Preset** on **Game defaults** and **Advanced** closed.
 
 ### Main settings
 

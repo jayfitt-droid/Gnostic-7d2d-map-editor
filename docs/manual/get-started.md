@@ -56,7 +56,7 @@ The quickest way to make a complete world is the **Quick world** card on the sta
 
 **A:** The **Quick world** card, with **Size**, **Preset** and **Make world**. **B:** **New world...** lets you choose all the settings.
 
-1. Choose a **Size** and a **Preset** on the **Quick world** card if you want to change them. The defaults are 6k and **Game defaults**.
+1. Choose a **Size** and a **Preset** on the **Quick world** card if you want to change them. The defaults are 6k and **Game defaults**. **Preset** goes back to **Game defaults** each time the start screen shows.
 2. Click **Make world**. The editor makes the world with a random seed, land up to all four map edges, and the game's biome layout, and shows the progress. A seed controls random choices in a world. Click **Cancel** to discard the quick world and go back to the start screen.
 3. Press **Ctrl+S** to save the world as a project.
 4. Press **F7** to check the world for problems.
