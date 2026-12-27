@@ -640,6 +640,163 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Single(drawn);
     }
 
+    /// <summary>
+    /// An organic town in <see cref="Box"/> on hills with a bridge built on the outer end of its north main street, all as the tools
+    /// do it. <see cref="Streetless"/> has the ground and roads with the town's tiles, but not yet its streets.
+    /// </summary>
+    private sealed class TownUnderBridge
+    {
+        private readonly OrganicTownTests _test;
+        public World World { get; } = Hills();
+        public PrefabLibrary Library { get; }
+        public List<PlacedBridge> Bridges { get; } = [];
+        public List<TownOutskirts> Drawn { get; } = [];
+        public (ushort[] Height, byte[] Roads) Streetless { get; private set; }
+
+        public TownUnderBridge(OrganicTownTests test, bool bridge = true)
+        {
+            _test = test;
+            Library = PrefabLibrary.Of([.. test._library.All,
+                new PrefabInfo(BridgeOp.Tile, test._dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
+                new PrefabInfo(BridgeOp.End, test._dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null)]);
+            var town = Build(Box, seed: 1);
+            if (!bridge) return;
+            var street = town.Outskirts!.MainStreets.MaxBy(s => s.Points[^1].Y)!;
+            Assert.Equal(2, street.Points.Count);
+            AddBridge((int)street.Points[^1].X);
+        }
+
+        /// <summary>North from a little past the first town's box, 4 m above the ground there. Its ramp runs down the street.</summary>
+        private void AddBridge(int middle)
+        {
+            var line = new BridgeLine(true, middle, Box.Z1 + 10, 6);
+            int y = (int)MathF.Round(World.HeightToMetres(World.Height[middle, line.Start])) + 4 - BridgeOp.Deck;
+            _test.Run(World, s => BridgeTool.Add(World, BridgeKit.From(Library)!, Bridges, line, y, s, wrecks: false));
+        }
+
+        public TownPlan Plan(GridRect box, int seed, bool organic = true)
+        {
+            var bridges = new BridgeOwners(Bridges, null);
+            var township = organic ? OrganicTown.TownshipIn(World, BiomeTable.Vanilla, Mixer, box)! : Mixer.Townships.First(t => t.Name == "oldwest");
+            var town = TownGenerator.Plan(World, Library, Mixer, BiomeTable.Vanilla, box, new TownOptions(township, seed) { Organic = organic, ConnectRoads = false, Bridges = bridges, Drawn = Drawn });
+            if (organic) town.Outskirts = new OutskirtDraft(World, town, box).Plan(Library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
+            return town;
+        }
+
+        public TownPlan Build(GridRect box, int seed, bool organic = true)
+        {
+            var town = Plan(box, seed, organic);
+            _test.Run(World, s =>
+            {
+                TownGenerator.Apply(World, Library, town, s, new BridgeOwners(Bridges, null));
+                if (Drawn.Count == 0) Streetless = ([.. World.Height.Data], [.. World.Roads!.Data]);
+                OutskirtStage.BuildDrawn(World, Library, town, box, Drawn, s);
+            });
+            return town;
+        }
+
+        public void DeleteBridge() => _test.Run(World, s => BridgeTool.Remove(World, Bridges, Bridges.Single(), s, Library));
+
+        /// <summary>The cells of the painted road of the ramp on the main street.</summary>
+        public List<int> RampRoad()
+        {
+            var ramp = RampCover.Of(World, Library, Bridges.Single(), []).First();
+            return [.. Cells(ramp.Area).Where(i => ramp.PartAt(i % Size, i / Size) == RampPart.Road)];
+        }
+
+        public (ushort[] Height, byte[] Roads, List<string> Prefabs, List<byte[]> Records) Take() =>
+            ([.. World.Height.Data], [.. World.Roads!.Data], Prefabs(World), [.. Bridges.SelectMany(b => b.Grounds)]);
+
+        public static IEnumerable<int> Cells(GridRect r) =>
+            from z in Enumerable.Range(r.Z0, r.Z1 - r.Z0) from x in Enumerable.Range(r.X0, r.X1 - r.X0) select x + z * Size;
+    }
+
+    /// <summary>A box with every tile of the town in <see cref="Box"/>. What is built in it ends short of the bridge.</summary>
+    private static readonly GridRect Smaller = new(1500, 1500, 2400, 2400);
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_bridge_ramp_on_a_main_street_stays_whole_when_another_town_replaces_the_street(bool organic)
+    {
+        var site = new TownUnderBridge(this);
+        var (world, bridge) = (site.World, site.Bridges.Single());
+        var road = site.RampRoad();
+        var street = GroundRecord.RoadRuns(site.Drawn.Single().Ground).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToHashSet();
+        var ramp = GroundRecord.RoadRuns(bridge.Grounds[1]).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToHashSet();
+        // Most of the ramp's road looked the same as the street, so its record doesn't have the paint.
+        Assert.True(road.Count(i => street.Contains(i) && !ramp.Contains(i)) > 1000);
+        var before = site.Take();
+
+        var town = site.Build(Smaller, seed: 5, organic);
+
+        Assert.Single(town.Replaced);
+        Assert.Equal(organic, town.Outskirts is { Lots.Count: > 0 });
+        var after = site.Take();
+        AssertRampStands(before, world, road);
+        _undo.Undo();
+        AssertSame(before, site.Take());
+        Assert.Same(before.Records[1], site.Bridges.Single().Grounds[1]);
+        _undo.Redo();
+        AssertSame(after, site.Take());
+
+        site.DeleteBridge();
+
+        // As if there never was a bridge, and past the new town as before the streets of the old one.
+        var other = new TownUnderBridge(this, bridge: false);
+        other.Build(Smaller, seed: 5, organic);
+        AssertSame(other.Take(), site.Take());
+        var changed = OutskirtStage.Reach(Smaller);
+        foreach (int i in TownUnderBridge.Cells(new(1300, 1300, 2750, 2750)).Where(i => !changed.Contains(i % Size, i / Size)))
+            if ((site.Streetless.Height[i], site.Streetless.Roads[i]) != (world.Height.Data[i], world.Roads!.Data[i])) Assert.Fail($"The old street is still at {i % Size}, {i / Size}");
+    }
+
+    [Fact]
+    public void A_poi_beside_the_ramp_keeps_its_level_ground_when_another_town_replaces_the_street()
+    {
+        var site = new TownUnderBridge(this);
+        var world = site.World;
+        var road = site.RampRoad();
+        var info = site.Library.Find("house_00")!;
+        int x0 = site.Bridges.Single().Line + 7 + 14, z0 = 2500;
+        PrefabInstance poi = null!;
+        Run(world, s =>
+        {
+            var area = new GridRect(x0, z0, x0 + info.Size.X, z0 + info.Size.Z);
+            int ground = PrefabPlacer.MedianGround(world, area) + 2;
+            poi = PrefabPlacer.Place(world, info, new PrefabSpot(world.GridToWorld(x0), PrefabPlacer.PrefabY(info, ground), world.GridToWorld(z0), 0), true, s, library: site.Library);
+        });
+        var kept = PrefabPlacer.Footprint(world, poi, site.Library);
+        ushort level = world.Height[kept.X0, kept.Z0];
+        Assert.DoesNotContain(TownUnderBridge.Cells(kept), i => world.Height.Data[i] != level);
+        var before = site.Take();
+
+        site.Build(Smaller, seed: 5);
+
+        Assert.Contains(poi, world.Prefabs);
+        Assert.DoesNotContain(TownUnderBridge.Cells(kept), i => world.Height.Data[i] != level);
+        AssertRampStands(before, world, road);
+        site.DeleteBridge();
+        Assert.DoesNotContain(TownUnderBridge.Cells(kept), i => world.Height.Data[i] != level);
+        Assert.DoesNotContain(road, i => RoadPaint.IsRoad(world.Roads!.Data[i]));
+    }
+
+    private static void AssertRampStands((ushort[] Height, byte[] Roads, List<string> Prefabs, List<byte[]> Records) before, World world, List<int> road)
+    {
+        int heights = road.Count(i => world.Height.Data[i] != before.Height[i]), paint = road.Count(i => world.Roads!.Data[i] != before.Roads[i]);
+        Assert.True(heights + paint == 0, $"{heights} heights and {paint} road cells of the ramp changed");
+    }
+
+    private static void AssertSame((ushort[] Height, byte[] Roads, List<string> Prefabs, List<byte[]> Records) expected,
+        (ushort[] Height, byte[] Roads, List<string> Prefabs, List<byte[]> Records) actual)
+    {
+        int heights = expected.Height.Zip(actual.Height).Count(c => c.First != c.Second), roads = expected.Roads.Zip(actual.Roads).Count(c => c.First != c.Second);
+        int first = Enumerable.Range(0, Size * Size).FirstOrDefault(i => expected.Height[i] != actual.Height[i] || expected.Roads[i] != actual.Roads[i]);
+        Assert.True(heights + roads == 0, $"{heights} heights and {roads} road cells differ, the first at {first % Size}, {first / Size}");
+        Assert.Equal(expected.Prefabs, actual.Prefabs);
+        Assert.Equal(expected.Records, actual.Records);
+    }
+
     [Fact]
     public void An_ordinary_town_drawn_over_an_organic_one_takes_its_streets_away_too()
     {

@@ -33,10 +33,13 @@ internal sealed record BridgeRamp(Vector2 Foot, Vector2 Out, IReadOnlyList<(Grid
 /// <summary>The bridges recorded by the Bridge tool and the Highways stage.</summary>
 public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<HighwayRoad>? roads)
 {
+    /// <summary>The project's own list of Bridge tool bridges, whose records an edit can change. Null for any other list.</summary>
+    internal List<PlacedBridge>? ToolList => bridges as List<PlacedBridge>;
+
     internal IEnumerable<GroupGroundEdit.Layer> RoadLayers(World world, PrefabLibrary library) =>
         roads is List<HighwayRoad> list ? GroupGroundEdit.RoadLayers(list, world, library) : [];
     internal IEnumerable<GroupGroundEdit.Layer> ToolLayers(World world, PrefabLibrary library) =>
-        bridges is List<PlacedBridge> list ? GroupGroundEdit.BridgeLayers(list, world, library) : [];
+        ToolList is { } list ? GroupGroundEdit.BridgeLayers(list, world, library) : [];
 
     public PlacedBridge? ToolOwner(PrefabInstance piece) => BridgeTool.Owner(bridges, piece);
 
