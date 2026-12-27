@@ -47,7 +47,8 @@ public partial class MainWindow : Window
     public static readonly RoutedUICommand HistoryMoveCommand = new("Move to history entry", nameof(HistoryMoveCommand), typeof(MainWindow));
 
     private readonly MainViewModel _vm = new();
-    private readonly AppSettings _settings = AppSettings.Load();
+    private readonly AppSettings _settings = AppSettings.Load(
+        Path.Combine(CacheFolders.SettingsFolder, "settings.json"), App.LogError, App.LogNote);
     private (bool Autosave, bool ShowMiniMap, bool ShowMapCard, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers,
         double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ToolPanelOnRight, bool MapCardCollapsed, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
