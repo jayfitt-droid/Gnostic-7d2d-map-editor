@@ -313,7 +313,7 @@ public static class FeatureStage
 
     internal static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
         PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight, EditSession session,
-        IProgress<double>? progress, CancellationToken cancel, int groundOffset, GroupGroundEdit? alreadyLifted)
+        IProgress<double>? progress, CancellationToken cancel, int groundOffset, GroupGroundEdit? alreadyLifted, GeneratorSettings? stages = null)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(features, f => f.Clone(), all);
@@ -322,7 +322,8 @@ public static class FeatureStage
         var gone = features.Where(f => !f.ByHand && f.Drawn).ToList();
         var groups = alreadyLifted ?? GroupGroundEdit.Find(world, library, changed: gone.Select(f => f.Reach(world.Size)));
         if (alreadyLifted is null) groups.Lift(session, []);
-        TakeOut(world, gone, stamps, session, groups.StandingSites, library);
+        // The organic towns stand during this stage: their ground records follow (#952).
+        TakeOut(world, gone, stamps, session, groups.StandingSites, library, stages);
         int removed = gone.Count;
         features.RemoveAll(f => !f.ByHand);
 
@@ -332,7 +333,9 @@ public static class FeatureStage
         var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
             .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
         if (back.Any(f => f.Held is not null)) groups = groups.LiftMore(session, back.Select(f => f.Reach(world.Size)));
-        var holdAgain = FeatureGround.GiveBack(world, library, back, session);
+        GridRect[] backReaches = [.. back.Select(f => f.Reach(world.Size))];
+        Action holdAgain = () => { };
+        FeatureGround.Follow(world, stages, backReaches, session, () => holdAgain = FeatureGround.GiveBack(world, library, back, session));
 
         var cells = FeatureCells.Build(world, library, sites, terrainPlan, features);
         var added = new List<Feature>();
@@ -373,8 +376,9 @@ public static class FeatureStage
             ChainLevels(world, chain, stamps);
         var toDraw = back.Concat(added).ToList();
         groups = groups.LiftMore(session, toDraw.Select(f => f.Reach(world.Size)));
-        Draw(world, toDraw, stamps, session, progress, cancel, groundOffset, library);
-        holdAgain();
+        FeatureGround.PressIn(world, stages, null, toDraw, FloorFor(groundOffset), session,
+            () => Draw(world, toDraw, stamps, session, progress, cancel, groundOffset, library));
+        FeatureGround.Follow(world, stages, backReaches, session, holdAgain);
         groups.LevelAgain(session, cancel: cancel);
         features.AddRange(added);
         return new FeatureResult(added, shortfalls, removed);
@@ -498,10 +502,11 @@ public static class FeatureStage
     /// <summary>
     /// Takes out <paramref name="hit"/>, and puts back the ground that <paramref name="heldOut"/>, out already, hold for prefabs.
     /// All the ground comes back, so new terrain can go on it. After that, <paramref name="hold"/> must run: it gives the
-    /// prefabs that still stand on the features their level ground again.
+    /// prefabs that still stand on the features their level ground again. The ground records of the organic towns in
+    /// <paramref name="stages"/> follow both.
     /// </summary>
     internal static int TakeDown(World world, List<Feature> features, List<Feature> hit, List<Feature> heldOut, StampLibrary stamps,
-        EditSession session, PrefabLibrary library, PlacedGroupSites sites, out Action hold)
+        EditSession session, PrefabLibrary library, PlacedGroupSites sites, out Action hold, GeneratorSettings? stages = null)
     {
         hold = () => { };
         if (hit.Count == 0 && heldOut.Count == 0) return 0;
@@ -510,7 +515,10 @@ public static class FeatureStage
         var parts = hit
             .Select(f => (f, (Action)(() => Uncarve(world.Height, f, stamps.Get(f.Stamp), sites))))
             .Concat(heldOut.Select(f => (f, (Action)(() => FeatureGround.GiveBack(world, f, sites)))));
-        hold = FeatureGround.TakeOut(world, library, [.. parts]);
+        GridRect[] reaches = [.. hit.Concat(heldOut).Select(f => f.Reach(world.Size))];
+        Action holdPrefabs = () => { };
+        FeatureGround.Follow(world, stages, reaches, session, () => holdPrefabs = FeatureGround.TakeOut(world, library, [.. parts]));
+        hold = () => FeatureGround.Follow(world, stages, reaches, session, holdPrefabs);
         foreach (var f in hit)
         {
             ClearWater(world, f, session, sites);
@@ -799,32 +807,39 @@ public static class FeatureStage
     private static bool IsAbove(ushort height, byte level) => height / 257f - 0.5f > level;
 
     /// <summary>
-    /// Call before roads, POIs or tool bridges come down, and run the result when all of them are down: it fills the water of
-    /// <paramref name="features"/> where a bank stood above it (#825). <paramref name="stages"/> and <paramref name="bridges"/>
+    /// Call before roads, POIs, tool bridges or organic towns come down, and run the result when all of them are down: it fills the water of
+    /// <paramref name="features"/> where a bank stood above it (#825, #952), and takes the water away where it had filled a cut
+    /// in ground that is above it again. <paramref name="stages"/> and <paramref name="bridges"/>
     /// hold what may come down. Ground that is under the surface and dry already, or that the feature filled once, was dried by
     /// hand and stays dry, and so does a strip in a lake that was drained. A feature whose stamp isn't in the game folder is left as it is.
     /// </summary>
     internal static Action FillAfterTakeDown(World world, List<Feature> features, GeneratorSettings? stages, List<PlacedBridge>? bridges,
+        StampLibrary stamps, EditSession session, PlacedGroupSites sites) =>
+        FillAfterTakeDown(world, features, () => FeatureGround.RecordsOf(stages, bridges), stamps, session, sites);
+
+    /// <param name="recordsOf">Gives the ground records of what may come down.</param>
+    internal static Action FillAfterTakeDown(World world, List<Feature> features, Func<IReadOnlyList<byte[]>> recordsOf,
         StampLibrary stamps, EditSession session, PlacedGroupSites sites)
     {
-        if (world.Water is not { } water || !features.Any(f => f.Drawn && f.WaterLevel > 0)) return () => { };
-        var records = FeatureGround.RecordsOf(stages, bridges);
-        var banks = new List<(Feature Feature, List<int[]> Runs)>();
-        foreach (var f in features.Where(f => f.Drawn && f.WaterLevel > 0))
-        {
-            GridRect[] reach = [f.Reach(world.Size)];
-            if (!records.Any(r => FeatureGround.IsOn(r, reach)) || stamps.Find(f.Stamp) is not { } stamp) continue;
-            var runs = DryRuns(world, water, f, stamp, sites, above: true);
-            if (runs.Count > 0) banks.Add((f, runs));
-        }
-        if (banks.Count == 0) return () => { };
+        var banks = BanksIn(world, features, recordsOf, stamps, sites);
+        if (world.Water is not { } water || banks.Count == 0) return () => { };
+        var wet = banks.Select(b => (b.Feature, Runs: WetRuns(b.Feature))).ToList();
 
         return () =>
         {
+            foreach (var (f, runs) in wet)
+            {
+                var dry = runs.SelectMany(r => Enumerable.Range(r[1], r[2] - r[1]).Where(x => IsAbove(world.Height[x, r[0]], f.WaterLevel)).Select(x => (r[0], x))).ToHashSet();
+                if (dry.Count == 0) continue;
+                session.TouchList(features, x => x.Clone(), GridRect.Empty);
+                session.Touch(water, f.Reach(world.Size));
+                foreach (var (z, x) in dry) water[x, z] = 0;
+                f.Water = [.. f.Water.SelectMany(r => Split(r, x => !dry.Contains((r[0], x))))];
+            }
             // In list order, as they were drawn, so where features overlap the first one fills the cell.
             foreach (var (f, runs) in banks)
             {
-                var filled = UnderWaterNow(f, runs);
+                var filled = UnderWaterNow(world, water, features, f, runs, (x, z) => world.Height[x, z]);
                 if (filled.Count == 0) continue;
                 session.TouchList(features, x => x.Clone(), GridRect.Empty);
                 session.Touch(water, f.Reach(world.Size));
@@ -833,58 +848,103 @@ public static class FeatureStage
             }
         };
 
-        List<int[]> UnderWaterNow(Feature f, List<int[]> runs)
+        // The cells the feature filled that are still under its water.
+        List<int[]> WetRuns(Feature f) => [.. f.Water.SelectMany(r => Split(r, x =>
+            water[x, r[0]] == f.WaterLevel && !IsAbove(world.Height[x, r[0]], f.WaterLevel) && (sites.IsEmpty || !sites.Contains(x, r[0]))))];
+    }
+
+    /// <summary>The parts of a run [z, x0, x1) whose cells <paramref name="keep"/> picks.</summary>
+    private static IEnumerable<int[]> Split(int[] run, Func<int, bool> keep)
+    {
+        int start = -1;
+        for (int x = run[1]; x <= run[2]; x++)
+            if (x < run[2] && keep(x)) start = start < 0 ? x : start;
+            else if (start >= 0)
+            {
+                yield return [run[0], start, x];
+                start = -1;
+            }
+    }
+
+    /// <summary>The cells (x + z * the world's size) that <see cref="FillAfterTakeDown"/> would fill once <paramref name="records"/>, given newest first, are put back.</summary>
+    internal static HashSet<int> WetAfterTakeDown(World world, List<Feature> features, IReadOnlyList<byte[]> records, StampLibrary stamps, PlacedGroupSites sites)
+    {
+        var banks = BanksIn(world, features, () => records, stamps, sites);
+        if (world.Water is not { } water || banks.Count == 0) return [];
+        var heights = GroundRecord.HeightsWithout(world, records, banks.SelectMany(b => CellsOf(b.Runs)).Distinct());
+        return [.. banks.SelectMany(b => CellsOf(UnderWaterNow(world, water, features, b.Feature, b.Runs, (x, z) => heights[x + z * world.Size])))];
+
+        IEnumerable<int> CellsOf(List<int[]> runs) => runs.SelectMany(r => Enumerable.Range(r[1] + r[0] * world.Size, r[2] - r[1]));
+    }
+
+    /// <summary>The features that <paramref name="recordsOf"/> has ground on, with where ground above the surface keeps their water out.</summary>
+    private static List<(Feature Feature, List<int[]> Runs)> BanksIn(World world, List<Feature> features, Func<IReadOnlyList<byte[]>> recordsOf,
+        StampLibrary stamps, PlacedGroupSites sites)
+    {
+        var banks = new List<(Feature Feature, List<int[]> Runs)>();
+        if (world.Water is not { } water || !features.Any(f => f.Drawn && f.WaterLevel > 0)) return banks;
+        var records = recordsOf();
+        foreach (var f in features.Where(f => f.Drawn && f.WaterLevel > 0))
         {
-            var cells = new HashSet<(int Z, int X)>();
-            foreach (var run in runs)
+            GridRect[] reach = [f.Reach(world.Size)];
+            if (!records.Any(r => FeatureGround.IsOn(r, reach)) || stamps.Find(f.Stamp) is not { } stamp) continue;
+            var runs = DryRuns(world, water, f, stamp, sites, above: true);
+            banks.Add((f, runs));
+        }
+        return banks;
+    }
+
+    /// <summary>The cells of <paramref name="runs"/> that <paramref name="f"/> fills on ground with these heights, as runs [z, x0, x1).</summary>
+    private static List<int[]> UnderWaterNow(World world, Grid<byte> water, List<Feature> features, Feature f, List<int[]> runs, Func<int, int, ushort> height)
+    {
+        var cells = new HashSet<(int Z, int X)>();
+        foreach (var run in runs)
+        {
+            var w = water.Row(run[0]);
+            for (int x = run[1]; x < run[2]; x++)
+                if (w[x] == 0 && !IsAbove(height(x, run[0]), f.WaterLevel)) cells.Add((run[0], x));
+        }
+        if (cells.Count == 0) return [];
+
+        // What each feature filled, by row. It has other water now, or none, where it was changed by hand.
+        var records = features.Where(x => x.Drawn).SelectMany(x => x.Water.Select(run => (Run: run, x.WaterLevel))).ToLookup(r => r.Run[0]);
+        cells.RemoveWhere(c => RecordedAt(c.Z, c.X) is not null);
+        DropDrained(cells);
+
+        var filled = new List<int[]>();
+        foreach (var (z, x) in cells.Order())
+            if (filled.Count > 0 && filled[^1] is var last && last[0] == z && last[2] == x) last[2]++;
+            else filled.Add([z, x, x + 1]);
+        return filled;
+
+        byte? RecordedAt(int z, int x)
+        {
+            foreach (var (run, level) in records[z])
+                if (x >= run[1] && x < run[2]) return level;
+            return null;
+        }
+
+        // A strip stays dry when all the features' water around it was drained or set to another level by hand.
+        void DropDrained(HashSet<(int Z, int X)> strips)
+        {
+            var left = new HashSet<(int Z, int X)>(strips);
+            foreach (var start in strips.ToArray())
             {
-                var w = water.Row(run[0]);
-                var h = world.Height.Row(run[0]);
-                for (int x = run[1]; x < run[2]; x++)
-                    if (w[x] == 0 && !IsAbove(h[x], f.WaterLevel)) cells.Add((run[0], x));
-            }
-            if (cells.Count == 0) return [];
-
-            // What each feature filled, by row. It has other water now, or none, where it was changed by hand.
-            var records = features.Where(x => x.Drawn).SelectMany(x => x.Water.Select(run => (Run: run, x.WaterLevel))).ToLookup(r => r.Run[0]);
-            cells.RemoveWhere(c => RecordedAt(c.Z, c.X) is not null);
-            DropDrained(cells);
-
-            var filled = new List<int[]>();
-            foreach (var (z, x) in cells.Order())
-                if (filled.Count > 0 && filled[^1] is var last && last[0] == z && last[2] == x) last[2]++;
-                else filled.Add([z, x, x + 1]);
-            return filled;
-
-            byte? RecordedAt(int z, int x)
-            {
-                foreach (var (run, level) in records[z])
-                    if (x >= run[1] && x < run[2]) return level;
-                return null;
-            }
-
-            // A strip stays dry when all the features' water around it was drained or set to another level by hand.
-            void DropDrained(HashSet<(int Z, int X)> strips)
-            {
-                var left = new HashSet<(int Z, int X)>(strips);
-                foreach (var start in strips.ToArray())
+                if (!left.Remove(start)) continue;
+                var strip = new List<(int Z, int X)> { start };
+                bool changed = false, full = false;
+                for (int i = 0; i < strip.Count; i++)
                 {
-                    if (!left.Remove(start)) continue;
-                    var strip = new List<(int Z, int X)> { start };
-                    bool changed = false, full = false;
-                    for (int i = 0; i < strip.Count; i++)
-                    {
-                        var (z, x) = strip[i];
-                        foreach (var next in new[] { (Z: z, X: x - 1), (Z: z, X: x + 1), (Z: z - 1, X: x), (Z: z + 1, X: x) })
-                            if (left.Remove(next)) strip.Add(next);
-                            else if (!strips.Contains(next) && RecordedAt(next.Z, next.X) is { } level)
-                            {
-                                if (water[next.X, next.Z] == level) full = true;
-                                else changed = true;
-                            }
-                    }
-                    if (changed && !full) strips.ExceptWith(strip);
+                    var (z, x) = strip[i];
+                    foreach (var next in new[] { (Z: z, X: x - 1), (Z: z, X: x + 1), (Z: z - 1, X: x), (Z: z + 1, X: x) })
+                        if (left.Remove(next)) strip.Add(next);
+                        else if (!strips.Contains(next) && RecordedAt(next.Z, next.X) is { } level)
+                        {
+                            if (water[next.X, next.Z] == level) full = true;
+                            else changed = true;
+                        }
                 }
+                if (changed && !full) strips.ExceptWith(strip);
             }
         }
     }

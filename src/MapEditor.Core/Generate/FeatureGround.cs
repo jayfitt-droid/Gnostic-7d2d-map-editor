@@ -2,14 +2,15 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Generate;
 
 /// <summary>
 /// The ground when features go in or come out. The loose prefabs placed on features that come out keep the level they were
-/// given, and the ground around them slopes to what the features took off (#814). The ground records of roads, POIs and bridges
-/// follow the ground both ways (#811). A feature that a terrain run takes out keeps a record of the ground held level, for when it
-/// is drawn again (#820).
+/// given, and the ground around them slopes to what the features took off (#814). The ground records of roads, POIs, bridges
+/// and organic towns follow the ground both ways (#811, #952). A feature that a terrain run takes out keeps a record of the
+/// ground held level, for when it is drawn again (#820).
 /// </summary>
 internal static class FeatureGround
 {
@@ -19,19 +20,20 @@ internal static class FeatureGround
     /// <summary>A prefab counts as levelled when at least one in this many of its cells is at its level.</summary>
     private const int LevelShare = 4;
 
-    /// <summary>A loose prefab on levelled ground: its cells at that level, and the wilderness POI it belongs to, if any.</summary>
-    private sealed record Standing(GridRect Footprint, ushort Level, int Blend, List<(int X, int Z)> Cells, WildernessPoi? Poi);
+    /// <summary>A loose prefab on levelled ground: its cells at that level, and the wilderness POI or organic town it belongs to, if any.</summary>
+    private sealed record Standing(GridRect Footprint, ushort Level, int Blend, List<(int X, int Z)> Cells, object? Owner);
 
     /// <summary>
-    /// A ground record of something that can stand on a feature. <paramref name="Poi"/> is set for a wilderness POI's own
-    /// ground, not for its road's.
+    /// A ground record of something that can stand on a feature. <paramref name="Owner"/> is the wilderness POI or the organic
+    /// town whose prefabs stand on the record's own ground. A POI's road has none.
     /// </summary>
-    private sealed record Layer(Func<byte[]> Read, Action<byte[], EditSession> Write, WildernessPoi? Poi = null);
+    private sealed record Layer(Func<byte[]> Read, Action<byte[], EditSession> Write, object? Owner = null);
 
     /// <summary>
     /// Everything with a ground record, newest first, in the order the stages take it down: the tool bridges (built again at the
-    /// end of every stage run), the wilderness POIs and their roads, then the highways. Projects from before
-    /// <see cref="HighwayRoad.GroundOrder"/> have no order saved.
+    /// end of every stage run), the wilderness POIs and their roads, the highways, then the organic towns. Projects from before
+    /// <see cref="HighwayRoad.GroundOrder"/> have no order saved. A town drawn with the Town tool can be newer than any of the
+    /// others: <see cref="InOrder"/> finds its place.
     /// </summary>
     private static List<Layer> LayersOf(GeneratorSettings? stages, List<PlacedBridge>? bridges)
     {
@@ -68,10 +70,48 @@ internal static class FeatureGround
             session.TouchList(roads, r => r.Clone(), GridRect.Empty);
             road.Ground = ground;
         })));
+
+        var drawnTowns = stages.DrawnOutskirts;
+        layers.AddRange(Enumerable.Reverse(drawnTowns).Select(town => new Layer(() => town.Ground, (ground, session) =>
+        {
+            session.TouchList(drawnTowns, t => t.Clone(), GridRect.Empty);
+            town.Ground = ground;
+        }, town)));
+        var sites = stages.Sites;
+        layers.AddRange(Enumerable.Reverse(sites).Select(s => s.Outskirts).OfType<TownOutskirts>().Select(town => new Layer(() => town.Ground, (ground, session) =>
+        {
+            session.TouchList(sites, s => s.Clone(), GridRect.Empty);
+            town.Ground = ground;
+        }, town)));
         return layers;
     }
 
-    /// <summary>The ground records of the roads, POIs and tool bridges, newest first.</summary>
+    /// <summary>
+    /// The layers with each organic town moved in front of the ones it was built on. The records tell: the newer one found the
+    /// heights that the older one left.
+    /// </summary>
+    private static List<Layer> InOrder(List<Layer> layers, IReadOnlyList<GridRect> reaches, int size)
+    {
+        var ordered = layers.Where(l => l.Owner is not TownOutskirts).ToList();
+        // The oldest first, so that each finds the older towns it was built on in their places.
+        foreach (var town in layers.Where(l => l.Owner is TownOutskirts).Reverse())
+        {
+            var ground = town.Read();
+            int older = -1;
+            if (IsOn(ground, reaches))
+            {
+                var bounds = GroundRecord.BoundsOf(ground);
+                var heights = new Lazy<Dictionary<int, (int Before, int After)>>(() => GroundRecord.HeightsIn(ground, reaches, size));
+                older = ordered.FindIndex(l => l.Read() is var other && IsOn(other, reaches) && IsOn(other, [bounds])
+                    && GroundRecord.IsBuiltOn(heights.Value, other, size));
+            }
+            // With nothing to tell, it is older than all but the towns before it.
+            ordered.Insert(older < 0 ? ordered.FindLastIndex(l => l.Owner is not TownOutskirts) + 1 : older, town);
+        }
+        return ordered;
+    }
+
+    /// <summary>The ground records of the roads, POIs, tool bridges and organic towns.</summary>
     internal static List<byte[]> RecordsOf(GeneratorSettings? stages, List<PlacedBridge>? bridges) =>
         [.. LayersOf(stages, bridges).Select(l => l.Read())];
 
@@ -92,6 +132,7 @@ internal static class FeatureGround
             draw();
             return;
         }
+        layers = InOrder(layers, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
         var tooLow = new Dictionary<int, int>();
         if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
@@ -113,15 +154,36 @@ internal static class FeatureGround
     }
 
     /// <summary>
+    /// Runs <paramref name="edit"/>, which moves the ground inside <paramref name="reaches"/> while a stage has the tool bridges
+    /// down. The ground records of what still stands there follow.
+    /// </summary>
+    internal static void Follow(World world, GeneratorSettings? stages, IReadOnlyList<GridRect> reaches, EditSession session, Action edit)
+    {
+        var layers = LayersOf(stages, null);
+        if (!layers.Any(l => IsOn(l.Read(), reaches)))
+        {
+            edit();
+            return;
+        }
+        layers = InOrder(layers, reaches, world.Size);
+        var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, edit, heightsOnly: true));
+        MoveRecords(world, change, layers, [], reaches, session);
+    }
+
+    /// <summary>
     /// Runs <paramref name="putBack"/>, which puts back all the ground the features took off inside
     /// <paramref name="reaches"/> (already touched for undo), then gives the standing prefabs their level again. The ground
-    /// records of the roads, POIs and bridges that stay follow, so taking those out later leaves the ground without the features.
+    /// records of the roads, POIs, bridges and towns that stay follow, so taking those out later leaves the ground without the features.
     /// </summary>
     internal static void PutBack(World world, PrefabLibrary library, GeneratorSettings? stages, List<PlacedBridge>? bridges,
         IReadOnlyList<GridRect> reaches, EditSession session, Action putBack)
     {
-        var drawn = stages?.PlacedWilderness.Where(p => p.Drawn).ToList() ?? [];
-        var standing = FindStanding(world, library, drawn, reaches);
+        List<(object Owner, List<PlacedPrefab> Prefabs)> owners = stages is null ? [] :
+        [
+            .. stages.PlacedWilderness.Where(p => p.Drawn).Select(p => ((object)p, p.Prefabs)),
+            .. stages.Sites.Select(s => s.Outskirts).OfType<TownOutskirts>().Concat(stages.DrawnOutskirts).Select(t => ((object)t, t.Prefabs)),
+        ];
+        var standing = FindStanding(world, library, owners, reaches);
         var layers = LayersOf(stages, bridges);
         bool onRecords = layers.Any(l => IsOn(l.Read(), reaches));
         if (standing.Count == 0 && !onRecords)
@@ -130,11 +192,12 @@ internal static class FeatureGround
             return;
         }
 
+        layers = InOrder(layers, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, putBack, heightsOnly: true));
-        foreach (var s in standing.Where(s => s.Poi is null)) Hold(world, change, s, null);
+        foreach (var s in standing.Where(s => s.Owner is null)) Hold(world, change, s, null);
         // The cells a POI holds back, with the height they have without the POIs.
-        var held = new Dictionary<int, (ushort Without, WildernessPoi Poi)>();
-        foreach (var s in standing.Where(s => s.Poi is not null)) Hold(world, change, s, held);
+        var held = new Dictionary<int, (ushort Without, object Owner)>();
+        foreach (var s in standing.Where(s => s.Owner is not null)) Hold(world, change, s, held);
         if (onRecords || held.Count > 0) MoveRecords(world, change, layers, held, reaches, session);
     }
 
@@ -275,11 +338,12 @@ internal static class FeatureGround
     /// top of: its ground comes back whole. Parts and bridges have no level ground of their own, and the level of a prefab
     /// the library doesn't have isn't known. What stands on a placed group follows the group.
     /// </summary>
-    private static List<Standing> FindStanding(World world, PrefabLibrary library, List<WildernessPoi> drawn, IReadOnlyList<GridRect> reaches)
+    private static List<Standing> FindStanding(World world, PrefabLibrary library,
+        IReadOnlyList<(object Owner, List<PlacedPrefab> Prefabs)> owned, IReadOnlyList<GridRect> reaches)
     {
         var found = new List<Standing>();
         var riders = PlacedGroupSites.Riders(world, library);
-        Dictionary<PrefabInstance, WildernessPoi>? owners = null;
+        Dictionary<PrefabInstance, object>? owners = null;
         foreach (var prefab in world.Prefabs)
         {
             if (prefab.Group is not null || library.Find(prefab.Name) is not { IsPart: false, IsBridge: false } info) continue;
@@ -295,21 +359,21 @@ internal static class FeatureGround
             }
             // On ground that was never levelled, a few cells can be at the prefab's level by chance.
             if (cells.Count == 0 || cells.Count * LevelShare < (footprint.X1 - footprint.X0) * (footprint.Z1 - footprint.Z0)) continue;
-            owners ??= OwnersOf(world, drawn);
+            owners ??= OwnersOf(world, owned);
             found.Add(new(footprint, level, info.IsStreetTile ? PrefabPlacer.StreetTileBlend : PrefabPlacer.PoiBlend, cells,
                 owners.GetValueOrDefault(prefab)));
         }
         return found;
     }
 
-    private static Dictionary<PrefabInstance, WildernessPoi> OwnersOf(World world, List<WildernessPoi> drawn)
+    private static Dictionary<PrefabInstance, object> OwnersOf(World world, IReadOnlyList<(object Owner, List<PlacedPrefab> Prefabs)> owned)
     {
-        var owners = new Dictionary<PrefabInstance, WildernessPoi>(ReferenceEqualityComparer.Instance);
-        if (drawn.Count == 0) return owners;
-        var byRecord = new Dictionary<PlacedPrefab, WildernessPoi>(ReferenceEqualityComparer.Instance);
-        foreach (var poi in drawn)
-            foreach (var record in poi.Prefabs) byRecord[record] = poi;
-        foreach (var (record, prefab) in PlacedPrefab.FindMatches(world.Prefabs, drawn.SelectMany(p => p.Prefabs)))
+        var owners = new Dictionary<PrefabInstance, object>(ReferenceEqualityComparer.Instance);
+        if (owned.Count == 0) return owners;
+        var byRecord = new Dictionary<PlacedPrefab, object>(ReferenceEqualityComparer.Instance);
+        foreach (var (owner, prefabs) in owned)
+            foreach (var record in prefabs) byRecord[record] = owner;
+        foreach (var (record, prefab) in PlacedPrefab.FindMatches(world.Prefabs, owned.SelectMany(o => o.Prefabs)))
             owners[prefab] = byRecord[record];
         return owners;
     }
@@ -319,7 +383,7 @@ internal static class FeatureGround
     /// cell stays between its height before and the one that came back, so the land outside the features doesn't change and
     /// their edges get no step. Where slopes meet, a cell keeps the height nearest to the one it had.
     /// </summary>
-    private static void Hold(World world, HeldGround change, Standing standing, Dictionary<int, (ushort Without, WildernessPoi Poi)>? held)
+    private static void Hold(World world, HeldGround change, Standing standing, Dictionary<int, (ushort Without, object Owner)>? held)
     {
         int difference = 0;
         foreach (var (x, z) in standing.Cells)
@@ -359,7 +423,7 @@ internal static class FeatureGround
                 if (held is not null)
                 {
                     int key = x + z * world.Size;
-                    held[key] = (held.TryGetValue(key, out var had) ? had.Without : (ushort)now, standing.Poi!);
+                    held[key] = (held.TryGetValue(key, out var had) ? had.Without : (ushort)now, standing.Owner!);
                 }
                 change[x, z] = height;
             }
@@ -378,22 +442,22 @@ internal static class FeatureGround
     /// how far below, and the result is false.
     /// </summary>
     private static bool MoveRecords(World world, Change change, List<Layer> layers,
-        Dictionary<int, (ushort Without, WildernessPoi Poi)> held, IReadOnlyList<GridRect> reaches, EditSession session,
+        Dictionary<int, (ushort Without, object Owner)> held, IReadOnlyList<GridRect> reaches, EditSession session,
         Dictionary<int, int>? tooLow = null, int floor = 0)
     {
         var updates = new List<(Layer Layer, byte[] Ground)>();
-        var slopes = held.ToLookup(c => c.Value.Poi, c => c.Key);
+        var slopes = held.ToLookup(c => c.Value.Owner, c => c.Key);
         var under = new Dictionary<int, GroundRecord.MovedCell>();
-        var reached = new HashSet<WildernessPoi>();
+        var reached = new HashSet<object>();
         foreach (var layer in layers)
         {
             var ground = layer.Read();
-            var moved = layer.Poi is null ? null : new HashSet<int>();
-            if (layer.Poi is not null) reached.Add(layer.Poi);
+            var moved = layer.Owner is null ? null : new HashSet<int>();
+            if (layer.Owner is not null) reached.Add(layer.Owner);
             var updated = IsOn(ground, reaches) ? GroundRecord.MoveHeights(ground, world.Size, under, HeightsAt, moved, tooLow, floor) : ground;
 
             var added = new List<GroundRecord.EasedCell>();
-            foreach (int key in (layer.Poi is null ? [] : slopes[layer.Poi]).Where(key => !moved!.Contains(key)).Order())
+            foreach (int key in (layer.Owner is null ? [] : slopes[layer.Owner]).Where(key => !moved!.Contains(key)).Order())
             {
                 int x = key % world.Size, z = key / world.Size;
                 ushort was = (ushort)change.At(x, z).Before;
@@ -412,7 +476,7 @@ internal static class FeatureGround
         (ushort Before, ushort Now, ushort Without)? HeightsAt(int x, int z)
         {
             ushort was = (ushort)change.At(x, z).Before, now = world.Height[x, z];
-            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.Contains(cell.Poi) ? cell.Without : now);
+            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.Contains(cell.Owner) ? cell.Without : now);
             return was == now ? null : (was, now, now);
         }
     }

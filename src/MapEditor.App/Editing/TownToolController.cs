@@ -347,6 +347,7 @@ public sealed class TownToolController
             AddParts = _vm.TownParts,
             Traders = _vm.TownTraders,
             Drawn = _vm.Generate.Settings.DrawnOutskirts,
+            Features = new(_vm.Generate.Settings.PlacedFeatures, _vm.Stamps),
         };
         _plan = TownGenerator.Plan(world, _vm.GeneratorPrefabs, _vm.Mixer, _vm.Biomes, selection, options);
         _offRoads.Clear();

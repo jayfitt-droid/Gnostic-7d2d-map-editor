@@ -395,6 +395,52 @@ internal static class GroundRecord
                 if (run.Values[2 * i] != run.Values[2 * i + 1]) yield return (run.X0 + i, run.Z, run.Values[2 * i + 1]);
     }
 
+    /// <summary>What a record changed inside <paramref name="areas"/>: each cell's height (x + z * <paramref name="size"/>) before and after.</summary>
+    internal static Dictionary<int, (int Before, int After)> HeightsIn(byte[] ground, IReadOnlyList<GridRect> areas, int size)
+    {
+        var heights = new Dictionary<int, (int Before, int After)>();
+        foreach (var run in ReadRuns(ground).Where(run => run.Kind == 4))
+            for (int i = 0; i < run.Count; i++)
+            {
+                int x = run.X0 + i;
+                if (!areas.Any(a => a.Contains(x, run.Z))) continue;
+                // The first of two entries for a cell is the newer one: it goes back first.
+                int key = x + run.Z * size, after = heights.TryGetValue(key, out var newer) ? newer.After : run.Values[2 * i + 1];
+                heights[key] = (run.Values[2 * i], after);
+            }
+        return heights;
+    }
+
+    /// <summary>
+    /// Whether a record with these <paramref name="heights"/> was made on the ground that <paramref name="other"/> left: at more
+    /// cells it found the other's height than the other way round.
+    /// </summary>
+    internal static bool IsBuiltOn(Dictionary<int, (int Before, int After)> heights, byte[] other, int size)
+    {
+        int newer = 0, older = 0;
+        foreach (var run in ReadRuns(other).Where(run => run.Kind == 4))
+            for (int i = 0; i < run.Count; i++)
+            {
+                if (!heights.TryGetValue(run.X0 + i + run.Z * size, out var cell)) continue;
+                if (cell.Before == run.Values[2 * i + 1]) newer++;
+                if (cell.After == run.Values[2 * i]) older++;
+            }
+        return newer > older;
+    }
+
+    /// <summary>The heights of <paramref name="cells"/> (x + z * the world's size) as <see cref="Restore"/> would leave them for these records, given newest first.</summary>
+    internal static Dictionary<int, ushort> HeightsWithout(World world, IEnumerable<byte[]> records, IEnumerable<int> cells)
+    {
+        var heights = cells.ToDictionary(key => key, key => world.Height.Data[key]);
+        foreach (var run in records.SelectMany(ReadRuns).Where(run => run.Kind == 4))
+            for (int i = 0; i < run.Count; i++)
+            {
+                int key = run.X0 + i + run.Z * world.Size;
+                if (heights.TryGetValue(key, out ushort now) && now == run.Values[2 * i + 1]) heights[key] = (ushort)run.Values[2 * i];
+            }
+        return heights;
+    }
+
     /// <summary>A copy of the roads as <see cref="Restore"/> would leave them for these records, given newest first.</summary>
     internal static Grid<byte> RoadsWithout(Grid<byte> roads, IEnumerable<byte[]> records)
     {
