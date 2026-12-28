@@ -61,6 +61,10 @@ Click **Back** or press **Esc** to cancel. Changing the tool or selecting anothe
 ### Good to know: Replace a prefab
 
 - **Missing old prefab:** If the old prefab is not in the game folder, the editor uses the size saved in the project to centre the new one.
+- **Bigger new POI:** The new POI can be bigger than the old one. It then removes every POI whose centre it covers, and the parts on those POIs. The status bar names the POIs it removed. Press **Ctrl+Z** to bring everything back.
+- **New street tile:** The POIs on the old street tile stay.
+- **Partly overlapping a POI:** If the new POI overlaps another POI but does not cover its centre, that POI stays. The status bar shows a warning.
+- **When you cannot replace:** The editor does not replace a prefab if the new one would go past the edge of the map. It also stops if a new POI would overlap a bridge or a building in a placed POI group. If the old POI already overlapped one of these, a new POI that is no bigger is still allowed, unless it covers the centre of that building or bridge piece. A new street tile cannot partly overlap another street tile or overlap a street tile in a placed POI group. The status bar tells you the reason, and nothing changes.
 - **Clicking the Prefabs tab directly:** Without clicking **Replace…** first, clicking a prefab in the **Prefabs** tab starts the **Prefabs** tool instead of replacing the selected prefab.
 
 ## Multi-select
