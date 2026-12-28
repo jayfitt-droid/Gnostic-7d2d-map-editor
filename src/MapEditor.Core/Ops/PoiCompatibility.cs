@@ -57,7 +57,8 @@ public static class PoiCompatibility
         IEnumerable<StoredPrefabInfo> stored)
     {
         var missing = prefabs.GroupBy(p => p.Name, StringComparer.OrdinalIgnoreCase)
-            .Where(group => library.Find(group.Key) is null)
+            // Tunnel pieces have no replacement. Validate says in one line when their files are missing.
+            .Where(group => !TunnelPrefabs.IsPiece(group.Key) && library.Find(group.Key) is null)
             .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase).ToList();
         if (missing.Count == 0) return [];
         var originals = Index(stored);

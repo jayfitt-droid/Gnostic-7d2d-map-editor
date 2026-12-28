@@ -207,10 +207,26 @@ public sealed class PrefabLibrary
     /// <summary>The mod whose file is used, by prefab name.</summary>
     private readonly Dictionary<string, string>? _mods;
 
+    /// <summary>
+    /// The pieces of the editor's tunnels, from files and from the project's records. They are kept apart from the other prefabs,
+    /// so that no list, count or generator offers them. Pieces are only added: a name stands for one content for ever.
+    /// Shared by the copies from <see cref="ForGenerator"/>, and safe to read while another thread adds.
+    /// </summary>
+    private readonly ConcurrentDictionary<string, PrefabInfo> _tunnelPieces;
+
     private PrefabLibrary(Dictionary<string, PrefabInfo> byName, Dictionary<string, PrefabSources>? sources = null,
-        Dictionary<string, PrefabInfo>? candidates = null, Dictionary<string, string>? mods = null)
+        Dictionary<string, PrefabInfo>? candidates = null, Dictionary<string, string>? mods = null,
+        ConcurrentDictionary<string, PrefabInfo>? tunnelPieces = null)
     {
         _byName = byName;
+        _tunnelPieces = tunnelPieces ?? new(StringComparer.OrdinalIgnoreCase);
+        if (tunnelPieces is null)
+            foreach (string name in byName.Keys.Where(TunnelPrefabs.IsPiece).ToArray())
+            {
+                _tunnelPieces[name] = byName[name];
+                byName.Remove(name);
+                sources?.Remove(name);
+            }
         _sources = sources;
         _candidates = candidates;
         _mods = mods;
@@ -228,8 +244,36 @@ public sealed class PrefabLibrary
 
     internal IEnumerable<PrefabInfo> AllKnown => _byName.Values;
 
+    /// <summary>Where the tunnel files of this library's game install are, or null when it isn't from an install.</summary>
+    public string? TunnelFolder { get; private init; }
+
+    /// <summary>Adds pieces of tunnels, so that <see cref="Find"/> knows them. <see cref="Empty"/>, which has no game folder, stays empty.</summary>
+    internal void AddTunnelPieces(IEnumerable<PrefabInfo> pieces)
+    {
+        if (ReferenceEquals(this, Empty)) return;
+        foreach (var piece in pieces) _tunnelPieces.TryAdd(piece.Name, piece);
+    }
+
+    /// <summary>
+    /// Looks in the tunnel folder for those of <paramref name="names"/> that are pieces of tunnels and aren't known yet: another
+    /// project, or an export after this library was loaded, can have written them.
+    /// </summary>
+    internal void ReadTunnelPieces(IEnumerable<string> names)
+    {
+        if (TunnelFolder is not { } folder) return;
+        foreach (string name in names.Where(n => TunnelPrefabs.IsPiece(n) && !_tunnelPieces.ContainsKey(n)).Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (!TunnelPrefabs.HasFiles(folder, name)) continue;
+            try
+            {
+                if (TryRead(Path.Combine(folder, name + ".xml")) is { } info) AddTunnelPieces([info]);
+            }
+            catch (Exception ex) when (ex is XmlException or IOException or UnauthorizedAccessException) { /* It stays unknown. */ }
+        }
+    }
+
     public PrefabSources SourcesFor(string name) =>
-        _sources is not null ? _sources.GetValueOrDefault(name) : _byName.ContainsKey(name) ? PrefabSources.Game : 0;
+        _tunnelPieces.ContainsKey(name) ? PrefabSources.Local : _sources is not null ? _sources.GetValueOrDefault(name) : _byName.ContainsKey(name) ? PrefabSources.Game : 0;
 
     /// <summary>The sources that are turned on. A game prefab that a mod overrides counts as the game's while mods are off.</summary>
     private PrefabSources Allowed { get; init; } = PrefabSources.All;
@@ -237,6 +281,7 @@ public sealed class PrefabLibrary
     /// <summary>The source a prefab is listed under: of the sources that are turned on, the one the game loads last.</summary>
     public PrefabSources SourceInUse(string name)
     {
+        if (_tunnelPieces.ContainsKey(name)) return PrefabSources.Local;
         var sources = SourcesFor(name) & Allowed;
         if (sources.HasFlag(PrefabSources.Local)) return PrefabSources.Local;
         if (sources.HasFlag(PrefabSources.Mods)) return PrefabSources.Mods;
@@ -253,7 +298,7 @@ public sealed class PrefabLibrary
 
     /// <summary>The Placed list's section for a prefab: as <see cref="SectionFor"/>, but a name the library doesn't have isn't the game's.</summary>
     public PrefabSection PlacedSectionFor(string name) =>
-        _byName.ContainsKey(name) ? SectionFor(name) : PrefabSection.NotInstalled;
+        Find(name) is not null ? SectionFor(name) : PrefabSection.NotInstalled;
 
     /// <summary>Matching prefabs in browser order: LocalPrefabs, each mod by name, then the game; by name within each section.</summary>
     public List<PrefabInfo> BrowserResults(Func<PrefabInfo, bool> matches) =>
@@ -284,12 +329,12 @@ public sealed class PrefabLibrary
         if (_candidates is null && allowed == PrefabSources.All) return this;
         var candidates = _byName.Values.Where(p => (SourcesFor(p.Name) & allowed) != 0)
             .ToDictionary(p => p.Name, StringComparer.OrdinalIgnoreCase);
-        return new PrefabLibrary(_byName, _sources, candidates, _mods) { Skipped = Skipped, Allowed = allowed };
+        return new PrefabLibrary(_byName, _sources, candidates, _mods, _tunnelPieces) { Skipped = Skipped, Allowed = allowed, TunnelFolder = TunnelFolder };
     }
 
     internal PrefabInfo? FindCandidate(string name) => (_candidates ?? _byName).GetValueOrDefault(name);
 
-    public PrefabInfo? Find(string name) => _byName.GetValueOrDefault(name);
+    public PrefabInfo? Find(string name) => _byName.GetValueOrDefault(name) ?? _tunnelPieces.GetValueOrDefault(name);
 
     /// <summary>
     /// The entry of <paramref name="choices"/> to select in place of <paramref name="previous"/>: the one with the same
@@ -298,7 +343,8 @@ public sealed class PrefabLibrary
     public static PrefabInfo? ChooseSelection(IEnumerable<PrefabInfo> choices, PrefabInfo? previous) =>
         previous is null ? null : choices.FirstOrDefault(p => p.Name.Equals(previous.Name, StringComparison.OrdinalIgnoreCase));
 
-    public static PrefabLibrary Load(GameInstall install) => Load(SourceRoots(install, null, null));
+    public static PrefabLibrary Load(GameInstall install) =>
+        Load(SourceRoots(install, null, null), TunnelPrefabs.FolderIn(install.UserData.LocalPrefabsDir));
 
     /// <summary>
     /// The folders that hold an install's prefabs, in load order: a later folder wins on a duplicate name, as in the
@@ -335,7 +381,7 @@ public sealed class PrefabLibrary
     public static PrefabLibrary Load(IEnumerable<string> roots) =>
         Load(roots.Select(path => (path, PrefabSources.Game, (string?)null)));
 
-    private static PrefabLibrary Load(IEnumerable<(string Path, PrefabSources Source, string? Mod)> roots)
+    private static PrefabLibrary Load(IEnumerable<(string Path, PrefabSources Source, string? Mod)> roots, string? tunnelFolder = null)
     {
         var result = new Dictionary<string, PrefabInfo>(StringComparer.OrdinalIgnoreCase);
         var sources = new Dictionary<string, PrefabSources>(StringComparer.OrdinalIgnoreCase);
@@ -385,10 +431,18 @@ public sealed class PrefabLibrary
                 if (mod is not null) mods[info.Name] = mod;
             }
         }
-        return new PrefabLibrary(result, sources, mods: mods) { Skipped = skipped };
+        return new PrefabLibrary(result, sources, mods: mods) { Skipped = skipped, TunnelFolder = tunnelFolder };
     }
 
     public static PrefabInfo? TryRead(string file)
+    {
+        using var reader = XmlReader.Create(file, new XmlReaderSettings { IgnoreComments = true });
+        string jpg = Path.ChangeExtension(file, ".jpg");
+        return Read(reader, Path.GetFileNameWithoutExtension(file), Path.GetDirectoryName(file)!, File.Exists(jpg) ? jpg : null);
+    }
+
+    /// <summary>Reads a prefab's properties. <paramref name="folder"/> is where its files are, or will be.</summary>
+    internal static PrefabInfo? Read(XmlReader reader, string name, string folder, string? preview = null)
     {
         Int3? size = null;
         int yOffset = 0, rotation = 0, tier = 0;
@@ -399,7 +453,6 @@ public sealed class PrefabLibrary
         IReadOnlyList<string> tags = [], zoning = [], questTags = [];
         var props = new Dictionary<string, string>();
 
-        using var reader = XmlReader.Create(file, new XmlReaderSettings { IgnoreComments = true });
         while (reader.Read())
         {
             if (reader.NodeType != XmlNodeType.Element || reader.Name != "property") continue;
@@ -411,8 +464,8 @@ public sealed class PrefabLibrary
             }
             if (reader.Depth != 1) continue;
             string? value = reader.GetAttribute("value");
-            if (value is null || reader.GetAttribute("name") is not { } name) continue;
-            switch (name)
+            if (value is null || reader.GetAttribute("name") is not { } property) continue;
+            switch (property)
             {
                 case "PrefabSize": size = ParseInt3(value); break;
                 case "YOffset": yOffset = ParseInt(value); break;
@@ -426,15 +479,13 @@ public sealed class PrefabLibrary
                 case "DuplicateRepeatDistance": duplicateRepeat = ParseInt(value); break;
                 case "TraderArea": trader = value.Trim().Equals("true", StringComparison.OrdinalIgnoreCase); break;
                 default:
-                    if (name.StartsWith("POIMarker", StringComparison.Ordinal)) props[name] = value;
+                    if (property.StartsWith("POIMarker", StringComparison.Ordinal)) props[property] = value;
                     break;
             }
         }
         if (size is null) return null;
 
-        string jpg = Path.ChangeExtension(file, ".jpg");
-        return new PrefabInfo(Path.GetFileNameWithoutExtension(file), Path.GetDirectoryName(file)!, size.Value,
-            yOffset, rotation, tier, tags, File.Exists(jpg) ? jpg : null)
+        return new PrefabInfo(name, folder, size.Value, yOffset, rotation, tier, tags, preview)
         {
             Zoning = zoning,
             Markers = ReadMarkers(props),

@@ -50,6 +50,8 @@ public static class GameLinkMapChanges
             return marks.MarkAll().ToSet();
         }
 
+        // A tunnel that changed since the last export left pieces there that no record has any more.
+        library?.ReadTunnelPieces(previous.Concat(world.Prefabs).Select(p => p.Name));
         var footprints = new List<GameLinkRebuildArea.Footprint>();
         var counts = new Dictionary<(string, int, int, int, int, bool), (int Count, PrefabInstance Prefab)>();
         foreach (var prefab in previous)

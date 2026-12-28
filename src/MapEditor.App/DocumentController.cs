@@ -40,6 +40,7 @@ internal sealed class DocumentController
     private readonly UndoStack _undo;
     private readonly EditRunner _edits;
     private readonly DispatcherTimer _autosaveTimer = new() { Interval = TimeSpan.FromMinutes(5) };
+    private readonly HashSet<string> _toldAboutTunnels = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> _warnedAboutGames = new(StringComparer.OrdinalIgnoreCase);
     private Task _recentThumbnailWork = Task.CompletedTask;
     private bool _opening; // New, Open or Open World Folder is under way
@@ -705,15 +706,29 @@ internal sealed class DocumentController
         string? playtestSave = dialog.Action == AfterExportAction.Playtest || newPlaytest
             ? GameLinkPlaytest.SaveName(exportName) : null;
         bool rebuild = dialog.Action == AfterExportAction.Rebuild;
+        // A rebuild needs the tunnels' new pieces before it finds the changed chunks. Any other export gets them with the
+        // added spawn point, after the last question, so that a cancelled one leaves Redo alone.
+        int renewed = 0;
+        if (rebuild)
+        {
+            if (TunnelExport.Renew(world, Document.Settings.Tunnels, _edits) is not { } count) return false;
+            renewed = count;
+        }
+        object? renewedPosition = renewed > 0 ? _undo.Position : null;
         var rebuildTarget = rebuild
             ? await _host.PrepareRebuildExportAsync(dialog.Folder, world, install!, gameStatus!) : null;
         if (rebuild && rebuildTarget is null)
         {
+            UndoRenewedTunnels();
             _host.KeepRebuildResultStatus();
             return false;
         }
         bool? leftGame = playtestSave is not null ? await _host.PreparePlaytestExportAsync(playtestSave, newPlaytest) : rebuildTarget is not null;
-        if (leftGame is null || _closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world)) return false;
+        if (leftGame is null || _closeWhenIdle || !_window.IsLoaded || !ReferenceEquals(Document.World, world))
+        {
+            UndoRenewedTunnels();
+            return false;
+        }
         var exportStart = Document.BeginExport();
         // The game keeps the layout this export replaces until it loads the folder again (#245). It is kept before the
         // write, so a failed or partial write never leaves the game's layout uncounted; an extra kept layout only
@@ -723,7 +738,9 @@ internal sealed class DocumentController
             try { _host.LoadedLayouts.KeepCurrent(dialog.Folder); }
             catch (Exception ex) when (FileErrors.IsBadInput(ex)) { }
         }
-        var (ok, savedChanged) = await WriteWorldAsync(dialog.Folder, rebuild || playtestSave is not null, rebuildTarget?.Changes);
+        var (ok, savedChanged) = await WriteWorldAsync(dialog.Folder, rebuild || playtestSave is not null, rebuildTarget?.Changes,
+            renewedTunnels: renewed);
+        if (!ok) UndoRenewedTunnels();
         if (!ok && leftGame == true)
         {
             _vm.Status += ". The game is at the main menu.";
@@ -743,6 +760,15 @@ internal sealed class DocumentController
                 _host.StartOpenInGame(install, exportName, playtestSave, newPlaytest, movePlayer, destination, dialog.Folder);
         }
         return ok;
+
+        // Keeps the line in the status bar that says why the export stopped.
+        void UndoRenewedTunnels()
+        {
+            if (renewedPosition is null || !ReferenceEquals(Document.World, world)) return;
+            string status = _vm.Status;
+            _host.UndoIfCurrent(renewedPosition);
+            _vm.Status = status;
+        }
     }
 
     private async Task<IReadOnlyList<string>> ReadOtherGeneratedWorldsAsync(GameInstall selected)
@@ -802,14 +828,16 @@ internal sealed class DocumentController
     /// Writes the world as a game world folder. <c>SavedChanged</c> is true when the write also changed data the
     /// project saves: a changed main.ttw or an added spawn point.
     /// In a folder the game uses, the chunks the write changes are added to the folder's pending rebuild list (#311);
-    /// <paramref name="changes"/> gives them when they are already known.
+    /// <paramref name="changes"/> gives them when they are already known. <paramref name="renewedTunnels"/> tunnels got new
+    /// pieces for this export before the call.
     /// </summary>
     private async Task<(bool Ok, bool SavedChanged)> WriteWorldAsync(string folder, bool openAfterExport = false,
-        IReadOnlyCollection<(int X, int Z)>? changes = null, bool queueThumbnail = false, bool isExport = true)
+        IReadOnlyCollection<(int X, int Z)>? changes = null, bool queueThumbnail = false, bool isExport = true, int renewedTunnels = 0)
     {
         if (Document.World is not { } world) return (false, false);
         ProjectDocument.WorldWrite? write = null;
-        object? addedSpawnPosition = null;
+        object? preparedPosition = null;
+        int preparedEdits = 0;
         _vm.IsBusy = true;
         string folderName = Path.GetFileName(folder);
         _vm.Report("Writing " + folder + "...", MessageKind.Normal, icon: MessageIcon.Save, names: [folder]);
@@ -819,7 +847,7 @@ internal sealed class DocumentController
             var install = _host.Install;
             byte[]? levelBefore = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
             bool preserveLevel = !isExport || WorldFiles.SameFolder(folder, Document.SourcePath);
-            var preparation = ExportPreparation.Prepare(world, _edits, install, preserveLevel);
+            var preparation = ExportPreparation.Prepare(world, _edits, install, preserveLevel, Document.Settings.Tunnels);
             if (preparation.Outcome == ExportPreparation.Status.NoDryGround)
             {
                 _vm.Status = "Export cancelled";
@@ -827,7 +855,8 @@ internal sealed class DocumentController
                 return (false, false);
             }
             if (preparation.Outcome != ExportPreparation.Status.Ready) return (false, false);
-            if (preparation.AddedSpawn is not null) addedSpawnPosition = _undo.Position;
+            preparedEdits = (preparation.AddedSpawn is null ? 0 : 1) + (preparation.RenewedTunnels > 0 ? 1 : 0);
+            preparedPosition = _undo.Position;
 
             var sw = Stopwatch.StartNew();
             write = Document.BeginWorldWrite(folder, isExport);
@@ -839,7 +868,7 @@ internal sealed class DocumentController
             int keptBoxForm = GroundLevel.KeptInBoxForm(world.Prefabs, _vm.Prefabs).Count;
             string? folderGuid = preparation.ReadFolderGuid(folder);
             var pendingError = await GameLinkWorldExport.WriteAsync(folder, world, options,
-                install, _host.RebuildPending, changes, App.LogError);
+                install, _host.RebuildPending, changes, App.LogError, Document.Settings.Tunnels);
             string pendingNote = "";
             if (pendingError is not null)
             {
@@ -847,9 +876,11 @@ internal sealed class DocumentController
                 pendingNote = " Could not keep the list of changed chunks, so a later rebuild can miss them.";
             }
             byte[]? levelAfter = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
-            bool savedChanged = preparation.AddedSpawn is not null
+            bool savedChanged = preparedEdits > 0
                 || (levelAfter is not null && (levelBefore is null || !levelAfter.AsSpan().SequenceEqual(levelBefore)));
             string? levelNote = preparation.LevelMessage(levelAfter, folderGuid);
+            string? tunnelNote = TunnelExport.ShareNote(Document.Settings.Tunnels, UserData.LocalPrefabsDir);
+            bool showTunnelNote = tunnelNote is not null && !openAfterExport && _toldAboutTunnels.Add(folder);
             if (Document.EndWorldWrite(write)) _host.ClearPlayerMarker();
             _settings.LastWorldFolder = folder;
             _settings.Save();
@@ -859,8 +890,11 @@ internal sealed class DocumentController
                 + (preparation.SpawnMessage is { } spawnMessage ? " " + spawnMessage : "")
                 + (keptBoxForm == 0 ? "" : $" {keptBoxForm:N0} prefab{(keptBoxForm == 1 ? "" : "s")} not in the game folder kept RWG's heights.")
                 + (levelNote is null ? "" : " " + levelNote)
+                + (TunnelExport.RenewedNote(renewedTunnels + preparation.RenewedTunnels) is { } tunnelMessage ? " " + tunnelMessage : "")
+                + (tunnelNote is null || showTunnelNote ? "" : " " + tunnelNote)
                 + pendingNote, MessageKind.Normal, icon: MessageIcon.Done, names: [folderName]);
             if (queueThumbnail) QueueRecentThumbnail(folder);
+            if (showTunnelNote) ShowTunnelNote();
             if (!openAfterExport) WarnAboutExistingGames(Path.GetFileName(folder));
             return (true, savedChanged);
         }
@@ -868,7 +902,8 @@ internal sealed class DocumentController
         {
             // Leave the world as it was before the export was tried.
             if (write is not null) Document.FailWorldWrite(write);
-            if (addedSpawnPosition is not null) _host.UndoIfCurrent(addedSpawnPosition);
+            if (ReferenceEquals(_undo.Position, preparedPosition))
+                for (int i = 0; i < preparedEdits; i++) _host.UndoIfCurrent(_undo.Position);
             _vm.Report("Export failed", MessageKind.Error);
             ThemedMessageBox.Show(_window, new(isExport ? "Couldn't export the world" : "Couldn't save the world",
                 "There was a problem with ", folderName, ".") { Box = ex.Message }, "Export World", MessageBoxButton.OK, MessageBoxImage.Error);
@@ -880,6 +915,16 @@ internal sealed class DocumentController
             CloseIfWaiting();
         }
     }
+
+    /// <summary>
+    /// The tunnels' prefab files are outside the world folder. Said in a box once per world folder per session, and in the
+    /// status line after that.
+    /// </summary>
+    private void ShowTunnelNote() =>
+        ThemedMessageBox.Show(_window, new("Your tunnels are ready to play",
+            "The editor also saved the tunnel files this world needs, so you don't have to install anything.")
+            { Body = "To share the world, use World > Package Maps... The world folder alone doesn't include the tunnels." },
+            "Tunnel Files", MessageBoxButton.OK, MessageBoxImage.Information);
 
     /// <summary>
     /// Saved games keep the chunks they have already generated, so edits only show up in places a game has

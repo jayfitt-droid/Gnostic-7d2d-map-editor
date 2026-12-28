@@ -8,6 +8,7 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.IO;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 using MapEditor.Core.Tours;
 using MapEditor.Core.Validate;
 using Microsoft.Win32;
@@ -124,9 +125,10 @@ public partial class MainWindow
             foreach (var (k, v) in world.ExtraFiles) view.ExtraFiles[k] = v;
             foreach (var (k, v) in world.PassthroughImages) view.PassthroughImages[k] = v;
             var biomes = _vm.Biomes;
+            List<PlacedTunnel> tunnels = [.. _projectSettings.Tunnels.Select(t => t.Clone())];
             (issues, issueStops) = await Task.Run(() =>
             {
-                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, biomes)).ToList();
+                var validated = ValidationIssue.InCheckOrder(WorldValidator.Validate(view, library, biomes, tunnels)).ToList();
                 return (validated, TeleportList.Build(view, validated, library));
             });
         }

@@ -82,6 +82,7 @@ static string UsageText() => """
         mapeditor-cli export <project.7dmap> <outFolder> [--overwrite] [--game <gameFolder>]
             Write a project as a game world folder.
             Use the selected game install or the first detected Steam install for prefabs and main.ttw.
+            The prefab files of the project's tunnels go to the game's LocalPrefabs folder.
         mapeditor-cli validate <worldFolder|project.7dmap> [--bridges-only] [--game <gameFolder>]
             List problems: spawns, traders, prefab overlaps, water and bounds, and every bridge (found from the
             prefabs alone): deck ends against the ground, roads reaching them, ramp grades, ground along the deck,
@@ -442,6 +443,7 @@ static int Generate(string project, string[] args)
             data = data with { Groups = [.. SavedPoiGroups.Default.ScanInstalled(install).Files
                 .Select(f => new PoiGroup(f, data.Prefabs))] };
         // As the app does when it opens a project: prefabs still at ground level as read get their box Y.
+        TunnelExport.AddPieces(data.Prefabs, world, settings.Tunnels, readFolder: true);
         GroundLevel.Resolve(world, data.Prefabs);
         if (seaLevel is { } level) generator.SeaLevel = level;
         if (keepGround) generator.KeepGroundHeight = true;
@@ -451,11 +453,19 @@ static int Generate(string project, string[] args)
             settings.ForgetExportForSaveAs(world.Name, output);
         // The world changed since the last export, as after an edit in the app.
         if (settings.ExportFolder is not null) settings.ExportHasChanges = true;
+        if (export is not null)
+        {
+            // Before the save, so that the project has the same tunnel pieces as the export.
+            var edits = new EditRunner(new UndoStack());
+            edits.Failed += (_, e) => Console.Error.WriteLine(e.Error.Message);
+            if (TunnelExport.Renew(world, settings.Tunnels, edits) is not { } renewed) return 1;
+            if (TunnelExport.RenewedNote(renewed) is { } renewedNote) Console.WriteLine(renewedNote);
+        }
         ProjectStore.Save(world, output, settings);
         Console.WriteLine($"Saved the project to {Path.GetFullPath(output)}");
         if (export is not null)
         {
-            int result = ExportWorld(world, export, overwrite: false, data.Prefabs, install);
+            int result = ExportWorld(world, export, overwrite: false, data.Prefabs, install, settings.Tunnels);
             if (result != 0) return result;
             Console.WriteLine($"Export folder: {Path.GetFullPath(export)}");
         }
@@ -660,10 +670,15 @@ static int RoundTrip(string folder, string output, bool overwrite)
     return differences.Count == 0 ? 0 : 1;
 }
 
-static World Load(string source) =>
-    File.Exists(source) && source.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase)
-        ? ProjectStore.Load(source)
-        : WorldReader.Read(source);
+static World Load(string source, out List<PlacedTunnel> tunnels)
+{
+    // Only a project has records of its tunnels.
+    tunnels = [];
+    if (!File.Exists(source) || !source.EndsWith(ProjectStore.Extension, StringComparison.OrdinalIgnoreCase)) return WorldReader.Read(source);
+    var world = ProjectStore.Load(source, out var settings);
+    tunnels = settings.Tunnels;
+    return world;
+}
 
 static int Export(string project, string output, string[] args)
 {
@@ -675,21 +690,29 @@ static int Export(string project, string output, string[] args)
         else if (args[i] == "--game" && i + 1 < args.Length && !args[i + 1].StartsWith("--")) game = args[++i];
         else return BadArguments($"Invalid export option '{args[i]}'. Use --overwrite or --game <gameFolder>.");
     }
-    var world = ProjectStore.Load(project);
+    var world = ProjectStore.Load(project, out var settings);
     var install = game is null ? FirstGameInstall() : GameInstall.Open(game);
     var prefabs = install is null ? null : PrefabLibrary.Load(install);
     // As when the app opens a project, give prefabs still at ground level their box Y.
-    if (prefabs is not null) GroundLevel.Resolve(world, prefabs);
-    return ExportWorld(world, output, overwrite, prefabs, install);
+    if (prefabs is not null)
+    {
+        TunnelExport.AddPieces(prefabs, world, settings.Tunnels, readFolder: true);
+        GroundLevel.Resolve(world, prefabs);
+    }
+    return ExportWorld(world, output, overwrite, prefabs, install, settings.Tunnels);
 }
 
-static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs, GameInstall? install)
+static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary? prefabs, GameInstall? install, List<PlacedTunnel> tunnels)
 {
     var sw = Stopwatch.StartNew();
-    var preparation = PrepareWorldWrite(world, install);
+    var preparation = PrepareWorldWrite(world, install, tunnels);
     if (preparation.Outcome != ExportPreparation.Status.Ready) return 1;
     world.Name = Path.GetFileName(Path.GetFullPath(output));
     string? folderGuid = preparation.ReadFolderGuid(output);
+    // Before the world folder, so that a failure leaves that alone.
+    if (!overwrite) WorldWriter.CheckEmpty(output);
+    string localPrefabs = (install?.UserData ?? GameUserData.Default).LocalPrefabsDir;
+    TunnelExport.WriteFiles(tunnels, localPrefabs);
     WorldWriter.Write(world, output, new WorldWriteOptions
     {
         Overwrite = overwrite, NewLevelGuid = true, Prefabs = prefabs, Install = install, LevelTemplate = preparation.Template,
@@ -698,14 +721,16 @@ static int ExportWorld(World world, string output, bool overwrite, PrefabLibrary
     if (preparation.SpawnMessage is { } spawnMessage) Console.WriteLine(spawnMessage);
     if (preparation.LevelMessage(world.ExtraFiles[WorldFiles.Level], folderGuid) is { } levelMessage)
         Console.WriteLine(levelMessage);
+    if (preparation.TunnelMessage is { } tunnelMessage) Console.WriteLine(tunnelMessage);
+    if (TunnelExport.ShareNote(tunnels, localPrefabs) is { } shareNote) Console.WriteLine(shareNote);
     return 0;
 }
 
-static ExportPreparation.Result PrepareWorldWrite(World world, GameInstall? install)
+static ExportPreparation.Result PrepareWorldWrite(World world, GameInstall? install, List<PlacedTunnel>? tunnels = null)
 {
     var edits = new EditRunner(new UndoStack());
     edits.Failed += (_, e) => Console.Error.WriteLine(e.Error.Message);
-    var result = ExportPreparation.Prepare(world, edits, install);
+    var result = ExportPreparation.Prepare(world, edits, install, tunnels: tunnels);
     if (result.Outcome == ExportPreparation.Status.NoDryGround)
         Console.Error.WriteLine(WorldValidator.NoDrySpawnMessage);
     return result;
@@ -730,9 +755,10 @@ static int Validate(string source, string[] options)
         return BadArguments($"The game folder '{game}' does not exist.");
 
     World world;
+    List<PlacedTunnel> tunnels;
     try
     {
-        world = Load(source);
+        world = Load(source, out tunnels);
     }
     catch (Exception ex) when (ex is IOException or InvalidDataException or UnauthorizedAccessException or System.Text.Json.JsonException
         or System.Xml.XmlException or FormatException or OverflowException)
@@ -744,6 +770,7 @@ static int Validate(string source, string[] options)
     var library = installPath is null ? PrefabLibrary.Empty : PrefabLibrary.Load(GameInstall.Open(installPath));
     if (library.Count == 0 && bridgesOnly)
         return BadArguments("No prefabs to read: bridges are found from the game's bridge prefabs. Pass --game <gameFolder>.");
+    TunnelExport.AddPieces(library, world, tunnels, readFolder: true);
     GroundLevel.Resolve(world, library);
     var biomeTable = BiomeTable.Vanilla;
     try
@@ -754,7 +781,7 @@ static int Validate(string source, string[] options)
     {
         // The vanilla colours still name the biomes of a world made for the base game.
     }
-    var issues = WorldValidator.Validate(world, library, biomes: biomeTable);
+    var issues = WorldValidator.Validate(world, library, biomes: biomeTable, tunnels: tunnels);
     var bridges = BridgeChecks.Analyze(world, library).Bridges;
     Console.Write(ValidationReport.Format(world, issues, bridges, bridgesOnly));
     var shown = bridgesOnly ? issues.Where(i => i.Kind is not null) : issues;
@@ -768,7 +795,13 @@ static int Compare(string a, string b, string? game)
 
     var install = game is null ? FirstGameInstall() : GameInstall.Open(game);
     var library = install is null ? null : PrefabLibrary.Load(install);
-    var differences = WorldComparer.Compare(Load(a), Load(b), library, ignoreWorldId: true);
+    World worldA = Load(a, out var tunnelsA), worldB = Load(b, out var tunnelsB);
+    if (library is not null)
+    {
+        TunnelExport.AddPieces(library, worldA, tunnelsA, readFolder: true);
+        TunnelExport.AddPieces(library, worldB, tunnelsB, readFolder: true);
+    }
+    var differences = WorldComparer.Compare(worldA, worldB, library, ignoreWorldId: true);
     foreach (var d in differences) Console.WriteLine("DIFF   " + d);
     if (library is null && differences.Any(d => d.EndsWith(WorldComparer.UnknownHeight)))
         Console.WriteLine("No game install was found. Pass --game <gameFolder> to compare these heights.");

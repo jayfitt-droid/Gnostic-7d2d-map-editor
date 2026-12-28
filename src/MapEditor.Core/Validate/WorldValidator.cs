@@ -117,8 +117,12 @@ public static class WorldValidator
     public const int WetPercent = 25;
 
     /// <param name="biomes">The game's biomes, to name the biome under a trader; the vanilla ones when null.</param>
-    public static List<ValidationIssue> Validate(World world, PrefabLibrary library, BiomeTable? biomes = null)
+    /// <param name="tunnels">The project's tunnels. A world folder has none, only their pieces.</param>
+    public static List<ValidationIssue> Validate(World world, PrefabLibrary library, BiomeTable? biomes = null,
+        IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
+        tunnels ??= [];
+        var tunnelPieces = TunnelChecks.PiecesOf(world, tunnels);
         var issues = new List<ValidationIssue>();
         CheckStarterTrader(world, library, biomes ?? BiomeTable.Vanilla, issues);
 
@@ -167,6 +171,7 @@ public static class WorldValidator
             string what = skipped.Count == 1 ? skipped[0] : string.Join(", ", skipped[..^1]) + " and " + skipped[^1];
             issues.Add(new(IssueSeverity.Info, $"The game folder is not set, so {what} were not checked.",
                 Check: "Checks skipped", Subject: "Game folder not set"));
+            issues.AddRange(TunnelChecks.Find(world, library, tunnels, tunnelPieces));
             return issues;
         }
 
@@ -183,9 +188,14 @@ public static class WorldValidator
         var bridgeCells = BridgeChecks.BridgeCells(world, library);
         var infos = new Dictionary<PrefabInstance, PrefabInfo>(ReferenceEqualityComparer.Instance);
 
+        // The library can also know a tunnel piece from a record that is gone, and then no export writes its files.
+        var written = new Lazy<HashSet<string>>(() => tunnels.SelectMany(TunnelShape.Pieces).Select(p => p.Name).ToHashSet(StringComparer.OrdinalIgnoreCase));
         foreach (var p in world.Prefabs)
         {
-            if (library.Find(p.Name) is not { } info)
+            // The project's tunnels have their own checks, and the export writes their files.
+            if (tunnelPieces.ContainsKey(p)) continue;
+            if (library.Find(p.Name) is not { } info
+                || TunnelPrefabs.IsPiece(p.Name) && !TunnelPrefabs.HasFiles(info.Folder, p.Name) && !written.Value.Contains(p.Name))
             {
                 unknown.Add(p);
                 continue;
@@ -242,6 +252,16 @@ public static class WorldValidator
         if (listed > MaxIssues)
             issues.Add(new(IssueSeverity.Info, $"… and {listed - MaxIssues:N0} more prefab issues.", Check: "Prefab issue limit",
                 Subject: FormattableString.Invariant($"{listed - MaxIssues:N0} more not listed")));
+        var lostTunnels = unknown.Where(p => TunnelPrefabs.IsPiece(p.Name)).ToList();
+        if (lostTunnels.Count > 0)
+        {
+            unknown.RemoveAll(p => TunnelPrefabs.IsPiece(p.Name));
+            var at = lostTunnels[0].Position;
+            issues.Add(new(IssueSeverity.Warning,
+                $"{(lostTunnels.Count == 1 ? "1 tunnel piece has" : $"{lostTunnels.Count:N0} tunnel pieces have")} no files in LocalPrefabs. The game will skip them, so the tunnels are solid ground.",
+                Math.Clamp(world.WorldToGrid(at.X), 0, world.Size - 1), Math.Clamp(world.WorldToGrid(at.Z), 0, world.Size - 1),
+                Check: "Missing prefabs", Subject: "Tunnel pieces", Value: WorldPosition(at.X, at.Z), ValueName: "Position"));
+        }
         foreach (var p in unknown.OrderBy(p => p.Name, StringComparer.OrdinalIgnoreCase).Take(MaxIssues))
         {
             string at = WorldPosition(p.Position.X, p.Position.Z);
@@ -255,6 +275,7 @@ public static class WorldValidator
             issues.Add(new(IssueSeverity.Info, $"… and {unknown.Count - MaxIssues:N0} more missing prefabs.", Check: "Missing prefabs",
                 Subject: FormattableString.Invariant($"{unknown.Count - MaxIssues:N0} more not listed"), ValueName: "Position"));
         issues.AddRange(BridgeChecks.Analyze(world, library).Issues);
+        issues.AddRange(TunnelChecks.Find(world, library, tunnels, tunnelPieces));
         if (!trader)
             issues.Add(new(IssueSeverity.Warning, "There is no trader, so the game's trader quests will have nowhere to go.",
                 Check: "Traders", Subject: "No trader"));

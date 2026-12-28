@@ -1,6 +1,7 @@
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.GameLink;
 
@@ -9,21 +10,24 @@ public static class GameLinkWorldExport
     /// <summary>
     /// Adds changed chunks to the pending rebuild list before writing the world. If the list cannot be saved,
     /// the export still runs and returns the error from the list. A finished write also ends the folder's "restored"
-    /// note (#838).
+    /// note (#838). The files of <paramref name="tunnels"/> are written before anything else: if that fails, neither the
+    /// world folder nor the list changes.
     /// </summary>
     public static Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
-        Action<Exception>? logError = null)
+        Action<Exception>? logError = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var data = install?.UserData ?? GameUserData.Default;
         return WriteAsync(folder, world, options, install, pending, changes,
-            data.GeneratedWorldsDir, data.SavesDir, data.ModsDir, logError);
+            data.GeneratedWorldsDir, data.SavesDir, data.ModsDir, logError, tunnels, data.LocalPrefabsDir);
     }
 
     internal static async Task<Exception?> WriteAsync(string folder, World world, WorldWriteOptions options,
         GameInstall? install, GameLinkRebuildPending pending, IReadOnlyCollection<(int X, int Z)>? changes,
-        string generatedWorlds, string savesDir, string? userMods = null, Action<Exception>? logError = null)
+        string generatedWorlds, string savesDir, string? userMods = null, Action<Exception>? logError = null,
+        IReadOnlyList<PlacedTunnel>? tunnels = null, string? localPrefabs = null)
     {
+        if (tunnels is { Count: > 0 } && localPrefabs is not null) await Task.Run(() => TunnelExport.WriteFiles(tunnels, localPrefabs));
         if (changes is null && GameLinkPlaytest.IsWorldFolder(folder, generatedWorlds, install?.WorldsDir,
             install?.ModsDir, userMods))
         {

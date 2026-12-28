@@ -31,8 +31,10 @@ public static class GameLinkRebuild
         try { previous = WorldXml.ReadPrefabs(path); }
         catch (Exception ex) when (FileErrors.IsBadInput(ex) || ex is InvalidOperationException) { previous = []; }
         var bounds = Bounds(world);
+        PrefabInstance[] all = [.. previous, .. kept ?? [], .. world.Prefabs];
+        library.ReadTunnelPieces(all.Select(p => p.Name));
         var chunks = GameLinkRebuildArea.Grow(changed, bounds,
-            previous.Concat(kept ?? []).Concat(world.Prefabs).Select(prefab => PrefabFootprint(prefab, library.Find(prefab.Name))));
+            all.Select(prefab => PrefabFootprint(prefab, library.Find(prefab.Name))));
         return new(chunks, GameLinkRebuildArea.Summarize(chunks, player.X, player.Z, bounds));
     }
 
