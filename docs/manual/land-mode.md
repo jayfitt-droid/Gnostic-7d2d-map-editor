@@ -92,4 +92,4 @@ After **Build World**, press **Ctrl+Z** to bring back the ground and return to L
 - **Undo and redo:** **Ctrl+Z** and **Ctrl+Y** work on the drawing.
 - **Dashed lines after Cancel:** After you click **Cancel**, dashed lines on the map show the saved boxes and strokes until you build.
 - **Available File menu items:** In Land mode, the **File** menu has only **New World...**, **Open...**, **Open World Folder...**, **Open Recent**, **Save**, **Save Project As...**, **Close** and **Exit**. The rest are unavailable until **Build World** or **Cancel**.
-- **Unsaved changes:** If you open or start another world, close the editor, or install an update, the editor asks about unsaved changes. Click **Save** to keep the drawing, or **Cancel** in that message to stay in Land mode.
+- **Unsaved changes:** If you open or start another world, or close the editor, the editor asks about unsaved changes. Click **Save** to keep the drawing, or **Cancel** in that message to stay in Land mode. The question about a new version of the editor waits until you leave Land mode.
