@@ -7,6 +7,7 @@
 // made before the tool added them (and before StoredPrefabInfo.IsTrader).
 // NO_GROUPS marks v2.8.1 and older, before placed POI groups (format 12).
 // NO_CAMERA_PATHS marks v2.9.0 and older, before several camera paths (format 13).
+// NO_KEEP_AREAS marks v2.10.0 and older, before Keep areas (format 14).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -148,6 +149,14 @@ gen.RoadPlan = new RoadPlan(37, DeckWrecks: true,
 #if !NO_GROUPS
 gen.Towns.Groups = [new("rwg_group_airport.xml|TestMod", "Airport", "TestMod", 2)];
 gen.GroupSites = [new("rwg_group_airport.xml|TestMod", "Airport", 120, 130, 1, 60, 40)];
+#endif
+#if !NO_KEEP_AREAS
+// Format 14: a rectangle and an outline that fit this world.
+gen.KeepAreas =
+[
+    new(new Guid("3d1f6b52-8c47-4e0a-9b6d-2a5c7e9f1034"), isBox: true, [new(16, 24), new(80, 96)]),
+    new(new Guid("b7a90c1e-5f23-4d68-8e14-6c0d3b2a9f75"), isBox: false, [new(128, 128), new(200, 136), new(160, 208)]),
+];
 #endif
 settings.Generator = gen;
 #endif
