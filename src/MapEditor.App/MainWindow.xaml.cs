@@ -363,6 +363,7 @@ public partial class MainWindow : Window
         GameNames.Current = names; // before the lists below, which show these names
         _vm.Biomes = biomes;
         _vm.Prefabs = prefabs;
+        _townCells = null; // worked out from the old prefabs and biomes
         _prefabGameFolder = install.Root;
         _vm.Stamps = stamps;
         // Read these first: clearing the list also clears the picker's selection (#843).
@@ -431,6 +432,7 @@ public partial class MainWindow : Window
         GameNames.Current = GameNames.Empty;
         _vm.Biomes = BiomeTable.Vanilla;
         _vm.Prefabs = PrefabLibrary.Empty;
+        _townCells = null;
         _prefabGameFolder = null;
         UpdateGeneratorPrefabs();
         _groupRowsLoad = InstallGroupRows(null, PrefabLibrary.Empty);
