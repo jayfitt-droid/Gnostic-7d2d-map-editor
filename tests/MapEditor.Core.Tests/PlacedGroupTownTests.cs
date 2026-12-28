@@ -111,6 +111,36 @@ public sealed class PlacedGroupTownTests
         Assert.Equal(3, Assert.Single(DeadEnds.Find(world, Library)).Dir);
     }
 
+    [Theory]
+    [InlineData(Taxiway)]
+    [InlineData(Hangars)]
+    [InlineData(ModRunway)]
+    [InlineData(ModTaxiway)]
+    [InlineData(Block)]
+    public void A_tile_with_no_known_street_has_no_street_exits(string name)
+    {
+        for (int north = 0; north < 4; north++)
+            for (int rotation = 0; rotation < 4; rotation++)
+                Assert.Equal(0, HighwayStage.StreetExits(Library.Find(name)! with { RotationToFaceNorth = north }, rotation));
+    }
+
+    /// <summary>The exits (N, E, S, W = 1, 2, 4, 8) at prefab rotations 0 to 3, which turn the tile counter-clockwise.</summary>
+    [Theory]
+    [InlineData(AirportGateway, 5, 10, 5, 10)]
+    [InlineData(Straight, 5, 10, 5, 10)]
+    [InlineData("rwg_tile_downtown_t", 7, 11, 13, 14)]
+    [InlineData(Crossing, 15, 15, 15, 15)]
+    [InlineData(Cap, 4, 2, 1, 8)]
+    [InlineData("rwg_tile_downtown_corner", 6, 3, 9, 12)]
+    public void Street_exits_turn_with_the_tile(string name, params int[] expected)
+    {
+        var tile = Library.Find(Straight)! with { Name = name };
+        for (int north = 0; north < 4; north++)
+            for (int rotation = 0; rotation < 4; rotation++)
+                // A tile that faces north at another rotation has its streets turned by as much.
+                Assert.Equal(expected[(rotation + north) & 3], HighwayStage.StreetExits(tile with { RotationToFaceNorth = north }, rotation));
+    }
+
     [Fact]
     public void Groups_and_towns_that_touch_stay_separate()
     {

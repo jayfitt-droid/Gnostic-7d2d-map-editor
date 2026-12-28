@@ -1922,17 +1922,14 @@ public sealed partial class MapView : FrameworkElement
     private static readonly uint StreetLineColour = OverlayRaster.Premultiply(Color.FromArgb(235, 60, 60, 66));
 
     /// <summary>
-    /// Sketches a 10 m road from the middle of a street tile to each exit using its rotation and the shape
-    /// found by <see cref="HighwayStage.ShapeOf"/>.
+    /// Sketches a 10 m road from the middle of a street tile to each of its <see cref="HighwayStage.StreetExits"/>,
+    /// which roads use too. A tile with no known street, such as a runway, gets none (#1000).
     /// </summary>
     private void DrawStreetLines(PrefabInstance p, Rect screen)
     {
         if (Prefabs.Find(p.Name) is not { } info) return;
-        int shape = HighwayStage.ShapeOf(p.Name);
-        if (shape < 0) return;
-        // TileRotation swaps 1 and 3; undo that, then take off the turn that faces the tile north.
-        int turn = (p.Rotation & 3) switch { 1 => 3, 3 => 1, var r => r };
-        int exits = TownGenerator.ShapeExitsAt(shape, (turn - info.RotationToFaceNorth) & 3);
+        int exits = HighwayStage.StreetExits(info, p.Rotation);
+        if (exits == 0) return;
         double half = Math.Max(5 * _scale, 1 / PixelsPerDip);
         var c = new Point(screen.X + screen.Width / 2, screen.Y + screen.Height / 2);
         if ((exits & 1) != 0) _overlay.Bar(new Rect(c.X - half, screen.Top, half * 2, c.Y - screen.Top + half), StreetLineColour);
