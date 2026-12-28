@@ -673,6 +673,10 @@ public sealed partial class MapView : FrameworkElement
 
     public void ZoomBy(double factor) => ZoomAt(new Point(ActualWidth / 2, ActualHeight / 2), factor);
 
+    public void ZoomIn() => ZoomBy(ZoomStep);
+
+    public void ZoomOut() => ZoomBy(1 / ZoomStep);
+
     private double MinScale => _renderer is null ? 0.01 : Math.Min(ActualWidth, ActualHeight) / _renderer.World.Size / 4;
 
     private void SetScale(double scale)
@@ -803,19 +807,6 @@ public sealed partial class MapView : FrameworkElement
         _mouseMap = null;
         if (_brushCursor is not null || LandPreview?.Brush is not null || _bridgePreviews is not null || _rulerOverlay is not null) InvalidateVisual();
         CursorMoved?.Invoke(this, null);
-    }
-
-    protected override void OnKeyDown(KeyEventArgs e)
-    {
-        var centre = new Point(ActualWidth / 2, ActualHeight / 2);
-        switch (e.Key)
-        {
-            case Key.Home: FitToView(); break;
-            case Key.OemPlus or Key.Add: ZoomAt(centre, ZoomStep); break;
-            case Key.OemMinus or Key.Subtract: ZoomAt(centre, 1 / ZoomStep); break;
-            default: return;
-        }
-        e.Handled = true;
     }
 
     // ---- rendering ---------------------------------------------------------
