@@ -15,6 +15,7 @@ internal static class UndoMemory
     private const long PairBytes = 40;
     private const long RunBytes = 48;
     private const long PlacedPrefabBytes = 48;
+    private const long TunnelPointBytes = 12;
 
     /// <summary>An item's own bytes. Its shared data is added to <paramref name="shared"/> and not counted here.</summary>
     internal static long ItemBytes(object? item, HashSet<object>? shared)
@@ -39,6 +40,10 @@ internal static class UndoMemory
                 if (shared is not null)
                     foreach (var ground in bridge.Grounds) AddShared(shared, ground);
                 return 144 + 8L * bridge.Grounds.Count + PlacedPrefabBytes * bridge.Prefabs.Count;
+            case PlacedTunnel tunnel:
+                if (shared is not null)
+                    foreach (var ground in tunnel.Grounds) AddShared(shared, ground);
+                return 192 + TunnelPointBytes * tunnel.Line.Count + 8L * tunnel.Grounds.Count + PlacedPrefabBytes * tunnel.Prefabs.Count;
             case PrefabInstance prefab:
                 AddShared(shared, prefab.Group?.GroundRecord);
                 return 128 + 16L * prefab.ExtraAttributes.Count;

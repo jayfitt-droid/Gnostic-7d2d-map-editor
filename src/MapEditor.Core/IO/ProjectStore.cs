@@ -41,6 +41,7 @@ public static class ProjectStore
     /// a name, or none. It becomes "Path 1".
     /// 14: <see cref="GeneratorSettings.KeepAreas"/>, the areas no Generate stage changes, and the parts of roads and wilderness
     /// POIs that were cut at their edge (#1006). Older projects have none.
+    /// 15: <see cref="ProjectSettings.Tunnels"/>, the tunnels in the world (#1005). Older projects have none.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -56,7 +57,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 14;
+    public const int FormatVersion = 15;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -79,6 +80,7 @@ public static class ProjectStore
         ["pins"] = FolderSavePinContent(settings.Pins, queuedPins),
         ["POI groups"] = FolderSaveGroups(world),
         ["bridges"] = ContentHash(settings.Bridges),
+        ["tunnels"] = ContentHash(settings.Tunnels),
         // The project writes the guide image separately from its settings.
         ["land guide"] = ContentHash(settings.LandGuide) + Convert.ToHexString(SHA256.HashData(settings.LandGuide?.Image ?? [])),
         ["land draft"] = ContentHash(settings.LandDraft),
@@ -144,6 +146,12 @@ public static class ProjectStore
         /// </summary>
         public List<Ops.PlacedBridge> Bridges { get; set; } = [];
 
+        /// <summary>
+        /// The tunnels in the world, each with the ground and road paint it changed. Their prefab files are made from these
+        /// records. Filled in place, never replaced, so undo can restore it.
+        /// </summary>
+        public List<Ops.PlacedTunnel> Tunnels { get; set; } = [];
+
         /// <summary>Playtest notes collected from Game Link, in collection order.</summary>
         public List<GameLinkPin> Pins { get; set; } = [];
 
@@ -188,6 +196,7 @@ public static class ProjectStore
             ExportHasChanges = ExportHasChanges,
             Generator = Generator?.Clone(),
             Bridges = [.. Bridges.Select(b => b.Clone())],
+            Tunnels = [.. Tunnels.Select(t => t.Clone())],
             Pins = [.. Pins],
             LandGuide = LandGuide?.Clone(),
             PendingPinAcks = new(PendingPinAcks),
@@ -521,6 +530,8 @@ public static class ProjectStore
         }
         // Format 14 added the Keep areas.
         if (format < 14 && generator is not null) generator.KeepAreas = [];
+        // Format 15 added the list of tunnels.
+        if (format < 15) settings.Tunnels.Clear();
     }
 
     /// <summary>
@@ -650,6 +661,7 @@ public static class ProjectStore
     private static void FillMissing(ProjectSettings settings, int size)
     {
         settings.Bridges ??= [];
+        settings.Tunnels = PlacedTunnel.Normalize(settings.Tunnels!, size);
         settings.CameraPaths ??= new();
         settings.Pins ??= [];
         settings.PendingPinAcks ??= [];
