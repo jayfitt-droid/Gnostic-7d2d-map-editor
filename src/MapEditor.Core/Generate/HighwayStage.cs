@@ -253,6 +253,20 @@ public static partial class HighwayStage
     }
 
     /// <summary>
+    /// The exits (N, E, S, W = 1, 2, 4, 8) of a street tile placed with <paramref name="rotation"/>, or 0 if it has no
+    /// known street. The map draws the same streets that roads can use (#1000).
+    /// </summary>
+    public static int StreetExits(PrefabInfo tile, int rotation)
+    {
+        int shape = StreetShapeOf(tile);
+        if (shape < 0) return 0;
+        int turns = 0;
+        for (int r = 0; r < 4; r++)
+            if (TownGenerator.TileRotation(tile, r) == (rotation & 3)) { turns = r; break; }
+        return TownGenerator.ShapeExitsAt(shape, turns);
+    }
+
+    /// <summary>
     /// Reads the street tiles and their real exits, keyed by the corner of each footprint. A tile whose street shape
     /// isn't known has no exits.
     /// </summary>
@@ -264,17 +278,14 @@ public static partial class HighwayStage
         foreach (var p in world.Prefabs)
         {
             if (library.Find(p.Name) is not { IsStreetTile: true } info) continue;
-            int shape = StreetShapeOf(info);
-            int rotations = 0;
-            for (int r = 0; r < 4; r++)
-                if (TownGenerator.TileRotation(info, r) == (p.Rotation & 3)) { rotations = r; break; }
+            int exits = StreetExits(info, p.Rotation);
             var rect = PrefabPlacer.Footprint(world, p, library);
-            var tile = new Tile(rect, shape < 0 ? 0 : TownGenerator.ShapeExitsAt(shape, rotations), info.District == "gateway")
+            var tile = new Tile(rect, exits, info.District == "gateway")
             {
                 Group = p.Group,
                 Site = p.Group is { } group ? sites[group] : null,
             };
-            if (shape < 0) tiles.TryAdd((rect.X0, rect.Z0), (p, tile));
+            if (exits == 0) tiles.TryAdd((rect.X0, rect.Z0), (p, tile));
             else tiles[(rect.X0, rect.Z0)] = (p, tile);
         }
         return tiles;
