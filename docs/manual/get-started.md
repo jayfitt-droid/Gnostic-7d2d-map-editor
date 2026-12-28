@@ -21,14 +21,18 @@ Install the editor, connect it to 7 Days to Die, and make your first world.
 
 ## Updates
 
-The installed editor checks for a new version when it starts. If a new version is available, a dialog opens:
+The installed editor checks for a new version when it starts. If a new version is available, a dialog opens. If another dialog is open, if you are in Land mode, or if the editor is working, the question waits until that is finished.
+
+In the dialog:
 
 - Click **Install** to download the update and restart the editor. It asks about unsaved changes before the download starts.
 - Click **Later** to close the dialog.
 
+You can still use some dialogs during the download, such as **World > Package Maps...**. If a dialog is open when the download ends, the editor restarts after you close it. If you close the editor before it restarts, it closes and does not start again.
+
 If the download fails, the editor stays open and keeps your work.
 
-To turn off automatic checks, open **Edit > Settings... > General** and clear **Check for updates at start**. To check for updates yourself, use **Help > Check for Updates...**. This option is unavailable while the editor is busy.
+To turn off automatic checks, open **Edit > Settings... > General** and clear **Check for updates at start**. To check for updates yourself, use **Help > Check for Updates...**. This option is unavailable in Land mode, while the editor is busy, and while an update question is waiting.
 
 ## Set the game folder
 
