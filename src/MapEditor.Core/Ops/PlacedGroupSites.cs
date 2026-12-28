@@ -13,7 +13,12 @@ public sealed class PlacedGroupSites
     private static readonly PlacedGroupSites Empty = new([]);
     private readonly Site[] _sites;
 
-    private PlacedGroupSites(Site[] sites) => _sites = sites;
+    private readonly KeptRegion? _region;
+
+    private PlacedGroupSites(Site[] sites, KeptRegion? region = null) => (_sites, _region) = (sites, region);
+
+    /// <summary>These sites and the Keep areas with what stands in them, for a take-down that must spare both.</summary>
+    internal PlacedGroupSites With(KeptRegion? region) => region is null ? this : new(_sites, region);
 
     public static PlacedGroupSites Read(World world, PrefabLibrary? library = null,
         IReadOnlySet<PlacedPoiGroup>? ignore = null)
@@ -25,19 +30,19 @@ public sealed class PlacedGroupSites
         return sites.Length == 0 ? Empty : new(sites);
     }
 
-    public bool IsEmpty => _sites.Length == 0;
+    public bool IsEmpty => _sites.Length == 0 && _region is null;
     public bool Contains(int x, int z)
     {
         foreach (var site in _sites)
             if (site.Contains(x, z)) return true;
-        return false;
+        return _region?.Contains(x, z) == true;
     }
 
     public bool Overlaps(GridRect rect)
     {
         foreach (var site in _sites)
             if (site.Overlaps(rect)) return true;
-        return false;
+        return _region?.Overlaps(rect) == true;
     }
 
     internal IEnumerable<GridRect> Areas => _sites.SelectMany(s => s.Areas);

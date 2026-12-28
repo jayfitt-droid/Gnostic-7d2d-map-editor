@@ -94,9 +94,13 @@ public static class SpawnStage
     /// <paramref name="session"/>. <paramref name="placed"/> is updated in place, and is part of the undo step.
     /// </summary>
     public static SpawnResult Run(World world, SpawnOptions options, List<PlacedSpawn> placed, PrefabLibrary library, BiomeTable biomes,
-        IEnumerable<TownSite> sites, IEnumerable<WildernessPoi> wilderness, EditSession session, CancellationToken cancel = default)
+        IEnumerable<TownSite> sites, IEnumerable<WildernessPoi> wilderness, EditSession session, CancellationToken cancel = default) =>
+        Run(world, options, placed, library, biomes, sites, wilderness, session, cancel, null);
+
+    internal static SpawnResult Run(World world, SpawnOptions options, List<PlacedSpawn> placed, PrefabLibrary library, BiomeTable biomes,
+        IEnumerable<TownSite> sites, IEnumerable<WildernessPoi> wilderness, EditSession session, CancellationToken cancel, KeptRegion? region)
     {
-        int removed = TakeDown(world, placed, session);
+        int removed = TakeDown(world, placed, session, region);
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(placed, p => p.Clone(), all);
         session.TouchList(world.Spawns, s => s.Clone(), all);
@@ -207,17 +211,30 @@ public static class SpawnStage
     /// Takes the spawns the stage placed out of the world, for a re-run or an earlier stage's run. A spawn moved,
     /// turned or deleted by hand no longer matches, so it stays (it is the user's now). Returns how many came out.
     /// </summary>
-    public static int TakeDown(World world, List<PlacedSpawn> placed, EditSession session)
+    public static int TakeDown(World world, List<PlacedSpawn> placed, EditSession session) => TakeDown(world, placed, session, null);
+
+    // region: the Keep areas with what stands in them. The spawns there stay, in the list too.
+    internal static int TakeDown(World world, List<PlacedSpawn> placed, EditSession session, KeptRegion? region)
     {
         if (placed.Count == 0) return 0;
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(placed, p => p.Clone(), all);
         session.TouchList(world.Spawns, s => s.Clone(), all);
         var gone = new HashSet<SpawnPoint>();
+        var stay = new Dictionary<SpawnPoint, PlacedSpawn>();
         foreach (var p in placed)
-            if (world.Spawns.FirstOrDefault(s => !gone.Contains(s) && p.Matches(s)) is { } hit) gone.Add(hit);
+        {
+            if (world.Spawns.FirstOrDefault(s => !gone.Contains(s) && !stay.ContainsKey(s) && p.Matches(s)) is not { } hit) continue;
+            if (region?.Contains(world, hit) == true)
+            {
+                stay[hit] = p;
+                region.Stay(GeneratorStage.Spawns, hit);
+            }
+            else gone.Add(hit);
+        }
         world.Spawns.RemoveAll(gone.Contains);
         placed.Clear();
+        placed.AddRange(stay.Values);
         return gone.Count;
     }
 

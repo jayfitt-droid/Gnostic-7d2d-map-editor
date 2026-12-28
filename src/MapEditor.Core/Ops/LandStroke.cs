@@ -166,12 +166,15 @@ public sealed record LandStroke
     }
 
     /// <summary>The filled runs of cells, row by row, by the non-zero winding rule at cell centres.</summary>
-    private IEnumerable<(int Z, int Start, int End)> Spans(int worldSize)
+    private IEnumerable<(int Z, int Start, int End)> Spans(int worldSize) => Spans(Points, worldSize, LandField.Cell);
+
+    /// <summary>The same for any closed outline and cell size.</summary>
+    internal static IEnumerable<(int Z, int Start, int End)> Spans(IReadOnlyList<LandPoint> points, int worldSize, int cell)
     {
-        if (Points.Count < 3) yield break;
-        var edges = Edges(Points.Select(point => point.Clamp(worldSize)).ToArray());
+        if (points.Count < 3) yield break;
+        var edges = Edges(points.Select(point => point.Clamp(worldSize)).ToArray());
         if (edges.Count == 0) yield break;
-        int cell = LandField.Cell, width = worldSize / cell;
+        int width = worldSize / cell;
         int firstRow = edges.Min(edge => edge.Low.Z) / cell;
         int endRow = Math.Min(width, (edges.Max(edge => edge.High.Z) + cell - 1) / cell);
         var crossings = new List<(double X, int Step)>();

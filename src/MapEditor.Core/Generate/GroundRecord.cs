@@ -395,6 +395,39 @@ internal static class GroundRecord
                 if (run.Values[2 * i] != run.Values[2 * i + 1]) yield return (run.X0 + i, run.Z, run.Values[2 * i + 1]);
     }
 
+    /// <summary>The cells a record changed (height, road or water), as runs in one row.</summary>
+    internal static IEnumerable<GridRect> ChangedCells(byte[] ground)
+    {
+        foreach (var run in ReadRuns(ground))
+        {
+            int start = -1;
+            for (int i = 0; i <= run.Count; i++)
+                if (i < run.Count && (HasAfter(run.Kind) ? run.Values[2 * i] != run.Values[2 * i + 1] : IsRoad(run.Kind) || run.Values[i] != 0)) start = start < 0 ? i : start;
+                else if (start >= 0)
+                {
+                    yield return new(run.X0 + start, run.Z, run.X0 + i, run.Z + 1);
+                    start = -1;
+                }
+        }
+    }
+
+    /// <summary>
+    /// Cuts a record at the edge of <paramref name="region"/>. A part without cells is empty, and a record that lies wholly on
+    /// one side comes back as it is.
+    /// </summary>
+    internal static (byte[] Inside, byte[] Outside) Split(byte[] ground, KeptRegion region)
+    {
+        if (ground.Length == 0 || !region.Overlaps(BoundsOf(ground))) return ([], ground);
+        List<GroundRun> inside = [], outside = [];
+        foreach (var run in ReadRuns(ground))
+        {
+            int width = run.Values.Length / run.Count;
+            foreach (var (x0, x1, kept) in region.Runs(run.Z, run.X0, run.X0 + run.Count))
+                (kept ? inside : outside).Add(run with { X0 = x0, Count = x1 - x0, Values = run.Values[((x0 - run.X0) * width)..((x1 - run.X0) * width)] });
+        }
+        return inside.Count == 0 ? ([], ground) : outside.Count == 0 ? (ground, []) : (WriteRuns(inside), WriteRuns(outside));
+    }
+
     /// <summary>What a record changed inside <paramref name="areas"/>: each cell's height (x + z * <paramref name="size"/>) before and after.</summary>
     internal static Dictionary<int, (int Before, int After)> HeightsIn(byte[] ground, IReadOnlyList<GridRect> areas, int size)
     {

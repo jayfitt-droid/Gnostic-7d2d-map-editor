@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.Text.Json.Serialization;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Outskirts;
@@ -169,6 +170,18 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
 
     /// <summary>The spawns stage 6 placed. Filled in place, as <see cref="PlacedFeatures"/>.</summary>
     public List<PlacedSpawn> PlacedSpawns { get; set; } = [];
+
+    private IReadOnlyList<KeepArea> _keepAreas = ReadOnlyCollection<KeepArea>.Empty;
+
+    /// <summary>
+    /// The areas that no stage changes (#1006). An edit replaces the whole list, as it does <see cref="RoadPlan"/>. They belong to
+    /// the world, so presets leave them out.
+    /// </summary>
+    public IReadOnlyList<KeepArea> KeepAreas
+    {
+        get => _keepAreas;
+        set => _keepAreas = value as ReadOnlyCollection<KeepArea> ?? Array.AsReadOnly(value?.ToArray() ?? []);
+    }
 
     /// <summary>Stages that have run on this world.</summary>
     public HashSet<GeneratorStage> Done { get; set; } = [];
@@ -353,6 +366,7 @@ public sealed class GeneratorSettings : IJsonOnDeserializing
         PlacedWilderness = [.. PlacedWilderness.Select(p => p.Clone())],
         Spawns = Spawns.Clone(),
         PlacedSpawns = [.. PlacedSpawns.Select(p => p.Clone())],
+        KeepAreas = KeepAreas,
         Done = [.. Done],
         RanEmpty = [.. RanEmpty],
     };
