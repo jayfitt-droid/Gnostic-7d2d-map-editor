@@ -84,9 +84,21 @@ public partial class MainWindow : IDocumentHost
         if (!recovered) SetSavedPinAcks(settings.PendingPinAcks);
         RefreshPins();
         BeginHistory(historyText);
+        AddTunnelPieces(readFolder: true);
+        _vm.RefreshPlaced(); // It was filled before the tunnels were known.
         _bridgeTools.Refresh();
         LoadGeneratorSettings();
         if (settings.LandDraft is { } draft) EnterLandMode(newWorld: false, draft: draft);
+    }
+
+    /// <summary>
+    /// Lets the library know the project's tunnels, whose prefab files are only written by an export. For every change of the
+    /// library or of the list of tunnels.
+    /// </summary>
+    /// <param name="readFolder">Also look for files of tunnels that the open world has without a record.</param>
+    private void AddTunnelPieces(bool readFolder = false)
+    {
+        if (_world is { } world) TunnelExport.AddPieces(_vm.Prefabs, world, _projectSettings.Tunnels, readFolder);
     }
 
     void IDocumentHost.ProjectSaved() => _newLandWorld = false;

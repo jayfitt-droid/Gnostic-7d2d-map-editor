@@ -110,7 +110,10 @@ public sealed class PrefabFile
         return Encoding.UTF8.GetBytes(text.Append("</prefab>\n").ToString());
     }
 
-    /// <summary>Writes the three files as <paramref name="name"/> in <paramref name="folder"/>, which is made if it is missing.</summary>
+    /// <summary>
+    /// Writes the three files as <paramref name="name"/> in <paramref name="folder"/>, which is made if it is missing. A file
+    /// that already has the right content stays as it is.
+    /// </summary>
     public void Write(string folder, string name)
     {
         if (string.IsNullOrWhiteSpace(name) || name is "." or ".." || name.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0)
@@ -119,6 +122,15 @@ public sealed class PrefabFile
         Directory.CreateDirectory(Path.GetDirectoryName(path)!);
         // The game finds a prefab by its .tts and .xml, so the block names are there first.
         foreach (var (extension, bytes) in new[] { (".blocks.nim", BlockNames()), (".tts", Tts()), (".xml", Xml()) })
-            SafeFile.Write(path + extension, stream => stream.Write(bytes));
+            if (!HasContent(path + extension, bytes)) SafeFile.Write(path + extension, stream => stream.Write(bytes));
+    }
+
+    private static bool HasContent(string path, byte[] bytes)
+    {
+        var file = new FileInfo(path);
+        if (!file.Exists || file.Length != bytes.Length) return false;
+        try { return File.ReadAllBytes(path).AsSpan().SequenceEqual(bytes); }
+        // A file that can't be read is replaced, or the write says why it can't be.
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return false; }
     }
 }

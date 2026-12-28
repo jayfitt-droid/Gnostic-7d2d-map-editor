@@ -363,6 +363,8 @@ public partial class MainWindow : Window
         GameNames.Current = names; // before the lists below, which show these names
         _vm.Biomes = biomes;
         _vm.Prefabs = prefabs;
+        AddTunnelPieces(readFolder: true);
+        _vm.RefreshPlaced(); // Setting the library filled it before the tunnels were known.
         _townCells = null; // worked out from the old prefabs and biomes
         _prefabGameFolder = install.Root;
         _vm.Stamps = stamps;
@@ -623,6 +625,8 @@ public partial class MainWindow : Window
         if (_vm.IsLandMode) ExitLandMode();
         TourWorldChanging(creating);
         CancelOpenInGameWait("A different world was opened.");
+        // The files of tunnels in a world folder can be newer than the library.
+        TunnelExport.AddPieces(_vm.Prefabs, world, [], readFolder: true);
         // Prefabs saved at ground level by the game's editor get box Y, which everything here works in.
         GroundLevel.Resolve(world, _vm.Prefabs);
         // Terrain ends any old stroke while the old document is still attached.

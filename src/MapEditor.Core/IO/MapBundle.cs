@@ -92,12 +92,14 @@ public static class MapBundle
     /// Uses the library's resolved folder for each prefab. Prefabs under <paramref name="vanillaPrefabsDir"/> are
     /// counted as vanilla. Prefabs under <paramref name="localPrefabsDir"/> are bundled. Other prefabs are excluded
     /// and grouped by <paramref name="modFolders"/> or as unknown. Part markers are followed for non-vanilla prefabs.
+    /// Tunnel files are looked for on the disk: they can be newer than the library, which also knows tunnels without files.
     /// </summary>
     public static BundlePlan Plan(IEnumerable<string> worldFolders, PrefabLibrary library, string vanillaPrefabsDir,
         string localPrefabsDir, IEnumerable<string> modFolders)
     {
         string? vanilla = FullFolder(vanillaPrefabsDir);
         string? local = FullFolder(localPrefabsDir);
+        string? tunnels = local is null ? null : TunnelPrefabs.FolderIn(local);
         var mods = modFolders.Select(FullFolder).OfType<string>().OrderByDescending(path => path.Length).ToArray();
 
         var used = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -119,7 +121,13 @@ public static class MapBundle
         while (queue.Count > 0)
         {
             var (name, isPart) = queue.Dequeue();
-            if (library.Find(name) is not { } info) { missing.Add(name); continue; }
+            bool isTunnel = TunnelPrefabs.IsPiece(name);
+            if (isTunnel && tunnels is not null && TunnelPrefabs.HasFiles(tunnels, name))
+            {
+                bundled[name] = new BundledPrefab(name, FilesOf(tunnels, name), isPart);
+                continue;
+            }
+            if (library.Find(name) is not { } info || isTunnel && !TunnelPrefabs.HasFiles(info.Folder, info.Name)) { missing.Add(name); continue; }
             string? folder = FullFolder(info.Folder);
             if (IsUnder(folder, vanilla)) { vanillaSeen.Add(info.Name); continue; }
 

@@ -12,8 +12,10 @@ public static class ExportPreparation
 
     /// <param name="WrongLevel">The replaced main.ttw, when the game shows no ground with it.</param>
     public readonly record struct Result(Status Outcome, byte[]? Template, bool ReplacedLevel, SpawnPoint? AddedSpawn,
-        byte[]? WrongLevel = null)
+        byte[]? WrongLevel = null, int RenewedTunnels = 0)
     {
+        public string? TunnelMessage => TunnelExport.RenewedNote(RenewedTunnels);
+
         public string? SpawnMessage => AddedSpawn is { } spawn
             ? $"Added a spawn point at {spawn.X:0}, {spawn.Z:0} because the world had none."
             : null;
@@ -38,10 +40,11 @@ public static class ExportPreparation
 
     /// <summary>
     /// Finds or creates a main.ttw template if the world needs one, then adds a spawn point through
-    /// <paramref name="edits"/> if it has none.
+    /// <paramref name="edits"/> if it has none, and new pieces to tunnels that another version of the editor built differently.
     /// </summary>
     /// <param name="preserveLevel">Keep a main.ttw that is too new for game 2.x. One that shows no ground is still replaced.</param>
-    public static Result Prepare(World world, EditRunner edits, GameInstall? install, bool preserveLevel = false)
+    public static Result Prepare(World world, EditRunner edits, GameInstall? install, bool preserveLevel = false,
+        List<PlacedTunnel>? tunnels = null)
     {
         byte[]? existingLevel = world.ExtraFiles.GetValueOrDefault(WorldFiles.Level);
         byte[]? wrongLevel = LevelFile.ShowsNoGround(existingLevel) ? existingLevel : null;
@@ -55,6 +58,8 @@ public static class ExportPreparation
                 return new(Status.EditFailed, template, replacedLevel, null, wrongLevel);
             if (addedSpawn is null) return new(Status.NoDryGround, template, replacedLevel, null, wrongLevel);
         }
-        return new(Status.Ready, template, replacedLevel, addedSpawn, wrongLevel);
+        return TunnelExport.Renew(world, tunnels ?? [], edits) is { } renewed
+            ? new(Status.Ready, template, replacedLevel, addedSpawn, wrongLevel, renewed)
+            : new(Status.EditFailed, template, replacedLevel, addedSpawn, wrongLevel);
     }
 }

@@ -51,6 +51,14 @@ public static class WorldWriter
     /// </summary>
     public const string BackupDoneMarker = "export-finished.txt";
 
+    /// <summary>Refuses a folder that already has files in it, as <see cref="Write"/> does without <see cref="WorldWriteOptions.Overwrite"/>.</summary>
+    public static void CheckEmpty(string folder)
+    {
+        folder = WorldFiles.NormalizeFolder(folder);
+        if (Directory.Exists(folder) && Directory.EnumerateFileSystemEntries(folder).Any(e => !IsOwnDir(e)))
+            throw new IOException($"'{folder}' is not empty.");
+    }
+
     public static void Write(World world, string folder, WorldWriteOptions? options = null)
     {
         options ??= new WorldWriteOptions();
@@ -63,8 +71,7 @@ public static class WorldWriter
         byte[] level = ChooseLevel(world, folder, options);
 
         bool created = !Directory.Exists(folder);
-        if (!created && !options.Overwrite && Directory.EnumerateFileSystemEntries(folder).Any(e => !IsOwnDir(e)))
-            throw new IOException($"'{folder}' is not empty.");
+        if (!options.Overwrite) CheckEmpty(folder);
         CheckOldBackup(Path.Combine(folder, BackupDir));
         Directory.CreateDirectory(folder);
 

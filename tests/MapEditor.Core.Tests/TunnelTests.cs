@@ -170,6 +170,7 @@ public sealed class TunnelTests : IDisposable
         checks.AssertBases();
         checks.AssertClearWidth();
         checks.AssertPortals();
+        checks.AssertConcreteBehindOpenings();
         checks.AssertClosed();
         checks.AssertShellIsThick();
         checks.AssertFloorIsSmooth();
@@ -179,6 +180,7 @@ public sealed class TunnelTests : IDisposable
         // Cut on one grid, so boxes of one tunnel can't overlap.
         Assert.All(checks.Pieces, p => Assert.Equal((p.X / 32, p.Z / 32), ((p.X + p.Files.SizeX - 1) / 32, (p.Z + p.Files.SizeZ - 1) / 32)));
         Assert.True(TunnelShape.IsCurrent(tunnel, Size));
+        Assert.Empty(TunnelExportTests.ProblemsWith(world, tunnels));
     }
 
     /// <summary>The widest road at the most slanted angle has the widest beam. It must hold wherever the road lies on the grid.</summary>
@@ -255,8 +257,8 @@ public sealed class TunnelTests : IDisposable
 
     private static readonly string[] KnownNames =
     [
-        "gnostic_tunnel_6ca96a63f1317f3a", "gnostic_tunnel_fa9cc2a2671b93fe", "gnostic_tunnel_05c9a5d970ce69e6",
-        "gnostic_tunnel_1dc581b70069dca4", "gnostic_tunnel_7c9b540468d2ef1c",
+        "gnostic_tunnel_7dfd1c23f4eb5f17", "gnostic_tunnel_fa9cc2a2671b93fe", "gnostic_tunnel_05c9a5d970ce69e6",
+        "gnostic_tunnel_1dc581b70069dca4", "gnostic_tunnel_84d7ff608c0e837a",
     ];
 
     [Fact]
@@ -280,7 +282,7 @@ public sealed class TunnelTests : IDisposable
     // ---- planning ----
 
     /// <summary>A road north through x 256.5 on flat ground at 40 m, with blocks of mountain between two rows each.</summary>
-    private static (World World, TunnelRoad Road) Blocks(params (int From, int To, float Height)[] mountains)
+    internal static (World World, TunnelRoad Road) Blocks(params (int From, int To, float Height)[] mountains)
     {
         var world = TestWorlds.Flat(Size, Base, water: true, roads: true);
         foreach (var (from, to, height) in mountains)
@@ -373,6 +375,7 @@ public sealed class TunnelTests : IDisposable
         var tunnel = TunnelTool.Place(world, PrefabLibrary.Empty, PlanOne(world, road), new EditSession("Tunnel", world));
         var checks = Checks(world, tunnel, scene);
         checks.AssertPortals();
+        checks.AssertConcreteBehindOpenings();
         checks.AssertClosed();
     }
 

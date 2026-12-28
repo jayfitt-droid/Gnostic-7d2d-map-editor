@@ -152,6 +152,7 @@ public partial class MainWindow
         _vm.Generate.ShapeChanged();
         _vm.Generate.Seeds.Refresh();
         // A snapshot can predate the game-folder change that converted these prefabs.
+        AddTunnelPieces();
         if (_world is { } world) GroundLevel.Resolve(world, _vm.Prefabs);
         Map.InvalidateRegion(bounds);
         Map.InvalidateVisual();
@@ -168,6 +169,7 @@ public partial class MainWindow
 
     private void OnWorldEdited()
     {
+        AddTunnelPieces();
         _poiGroupTools.InvalidatePlan();
         _bridgeTools.Refresh();
         _mountainRangeTools.Cancel();
