@@ -486,6 +486,8 @@ public sealed class PrefabGroup
 
         foreach (var p in _world.Prefabs)
         {
+            // A prefab can stand on the ground over a tunnel.
+            if (TunnelPrefabs.IsPiece(p.Name)) continue;
             var info = _library.Find(p.Name);
             var cells = PrefabPlacer.Footprint(_world, p, _library);
             var known = info is null ? PlacedGroupSites.Footprint(_world, p, _library) : cells;

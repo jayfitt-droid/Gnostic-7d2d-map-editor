@@ -45,4 +45,12 @@
   <data name="Spawn_Details" xml:space="preserve"><value>Spawn at {0:0} E, {1:0} N, y {2:0}
 Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Spawn_Status" xml:space="preserve"><value>Spawn at {0:0} E, {1:0} N, y {2:0}, facing {3:0}°</value></data>
+  <data name="Tunnel_Asphalt" xml:space="preserve"><value>asphalt</value></data>
+  <data name="Tunnel_CannotDelete" xml:space="preserve"><value>Tunnels can't be deleted yet.</value></data>
+  <data name="Tunnel_Gravel" xml:space="preserve"><value>gravel</value></data>
+  <data name="Tunnel_InsideHeight" xml:space="preserve"><value>{0:0.#} m high inside</value></data>
+  <data name="Tunnel_Label" xml:space="preserve"><value>Tunnel, {0:0} m long, {1:0.#} m wide</value></data>
+  <data name="Tunnel_Length" xml:space="preserve"><value>{0:0} m long</value></data>
+  <data name="Tunnel_Slope" xml:space="preserve"><value>steepest slope {0:0.#}%</value></data>
+  <data name="Tunnel_Width" xml:space="preserve"><value>{0:0.#} m wide</value></data>
 </root>
