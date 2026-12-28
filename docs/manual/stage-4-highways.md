@@ -98,7 +98,7 @@ After **Build towns, then plan roads**, check the new plan, then click **Build r
 
 ### What clears the plan
 
-The plan clears when terrain, water or towns change:
+These actions clear the plan:
 
 - [Stage 1 (Terrain)](stage-1-terrain.md) or [stage 3 (Water & landforms)](stage-3-water-and-landforms.md).
 - Placing or removing a water feature or landform.
@@ -107,6 +107,8 @@ The plan clears when terrain, water or towns change:
 - Using the **Bridge** tool to build, move or resize a bridge, change **Deck height**, or run **Rebuild all**. Deleting a bridge does not clear the plan.
 
 Click **Plan roads** again, or undo to bring the plan back. **Generate all** builds an existing plan unless an earlier stage clears it.
+
+**Mountain range** keeps your plan. Its preview warns you if the ground under a planned road rises or falls by at least 1 m. **Build roads** lays the routes over the new ground.
 
 ### Existing roads
 

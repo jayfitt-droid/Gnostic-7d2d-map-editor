@@ -128,6 +128,7 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 
 - **Outline:** The range adds to the existing ground and leaves the traced outline at its old height.
 - **Protected ground:** Ground under roads, bridges, prefabs and water keeps its height, and so does the whole site of a placed POI group. A range slopes down to that ground, while a basin slopes up to it.
+- **Planned roads:** The preview warns you if the range raises or lowers the ground under a planned road by at least 1 m. Your plan stays as it is, and **Build roads** lays the routes over the new ground. To leave a gap for the roads, use **Build roads** before you build the range.
 - **Side slope:** This setting applies only beside roads that are already built. Ground beside bridges, prefabs, group sites and water always has a gentle slope, also when a road is near.
 - **Basin depth limit:** A basin does not go below 5 m. Its bottom rounds off near that height.
 
