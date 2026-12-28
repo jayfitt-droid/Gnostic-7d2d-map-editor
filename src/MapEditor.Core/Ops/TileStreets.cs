@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 
@@ -31,7 +31,8 @@ public static class TileStreets
     /// <summary>A gravel run beside asphalt is a street of its own when it is this wide, in metres, and in the middle.</summary>
     private const int MinGravelStreet = 6, MaxGravelStreet = 12;
 
-    private static readonly ConcurrentDictionary<string, float?[]> Cache = new(StringComparer.OrdinalIgnoreCase);
+    // Keyed by the object, not the path: each load of the game data makes new ones, so an edited tile is read again (#959).
+    private static readonly ConditionalWeakTable<PrefabInfo, float?[]> Cache = new();
 
     /// <summary>
     /// Whether a street is known to be clearly off the middle of one of the edges that <paramref name="shape"/>
@@ -51,9 +52,10 @@ public static class TileStreets
     /// are listed: <see cref="TownGenerator.ShapeExitsAt"/> without turns.
     /// </summary>
     public static IReadOnlyList<float?> Offsets(PrefabInfo tile) =>
-        Cache.GetOrAdd(Path.Combine(tile.Folder, tile.Name + ".tts"), path =>
+        Cache.GetValue(tile, static info =>
         {
-            var view = PrefabTopViewReader.Read(path, tile.YOffset)?.Turned(TownGenerator.TileRotation(tile, 0));
+            var view = PrefabTopViewReader.Read(Path.Combine(info.Folder, info.Name + ".tts"), info.YOffset)
+                ?.Turned(TownGenerator.TileRotation(info, 0));
             return view is null ? new float?[4] : [Offset(view, 0), Offset(view, 1), Offset(view, 2), Offset(view, 3)];
         });
 
