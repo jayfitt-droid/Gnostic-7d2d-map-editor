@@ -18,7 +18,7 @@ public partial class SettingsDialog : Window
     private readonly MainWindow _main;
     private bool _refreshingGameFolders;
     private bool _changingGameFolders;
-    private bool _closingGameFolders;
+    private bool _choosingGameFolder;
     private bool _changingPrefabSources;
     private bool _choosingLanguage;
     private string _selectedLanguage = LanguageOptions.System;
@@ -218,17 +218,19 @@ public partial class SettingsDialog : Window
     /// </summary>
     private void GameFolders_SelectionChanged(object sender, SelectionChangedEventArgs e)
     {
-        if (_refreshingGameFolders || _changingGameFolders || _closingGameFolders || GameFolders.IsDropDownOpen) return;
+        if (_refreshingGameFolders || _changingGameFolders || _choosingGameFolder) return;
         RefreshGameFolders();
     }
 
-    /// <summary>Enter commits the highlighted folder only after the list has closed, so the choice is read later.</summary>
+    // Enter changes the selection after IsDropDownOpen becomes false and before DropDownClosed.
+    private void GameFolders_DropDownOpened(object sender, EventArgs e) => _choosingGameFolder = true;
+
     private void GameFolders_DropDownClosed(object sender, EventArgs e)
     {
-        _closingGameFolders = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, async () =>
+        // Read the committed selection before the next input can change it.
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, async () =>
         {
-            _closingGameFolders = false;
+            _choosingGameFolder = false;
             if (!IsVisible || _refreshingGameFolders || _changingGameFolders || _changingPrefabSources ||
                 GameFolders.SelectedItem is not RecentGameFolder { IsCurrent: false } folder) return;
             await ChangeFoldersAsync(() => _main.SelectRecentGameFolderAsync(this, folder.Path));

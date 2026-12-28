@@ -424,7 +424,8 @@
                                 <ComboBox x:Name="GameFolders" MinWidth="0" AutomationProperties.Name="Recent game folders"
                                           ToolTip="{Binding SelectedItem.Path, RelativeSource={RelativeSource Self}}" ToolTipService.ShowOnDisabled="True"
                                           HorizontalContentAlignment="Stretch" IsTextSearchEnabled="False"
-                                          SelectionChanged="GameFolders_SelectionChanged" DropDownClosed="GameFolders_DropDownClosed"
+                                          SelectionChanged="GameFolders_SelectionChanged"
+                                          DropDownOpened="GameFolders_DropDownOpened" DropDownClosed="GameFolders_DropDownClosed"
                                           PreviewKeyDown="GameFolders_PreviewKeyDown">
                                     <ComboBox.ItemTemplate>
                                         <DataTemplate>
