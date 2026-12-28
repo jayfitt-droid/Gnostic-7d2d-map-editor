@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<root>
+  <resheader name="resmimetype"><value>text/microsoft-resx</value></resheader>
+  <resheader name="version"><value>2.0</value></resheader>
+  <resheader name="reader"><value>System.Resources.ResXResourceReader, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <resheader name="writer"><value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value></resheader>
+  <data name="BrushFalloff_Hard" xml:space="preserve"><value>[Hård ~]</value></data>
+  <data name="BrushFalloff_Linear" xml:space="preserve"><value>[Lïñéår ~]</value></data>
+  <data name="BrushFalloff_Smooth" xml:space="preserve"><value>[Šmööţh ~]</value></data>
+  <data name="BrushShape_Circle" xml:space="preserve"><value>[Çïrçlé ~]</value></data>
+  <data name="BrushShape_Square" xml:space="preserve"><value>[Šqüåré ~]</value></data>
+  <data name="Common_Cancel" xml:space="preserve"><value>[Çåñçél ~]</value></data>
+  <data name="Common_Later" xml:space="preserve"><value>[Låţér ~]</value></data>
+  <data name="Common_RestartNow" xml:space="preserve"><value>[Réšţårţ ñöw ~]</value></data>
+  <data name="Common_RestartQuestion" xml:space="preserve"><value>[Réšţårţ ţhé édïţör ñöw? ~~~~~~]</value></data>
+  <data name="EdgeStyle_Land" xml:space="preserve"><value>[Låñd ~]</value></data>
+  <data name="EdgeStyle_None" xml:space="preserve"><value>[Ñöñé ~]</value></data>
+  <data name="EdgeStyle_Water" xml:space="preserve"><value>[Wåţér ~]</value></data>
+  <data name="Erode_Action" xml:space="preserve"><value>[Érödé ~]</value></data>
+  <data name="Erode_Erosion" xml:space="preserve"><value>[Éröšïöñ ~]</value></data>
+  <data name="Erode_InvalidSeed" xml:space="preserve"><value>[Éñţér å whölé ñümbér för ţhé šééd. ~~~~~~~~~~~]</value></data>
+  <data name="Erode_NoPass" xml:space="preserve"><value>[Šéléçţ Wåţér, Wéåţhér, ör böţh. ~~~~~~~~~]</value></data>
+  <data name="Erode_Seed" xml:space="preserve"><value>[Šééd ~]</value></data>
+  <data name="Erode_Strength" xml:space="preserve"><value>[Šţréñgţh ~]</value></data>
+  <data name="Erode_Title" xml:space="preserve"><value>[Érödé Whölé Måp ~~~]</value></data>
+  <data name="Erode_Water" xml:space="preserve"><value>[Wåţér ~]</value></data>
+  <data name="MapEdge_East" xml:space="preserve"><value>[Éåšţ ~]</value></data>
+  <data name="MapEdge_North" xml:space="preserve"><value>[Ñörţh ~]</value></data>
+  <data name="MapEdge_South" xml:space="preserve"><value>[Šöüţh ~]</value></data>
+  <data name="MapEdge_West" xml:space="preserve"><value>[Wéšţ ~]</value></data>
+  <data name="RoadPicker_Asphalt" xml:space="preserve"><value>[Åšphålţ röåd ~~]</value></data>
+  <data name="RoadPicker_Gravel" xml:space="preserve"><value>[Gråvél röåd ~]</value></data>
+  <data name="RoadSurface_Asphalt" xml:space="preserve"><value>[åšphålţ röåd ~~]</value></data>
+  <data name="RoadSurface_Gravel" xml:space="preserve"><value>[gråvél röåd ~]</value></data>
+  <data name="RoadSurface_None" xml:space="preserve"><value>[ñöñé röåd ~]</value></data>
+  <data name="RoadSurface_Water" xml:space="preserve"><value>[wåţér röåd ~]</value></data>
+  <data name="Settings_Language" xml:space="preserve"><value>[Låñgüågé ~]</value></data>
+  <data name="Settings_LanguageRestart" xml:space="preserve"><value>[Réšţårţ Gñöšţïç ţö çhåñgé ţhé låñgüågé. ~~~~~~~~~~~~~]</value></data>
+  <data name="Settings_LanguageStartsAfterRestart" xml:space="preserve"><value>[Ţhé låñgüågé çhåñgéš ţö {0} whéñ ţhé édïţör réšţårţš. ~~~~~~~~~~~~~~~~~~]</value></data>
+  <data name="Settings_LanguageStartsNextTime" xml:space="preserve"><value>[Ţhé låñgüågé çhåñgéš ţö {0} ţhé ñéxţ ţïmé yöü öpéñ ţhé édïţör. ~~~~~~~~~~~~~~~~~~~~~~]</value></data>
+  <data name="Settings_LanguageWindows" xml:space="preserve"><value>[Wïñdöwš låñgüågé ({0}) ~~~~~~]</value></data>
+  <data name="Settings_Results_one" xml:space="preserve"><value>[{0} réšülţ ~]</value></data>
+  <data name="Settings_Results_other" xml:space="preserve"><value>[{0} réšülţš ~]</value></data>
+  <data name="Spawn_Details" xml:space="preserve"><value>[Špåwñ åţ {0:0} É, {1:0} Ñ, y {2:0}
+Fåçïñg {3:0}° (Q åñd É ţürñ ïţ) ~~~~~~~~~~~~~~~~~~~~~~~]</value></data>
+  <data name="Spawn_Status" xml:space="preserve"><value>[Špåwñ åţ {0:0} É, {1:0} Ñ, y {2:0}, fåçïñg {3:0}° ~~~~~~~~~~~~~~~~~]</value></data>
+</root>

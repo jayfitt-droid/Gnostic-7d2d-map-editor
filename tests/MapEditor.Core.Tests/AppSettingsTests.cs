@@ -87,6 +87,7 @@ public sealed class AppSettingsTests : IDisposable
               "PinnedFiles": [],
               "FavouritePrefabs": [],
               "Theme": "Flat",
+              "Language": "System",
               "ColourMode": "System",
               "GeneratorPresets": [],
               "TownPresets": [],
@@ -126,6 +127,26 @@ public sealed class AppSettingsTests : IDisposable
             Saved()["PrefabSourcesByGameFolder"]![PathOf("game")]!.GetValue<int>());
     }
 
+    [Fact]
+    public void OldSettingsUseTheWindowsLanguage()
+    {
+        File.WriteAllText(FilePath, """{"Theme":"Modern"}""");
+
+        Assert.Equal("System", Load().Language);
+    }
+
+    [Fact]
+    public void AnUnknownLanguageSurvivesSavingOtherSettings()
+    {
+        File.WriteAllText(FilePath, """{"Language":"future-language","Theme":"Flat"}""");
+        var settings = Load();
+        settings.Theme = AppSettings.ModernTheme;
+        Save(settings);
+
+        Assert.Equal("future-language", Load().Language);
+        Assert.Equal("future-language", JsonNode.Parse(File.ReadAllText(FilePath))!["Language"]!.GetValue<string>());
+    }
+
     // Every setting survives. Lists that merge only what the window opened are changed the way the editor changes them.
     private Dictionary<string, Action<AppSettings>> Samples() => new()
     {
@@ -161,6 +182,7 @@ public sealed class AppSettingsTests : IDisposable
         [nameof(AppSettings.PinnedFiles)] = s => s.PinRecent(PathOf("pinned.7dmap")),
         [nameof(AppSettings.FavouritePrefabs)] = s => s.FavouritePrefabs.Add("house_01"),
         [nameof(AppSettings.Theme)] = s => s.Theme = AppSettings.ModernTheme,
+        [nameof(AppSettings.Language)] = s => s.Language = "qps-Ploc",
         [nameof(AppSettings.ColourMode)] = s => s.ColourMode = "Dark",
         [nameof(AppSettings.GeneratorPresets)] = s => s.GeneratorPresets.Add(new() { Name = "Mine", Highways = new() { Wiggle = 0.4f } }),
         [nameof(AppSettings.TownPresets)] = s => s.TownPresets.Add(new() { Name = "My towns", EdgeMargin = 0.2f, Organic = true }),

@@ -1,7 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <TargetFramework>$(MapEditorTfm)</TargetFramework>
+    <NeutralLanguage>en</NeutralLanguage>
   </PropertyGroup>
+  <!-- The made-up test language is only for builds with -p:TestLanguage=true. Releases never set it. -->
+  <ItemGroup Condition="'$(TestLanguage)' != 'true'">
+    <EmbeddedResource Remove="Localization/Strings.qps-Ploc.resx" />
+  </ItemGroup>
   <ItemGroup>
     <InternalsVisibleTo Include="MapEditor.Core.Tests" />
   </ItemGroup>

@@ -1,9 +1,11 @@
+using System.Globalization;
 using System.IO;
 using System.Windows;
 using System.Windows.Input;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Theming;
 
@@ -106,7 +108,7 @@ public partial class MainWindow
     {
         // A modal window disables its owner, so only the active editor may open Settings.
         if (!CanOpenSettings || !IsActive) return;
-        var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode),
+        var dialog = new SettingsDialog(this, _vm.IsModernTheme, _chosenTheme, ColourModeSetting.Parse(_settings.ColourMode), _settings.Language,
             _vm.Autosave, _settings.CheckForUpdatesAtStart, _settings.ShowTipsAtStart, _settings.TeleportAfterExport, _settings.ShowPlayerOnConnect,
             _settings.EditorToFrontOnShow, _settings.SaveBackupsToKeep, _settings.ProtectPlayerInFlight);
         _settingsDialog = dialog;
@@ -133,13 +135,32 @@ public partial class MainWindow
         _settings.Theme = theme;
         _settings.Save();
 
+        return theme == AppSettings.ModernTheme != _vm.IsModernTheme && OfferSettingsRestart(owner,
+            new("Restart the editor now?", "The ", theme, " theme starts when the editor restarts."), "Theme",
+            ["Restart now", "Later"], $"The {theme} theme starts the next time you open the editor.");
+    }
+
+    internal bool ChooseLanguage(Window owner, string setting)
+    {
+        if (setting == _settings.Language) return false;
+        _settings.Language = setting;
+        _settings.Save();
+
+        var language = LanguageOptions.Resolve(setting, CultureInfo.CurrentUICulture, LanguageOptions.Available);
+        var text = LocalizedText.Shared;
+        return !language.Culture.Equals(text.Culture) && OfferSettingsRestart(owner,
+            new(text.Get("Common_RestartQuestion"), text.Format("Settings_LanguageStartsAfterRestart", language.Name)),
+            text.Get("Settings_Language"), [text.Get("Common_RestartNow"), text.Get("Common_Later")],
+            text.Format("Settings_LanguageStartsNextTime", language.Name));
+    }
+
+    private bool OfferSettingsRestart(Window owner, MessageBoxContent message, string title, string[] buttons, string waitStatus)
+    {
         // The restart and any save prompt run after the Settings dialog closes.
-        if (theme == AppSettings.ModernTheme == _vm.IsModernTheme) return false;
-        if (ThemedMessageBox.Show(owner, new("Restart the editor now?", "The ", theme, " theme starts when the editor restarts."), "Theme",
-                MessageBoxButton.YesNo, MessageBoxImage.Question, ["Restart now", "Later"]) != MessageBoxResult.Yes)
+        if (ThemedMessageBox.Show(owner, message, title, MessageBoxButton.YesNo, MessageBoxImage.Question, buttons) != MessageBoxResult.Yes)
             return false;
         if (!_documentController.Activity.MustWaitToClose) return true;
-        _vm.Status = $"The {theme} theme starts the next time you open the editor.";
+        _vm.Status = waitStatus;
         return false;
     }
 

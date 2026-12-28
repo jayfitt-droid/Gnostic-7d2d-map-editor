@@ -72,6 +72,7 @@ public static class GameLinkPlaytest
 
     public static string SaveName(string world)
     {
+        // This suffix is part of the save folder name and is never translated.
         const string suffix = " Playtest";
         string name = new string(world.Where(GameLinkOpenRequest.IsFolderNameCharacter).ToArray()).Trim().TrimEnd('.');
         if (name.Length > 255 - suffix.Length)

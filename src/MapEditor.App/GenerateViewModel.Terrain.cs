@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
@@ -46,7 +47,7 @@ public sealed partial class GenerateViewModel
 
     // ---- edges ---------------------------------------------------------------
 
-    public IReadOnlyList<EdgeStyle> EdgeStyles { get; } = Enum.GetValues<EdgeStyle>();
+    public IReadOnlyList<EnumChoice<EdgeStyle>> EdgeStyles => EnumChoice<EdgeStyle>.All;
 
     public EdgeStyle EdgeNorth { get => Edge(0); set => SetEdge(0, value); }
     public EdgeStyle EdgeEast { get => Edge(1); set => SetEdge(1, value); }
@@ -66,7 +67,7 @@ public sealed partial class GenerateViewModel
 
     public IReadOnlyList<LandShapeChoice> ShapeKinds => LandShapeChoice.All;
 
-    public IReadOnlyList<MapEdge> MapEdges { get; } = Enum.GetValues<MapEdge>();
+    public IReadOnlyList<EnumChoice<MapEdge>> MapEdges => EnumChoice<MapEdge>.All;
 
     private LandShape Shape => _settings.Terrain.Shape;
 

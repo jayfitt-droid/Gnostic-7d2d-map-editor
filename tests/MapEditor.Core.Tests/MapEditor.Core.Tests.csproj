@@ -2,6 +2,7 @@
   <PropertyGroup>
     <TargetFramework>$(MapEditorTfm)</TargetFramework>
     <IsPackable>false</IsPackable>
+    <NeutralLanguage>en</NeutralLanguage>
     <!-- xUnit v3 on Microsoft.Testing.Platform: the tests build into their own program, so dotnet test needs no
          separate testhost. Directory.Build.targets beside this file runs that program through dotnet.exe. -->
     <OutputType>Exe</OutputType>

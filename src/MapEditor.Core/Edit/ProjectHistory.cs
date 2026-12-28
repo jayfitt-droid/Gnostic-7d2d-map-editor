@@ -4,6 +4,7 @@ using System.Text.Json.Serialization;
 namespace MapEditor.Core.Edit;
 
 /// <summary>One entry in a project's running history. Bounds are in world metres, when known.</summary>
+// Kind is a saved identifier and is never translated.
 public sealed record HistoryEntry(DateTimeOffset Time, string Kind, string Text, GridRect? Bounds = null)
 {
     // The token has no reference to the undo data and only works with the stack that issued it.

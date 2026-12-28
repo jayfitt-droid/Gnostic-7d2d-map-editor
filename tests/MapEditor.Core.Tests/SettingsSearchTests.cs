@@ -1,4 +1,5 @@
 using MapEditor.Core.Settings;
+using MapEditor.Core.Theming;
 
 namespace MapEditor.Core.Tests;
 
@@ -76,6 +77,33 @@ public sealed class SettingsSearchTests
     {
         Assert.Equal(expected, Assert.Single(SettingsSearch.Find(query)).Id);
     }
+
+    [Theory]
+    [InlineData("language")]
+    [InlineData("translation locale")]
+    public void FindsLanguageInAppearance(string query)
+    {
+        var setting = Assert.Single(SettingsSearch.Find(query));
+        Assert.Equal(SettingId.Language, setting.Id);
+        Assert.Equal(SettingsSection.Appearance, setting.Section);
+        Assert.Equal("Appearance", setting.SectionName);
+        Assert.Equal("Language", setting.Title);
+    }
+
+    [Theory]
+    [InlineData("theme", "Modern", "Modern")]
+    [InlineData("FLAT theme", "Modern", "Flat")]
+    [InlineData("flat modern", "Flat", "Modern")]
+    public void ThemeTargetUsesQueryThenSelection(string query, string selected, string expected) =>
+        Assert.Equal(expected, SettingsSearch.ThemeTarget(query, selected));
+
+    [Theory]
+    [InlineData("colours", ColourMode.Light, ColourMode.Light)]
+    [InlineData("LIGHT", ColourMode.Dark, ColourMode.Light)]
+    [InlineData("system light dark", ColourMode.System, ColourMode.Dark)]
+    [InlineData("system", ColourMode.Dark, ColourMode.System)]
+    public void ColourTargetUsesQueryThenSelection(string query, ColourMode selected, ColourMode expected) =>
+        Assert.Equal(expected, SettingsSearch.ColourTarget(query, selected));
 
     [Theory]
     [InlineData("")]

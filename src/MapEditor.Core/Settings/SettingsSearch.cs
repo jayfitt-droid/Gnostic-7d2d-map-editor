@@ -1,9 +1,13 @@
+using MapEditor.Core.IO;
+using MapEditor.Core.Localization;
+using MapEditor.Core.Theming;
+
 namespace MapEditor.Core.Settings;
 
 public enum SettingId
 {
     Autosave, CheckForUpdates, GameFolder, UserDataFolder, ModPrefabs, LocalPrefabs, Theme, Colours, WorldBackupFolder,
-    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow, SaveBackupsToKeep, ProtectPlayerInFlight, ShowTipsAtStart
+    TeleportAfterExport, ShowPlayerOnConnect, EditorToFrontOnShow, SaveBackupsToKeep, ProtectPlayerInFlight, ShowTipsAtStart, Language
 }
 
 public enum SettingsSection { General, Game, GameLink, Prefabs, Appearance }
@@ -11,7 +15,15 @@ public enum SettingsSection { General, Game, GameLink, Prefabs, Appearance }
 public sealed record SettingMatch(SettingId Id, SettingsSection Section, string Title, string Description)
 {
     /// <summary>The section's name as the Settings window shows it.</summary>
-    public string SectionName => Section == SettingsSection.GameLink ? "Game Link" : Section.ToString();
+    public string SectionName => Section switch
+    {
+        SettingsSection.General => "General",
+        SettingsSection.Game => "Game",
+        SettingsSection.GameLink => "Game Link",
+        SettingsSection.Prefabs => "Prefabs",
+        SettingsSection.Appearance => "Appearance",
+        _ => throw new ArgumentOutOfRangeException(nameof(Section)),
+    };
 }
 
 public static class SettingsSearch
@@ -46,6 +58,8 @@ public static class SettingsSearch
             "Include prefabs from the Mods folder."), "mod sources"),
         (new(SettingId.LocalPrefabs, SettingsSection.Prefabs, "Use prefabs from LocalPrefabs",
             "Include prefabs from the LocalPrefabs folder."), "local prefab sources"),
+        (new(SettingId.Language, SettingsSection.Appearance, LocalizedText.Shared.Get("Settings_Language"),
+            LocalizedText.Shared.Get("Settings_LanguageRestart")), "language translation locale"),
         (new(SettingId.Theme, SettingsSection.Appearance, "Theme",
             "Switch between the Flat and Modern themes."), "restart layout"),
         (new(SettingId.Colours, SettingsSection.Appearance, "Colours",
@@ -62,6 +76,17 @@ public static class SettingsSearch
             .Select(entry => entry.Setting)
             .ToArray();
     }
+
+    public static string ThemeTarget(string query, string selected) =>
+        Contains(query, "modern") ? AppSettings.ModernTheme :
+        Contains(query, "flat") ? AppSettings.FlatTheme : selected;
+
+    public static ColourMode ColourTarget(string query, ColourMode selected) =>
+        Contains(query, "dark") ? ColourMode.Dark :
+        Contains(query, "light") ? ColourMode.Light :
+        Contains(query, "system") ? ColourMode.System : selected;
+
+    private static bool Contains(string text, string word) => text.Contains(word, StringComparison.OrdinalIgnoreCase);
 
     private static bool Matches(SettingMatch setting, string keywords, string word) =>
         setting.Title.Contains(word, StringComparison.OrdinalIgnoreCase) ||

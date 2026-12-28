@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -6,6 +7,7 @@ using System.Windows.Threading;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.IO;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Settings;
 using MapEditor.Core.Theming;
 
@@ -18,13 +20,20 @@ public partial class SettingsDialog : Window
     private bool _changingGameFolders;
     private bool _closingGameFolders;
     private bool _changingPrefabSources;
+    private bool _choosingLanguage;
+    private string _selectedLanguage = LanguageOptions.System;
+
+    private sealed record LanguageChoice(string Setting, string Label)
+    {
+        public override string ToString() => Label;
+    }
 
     private ListBoxItem _lastSection;
     private IReadOnlyList<SettingMatch> _matches = [];
 
     public bool IsModernTheme { get; }
 
-    internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours,
+    internal SettingsDialog(MainWindow main, bool isModernTheme, string theme, ColourMode colours, string language,
         bool autosave, bool checkForUpdates, bool showTipsAtStart, bool teleportAfterExport, bool showPlayerOnConnect, bool editorToFrontOnShow,
         int saveBackupsToKeep, bool protectPlayerInFlight)
     {
@@ -37,6 +46,7 @@ public partial class SettingsDialog : Window
         // Game Link may be installed while the dialog is open (#784).
         Activated += (_, _) => { if (Sections.SelectedItem == GameLinkSection) RefreshGameLinkNote(); };
         Owner = main;
+        InitializeLanguages(language);
         ThemeFlat.IsChecked = theme == AppSettings.FlatTheme;
         ThemeModern.IsChecked = theme == AppSettings.ModernTheme;
         ColourSystem.IsChecked = colours == ColourMode.System;
@@ -88,7 +98,7 @@ public partial class SettingsDialog : Window
         _matches = SettingsSearch.Find(query);
         SearchResults.AlternationCount = _matches.Count;
         SearchResults.ItemsSource = _matches;
-        ResultCount.Text = _matches.Count == 1 ? "1 result" : $"{_matches.Count} results";
+        ResultCount.Text = LocalizedText.Shared.Plural("Settings_Results", _matches.Count);
         NoResults.Text = _matches.Count == 0 && searching ? $"No settings match \"{query.Trim()}\"." : "";
         NoResults.Visibility = NoResults.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         SettingsScroll.ScrollToTop();
@@ -102,7 +112,7 @@ public partial class SettingsDialog : Window
 
     private void Window_PreviewKeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !GameFolders.IsDropDownOpen)
+        if (e.Key == Key.F && Keyboard.Modifiers == ModifierKeys.Control && !GameFolders.IsDropDownOpen && !LanguageBox.IsDropDownOpen)
         {
             SearchBox.Focus();
             SearchBox.SelectAll();
@@ -159,14 +169,16 @@ public partial class SettingsDialog : Window
             SettingId.WorldBackupFolder => ChangeWorldBackupFolder,
             SettingId.ModPrefabs => UseModPrefabs,
             SettingId.LocalPrefabs => UseLocalPrefabs,
-            SettingId.Theme when query.Contains("modern", StringComparison.OrdinalIgnoreCase) => ThemeModern,
-            SettingId.Theme when query.Contains("flat", StringComparison.OrdinalIgnoreCase) => ThemeFlat,
-            SettingId.Theme => ThemeModern.IsChecked == true ? ThemeModern : ThemeFlat,
-            SettingId.Colours when query.Contains("dark", StringComparison.OrdinalIgnoreCase) => ColourDark,
-            SettingId.Colours when query.Contains("light", StringComparison.OrdinalIgnoreCase) => ColourLight,
-            SettingId.Colours when query.Contains("system", StringComparison.OrdinalIgnoreCase) => ColourSystem,
-            SettingId.Colours => ColourDark.IsChecked == true ? ColourDark :
-                ColourLight.IsChecked == true ? ColourLight : ColourSystem,
+            SettingId.Language => LanguageBox,
+            SettingId.Theme => SettingsSearch.ThemeTarget(query, ThemeModern.IsChecked == true ? AppSettings.ModernTheme : AppSettings.FlatTheme)
+                == AppSettings.ModernTheme ? ThemeModern : ThemeFlat,
+            SettingId.Colours => SettingsSearch.ColourTarget(query, ColourDark.IsChecked == true ? ColourMode.Dark :
+                ColourLight.IsChecked == true ? ColourMode.Light : ColourMode.System) switch
+            {
+                ColourMode.Dark => ColourDark,
+                ColourMode.Light => ColourLight,
+                _ => ColourSystem,
+            },
             _ => throw new ArgumentOutOfRangeException(nameof(match))
         };
         UpdateLayout();
@@ -294,6 +306,47 @@ public partial class SettingsDialog : Window
             _changingPrefabSources = false;
             if (IsVisible) RefreshGameFolders();
         }
+    }
+
+    private void InitializeLanguages(string saved)
+    {
+        var available = LanguageOptions.Available;
+        var windows = LanguageOptions.Resolve(LanguageOptions.System, CultureInfo.CurrentUICulture, available);
+        LanguageBox.ItemsSource = new[]
+        {
+            new LanguageChoice(LanguageOptions.System, LocalizedText.Shared.Format("Settings_LanguageWindows", windows.Name)),
+        }.Concat(available.Select(language => new LanguageChoice(language.Culture.Name, language.Name))).ToArray();
+        _selectedLanguage = LanguageOptions.Find(saved, available)?.Culture.Name ?? LanguageOptions.System;
+        LanguageBox.SelectedValue = _selectedLanguage;
+    }
+
+    private void Language_SelectionChanged(object sender, SelectionChangedEventArgs e)
+    {
+        // Typing and the wheel change a closed list. That does not count as a choice.
+        if (!_choosingLanguage && LanguageBox.SelectedValue is string setting && setting != _selectedLanguage)
+            LanguageBox.SelectedValue = _selectedLanguage;
+    }
+
+    // Enter changes the selection when the list is no longer open but before DropDownClosed, so IsDropDownOpen can't tell.
+    private void Language_DropDownOpened(object sender, EventArgs e) => _choosingLanguage = true;
+
+    private void Language_DropDownClosed(object sender, EventArgs e)
+    {
+        // Before the next key press or click: that can close the window, and the choice would be lost.
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, () =>
+        {
+            _choosingLanguage = false;
+            if (!IsVisible || LanguageBox.SelectedValue is not string setting || setting == _selectedLanguage) return;
+            _selectedLanguage = setting;
+            if (_main.ChooseLanguage(this, setting)) DialogResult = true;
+        });
+    }
+
+    private void Language_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        if (LanguageBox.IsDropDownOpen || e.Key is not (Key.Up or Key.Down)) return;
+        LanguageBox.IsDropDownOpen = true;
+        e.Handled = true;
     }
 
     private void Theme_Click(object sender, RoutedEventArgs e)
