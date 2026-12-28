@@ -48,7 +48,8 @@ public static class ProjectStore
     /// end. For example, projects saved before the Highways plan was added load with no road plan.</item>
     /// <item>Needs a migration: rename, retype or remove a saved property, or move, rename or remove an enum member
     /// (some enums are saved as numbers, some as names). Increase this number, convert the older format in
-    /// <see cref="Load(string, out ProjectSettings)"/> (as format 1's ground level is), and note it above.</item>
+    /// <see cref="MigrateManifest"/> (the world, as format 1's ground level is) or <see cref="MigrateSettings"/>
+    /// (the settings), and note it above.</item>
     /// </list>
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
@@ -342,24 +343,64 @@ public static class ProjectStore
     public static World Load(string path, out ProjectSettings settings, out string? missingWorldFilesWarning)
     {
         using var zip = ZipFile.OpenRead(path);
-        var manifestEntry = zip.GetEntry(ManifestEntry) ?? throw new InvalidDataException("The file is not a map editor project (no project.json).");
-        if (manifestEntry.Length > MaxManifestBytes) throw new InvalidDataException("project.json is too large.");
-        Manifest manifest;
-        using (var s = manifestEntry.Open())
-            manifest = JsonSerializer.Deserialize<Manifest>(s, Json) ?? throw new InvalidDataException("project.json is empty.");
-        if (manifest.Format > FormatVersion)
-            throw new InvalidDataException($"The project was saved by a newer version of the editor (format {manifest.Format}).");
-        CheckManifest(manifest);
+        var manifest = ReadManifest(zip);
+        MigrateManifest(manifest);
 
-        int size = manifest.Size;
         var world = new World
         {
             // A hand-edited project.json can drop these (#22).
             Name = string.IsNullOrWhiteSpace(manifest.Name) ? Path.GetFileNameWithoutExtension(path) : manifest.Name,
-            Size = size,
-            Height = ReadGrid<ushort>(zip, HeightEntry, size, size, "height"),
+            Size = manifest.Size,
+            Height = ReadGrid<ushort>(zip, HeightEntry, manifest.Size, manifest.Size, "height"),
             MapInfo = XDocument.Parse(manifest.MapInfo ?? throw new InvalidDataException("project.json has no MapInfo.")),
         };
+        ReadLayers(zip, manifest, world);
+        ReadPrefabs(manifest, world);
+        foreach (var s in (manifest.Spawns ?? []).Where(s => s is not null))
+            world.Spawns.Add(new SpawnPoint { X = s.X, Y = s.Y, Z = s.Z, RotationY = s.RotationY });
+        foreach (var p in (manifest.Passthrough ?? []).Where(p => p is not null))
+            world.PassthroughImages[p.File] = ReadOriginalImage(zip, p);
+        var missingWorldFiles = ReadExtraFiles(zip, manifest, world);
+        settings = ReadSettings(zip, manifest, world);
+        missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);
+        return world;
+    }
+
+    /// <summary>Reads project.json, and refuses one that is damaged, unsafe or from a newer version of the editor.</summary>
+    private static Manifest ReadManifest(ZipArchive zip)
+    {
+        var entry = zip.GetEntry(ManifestEntry) ?? throw new InvalidDataException("The file is not a map editor project (no project.json).");
+        if (entry.Length > MaxManifestBytes) throw new InvalidDataException("project.json is too large.");
+        Manifest manifest;
+        using (var s = entry.Open())
+            manifest = JsonSerializer.Deserialize<Manifest>(s, Json) ?? throw new InvalidDataException("project.json is empty.");
+        if (manifest.Format > FormatVersion)
+            throw new InvalidDataException($"The project was saved by a newer version of the editor (format {manifest.Format}).");
+        CheckManifest(manifest);
+        return manifest;
+    }
+
+    /// <summary>
+    /// Brings the world's part of an older project.json up to the current format, before the world is built from it.
+    /// One step for each format that needs one, oldest first. <see cref="MigrateSettings"/> does the settings.
+    /// </summary>
+    private static void MigrateManifest(Manifest manifest)
+    {
+        // Format 2 added PrefabInstance.GroundLevel; format 1 kept it as an attribute, with Y unconverted.
+        if (manifest.Format < 2 && manifest.Prefabs is { } prefabs)
+            for (int i = 0; i < prefabs.Count; i++)
+                if (prefabs[i] is { Extra: { } extra } p && extra.RemoveAll(IsGroundLevel) > 0)
+                    prefabs[i] = p with { GroundLevel = true, GroundLevelOffset = p.GroundLevel ? p.GroundLevelOffset : null };
+        // Format 12 added placed POI groups.
+        if (manifest.Format < 12) manifest.Groups = null;
+
+        static bool IsGroundLevel(string[] pair) =>
+            pair is [GroundLevel.Attribute, not null] && bool.TryParse(pair[1], out bool ground) && ground;
+    }
+
+    private static void ReadLayers(ZipArchive zip, Manifest manifest, World world)
+    {
+        int size = manifest.Size;
         if (manifest.Biomes is { } bs)
         {
             var biomes = ReadGrid<byte>(zip, BiomesEntry, bs.Width, bs.Height, "biome");
@@ -372,18 +413,22 @@ public static class ProjectStore
         if (manifest.Water) world.Water = ReadGrid<byte>(zip, WaterEntry, size, size, "water");
         if (manifest.Radiation is { } rs) world.Radiation = ReadGrid<byte>(zip, RadiationEntry, rs.Width, rs.Height, "radiation");
         KeepUnfittingLayers(world);
+    }
 
-        // A stage group without its key can't belong to the stage, so it is the user's.
-        if (manifest.Groups is { } saved)
-            for (int i = 0; i < saved.Count; i++)
+    /// <summary>Adds the prefabs, each with its placed POI group.</summary>
+    private static void ReadPrefabs(Manifest manifest, World world)
+    {
+        var groups = manifest.Groups ?? [];
+        for (int i = 0; i < groups.Count; i++)
+        {
+            // A stage group without its key can't belong to the stage, so it is the user's.
+            if (groups[i] is { Stage: { } stage } group && string.IsNullOrWhiteSpace(stage.Key)) groups[i] = group with { Stage = null };
+            if (groups[i] is { EmptiedAreas: { } emptied } changed)
             {
-                if (saved[i] is { Stage: { } stage } group && string.IsNullOrWhiteSpace(stage.Key)) saved[i] = group with { Stage = null };
-                if (saved[i] is { EmptiedAreas: { } emptied } changed)
-                {
-                    GridRect[] areas = [.. emptied.Select(area => area.Clamp(size, size)).Where(area => !area.IsEmpty)];
-                    saved[i] = changed with { EmptiedAreas = areas.Length == 0 ? null : areas };
-                }
+                GridRect[] areas = [.. emptied.Select(area => area.Clamp(world.Size, world.Size)).Where(area => !area.IsEmpty)];
+                groups[i] = changed with { EmptiedAreas = areas.Length == 0 ? null : areas };
             }
+        }
         foreach (var p in manifest.Prefabs ?? [])
         {
             if (p is null) continue;
@@ -391,68 +436,69 @@ public static class ProjectStore
             var prefab = new PrefabInstance
             {
                 Name = p.Name, Type = p.Type ?? "model", Position = new Int3(p.X, p.Y, p.Z), Rotation = p.Rotation,
-                Group = manifest.Format >= 12 && manifest.Groups is { } groups && p.Group is int index &&
-                    (uint)index < groups.Count ? groups[index] : null,
+                Group = p.Group is int index && (uint)index < groups.Count ? groups[index] : null,
                 GroundLevel = p.GroundLevel, GroundLevelOffset = p.GroundLevel ? p.GroundLevelOffset : null,
             };
             foreach (var pair in p.Extra ?? [])
-            {
-                if (pair is not [not null, not null]) continue;
-                if (manifest.Format < 2 && pair[0] == GroundLevel.Attribute && bool.TryParse(pair[1], out bool ground) && ground)
-                    prefab.GroundLevel = true;
-                else
-                    prefab.ExtraAttributes.Add(new(pair[0], pair[1]));
-            }
+                if (pair is [not null, not null]) prefab.ExtraAttributes.Add(new(pair[0], pair[1]));
             world.Prefabs.Add(prefab);
         }
-        foreach (var s in (manifest.Spawns ?? []).Where(s => s is not null))
-            world.Spawns.Add(new SpawnPoint { X = s.X, Y = s.Y, Z = s.Z, RotationY = s.RotationY });
-        foreach (var p in (manifest.Passthrough ?? []).Where(p => p is not null))
-            world.PassthroughImages[p.File] = ReadOriginalImage(zip, p);
+    }
+
+    /// <summary>Reads the world files the editor only carries along. Returns the listed files the project doesn't have.</summary>
+    private static List<string> ReadExtraFiles(ZipArchive zip, Manifest manifest, World world)
+    {
         long extraBytes = 0;
-        var missingWorldFiles = new List<string>();
+        var missing = new List<string>();
         foreach (var file in manifest.ExtraFiles ?? [])
         {
             if (ReadBytes(zip, ExtraDir + file, MaxExtraFileBytes) is not { } bytes)
             {
-                missingWorldFiles.Add(file);
+                missing.Add(file);
                 world.Warnings.Add($"The project lists the world file {file}, but the file is missing. The project may be damaged.");
                 continue;
             }
             if ((extraBytes += bytes.Length) > MaxExtraBytes) throw new InvalidDataException("The project's extra files are too large.");
             world.ExtraFiles[file] = bytes;
         }
+        return missing;
+    }
 
-        settings = manifest.DrawnWorldSettings ?? manifest.Settings ?? new ProjectSettings();
+    /// <summary>Reads the settings with the guide picture and history, and makes them fit the loaded world.</summary>
+    private static ProjectSettings ReadSettings(ZipArchive zip, Manifest manifest, World world)
+    {
+        var settings = manifest.DrawnWorldSettings ?? manifest.Settings ?? new ProjectSettings();
         if (settings.LandGuide is not null && (settings.LandGuide = ReadGuide(zip, settings.LandGuide)) is null)
             world.Warnings.Add("The guide picture for Land mode could not be read, so it was removed.");
         settings.History = ReadHistory(zip, world);
+        // The migrations read the generator's settings, so the missing parts are filled in first.
+        FillMissing(settings, world.Size);
+        MigrateSettings(settings, manifest.Format);
+        FitToWorld(settings, world);
+        return settings;
+    }
+
+    /// <summary>
+    /// Brings an older project's settings up to the current format. One step for each format that needs one, oldest
+    /// first. <see cref="MigrateManifest"/> does the world's part of project.json.
+    /// </summary>
+    private static void MigrateSettings(ProjectSettings settings, int format)
+    {
+        var generator = settings.Generator;
         // Format 3 added the bridge list; a project from before it has none.
-        if (manifest.Format < 3 || settings.Bridges is null) settings.Bridges = [];
-        // Format 13 added the list of camera paths; an older project has one path, or none.
-        if (manifest.Format < 13)
-        {
-            var first = settings.OldCameraPath ?? new();
-            first.Name = "Path 1";
-            settings.CameraPaths = new() { Paths = [first] };
-        }
-        settings.OldCameraPath = null;
-        settings.CameraPaths ??= new();
-        settings.CameraPaths.Normalize(size);
-        settings.Pins ??= [];
-        settings.PendingPinAcks ??= [];
-        settings.PrefabFacts ??= [];
-        settings.PrefabFacts.RemoveAll(info => info is null || string.IsNullOrWhiteSpace(info.Name) || info.Zoning is null);
-        if (manifest.Format < 6)
+        if (format < 3) settings.Bridges.Clear();
+        // Format 4 added the starter-trader spawns option, on by default; older projects keep the old way.
+        if (format < 4 && generator is not null) generator.Spawns.NearStarterTrader = false;
+        // Format 6 added the playtest pins and their receipts.
+        if (format < 6)
         {
             settings.Pins.Clear();
             settings.PendingPinAcks.Clear();
         }
-        FillMissing(settings, size);
-        if (manifest.Format < 9 || settings.Generator?.Terrain.Shape.Kind != LandShapeKind.Drawn)
-            settings.LandDraft = null;
-        FitDrawing(settings.LandDraft, size);
-        if (manifest.Format < 10 && settings.Generator is { } generator)
+        // Format 9 added the drawing open in Land mode.
+        if (format < 9) settings.LandDraft = null;
+        // Format 10 added the Terrain card's biome choice; an older project gets the one its controls showed.
+        if (format < 10 && generator is not null)
         {
             bool severalIslands = generator.Terrain.Shape.Kind == LandShapeKind.Archipelago;
             generator.BiomeMode = generator.BiomeBands.ByHeight ? TerrainBiomeMode.ByHeight
@@ -462,16 +508,34 @@ public static class ProjectStore
             if (generator.BiomeMode == TerrainBiomeMode.AllBiomes && generator.Biomes is { Layout: BiomeLayoutKind.PerIsland } biomes)
                 biomes.Layout = BiomeLayoutKind.CenterForest;
         }
-        else if (settings.Generator is { } current) current.BiomeBands.ByHeight = current.BiomeMode == TerrainBiomeMode.ByHeight;
-        if (settings.Generator is { BiomeMask: { } mask } masked &&
-            (manifest.Format < 11 || world.Biomes is not { } layer ||
+        // Format 11 added the terrain runs' mountain biome mask.
+        if (format < 11 && generator is not null) generator.BiomeMask = null;
+        // Format 13 added the list of camera paths; an older project has one path, or none.
+        if (format < 13)
+        {
+            var first = settings.OldCameraPath ?? new();
+            first.Name = "Path 1";
+            settings.CameraPaths = new() { Paths = [first] };
+        }
+    }
+
+    /// <summary>
+    /// The checks for projects of every format, once the settings are in the current one: drops or corrects what
+    /// doesn't fit the world or the other settings.
+    /// </summary>
+    private static void FitToWorld(ProjectSettings settings, World world)
+    {
+        settings.OldCameraPath = null;
+        settings.CameraPaths.Normalize(world.Size);
+        if (settings.Generator?.Terrain.Shape.Kind != LandShapeKind.Drawn) settings.LandDraft = null;
+        FitDrawing(settings.LandDraft, world.Size);
+        if (settings.Generator is not { } generator) return;
+        generator.BiomeBands.ByHeight = generator.BiomeMode == TerrainBiomeMode.ByHeight;
+        if (generator.BiomeMask is { } mask &&
+            (world.Biomes is not { } layer ||
              mask.Width != layer.Indices.Width || mask.Height != layer.Indices.Height ||
              mask.Entries.Any(entry => entry.Value.Old >= layer.Palette.Count || entry.Value.Set >= layer.Palette.Count)))
-            masked.BiomeMask = null;
-        // Format 4 added the starter-trader spawns option, on by default; older projects keep the old way.
-        if (manifest.Format < 4 && settings.Generator is { } gen) gen.Spawns.NearStarterTrader = false;
-        missingWorldFilesWarning = FormatMissingWorldFilesWarning(missingWorldFiles);
-        return world;
+            generator.BiomeMask = null;
     }
 
     private static string? GuideEntry(string format) => format switch
@@ -580,6 +644,12 @@ public static class ProjectStore
     /// </summary>
     private static void FillMissing(ProjectSettings settings, int size)
     {
+        settings.Bridges ??= [];
+        settings.CameraPaths ??= new();
+        settings.Pins ??= [];
+        settings.PendingPinAcks ??= [];
+        settings.PrefabFacts ??= [];
+        settings.PrefabFacts.RemoveAll(info => info is null || string.IsNullOrWhiteSpace(info.Name) || info.Zoning is null);
         if (settings.LandGuide is { } guide)
         {
             if (guide.Image.Length == 0) settings.LandGuide = null;
