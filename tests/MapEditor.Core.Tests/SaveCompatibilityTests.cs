@@ -125,6 +125,15 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Theory]
+    [InlineData(14, false)]
+    [InlineData(15, true)]
+    public void Tunnels_load_from_format_fifteen(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(kept ? 1 : 0, settings.Tunnels.Count);
+    }
+
+    [Theory]
     [InlineData(3, false)]
     [InlineData(4, true)]
     public void The_starter_trader_option_loads_from_format_four(int format, bool kept)
@@ -256,7 +265,7 @@ public sealed class SaveCompatibilityTests : IDisposable
     {
         string path = FormatProject(format, saved =>
         {
-            foreach (var list in new[] { "Bridges", "Pins", "PendingPinAcks", "PrefabFacts", "CameraPaths" }) saved[list] = null;
+            foreach (var list in new[] { "Bridges", "Tunnels", "Pins", "PendingPinAcks", "PrefabFacts", "CameraPaths" }) saved[list] = null;
         }, manifest =>
         {
             foreach (var list in new[] { "Groups", "Prefabs", "Spawns", "Passthrough", "ExtraFiles" }) manifest[list] = null;
@@ -265,6 +274,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         Assert.Empty(world.Prefabs);
         Assert.Empty(world.ExtraFiles);
         Assert.Empty(settings.Bridges);
+        Assert.Empty(settings.Tunnels);
         Assert.Empty(settings.Pins);
         Assert.Empty(settings.PendingPinAcks);
         Assert.Empty(settings.PrefabFacts);
@@ -303,6 +313,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         var settings = new ProjectStore.ProjectSettings
         {
             Bridges = [new() { Pieces = 2 }],
+            Tunnels = [TunnelTests.Record()],
             Pins = [pin],
             PendingPinAcks = { [GameLinkPins.WorldKey(pin.World)] = pin.Id },
             LandDraft = new() { Boxes = [new(32, 32, 128, 128)] },
@@ -418,7 +429,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.8.1"] = ["$.Format", DrawnCameraPath],
         ["v2.9.0-rc.1"] = ["$.Format", DrawnCameraPath],
         ["v2.9.0"] = ["$.Format", DrawnCameraPath],
-        // Format 14 adds the Keep areas.
+        // Format 14 adds the Keep areas, and format 15 the tunnels.
         ["v2.10.0-rc.1"] = ["$.Format"],
         ["v2.10.0"] = ["$.Format"],
     };
@@ -468,6 +479,8 @@ public sealed class SaveCompatibilityTests : IDisposable
         // The Bridge tool's list came in format 3: every older project loads with none.
         Assert.NotNull(settings.Bridges);
         Assert.Empty(settings.Bridges);
+        // Tunnels came in format 15.
+        Assert.Empty(settings.Tunnels);
         if (PinSamples.Contains(release))
         {
             var pin = Assert.Single(settings.Pins);
@@ -654,14 +667,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_fourteen()
+    public void New_project_declares_format_fifteen()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(14, ProjectStore.FormatVersion);
-        Assert.Equal(14, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(15, ProjectStore.FormatVersion);
+        Assert.Equal(15, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]
@@ -1047,6 +1060,7 @@ public sealed class SaveCompatibilityTests : IDisposable
         [typeof(MapEdge)] = "North=0 East=1 South=2 West=3",
         [typeof(RoadType)] = "None=0 Gravel=1 Asphalt=2 Water=3",
         [typeof(RwgBiome)] = "Forest=0 BurntForest=1 Desert=2 Snow=3 Wasteland=4",
+        [typeof(TunnelStyle)] = "RockWithConcretePortals=0",
         [typeof(TerrainBiomeMode)] = "CurrentLayout=0 OneBiome=1 AllBiomes=2 PerIsland=3 ByHeight=4",
         [typeof(TerrainType)] = "None=0 Plains=1 Hills=2 Mountains=3",
         [typeof(TraderMode)] = "RwgCaps=0 OnePerTown=1",

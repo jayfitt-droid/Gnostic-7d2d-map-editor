@@ -57,7 +57,7 @@ public sealed class ProjectSettingsCopyTests
         {
             byte[] => path is
                 "LandGuide.Image" or // The guide bytes are loaded once, then only read by the map, trace and save code.
-                "Bridges[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
+                "Bridges[].Grounds[]" or "Tunnels[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
                 "Generator.Sites[].Outskirts.Ground" or "Generator.DrawnOutskirts[].Ground" or
                 "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground", // GroundRecord encodes replacement buffers.
             // The feature stage replaces a feature's record lists, and never edits a list or a row.
@@ -185,7 +185,9 @@ public sealed class ProjectSettingsCopyTests
         {
             // BiomeMode sets BiomeBands.ByHeight as a side effect.
             if (type == typeof(TerrainBiomeMode) && !Equals(initial, TerrainBiomeMode.ByHeight)) return TerrainBiomeMode.ByHeight;
-            return Enum.GetValues(type).Cast<object>().First(v => !Equals(v, initial ?? Default(type)));
+            // An enum with one member so far has no other value to fill in.
+            return Enum.GetValues(type).Cast<object>().FirstOrDefault(v => !Equals(v, initial ?? Default(type)))
+                ?? Enum.ToObject(type, Equals(initial, Enum.ToObject(type, 17)) ? 18 : 17);
         }
 
         if (type == typeof(bool)) return initial is not true;
