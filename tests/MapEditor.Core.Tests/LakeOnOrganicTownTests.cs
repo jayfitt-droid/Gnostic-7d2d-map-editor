@@ -134,11 +134,7 @@ public abstract class LakeOnOrganicTownTests : IDisposable
         public TownPlan Draw(int seed, bool organic = true, GridRect? area = null)
         {
             var town = Plan(seed, organic, area);
-            Run(s =>
-            {
-                TownGenerator.Apply(World, _test._library, town, s);
-                OutskirtStage.BuildDrawn(World, _test._library, town, area ?? Box, Settings.DrawnOutskirts, s);
-            });
+            Run(s => DrawnTown.Build(World, _test._library, town, area ?? Box, Settings, null, s));
             return town;
         }
 
@@ -531,11 +527,7 @@ public sealed class DroppedLakeOnTownTests : LakeOnOrganicTownTests
             // An ordinary town leaves what is outside its tiles. An organic one would take the POI's land.
             var town = s.Plan(5, organic: false);
             Assert.DoesNotContain(poi, town.Removed);
-            s.Run(session =>
-            {
-                TownGenerator.Apply(s.World, _library, town, session);
-                OutskirtStage.BuildDrawn(s.World, _library, town, Box, s.Settings.DrawnOutskirts, session);
-            });
+            s.Run(session => DrawnTown.Build(s.World, _library, town, Box, s.Settings, null, session));
         }
     }
 }
@@ -561,22 +553,67 @@ public sealed class WaitingLakeUnderDrawnTownTests : LakeOnOrganicTownTests
         // A plan alone drops nothing.
         town = s.Plan(4, organic);
         Assert.Equal(2, s.Settings.PlacedFeatures.Count);
-        var before = s.Take();
-        int dropped = 0;
+        var cell = town.Tiles[0].Cells;
+        var roads = s.World.Roads!;
         s.Run(session =>
         {
-            TownGenerator.Apply(s.World, _library, town, session);
-            OutskirtStage.BuildDrawn(s.World, _library, town, Box, s.Settings.DrawnOutskirts, session);
-            dropped = FeatureStage.DropWaiting(s.Settings.PlacedFeatures, town, Box, session);
+            session.Touch(roads, cell);
+            roads[cell.X0, cell.Z0] = (byte)RoadType.Asphalt;
         });
-        AssertUndoAndRedo(before, s);
+        var roadPlan = s.Settings.RoadPlan = new RoadPlan(1, true, [], [], []);
+        var before = s.Take();
+        var previousEdit = s.Undo.Position;
+        DrawnTown.Result result = default;
+        s.Run(session => result = DrawnTown.Build(s.World, _library, town, Box, s.Settings, null, session));
+        Assert.False(result.Changed.IsEmpty);
+        Assert.Null(s.Settings.RoadPlan);
+        Assert.Equal(1, result.FeaturesDropped);
+        Assert.Equal(4500, Assert.Single(s.Settings.PlacedFeatures).X);
+        Assert.Equal(organic ? 1 : 0, s.Settings.DrawnOutskirts.Count);
+        Assert.False(RoadPaint.IsRoad(roads[cell.X0, cell.Z0]));
+        Assert.NotEmpty(s.World.Prefabs);
 
         var built = s.Take();
+        Assert.False(before.Height.AsSpan().SequenceEqual(built.Height));
+        Assert.NotNull(s.Undo.Undo());
+        Assert.Same(previousEdit, s.Undo.Position);
+        Assert.Same(roadPlan, s.Settings.RoadPlan);
+        AssertSame(before, s.Take());
+        Assert.NotNull(s.Undo.Redo());
+        Assert.Null(s.Settings.RoadPlan);
+        AssertSame(built, s.Take());
+
         s.Run(session => s.Stages.Features(session, cancel: TestContext.Current.CancellationToken));
         AssertSameGrids(built, s.Take(), s.Settings.PlacedFeatures[^1].Reach(Size).Contains);
         var other = Assert.Single(s.Settings.PlacedFeatures);
         Assert.Equal((4500, true), (other.X, other.Drawn));
-        Assert.Equal(1, dropped);
+    }
+
+    [Fact]
+    public void An_empty_drawn_town_plan_leaves_the_world_and_generator_state_alone()
+    {
+        var s = new Site(this, 1);
+        var town = s.Plan(4);
+        s.Press(new(Box.X0 - 100, Box.Z0 - 100));
+        s.Run(session => FeatureStage.TakeDown(s.World, s.Settings.PlacedFeatures, null, _stamps, session, _library));
+        var waiting = Assert.Single(s.Settings.PlacedFeatures);
+        Assert.False(waiting.Drawn);
+        town.Tiles.Clear();
+        var roadPlan = s.Settings.RoadPlan = new RoadPlan(1, true, [], [], []);
+        var before = s.Take();
+        var previousEdit = s.Undo.Position;
+
+        s.Run(session =>
+        {
+            var result = DrawnTown.Build(s.World, _library, town, Box, s.Settings, null, session);
+            Assert.Equal(GridRect.Empty, result.Changed);
+            Assert.Equal(0, result.FeaturesDropped);
+        });
+
+        Assert.Same(previousEdit, s.Undo.Position);
+        Assert.Same(roadPlan, s.Settings.RoadPlan);
+        Assert.Same(waiting, Assert.Single(s.Settings.PlacedFeatures));
+        AssertSame(before, s.Take());
     }
 
     [Fact]
@@ -584,9 +621,8 @@ public sealed class WaitingLakeUnderDrawnTownTests : LakeOnOrganicTownTests
     {
         var s = new Site(this, 1);
         var lake = s.Press(new(2025, 2025));
-        var town = s.Draw(4, organic: false);
-
-        s.Run(session => Assert.Equal(0, FeatureStage.DropWaiting(s.Settings.PlacedFeatures, town, Box, session)));
+        var town = s.Plan(4, organic: false);
+        s.Run(session => Assert.Equal(0, DrawnTown.Build(s.World, _library, town, Box, s.Settings, null, session).FeaturesDropped));
 
         Assert.Same(lake, Assert.Single(s.Settings.PlacedFeatures));
     }
