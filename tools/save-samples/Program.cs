@@ -8,6 +8,7 @@
 // NO_GROUPS marks v2.8.1 and older, before placed POI groups (format 12).
 // NO_CAMERA_PATHS marks v2.9.0 and older, before several camera paths (format 13).
 // NO_KEEP_AREAS marks v2.10.0 and older, before Keep areas (format 14).
+// NO_TUNNELS marks v2.10.0 and older, before tunnels (format 15).
 // Usage: save-samples <out.7dmap> [<out-preset.json>]
 using System.Collections;
 using System.Reflection;
@@ -159,6 +160,17 @@ gen.KeepAreas =
 ];
 #endif
 settings.Generator = gen;
+#endif
+#if !NO_TUNNELS
+// Format 15: a tunnel that fits this world.
+settings.Tunnels.Add(new PlacedTunnel
+{
+    Line = [new(120.5f, 40, 38), new(120.5f, 100, 38.5f), new(124.25f, 160, 39)],
+    Width = 9, InsideHeight = 6, Surface = RoadType.Gravel,
+    Start = new(AlongZ: true, At: 60, Inward: 1, Along: 20), End = new(AlongZ: true, At: 140, Inward: -1, Along: 100.0779f),
+    Grounds = [[1, 2], [3], [4, 5, 6]], GroundOrder = 7,
+    Prefabs = [new() { Name = "gnostic_tunnel_0123456789abcdef", X = -16, Y = 34, Z = -68 }],
+});
 #endif
 #if !NO_PINS
 // Format 6: one playtest pin, and the receipt that waits for the next save.
