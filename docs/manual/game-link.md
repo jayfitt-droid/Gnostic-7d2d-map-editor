@@ -127,7 +127,7 @@ Each path has its own settings in the tool panel.
 
 ### Use several paths
 
-A project can have more than one camera path, for example one for each shot. Select a path from the **Path** list in the tool panel. **Play in game** flies the selected path.
+A project can have more than one camera path, for example one for each shot. Select a path from the **Path** list in the tool panel. The map then moves and zooms to show the whole path. **Play in game** flies the selected path.
 
 - **New:** Adds an empty path and selects it.
 - **Rename:** Changes the name of the selected path. A name can be up to 40 characters long, and two paths cannot have the same name.
