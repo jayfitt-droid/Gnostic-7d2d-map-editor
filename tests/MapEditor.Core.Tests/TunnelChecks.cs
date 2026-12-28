@@ -237,16 +237,58 @@ internal sealed class TunnelChecks
     /// <summary>The road's rise per metre, for a sloping road.</summary>
     internal Func<double, double, double>? GradeOf { get; init; }
 
-    /// <summary>No concrete stands above the road within its clear width.</summary>
+    /// <summary>
+    /// No concrete stands above the road within its clear width: nothing up to the beam in the wall, and nothing under the arch
+    /// in the row behind it.
+    /// </summary>
     internal void AssertClearWidth()
     {
         foreach (var p in Drive(0.25, past: 6))
             for (double across = -_half + 0.01; across < _half; across += 0.24)
             {
                 int x = (int)Math.Floor(p.X + across * p.DirZ), z = (int)Math.Floor(p.Z - across * p.DirX);
-                for (int y = (int)Math.Floor(p.Floor + 0.5) + 1; y + 1 <= p.Floor + _tunnel.InsideHeight; y++)
+                bool behind = Openings.Any(o => IsBehindWall(o, x, z));
+                double top = p.Floor + (behind ? _tunnel.InsideHeight * (1 - 0.35 * across * across / _half / _half) : _tunnel.InsideHeight - 1);
+                for (int y = (int)Math.Floor(p.Floor + 0.5) + 1; y <= top - (behind ? 0.1 : 0); y++)
                     Assert.NotEqual(Cube, At(x, y, z).Name);
             }
+    }
+
+    private TunnelOpening[] Openings => [_tunnel.Start, _tunnel.End];
+
+    private static bool IsBehindWall(TunnelOpening o, int x, int z) => (o.AlongZ ? z : x) == o.InnerRow + o.Inward;
+
+    /// <summary>
+    /// What lies behind each opening, seen from the front: concrete with an arched hole, and no rock but for an edge at the hole
+    /// that is at most two blocks wide. The concrete goes down to the road's bed and up behind the beam.
+    /// </summary>
+    internal void AssertConcreteBehindOpenings()
+    {
+        foreach (var o in Openings)
+        {
+            (int X, int Z) Cell(int row, int c) => o.AlongZ ? (c, row) : (row, c);
+            var start = Drive(0.05, past: 1).MinBy(p => Math.Abs((o.AlongZ ? p.Z : p.X) - o.At));
+            int middle = (int)Math.Floor(o.AlongZ ? start.X : start.Z), from = middle, to = middle, behind = o.InnerRow + o.Inward;
+            while (HighestCube(Cell(o.OuterRow, from - 1)) is not null) from--;
+            while (HighestCube(Cell(o.OuterRow, to + 1)) is not null) to++;
+            int top = HighestCube(Cell(o.OuterRow, middle))!.Value, air = 0;
+            for (int y = (int)Math.Floor(start.Floor + 0.5) + 2; y < top - 1; y++)
+            {
+                string[] names = [.. Enumerable.Range(from, to - from + 1).Select(c => Cell(behind, c)).Select(c => At(c.X, y, c.Z).Name)];
+                int first = Array.IndexOf(names, "air"), last = Array.LastIndexOf(names, "air");
+                if (first < 0)
+                {
+                    // Over the hole.
+                    Assert.True(names[2..^2].Count(n => n != Cube) <= 2, $"Rock over the arch at height {y}.");
+                    continue;
+                }
+                air += last - first + 1;
+                Assert.All(names[first..last], n => Assert.Equal("air", n));
+                Assert.True(names[..first].Reverse().Skip(2).Concat(names[(last + 1)..].Skip(2)).All(n => n == Cube), $"Rock beside the hole at height {y}: {string.Join(' ', names)}.");
+            }
+            Assert.True(air > 0);
+            foreach (int c in new[] { from, to }) Assert.Equal((Cube, Cube), (At(Cell(behind, c).X, top, Cell(behind, c).Z).Name, At(Cell(behind, c).X, top - 1, Cell(behind, c).Z).Name));
+        }
     }
 
     /// <summary>
@@ -290,7 +332,8 @@ internal sealed class TunnelChecks
     /// </summary>
     internal void AssertPortals()
     {
-        var walls = _columns.Keys.Where(c => HighestCube(c) is not null).ToHashSet();
+        // The concrete behind the wall has its own check.
+        var walls = _columns.Keys.Where(c => HighestCube(c) is not null && !Openings.Any(o => IsBehindWall(o, c.X, c.Z))).ToHashSet();
         foreach (var o in new[] { _tunnel.Start, _tunnel.End })
         {
             (int X, int Z) Cell(int row, int c) => o.AlongZ ? (c, row) : (row, c);
@@ -313,7 +356,6 @@ internal sealed class TunnelChecks
                     if (row == o.InnerRow) Assert.NotEqual("air", At(x, top + 1, z).Name);
                 }
                 Assert.DoesNotContain(Cell(o.OuterRow - o.Inward, c), walls);
-                Assert.DoesNotContain(Cell(o.InnerRow + o.Inward, c), walls);
             }
             Assert.True(to - from + 1 >= _tunnel.Width + 4);
             // The highest road surface between the jambs, where the road's own cells reach.
@@ -366,7 +408,8 @@ internal sealed class TunnelChecks
     /// <summary>The highest cube of a column above the three layers at the bottom.</summary>
     private int? HighestCube((int X, int Z) column)
     {
-        var (piece, first) = _columns[column];
+        if (!_columns.TryGetValue(column, out var place)) return null;
+        var (piece, first) = place;
         for (int y = piece.Files.SizeY - 1; y > 2; y--)
             if (piece.Files.NameAt(first + y * piece.Files.SizeX) == Cube) return piece.Y + y;
         return null;

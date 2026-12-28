@@ -443,20 +443,23 @@ public static class TunnelTool
         foreach (var cells in cuttings) tunnel.Grounds.Add(Lower(world, cells, session));
         tunnel.Grounds.Add(RemovePaint(world, layout, session));
 
-        var made = TunnelShape.Pieces(tunnel).Select(piece => new PrefabInstance
-        {
-            Name = piece.Name,
-            Position = new Int3(world.GridToWorld(piece.X), piece.Y, world.GridToWorld(piece.Z)),
-            // The export can then write it at ground level without knowing the prefab.
-            GroundLevel = true,
-            GroundLevelOffset = TunnelShape.YOffset,
-        }).ToList();
+        var made = InstancesOf(world, TunnelShape.Pieces(tunnel));
         session.TouchList(world.Prefabs, p => p.Clone(), BoundsOf(layout).Clamp(world.Size, world.Size));
         world.Prefabs.AddRange(made);
         tunnel.Prefabs = [.. made.Select(PlacedPrefab.Of)];
         tunnel.GroundOrder = world.Prefabs.Any(p => p.Group is not null) ? GroupGroundEdit.NextOrder(world) : 0;
         return tunnel;
     }
+
+    /// <summary>The pieces as prefabs to put in the world.</summary>
+    internal static List<PrefabInstance> InstancesOf(World world, IEnumerable<TunnelPiece> pieces) => [.. pieces.Select(piece => new PrefabInstance
+    {
+        Name = piece.Name,
+        Position = new Int3(world.GridToWorld(piece.X), piece.Y, world.GridToWorld(piece.Z)),
+        // The export can then write it at ground level without knowing the prefab.
+        GroundLevel = true,
+        GroundLevelOffset = TunnelShape.YOffset,
+    })];
 
     /// <summary>
     /// Builds a planned tunnel and adds it to <paramref name="tunnels"/>. A plan that overlaps one of them, because that was
