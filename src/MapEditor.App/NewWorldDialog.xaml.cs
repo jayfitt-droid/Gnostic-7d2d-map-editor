@@ -6,6 +6,7 @@ using System.Windows.Controls;
 using System.Windows.Data;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
@@ -48,12 +49,12 @@ public partial class NewWorldDialog : Window
         var edges = Edges;
         for (int i = 0; i < edges.Length; i++)
         {
-            edges[i].ItemsSource = Enum.GetValues<EdgeStyle>();
-            edges[i].SelectedItem = settings.Edges[i];
+            edges[i].ItemsSource = EnumChoice<EdgeStyle>.All;
+            edges[i].SelectedValue = settings.Edges[i];
         }
 
-        PeninsulaEdgeBox.ItemsSource = Enum.GetValues<MapEdge>();
-        PeninsulaEdgeBox.SelectedItem = settings.PeninsulaEdge;
+        PeninsulaEdgeBox.ItemsSource = EnumChoice<MapEdge>.All;
+        PeninsulaEdgeBox.SelectedValue = settings.PeninsulaEdge;
         LandSlider.Value = settings.LandPercent;
         RoughSlider.Value = settings.Roughness;
         IslandsSlider.Value = settings.Islands;
@@ -174,14 +175,14 @@ public partial class NewWorldDialog : Window
             LandPercent = (int)LandSlider.Value,
             Roughness = (int)RoughSlider.Value,
             Islands = (int)IslandsSlider.Value,
-            PeninsulaEdge = (MapEdge)PeninsulaEdgeBox.SelectedItem!,
+            PeninsulaEdge = (MapEdge)PeninsulaEdgeBox.SelectedValue!,
             Drawing = ShapeKind == LandShapeKind.Drawn ? new LandDrawing() : null,
         };
 
         // Flat ground: the Generate panel's terrain stage raises it.
         Options = new NewWorldOptions(name, NewWorldPreferences.Sizes[SizeBox.SelectedIndex], baseHeight, NoiseAmplitude: 0, Seed: seed, Biome:
             (BiomeBox.SelectedItem as BiomeDefinition)?.Color ?? BiomeLayout.ForestColor,
-            Edges: Edges.Select(b => (EdgeStyle)b.SelectedItem!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight,
+            Edges: Edges.Select(b => (EdgeStyle)b.SelectedValue!).ToArray(), BiomePlan: plan, Shape: shape, BiomesByHeight: BiomesByHeight,
             SeaLevel: seaLevel, KeepGroundHeight: KeepsGroundHeight, BiomeBlendWidth: GeneratesBiomes ? (int)BlendBordersSlider.Value : 0);
         Preferences = new NewWorldPreferences
         {

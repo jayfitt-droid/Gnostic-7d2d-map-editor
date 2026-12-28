@@ -5,6 +5,7 @@ using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Layout;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -362,8 +363,8 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _flattenWholeMetres = true;
     [ObservableProperty] private double _noiseScale = 48;
 
-    public IReadOnlyList<BrushShape> BrushShapes { get; } = Enum.GetValues<BrushShape>();
-    public IReadOnlyList<BrushFalloff> BrushFalloffs { get; } = Enum.GetValues<BrushFalloff>();
+    public IReadOnlyList<EnumChoice<BrushShape>> BrushShapes => EnumChoice<BrushShape>.All;
+    public IReadOnlyList<EnumChoice<BrushFalloff>> BrushFalloffs => EnumChoice<BrushFalloff>.All;
 
     [ObservableProperty]
     [NotifyPropertyChangedFor(nameof(IsSquareBrush))]
@@ -496,8 +497,10 @@ public sealed partial class MainViewModel : ObservableObject
 
     /// <summary>Describes the selected spawn on the map.</summary>
     [ObservableProperty]
-    [NotifyPropertyChangedFor(nameof(StatusSelectionText))]
-    private string _selectionText = "";
+    [NotifyPropertyChangedFor(nameof(SelectionText), nameof(StatusSelectionText))]
+    private (string Details, string? Status) _spawnSelection = ("", null);
+
+    public string SelectionText => SpawnSelection.Details;
 
     /// <summary>Describes the prefab being placed or dragged.</summary>
     [ObservableProperty] private string _placementText = "";
@@ -998,8 +1001,8 @@ public sealed partial class MainViewModel : ObservableObject
 
     public IReadOnlyList<Swatch> RoadSwatches { get; } =
     [
-        new("Asphalt road", 0x3A3A40, RoadType.Asphalt),
-        new("Gravel road", 0xB49A6A, RoadType.Gravel),
+        new(LocalizedText.Shared.Get("RoadPicker_Asphalt"), 0x3A3A40, RoadType.Asphalt),
+        new(LocalizedText.Shared.Get("RoadPicker_Gravel"), 0xB49A6A, RoadType.Gravel),
     ];
 
     protected override void OnPropertyChanged(System.ComponentModel.PropertyChangedEventArgs e)
@@ -1244,9 +1247,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private string _zoomPercentText = "";
 
     /// <summary>Shows spawn details on one line in the status bar, or the size for tools that have one.</summary>
-    public string StatusSelectionText => ShowSelectionText && SelectionText.StartsWith("Spawn at ", StringComparison.Ordinal)
-        ? SelectionText.Replace("\nFacing ", ", facing ").Replace(" (Q and E turn it)", "")
-        : SelectionSizeText;
+    public string StatusSelectionText => ShowSelectionText ? SpawnSelection.Status ?? SelectionSizeText : SelectionSizeText;
 
     /// <summary>log2 of the map scale (DIPs per metre), for the zoom slider.</summary>
     [ObservableProperty] private double _zoomLog;
@@ -1287,7 +1288,7 @@ public sealed partial class MainViewModel : ObservableObject
     {
         var parts = new List<string> { WorldQuery.FormatGameCoordinates(p.WorldX, p.WorldZ), $"height {p.HeightMetres:0.0} m" };
         if (p.Biome is not null) parts.Add(p.Biome);
-        if (p.Road != RoadType.None) parts.Add(p.Road.ToString().ToLowerInvariant() + " road");
+        if (p.Road != RoadType.None) parts.Add(LocalizedText.Shared.Get("RoadSurface_" + p.Road));
         if (p.WaterSurface > 0 && p.HeightMetres <= p.WaterSurface + 0.5f) parts.Add($"water {p.WaterSurface - p.HeightMetres:0.0} m deep");
         if (p.Radiation) parts.Add("radiation");
         if (p.Prefab is not null) parts.Add($"{p.Prefab.Name} (rot {p.Prefab.Rotation})");
@@ -1301,4 +1302,7 @@ public sealed record RoadPreset(string Name, RoadType Type, double Width)
 }
 
 /// <summary>A road surface with its name and map colour, as the Road panel lists it.</summary>
-public sealed record Swatch(string Label, uint Color, RoadType Road);
+public sealed record Swatch(string Label, uint Color, RoadType Road)
+{
+    public override string ToString() => Label;
+}

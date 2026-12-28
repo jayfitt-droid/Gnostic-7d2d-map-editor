@@ -13,6 +13,8 @@ public partial class App : Application
     public static readonly string CrashLogPath = Path.Combine(
         CacheFolders.SettingsFolder, "crash.log");
 
+    internal AppSettings Settings { get; init; } = null!;
+
     private bool _reportedError;
 
     /// <summary>How many times one error (same type, message and place) is written per run before its repeats are only counted.</summary>

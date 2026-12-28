@@ -3,7 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:local="clr-namespace:MapEditor.App"
         xmlns:ops="clr-namespace:MapEditor.Core.Ops;assembly=MapEditor.Core"
-        Title="Erode Whole Map" Width="560" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
+        Title="{local:Text Erode_Title}" Width="560" MaxHeight="{Binding Source={x:Static SystemParameters.WorkArea}, Path=Height}"
         SizeToContent="Height" WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
     <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}" TextElement.FontSize="14">
         <Grid.RowDefinitions>
@@ -11,7 +11,7 @@
             <RowDefinition Height="*" />
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
-        <local:DialogBanner IsCompact="True" Heading="Erode Whole Map" />
+        <local:DialogBanner IsCompact="True" Heading="{local:Text Erode_Title}" />
         <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Focusable="False">
             <Border Style="{StaticResource DialogSection}" Margin="14,10,14,0">
                 <StackPanel>
@@ -20,10 +20,10 @@
                                    FontSize="16" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Foreground="{DynamicResource AccentTextFillColorPrimaryBrush}" />
                         <Path DockPanel.Dock="Left" Data="{x:Static local:Icons.Sliders}" Style="{StaticResource DialogSectionIcon}" />
-                        <TextBlock Text="Strength" Style="{StaticResource DialogSectionTitle}" />
+                        <TextBlock Text="{local:Text Erode_Strength}" Style="{StaticResource DialogSectionTitle}" />
                     </DockPanel>
                     <Slider x:Name="StrengthSlider" Style="{StaticResource CompactSlider}" Margin="0,10,0,12"
-                            Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" AutomationProperties.Name="Strength" />
+                            Minimum="{x:Static ops:ErosionSettings.MinimumPassStrength}" Maximum="1" AutomationProperties.Name="{local:Text Erode_Strength}" />
                     <Grid>
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="95" />
@@ -34,11 +34,11 @@
                             <RowDefinition Height="Auto" />
                             <RowDefinition Height="Auto" />
                         </Grid.RowDefinitions>
-                        <Label Content="Erosion" Style="{StaticResource DialogFieldLabel}" Padding="0" VerticalAlignment="Center" />
-                        <CheckBox x:Name="WaterBox" Grid.Column="1" Content="Water" />
-                        <CheckBox x:Name="WeatherBox" Grid.Column="2" Content="Weather" />
-                        <Label Grid.Row="1" Content="Seed" Style="{StaticResource DialogFieldLabel}" Padding="0" Margin="0,8,0,0" VerticalAlignment="Center" />
-                        <TextBox x:Name="SeedBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" AutomationProperties.Name="Seed" />
+                        <Label Content="{local:Text Erode_Erosion}" Style="{StaticResource DialogFieldLabel}" Padding="0" VerticalAlignment="Center" />
+                        <CheckBox x:Name="WaterBox" Grid.Column="1" Content="{local:Text Erode_Water}" />
+                        <CheckBox x:Name="WeatherBox" Grid.Column="2" Content="{local:Text Erode_Weather}" />
+                        <Label Grid.Row="1" Content="{local:Text Erode_Seed}" Style="{StaticResource DialogFieldLabel}" Padding="0" Margin="0,8,0,0" VerticalAlignment="Center" />
+                        <TextBox x:Name="SeedBox" Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Margin="0,8,0,0" AutomationProperties.Name="{local:Text Erode_Seed}" />
                     </Grid>
                     <TextBlock x:Name="ValidationText" Margin="95,8,0,0" TextWrapping="Wrap"
                                Foreground="{DynamicResource SystemFillColorCriticalBrush}" Visibility="Collapsed"
@@ -48,9 +48,9 @@
         </ScrollViewer>
         <Border Grid.Row="2" Style="{StaticResource DialogFooter}">
             <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
-                <Button Content="Erode" IsDefault="True" MinWidth="90" Height="36" Margin="0,0,9,0" FontWeight="SemiBold"
+                <Button Content="{local:Text Erode_Action}" IsDefault="True" MinWidth="90" Height="36" Margin="0,0,9,0" FontWeight="SemiBold"
                         Style="{StaticResource DialogAccentButton}" Click="Erode_Click" />
-                <Button Content="Cancel" IsCancel="True" MinWidth="90" Height="36" FontWeight="SemiBold" Style="{StaticResource DialogButton}" />
+                <Button Content="{local:Text Common_Cancel}" IsCancel="True" MinWidth="90" Height="36" FontWeight="SemiBold" Style="{StaticResource DialogButton}" />
             </StackPanel>
         </Border>
     </Grid>

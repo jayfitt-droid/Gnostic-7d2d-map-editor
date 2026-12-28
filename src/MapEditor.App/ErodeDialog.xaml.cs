@@ -1,4 +1,5 @@
 using System.Windows;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App;
@@ -22,14 +23,14 @@ public partial class ErodeDialog : Window
     {
         if (!int.TryParse(SeedBox.Text, out int seed))
         {
-            ShowError("Enter a whole number for the seed.");
+            ShowError(LocalizedText.Shared.Get("Erode_InvalidSeed"));
             SeedBox.Focus();
             return;
         }
         bool water = WaterBox.IsChecked == true, weather = WeatherBox.IsChecked == true;
         if (!(water || weather))
         {
-            ShowError("Select Water, Weather, or both.");
+            ShowError(LocalizedText.Shared.Get("Erode_NoPass"));
             WaterBox.Focus();
             return;
         }

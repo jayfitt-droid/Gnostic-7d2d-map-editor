@@ -1,3 +1,7 @@
+using System.Globalization;
+using System.IO;
+using MapEditor.Core.IO;
+using MapEditor.Core.Localization;
 using Velopack;
 
 namespace MapEditor.App;
@@ -15,7 +19,11 @@ public static class Program
             .OnBeforeUninstallFastCallback(_ => ProjectFileAssociation.Unregister())
             .Run();
 
-        var app = new App();
+        var settings = AppSettings.Load(Path.Combine(CacheFolders.SettingsFolder, "settings.json"), App.LogError, App.LogNote);
+        var language = LanguageOptions.Resolve(settings.Language, CultureInfo.CurrentUICulture, LanguageOptions.Available);
+        LocalizedText.Shared.SetLanguage(language);
+
+        var app = new App { Settings = settings };
         app.InitializeComponent();
         app.Run();
     }

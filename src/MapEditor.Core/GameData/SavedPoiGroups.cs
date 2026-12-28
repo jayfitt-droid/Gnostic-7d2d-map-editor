@@ -8,6 +8,7 @@ namespace MapEditor.Core.GameData;
 
 public sealed class SavedPoiGroups(string folder)
 {
+    // Source is part of saved group keys and is never translated.
     public const string Source = "Saved groups";
     private static readonly int MaxNameLength = 255 - PoiGroupFile.Prefix.Length - ".xml".Length;
     private static readonly StringComparer Paths = StringComparer.OrdinalIgnoreCase;

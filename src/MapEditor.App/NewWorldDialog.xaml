@@ -241,19 +241,19 @@
                                 <UniformGrid Columns="2">
                                     <DockPanel Margin="0,0,5,6">
                                         <TextBlock DockPanel.Dock="Left" Text="N" Width="18" Style="{StaticResource FieldCaption}" />
-                                        <ComboBox x:Name="EdgeN" MinWidth="0" AutomationProperties.Name="North edge" />
+                                        <ComboBox x:Name="EdgeN" MinWidth="0" SelectedValuePath="Value" AutomationProperties.Name="North edge" />
                                     </DockPanel>
                                     <DockPanel Margin="5,0,0,6">
                                         <TextBlock DockPanel.Dock="Left" Text="E" Width="18" Style="{StaticResource FieldCaption}" />
-                                        <ComboBox x:Name="EdgeE" MinWidth="0" AutomationProperties.Name="East edge" />
+                                        <ComboBox x:Name="EdgeE" MinWidth="0" SelectedValuePath="Value" AutomationProperties.Name="East edge" />
                                     </DockPanel>
                                     <DockPanel Margin="0,0,5,0">
                                         <TextBlock DockPanel.Dock="Left" Text="S" Width="18" Style="{StaticResource FieldCaption}" />
-                                        <ComboBox x:Name="EdgeS" MinWidth="0" AutomationProperties.Name="South edge" />
+                                        <ComboBox x:Name="EdgeS" MinWidth="0" SelectedValuePath="Value" AutomationProperties.Name="South edge" />
                                     </DockPanel>
                                     <DockPanel Margin="5,0,0,0">
                                         <TextBlock DockPanel.Dock="Left" Text="W" Width="18" Style="{StaticResource FieldCaption}" />
-                                        <ComboBox x:Name="EdgeW" MinWidth="0" AutomationProperties.Name="West edge" />
+                                        <ComboBox x:Name="EdgeW" MinWidth="0" SelectedValuePath="Value" AutomationProperties.Name="West edge" />
                                     </DockPanel>
                                 </UniformGrid>
                             </DockPanel>
@@ -283,7 +283,7 @@
                                 </DockPanel>
                                 <DockPanel x:Name="PeninsulaRow" Margin="0,2">
                                     <TextBlock DockPanel.Dock="Left" Text="Joined to" Width="128" Style="{StaticResource FieldCaption}" />
-                                    <ComboBox x:Name="PeninsulaEdgeBox" MinWidth="0" AutomationProperties.Name="Peninsula edge" ToolTip="The edge the peninsula is joined to" />
+                                    <ComboBox x:Name="PeninsulaEdgeBox" MinWidth="0" SelectedValuePath="Value" AutomationProperties.Name="Peninsula edge" ToolTip="The edge the peninsula is joined to" />
                                 </DockPanel>
                                 <TextBlock Text="The Generate panel's terrain stage keeps this shape, and can change it." TextWrapping="Wrap"
                                            Style="{StaticResource DialogSecondaryText}" FontSize="12" Margin="0,6,0,0" />

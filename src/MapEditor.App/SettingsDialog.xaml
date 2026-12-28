@@ -561,6 +561,15 @@
                 <StackPanel Visibility="{Binding IsSelected, ElementName=AppearanceSection, Converter={StaticResource BoolToVisibility}}">
                     <TextBlock Text="Appearance" Style="{StaticResource SectionTitle}" Margin="0,0,0,16" />
                     <DockPanel Margin="0,0,0,8">
+                        <TextBlock Text="{local:Text Settings_LanguageRestart}" DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
+                        <TextBlock Text="{local:Text Settings_Language}" Style="{StaticResource SettingTitle}" />
+                    </DockPanel>
+                    <ComboBox x:Name="LanguageBox" HorizontalAlignment="Left" MinWidth="220" Margin="0,0,0,16"
+                              AutomationProperties.Name="{local:Text Settings_Language}"
+                              AutomationProperties.HelpText="{local:Text Settings_LanguageRestart}"
+                              SelectedValuePath="Setting" SelectionChanged="Language_SelectionChanged"
+                              DropDownOpened="Language_DropDownOpened" DropDownClosed="Language_DropDownClosed" PreviewKeyDown="Language_PreviewKeyDown" />
+                    <DockPanel Margin="0,0,0,8">
                         <TextBlock Text="Restart Gnostic to switch themes." DockPanel.Dock="Right" VerticalAlignment="Center" Style="{StaticResource Secondary}" />
                         <TextBlock Text="Theme" Style="{StaticResource SettingTitle}" />
                     </DockPanel>

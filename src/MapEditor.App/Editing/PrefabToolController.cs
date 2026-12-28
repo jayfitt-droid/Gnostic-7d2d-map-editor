@@ -4,6 +4,7 @@ using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -861,7 +862,7 @@ public sealed class PrefabToolController
         _vm.SelectedMapPrefab = p is null ? null : Library.Find(p.Name);
         _vm.SelectedMapPrefabName = p?.Name ?? "";
         _vm.HasPrefabSelection = p is not null;
-        _vm.SelectionText = "";
+        _vm.SpawnSelection = ("", null);
         _vm.MissingPieces = [];
         if (p is null)
         {
@@ -901,7 +902,7 @@ public sealed class PrefabToolController
     {
         _selectedSpawn = spawn;
         _map.SelectedSpawn = spawn;
-        _vm.SelectionText = spawn is null ? "" : $"Spawn at {spawn.X:0} E, {spawn.Z:0} N, y {spawn.Y:0}\nFacing {spawn.RotationY:0}° (Q and E turn it)";
+        _vm.SpawnSelection = SpawnSelectionText.For(spawn);
     }
 
     /// <summary>
@@ -1004,7 +1005,7 @@ public sealed class PrefabToolController
         _map.GroupSelection = null;
         _vm.SelectedMapGroupName = null;
         _map.SelectedSpawn = null;
-        _vm.SelectionText = "";
+        _vm.SpawnSelection = ("", null);
         _vm.SelectedMapFacts = PrefabCardFacts.Empty;
         _vm.MissingPieces = [];
         _vm.HasPrefabSelection = false;

@@ -3338,7 +3338,7 @@
                                                 </DockPanel>
                                                 <DockPanel Margin="0,6,0,0" Visibility="{Binding Generate.IsPeninsula, Converter={StaticResource BoolToVisibility}}">
                                                     <TextBlock DockPanel.Dock="Left" Text="Joined to" Style="{StaticResource GenLabel}" />
-                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.MapEdges}" SelectedItem="{Binding Generate.PeninsulaEdge}" HorizontalAlignment="Stretch"
+                                                    <ComboBox MinWidth="0" ItemsSource="{Binding Generate.MapEdges}" SelectedValuePath="Value" SelectedValue="{Binding Generate.PeninsulaEdge}" HorizontalAlignment="Stretch"
                                                               AutomationProperties.Name="Peninsula edge" ToolTip="The edge the peninsula is joined to" />
                                                 </DockPanel>
                                             </StackPanel>
@@ -3347,22 +3347,22 @@
                                                          ToolTip="Edges, redrawn when the whole map is generated">
                                                 <DockPanel Margin="0,0,4,8">
                                                     <TextBlock DockPanel.Dock="Left" Text="North" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeNorth}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedValuePath="Value" SelectedValue="{Binding Generate.EdgeNorth}"
                                                               ToolTip="North edge" AutomationProperties.Name="North edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="4,0,0,8">
                                                     <TextBlock DockPanel.Dock="Left" Text="East" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeEast}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedValuePath="Value" SelectedValue="{Binding Generate.EdgeEast}"
                                                               ToolTip="East edge" AutomationProperties.Name="East edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="0,0,4,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="South" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeSouth}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedValuePath="Value" SelectedValue="{Binding Generate.EdgeSouth}"
                                                               ToolTip="South edge" AutomationProperties.Name="South edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                                 <DockPanel Margin="4,0,0,0">
                                                     <TextBlock DockPanel.Dock="Left" Text="West" Width="45" Margin="0,0,4,0" VerticalAlignment="Center" />
-                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedItem="{Binding Generate.EdgeWest}"
+                                                    <ComboBox MinWidth="0" Padding="6,5,0,7" ItemsSource="{Binding Generate.EdgeStyles}" SelectedValuePath="Value" SelectedValue="{Binding Generate.EdgeWest}"
                                                               ToolTip="West edge" AutomationProperties.Name="West edge" HorizontalAlignment="Stretch" />
                                                 </DockPanel>
                                             </UniformGrid>
@@ -4520,19 +4520,19 @@
                         <DataTrigger Binding="{Binding}" Value="Mixed">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.MixedSlopes}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding}" Value="Circle">
+                        <DataTrigger Binding="{Binding Value}" Value="{x:Static ops:BrushShape.Circle}">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Circle}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding}" Value="Square">
+                        <DataTrigger Binding="{Binding Value}" Value="{x:Static ops:BrushShape.Square}">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.Square}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding}" Value="Smooth">
+                        <DataTrigger Binding="{Binding Value}" Value="{x:Static ops:BrushFalloff.Smooth}">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.GentleSlope}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding}" Value="Linear">
+                        <DataTrigger Binding="{Binding Value}" Value="{x:Static ops:BrushFalloff.Linear}">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.LinearSlope}" />
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding}" Value="Hard">
+                        <DataTrigger Binding="{Binding Value}" Value="{x:Static ops:BrushFalloff.Hard}">
                             <Setter TargetName="ItemIcon" Property="Data" Value="{x:Static local:Icons.SteepSlope}" />
                         </DataTrigger>
                         <Trigger SourceName="ItemIcon" Property="Data" Value="{x:Null}">
@@ -4581,7 +4581,7 @@
                 </DataTemplate>
                 <DataTemplate x:Key="ToolPanelShape">
                     <StackPanel>
-                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushShapes}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushShape}"
+                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushShapes}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedValuePath="Value" SelectedValue="{Binding BrushShape}"
                                   AutomationProperties.Name="Brush shape" />
                         <StackPanel Visibility="{Binding IsSquareBrush, Converter={StaticResource BoolToVisibility}}">
                             <DockPanel Style="{StaticResource ToolPanelSliderRow}">
@@ -5221,7 +5221,7 @@
                                     </StackPanel>
                                     <StackPanel Visibility="{Binding IsBrushTool, Converter={StaticResource BoolToVisibility}}">
                                         <TextBlock Text="Edge" Style="{StaticResource ToolPanelPickerLabel}" Margin="0,10,0,5" />
-                                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushFalloffs}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding BrushFalloff}"
+                                        <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding BrushFalloffs}" ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedValuePath="Value" SelectedValue="{Binding BrushFalloff}"
                                                   AutomationProperties.Name="Brush edge" />
                                     </StackPanel>
                                 </StackPanel>

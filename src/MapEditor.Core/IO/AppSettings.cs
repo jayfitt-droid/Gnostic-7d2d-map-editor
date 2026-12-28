@@ -203,6 +203,9 @@ public sealed class AppSettings
     /// <summary>The interface theme: "Flat" or "Modern". Text, so a value this version doesn't know can't reset the other settings.</summary>
     public string Theme { get; set; } = FlatTheme;
 
+    /// <summary>The language of the editor: "System" for the Windows language, or a culture name. Text, so a language this version doesn't have stays in the file.</summary>
+    public string Language { get; set; } = Localization.LanguageOptions.System;
+
     /// <summary>The colour mode: "System", "Light" or "Dark". Text, so a value this version doesn't know can't reset the other settings.</summary>
     public string ColourMode { get; set; } = "System";
 
