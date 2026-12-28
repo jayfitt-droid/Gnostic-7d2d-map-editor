@@ -98,24 +98,6 @@ public sealed class PrefabToolController
         return true;
     }
 
-    /// <summary>
-    /// True (and says why) when placing or moving a prefab would replace a bridge piece, the stage's or the Bridge tool's:
-    /// both are taken down by their records, so a piece removed some other way would break them.
-    /// </summary>
-    private bool CoversBridge(List<PrefabInstance> covered)
-    {
-        if (Bridges?.Invoke() is not { } bridges || !covered.Any(bridges.IsBridgePiece)) return false;
-        _vm.Status = "That would replace part of a bridge. Move it somewhere else, or delete the bridge first.";
-        return true;
-    }
-
-    private bool CoversGroup(IEnumerable<PrefabInstance> covered)
-    {
-        if (covered.FirstOrDefault(p => p.Group is not null)?.Group is not { } group) return false;
-        _vm.Status = PrefabPlacer.GroupBlocked(group);
-        return true;
-    }
-
     private bool Redirect(PrefabInstance? p)
     {
         if (p is null || Bridges?.Invoke().ToolOwner(p) is not { } bridge) return false;
@@ -271,12 +253,11 @@ public sealed class PrefabToolController
         spot = Snapped(world, info, spot, lot, null);
         bool inLot = lot is { Fits: true };
         var covered = PrefabPlacer.Covered(world, Library, info, spot);
-        if (PrefabPlacer.TileInTheWay(world, Library, info, spot, covered) is { } clash)
+        if (PrefabPlacer.Blocked(world, Library, info, spot, covered, Bridges?.Invoke()) is { } blocked)
         {
-            _vm.Status = InTheWay(clash);
+            _vm.Status = blocked;
             return;
         }
-        if (CoversGroup(covered) || CoversBridge(covered)) return;
         var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: inLot);
         PrefabInstance placed = null!;
         int parts = 0;
@@ -336,10 +317,17 @@ public sealed class PrefabToolController
             _vm.Status = "Street tiles can only be swapped for street tiles, and POIs for POIs.";
             return;
         }
+        var bridges = Bridges?.Invoke();
+        var plan = PrefabPlacer.PlanReplace(world, Library, old, info, bridges, stored);
+        if (plan.Blocked is { } blocked)
+        {
+            _vm.Status = blocked;
+            return;
+        }
         PrefabInstance placed = null!;
         if (!Run(world, $"Replace {old.Name}", session =>
             {
-                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session, stored);
+                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session, stored, bridges);
                 placed = p;
                 AddParts(world, info, new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation), lot?.Tile);
             }, PrefabReplaced))
@@ -347,7 +335,7 @@ public sealed class PrefabToolController
         Select(placed);
         // Stop placing, so the next click selects instead of dropping another copy.
         _vm.SelectedPrefabInfo = null;
-        _vm.Status = $"Replaced {old.Name} with {info.Name}.";
+        _vm.Status = plan.Done;
     }
 
     /// <summary>
@@ -443,11 +431,12 @@ public sealed class PrefabToolController
             return;
         }
         if (Library.Find(p.Name) is { } info
-            && PrefabPlacer.TileInTheWay(world, Library, info, spot, [.. PrefabPlacer.Contents(world, Library, p), p, .. _dropCovered]) is { } clash)
+            && PrefabPlacer.Blocked(world, Library, info, spot, _dropCovered, Bridges?.Invoke(),
+                [.. PrefabPlacer.Contents(world, Library, p), p]) is { } blocked)
         {
             _dropCovered = [];
             Select(p);
-            _vm.Status = InTheWay(clash);
+            _vm.Status = blocked;
             return;
         }
         var moved = _vm.IsSelectTool && spot.Position != p.Position ? PrefabMoved : null;
@@ -458,7 +447,7 @@ public sealed class PrefabToolController
     private void MoveTo(World world, PrefabInstance p, PrefabSpot spot, bool inLot, string label,
         List<PrefabInstance>? covered = null, EventHandler? onCommitted = null)
     {
-        if (Locked(p) || CoversGroup(covered ?? []) || CoversBridge(covered ?? [])) return;
+        if (Locked(p)) return;
         if (!Run(world, label, session =>
             {
                 foreach (var old in covered ?? []) PrefabPlacer.Delete(world, Library, old, session);
@@ -507,9 +496,6 @@ public sealed class PrefabToolController
     /// Street tiles snap to the grid of a tile nearby, and POIs into lots and to tile edges, unless Alt is held (#60).
     /// </summary>
     private static bool Snaps => !Keyboard.Modifiers.HasFlag(ModifierKeys.Alt);
-
-    private static string InTheWay(PrefabInstance clash) =>
-        $"Street tiles can't overlap: this one would overlap {clash.Name}. Move it clear, or over that tile's middle to replace it.";
 
     private static string Replacing(List<PrefabInstance> covered, string lead = ", ") =>
         covered.Count == 0 ? "" : lead + "replacing " + string.Join(", ", covered.Select(p => p.Name));

@@ -13,6 +13,29 @@ public readonly record struct PrefabSpot(int X, int Y, int Z, int Rotation)
 /// <summary>A street-tile lot a POI snaps into, with the spot RWG would give the POI there.</summary>
 public sealed record LotSnap(PrefabInstance Tile, PrefabMarker Lot, int LotX, int LotZ, bool Fits, PrefabSpot Spot);
 
+/// <summary>What replacing <paramref name="Old"/> with <paramref name="Info"/> would do (<see cref="PrefabPlacer.PlanReplace"/>).</summary>
+/// <param name="Covered">The prefabs of its own kind that the new one covers, which go.</param>
+/// <param name="Blocked">Why it can't be done, or null.</param>
+public sealed record ReplacePlan(PrefabInstance Old, PrefabInfo Info, PrefabSpot Spot, LotSnap? Lot,
+    IReadOnlyList<PrefabInstance> Covered, string? Blocked)
+{
+    /// <summary>What to warn about at the new spot, as <see cref="PrefabPlacer.Check"/> gives it. Empty when blocked.</summary>
+    public IReadOnlyList<string> Warnings { get; internal init; } = [];
+
+    /// <summary>The old prefab and its parts.</summary>
+    internal IReadOnlySet<PrefabInstance> Leaving { get; init; } = new HashSet<PrefabInstance>();
+
+    /// <summary>The old prefab's footprint in grid metres.</summary>
+    internal GridRect OldCells { get; init; }
+
+    /// <summary>What the status bar says once it is done.</summary>
+    public string Done =>
+        $"Replaced {Old.Name} with {Info.Name}"
+        + (Covered.Count == 0 ? "" : $" and removed {ToolCardText.Count(Covered.Count, Info.IsStreetTile ? "street tile" : "POI")} it covers: "
+            + string.Join(", ", Covered.Select(p => p.Name)))
+        + (Warnings.Count > 0 ? ". Warning: " + string.Join(", ", Warnings) : ".");
+}
+
 /// <summary>
 /// Places prefabs the way RWG does. A wilderness POI sits at the median ground height of its footprint
 /// plus its YOffset, and the ground is set to that height under it and blended back over 18 m
@@ -81,10 +104,12 @@ public static class PrefabPlacer
     /// <summary>Spatial index of street tiles for repeated terrain edits.</summary>
     public static string GroupBlocked(PlacedPoiGroup group) => $"Ungroup or delete {group.Name} first.";
 
+    private static string? GroupedReason(PrefabInstance prefab) =>
+        prefab.Group is { } group ? $"{prefab.Name} is part of a placed POI group. {GroupBlocked(group)}" : null;
+
     private static void RefuseGrouped(PrefabInstance prefab)
     {
-        if (prefab.Group is { } group)
-            throw new EditRefusedException($"{prefab.Name} is part of a placed POI group. {GroupBlocked(group)}");
+        if (GroupedReason(prefab) is { } reason) throw new EditRefusedException(reason);
     }
 
     internal sealed class StreetTileIndex
@@ -502,6 +527,29 @@ public static class PrefabPlacer
             .FirstOrDefault();
     }
 
+    private const string ReplacesBridge = "That would replace part of a bridge.";
+
+    /// <summary>
+    /// Why a prefab can't go to <paramref name="spot"/>, or null when it can: a street tile would partly overlap another
+    /// one, or a prefab it covers (<paramref name="covered"/>) is part of a placed POI group or a bridge. Bridges are taken
+    /// down by their records, so a piece removed some other way would break them. <paramref name="ignore"/> has the
+    /// prefabs that leave their place: the one that moves or is replaced, and what goes with it.
+    /// </summary>
+    public static string? Blocked(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
+        IReadOnlyCollection<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance>? ignore = null) =>
+        Blocked(world, library, info, spot, covered, bridges, ignore ?? [],
+            "Move it clear, or over that tile's middle to replace it.", "Move it somewhere else, or delete the bridge first.");
+
+    private static string? Blocked(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
+        IReadOnlyCollection<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance> ignore,
+        string tileHint, string bridgeHint)
+    {
+        if (TileInTheWay(world, library, info, spot, [.. ignore, .. covered]) is { } clash)
+            return $"Street tiles can't overlap: this one would overlap {clash.Name}. {tileHint}";
+        if (covered.FirstOrDefault(p => p.Group is not null)?.Group is { } group) return GroupBlocked(group);
+        return bridges is not null && covered.Any(bridges.IsBridgePiece) ? $"{ReplacesBridge} {bridgeHint}" : null;
+    }
+
     /// <summary>The ground height of a street tile sharing an edge with this one, so streets meet level.</summary>
     internal static int? NeighbourTileGround(World world, PrefabLibrary library, PrefabInfo info, int x, int z, int rotation,
         IReadOnlyCollection<PrefabInstance>? ignore)
@@ -735,31 +783,28 @@ public static class PrefabPlacer
     }
 
     /// <summary>
-    /// Swaps <paramref name="old"/> for <paramref name="info"/> in the same place, facing the same way and on the
-    /// same ground. A POI in a street-tile lot is fitted to the lot again; a street tile keeps the POIs on it.
-    /// The old prefab's parts go, since they belong to its markers. <paramref name="stored"/> gives the size, front and
-    /// height offset of an old prefab the library doesn't have. Returns the new prefab and the lot it is in.
+    /// Works out what <see cref="Replace"/> would do with <paramref name="old"/>, without changing anything: the new
+    /// prefab stands in the same place, facing the same way and on the same ground, or is fitted to the street-tile lot
+    /// there. It is stricter than placing (<see cref="Blocked"/>), as nobody picks the spot of a bigger prefab: it may not
+    /// go past the map's edge or overlap any part of a placed POI group or a bridge, unless the old one already did there.
+    /// <paramref name="stored"/> gives the size, front and height offset of an old prefab the library doesn't have.
     /// </summary>
-    public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
-        PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null)
+    public static ReplacePlan PlanReplace(World world, PrefabLibrary library, PrefabInstance old, PrefabInfo info,
+        BridgeOwners? bridges = null, StoredPrefabInfo? stored = null)
     {
-        RefuseGrouped(old);
-        int index = world.Prefabs.IndexOf(old);
-        if (index < 0) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
+        if (!world.Prefabs.Contains(old)) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);
         if (oldInfo is not null) stored = null;
         var (ox, oz) = oldInfo?.Footprint(old.Rotation) ?? stored?.Footprint(old.Rotation) ?? (1, 1);
         int x = world.WorldToGrid(old.Position.X), z = world.WorldToGrid(old.Position.Z);
-        var bounds = new GridRect(x, z, x + ox, z + oz);
         float cx = x + ox / 2f, cz = z + oz / 2f;
         int rotation = (old.Rotation - (oldInfo?.RotationToFaceNorth ?? stored?.RotationToFaceNorth ?? 0) + info.RotationToFaceNorth) & 3;
         int ground = oldInfo is not null ? GroundUnder(oldInfo, old.Position.Y)
             : old.Position.Y - 1 - (old.NeedsGroundLevelOffset ? 0 : old.GroundLevelOffset ?? stored?.YOffset ?? 0);
 
-        var doomed = Contents(world, library, old, stored).Where(p => library.Find(p.Name)?.IsPart == true).ToList();
-        doomed.Add(old);
-        session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
-        world.Prefabs.RemoveAll(doomed.Contains);
+        // The old prefab's parts go with it, since they belong to its markers. The POIs on a street tile stay.
+        var leaving = Contents(world, library, old, stored).Where(p => library.Find(p.Name)?.IsPart == true).ToHashSet();
+        leaving.Add(old);
 
         PrefabSpot spot;
         LotSnap? inLot = null;
@@ -767,7 +812,7 @@ public static class PrefabPlacer
         {
             spot = new PrefabSpot(old.Position.X, PrefabY(info, ground), old.Position.Z, rotation);
         }
-        else if (!info.IsPart && FindLot(world, library, info, cx, cz) is { Fits: true } lot)
+        else if (!info.IsPart && FindLot(world, library, info, cx, cz, leaving) is { Fits: true } lot)
         {
             spot = lot.Spot;
             inLot = lot;
@@ -779,11 +824,72 @@ public static class PrefabPlacer
                 world.GridToWorld((int)MathF.Round(cz - sz / 2f)), rotation);
         }
 
-        var placed = Place(world, info, spot, flatten, session, inLot is not null, library);
+        var covered = Covered(world, library, info, spot, leaving);
+        var oldCells = new GridRect(x, z, x + ox, z + oz);
+        string? blocked = ReplaceBlocked(world, library, old, oldCells, info, spot, covered, bridges, leaving);
+        return new ReplacePlan(old, info, spot, inLot, covered, blocked)
+        {
+            Leaving = leaving,
+            OldCells = oldCells,
+            Warnings = blocked is null ? Check(world, library, info, spot, [.. leaving, .. covered], inLot is not null) : [],
+        };
+    }
+
+    private static string? ReplaceBlocked(World world, PrefabLibrary library, PrefabInstance old, GridRect oldCells, PrefabInfo info,
+        PrefabSpot spot, List<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance> leaving)
+    {
+        if (GroupedReason(old) is { } grouped) return grouped;
+        string kind = info.IsStreetTile ? "street tile" : info.IsPart ? "part" : "POI";
+        var cells = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
+        // Ground the old prefab already stood on is no new overlap: a ramp's area reaches into the POI it ends at, for example.
+        bool Meets(GridRect area) => GroupGroundEdit.Overlaps(area, cells) &&
+            !Within(new GridRect(Math.Max(area.X0, cells.X0), Math.Max(area.Z0, cells.Z0),
+                Math.Min(area.X1, cells.X1), Math.Min(area.Z1, cells.Z1)), oldCells);
+        if (cells != cells.Clamp(world.Size, world.Size) && !Within(cells, oldCells))
+            return $"The new {kind} would go past the edge of the map. Pick a smaller one, or move {old.Name} first.";
+        if (info.IsPart) return null;
+
+        if (PlacedAround(world, library, info.IsStreetTile, leaving)
+                .FirstOrDefault(o => o.Prefab.Group is not null && Meets(o.Cells)).Prefab?.Group is { } group)
+            return $"The new {kind} would overlap the placed POI group {group.Name}. {GroupBlocked(group)}";
+        const string hint = "Pick a smaller one, or delete the bridge first.";
+        // Bridge prefabs that the project has no record of, as in a world made elsewhere, count too.
+        if (!info.IsStreetTile && (bridges?.Areas(world, library).Any(Meets) == true ||
+                PlacedAround(world, library, tiles: false, leaving).Any(o => library.Find(o.Prefab.Name)?.IsBridge == true &&
+                    (Meets(o.Cells) || covered.Contains(o.Prefab)))))
+            return "The new POI would overlap a bridge. " + hint;
+        // A street tile swapped in place may lie under a ramp, but a tile it replaces takes what stands on it along.
+        if (info.IsStreetTile && bridges is not null && covered.SelectMany(p => Contents(world, library, p)).Any(bridges.IsBridgePiece))
+            return $"{ReplacesBridge} {hint}";
+        return Blocked(world, library, info, spot, covered, bridges, leaving, "Move or delete that tile first.", hint);
+    }
+
+    private static bool Within(GridRect cells, GridRect box) =>
+        cells.X0 >= box.X0 && cells.Z0 >= box.Z0 && cells.X1 <= box.X1 && cells.Z1 <= box.Z1;
+
+    /// <summary>
+    /// Swaps <paramref name="old"/> for <paramref name="info"/> as <see cref="PlanReplace"/> works out, and removes the
+    /// prefabs that the new one covers. Throws <see cref="EditRefusedException"/> before it changes anything if the plan is
+    /// blocked. Returns the new prefab and the lot it is in.
+    /// </summary>
+    public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
+        PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null, BridgeOwners? bridges = null)
+    {
+        var plan = PlanReplace(world, library, old, info, bridges, stored);
+        if (plan.Blocked is { } reason) throw new EditRefusedException(reason);
+
+        session.TouchList(world.Prefabs, p => p.Clone(), plan.OldCells.Clamp(world.Size, world.Size));
+        var before = world.Prefabs.Take(world.Prefabs.IndexOf(old)).ToHashSet();
+        // The old one goes first: when it is a part on a covered POI, deleting that POI would take it along.
+        world.Prefabs.RemoveAll(plan.Leaving.Contains);
+        foreach (var p in plan.Covered) Delete(world, library, p, session);
+        int index = world.Prefabs.Count(before.Contains);
+
+        var placed = Place(world, info, plan.Spot, flatten, session, plan.Lot is not null, library);
         // Keep its place in the list, so prefabs.xml only changes on that line.
         world.Prefabs.Remove(placed);
-        world.Prefabs.Insert(Math.Clamp(index, 0, world.Prefabs.Count), placed);
-        return (placed, inLot);
+        world.Prefabs.Insert(index, placed);
+        return (placed, plan.Lot);
     }
 
     /// <summary>
