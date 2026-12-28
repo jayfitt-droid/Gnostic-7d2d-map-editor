@@ -2,6 +2,7 @@ using System.Buffers.Binary;
 using System.Security.Cryptography;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Rendering;
@@ -408,6 +409,91 @@ public sealed class MountainRangeTests
     }
 
     [Fact]
+    public void Planned_road_count_ignores_removed_roads_and_roads_beside_the_range()
+    {
+        var world = MakeWorld();
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, Plan(new()), cancel: Cancel);
+        var through = PlannedRoute(new(50, 120), new(200, 120));
+        var beside = PlannedRoute(new(50, 15), new(200, 15));
+        var plan = new RoadPlan(1, false, [through, beside, through with { Removed = true }], [], []);
+
+        Assert.Equal(1, patch.CountCoveredRoads(world.Height, plan, Cancel));
+    }
+
+    [Theory]
+    [InlineData(0, 0)]
+    [InlineData(256, 0)]
+    [InlineData(257, 1)]
+    public void Planned_road_count_requires_at_least_a_metre_of_actual_height_change(int availableRise, int expected)
+    {
+        var world = TestWorlds.Blank(Size, "Range");
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Set ground height", session =>
+        {
+            session.Touch(world.Height, new GridRect(0, 0, Size, Size));
+            world.Height.Data.AsSpan().Fill((ushort)(ushort.MaxValue - availableRise));
+        }));
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, Plan(new()), cancel: Cancel);
+        var plan = new RoadPlan(1, false, [PlannedRoute(new(0, 120), new(255, 120))], [], []);
+
+        Assert.Equal(expected, patch.CountCoveredRoads(world.Height, plan, Cancel));
+    }
+
+    [Theory]
+    [InlineData(30)]
+    [InlineData(-30)]
+    public void Planned_road_count_samples_long_segments_through_a_narrow_range_or_basin(int height)
+    {
+        var world = MakeWorld();
+        (int X, int Z)[] outline = [(10, 11), (160, 11), (160, 13), (10, 13)];
+        var delta = Assert.IsType<MountainRange.Delta>(MountainRange.Plan(Size, outline, new(Height: height), Cancel));
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, delta, cancel: Cancel);
+        var road = PlannedRoute(new(80, -5), new(80, 261));
+        var plan = new RoadPlan(1, false, [road], [], []);
+
+        Assert.Equal(1, patch.CountCoveredRoads(world.Height, plan, Cancel));
+    }
+
+    [Fact]
+    public void No_road_plan_or_an_empty_plan_gives_no_warning()
+    {
+        var world = MakeWorld();
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, Plan(new()), cancel: Cancel);
+        Assert.True(patch.HasChanges);
+
+        Assert.Equal("", ToolCardText.MountainRangeRoadWarning(patch.CountCoveredRoads(world.Height, null, Cancel)));
+        var empty = new RoadPlan(1, false, [], [], []);
+        Assert.Equal("", ToolCardText.MountainRangeRoadWarning(patch.CountCoveredRoads(world.Height, empty, Cancel)));
+    }
+
+    [Fact]
+    public void Covered_crossing_entries_count_separately_and_the_plan_survives_build_and_undo()
+    {
+        var world = MakeWorld();
+        var first = PlannedRoute(new(0, 110), new(255, 110)) with { Crossing = 1 };
+        var second = PlannedRoute(new(0, 120), new(255, 120)) with { Crossing = 1 };
+        var plan = new RoadPlan(1, false, [first, second], [], []);
+        var settings = new GeneratorSettings { RoadPlan = plan };
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, Plan(new()), cancel: Cancel);
+        var undo = new UndoStack();
+        var runner = new EditRunner(undo);
+        ushort original = world.Height[120, 120];
+        ushort preview = patch.ReadHeight(world.Height, 120, 120);
+
+        Assert.Equal(2, patch.CountCoveredRoads(world.Height, settings.RoadPlan, Cancel));
+        Assert.True(runner.Run(world, "Mountain range", session => patch.Apply(world, session)));
+        Assert.Equal(preview, world.Height[120, 120]);
+        Assert.True(preview > original);
+        Assert.Same(plan, settings.RoadPlan);
+        Assert.Same(first, settings.RoadPlan!.Roads[0]);
+        Assert.Same(second, settings.RoadPlan.Roads[1]);
+
+        Assert.Equal("Mountain range", undo.Undo()?.Name);
+        Assert.Equal(original, world.Height[120, 120]);
+        Assert.Same(plan, settings.RoadPlan);
+    }
+
+    [Fact]
     public void Self_crossing_outline_fills_both_lobes_but_keeps_the_crossing_at_zero()
     {
         (int X, int Z)[] bow = [(20, 20), (200, 200), (20, 200), (200, 20)];
@@ -464,6 +550,9 @@ public sealed class MountainRangeTests
 
     private static MountainRange.Delta Plan(MountainRangeSettings settings) =>
         Assert.IsType<MountainRange.Delta>(MountainRange.Plan(Size, Square, settings, Cancel));
+
+    private static PlannedRoad PlannedRoute(params RoadPlanPoint[] line) =>
+        new(HighwayKind.Country, [], [.. line], StartsAtTown: false, EndsAtTown: false);
 
     private static StoredPrefabInfo AddFootprint(World world, int x, int z)
     {

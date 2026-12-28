@@ -21,6 +21,25 @@ public sealed class PanelLayoutTests
     }
 
     [Fact]
+    public void Mountain_range_warning_shares_Towns_style_and_docks_above_Build()
+    {
+        var build = Button("MountainRangeBuild_Click");
+        var footer = build.Ancestors().First(e => (string?)e.Attribute("Style") == "{StaticResource ToolPanelFooter}");
+        var warning = Assert.Single(footer.ElementsAfterSelf(),
+            e => (string?)e.Attribute(Xaml + "Name") == "MountainRangeRoadWarningBox");
+        var town = Assert.Single(footer.ElementsAfterSelf(), e => (string?)e.Attribute(Xaml + "Name") == "TownWarningBox");
+        Assert.All(new[] { town, warning }, box =>
+        {
+            Assert.Equal("Bottom", (string?)box.Attribute("DockPanel.Dock"));
+            Assert.Contains(box.Elements(box.Name.Namespace + "Border.Style").Elements(),
+                e => (string?)e.Attribute("BasedOn") == "{StaticResource ToolPanelWarning}");
+        });
+        var text = Assert.Single(warning.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "MountainRangeRoadWarningText");
+        Assert.Equal("{Binding MountainRangeRoadWarning}", (string?)text.Attribute("Text"));
+        Assert.Equal("Polite", (string?)text.Attribute("AutomationProperties.LiveSetting"));
+    }
+
+    [Fact]
     public void Brush_settings_are_one_section_in_a_fixed_order()
     {
         var edge = Assert.Single(Window.Descendants(), e => (string?)e.Attribute("AutomationProperties.Name") == "Brush edge");

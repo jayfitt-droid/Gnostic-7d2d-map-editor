@@ -1,6 +1,7 @@
 using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -79,6 +80,47 @@ public static partial class MountainRange
 
         public ushort ReadHeight(Grid<ushort> height, int x, int z) =>
             Bounds.Contains(x, z) && _heights.TryGetValue(TileKey(x, z), out var tile) ? tile[TileIndex(x, z)] : height[x, z];
+
+        /// <summary>Counts active planned routes whose line crosses ground changed by at least one metre.</summary>
+        public int CountCoveredRoads(Grid<ushort> height, RoadPlan? plan, CancellationToken cancel = default)
+        {
+            if (!HasChanges || plan is null || plan.Roads.IsDefaultOrEmpty) return 0;
+
+            int count = 0;
+            foreach (var road in plan.Roads)
+            {
+                cancel.ThrowIfCancellationRequested();
+                if (!road.Removed && Covers(road)) count++;
+            }
+            return count;
+
+            bool Covers(PlannedRoad road)
+            {
+                if (road.Line.IsDefaultOrEmpty) return false;
+                var start = road.Line[0].ToVector();
+                if (ChangesGround(start)) return true;
+                for (int i = 1; i < road.Line.Length; i++)
+                {
+                    var end = road.Line[i].ToVector();
+                    int steps = (int)MathF.Ceiling(Vector2.Distance(start, end));
+                    for (int step = 1; step <= steps; step++)
+                    {
+                        cancel.ThrowIfCancellationRequested();
+                        if (ChangesGround(Vector2.Lerp(start, end, (float)step / steps))) return true;
+                    }
+                    start = end;
+                }
+                return false;
+            }
+
+            bool ChangesGround(Vector2 point)
+            {
+                int x = (int)Math.Clamp(point.X, 0, height.Width - 1);
+                int z = (int)Math.Clamp(point.Y, 0, height.Height - 1);
+                return Bounds.Contains(x, z)
+                    && Math.Abs(ReadHeight(height, x, z) - height[x, z]) >= World.MetresToHeight(1);
+            }
+        }
 
         public void Apply(World world, EditSession session)
         {

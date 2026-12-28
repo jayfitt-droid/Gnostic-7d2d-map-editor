@@ -167,7 +167,11 @@ public partial class MainWindow : Window
         _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         BridgeOwners CurrentBridges() => new(_projectSettings.Bridges, _projectSettings.Generator?.PlacedRoads);
         _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges };
-        _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
+        _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits)
+        {
+            StoredPrefabs = () => _projectSettings.PrefabFacts,
+            CurrentRoadPlan = () => _projectSettings.Generator?.RoadPlan,
+        };
         InitializeTours();
         _genTools = new GenerateToolController(Map, _vm);
         _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges };
@@ -1202,6 +1206,9 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.TownWarning):
                 AnnounceTownWarning();
                 break;
+            case nameof(MainViewModel.MountainRangeRoadWarning):
+                AnnounceMountainRangeRoadWarning();
+                break;
             case nameof(MainViewModel.SelectedTool):
                 _mountainRangeTools.Cancel(showStatus: true);
                 _tools.EndStroke();
@@ -1512,6 +1519,12 @@ public partial class MainWindow : Window
     {
         if (_vm.HasTownWarning)
             UIElementAutomationPeer.CreatePeerForElement(TownWarningText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    });
+
+    private void AnnounceMountainRangeRoadWarning() => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (_vm.HasMountainRangeRoadWarning)
+            UIElementAutomationPeer.CreatePeerForElement(MountainRangeRoadWarningText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     });
 
     /// <summary>Enter in the deck height box applies it and hands the keyboard back to the map.</summary>
