@@ -61,9 +61,25 @@ public partial class MainWindow
     private static ShortcutKeyKind KindOf(Key key) => key switch
     {
         Key.F1 or Key.F12 => ShortcutKeyKind.Window,
-        Key.PageUp or Key.PageDown or Key.Enter => ShortcutKeyKind.ListKey,
+        Key.Home or Key.PageUp or Key.PageDown or Key.Enter => ShortcutKeyKind.ListKey,
         _ => ShortcutKeyKind.Other,
     };
+
+    private bool HandleViewKey(KeyEventArgs e)
+    {
+        if (e.Handled || e.Key is not (Key.Home or Key.OemPlus or Key.Add or Key.OemMinus or Key.Subtract) ||
+            !_vm.HasWorld || Keyboard.FocusedElement is TextBoxBase or PasswordBox ||
+            FocusPlace().Keeps(KindOf(e.Key))) return false;
+
+        switch (e.Key)
+        {
+            case Key.Home: Map.FitToView(); break;
+            case Key.OemPlus or Key.Add: Map.ZoomIn(); break;
+            case Key.OemMinus or Key.Subtract: Map.ZoomOut(); break;
+        }
+        e.Handled = true;
+        return true;
+    }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)
     {
@@ -94,6 +110,7 @@ public partial class MainWindow
             e.Key is Key.Enter or Key.Space or Key.Left or Key.Right or Key.Up or Key.Down) return;
         // Esc in the preset name editor closes it, also from its Save and Cancel buttons.
         if (e.Key == Key.Escape && (PresetNameEditor.IsKeyboardFocusWithin || TownPresetNameEditor.IsKeyboardFocusWithin)) return;
+        if (HandleViewKey(e)) return;
         if (_vm.IsLandMode && HandleLandKey(e)) return;
         if (AltTurnsOffSnapping(e)) return;
         // Leave typing in text boxes alone.

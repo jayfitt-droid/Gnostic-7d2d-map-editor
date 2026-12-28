@@ -3,7 +3,7 @@ namespace MapEditor.Core.Shortcuts;
 /// <summary>Where the keyboard focus is, for the plain keys that also act on the map.</summary>
 public enum ShortcutFocus
 {
-    /// <summary>The map and every control without keys of its own, such as the toolbar and a closed drop-down.</summary>
+    /// <summary>The map and controls that let these keys reach it, such as the toolbar, closed drop-downs and sliders.</summary>
     Map,
     /// <summary>An open menu or drop-down list.</summary>
     OpenMenu,
@@ -15,11 +15,11 @@ public enum ShortcutFocus
 /// <summary>The kinds of plain keys that the focus can keep from the map.</summary>
 public enum ShortcutKeyKind
 {
-    /// <summary>Tool letters, Q and E, the brackets, Delete, Esc and the rest.</summary>
+    /// <summary>Tool letters, Q and E, the brackets, Delete, Esc, plus, minus and the rest.</summary>
     Other,
     /// <summary>F1 and F12, which act on the whole window.</summary>
     Window,
-    /// <summary>Page Up, Page Down and Enter: they scroll a list and open its row.</summary>
+    /// <summary>Home goes to the top of a list, Page Up and Page Down scroll it, and Enter opens its row.</summary>
     ListKey,
 }
 
