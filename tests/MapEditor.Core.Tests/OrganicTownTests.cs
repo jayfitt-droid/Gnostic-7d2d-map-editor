@@ -533,6 +533,200 @@ public sealed class OrganicTownTests : IDisposable
         Assert.ThrowsAny<OperationCanceledException>(() => draft.Plan(_library, Mixer, BiomeTable.Vanilla, new CancellationToken(canceled: true)));
     }
 
+    // ---- the layers that previews share (#962) ----
+
+    /// <summary>A plan as text to compare, with its main streets and props.</summary>
+    private static List<string> AllOf(OutskirtPlan p) =>
+        [.. Told(p), .. p.MainStreets.SelectMany(s => s.Points).Select(at => $"{at}"), .. p.Parts.Select(o => $"{o.Name} {o.Position} {o.Rotation}")];
+
+    private TownPlan TilesIn(World world, GridRect box, int seed) => TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, box,
+        new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed) { Organic = true });
+
+    /// <summary>Plans outskirts on a full copy of the world, with no draft.</summary>
+    private List<string> OnFullCopy(World world, TownPlan town, GridRect box)
+    {
+        var copy = world.Clone();
+        var session = new EditSession("Test", copy);
+        TownGenerator.Apply(copy, _library, town, session);
+        return AllOf(OutskirtStage.Plan(copy, _library, Mixer, BiomeTable.Vanilla, town.Township, town.Seed, [.. town.Tiles.Select(t => t.Cells)], [box],
+            town.Roads, session, TestContext.Current.CancellationToken, town.AddParts, town.BridgeAreas, town.Ramps)!);
+    }
+
+    /// <summary>A pool with one set of layers, held here so that no garbage collection frees it.</summary>
+    private sealed class HeldLayers
+    {
+        private readonly ushort[] _height;
+        private readonly byte[] _roads, _water;
+        public GroundLayerPool Pool { get; } = new();
+
+        public HeldLayers()
+        {
+            var layers = new GroundLayers(Size);
+            (_height, _roads, _water) = (layers.Height().Data, layers.Roads().Data, layers.Water().Data);
+            Pool.Return(layers);
+        }
+
+        /// <summary>Whether the pool has the set back, with nothing left on it.</summary>
+        public void AssertBackAndEmpty()
+        {
+            var layers = Pool.Take(Size);
+            Assert.Same(_height, layers.Height().Data);
+            Assert.Same(_roads, layers.Roads().Data);
+            Assert.Same(_water, layers.Water().Data);
+            Assert.False(_height.AsSpan().ContainsAnyExcept((ushort)0), "Heights are left");
+            Assert.False(_roads.AsSpan().ContainsAnyExcept((byte)0), "Roads are left");
+            Assert.False(_water.AsSpan().ContainsAnyExcept((byte)0), "Water is left");
+            Pool.Return(layers);
+        }
+    }
+
+    [Fact]
+    public void Previews_on_the_same_layers_plan_what_a_full_copy_of_the_world_gives()
+    {
+        var held = new HeldLayers();
+        var dry = Hills();
+        Run(dry, s => RoadOp.Draw(dry, new RoadPath([new(200, 2025), new(1200, 2025)], RoadType.Asphalt, 6), s, library: _library));
+        var wet = dry.Clone();
+        wet.Water = new Grid<byte>(Size, Size);
+        for (int z = Box.Z0; z < Box.Z1; z++) wet.Water.Row(z)[(Box.X1 - 150)..Box.X1].Fill(120);
+        var roadless = Hills();
+        roadless.Roads = null;
+        var beside = new GridRect(1900, 1700, 2950, 2750);
+
+        var onWet = Preview(wet, Box, 4);
+        Assert.NotEqual(onWet, Preview(dry, Box, 4));
+        Preview(dry, Box, 1);
+        Preview(roadless, Box, 4);
+        Preview(dry, beside, 5);
+        // One that fails after the tiles are in, and one that is stopped before the second town.
+        var failing = new OutskirtDraft(wet, TilesIn(wet, Box, 4), Box) { Layers = held.Pool };
+        Assert.ThrowsAny<Exception>(() => failing.Plan(_library, null!, BiomeTable.Vanilla, TestContext.Current.CancellationToken));
+        held.AssertBackAndEmpty();
+        Assert.Equal(onWet, Preview(wet, Box, 4));
+        var (_, stages) = Stages(dry, organic: true);
+        IReadOnlyList<PlannedTown> towns = [];
+        Run(dry, s => towns = stages.ReplanTowns(s).Result.Towns);
+        using var stop = new CancellationTokenSource();
+        var draft = stages.DraftOutskirts(towns)!;
+        draft.Layers = held.Pool;
+        Assert.ThrowsAny<OperationCanceledException>(() => draft.Plan(new StopAtFirst(stop), stop.Token));
+        held.AssertBackAndEmpty();
+        Preview(dry, Box, 4);
+
+        List<string> Preview(World world, GridRect box, int seed)
+        {
+            var town = TilesIn(world, box, seed);
+            var plan = AllOf(new OutskirtDraft(world, town, box) { Layers = held.Pool }.Plan(_library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken)!);
+            Assert.NotEmpty(plan);
+            Assert.Equal(OnFullCopy(world, town, box), plan);
+            held.AssertBackAndEmpty();
+            return plan;
+        }
+    }
+
+    private sealed class StopAtFirst(CancellationTokenSource stop) : IProgress<(PlannedTown Town, OutskirtPlan Outskirts)>
+    {
+        public void Report((PlannedTown Town, OutskirtPlan Outskirts) value) => stop.Cancel();
+    }
+
+    [Fact]
+    public void The_map_plans_the_same_streets_again_on_the_same_layers()
+    {
+        var held = new HeldLayers();
+        var world = Hills();
+        var first = Shows(3);
+        Assert.NotEqual(first, Shows(2));
+        Assert.Equal(first, Shows(3));
+
+        List<string> Shows(int seed)
+        {
+            var (_, stages) = Stages(world, organic: true, seed);
+            IReadOnlyList<PlannedTown> towns = [];
+            Run(world, s => towns = stages.ReplanTowns(s).Result.Towns);
+            var shown = new Shown();
+            var draft = stages.DraftOutskirts(towns)!;
+            draft.Layers = held.Pool;
+            draft.Plan(shown, TestContext.Current.CancellationToken);
+            held.AssertBackAndEmpty();
+
+            var copy = world.Clone();
+            var session = new EditSession("Test", copy);
+            foreach (var town in towns) TownGenerator.Apply(copy, _library, town.Plan, session);
+            var whole = new List<string>();
+            foreach (var town in towns.Where(TownsDraft.HasOutskirts))
+            {
+                var plan = OutskirtStage.Plan(copy, _library, Mixer, BiomeTable.Vanilla, town.Plan.Township, town.Site.Seed,
+                    [.. town.Plan.Tiles.Select(t => t.Cells)], TownsDraft.LandOf(town.Site), [], session, TestContext.Current.CancellationToken)!;
+                whole.AddRange(AllOf(plan));
+                OutskirtBuilder.Apply(copy, _library, plan, session);
+            }
+            Assert.NotEmpty(whole);
+            List<string> all = [.. shown.Towns.SelectMany(t => AllOf(t.Outskirts))];
+            Assert.Equal(whole, all);
+            return all;
+        }
+    }
+
+    [Fact]
+    public void A_set_of_layers_is_never_used_twice_at_once_and_only_for_its_own_map_size()
+    {
+        var pool = new GroundLayerPool();
+        var ground = new GroundCopy(TestWorlds.Flat(512, 60, roads: true), [new(100, 100, 200, 200)], 10);
+        var other = new GroundCopy(TestWorlds.Flat(1024, 60, roads: true), [new(100, 100, 200, 200)], 10);
+        var first = ground.Open(pool, TestContext.Current.CancellationToken);
+        var second = ground.Open(pool, TestContext.Current.CancellationToken);
+        var (cells, more) = (first.World.Height.Data, second.World.Height.Data);
+        Assert.NotSame(cells, more);
+        second.Dispose();
+        first.Dispose();
+        // Again, so that a set can't get to two plans.
+        second.Dispose();
+
+        using (var next = ground.Open(pool, TestContext.Current.CancellationToken))
+        {
+            Assert.Same(cells, next.World.Height.Data);
+            using var beside = ground.Open(pool, TestContext.Current.CancellationToken);
+            Assert.NotSame(cells, beside.World.Height.Data);
+        }
+        using (var bigger = other.Open(pool, TestContext.Current.CancellationToken)) Assert.Equal(1024 * 1024, bigger.World.Height.Data.Length);
+        GC.KeepAlive(more);
+    }
+
+    [Fact]
+    public void Layers_that_could_not_be_cleared_are_not_used_again()
+    {
+        var pool = new GroundLayerPool();
+        var ground = new GroundCopy(TestWorlds.Flat(512, 60, roads: true), [new(100, 100, 200, 200)], 10);
+        var lease = ground.Open(pool, TestContext.Current.CancellationToken);
+        var cells = lease.World.Height.Data;
+        lease.Session.TouchState(this, () => null, _ => throw new InvalidOperationException());
+        lease.Dispose();
+
+        using var next = ground.Open(pool, TestContext.Current.CancellationToken);
+        Assert.NotSame(cells, next.World.Height.Data);
+    }
+
+    [Fact]
+    public void A_dry_copy_has_no_water_layer_and_gives_the_same_plan()
+    {
+        var world = Hills();
+        world.Water = new Grid<byte>(Size, Size);
+        world.Water[Box.X1 + 1000, Box.Z1 + 1000] = 100;
+        var held = new HeldLayers();
+
+        using (var dry = new GroundCopy(world, [Box], OutskirtDraft.Margin).Open(held.Pool, TestContext.Current.CancellationToken)) Assert.Null(dry.World.Water);
+        // Taking a town down can fill a lake's dry ground.
+        using (var kept = new GroundCopy(world, [Box], OutskirtDraft.Margin, fillsWater: true).Open(held.Pool, TestContext.Current.CancellationToken)) Assert.NotNull(kept.World.Water);
+        using (var wet = new GroundCopy(world, [new(Box.X0, Box.Z0, Box.X1 + 1100, Box.Z1 + 1100)], 0).Open(held.Pool, TestContext.Current.CancellationToken))
+            Assert.Equal(100, wet.World.Water![Box.X1 + 1000, Box.Z1 + 1000]);
+
+        var town = TilesIn(world, Box, 4);
+        var plan = new OutskirtDraft(world, town, Box) { Layers = held.Pool }.Plan(_library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken)!;
+        Assert.NotEmpty(plan.Lots);
+        Assert.Equal(OnFullCopy(world, town, Box), AllOf(plan));
+        held.AssertBackAndEmpty();
+    }
+
     [Fact]
     public void Generated_towns_and_highways_keep_off_a_drawn_town_until_it_is_deleted()
     {

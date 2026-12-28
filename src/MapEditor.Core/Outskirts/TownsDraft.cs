@@ -15,6 +15,9 @@ public sealed class TownsDraft
     /// <summary>As in <see cref="OutskirtDraft"/>.</summary>
     private static readonly Lock OneAtATime = new();
 
+    /// <inheritdoc cref="OutskirtDraft.Layers"/>
+    internal GroundLayerPool Layers { get; set; } = GroundLayerPool.Shared;
+
     private readonly GeneratorData _data;
     private readonly IReadOnlyList<PlannedTown> _towns;
     private readonly IReadOnlyList<PrefabInstance> _groups;
@@ -26,7 +29,8 @@ public sealed class TownsDraft
         _data = data;
         _towns = towns;
         _groups = groups;
-        _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin);
+        _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin,
+            fillsWater: towns.Any(t => t.Plan.Replaced.Count > 0));
     }
 
     internal static bool HasOutskirts(PlannedTown town) => town.Site.Land is not null && town.Plan.Tiles.Count > 0;
@@ -39,13 +43,16 @@ public sealed class TownsDraft
     /// <exception cref="OperationCanceledException"/>
     public void Plan(IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel = default)
     {
-        lock (OneAtATime) Plan(_ground.Open(cancel), planned, cancel);
+        lock (OneAtATime)
+        {
+            using var ground = _ground.Open(Layers, cancel);
+            Plan(ground.World, ground.Session, planned, cancel);
+        }
     }
 
-    private void Plan(World world, IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel)
+    private void Plan(World world, EditSession session, IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel)
     {
         world.Prefabs.AddRange(_groups);
-        var session = new EditSession("Plan outskirts", world);
         foreach (var town in _towns)
         {
             cancel.ThrowIfCancellationRequested();
