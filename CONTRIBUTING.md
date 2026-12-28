@@ -26,6 +26,7 @@ CI also starts the editor and fails if it doesn't come up cleanly (`build/smoke-
 - **Any in-place grid change outside an `EditSession` must call `Grid.BeforeChange` first.** Autosave holds the layers by reference (`WorldSnapshot`) and relies on it to keep the old cells.
 - **Prefabs are written in the game's ground-level form** (Y at ground level, `y_is_groundlevel="true"`), via `GroundLevel.ForFile`. Prefabs the library doesn't know keep the form they were read in.
 - **Never break `.7dmap` saves.** Old projects must still load: bump `ProjectStore.FormatVersion` and migrate in Load. Most saved enums are stored as numbers: only add members at the end, never reorder or remove. Enums marked `JsonStringEnumConverter` (`GeneratorStage`, `FeatureKind`, `HighwayKind`, `LandShapeKind`, `MapEdge`, `OutskirtMethod`) are stored by name: never rename a member. `SaveCompatibilityTests` loads a sample save from each release.
+- **Put new text for localized windows in** `src/MapEditor.Core/Localization/Strings.resx`. Use the keys to look up display text. Never use them as visible text or save them. Build with `dotnet build src/MapEditor.App -p:TestLanguage=true` to include the test language.
 - **Game behaviour is reimplemented, never copied.** Game assets are read from the user's install at runtime, never bundled.
 
 ## Pull requests

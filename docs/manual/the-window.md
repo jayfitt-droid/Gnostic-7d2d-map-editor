@@ -163,7 +163,17 @@ Type in **Find a setting** to search all sections, and click a result to go to i
 | **Game Link** | Explained on [Game Link](game-link.md) | |
 | **Prefabs** | **Use prefabs from Mods** (saved for each game folder) | On |
 | **Prefabs** | **Use prefabs from LocalPrefabs** (saved for each game folder) | On |
+| **Appearance** | **Language** | **Windows language (English)** |
 | **Appearance** | Theme and colours | |
+
+### Change the language
+
+Only English is available now. The manual is in English.
+
+1. Open **Edit > Settings... > Appearance**.
+2. Under **Language**, choose **Windows language (English)** or **English**.
+
+Your choice is saved at once. If it changes the editor language, choose **Restart now** or **Later**. Gnostic uses the new language the next time it opens.
 
 ### Good to know: Settings
 
