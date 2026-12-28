@@ -121,12 +121,14 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 | **Ridge spacing** | Distance between ridges in a mountain range, from 100 to 2000 m. | 400 m |
 | **Roughness** | Amount of small detail, from 0 to 100. | 35 |
 | **Craggy peaks** | How sharp the peaks are, from 0 to 100. | 35 |
+| **Side slope** | How steep the ground can be beside built roads, from 33° to 75°. Choose a higher value for a narrower pass. | 33° |
 | **Seed** and **Re-roll** | Controls random variation. Click **Re-roll** for a new seed. | 1 |
 
 ### Good to know: Mountain range
 
 - **Outline:** The range adds to the existing ground and leaves the traced outline at its old height.
 - **Protected ground:** Ground under roads, bridges, prefabs and water keeps its height, and so does the whole site of a placed POI group. A range slopes down to that ground, while a basin slopes up to it.
+- **Side slope:** This setting applies only beside roads that are already built. Ground beside bridges, prefabs, group sites and water always has a gentle slope, also when a road is near.
 - **Basin depth limit:** A basin does not go below 5 m. Its bottom rounds off near that height.
 
 ## Paint biome
