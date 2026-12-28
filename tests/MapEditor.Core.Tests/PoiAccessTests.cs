@@ -4,8 +4,12 @@ using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Tests;
 
-public sealed class PoiAccessTests
+public sealed class PoiAccessTests : IDisposable
 {
+    private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-access-").FullName;
+
+    public void Dispose() => Directory.Delete(_dir, recursive: true);
+
     private static readonly Dictionary<int, string> Names = new()
     {
         [1] = "terrForestGround", [2] = "terrAsphalt", [3] = "terrGravel", [4] = "terrConcrete",
@@ -99,6 +103,65 @@ public sealed class PoiAccessTests
         Assert.Empty(PoiAccess.Find(blocks, -1, 2));
         var entrance = Assert.Single(PoiAccess.Find(blocks, -1, 2, [(10, 14)]));
         Assert.Equal((10, 14), (entrance.X0, entrance.X1));
+    }
+
+    /// <summary>Writes a POI and its sidecar, whose front faces south, and loads the folder as the game data is loaded.</summary>
+    private PrefabLibrary Load(string row, int yOffset = -1, string markers = "")
+    {
+        Write(_dir, "edited_poi", Blocks(Rows(12, row)));
+        File.WriteAllText(Path.Combine(_dir, "edited_poi.xml"), $"""
+            <prefab>
+              <property name="PrefabSize" value="{row.Length}, 3, 12" />
+              <property name="YOffset" value="{yOffset}" />
+              <property name="RotationToFaceNorth" value="2" />
+              {markers}
+            </prefab>
+            """);
+        return PrefabLibrary.Load([_dir]);
+    }
+
+    private static IReadOnlyList<CarEntrance> Entrances(PrefabLibrary library) => PoiAccess.Entrances(library.Find("edited_poi")!);
+
+    [Fact]
+    public void An_edited_POI_has_its_new_entrances_when_the_game_data_is_loaded_again()
+    {
+        var before = Load("...aaaa.............");
+        PoiAccess.ReadAll(before);
+        Assert.Equal(3, Assert.Single(Entrances(before)).X0);
+
+        var after = Load("............gggg....").ForGenerator(PrefabSources.Game);
+        PoiAccess.ReadAll(after);
+        var entrance = Assert.Single(Entrances(after));
+        Assert.Equal((12, 16, RoadType.Gravel), (entrance.X0, entrance.X1, entrance.Surface));
+    }
+
+    [Fact]
+    public void An_edited_sidecar_counts_when_the_game_data_is_loaded_again()
+    {
+        const string Concrete = "cccccccccccccccccccc";
+        Assert.Empty(Entrances(Load(Concrete)));
+
+        var entrance = Assert.Single(Entrances(Load(Concrete, markers: """
+            <property name="POIMarkerSize" value="4, 1, 4" />
+            <property name="POIMarkerStart" value="10, 0, -4" />
+            <property name="POIMarkerType" value="PartSpawn" />
+            <property name="POIMarkerPartToSpawn" value="part_driveway" />
+            """)));
+        Assert.Equal((10, 14), (entrance.X0, entrance.X1));
+
+        Assert.Single(Entrances(Load("...aaaa.............")));
+        Assert.Empty(Entrances(Load("...aaaa.............", yOffset: -2)));
+    }
+
+    [Fact]
+    public void Entrances_are_read_once_for_each_load_of_the_game_data()
+    {
+        var library = Load("...aaaa.............");
+        var first = Entrances(library);
+
+        Assert.Single(first);
+        Assert.Same(first, Entrances(library));
+        Assert.Same(first, Entrances(library.ForGenerator(PrefabSources.Game)));
     }
 
     /// <summary>Writes a prefab's .tts and .blocks.nim, so its entrances can be read as the game's are.</summary>

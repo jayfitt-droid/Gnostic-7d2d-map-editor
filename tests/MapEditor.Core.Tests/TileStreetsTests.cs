@@ -113,6 +113,46 @@ public sealed class TileStreetsTests : IDisposable
         Assert.False(TileStreets.OffCentre(Unread("broken"), Shape("intersection")));
     }
 
+    /// <summary>Writes a street tile and its sidecar, and loads the folder as the game data is loaded.</summary>
+    private PrefabLibrary Load(Func<int, int, int> block, int rotation = 0)
+    {
+        Tile("rwg_tile_edited", block);
+        File.WriteAllText(Path.Combine(_dir, "rwg_tile_edited.xml"), $"""
+            <prefab>
+              <property name="PrefabSize" value="150, 1, 150" />
+              <property name="RotationToFaceNorth" value="{rotation}" />
+              <property name="Tags" value="streettile" />
+            </prefab>
+            """);
+        return PrefabLibrary.Load([_dir]);
+    }
+
+    private static IReadOnlyList<float?> Offsets(PrefabLibrary library) => TileStreets.Offsets(library.Find("rwg_tile_edited")!);
+
+    [Fact]
+    public void An_edited_tile_has_its_new_streets_when_the_game_data_is_loaded_again()
+    {
+        Assert.Equal([11f, 0f, 11f, 0f], Offsets(Load(Cross(11))));
+
+        var after = Load(Cross(0)).ForGenerator(PrefabSources.Game);
+        Assert.Equal([0f, 0f, 0f, 0f], Offsets(after));
+        Assert.False(TileStreets.OffCentre(after.Find("rwg_tile_edited")!, Shape("intersection")));
+
+        // Only the sidecar changes: the tile is turned.
+        Assert.Equal([11f, 0f, 11f, 0f], Offsets(Load(Cross(11))));
+        Assert.Equal([0f, 11f, 0f, 11f], Offsets(Load(Cross(11), rotation: 1)));
+    }
+
+    [Fact]
+    public void Streets_are_read_once_for_each_load_of_the_game_data()
+    {
+        var library = Load(Cross(11));
+        var first = Offsets(library);
+
+        Assert.Same(first, Offsets(library));
+        Assert.Same(first, Offsets(library.ForGenerator(PrefabSources.Game)));
+    }
+
     private static readonly RwgMixer Mixer = RwgMixer.Parse(System.Xml.Linq.XDocument.Parse("""
         <rwgmixer>
           <world><property name="world_size" value="0,99999"/><property class="town"><property name="tiles" value="1,40"/></property></world>

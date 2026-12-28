@@ -1,4 +1,4 @@
-using System.Collections.Concurrent;
+using System.Runtime.CompilerServices;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.GameData;
@@ -48,14 +48,18 @@ public static class PoiAccess
     private static readonly string[] Passable =
         ["roadpaint", "grass", "newspaper", "rubbish", "questrallymarker", "decal", "paperdecor"];
 
-    private static readonly ConcurrentDictionary<string, IReadOnlyList<CarEntrance>> Cache = new(StringComparer.OrdinalIgnoreCase);
+    // Keyed by the object, not the path: each load of the game data makes new ones, so an edited POI is read again (#959).
+    private static readonly ConditionalWeakTable<PrefabInfo, IReadOnlyList<CarEntrance>> Cache = new();
 
     /// <summary>The POI's car entrances from the left end of its front to the right; empty when a car can't get in, or its blocks can't be read.</summary>
     public static IReadOnlyList<CarEntrance> Entrances(PrefabInfo info) =>
-        Cache.GetOrAdd(Path.Combine(info.Folder, info.Name + ".tts"),
-            path => PrefabBlocks.Read(path) is { } blocks ? Find(blocks, info.YOffset, info.FrontDirection(0), Driveways(info)) : []);
+        Cache.GetValue(info, static poi => PrefabBlocks.Read(Path.Combine(poi.Folder, poi.Name + ".tts")) is { } blocks
+            ? Find(blocks, poi.YOffset, poi.FrontDirection(0), Driveways(poi)) : []);
 
-    /// <summary>Reads every POI's entrances ahead. That takes a second or two the first time, and next to nothing after that.</summary>
+    /// <summary>
+    /// Reads every POI's entrances ahead. That takes a second or two the first time after the game data is loaded, and
+    /// next to nothing after that.
+    /// </summary>
     public static void ReadAll(PrefabLibrary library) =>
         Parallel.ForEach(library.All.Where(p => !p.IsStreetTile && !p.IsPart && !p.IsInternal), static p => Entrances(p));
 
