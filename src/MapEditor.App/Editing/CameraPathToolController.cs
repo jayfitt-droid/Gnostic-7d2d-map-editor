@@ -21,6 +21,7 @@ public sealed partial class CameraPathToolController : ObservableObject
     private readonly Func<CameraPathList> _paths;
     private readonly Action _changed;
     private readonly Action _updatePlay;
+    private readonly Action<Rect> _showArea;
     private const double LineGrabPixels = 6;
     private int? _selected;
     // The other paths with their lines. Null after a change: a drag must not build them again on each move.
@@ -33,13 +34,14 @@ public sealed partial class CameraPathToolController : ObservableObject
     private Point? _dragPoint;
 
     public CameraPathToolController(MapView map, MainViewModel vm, Func<CameraPathList> paths,
-        Action changed, Action updatePlay)
+        Action changed, Action updatePlay, Action<Rect> showArea)
     {
         _map = map;
         _vm = vm;
         _paths = paths;
         _changed = changed;
         _updatePlay = updatePlay;
+        _showArea = showArea;
         _choices = CurrentChoices();
         map.ToolInput += OnToolInput;
     }
@@ -66,7 +68,7 @@ public sealed partial class CameraPathToolController : ObservableObject
         set
         {
             // The picker sends null while its items change.
-            if (value is not null) Select(value.Path);
+            if (value is not null && Select(value.Path)) ShowOnMap();
         }
     }
 
@@ -95,9 +97,19 @@ public sealed partial class CameraPathToolController : ObservableObject
     }
 
     /// <summary>Selects another path. This is not an edit: the project keeps its saved state.</summary>
-    public void Select(CameraPathSettings path)
+    /// <returns>False if the path was already selected, or can't be selected now.</returns>
+    public bool Select(CameraPathSettings path)
     {
-        if (CanEdit && _paths().Select(path)) ResetSelection();
+        if (!CanEdit || !_paths().Select(path)) return false;
+        ResetSelection();
+        return true;
+    }
+
+    /// <summary>Moves the map to show the whole selected path. A path with no points leaves the view alone.</summary>
+    public void ShowOnMap()
+    {
+        if (CanEdit && _map.Renderer?.World is { } world && GameLinkFlightPath.MapBounds(world, Settings) is var (min, max))
+            _showArea(new Rect(new Point(min.X, min.Y), new Point(max.X, max.Y)));
     }
 
     public void AddPath()

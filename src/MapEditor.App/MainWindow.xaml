@@ -5159,7 +5159,8 @@
                                 <StackPanel Margin="12,14,12,15" IsEnabled="{Binding DataContext.CanUseToolOptions, RelativeSource={RelativeSource AncestorType=Window}}">
                                     <TextBlock Text="Path" Style="{StaticResource ToolPanelPickerLabel}" />
                                     <ComboBox Style="{StaticResource ToolPanelPicker}" ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
-                                              ToolTip="{Binding SelectedChoice.Name}" DropDownClosed="CameraPathPicker_DropDownClosed" AutomationProperties.Name="Path">
+                                              ToolTip="{Binding SelectedChoice.Name}" DropDownClosed="CameraPathPicker_DropDownClosed" AutomationProperties.Name="Path"
+                                              PreviewMouseLeftButtonUp="CameraPathPicker_PreviewMouseLeftButtonUp" PreviewKeyDown="CameraPathPicker_PreviewKeyDown">
                                         <ComboBox.ItemTemplate>
                                             <DataTemplate>
                                                 <TextBlock Text="{Binding Name}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
