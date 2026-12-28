@@ -3,6 +3,7 @@ using System.Windows;
 using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -33,6 +34,7 @@ public sealed class MountainRangeToolController
     }
 
     public Func<IReadOnlyList<StoredPrefabInfo>>? StoredPrefabs { get; init; }
+    public Func<RoadPlan?>? CurrentRoadPlan { get; init; }
 
     public World? World
     {
@@ -132,13 +134,15 @@ public sealed class MountainRangeToolController
             var settings = new MountainRangeSettings(_vm.MountainRangeType, _vm.MountainRangeFoothills, _vm.MountainRangeHeight,
                 _vm.MountainRangeSlopeWidth, _vm.MountainRangeRidgeSpacing, _vm.MountainRangeRoughness, _vm.MountainRangeCraggyPeaks,
                 _vm.MountainRangeSeed, _vm.MountainRangeRoadSideSlope);
-            var preview = await Task.Run(() =>
+            var plan = CurrentRoadPlan?.Invoke();
+            var (preview, coveredRoads) = await Task.Run(() =>
             {
                 var delta = MountainRange.Plan(prepared.Outline, settings, cancel);
                 lock (_worldReadLock)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    return MountainRange.Prepare(world, prepared, delta, cancel);
+                    var patch = MountainRange.Prepare(world, prepared, delta, cancel);
+                    return (patch, patch.CountCoveredRoads(world.Height, plan, cancel));
                 }
             }, cancel);
             if (cancel.IsCancellationRequested || _vm.IsBusy) return;
@@ -146,6 +150,7 @@ public sealed class MountainRangeToolController
             _planning = null;
             _preview = preview;
             _map.ShowMountainRangePreview(preview.HasChanges ? preview : null);
+            _vm.MountainRangeRoadWarning = ToolCardText.MountainRangeRoadWarning(coveredRoads);
             if (_buildWhenReady) Accept();
             else _vm.Status = "Press Enter to build the range or Esc to cancel.";
         }
@@ -225,6 +230,7 @@ public sealed class MountainRangeToolController
         IsDragging = false;
         _outline.Clear();
         _trace.Clear();
+        _vm.MountainRangeRoadWarning = "";
         UpdateButtons();
         _map.ShowMountainRangeTrace(null);
         _map.ShowMountainRangePreview(null);

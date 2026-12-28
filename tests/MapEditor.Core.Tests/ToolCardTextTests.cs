@@ -70,6 +70,15 @@ public class ToolCardTextTests
             ToolCardText.TownWarning(0, ["no gateway district in rwgmixer.xml", "no traders"]));
 
     [Fact]
+    public void Mountain_range_warning_describes_what_happens_to_planned_roads()
+    {
+        Assert.Equal("This range covers a planned road. The road plan stays as it is, and Build roads will lay the road over the new ground. To keep a gap, build the roads first.",
+            ToolCardText.MountainRangeRoadWarning(1));
+        Assert.Equal("This range covers 2 planned roads. The road plan stays as it is, and Build roads will lay them over the new ground. To keep a gap, build the roads first.",
+            ToolCardText.MountainRangeRoadWarning(2));
+    }
+
+    [Fact]
     public void Bridge_facts_give_pieces_length_direction_and_deck()
     {
         var facts = ToolCardText.BridgeFacts(new BridgeLine(AlongZ: true, 100, 200, 14), 38);

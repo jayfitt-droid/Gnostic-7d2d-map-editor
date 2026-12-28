@@ -348,6 +348,9 @@ public sealed partial class MainViewModel : ObservableObject
     /// <summary>What Mountain range's buttons can act on: a traced range (also while its preview is planned), or any trace.</summary>
     [ObservableProperty] private bool _canBuildMountainRange;
     [ObservableProperty] private bool _canCancelMountainRange;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMountainRangeRoadWarning))] private string _mountainRangeRoadWarning = "";
+    public bool HasMountainRangeRoadWarning => MountainRangeRoadWarning.Length > 0;
+
     private static readonly MountainRangeSettings DefaultMountainRange = new();
     [ObservableProperty] private MountainRangeType _mountainRangeType = DefaultMountainRange.Type;
     [ObservableProperty] private MountainRangeFoothills _mountainRangeFoothills = DefaultMountainRange.Foothills;

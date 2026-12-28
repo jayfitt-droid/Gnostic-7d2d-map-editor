@@ -4673,6 +4673,15 @@
                 <Style x:Key="ToolPanelRoadItem" TargetType="ListBoxItem" BasedOn="{StaticResource ToolPanelListItem}">
                     <Setter Property="AutomationProperties.Name" Value="{Binding Label}" />
                 </Style>
+                <Style x:Key="ToolPanelWarning" TargetType="Border">
+                    <Setter Property="Margin" Value="10,6,10,0" />
+                    <Setter Property="CornerRadius" Value="6" />
+                    <Setter Property="BorderThickness" Value="1" />
+                    <Setter Property="MaxHeight" Value="132" />
+                    <Setter Property="Visibility" Value="Collapsed" />
+                    <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
+                    <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                </Style>
                 <Style x:Key="ToolPanelDot" TargetType="Ellipse">
                     <Setter Property="Width" Value="13" />
                     <Setter Property="Height" Value="13" />
@@ -4792,12 +4801,9 @@
                     </StackPanel>
                 </Border>
                 <!-- Town's warnings, over its buttons; a long one scrolls by itself. -->
-                <Border x:Name="TownWarningBox" DockPanel.Dock="Bottom" Margin="10,6,10,0" CornerRadius="6" BorderThickness="1" MaxHeight="132">
+                <Border x:Name="TownWarningBox" DockPanel.Dock="Bottom">
                     <Border.Style>
-                        <Style TargetType="Border">
-                            <Setter Property="Visibility" Value="Collapsed" />
-                            <Setter Property="Background" Value="{DynamicResource SystemFillColorCautionBackgroundBrush}" />
-                            <Setter Property="BorderBrush" Value="{DynamicResource SystemFillColorCautionBrush}" />
+                        <Style TargetType="Border" BasedOn="{StaticResource ToolPanelWarning}">
                             <Style.Triggers>
                                 <DataTrigger Binding="{Binding TownWarningCritical}" Value="True">
                                     <Setter Property="Background" Value="{DynamicResource SystemFillColorCriticalBackgroundBrush}" />
@@ -4830,6 +4836,31 @@
                                 </Path.Style>
                             </Path>
                             <TextBlock x:Name="TownWarningText" Text="{Binding TownWarning}" TextWrapping="Wrap" FontSize="12"
+                                       Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                        </DockPanel>
+                    </ScrollViewer>
+                </Border>
+                <!-- Mountain range over planned roads (#987). -->
+                <Border x:Name="MountainRangeRoadWarningBox" DockPanel.Dock="Bottom">
+                    <Border.Style>
+                        <Style TargetType="Border" BasedOn="{StaticResource ToolPanelWarning}">
+                            <Style.Triggers>
+                                <MultiDataTrigger>
+                                    <MultiDataTrigger.Conditions>
+                                        <Condition Binding="{Binding IsMountainRangeTool}" Value="True" />
+                                        <Condition Binding="{Binding HasMountainRangeRoadWarning}" Value="True" />
+                                    </MultiDataTrigger.Conditions>
+                                    <Setter Property="Visibility" Value="Visible" />
+                                </MultiDataTrigger>
+                            </Style.Triggers>
+                        </Style>
+                    </Border.Style>
+                    <ScrollViewer Focusable="False" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="8,7">
+                        <DockPanel>
+                            <Path DockPanel.Dock="Left" Width="16" Height="16" Margin="0,1,8,0" VerticalAlignment="Top"
+                                  Style="{StaticResource IconPath}" Data="{x:Static local:Icons.ActivityIssues}"
+                                  Stroke="{DynamicResource SystemFillColorCautionBrush}" />
+                            <TextBlock x:Name="MountainRangeRoadWarningText" Text="{Binding MountainRangeRoadWarning}" TextWrapping="Wrap" FontSize="12"
                                        Foreground="{DynamicResource TextFillColorPrimaryBrush}" AutomationProperties.LiveSetting="Polite" />
                         </DockPanel>
                     </ScrollViewer>

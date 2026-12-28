@@ -90,6 +90,13 @@ public static class ToolCardText
         return (all.Length == 0 ? "" : char.ToUpperInvariant(all[0]) + all[1..], false);
     }
 
+    public static string MountainRangeRoadWarning(int roads) => roads switch
+    {
+        0 => "",
+        1 => "This range covers a planned road. The road plan stays as it is, and Build roads will lay the road over the new ground. To keep a gap, build the roads first.",
+        _ => $"This range covers {roads} planned roads. The road plan stays as it is, and Build roads will lay them over the new ground. To keep a gap, build the roads first.",
+    };
+
     public static IReadOnlyList<IReadOnlyList<FactRun>> BridgeFacts(BridgeLine line, int deckLevel) =>
     [
         [
