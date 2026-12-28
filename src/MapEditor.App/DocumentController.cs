@@ -91,6 +91,8 @@ internal sealed class DocumentController
         ClosePending = _closeWhenIdle,
         ConfirmingClose = _confirmingClose,
         CloseConfirmed = CloseConfirmed,
+        DialogOpen = _host.DialogOpen,
+        GameLinkRunning = _host.GameLinkRunning,
     };
 
     // ---- new / open --------------------------------------------------------

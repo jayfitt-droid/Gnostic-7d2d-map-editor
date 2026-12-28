@@ -50,6 +50,12 @@ internal interface IDocumentHost
     /// <summary>The old playtest save is being backed up and deleted before the game starts a new one (#395).</summary>
     bool PlaytestSaveStepRunning { get; }
 
+    /// <summary>A modal dialog, message box or file picker is open.</summary>
+    bool DialogOpen { get; }
+
+    /// <summary>A Game Link action, or the wait for the game after an export, is under way.</summary>
+    bool GameLinkRunning { get; }
+
     /// <summary>The layouts the game still holds for exported folders (#245).</summary>
     GameLinkLoadedLayouts LoadedLayouts { get; }
 

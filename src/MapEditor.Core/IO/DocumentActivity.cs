@@ -64,6 +64,12 @@ public readonly record struct DocumentActivity
     /// <summary>The user already agreed to close (or restart), so the close asks nothing more.</summary>
     public bool CloseConfirmed { get; init; }
 
+    /// <summary>A modal dialog, message box or file picker is open. Back Up, Restore and Package work inside theirs (#960).</summary>
+    public bool DialogOpen { get; init; }
+
+    /// <summary>A Game Link action, or the wait for the game after an export, is under way.</summary>
+    public bool GameLinkRunning { get; init; }
+
     /// <summary>
     /// New, Open, Open World Folder and Open Recent are available: not while one is open or work runs. In Land mode
     /// they ask about unsaved changes, which include the drawing (#506).
@@ -108,4 +114,14 @@ public readonly record struct DocumentActivity
 
     /// <summary>An update can be installed: no work runs, no file question is open, and the editor isn't closing.</summary>
     public bool CanInstallUpdate => !Busy && !Autosaving && !PlaytestSaveStep && !Opening && !ClosePending && !ConfirmingClose;
+
+    /// <summary>The update question can open now: it would not cover a dialog or interrupt drawing or work (#960).</summary>
+    public bool CanAskToUpdate => CanInstallUpdate && !DialogOpen && !GameLinkRunning && !Gesture && !LandMode;
+
+    /// <summary>
+    /// The editor can restart into a downloaded update without cutting off work. This ignores <see cref="Busy"/>,
+    /// because the update itself holds the busy state.
+    /// </summary>
+    public bool CanRestartToUpdate =>
+        !Opening && !Autosaving && !PlaytestSaveStep && !DialogOpen && !GameLinkRunning && !ConfirmingClose;
 }
