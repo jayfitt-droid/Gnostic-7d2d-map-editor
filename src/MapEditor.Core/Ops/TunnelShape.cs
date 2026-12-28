@@ -20,7 +20,7 @@ public sealed record TunnelPiece(string Name, int X, int Y, int Z, PrefabFile Fi
 public static class TunnelShape
 {
     /// <summary>The start of every piece's name. A hash of the content follows, so a changed tunnel gets new names.</summary>
-    public const string NamePrefix = "gnostic_tunnel_";
+    public const string NamePrefix = TunnelPrefabs.NamePrefix;
 
     /// <summary>The bottom of a box lies this far above the ground level the game keeps for it.</summary>
     public const int YOffset = -1;
@@ -78,14 +78,14 @@ public static class TunnelShape
             for (int x = cells.X0; x < cells.X1; x++)
             {
                 var (part, portal) = layout.At(x, z);
-                var (floor, offset) = part == TunnelPart.None ? default : layout.Road(x, z, portal);
+                var road = part == TunnelPart.None ? default : layout.Road(x, z, portal);
                 // The outer row of the portal's wall lies in front of the mountain.
                 bool outer = portal is not null && (portal.Opening.AlongZ ? z : x) == portal.Opening.OuterRow;
                 for (int k = 0; k < file.Size.Y; k++)
                 {
                     var (type, density) = k < TunnelLayout.BaseLayers ? (Concrete, (sbyte)0)
                         : part == TunnelPart.None ? (Keep, (sbyte)0)
-                        : Block(layout, part, portal, outer, floor, offset, box.Bottom + k);
+                        : Block(layout, part, portal, outer, road, box.Bottom + k);
                     file.Set(x - cells.X0, k, z - cells.Z0, type, density);
                 }
             }
@@ -93,17 +93,20 @@ public static class TunnelShape
     }
 
     private static (int Type, sbyte Density) Block(TunnelLayout layout, TunnelPart part, TunnelPortal? portal, bool outer,
-        double floor, double offset, int y)
+        (double Floor, double Offset, double Nearest) road, int y)
     {
+        var (floor, offset, nearest) = road;
         double half = layout.Half;
         int surface = TunnelLayout.SurfaceBlock(floor);
         double share = floor + 0.5 - surface; // How much of the surface block the ground fills, as in the game's own ground.
-        if (part == TunnelPart.Jamb && y >= surface - 1 && y < portal!.Beam)
+        // Behind the wall, what lies beside the road is concrete from the ground to the top of the beam.
+        bool beside = part == TunnelPart.Backing && nearest >= half - 1e-9 && y < portal!.Beam + TunnelPortal.BeamHeight;
+        if (y >= surface - 1 && (beside || part == TunnelPart.Jamb && y < portal!.Beam))
             return (Concrete, y == surface - 1 ? BesideConcrete : Empty);
         if (y <= surface)
         {
-            bool road = y == surface && (offset < half + 1 || part == TunnelPart.Doorway);
-            return (road ? Road : Stone, y == surface ? Density(-128 * share, Full, -1) : Full);
+            bool paved = y == surface && (offset < half + 1 || part == TunnelPart.Doorway);
+            return (paved ? Road : Stone, y == surface ? Density(-128 * share, Full, -1) : Full);
         }
 
         if (part is TunnelPart.Doorway or TunnelPart.Jamb)
@@ -114,11 +117,16 @@ public static class TunnelShape
         }
 
         // How deep in the rock the block is: beside the road, or above the arch.
-        double across = offset / half, roof = floor + layout.InsideHeight * (1 - TunnelLayout.Arch * across * across);
+        double across = offset / half, roof = Roof(across);
+        // Above the arch the concrete behind the wall is full blocks too, in steps of 1 m. A block whose middle, on its side
+        // nearest to the road, is in the bore stays smooth rock, and so does one that the road's edge cuts through.
+        if (part == TunnelPart.Backing && y < portal!.Beam + TunnelPortal.BeamHeight && y >= Roof(Math.Clamp(nearest / half, 0, 1))) return (Concrete, Empty);
         double rock = Math.Max(offset - half, y - roof);
         if (rock < 0) return (Air, Math.Min(Density(-127 * rock, 1, Empty), y == surface + 1 ? OverRoad() : Empty));
         if (rock <= TunnelLayout.Shell || IsShell()) return (Stone, Density(-128 * rock, Full, -1));
-        return part == TunnelPart.Backing && y < portal!.Beam + TunnelPortal.BeamHeight ? (Stone, Full) : (Keep, (sbyte)0);
+        return (Keep, (sbyte)0);
+
+        double Roof(double across) => floor + layout.InsideHeight * (1 - TunnelLayout.Arch * across * across);
 
         // The arch is steep at the sides of a narrow, high bore, so the nearest part of the bore can lie to the side.
         bool IsShell()
@@ -128,7 +136,7 @@ public static class TunnelShape
             {
                 double aside = TunnelLayout.Shell * i / steps, place = Math.Max(0, offset - aside) / half;
                 if (place > 1) continue;
-                double top = floor + layout.InsideHeight * (1 - TunnelLayout.Arch * place * place);
+                double top = Roof(place);
                 if (y - Math.Sqrt(TunnelLayout.Shell * TunnelLayout.Shell - aside * aside) <= top) return true;
             }
             return false;

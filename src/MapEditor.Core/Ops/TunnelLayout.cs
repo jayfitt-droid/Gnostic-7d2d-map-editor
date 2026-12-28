@@ -26,9 +26,7 @@ internal sealed record TunnelPortal(TunnelOpening Opening, int From, int To, int
             {
                 var (x, z) = Cell(opening, k == 0 ? opening.OuterRow : opening.InnerRow, c);
                 if (!field.TryGet(x, z, out var cell) || Math.Abs(cell.Along - opening.Along) > TunnelLayout.NearOpening(cell.Offset, half)) continue;
-                // A square cell reaches this far towards the road.
-                var (dx, dz) = field.Line.Direction(cell.Segment);
-                if (cell.Offset - 0.5 * (Math.Abs(dx) + Math.Abs(dz)) >= half - 1e-9) continue;
+                if (TunnelLayout.Nearest(field.Line, cell) >= half - 1e-9) continue;
                 from = Math.Min(from, c);
                 to = Math.Max(to, c);
                 highest = Math.Max(highest, cell.Floor);
@@ -65,7 +63,7 @@ internal enum TunnelPart : byte
     Doorway,
     /// <summary>In the portal's wall, beside the opening.</summary>
     Jamb,
-    /// <summary>Behind the wall: rock closes the parts of the opening that are wider or higher than the bore.</summary>
+    /// <summary>Behind the wall: more concrete closes the parts of the opening that are wider or higher than the bore.</summary>
     Backing,
 }
 
@@ -151,11 +149,21 @@ internal sealed class TunnelLayout
         return part is TunnelPart.Bore or TunnelPart.Backing || portal is not null && (portal.Opening.AlongZ ? z : x) == portal.Opening.InnerRow;
     }
 
-    /// <summary>The road's height at a cell. A cell of the wall that is out of the road's reach gets the height at the opening.</summary>
-    internal (double Floor, double Offset) Road(int x, int z, TunnelPortal? portal)
+    /// <summary>
+    /// The road's height at a cell, and how far the cell's middle and its nearest corner are from the middle of the road. A cell
+    /// of the wall that is out of the road's reach gets the height at the opening.
+    /// </summary>
+    internal (double Floor, double Offset, double Nearest) Road(int x, int z, TunnelPortal? portal)
     {
-        if (Field.TryGet(x, z, out var cell)) return (cell.Floor, cell.Offset);
-        return (portal is null ? 0 : Field.Line.At(portal.Opening.Along).Floor, Half + SearchSide);
+        if (Field.TryGet(x, z, out var cell)) return (cell.Floor, cell.Offset, Nearest(Field.Line, cell));
+        return (portal is null ? 0 : Field.Line.At(portal.Opening.Along).Floor, Half + SearchSide, Half + SearchSide);
+    }
+
+    /// <summary>How close a square cell comes to the middle of the road.</summary>
+    internal static double Nearest(TunnelLine line, TunnelCell cell)
+    {
+        var (dx, dz) = line.Direction(cell.Segment);
+        return cell.Offset - 0.5 * (Math.Abs(dx) + Math.Abs(dz));
     }
 
     /// <summary>The block whose top is the ground, for a height in the heightmap's metres.</summary>
