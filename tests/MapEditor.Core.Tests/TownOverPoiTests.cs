@@ -5,6 +5,7 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
+using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Tests;
 
@@ -109,7 +110,7 @@ public sealed class TownOverPoiTests
             plan.Roads.AddRange(links);
             Run("Town", s =>
             {
-                if (pin) TownGenerator.Apply(World, Library, plan, s, new BridgeOwners(Bridges, Settings.PlacedRoads), Settings.PlacedWilderness);
+                if (pin) DrawnTown.Build(World, Library, plan, Tile.Cells, Settings, new BridgeOwners(Bridges, Settings.PlacedRoads), s);
                 else TownGenerator.Apply(World, Library, plan, s);
             });
         }

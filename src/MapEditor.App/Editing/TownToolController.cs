@@ -422,7 +422,7 @@ public sealed class TownToolController
     /// <summary>Enter: builds the planned town as one undo step.</summary>
     public bool Accept()
     {
-        if (World is not { } world || _plan is not { Tiles.Count: > 0 } plan) return false;
+        if (World is not { } world || _plan is not { Tiles.Count: > 0 } plan || _selection is not { } box) return false;
         if (_planningStreets is not null)
         {
             _buildWhenPlanned = true;
@@ -435,15 +435,8 @@ public sealed class TownToolController
         int featuresOut = 0;
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
-            {
-                changed = TownGenerator.Apply(world, _vm.GeneratorPrefabs, plan, s, Bridges?.Invoke(), _vm.Generate.Settings.PlacedWilderness);
-                if (!changed.IsEmpty) GeneratorStages.ClearRoadPlan(_vm.Generate.Settings, s);
-                if (!changed.IsEmpty && _selection is { } box)
-                {
-                    OutskirtStage.BuildDrawn(world, _vm.GeneratorPrefabs, plan, box, _vm.Generate.Settings.DrawnOutskirts, s);
-                    featuresOut = FeatureStage.DropWaiting(_vm.Generate.Settings.PlacedFeatures, plan, box, s);
-                }
-            })) return true;
+                (changed, featuresOut) = DrawnTown.Build(world, _vm.GeneratorPrefabs, plan, box,
+                    _vm.Generate.Settings, Bridges?.Invoke(), s))) return true;
         _map.InvalidateRegion(changed);
         _map.InvalidateRegion(session.Bounds);
         if (_edits.Commit(session)) TownBuilt?.Invoke(this, EventArgs.Empty);

@@ -261,12 +261,9 @@ public sealed class OrganicTownTests : IDisposable
         Assert.All(shown.Lots, l => Assert.True(Inside(l.Cells, Box)));
         Assert.Equal(4, shown.MainStreets.Count);
 
-        var drawn = new List<TownOutskirts>();
-        Run(world, s =>
-        {
-            TownGenerator.Apply(world, _library, town, s);
-            OutskirtStage.BuildDrawn(world, _library, town, Box, drawn, s);
-        });
+        var settings = new GeneratorSettings();
+        var drawn = settings.DrawnOutskirts;
+        Run(world, s => DrawnTown.Build(world, _library, town, Box, settings, null, s));
         Assert.All(shown.Lots, l => Assert.Contains(l.Poi, world.Prefabs));
         Assert.All(shown.MainStreets, m => Assert.True(RoadPaint.IsRoad(world.Roads![(int)m.Points[^1].X, (int)m.Points[^1].Y])));
         Assert.Equal(1 + town.Prefabs.Count + shown.Lots.Count + shown.Parts.Count, world.Prefabs.Count);
@@ -304,11 +301,8 @@ public sealed class OrganicTownTests : IDisposable
         });
         town.Outskirts = new OutskirtDraft(world, town, box).Plan(library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
 
-        Run(world, s =>
-        {
-            TownGenerator.Apply(world, library, town, s, owners);
-            OutskirtStage.BuildDrawn(world, library, town, box, [], s);
-        });
+        var settings = new GeneratorSettings();
+        Run(world, s => DrawnTown.Build(world, library, town, box, settings, owners, s));
 
         Assert.NotEmpty(town.Outskirts!.Lots);
         float most = 0;
@@ -480,11 +474,8 @@ public sealed class OrganicTownTests : IDisposable
             var town = TownGenerator.Plan(world, library, Mixer, BiomeTable.Vanilla, Box,
                 new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, Box)!, 4) { Organic = true, AddParts = addParts });
             town.Outskirts = new OutskirtDraft(world, town, Box).Plan(library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
-            Run(world, s =>
-            {
-                TownGenerator.Apply(world, library, town, s);
-                OutskirtStage.BuildDrawn(world, library, town, Box, [], s);
-            });
+            var settings = new GeneratorSettings();
+            Run(world, s => DrawnTown.Build(world, library, town, Box, settings, null, s));
             return (town.Outskirts!, world);
         }
     }
@@ -548,11 +539,7 @@ public sealed class OrganicTownTests : IDisposable
         var world = Land();
         var (settings, stages) = Stages(world, organic: false);
         var town = Drawn(world, Box);
-        Run(world, s =>
-        {
-            TownGenerator.Apply(world, _library, town, s);
-            OutskirtStage.BuildDrawn(world, _library, town, Box, settings.DrawnOutskirts, s);
-        });
+        Run(world, s => DrawnTown.Build(world, _library, town, Box, settings, null, s));
 
         Run(world, s => stages.ReplanTowns(s));
         Assert.NotEmpty(settings.Sites);
@@ -576,12 +563,9 @@ public sealed class OrganicTownTests : IDisposable
         Run(world, s => RoadOp.Draw(world, new RoadPath([new(200, 2025), new(1200, 2025)], RoadType.Asphalt, 6), s, library: _library));
         var town = Drawn(world, Box);
         Assert.NotEmpty(town.Roads);
-        var drawn = new List<TownOutskirts>();
-        Run(world, s =>
-        {
-            TownGenerator.Apply(world, _library, town, s);
-            OutskirtStage.BuildDrawn(world, _library, town, Box, drawn, s);
-        });
+        var settings = new GeneratorSettings();
+        var drawn = settings.DrawnOutskirts;
+        Run(world, s => DrawnTown.Build(world, _library, town, Box, settings, null, s));
 
         var gates = Assert.Single(drawn).Gates;
         Assert.Equal(4, gates.Count);
@@ -590,11 +574,8 @@ public sealed class OrganicTownTests : IDisposable
         Assert.All(gates, g => Assert.True(RoadPaint.IsRoad(world.Roads![(int)g.EndX, (int)g.EndZ])));
     }
 
-    private void Draw(World world, TownPlan town, GridRect box, List<TownOutskirts> drawn) => Run(world, s =>
-    {
-        TownGenerator.Apply(world, _library, town, s);
-        OutskirtStage.BuildDrawn(world, _library, town, box, drawn, s);
-    });
+    private void Draw(World world, TownPlan town, GridRect box, GeneratorSettings settings) =>
+        Run(world, s => DrawnTown.Build(world, _library, town, box, settings, null, s));
 
     private static List<string> Prefabs(World world) => [.. world.Prefabs.Select(p => $"{p.Name} {p.Position} {p.Rotation}").Order(StringComparer.Ordinal)];
 
@@ -616,17 +597,18 @@ public sealed class OrganicTownTests : IDisposable
         tiles.Roads.Clear();
         Run(clean, s => TownGenerator.Apply(clean, _library, tiles, s));
         clean.Prefabs.Clear();
-        Draw(clean, Drawn(clean, Box, seed: 5), Box, []);
+        Draw(clean, Drawn(clean, Box, seed: 5), Box, new GeneratorSettings());
 
         var world = Land();
-        var drawn = new List<TownOutskirts>();
+        var settings = new GeneratorSettings();
+        var drawn = settings.DrawnOutskirts;
         var old = Drawn(world, Box);
         Assert.Equal(linked, old.Roads.Count > 0);
-        Draw(world, old, Box, drawn);
+        Draw(world, old, Box, settings);
         var first = Prefabs(world);
         var height = (ushort[])world.Height.Data.Clone();
         var roads = (byte[])world.Roads!.Data.Clone();
-        Draw(world, Drawn(world, Box, seed: 5, drawn), Box, drawn);
+        Draw(world, Drawn(world, Box, seed: 5, drawn), Box, settings);
 
         Assert.Equal(Prefabs(clean), Prefabs(world));
         Assert.Equal(clean.Roads!.Data, world.Roads.Data);
@@ -801,11 +783,12 @@ public sealed class OrganicTownTests : IDisposable
     public void An_ordinary_town_drawn_over_an_organic_one_takes_its_streets_away_too()
     {
         var world = Land();
-        var drawn = new List<TownOutskirts>();
-        Draw(world, Drawn(world, Box), Box, drawn);
+        var settings = new GeneratorSettings();
+        var drawn = settings.DrawnOutskirts;
+        Draw(world, Drawn(world, Box), Box, settings);
         var town = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
             new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
-        Draw(world, town, Box, drawn);
+        Draw(world, town, Box, settings);
 
         Assert.Empty(drawn);
         Assert.Equal(town.Prefabs.Count, world.Prefabs.Count);
@@ -818,12 +801,12 @@ public sealed class OrganicTownTests : IDisposable
         var world = Land();
         var (settings, stages) = Stages(world, organic: false);
         var drawn = settings.DrawnOutskirts;
-        Draw(world, Drawn(world, Box), Box, drawn);
+        Draw(world, Drawn(world, Box), Box, settings);
         int before = world.Prefabs.Count;
         var beside = new GridRect(Box.X1 - 150, Box.Z0, Box.X1 + 900, Box.Z1);
         var town = Drawn(world, beside, seed: 5, drawn);
         Assert.Empty(town.Replaced);
-        Draw(world, town, beside, drawn);
+        Draw(world, town, beside, settings);
 
         Assert.Equal([Box, beside], drawn.Select(o => o.Area));
         Assert.True(world.Prefabs.Count > before);
@@ -840,7 +823,7 @@ public sealed class OrganicTownTests : IDisposable
     {
         var world = Land();
         var (settings, stages) = Stages(world, organic: false);
-        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+        Draw(world, Drawn(world, Box), Box, settings);
         Assert.Contains(stages.AllSites(), t => t.Built && t.Outskirts?.Area == Box);
 
         world.Prefabs.Clear();
@@ -854,7 +837,7 @@ public sealed class OrganicTownTests : IDisposable
     {
         var world = Land();
         var (settings, stages) = Stages(world, organic: false);
-        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+        Draw(world, Drawn(world, Box), Box, settings);
 
         Run(world, s => stages.Terrain(s));
 
@@ -868,7 +851,7 @@ public sealed class OrganicTownTests : IDisposable
     {
         var world = Land();
         var (settings, stages) = Stages(world, organic: false);
-        Draw(world, Drawn(world, Box), Box, settings.DrawnOutskirts);
+        Draw(world, Drawn(world, Box), Box, settings);
         settings.BiomeMode = TerrainBiomeMode.OneBiome;
         settings.OneBiomeColor = BiomeLayout.SnowColor;
 
@@ -938,11 +921,8 @@ public sealed class OrganicTownTests : IDisposable
                 }
             var town = Drawn(world, Box, seed);
             Assert.NotEmpty(town.Tiles);
-            Run(world, s =>
-            {
-                TownGenerator.Apply(world, _library, town, s);
-                OutskirtStage.BuildDrawn(world, _library, town, Box, [], s);
-            });
+            var settings = new GeneratorSettings();
+            Run(world, s => DrawnTown.Build(world, _library, town, Box, settings, null, s));
 
             var built = Assert.Single(HighwayStage.ReadTowns(world, _library, Mixer, []));
             foreach (var exit in from t in built.Tiles where !t.Gateway from d in Enumerable.Range(0, 4) where (t.Exits & 1 << d) != 0 select new HighwayStage.Exit(t, d))
@@ -1224,8 +1204,9 @@ public sealed class OrganicTownTests : IDisposable
     {
         var world = Hills();
         var bare = (ushort[])world.Height.Data.Clone();
-        var drawn = new List<TownOutskirts>();
-        Draw(world, Drawn(world, Box), Box, drawn);
+        var settings = new GeneratorSettings();
+        var drawn = settings.DrawnOutskirts;
+        Draw(world, Drawn(world, Box), Box, settings);
         TownPlan Plan() => TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
             new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
         // Clear of the new town and its blend of 110 m.
@@ -1233,7 +1214,7 @@ public sealed class OrganicTownTests : IDisposable
 
         EditAndTakeDown(world, drawn[0].Prefabs, bare, edit,
             r => tiles.All(t => r.X0 - t.X1 > 130 || t.X0 - r.X1 > 130 || r.Z0 - t.Z1 > 130 || t.Z0 - r.Z1 > 130),
-            () => Draw(world, Plan(), Box, drawn));
+            () => Draw(world, Plan(), Box, settings));
     }
 
     [Theory]
