@@ -726,11 +726,12 @@ internal static class GroundRecord
     /// copies of the lists (for undo) keep the old records. <paramref name="ramps"/> has the bridge ramp each set (of one record)
     /// belongs to, if any: the record has no entry where the ramp looked the same as the road under it, so those cells are found
     /// from the ramp itself. Its road stays as built, and its banks are laid again on the ground from before the older records (#905).
+    /// With <paramref name="paintOnly"/> the older records hand on road paint alone, for ground a heightmap import replaced.
     /// Returns the cells the older records must leave as they are.
     /// </summary>
     internal static HandedOn HandOn(World world, IReadOnlyList<byte[]> older, IReadOnlyList<List<byte[]>> newer,
         IReadOnlyList<IReadOnlyList<GridRect>>? footprints = null, Func<int, int, ushort>? heightNow = null, NewerCells? found = null,
-        IReadOnlyList<RampCover?>? ramps = null)
+        IReadOnlyList<RampCover?>? ramps = null, bool paintOnly = false)
     {
         int size = world.Size;
         heightNow ??= (x, z) => world.Height[x, z];
@@ -743,7 +744,7 @@ internal static class GroundRecord
         foreach (var ground in older)
             foreach (var run in ReadRuns(ground))
             {
-                if (run.Kind is not (4 or 5)) continue;
+                if (run.Kind is not (4 or 5) || paintOnly && run.Kind == 4) continue;
                 var row = new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1);
                 if (!reach.Any(area => GroupGroundEdit.Overlaps(row, area))) continue;
                 var cells = run.Kind == 4 ? heights : roads;
@@ -815,6 +816,12 @@ internal static class GroundRecord
 
                 int target = onHeight && onRoad ? Math.Min(heightEntry.Record, roadEntry.Record) : onHeight ? heightEntry.Record : roadEntry.Record;
                 if (hasHeight) HandCell(4, heightFound, heightEntry, height);
+                // Paint handed on after heightmap import still needs to recognise a future regrade.
+                if (paintOnly && !heightFound)
+                {
+                    int level = heightNow(x, z);
+                    layer.Add(target, 4, x, z, (level, level));
+                }
                 if (hasRoad) HandCell(5, roadFound, roadEntry, road);
                 keep.Cells.Add(key);
                 found?.HandedTo.TryAdd(key, layerIndex);

@@ -899,7 +899,8 @@ public sealed class OrganicTownTests : IDisposable
         Run(world, s => built = OutskirtStage.Build(world, _library, Mixer, BiomeTable.Vanilla, town.Township, 4, [.. town.Tiles.Select(t => t.Cells)], [box], [], s));
         Assert.NotEmpty(built!.Plan.MainStreets);
         Assert.NotEqual(height, world.Height.Data);
-        Run(world, s => OutskirtStage.TakeDown(world, _library, built.Built, s));
+        Run(world, s => OutskirtStage.TakeDown(world, built.Built, s,
+            new GroundTakeDown(world, _library, s, PlacedGroupSites.Read(world), standing: null, kept: null)));
 
         Assert.Equal(roads, world.Roads.Data);
         Assert.Equal(height, world.Height.Data);

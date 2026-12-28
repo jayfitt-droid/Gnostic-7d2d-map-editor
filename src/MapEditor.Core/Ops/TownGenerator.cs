@@ -1597,16 +1597,15 @@ public static class TownGenerator
 
         // A replaced organic town leaves the ground and roads as they were before its streets, the newest first. Its prefabs go
         // after that: a ramp built beside them has no bank under them.
-        var tiles = new StreetTileLevels(world, library, removed);
-        var standing = new StandingBridges(world, library, bridges?.ToolList, session);
+        var ground = plan.Replaced.Count == 0 ? null : new GroundTakeDown(world, library, session, sites, bridges?.ToolList, kept, leaving: removed);
         var fill = plan.Replaced.Count > 0 && plan.Features is { } features
             ? FeatureStage.FillAfterTakeDown(world, features.Placed, () => [.. plan.Replaced.Select(o => o.Ground)], features.Stamps, session, sites) : null;
         foreach (var old in plan.Replaced.Reverse())
         {
-            GroundRecord.Restore(world, old.Ground, session, standing.HandOn(old.Ground), tiles: tiles, kept: kept);
+            ground!.Restore(old.Ground);
             changed = changed.Union(Outskirts.OutskirtStage.Reach(old.Area).Clamp(world.Size, world.Size));
         }
-        kept?.Level(session);
+        ground?.Level();
         // Before the new town is built, so it goes over the water as over that of any lake that was there first.
         fill?.Invoke();
         world.Prefabs.RemoveAll(p => p.Group is null && removed.Contains(p));

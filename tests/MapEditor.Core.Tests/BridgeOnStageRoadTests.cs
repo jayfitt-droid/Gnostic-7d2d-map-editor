@@ -4,6 +4,7 @@ using System.Xml.Linq;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.IO;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Outskirts;
@@ -135,6 +136,81 @@ public sealed class BridgeOnStageRoadTests
     }
 
     private sealed record Copy(ushort[] Height, byte[] Roads, byte[] Water, List<(string, Int3, int)> Prefabs);
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Heightmap_import_keeps_the_ramps_road_when_the_organic_town_goes(bool legacy)
+    {
+        var s = new Site(hills: false);
+        var area = new GridRect(40, 265, 720, 335);
+        var plan = new OutskirtPlan { Options = new(OutskirtMethod.Flow, new("town", [], false, false, null, 0), 1) };
+        plan.Streets.Add(new(Straight(false), [40, 40], 5, RoadType.Asphalt));
+        s.Run("Build organic town", e =>
+        {
+            var ground = GroundRecord.Capture(s.World, [area], () => OutskirtBuilder.Apply(s.World, Library, plan, e));
+            e.TouchList(s.Settings.Sites, t => t.Clone(), area);
+            s.Settings.Sites.Add(new TownSite
+            {
+                Township = "town", Cells = [[1, 1]], Built = true, Outskirts = new() { Area = area, Ground = ground },
+            });
+        });
+        var bridge = s.Build(Along, 47);
+        var ramps = RampRoad(bridge);
+        if (legacy) bridge.StartRampLength = bridge.EndRampLength = null;
+        // A shop beside the street stays, and mustn't put its old level into the new ground.
+        s.Run("Place shop", e =>
+        {
+            e.TouchList(s.World.Prefabs, p => p.Clone(), GridRect.Empty);
+            s.World.Prefabs.Add(new() { Name = Shop.Name, Position = new(s.World.GridToWorld(100), 44, s.World.GridToWorld(312)) });
+            PrefabPlacer.Flatten(s.World, new(100, 312, 130, 342), 44, PrefabPlacer.PoiBlend, e, library: Library);
+        });
+        var built = s.Take();
+        var imported = TestWorlds.Flat(Size, metres: 65).Height;
+        imported[5, 9] = World.MetresToHeight(62);
+
+        s.Run("Import Heightmap", e => HeightmapFile.ApplyImported(s.World, imported, s.Settings, Library, e, s.Bridges));
+
+        Assert.Equal(imported.Data, s.World.Height.Data);
+        Assert.False(Assert.Single(s.Settings.Sites).Built);
+        Assert.NotEmpty(ramps);
+        for (int i = 0; i < Size * Size; i++)
+        {
+            bool ramp = ramps.Contains(i);
+            Assert.True(!ramp || RoadPaint.IsRoad(built.Roads[i]), $"Ramp cell {i % Size}, {i / Size} was never painted.");
+            Assert.True(s.World.Roads!.Data[i] == (ramp ? built.Roads[i] : 0), $"Paint at {i % Size}, {i / Size} is wrong (ramp: {ramp}).");
+        }
+        s.Delete(bridge);
+        Assert.All(s.World.Roads!.Data, p => Assert.Equal(0, p));
+        Assert.Equal(imported.Data, s.World.Height.Data);
+        Assert.NotNull(s.Undo.Undo());
+        Assert.NotNull(s.Undo.Undo());
+        Assert.True(Assert.Single(s.Settings.Sites).Built);
+        Assert.Equal(legacy, Assert.Single(s.Bridges).StartRampLength is null);
+        s.AssertSame(built);
+    }
+
+    [Fact]
+    public void Heightmap_import_remembers_legacy_ramps_on_a_highway_without_a_town()
+    {
+        var s = new Site(hills: false);
+        s.WideHighway(9, 0, Straight(false));
+        var bridge = s.Build(Along, 47);
+        var ramp = RampRoad(bridge);
+        var built = s.Take();
+        bridge.StartRampLength = bridge.EndRampLength = null;
+        var imported = TestWorlds.Flat(Size, metres: 65).Height;
+
+        s.Run("Import Heightmap", e => HeightmapFile.ApplyImported(s.World, imported, s.Settings, Library, e, s.Bridges));
+        s.Remove(GeneratorStage.Highways);
+
+        Assert.Equal(imported.Data, s.World.Height.Data);
+        foreach (int i in ramp)
+            Assert.True(built.Roads[i] == s.World.Roads!.Data[i], $"Ramp paint is missing at {i % Size}, {i / Size}.");
+        s.Delete(bridge);
+        Assert.All(s.World.Roads!.Data, p => Assert.Equal(0, p));
+        Assert.Equal(imported.Data, s.World.Height.Data);
+    }
 
     [Theory]
     [InlineData(GeneratorStage.Wilderness, false)]

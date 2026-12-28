@@ -109,8 +109,12 @@ public static class HeightmapFile
             throw new ArgumentException("The heightmap must match the world size.", nameof(imported));
 
         var fullWorld = new GridRect(0, 0, world.Size, world.Size);
+        // Older bridges need the original records to find the ends of their ramps.
+        if (bridges is { Count: > 0 })
+            BridgeTool.RememberRampLengths(world, library, bridges, session);
         session.Touch(world.Height, fullWorld);
         imported.Data.CopyTo(world.Height.Data, 0);
+        // Pin the records to the imported heights before taking towns down. A standing ramp takes over paint only.
         GroundRecord.ForgetPlacedHeights(world, generator, bridges, session, fullWorld);
         if (generator is not null)
         {
@@ -124,11 +128,11 @@ public static class HeightmapFile
             FeatureStage.Forget(world, generator.PlacedFeatures, session);
         }
 
-        return UpdateTownsAndSpawns(world, generator, library, session);
+        return UpdateTownsAndSpawns(world, generator, library, session, bridges);
     }
 
     private static HeightmapImportResult UpdateTownsAndSpawns(World world, GeneratorSettings? generator,
-        PrefabLibrary library, EditSession session)
+        PrefabLibrary library, EditSession session, List<PlacedBridge>? bridges)
     {
         int towns = 0, spawns = 0, groups = 0;
         if (generator is not null)
@@ -136,7 +140,8 @@ public static class HeightmapFile
             if (generator.Sites.Any(s => s.Built))
             {
                 session.TouchList(generator.Sites, s => s.Clone(), GridRect.Empty);
-                towns = TownSiteStage.TakeDown(world, library, generator.Sites, area: null, session);
+                towns = TownSiteStage.TakeDown(world, library, generator.Sites, area: null, session,
+                    leaving: null, standing: bridges, imported: true);
             }
             groups = TownOutput.ForgetGroups(world, library, generator, session);
             generator.Done.Remove(GeneratorStage.TownSites);
