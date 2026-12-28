@@ -16,6 +16,8 @@ public sealed class PreviewImageConverter : IValueConverter
             var image = new BitmapImage();
             image.BeginInit();
             image.UriSource = new Uri(path);
+            // WPF remembers pictures by path, so an edited prefab would keep its old one until a restart (#959).
+            image.CreateOptions = BitmapCreateOptions.IgnoreImageCache;
             image.DecodePixelWidth = 440;
             image.CacheOption = BitmapCacheOption.OnLoad;
             image.EndInit();
