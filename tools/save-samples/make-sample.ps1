@@ -10,7 +10,7 @@ param(
     # NO_PINS for releases before format 6 (v2.3.0 and older); NO_LAND for v2.5.0 and older;
     # NO_GENERATED_LAND for v2.6.0 and older; NO_PROJECT_DATA for v2.7.1 and older;
     # NO_GROUPS for v2.8.1 and older; NO_CAMERA_PATHS for v2.9.0 and older;
-    # NO_KEEP_AREAS for v2.10.0 and older.
+    # NO_KEEP_AREAS and NO_TUNNELS for v2.10.0 and older.
     [string] $Defines = ""
 )
 $ErrorActionPreference = 'Stop'
