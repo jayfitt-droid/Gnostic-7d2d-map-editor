@@ -63,7 +63,7 @@ Press **F1** in the editor to open the **Keyboard Shortcuts** window. Type an ac
 | Shortcut | What it does |
 | --- | --- |
 | **Mouse wheel**, **+** and **-** | Zoom in or out. |
-| **Home** | Show the whole map. |
+| **Home** | Show the whole map. In a side panel list, it goes to the top of the list instead. |
 | **Right-drag** | Move the map with any tool. |
 | **Right-click** | Open the map menu (with **Copy teleport command**). |
 | **Ctrl+M** | Show or hide the **Messages** panel. |
