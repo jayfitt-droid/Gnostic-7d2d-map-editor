@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Security.Cryptography;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -175,7 +177,8 @@ public sealed class MountainRangeTests
         for (int i = 0; i < outline.Tiles.Length; i++)
         {
             var (area, interior) = outline.Tiles[i];
-            var distances = Assert.IsType<float[]>(protection.Distances[i]);
+            var distances = Assert.IsType<float[]>(protection.Distances[i].Roads);
+            Assert.Null(protection.Distances[i].Other);
             for (int z = area.Z0; z < area.Z1; z += 5)
                 for (int x = area.X0; x < area.X1; x += 5)
                 {
@@ -185,6 +188,153 @@ public sealed class MountainRangeTests
                     Assert.Equal(MathF.Sqrt(nearest), distances[cell]);
                 }
         }
+    }
+
+    [Fact]
+    public void Default_road_side_slope_preserves_the_original_heights()
+    {
+        var world = MakeWorld();
+        PaintRoad(world, 95);
+        world.Water = new(Size, Size);
+        for (int z = 78; z < 83; z++)
+            world.Water.Row(z).Slice(124, 5).Fill(60);
+        var stored = AddFootprint(world, 93, 120);
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, Plan(new(Height: 120, SlopeWidth: 50)), [stored],
+            cancel: Cancel);
+
+        byte[] raw = new byte[Size * Size * sizeof(ushort)];
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                BinaryPrimitives.WriteUInt16LittleEndian(raw.AsSpan((z * Size + x) * sizeof(ushort)),
+                    patch.ReadHeight(world.Height, x, z));
+
+        // Recorded from the single-distance protection before the Side slope setting was added.
+        Assert.Equal("7552102ADF2D42A032FD32A8ABFCDFCD0F889D49EF904D8A5951FE6CA463F4A8",
+            Convert.ToHexString(SHA256.HashData(raw)));
+    }
+
+    [Theory]
+    [InlineData(120)]
+    [InlineData(-120)]
+    public void Steep_road_sides_reach_the_range_sooner_and_preserve_the_shoulder(int height)
+    {
+        const int roadX = 95, row = 128;
+        var world = TestWorlds.Flat(Size, 130);
+        PaintRoad(world, roadX);
+        var settings = new MountainRangeSettings(MountainRangeType.Highland, Height: height, SlopeWidth: 50, Roughness: 0);
+        var delta = Plan(settings);
+        var protection = MountainRange.Protect(world, PrefabLibrary.Empty, delta.Outline, cancel: Cancel);
+        var gentle = MountainRange.Prepare(world, protection, delta, Cancel);
+        var steep = MountainRange.Prepare(world, protection,
+            MountainRange.Plan(delta.Outline, settings with { RoadSideSlope = 75 }, Cancel), Cancel);
+        var unprotected = MountainRange.Prepare(TestWorlds.Flat(Size, 130), PrefabLibrary.Empty, delta, cancel: Cancel);
+
+        for (int z = 0; z < Size; z++)
+            for (int x = roadX - MountainRange.ProtectionShoulder; x <= roadX + MountainRange.ProtectionShoulder; x++)
+                Assert.Equal(world.Height[x, z], steep.ReadHeight(world.Height, x, z));
+
+        int full = Change(unprotected, roadX + 55);
+        Assert.Equal(Math.Sign(height), Math.Sign(full));
+        int gentleChange = Change(gentle, roadX + 55);
+        Assert.InRange(Math.Abs(gentleChange), 1, Math.Abs(full) / 2);
+        Assert.Equal(full, Change(steep, roadX + 55));
+
+        int Change(MountainRange.HeightPatch patch, int x) => patch.ReadHeight(world.Height, x, row) - world.Height[x, row];
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Water_and_footprints_keep_the_gentler_limit_even_beside_a_road(bool water)
+    {
+        const int roadX = 95;
+        var world = TestWorlds.Flat(Size, 50);
+        StoredPrefabInfo[] stored = [];
+        if (water)
+        {
+            world.Water = new(Size, Size);
+            for (int z = 120; z < 123; z++)
+                world.Water.Row(z).Slice(roadX, 6).Fill(60);
+        }
+        else
+            stored = [AddFootprint(world, roadX, 120)];
+
+        var settings = new MountainRangeSettings(MountainRangeType.Highland, Height: 120, SlopeWidth: 50, Roughness: 0);
+        var gentle = Plan(settings);
+        var steep = MountainRange.Plan(gentle.Outline, settings with { RoadSideSlope = 75 }, Cancel);
+        var otherOnly = MountainRange.Protect(world, PrefabLibrary.Empty, gentle.Outline, stored, cancel: Cancel);
+        var gentleWithoutRoad = MountainRange.Prepare(world, otherOnly, gentle, Cancel);
+        var steepWithoutRoad = MountainRange.Prepare(world, otherOnly, steep, Cancel);
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                Assert.Equal(gentleWithoutRoad.ReadHeight(world.Height, x, z), steepWithoutRoad.ReadHeight(world.Height, x, z));
+
+        PaintRoad(world, roadX);
+        var withBoth = MountainRange.Prepare(world, PrefabLibrary.Empty, steep, stored, cancel: Cancel);
+        var roadWorld = TestWorlds.Flat(Size, 50);
+        PaintRoad(roadWorld, roadX);
+        var roadOnly = MountainRange.Prepare(roadWorld, PrefabLibrary.Empty, steep, cancel: Cancel);
+        // Here the road is closer, but the gentler protection still gives a lower limit.
+        const int sampleX = 115, sampleZ = 145;
+        Assert.True(roadOnly.ReadHeight(world.Height, sampleX, sampleZ) > withBoth.ReadHeight(world.Height, sampleX, sampleZ));
+        Assert.Equal(steepWithoutRoad.ReadHeight(world.Height, sampleX, sampleZ), withBoth.ReadHeight(world.Height, sampleX, sampleZ));
+        Assert.Equal(world.Height[roadX, 121], withBoth.ReadHeight(world.Height, roadX, 121));
+    }
+
+    [Fact]
+    public void Steep_road_sides_meet_the_grade_across_tile_seams()
+    {
+        const int size = 768, roadX = 303, reach = 60, edge = size - 9;
+        var world = TestWorlds.Flat(size, 50);
+        PaintRoad(world, roadX);
+        (int X, int Z)[] trace = [(8, 8), (edge, 8), (edge, edge), (8, edge)];
+        var settings = new MountainRangeSettings(MountainRangeType.Highland, Height: 120, SlopeWidth: 250,
+            Roughness: 0, RoadSideSlope: 75);
+        var delta = Assert.IsType<MountainRange.Delta>(MountainRange.Plan(size, trace, settings, Cancel));
+        var patch = MountainRange.Prepare(world, PrefabLibrary.Empty, delta, cancel: Cancel);
+
+        int maxRise = 0;
+        for (int z = 0; z < size - 1; z++)
+            for (int x = roadX - reach; x <= roadX + reach; x++)
+            {
+                int here = patch.ReadHeight(world.Height, x, z);
+                maxRise = Math.Max(maxRise, Math.Abs(here - patch.ReadHeight(world.Height, x + 1, z)));
+                maxRise = Math.Max(maxRise, Math.Abs(here - patch.ReadHeight(world.Height, x, z + 1)));
+            }
+        Assert.InRange(maxRise / 257f, 3.5f, MathF.Tan(75 * (MathF.PI / 180)) + 0.05f);
+    }
+
+    [Theory]
+    [InlineData(int.MinValue, 33)]
+    [InlineData(int.MaxValue, 75)]
+    public void Road_side_slope_clamps_to_the_supported_range(int input, int expected)
+    {
+        var world = MakeWorld();
+        PaintRoad(world, 95);
+        var settings = new MountainRangeSettings(Height: 120, SlopeWidth: 50);
+        var delta = Plan(settings with { RoadSideSlope = expected });
+        var protection = MountainRange.Protect(world, PrefabLibrary.Empty, delta.Outline, cancel: Cancel);
+        var clamped = MountainRange.Prepare(world, protection, delta, Cancel);
+        var outside = MountainRange.Prepare(world, protection,
+            MountainRange.Plan(delta.Outline, settings with { RoadSideSlope = input }, Cancel), Cancel);
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                Assert.Equal(clamped.ReadHeight(world.Height, x, z), outside.ReadHeight(world.Height, x, z));
+    }
+
+    [Fact]
+    public void Road_side_slope_of_34_degrees_is_steeper_than_the_default()
+    {
+        var world = MakeWorld();
+        PaintRoad(world, 95);
+        var settings = new MountainRangeSettings(Height: 120, SlopeWidth: 50);
+        var delta = Plan(settings);
+        var protection = MountainRange.Protect(world, PrefabLibrary.Empty, delta.Outline, cancel: Cancel);
+        var gentle = MountainRange.Prepare(world, protection, delta, Cancel);
+        var steeper = MountainRange.Prepare(world, protection,
+            MountainRange.Plan(delta.Outline, settings with { RoadSideSlope = 34 }, Cancel), Cancel);
+
+        Assert.True(steeper.ReadHeight(world.Height, 128, 128) > gentle.ReadHeight(world.Height, 128, 128));
     }
 
     [Theory]
@@ -314,6 +464,19 @@ public sealed class MountainRangeTests
 
     private static MountainRange.Delta Plan(MountainRangeSettings settings) =>
         Assert.IsType<MountainRange.Delta>(MountainRange.Plan(Size, Square, settings, Cancel));
+
+    private static StoredPrefabInfo AddFootprint(World world, int x, int z)
+    {
+        world.Prefabs.Add(new() { Name = "missing_tile", Position = new(world.GridToWorld(x), 50, world.GridToWorld(z)) });
+        return new StoredPrefabInfo("missing_tile", new(6, 5, 3), 0, 0, [], 0, false, false, true);
+    }
+
+    private static void PaintRoad(World world, int x)
+    {
+        var roads = world.Roads = new(world.Size, world.Size);
+        for (int z = 0; z < world.Size; z++)
+            roads[x, z] = (byte)RoadType.Asphalt;
+    }
 
     private static World MakeWorld()
     {

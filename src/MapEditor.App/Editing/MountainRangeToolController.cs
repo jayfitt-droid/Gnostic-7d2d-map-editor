@@ -99,7 +99,8 @@ public sealed class MountainRangeToolController
         if (e.PropertyName is nameof(MainViewModel.MountainRangeType) or nameof(MainViewModel.MountainRangeFoothills)
             or nameof(MainViewModel.MountainRangeHeight) or nameof(MainViewModel.MountainRangeSlopeWidth)
             or nameof(MainViewModel.MountainRangeRidgeSpacing) or nameof(MainViewModel.MountainRangeRoughness)
-            or nameof(MainViewModel.MountainRangeCraggyPeaks) or nameof(MainViewModel.MountainRangeSeed))
+            or nameof(MainViewModel.MountainRangeCraggyPeaks) or nameof(MainViewModel.MountainRangeRoadSideSlope)
+            or nameof(MainViewModel.MountainRangeSeed))
         {
             if (_buildWhenReady) _vm.Status = "Queued range build cancelled because the options changed.";
             _buildWhenReady = false;
@@ -130,7 +131,7 @@ public sealed class MountainRangeToolController
 
             var settings = new MountainRangeSettings(_vm.MountainRangeType, _vm.MountainRangeFoothills, _vm.MountainRangeHeight,
                 _vm.MountainRangeSlopeWidth, _vm.MountainRangeRidgeSpacing, _vm.MountainRangeRoughness, _vm.MountainRangeCraggyPeaks,
-                _vm.MountainRangeSeed);
+                _vm.MountainRangeSeed, _vm.MountainRangeRoadSideSlope);
             var preview = await Task.Run(() =>
             {
                 var delta = MountainRange.Plan(prepared.Outline, settings, cancel);

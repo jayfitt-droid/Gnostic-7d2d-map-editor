@@ -10,11 +10,12 @@ public enum MountainRangeFoothills { Gentle, Steep, RockSteps, Mixed }
 
 public sealed record MountainRangeSettings(MountainRangeType Type = MountainRangeType.Mountains,
     MountainRangeFoothills Foothills = MountainRangeFoothills.Gentle, int Height = 150, int SlopeWidth = 250,
-    int RidgeSpacing = 400, int Roughness = 35, int CraggyPeaks = 35, int Seed = 1)
+    int RidgeSpacing = 400, int Roughness = 35, int CraggyPeaks = 35, int Seed = 1, int RoadSideSlope = 33)
 {
     public const int MinHeight = -200, MaxHeight = 250;
     public const int MinSlopeWidth = 50, MaxSlopeWidth = 1000;
     public const int MinRidgeSpacing = 100, MaxRidgeSpacing = 2000;
+    public const int MinRoadSideSlope = 33, MaxRoadSideSlope = 75;
 }
 
 /// <summary>Creates additive terrain inside a freehand outline in world grid coordinates.</summary>
@@ -43,18 +44,21 @@ public static partial class MountainRange
 
     public sealed class ProtectedOutline
     {
-        internal ProtectedOutline(Outline outline, float[]?[] distances) => (Outline, Distances) = (outline, distances);
+        internal ProtectedOutline(Outline outline, (float[]? Roads, float[]? Other)[] distances) =>
+            (Outline, Distances) = (outline, distances);
 
         public Outline Outline { get; }
-        internal float[]?[] Distances { get; }
+        internal (float[]? Roads, float[]? Other)[] Distances { get; }
     }
 
     public sealed class Delta
     {
-        internal Delta(Outline outline, float[][] tiles) => (Outline, Tiles) = (outline, tiles);
+        internal Delta(Outline outline, float[][] tiles, float roadGrade) =>
+            (Outline, Tiles, RoadGrade) = (outline, tiles, roadGrade);
 
         internal Outline Outline { get; }
         internal float[][] Tiles { get; }
+        internal float RoadGrade { get; }
         public GridRect Bounds => Outline.Bounds;
 
         public float At(int x, int z) =>
@@ -115,6 +119,9 @@ public static partial class MountainRange
     public static Delta Plan(Outline outline, MountainRangeSettings settings, CancellationToken cancel = default)
     {
         float height = Math.Clamp(settings.Height, MountainRangeSettings.MinHeight, MountainRangeSettings.MaxHeight);
+        int angle = Math.Clamp(settings.RoadSideSlope, MountainRangeSettings.MinRoadSideSlope, MountainRangeSettings.MaxRoadSideSlope);
+        // Preserve the original grade at the default angle.
+        float roadGrade = angle == MountainRangeSettings.MinRoadSideSlope ? ProtectionSlope : MathF.Tan(angle * (MathF.PI / 180));
         var terrain = new MountainRangeTerrain(settings);
         var tiles = new float[outline.Tiles.Length][];
         var parallel = new ParallelOptions { CancellationToken = cancel };
@@ -123,7 +130,7 @@ public static partial class MountainRange
             var values = tiles[i] = new float[TileCells];
             if (height != 0) FillTerrain(outline.Tiles[i], terrain, values);
         });
-        if (height == 0) return new Delta(outline, tiles);
+        if (height == 0) return new Delta(outline, tiles, roadGrade);
 
         float peak = SmoothDelta(outline, tiles, parallel);
         float scale = peak > 0 ? height / peak : 0;
@@ -133,7 +140,7 @@ public static partial class MountainRange
             for (int j = 0; j < values.Length; j++)
                 if (values[j] != 0) values[j] *= scale;
         });
-        return new Delta(outline, tiles);
+        return new Delta(outline, tiles, roadGrade);
     }
 
     private static void FillTerrain(DistanceTile tile, MountainRangeTerrain terrain, float[] values)
@@ -279,7 +286,7 @@ public static partial class MountainRange
         {
             var area = delta.Outline.Tiles[i].Area;
             var metres = delta.Tiles[i];
-            var distances = protection.Distances[i];
+            var (roads, other) = protection.Distances[i];
             Span<ushort> heights = stackalloc ushort[TileCells];
             bool changed = false;
             for (int z = area.Z0; z < area.Z1; z++)
@@ -291,8 +298,9 @@ public static partial class MountainRange
                     int cell = start + x;
                     ushort current = source[x];
                     float change = metres[cell];
-                    if (change != 0 && distances is not null)
-                        change = LimitProtectedDelta(change, distances[cell], x, z);
+                    if (change != 0 && (roads is not null || other is not null))
+                        change = LimitProtectedDelta(change, roads?[cell] ?? float.PositiveInfinity,
+                            other?[cell] ?? float.PositiveInfinity, delta.RoadGrade, x, z);
                     int adjustment = (int)MathF.Round(change * 257);
                     // A positive adjustment can only raise the ground, including dry ground at sea level.
                     ushort target = adjustment < 0

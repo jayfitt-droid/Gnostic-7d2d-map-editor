@@ -10,7 +10,7 @@ public static partial class MountainRange
     internal const float ProtectionSlope = 0.66f;
     private const int ProtectionKnee = 12;
     private const int ProtectionBlend = 12;
-    // Move the shoulder a little along the road. The long wavelength keeps the grade near 0.7 m/m.
+    // Move the shoulder a little along the road. The long wavelength keeps the grade close to the chosen slope.
     private const int ProtectionNoiseWidth = 640;
     private const int ProtectionNoiseMetres = 6;
     private static readonly TerrainGradientNoise ProtectionNoise = new(197);
@@ -18,10 +18,10 @@ public static partial class MountainRange
     private const int ProtectionReach = MaximumShoulder + (int)((MountainRangeSettings.MaxHeight + ProtectionBlend) / ProtectionSlope) + 1;
     private const int ProtectionBlockSize = 8 * TileSize;
 
-    private static float[]?[] MeasureProtection(World world, ErosionFootprints footprints, Outline outline,
+    private static (float[]? Roads, float[]? Other)[] MeasureProtection(World world, ErosionFootprints footprints, Outline outline,
         CancellationToken cancel)
     {
-        var distances = new float[]?[outline.Tiles.Length];
+        var distances = new (float[]? Roads, float[]? Other)[outline.Tiles.Length];
         // Only visit blocks that contain outline tiles. Read a halo large enough to include every seed that
         // can affect the output, then discard the scratch grids and retain only distances in outline tiles.
         var blocks = Enumerable.Range(0, outline.Tiles.Length).GroupBy(i =>
@@ -49,16 +49,18 @@ public static partial class MountainRange
             try
             {
                 var seeds = buffer.AsSpan(0, width * rows);
-                if (ErosionProtection.MarkProtectedCells(world.Height, world.Roads, world.Water, block.Source, block.Footprints, seeds))
-                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, cancel);
+                if (ErosionProtection.MarkProtectedCells(world.Height, world.Roads, null, block.Source, null, seeds))
+                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, true, cancel);
+                if (ErosionProtection.MarkProtectedCells(world.Height, null, world.Water, block.Source, block.Footprints, seeds))
+                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, false, cancel);
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         });
         return distances;
     }
 
-    private static void MeasureProtectionBlock(Outline outline, float[]?[] distances, IEnumerable<int> tiles,
-        GridRect target, GridRect source, ReadOnlySpan<byte> seeds, CancellationToken cancel)
+    private static void MeasureProtectionBlock(Outline outline, (float[]? Roads, float[]? Other)[] distances, IEnumerable<int> tiles,
+        GridRect target, GridRect source, ReadOnlySpan<byte> seeds, bool roads, CancellationToken cancel)
     {
         int width = source.X1 - source.X0, rows = source.Z1 - source.Z0;
         int left = target.X0 - source.X0, right = target.X1 - source.X0, columns = right - left;
@@ -116,7 +118,7 @@ public static partial class MountainRange
                     foreach (int index in indices)
                     {
                         var (tile, interior) = outline.Tiles[index];
-                        var output = distances[index];
+                        ref var output = ref (roads ? ref distances[index].Roads : ref distances[index].Other);
                         cell = TileIndex(x, tile.Z0);
                         for (int z = tile.Z0; z < tile.Z1; z++, cell += TileSize)
                         {
@@ -128,7 +130,7 @@ public static partial class MountainRange
                             if (squared >= ProtectionReach * ProtectionReach) continue;
                             if (output is null)
                             {
-                                distances[index] = output = new float[TileCells];
+                                output = new float[TileCells];
                                 output.AsSpan().Fill(float.PositiveInfinity);
                             }
                             output[cell] = MathF.Sqrt(squared);
@@ -140,16 +142,16 @@ public static partial class MountainRange
         finally { ArrayPool<ushort>.Shared.Return(horizontal); }
     }
 
-    private static float LimitProtectedDelta(float metres, float distance, int x, int z)
+    private static float LimitProtectedDelta(float metres, float roadDistance, float otherDistance, float roadGrade, int x, int z)
     {
-        if (distance <= ProtectionShoulder) return 0;
+        if (Math.Min(roadDistance, otherDistance) <= ProtectionShoulder) return 0;
         float magnitude = MathF.Abs(metres);
-        if (ProtectionSlope * (distance - MaximumShoulder) >= magnitude + ProtectionBlend) return metres;
+        if (roadGrade * (roadDistance - MaximumShoulder) >= magnitude + ProtectionBlend
+            && ProtectionSlope * (otherDistance - MaximumShoulder) >= magnitude + ProtectionBlend) return metres;
 
         float noise = ProtectionNoise.Sample(x / (float)ProtectionNoiseWidth, z / (float)ProtectionNoiseWidth);
         float shoulder = ProtectionShoulder + ProtectionNoiseMetres * (0.5f + 0.5f * Math.Clamp(noise, -1, 1));
-        float run = Math.Max(0, distance - shoulder);
-        float limit = ProtectionSlope * (run < ProtectionKnee ? run * run / (2 * ProtectionKnee) : run - ProtectionKnee / 2f);
+        float limit = Math.Min(GradeLimit(roadDistance - shoulder, roadGrade), GradeLimit(otherDistance - shoulder, ProtectionSlope));
 
         // Polynomial smooth minimum. Narrow the blend as both inputs approach zero to preserve the flat shoulder.
         float sum = magnitude + limit;
@@ -158,5 +160,11 @@ public static partial class MountainRange
         float overlap = Math.Max(0, 1 - MathF.Abs(magnitude - limit) / width);
         float softened = Math.Min(magnitude, limit) - 0.25f * width * overlap * overlap;
         return MathF.CopySign(softened, metres);
+    }
+
+    private static float GradeLimit(float run, float grade)
+    {
+        run = Math.Max(0, run);
+        return grade * (run < ProtectionKnee ? run * run / (2 * ProtectionKnee) : run - ProtectionKnee / 2f);
     }
 }

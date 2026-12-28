@@ -356,6 +356,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private int _mountainRangeRidgeSpacing = DefaultMountainRange.RidgeSpacing;
     [ObservableProperty] private int _mountainRangeRoughness = DefaultMountainRange.Roughness;
     [ObservableProperty] private int _mountainRangeCraggyPeaks = DefaultMountainRange.CraggyPeaks;
+    [ObservableProperty] private int _mountainRangeRoadSideSlope = DefaultMountainRange.RoadSideSlope;
     [ObservableProperty] private int _mountainRangeSeed = DefaultMountainRange.Seed;
     [ObservableProperty] private double _flattenHeight = 40;
     [ObservableProperty] private bool _flattenLocked;

@@ -4959,6 +4959,21 @@
                             </Border>
                             <Border Style="{StaticResource ToolPanelSection}">
                                 <StackPanel>
+                                    <StackPanel Orientation="Horizontal" Margin="0,0,0,3">
+                                        <Path Data="{x:Static local:Icons.Road}" Style="{StaticResource ToolPanelIcon}" />
+                                        <TextBlock Text="Roads" Style="{StaticResource ToolPanelHeading}" />
+                                    </StackPanel>
+                                    <DockPanel Style="{StaticResource ToolPanelSliderRow}">
+                                        <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
+                                                    Content="{Binding MountainRangeRoadSideSlope}" ContentStringFormat="{}{0}°" />
+                                        <TextBlock Text="Side slope" Style="{StaticResource ToolPanelSliderLabel}" />
+                                    </DockPanel>
+                                    <Slider Style="{StaticResource CompactSlider}" Minimum="33" Maximum="75" Value="{Binding MountainRangeRoadSideSlope}"
+                                            TickFrequency="1" SmallChange="1" IsSnapToTickEnabled="True" AutomationProperties.Name="Side slope" />
+                                </StackPanel>
+                            </Border>
+                            <Border Style="{StaticResource ToolPanelSection}">
+                                <StackPanel>
                                     <DockPanel Margin="0,0,0,8">
                                         <Button DockPanel.Dock="Right" Content="Re-roll" Style="{StaticResource RerollLink}" Click="MountainRangeReroll_Click" />
                                         <StackPanel Orientation="Horizontal">
