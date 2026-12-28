@@ -1,6 +1,7 @@
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
+using System.Windows.Interop;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.GameLink;
@@ -60,6 +61,12 @@ public partial class MainWindow : IDocumentHost
 
     bool IDocumentHost.IsNewLandWorld => IsNewLandWorld;
     bool IDocumentHost.PlaytestSaveStepRunning => _gameWait.ReplacingSave;
+
+    // Windows disables the main window while a modal dialog is open, also for file pickers and a dialog opened by a
+    // dialog. There is no handle yet while InitializeComponent builds the window.
+    bool IDocumentHost.DialogOpen => new WindowInteropHelper(this).Handle is var handle && handle != 0 && !IsWindowEnabled(handle);
+
+    bool IDocumentHost.GameLinkRunning => _gameLinkActionRunning || !_openInGameTask.IsCompleted;
 
     GameLinkLoadedLayouts IDocumentHost.LoadedLayouts => _loadedLayouts;
 

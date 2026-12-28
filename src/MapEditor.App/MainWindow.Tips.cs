@@ -1,5 +1,4 @@
 using System.Windows;
-using System.Windows.Interop;
 using System.Windows.Threading;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Tips;
@@ -45,7 +44,7 @@ public partial class MainWindow
         return IsLoaded && IsVisible && NextStartupDialog != StartupDialog.None && !_tipsOrNewsOpened
             && !activity.HasWorld && !activity.OpeningOrBusy && !activity.LandMode
             && !activity.ClosePending && !activity.ConfirmingClose && !activity.CloseConfirmed
-            && IsWindowEnabled(new WindowInteropHelper(this).Handle)
+            && !activity.DialogOpen
             && !Application.Current.Windows.OfType<Window>().Any(window => window != this && window.IsVisible);
     }
 

@@ -115,6 +115,45 @@ public sealed class DocumentActivityTests
     }
 
     [Fact]
+    public void An_idle_editor_can_ask_to_update_and_restart_with_or_without_a_world()
+    {
+        Assert.True(Idle.CanAskToUpdate);
+        Assert.True(Idle.CanRestartToUpdate);
+        Assert.True(default(DocumentActivity).CanAskToUpdate);
+        Assert.True(default(DocumentActivity).CanRestartToUpdate);
+    }
+
+    [Fact]
+    public void The_update_question_waits_for_dialogs_drawing_and_every_kind_of_work()
+    {
+        Assert.False((Idle with { DialogOpen = true }).CanAskToUpdate);
+        Assert.False((Idle with { GameLinkRunning = true }).CanAskToUpdate);
+        Assert.False((Idle with { Gesture = true }).CanAskToUpdate);
+        Assert.False((Idle with { LandMode = true }).CanAskToUpdate);
+        Assert.False((Idle with { Busy = true }).CanAskToUpdate);
+        Assert.False((Idle with { Opening = true }).CanAskToUpdate);
+        Assert.False((Idle with { Autosaving = true }).CanAskToUpdate);
+        Assert.False((Idle with { PlaytestSaveStep = true }).CanAskToUpdate);
+        Assert.False((Idle with { ClosePending = true }).CanAskToUpdate);
+        Assert.False((Idle with { ConfirmingClose = true }).CanAskToUpdate);
+    }
+
+    [Fact]
+    public void The_update_restart_ignores_its_own_busy_state_but_waits_for_other_work()
+    {
+        var downloaded = Idle with { Busy = true };
+        Assert.True(downloaded.CanRestartToUpdate);
+        Assert.False((downloaded with { DialogOpen = true }).CanRestartToUpdate);
+        Assert.False((downloaded with { GameLinkRunning = true }).CanRestartToUpdate);
+        Assert.False((downloaded with { Opening = true }).CanRestartToUpdate);
+        Assert.False((downloaded with { Autosaving = true }).CanRestartToUpdate);
+        Assert.False((downloaded with { PlaytestSaveStep = true }).CanRestartToUpdate);
+        Assert.False((downloaded with { ConfirmingClose = true }).CanRestartToUpdate);
+        // A close asked for meanwhile ends the wait: the editor then closes and doesn't restart.
+        Assert.True((downloaded with { ClosePending = true }).CanRestartToUpdate);
+    }
+
+    [Fact]
     public void The_autosave_needs_it_on_unsaved_work_and_no_autosave_already_writing()
     {
         Assert.False((Idle with { AutosaveOn = false }).CanAutosave);
