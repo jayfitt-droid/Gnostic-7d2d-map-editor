@@ -130,6 +130,13 @@ public sealed record GameLinkFlightPath(IReadOnlyList<Vector3> Points, double Le
         return [.. settings.Points.Take(flight.TooLong ? int.MaxValue : 1).Select(p => new Vector2((float)p.X, (float)p.Y))];
     }
 
+    /// <summary>The corners of the area that <see cref="MapLine"/> covers, or null for a path with no points.</summary>
+    public static (Vector2 Min, Vector2 Max)? MapBounds(World world, CameraPathSettings settings)
+    {
+        var line = MapLine(world, settings);
+        return line.Count == 0 ? null : (line.Aggregate(Vector2.Min), line.Aggregate(Vector2.Max));
+    }
+
     /// <summary>The flown points in north-up map metres.</summary>
     public IReadOnlyList<Vector2> MapPoints(World world)
     {

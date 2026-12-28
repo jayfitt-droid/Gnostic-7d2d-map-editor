@@ -45,9 +45,15 @@ public partial class MainWindow
         if (_world is not { } world || entry.Bounds is not { } area) return;
         area = area.Clamp(world.Size, world.Size);
         if (area.IsEmpty) return;
-        double span = Math.Max(500, 1.15 * Math.Max(area.X1 - area.X0, area.Z1 - area.Z0));
+        ShowArea(new Rect(area.X0, world.Size - area.Z1, area.X1 - area.X0, area.Z1 - area.Z0));
+    }
+
+    /// <summary>Centres the map on an area in north-up map metres, and zooms in or out to fit it.</summary>
+    private void ShowArea(Rect area)
+    {
+        double span = Math.Max(500, 1.15 * Math.Max(area.Width, area.Height));
         Map.ZoomTo(Math.Min(Map.ActualWidth, Map.ActualHeight) / span);
-        Map.CenterOn(new Point((area.X0 + area.X1) / 2.0, world.Size - (area.Z0 + area.Z1) / 2.0));
+        Map.CenterOn(new Point(area.X + area.Width / 2, area.Y + area.Height / 2));
     }
 
     private void HistoryMove_CanExecute(object sender, CanExecuteRoutedEventArgs e) =>

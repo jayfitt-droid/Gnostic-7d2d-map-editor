@@ -46,6 +46,34 @@ public sealed class GameLinkFlightTests : IDisposable
     }
 
     [Fact]
+    public void MapBoundsCoverTheCurveAndNotOnlyItsPoints()
+    {
+        // The curve swings out past the bend at (64, 64), to the east and the south.
+        var bounds = GameLinkFlightPath.MapBounds(FlatWorld(), new() { Points = [new(34, 64), new(64, 64), new(64, 34)] });
+        Assert.NotNull(bounds);
+        var (min, max) = bounds.Value;
+        Assert.Equal(new Vector2(34, 34), min);
+        Assert.InRange(max.X, 64.1f, 70);
+        Assert.InRange(max.Y, 64.1f, 70);
+    }
+
+    [Fact]
+    public void MapBoundsOfOnePointAndOfNoPoints()
+    {
+        var point = new Vector2(20, 30);
+        Assert.Equal((point, point), GameLinkFlightPath.MapBounds(FlatWorld(), new() { Points = [new(20, 30)] }));
+        Assert.Null(GameLinkFlightPath.MapBounds(FlatWorld(), new()));
+    }
+
+    [Fact]
+    public void MapBoundsOfATooLongPathCoverItsPoints()
+    {
+        var points = Enumerable.Range(0, 320).Select(i => new CameraPathPoint(i % 2 == 0 ? 0 : 127, i == 319 ? 90 : 64)).ToList();
+        Assert.Equal((new Vector2(0, 64), new Vector2(127, 90)),
+            GameLinkFlightPath.MapBounds(FlatWorld(), new() { Points = points }));
+    }
+
+    [Fact]
     public void CurvePassesThroughTheKnotsAndRoundsTheBend()
     {
         var path = GameLinkFlightPath.Build(FlatWorld(),

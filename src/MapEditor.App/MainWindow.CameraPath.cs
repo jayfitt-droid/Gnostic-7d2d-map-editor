@@ -1,5 +1,7 @@
 using System.IO;
 using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
 using MapEditor.Core.GameLink;
 using MapEditor.Core.Messages;
 
@@ -30,6 +32,22 @@ public partial class MainWindow
         $"Install {GameLinkInstallation.PackageName(_install?.MajorVersion ?? 3)} to fly a camera path.";
 
     private void CameraPathPicker_DropDownClosed(object sender, EventArgs e) => Map.Focus();
+
+    // Picking the path that is already selected doesn't change SelectedItem, so these two show it on the map.
+    // For any other path, the controller's SelectedChoice does that.
+    private void CameraPathPicker_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
+    {
+        if (ItemsControl.ContainerFromElement((ComboBox)sender, (DependencyObject)e.OriginalSource) is ComboBoxItem { IsSelected: true })
+            _cameraPathTools.ShowOnMap();
+    }
+
+    private void CameraPathPicker_PreviewKeyDown(object sender, KeyEventArgs e)
+    {
+        var picker = (ComboBox)sender;
+        if (e.Key == Key.Enter && picker.IsDropDownOpen &&
+            picker.ItemContainerGenerator.ContainerFromIndex(picker.SelectedIndex) is ComboBoxItem { IsHighlighted: true })
+            _cameraPathTools.ShowOnMap();
+    }
 
     private void NewCameraPath_Click(object sender, RoutedEventArgs e)
     {
