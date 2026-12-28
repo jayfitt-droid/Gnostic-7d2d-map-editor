@@ -455,17 +455,12 @@ public static class BridgeTool
     }
 
     /// <summary>Removes the bridge pieces and restores the ground under its footings and ramps where it still matches the record.</summary>
-    public static void TakeDown(World world, PlacedBridge bridge, EditSession session) => TakeDown(world, bridge, session, null);
+    public static void TakeDown(World world, PlacedBridge bridge, EditSession session) =>
+        TakeDown(world, bridge, session, GroundUnder(world, PrefabLibrary.Empty, session, PlacedGroupSites.Read(world)));
 
-    /// <summary>
-    /// As the public one, leaving what <paramref name="keep"/> has to the newer bridges, and the ground level with
-    /// a street tile in <paramref name="tiles"/>: a town can stand on ground a ramp or an older road changed (#841).
-    /// </summary>
-    private static void TakeDown(World world, PlacedBridge bridge, EditSession session, GroundRecord.HandedOn? keep, PlacedGroupSites? sites = null,
-        StreetTileLevels? tiles = null)
+    internal static void TakeDown(World world, PlacedBridge bridge, EditSession session, GroundTakeDown ground)
     {
-        Func<int, int, bool>? protect = sites is null ? null : sites.Contains;
-        for (int i = bridge.Grounds.Count - 1; i >= 0; i--) GroundRecord.Restore(world, bridge.Grounds[i], session, keep, protect, tiles);
+        ground.Restore(bridge.Grounds);
         if (bridge.Prefabs.Count == 0) return;
         session.TouchList(world.Prefabs, p => p.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
@@ -499,11 +494,15 @@ public static class BridgeTool
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
-        TakeDown(world, bridge, session, new StandingBridges(world, library, bridges, session, after: bridge).HandOn(bridge.Grounds), groups.StandingSites, new(world, library));
+        TakeDown(world, bridge, session, GroundUnder(world, library, session, groups.StandingSites, bridges, bridge));
         bridges.Remove(bridge);
         fill();
         groups.LevelAgain(session);
     }
+
+    // Prefabs beside a ramp don't keep their level ground yet (#975).
+    private static GroundTakeDown GroundUnder(World world, PrefabLibrary library, EditSession session, PlacedGroupSites sites,
+        List<PlacedBridge>? standing = null, PlacedBridge? after = null) => new(world, library, session, sites, standing, kept: null, after);
 
     private static Action FillAfterTakeDown(World world, List<PlacedBridge> bridges, EditSession session, GeneratorSettings? stages,
         StampLibrary? stamps, GroupGroundEdit groups) => stages is null || stamps is null
@@ -531,7 +530,7 @@ public static class BridgeTool
         var groups = AffectedGroups(world, library, [old]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
         var fill = FillAfterTakeDown(world, bridges, session, generator, stamps, groups);
-        TakeDown(world, old, session, new StandingBridges(world, library, bridges, session, after: old).HandOn(old.Grounds), groups.StandingSites, new(world, library));
+        TakeDown(world, old, session, GroundUnder(world, library, session, groups.StandingSites, bridges, old));
         bridges.Remove(old);
         fill();
         groups.LevelAgain(session);
@@ -593,9 +592,9 @@ public static class BridgeTool
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var taken = bridges.ToList();
-        var tiles = new StreetTileLevels(world, library);
+        var ground = GroundUnder(world, library, session, sites);
         // Newest first, so each puts back the ground it found.
-        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, null, sites, tiles);
+        for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, ground);
         return taken;
     }
 
@@ -737,6 +736,18 @@ public static class BridgeTool
         var line = bridge.Where;
         var from = line.At(atStart ? line.Start : line.End);
         return RampPath(from, from + Direction(line.AlongZ, atStart) * length);
+    }
+
+    /// <summary>Works out the ramp lengths that bridges from older projects don't have, while their records still have the heights.</summary>
+    internal static void RememberRampLengths(World world, PrefabLibrary library, List<PlacedBridge> bridges, EditSession session)
+    {
+        foreach (var bridge in bridges.Where(b => b.Grounds.Count > 1))
+        {
+            if (bridge.StartRampLength is not null && bridge.EndRampLength is not null) continue;
+            session.TouchList(bridges, b => b.Clone(), GridRect.Empty);
+            if (bridge.StartRampLength is null) BuiltRamp(world, library, bridge, atStart: true);
+            if (bridge.EndRampLength is null) BuiltRamp(world, library, bridge, atStart: false);
+        }
     }
 
     /// <summary>

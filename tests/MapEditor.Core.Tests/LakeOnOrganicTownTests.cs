@@ -142,7 +142,8 @@ public abstract class LakeOnOrganicTownTests : IDisposable
         public void TakeDrawnDown() => Run(s =>
         {
             s.TouchList(Settings.DrawnOutskirts, o => o.Clone(), GridRect.Empty);
-            foreach (var town in Enumerable.Reverse(Settings.DrawnOutskirts)) OutskirtStage.TakeDown(World, _test._library, town, s);
+            foreach (var town in Enumerable.Reverse(Settings.DrawnOutskirts)) OutskirtStage.TakeDown(World, town, s,
+                new GroundTakeDown(World, _test._library, s, PlacedGroupSites.Read(World), standing: null, kept: null));
             Settings.DrawnOutskirts.Clear();
             World.Prefabs.Clear();
         });

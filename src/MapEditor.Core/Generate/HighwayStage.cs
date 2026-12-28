@@ -1681,10 +1681,10 @@ public static partial class HighwayStage
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int n = roads.Count;
-        var tiles = new StreetTileLevels(world, library);
-        var bridges = new StandingBridges(world, library, standing, session);
-        for (int i = roads.Count - 1; i >= 0; i--)
-            GroundRecord.Restore(world, roads[i].Ground, session, bridges.HandOn(roads[i].Ground), sites.Contains, tiles);
+        // Prefabs beside a road don't keep their level ground yet (#975).
+        var ground = new GroundTakeDown(world, library, session, sites, standing, kept: null);
+        for (int i = roads.Count - 1; i >= 0; i--) ground.Restore(roads[i].Ground);
+        ground.Level();
 
         // A bridge's pieces: each takes out one prefab that matches it exactly.
         var wanted = roads.SelectMany(r => r.Prefabs).ToList();

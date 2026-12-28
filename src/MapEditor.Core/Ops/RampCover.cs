@@ -96,7 +96,8 @@ internal sealed class RampCover
 /// The Bridge tool bridges that stay up while older roads, POIs or a bridge under them come down. Make one for the whole
 /// take-down: each bridge's ramps are worked out once, before the first <see cref="HandOn"/> changes its records.
 /// </summary>
-internal sealed class StandingBridges(World world, PrefabLibrary library, List<PlacedBridge>? all, EditSession session, PlacedBridge? after = null)
+internal sealed class StandingBridges(World world, PrefabLibrary library, List<PlacedBridge>? all, EditSession session,
+    PlacedBridge? after = null, bool paintOnly = false)
 {
     private readonly Dictionary<PlacedBridge, List<RampCover>> _ramps = [];
 
@@ -107,8 +108,9 @@ internal sealed class StandingBridges(World world, PrefabLibrary library, List<P
     /// </summary>
     internal GroundRecord.HandedOn? HandOn(params IReadOnlyList<byte[]> grounds)
     {
-        if (all is null) return null;
+        if (all is not { Count: > 0 }) return null;
         GridRect[] areas = [.. grounds.Where(g => g.Length > 0).Select(GroundRecord.BoundsOf)];
+        if (areas.Length == 0) return null;
         // Their records, or the longest ramps they could have, reach the ground.
         var over = all.Skip(after is null ? 0 : all.IndexOf(after) + 1).Where(b => b.Grounds.Select(GroundRecord.BoundsOf)
             .Append(RampCover.Around(BridgeTool.KeepClearArea(b, world.Size)))
@@ -119,7 +121,7 @@ internal sealed class StandingBridges(World world, PrefabLibrary library, List<P
         // Each record is a layer of its own: a ramp's bank lies on what the records before it left.
         var layers = over.SelectMany(b => b.Grounds.Select((ground, i) => (Bridge: b, Index: i, Grounds: new List<byte[]> { ground }))).ToList();
         var kept = GroundRecord.HandOn(world, grounds, [.. layers.Select(l => l.Grounds)],
-            ramps: [.. layers.Select(l => RampsOf(l.Bridge).Find(ramp => ramp.Record == l.Index))]);
+            ramps: [.. layers.Select(l => RampsOf(l.Bridge).Find(ramp => ramp.Record == l.Index))], paintOnly: paintOnly);
         foreach (var (bridge, index, ground) in layers) bridge.Grounds[index] = ground[0];
         return kept;
     }

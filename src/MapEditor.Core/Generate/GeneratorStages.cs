@@ -678,7 +678,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             // On copies of the features, so the list and its records stay as they are.
             var fill = FeatureStage.FillAfterTakeDown(world, [.. settings.PlacedFeatures.Select(f => f.Clone())], null, taken, data.Stamps,
                 preview, PlacedGroupSites.Read(world, data.Prefabs));
-            for (int i = taken.Count - 1; i >= 0; i--) BridgeTool.TakeDown(world, taken[i], preview);
+            var ground = new GroundTakeDown(world, data.Prefabs, preview, PlacedGroupSites.Read(world, data.Prefabs), standing: null, kept: null);
+            for (int i = taken.Count - 1; i >= 0; i--) BridgeTool.TakeDown(world, taken[i], preview, ground);
+            ground.Level();
             fill();
             return work(taken);
         }

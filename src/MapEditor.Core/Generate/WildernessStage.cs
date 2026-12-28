@@ -776,16 +776,14 @@ public static class WildernessStage
             pieces.Add((p.Order, p.Ground));
             if (p.Road is { } r) pieces.Add((p.RoadOrder, r.Ground));
         }
-        var tiles = new StreetTileLevels(world, library);
-        var bridges = new StandingBridges(world, library, standing, session);
         // Each placed prefab takes out one prefab that matches it exactly. The others stay, also one that was moved or turned.
         var wanted = which.Where(p => p.Drawn).SelectMany(p => p.Prefabs).ToList();
         var gone = PlacedPrefab.FindMatches(world.Prefabs, wanted).Select(m => m.Prefab).ToHashSet();
         if (leaving is not null) gone.UnionWith(leaving);
         var kept = KeptGround.Find(world, library, pieces.Select(x => x.Ground), gone);
-        foreach (var (_, ground) in pieces.OrderByDescending(x => x.Order))
-            GroundRecord.Restore(world, ground, session, bridges.HandOn(ground), sites.Contains, tiles, kept);
-        kept?.Level(session);
+        var ground = new GroundTakeDown(world, library, session, sites, standing, kept);
+        foreach (var piece in pieces.OrderByDescending(x => x.Order)) ground.Restore(piece.Ground);
+        ground.Level();
 
         PlacedPrefab.RemoveMatches(world.Prefabs, wanted);
         foreach (var p in which)
