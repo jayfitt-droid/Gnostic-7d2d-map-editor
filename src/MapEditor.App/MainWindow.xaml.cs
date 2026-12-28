@@ -217,7 +217,7 @@ public partial class MainWindow : Window
             if (owner is { } stage && stage != _vm.Generate.OpenStage) _vm.SelectedTool = EditorTool.Select;
         };
         _genTools.FeatureClicked += (_, p) => FeatureClicked(p.X, p.Z);
-        _roadPlanTools = new RoadPlanToolController(Map, _vm, _prefabTools.CanGrab, ReadRoadPlanTowns, PrepareRoadPlanDragAsync, CommitRoadPlanDrag);
+        _roadPlanTools = new RoadPlanToolController(Map, _vm, at => _prefabTools.CanGrab(at) || _prefabTools.IsTunnelAt(at), ReadRoadPlanTowns, PrepareRoadPlanDragAsync, CommitRoadPlanDrag);
         _vm.Generate.PropertyChanged += (_, e) =>
         {
             if (e.PropertyName == nameof(GenerateViewModel.PlannedRoads)
@@ -632,6 +632,7 @@ public partial class MainWindow : Window
         // Terrain ends any old stroke while the old document is still attached.
         _tools.World = world;
         _document.Replace(world, sourcePath, recoveryPath);
+        UpdateTunnels(); // ShowProject does it again with a project's own.
         ResetPlayerTracking();
         ResetPins();
         _vm.Issues.Clear();
@@ -778,6 +779,7 @@ public partial class MainWindow : Window
         // Terrain ends any old stroke while the old document is still attached.
         _tools.World = null;
         _document.Clear();
+        UpdateTunnels();
         _tools.CancelRoad();
         Map.LandOutline = null;
         ResetPlayerTracking();
@@ -1072,8 +1074,8 @@ public partial class MainWindow : Window
             var sw = Stopwatch.StartNew();
             var progress = new Progress<double>(f => _vm.Report($"Drawing the map image... {f:P0}", MessageKind.Progress));
             var biomes = _vm.Biomes;
-            var prefabs = _vm.Prefabs;
-            await Task.Run(() => new MapImage(world, biomes, prefabs, options).WritePng(path, progress));
+            var (prefabs, tunnels) = (_vm.Prefabs, _vm.Tunnels);
+            await Task.Run(() => new MapImage(world, biomes, prefabs, options, tunnels).WritePng(path, progress));
             RecordHistoryEvent($"Export Map Image: {Path.GetFileName(path)}");
             string fileName = Path.GetFileName(path);
             _vm.Report($"Exported {fileName} in {sw.Elapsed.TotalSeconds:0.0} s", MessageKind.Normal,
@@ -1292,7 +1294,7 @@ public partial class MainWindow : Window
         _vm.SelectionSizeText = _vm.HasSize ? _vm.SizeText : "";
         Map.ToolActive = _vm.IsLandMode || _vm.SelectedTool != EditorTool.Select;
         // With Select, a left press goes to the tool when a paste is pending or an item can be grabbed.
-        Map.GrabTest = _vm.IsSelectTool ? at => _clipboard.IsPasting || _prefabTools.CanGrab(at) || _roadPlanTools.CanGrab(at) : null;
+        Map.GrabTest = _vm.IsSelectTool ? at => _clipboard.IsPasting || _prefabTools.CanGrab(at) || _prefabTools.TakesPress(at) || _roadPlanTools.CanGrab(at) : null;
         Map.ShowLots = _vm.IsPrefabTool;
         Map.RoadSnapper = _vm.IsRoadTool ? _tools.SnapCursor : null;
         if (!_vm.IsPrefabTool) Map.HoverPrefab = null;
@@ -1412,7 +1414,7 @@ public partial class MainWindow : Window
             _vm.CursorText = (uint)x < world.Size && (uint)z < world.Size ? $"X {x - world.Size / 2}, Z {z - world.Size / 2}" : "";
             return;
         }
-        var info = WorldQuery.At(world, x, z, _vm.Biomes, _vm.Prefabs);
+        var info = WorldQuery.At(world, x, z, _vm.Biomes, _vm.Prefabs, _vm.Tunnels);
         _vm.CursorText = info is null ? "" : MainViewModel.FormatPoint(info);
         Map.HoverPrefab = _vm.ShowPrefabs && (_vm.SelectedTool == EditorTool.Select ||
             _vm.IsPrefabTool && _vm.PlacingPrefab is null && _vm.SelectedGroup is null)

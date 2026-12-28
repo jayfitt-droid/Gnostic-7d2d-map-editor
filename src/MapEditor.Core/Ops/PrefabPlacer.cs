@@ -685,7 +685,7 @@ public static class PrefabPlacer
 
     /// <summary>
     /// What lies wholly on <paramref name="prefab"/> and moves, turns and goes with it: the POIs and parts on a
-    /// street tile, or the parts (cars, props) on a POI.
+    /// street tile, or the parts (cars, props) on a POI. Not a piece of a tunnel: it belongs to the mountain under them.
     /// </summary>
     public static List<PrefabInstance> Contents(World world, PrefabLibrary library, PrefabInstance prefab)
     {
@@ -708,7 +708,7 @@ public static class PrefabPlacer
         var result = new List<PrefabInstance>();
         foreach (var p in world.Prefabs)
         {
-            if (ReferenceEquals(p, prefab) || p.Group is not null || library.Find(p.Name) is not { IsStreetTile: false } other) continue;
+            if (ReferenceEquals(p, prefab) || p.Group is not null || TunnelPrefabs.IsPiece(p.Name) || library.Find(p.Name) is not { IsStreetTile: false } other) continue;
             if (!isStreetTile && !other.IsPart) continue;
             var r = Footprint(world, p, library);
             if (r.X0 >= bounds.X0 && r.Z0 >= bounds.Z0 && r.X1 <= bounds.X1 && r.Z1 <= bounds.Z1) result.Add(p);

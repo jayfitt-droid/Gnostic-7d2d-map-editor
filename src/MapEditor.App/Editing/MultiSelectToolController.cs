@@ -57,6 +57,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             return;
         }
         _prefabs.IntersectWith(world.ShownPrefabs);
+        _prefabs.RemoveWhere(vm.Tunnels.Owns);
         _spawns.IntersectWith(world.ShownSpawns);
         ShowSelection(world);
     }
@@ -75,7 +76,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             var at = e.MapPoint;
             var spawn = SpawnHelper.Near(world, (float)at.X, (float)(world.Size - at.Y), (float)Math.Max(4, 8 / map.Scale));
             int wx = world.GridToWorld((int)Math.Floor(at.X)), wz = world.GridToWorld((int)Math.Floor(world.Size - at.Y));
-            var prefab = spawn is null ? WorldQuery.PrefabAt(world, wx, wz, vm.Prefabs, info => info is not { IsPart: true }, includeGroupParts: true) : null;
+            var prefab = spawn is null ? WorldQuery.PrefabAt(world, wx, wz, vm.Prefabs, info => info is not { IsPart: true }, includeGroupParts: true, vm.Tunnels) : null;
             // A click doesn't pick a loose part, but one that a box selected can be dragged or removed like the rest.
             // A part wholly on the prefab under the pointer belongs to that prefab.
             if (spawn is null && SelectedPartAt(world, wx, wz) is { } part && (prefab is null || !LiesOn(world, part, prefab)))
@@ -116,7 +117,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
             }
             if (!gesture.Shift) ClearSelection();
             var hits = PrefabGroup.InBox(world, vm.Prefabs, box.Left, world.Size - box.Bottom,
-                box.Right, world.Size - box.Top, p => bridges().ToolOwner(p) is not null ||
+                box.Right, world.Size - box.Top, p => vm.Tunnels.Owns(p) || bridges().ToolOwner(p) is not null ||
                     // A wreck across two sections of a highway bridge belongs to the bridge.
                     vm.Prefabs.Find(p.Name) is { IsPart: true } && bridges().IsBridgePiece(p));
             _prefabs.UnionWith(hits.Prefabs);

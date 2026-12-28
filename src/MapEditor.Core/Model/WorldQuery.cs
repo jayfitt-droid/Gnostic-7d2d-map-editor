@@ -29,7 +29,7 @@ public static class WorldQuery
         $"{Math.Abs((long)value)} {(value >= 0 ? positive : negative)}";
 
     /// <summary>Describes grid cell (<paramref name="x"/>, <paramref name="z"/>); null if outside the world.</summary>
-    public static PointInfo? At(World world, int x, int z, BiomeTable biomes, PrefabLibrary prefabs)
+    public static PointInfo? At(World world, int x, int z, BiomeTable biomes, PrefabLibrary prefabs, Ops.TunnelOwners? tunnels = null)
     {
         if (!world.Height.Contains(x, z)) return null;
 
@@ -52,7 +52,7 @@ public static class WorldQuery
             world.Roads is { } roads ? (RoadType)roads[x, z] : RoadType.None,
             world.Water?[x, z] ?? 0,
             radiation,
-            PrefabAt(world, wx, wz, prefabs));
+            PrefabAt(world, wx, wz, prefabs, tunnels: tunnels));
     }
 
     /// <summary>
@@ -81,9 +81,12 @@ public static class WorldQuery
         return index < palette.Length ? palette[index] : null;
     }
 
-    /// <summary>The prefab whose footprint covers world point (wx, wz), preferring the smallest.</summary>
+    /// <summary>
+    /// The prefab whose footprint covers world point (wx, wz), preferring the smallest. The pieces of <paramref name="tunnels"/> are
+    /// left out: a tunnel is one thing, and it can lie under a POI.
+    /// </summary>
     public static PrefabInstance? PrefabAt(World world, int wx, int wz, PrefabLibrary prefabs, Func<PrefabInfo?, bool>? accept = null,
-        bool includeGroupParts = false)
+        bool includeGroupParts = false, Ops.TunnelOwners? tunnels = null)
     {
         PrefabInstance? best = null;
         long bestArea = long.MaxValue;
@@ -95,6 +98,7 @@ public static class WorldQuery
             var (sx, sz) = info?.Footprint(p.Rotation) ?? p.Group?.Facts?.GetValueOrDefault(p.Name)?.Footprint(p.Rotation)
                 ?? (MissingPrefabSize, MissingPrefabSize);
             if (wx < p.Position.X || wz < p.Position.Z || wx >= (long)p.Position.X + sx || wz >= (long)p.Position.Z + sz) continue;
+            if (tunnels?.Owns(p) == true) continue;
             long area = (long)sx * sz;
             if (area < bestArea) { best = p; bestArea = area; }
         }

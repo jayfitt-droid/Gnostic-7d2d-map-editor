@@ -79,6 +79,8 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
             if (!wholeGroup && !site.Overlaps(rect)) continue;
             var info = library.Find(prefab.Name);
             var facts = _stored?.GetValueOrDefault(prefab.Name) ?? prefab.Group?.Facts?.GetValueOrDefault(prefab.Name);
+            // Its level ground would uncover or bury the tunnel, and what it covers is removed.
+            if (TunnelPrefabs.IsPiece(prefab.Name)) return new(bounds, "The group would overlap a tunnel.");
             if (IsBridge(prefab) || bridgePiece?.Invoke(prefab) == true) return new(bounds, "The group would overlap a bridge.");
             if (replaceCovered && !wholeGroup && (info?.IsStreetTile ?? facts?.IsStreetTile ?? prefab.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)))
             {

@@ -1,3 +1,4 @@
+using System.Numerics;
 using MapEditor.Core.GameData;
 using MapEditor.Core.IO;
 using MapEditor.Core.Model;
@@ -8,7 +9,7 @@ namespace MapEditor.Core.Rendering;
 /// <summary>What to put in a map image.</summary>
 /// <param name="Size">Width and height in pixels; 0 (or more than the world) means the whole world at 1 pixel per metre.</param>
 /// <param name="Layers">The terrain layers to draw.</param>
-/// <param name="Pois">Draw prefab (POI) outlines on top.</param>
+/// <param name="Pois">Draw prefab (POI) outlines and tunnels on top.</param>
 /// <param name="Grid">Draw the 150 m world grid.</param>
 public sealed record MapImageOptions(int Size, MapLayers Layers, bool Pois, bool Grid = false);
 
@@ -26,6 +27,7 @@ public sealed class MapImage
     private readonly MapRenderer _renderer;
     private readonly MapImageOptions _options;
     private readonly PrefabLibrary _prefabLibrary;
+    private readonly TunnelOwners _tunnels;
 
     private readonly int _level;
     private readonly double _factor;     // source pixels per output pixel (at least 1)
@@ -47,11 +49,12 @@ public sealed class MapImage
     private readonly record struct PoiBox(int X0, int Y0, int X1, int Y1, PoiKind Kind);
     private enum PoiKind { Street, Part, Poi, Trader }
 
-    public MapImage(World world, BiomeTable biomes, PrefabLibrary prefabs, MapImageOptions options)
+    public MapImage(World world, BiomeTable biomes, PrefabLibrary prefabs, MapImageOptions options, TunnelOwners? tunnels = null)
     {
         _world = world;
         _options = options;
         _prefabLibrary = prefabs;
+        _tunnels = tunnels ?? TunnelOwners.None;
         _renderer = new MapRenderer(world, biomes);
         Size = OutputSize(world.Size, options.Size);
 
@@ -266,7 +269,7 @@ public sealed class MapImage
         var traders = new List<PoiBox>();
         foreach (var p in all)
         {
-            if (p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal)) continue;
+            if (p.Name.StartsWith("rwg_tile_", StringComparison.Ordinal) || _tunnels.Owns(p)) continue;
             var info = _prefabLibrary.Find(p.Name);
             if (info?.IsPart == true)
             {
@@ -321,7 +324,91 @@ public sealed class MapImage
                     break;
             }
         }
+        foreach (var tunnel in _tunnels.Outlines) DrawTunnel(y0, rows, tunnel);
         CompositeOverlay(rows);
+    }
+
+    private static readonly uint TunnelLine = PoiColours.Premultiply(TunnelLook.Line);
+    private static readonly uint TunnelBarHalo = PoiColours.Premultiply(TunnelLook.BarHaloColour);
+
+    /// <summary>The same marks as on the map view, one picture pixel for each of its DIPs.</summary>
+    private void DrawTunnel(int y0, int rows, TunnelOutline tunnel)
+    {
+        double k = (double)Size / _world.Size;
+        const int reach = 8; // Wider than the halo and the shortest bar.
+        if ((_world.Size - tunnel.Bounds.Z0) * k + reach < y0 || (_world.Size - tunnel.Bounds.Z1) * k - reach > y0 + rows) return;
+        Vector2 Pixel(Vector2 p) => new((float)(p.X * k), (float)((_world.Size - p.Y) * k));
+        var bars = new[] { tunnel.StartPortal, tunnel.EndPortal }.Select(b => TunnelLook.Bar(Pixel(b.From), Pixel(b.To))).ToArray();
+        var edges = new[] { tunnel.Left, tunnel.Right }.Select(e => e.Select(Pixel).ToArray()).ToArray();
+        FillShape(y0, rows, [.. edges[0], .. edges[1].Reverse()], PoiColours.Premultiply(TunnelLook.Road(tunnel.Tunnel.Surface)));
+        foreach (var edge in edges) Stroke(y0, rows, edge, TunnelLook.EdgeWidth, TunnelLine, dashed: true);
+        foreach (var (from, to) in bars) Stroke(y0, rows, [from, to], TunnelLook.BarHalo, TunnelBarHalo);
+        foreach (var (from, to) in bars) Stroke(y0, rows, [from, to], TunnelLook.BarWidth, TunnelLine);
+    }
+
+    /// <summary>Lays a colour over the pixels whose middle is inside a closed shape.</summary>
+    private void FillShape(int bandY, int rows, Vector2[] corners, uint colour)
+    {
+        int top = Math.Max(bandY, (int)MathF.Floor(corners.Min(c => c.Y))), bottom = Math.Min(bandY + rows - 1, (int)MathF.Ceiling(corners.Max(c => c.Y)));
+        var crossings = new List<float>();
+        for (int y = top; y <= bottom; y++)
+        {
+            float middle = y + 0.5f;
+            crossings.Clear();
+            for (int i = 0; i < corners.Length; i++)
+            {
+                var (a, b) = (corners[i], corners[(i + 1) % corners.Length]);
+                if (a.Y > middle != b.Y > middle) crossings.Add(a.X + (b.X - a.X) * (middle - a.Y) / (b.Y - a.Y));
+            }
+            crossings.Sort();
+            for (int i = 0; i + 1 < crossings.Count; i += 2)
+                for (int x = Math.Max(0, (int)MathF.Ceiling(crossings[i] - 0.5f)); x < Size && x + 0.5f < crossings[i + 1]; x++)
+                {
+                    ref uint pixel = ref _overlay[(y - bandY) * Size + x];
+                    pixel = Over(colour, pixel);
+                }
+        }
+    }
+
+    /// <summary>Draws a line of a width in picture pixels, in short pieces so that a slanted one stays cheap.</summary>
+    private void Stroke(int bandY, int rows, Vector2[] line, double width, uint colour, bool dashed = false)
+    {
+        const double piece = 16, period = TunnelLook.DashLength + TunnelLook.GapLength;
+        double along = 0;
+        for (int i = 1; i < line.Length; i++)
+        {
+            var (a, b) = (line[i - 1], line[i]);
+            double length = Vector2.Distance(a, b);
+            for (double at = 0; at < length;)
+            {
+                double phase = (along + at) % period;
+                bool drawn = !dashed || phase < TunnelLook.DashLength;
+                double next = Math.Min(length, at + (!dashed ? piece : Math.Max(0.01, (drawn ? TunnelLook.DashLength : period) - phase)));
+                if (drawn) Piece(Vector2.Lerp(a, b, (float)(at / length)), Vector2.Lerp(a, b, (float)(next / length)));
+                at = next;
+            }
+            along += length;
+        }
+
+        void Piece(Vector2 a, Vector2 b)
+        {
+            float half = (float)width / 2;
+            var way = b - a;
+            float lengthSq = way.LengthSquared();
+            int x0 = Math.Max(0, (int)MathF.Floor(MathF.Min(a.X, b.X) - half)), x1 = Math.Min(Size - 1, (int)MathF.Ceiling(MathF.Max(a.X, b.X) + half));
+            int top = Math.Max(bandY, (int)MathF.Floor(MathF.Min(a.Y, b.Y) - half)), bottom = Math.Min(bandY + rows - 1, (int)MathF.Ceiling(MathF.Max(a.Y, b.Y) + half));
+            for (int y = top; y <= bottom; y++)
+                for (int x = x0; x <= x1; x++)
+                {
+                    var centre = new Vector2(x + 0.5f, y + 0.5f);
+                    // Flat ends, so that a dash is as long as on the map view.
+                    float t = lengthSq > 0 ? Vector2.Dot(centre - a, way) / lengthSq : 0;
+                    // A pixel between two pieces belongs to one of them, or a faded colour would lie on it twice.
+                    if (t is < 0 or >= 1 || Vector2.DistanceSquared(centre, a + way * t) > half * half) continue;
+                    ref uint pixel = ref _overlay[(y - bandY) * Size + x];
+                    pixel = Over(colour, pixel);
+                }
+        }
     }
 
     private void CompositeOverlay(int rows)

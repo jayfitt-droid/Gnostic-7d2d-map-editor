@@ -22,6 +22,7 @@ public sealed class PrefabToolController
 
     private PrefabInstance? _selected;
     private SpawnPoint? _selectedSpawn;
+    private PlacedTunnel? _selectedTunnel;
     private Point? _hover; // grid metres (x east, z north) under the mouse
 
     // Prefab drag: the prefab, where it was grabbed relative to its footprint centre, and where it would land.
@@ -134,20 +135,24 @@ public sealed class PrefabToolController
         switch (e.Phase)
         {
             case ToolPhase.Down when e.Modifiers.HasFlag(ModifierKeys.Shift):
-                if (WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library) is { } hit && !Redirect(hit))
+                if (AnyAt(world, grid) is { } hit && !Redirect(hit))
                     Delete(world, hit);
                 break;
             case ToolPhase.Down when Armed:
                 Place(world, _vm.PlacingPrefab!);
                 break;
             case ToolPhase.Down:
-                SelectAndGrab(world, WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library), grid);
+                SelectAndGrab(world, AnyAt(world, grid), grid);
                 break;
             default:
                 ContinuePrefabDrag(world, e, grid);
                 break;
         }
     }
+
+    /// <summary>What the Prefabs tool picks at a point: any prefab, also a part, but no piece of a tunnel.</summary>
+    private PrefabInstance? AnyAt(World world, Point grid) =>
+        WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library, tunnels: _vm.Tunnels);
 
     /// <summary>Selects a prefab and, if it is in the game folder, picks it up to be dragged.</summary>
     private void SelectAndGrab(World world, PrefabInstance? under, Point grid)
@@ -189,7 +194,18 @@ public sealed class PrefabToolController
     /// <summary>What the Select tool picks at a point: POIs, traders and street tiles (the smallest under it), not parts.</summary>
     private PrefabInstance? PickAt(World world, Point grid) =>
         WorldQuery.PrefabAt(world, world.GridToWorld((int)grid.X), world.GridToWorld((int)grid.Y), Library,
-            info => info is not { IsPart: true }, includeGroupParts: true);
+            info => info is not { IsPart: true }, includeGroupParts: true, _vm.Tunnels);
+
+    private TunnelOutline? TunnelAt(Point grid) => _vm.Tunnels.HitTest(new((float)grid.X, (float)grid.Y), _map.Scale);
+
+    /// <summary>
+    /// Whether the Select tool needs a press at a map point that picks nothing up: it selects a tunnel, or takes away the
+    /// selection of one.
+    /// </summary>
+    public bool TakesPress(Point mapPoint) =>
+        World is not null && (_selectedTunnel is not null || IsTunnelAt(mapPoint));
+
+    public bool IsTunnelAt(Point mapPoint) => World is { } world && TunnelAt(new Point(mapPoint.X, world.Size - mapPoint.Y)) is not null;
 
     private SpawnPoint? SpawnNear(World world, Point grid) =>
         SpawnHelper.Near(world, (float)grid.X, (float)grid.Y, (float)Math.Max(4, 8 / _map.Scale));
@@ -202,7 +218,7 @@ public sealed class PrefabToolController
         return SpawnNear(world, grid) is not null || PickAt(world, grid) is not null || BridgeAt?.Invoke(mapPoint) is not null;
     }
 
-    /// <summary>The Select tool: a press selects a spawn point or prefab, or passes a bridge to the Bridge tool.</summary>
+    /// <summary>The Select tool: a press selects a spawn point, prefab or tunnel, or passes a bridge to the Bridge tool.</summary>
     private void SelectInput(World world, ToolInputEventArgs e, Point grid)
     {
         switch (e.Phase)
@@ -218,7 +234,10 @@ public sealed class PrefabToolController
                 if (prefab is null && BridgeAt?.Invoke(e.MapPoint) is { } bridge)
                     BridgePicked?.Invoke(this, bridge);
                 else
+                {
                     SelectAndGrab(world, prefab, grid);
+                    if (prefab is null) SelectTunnel(TunnelAt(grid));
+                }
                 break;
             case ToolPhase.Move when _spawnGrabbed && e.DragThresholdPassed:
                 DragSpawn(world, grid);
@@ -569,6 +588,11 @@ public sealed class PrefabToolController
     public void DeleteSelected()
     {
         if (World is not { } world) return;
+        if (_selectedTunnel is not null)
+        {
+            _vm.Status = TunnelText.CannotDelete;
+            return;
+        }
         if (_dragging is not null) DropDrag();
         else if (_spawnGrabbed) DropSpawnDrag(world);
         if ((_vm.SelectedTool == EditorTool.Spawn || _vm.IsSelectTool) && _selectedSpawn is { } spawn)
@@ -586,7 +610,7 @@ public sealed class PrefabToolController
     /// <summary>Selects a prefab picked in the Placed list.</summary>
     public void SelectPlaced(PrefabInstance p)
     {
-        if (World is not { } world || !world.ShownPrefabs.Contains(p)) return;
+        if (World is not { } world || !world.ShownPrefabs.Contains(p) || _vm.Tunnels.Owns(p)) return;
         if (Redirect(p)) return;
         _vm.SelectedGroup = null;
         SelectSpawn(null);
@@ -597,6 +621,7 @@ public sealed class PrefabToolController
     {
         Select(null);
         SelectSpawn(null);
+        SelectTunnel(null);
     }
 
     /// <summary>Finishes an active drag as if the mouse button was released.</summary>
@@ -657,9 +682,10 @@ public sealed class PrefabToolController
             _vm.SelectedPrefabInfo = null;
             return true;
         }
-        if (_selected is null && _selectedSpawn is null) return false;
+        if (_selected is null && _selectedSpawn is null && _selectedTunnel is null) return false;
         Select(null);
         SelectSpawn(null);
+        SelectTunnel(null);
         return true;
     }
 
@@ -841,6 +867,7 @@ public sealed class PrefabToolController
     {
         // A different prefab on the map, or none: the card shows it and waits for no replacement.
         if (p is null || !ReferenceEquals(_selected, p)) _vm.EndReplacement();
+        if (p is not null) SelectTunnel(null);
         _selected = p;
         _map.SelectedPrefab = p?.Group is null ? p : null;
         _map.GroupSelection = null;
@@ -884,8 +911,25 @@ public sealed class PrefabToolController
         _vm.SelectedMapFacts = PrefabCardText.Placed(info, spot, problems, ignore.Count - 1);
     }
 
+    /// <summary>Selects a tunnel. Only one thing is selected at a time, so clear the prefab and the spawn point first.</summary>
+    private void SelectTunnel(TunnelOutline? tunnel)
+    {
+        if (tunnel is null && _selectedTunnel is null) return;
+        _selectedTunnel = tunnel?.Tunnel;
+        _map.SelectedTunnel = _selectedTunnel;
+        _vm.TunnelFacts = tunnel is null ? [] : TunnelText.Facts(tunnel);
+    }
+
+    /// <summary>The list of tunnels changed: drops the selection of one that is gone, or that another tool or world left behind.</summary>
+    public void RefreshTunnel()
+    {
+        if (_selectedTunnel is not { } tunnel) return;
+        SelectTunnel(_vm.IsSelectTool ? _vm.Tunnels.Outlines.FirstOrDefault(o => ReferenceEquals(o.Tunnel, tunnel)) : null);
+    }
+
     private void SelectSpawn(SpawnPoint? spawn)
     {
+        if (spawn is not null) SelectTunnel(null);
         _selectedSpawn = spawn;
         _map.SelectedSpawn = spawn;
         _vm.SpawnSelection = SpawnSelectionText.For(spawn);
@@ -999,6 +1043,7 @@ public sealed class PrefabToolController
         else if (_vm.SelectedTool == EditorTool.Spawn) SelectSpawn(_selectedSpawn);
         else if (_vm.IsSelectTool && _selectedSpawn is not null) SelectSpawn(_selectedSpawn);
         else if (_vm.IsSelectTool) Select(_selected);
+        RefreshTunnel();
         if (!_vm.IsSelectTool && !_map.IsPanning && _map.Cursor == Cursors.Hand) _map.Cursor = null;
         UpdateGhost();
         _map.InvalidateVisual();

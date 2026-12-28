@@ -193,7 +193,7 @@ public static class PoiCompatibility
         List<GridRect>? staying = null;
         foreach (var part in world.Prefabs)
         {
-            if (part.Group is not null || library.Find(part.Name) is not { IsPart: true }) continue;
+            if (part.Group is not null || TunnelPrefabs.IsPiece(part.Name) || library.Find(part.Name) is not { IsPart: true }) continue;
             var cells = PrefabPlacer.Footprint(world, part, library);
             var holders = owners.Where(owner => owner.Cells.Union(cells) == owner.Cells).ToArray();
             if (holders.Length == 0) continue;

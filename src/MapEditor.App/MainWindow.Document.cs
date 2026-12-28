@@ -85,6 +85,7 @@ public partial class MainWindow : IDocumentHost
         RefreshPins();
         BeginHistory(historyText);
         AddTunnelPieces(readFolder: true);
+        UpdateTunnels();
         _vm.RefreshPlaced(); // It was filled before the tunnels were known.
         _bridgeTools.Refresh();
         LoadGeneratorSettings();
@@ -99,6 +100,16 @@ public partial class MainWindow : IDocumentHost
     private void AddTunnelPieces(bool readFolder = false)
     {
         if (_world is { } world) TunnelExport.AddPieces(_vm.Prefabs, world, _projectSettings.Tunnels, readFolder);
+    }
+
+    /// <summary>
+    /// Matches the project's tunnels to the world again, for the map, the tools and the Placed list. Call it whenever the prefabs
+    /// or the list of tunnels can have changed, before anything else reads them.
+    /// </summary>
+    private void UpdateTunnels()
+    {
+        _vm.Tunnels = Map.Tunnels = TunnelOwners.Of(_world, _projectSettings.Tunnels);
+        _prefabTools.RefreshTunnel();
     }
 
     void IDocumentHost.ProjectSaved() => _newLandWorld = false;

@@ -165,13 +165,7 @@ public sealed class MapRenderer
 
                 if (roads is not null && RoadAt(roads, frozenRoads, roadSamples, x, z, step, size) is var road and not RoadType.None)
                 {
-                    uint roadColour = road switch
-                    {
-                        RoadType.Asphalt => 0x3C3C40u,
-                        RoadType.Gravel => 0xB49A6Au,
-                        _ => 0x3A78B8u,
-                    };
-                    Blend(ref r, ref g, ref b, roadColour, 0.9f);
+                    Blend(ref r, ref g, ref b, RoadColour(road), 0.9f);
                 }
 
                 if (radiation is not null && ReadCell(radiation, frozenRadiation, x / radiationScale, z / radiationScale) > 0)
@@ -181,6 +175,14 @@ public sealed class MapRenderer
             }
         }
     }
+
+    /// <summary>The colour the map gives a road, as RGB.</summary>
+    internal static uint RoadColour(RoadType road) => road switch
+    {
+        RoadType.Asphalt => 0x3C3C40u,
+        RoadType.Gravel => 0xB49A6Au,
+        _ => 0x3A78B8u,
+    };
 
     private static T ReadCell<T>(Grid<T> grid, FrozenGrid<T>? frozen, int x, int z) where T : unmanaged =>
         frozen is null ? grid[x, z] : frozen.ReadCell(x, z);

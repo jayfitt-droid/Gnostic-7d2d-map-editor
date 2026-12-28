@@ -540,6 +540,33 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
+    private TunnelOwners _tunnels = TunnelOwners.None;
+
+    /// <summary>The project's tunnels. Each is drawn as one road, in place of its pieces.</summary>
+    public TunnelOwners Tunnels
+    {
+        get => _tunnels;
+        set
+        {
+            if (ReferenceEquals(_tunnels, value)) return;
+            _tunnels = value;
+            InvalidateVisual();
+        }
+    }
+
+    private PlacedTunnel? _selectedTunnel;
+
+    public PlacedTunnel? SelectedTunnel
+    {
+        get => _selectedTunnel;
+        set
+        {
+            if (ReferenceEquals(_selectedTunnel, value)) return;
+            _selectedTunnel = value;
+            InvalidateVisual();
+        }
+    }
+
     private SpawnPoint? _selectedSpawn;
 
     public SpawnPoint? SelectedSpawn
@@ -1722,7 +1749,7 @@ public sealed partial class MapView : FrameworkElement
             foreach (bool tiles in new[] { true, false })
                 foreach (var p in world.ShownPrefabs)
                 {
-                    if (Hidden(p)) continue;
+                    if (Hidden(p) || _tunnels.Owns(p)) continue;
                     if (p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase) != tiles) continue;
                     if (Prefabs.Find(p.Name) is not { } info) continue;
                     var (sx, sz) = info.Footprint(p.Rotation);
@@ -1773,7 +1800,7 @@ public sealed partial class MapView : FrameworkElement
         var traders = new List<(Rect Rect, bool Detailed)>();
         foreach (var p in world.ShownPrefabs)
         {
-            if (Hidden(p)) continue;
+            if (Hidden(p) || _tunnels.Owns(p)) continue;
             if (p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase)) continue;
             var rect = PrefabMapRect(p, half);
             if (!rect.IntersectsWith(visible)) continue;
@@ -1810,6 +1837,7 @@ public sealed partial class MapView : FrameworkElement
             else _overlay.Outline(Rect.Inflate(s, 3, 3), TraderColour, HaloColour); // keep them findable when zoomed out
         }
         _overlay.End(dc, RenderSize);
+        DrawTunnels(dc, visible);
 
         if (_hoverPrefab is { } hover && !ReferenceEquals(hover, _selectedPrefab) && !Hidden(hover))
         {
@@ -1823,6 +1851,27 @@ public sealed partial class MapView : FrameworkElement
             dc.DrawRectangle(SelectedFill, SelectedPen, screen);
             if (Prefabs.Find(selected.Name) is { } info) DrawFrontArrow(dc, screen, info.FrontDirection(selected.Rotation), SelectedPen);
         }
+    }
+
+    private void DrawTunnels(DrawingContext dc, Rect visible)
+    {
+        if (_tunnels.Outlines.Count == 0) return;
+        int size = _renderer!.World.Size;
+        Point Screen(System.Numerics.Vector2 p) => MapToScreen(new Point(p.X, size - p.Y));
+        // A portal's bar is wider than the road, and never very short on screen.
+        double reach = TunnelLook.MinBar / _scale;
+        var shown = Rect.Inflate(visible, reach, reach);
+        TunnelOutline? selected = null;
+        foreach (var tunnel in _tunnels.Outlines)
+        {
+            var b = tunnel.Bounds;
+            if (!shown.IntersectsWith(new Rect(b.X0, size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0))) continue;
+            if (ReferenceEquals(tunnel.Tunnel, _selectedTunnel)) selected = tunnel;
+            else TunnelDrawing.Draw(dc, tunnel, selected: false, Screen);
+        }
+        if (selected is null) return;
+        TunnelDrawing.Draw(dc, selected, selected: true, Screen);
+        TunnelDrawing.DrawLabel(dc, selected, Screen, BridgeLabelBackground, PixelsPerDip);
     }
 
     /// <summary>

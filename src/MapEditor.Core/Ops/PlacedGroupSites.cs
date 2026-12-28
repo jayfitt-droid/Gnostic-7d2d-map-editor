@@ -127,7 +127,8 @@ public sealed class PlacedGroupSites
         foreach (var p in prefabs)
         {
             int x = world.WorldToGrid(p.Position.X), z = world.WorldToGrid(p.Position.Z);
-            if (p.Group is not null || !bounds.Contains(x, z) || library.Find(p.Name) is not { IsStreetTile: false } info) continue;
+            // A tunnel under a prefab stays where it is.
+            if (p.Group is not null || !bounds.Contains(x, z) || TunnelPrefabs.IsPiece(p.Name) || library.Find(p.Name) is not { IsStreetTile: false } info) continue;
             var (width, depth) = info.Footprint(p.Rotation);
             var key = (x / bucket, z / bucket);
             if (!buckets.TryGetValue(key, out var list)) buckets[key] = list = [];

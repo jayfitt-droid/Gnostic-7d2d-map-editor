@@ -140,6 +140,7 @@ public partial class MainWindow
     /// <summary>Refreshes what the window and tools hold of the world after undo, redo or a rollback put its state back.</summary>
     private void RefreshRestoredWorld(GridRect bounds, EditSession? rolledBack = null)
     {
+        UpdateTunnels();
         // Bridge selections used to refresh at the history swap, before the other previews.
         _bridgeTools.Refresh();
         _roadPlanTools.InvalidateGround();
@@ -170,6 +171,7 @@ public partial class MainWindow
     private void OnWorldEdited()
     {
         AddTunnelPieces();
+        UpdateTunnels();
         _poiGroupTools.InvalidatePlan();
         _bridgeTools.Refresh();
         _mountainRangeTools.Cancel();

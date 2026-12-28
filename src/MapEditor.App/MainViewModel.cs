@@ -506,6 +506,9 @@ public sealed partial class MainViewModel : ObservableObject
 
     public string SelectionText => SpawnSelection.Details;
 
+    /// <summary>The map card's facts about the tunnel selected on the map, or none.</summary>
+    [ObservableProperty] private IReadOnlyList<IReadOnlyList<FactRun>> _tunnelFacts = [];
+
     /// <summary>Describes the prefab being placed or dragged.</summary>
     [ObservableProperty] private string _placementText = "";
 
@@ -682,6 +685,10 @@ public sealed partial class MainViewModel : ObservableObject
     }
 
     private World? _placedWorld;
+
+    /// <summary>The project's tunnels; set by the window. The Placed list leaves their pieces out.</summary>
+    public TunnelOwners Tunnels { get; set; } = TunnelOwners.None;
+
     private bool _placedStale = true;
 
     private bool PlacedTabShown => ShowSidePanel && SidePanelTab == PlacedTab;
@@ -724,6 +731,7 @@ public sealed partial class MainViewModel : ObservableObject
         var rows = new List<PlacedPrefabRow>();
         foreach (var p in world.ShownPrefabs)
         {
+            if (Tunnels.Owns(p)) continue;
             var info = _prefabs.Find(p.Name);
             bool category = PlacedCategory switch
             {
@@ -737,7 +745,7 @@ public sealed partial class MainViewModel : ObservableObject
         }
         rows = PlacedPrefabRow.InListOrder(rows, _prefabs);
         PlacedResults = CreatePlacedResultsView(rows);
-        PlacedResultsText = $"{rows.Count:N0} of {world.ShownPrefabs.Count:N0} placed";
+        PlacedResultsText = $"{rows.Count:N0} of {world.ShownPrefabs.Count - Tunnels.PieceCount:N0} placed";
         SelectedPlaced = keep is null ? null : rows.FirstOrDefault(r => ReferenceEquals(r.Instance, keep));
         UpdatePlacedMatches();
     }
@@ -1015,7 +1023,7 @@ public sealed partial class MainViewModel : ObservableObject
         if (e.PropertyName is nameof(SelectedTool) or nameof(HasWorld) or nameof(IsLandMode)
             or nameof(TownCard) or nameof(TownFacts) or nameof(BridgeCard) or nameof(BridgeFacts)
             or nameof(PlacementText) or nameof(SelectedPrefabInfo) or nameof(SelectedTrader) or nameof(Traders) or nameof(PickingReplacement)
-            or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts)
+            or nameof(SelectionText) or nameof(ShowSelectionText) or nameof(HasPrefabSelection) or nameof(CameraPathFacts) or nameof(TunnelFacts)
             or nameof(CanBuildMountainRange))
         {
             base.OnPropertyChanged(nameof(MapCard));
@@ -1142,6 +1150,7 @@ public sealed partial class MainViewModel : ObservableObject
             if (SelectedGroup is { } group && GroupPlan is { } groupPlan) return ToolCardText.GroupFacts(group.Group, groupPlan);
             if (IsBridgeTool) return BridgeFacts;
             if (IsTownTool) return TownFacts;
+            if (IsSelectTool && TunnelFacts.Count > 0) return TunnelFacts;
             string text = IsPrefabTool ? PlacementText : IsCameraPathTool ? CameraPathFacts : ShowSelectionText ? SelectionText : "";
             return text.Length == 0 ? [] : [[new(text)]];
         }
