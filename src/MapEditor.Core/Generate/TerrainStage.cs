@@ -189,21 +189,30 @@ public static class TerrainStage
     /// would sit right on the new ground. The Generate stages and the Bridge tool's bridges are taken down first, so this
     /// takes what is left. Placed groups and the prefabs on their members stay.
     /// </summary>
-    public static BuiltTakenDown TakeDownBuilt(World world, PrefabLibrary library, GridRect region, EditSession session)
+    public static BuiltTakenDown TakeDownBuilt(World world, PrefabLibrary library, GridRect region, EditSession session) =>
+        TakeDownBuilt(world, library, region, session, null);
+
+    // kept: the Keep areas with what stands in them, which stay.
+    internal static BuiltTakenDown TakeDownBuilt(World world, PrefabLibrary library, GridRect region, EditSession session, KeptRegion? kept)
     {
         region = region.Clamp(world.Size, world.Size);
         int prefabs = 0, spawns = 0;
         bool roads = false;
-        var (doomed, bounds) = PrefabsOn(world, library, region);
+        var (doomed, bounds) = PrefabsOn(world, library, region, kept);
         if (doomed.Count > 0)
         {
             session.TouchList(world.Prefabs, p => p.Clone(), bounds.Clamp(world.Size, world.Size));
             prefabs = world.Prefabs.RemoveAll(doomed.Contains);
         }
-        if (world.Spawns.Any(s => InRegion(world, s, region)))
+        if (kept is not null)
+            foreach (var p in PrefabsOn(world, library, region).Prefabs.Where(p => kept.Keeps(p) && !kept.Owns(p))) kept.Stay(GeneratorStage.Terrain, p);
+        bool Goes(SpawnPoint s) => InRegion(world, s, region) && kept?.Contains(world, s) != true;
+        if (kept is not null)
+            foreach (var s in world.Spawns.Where(s => InRegion(world, s, region) && !Goes(s))) kept.Stay(GeneratorStage.Spawns, s);
+        if (world.Spawns.Any(Goes))
         {
             session.TouchList(world.Spawns, s => s.Clone(), region);
-            spawns = world.Spawns.RemoveAll(s => InRegion(world, s, region));
+            spawns = world.Spawns.RemoveAll(Goes);
         }
         if (world.Roads is { } grid)
         {
@@ -211,20 +220,34 @@ public static class TerrainStage
             foreach (var block in RoadBlocks(grid, region).ToList())
             {
                 session.Touch(grid, block);
-                for (int z = block.Z0; z < block.Z1; z++) grid.Row(z)[block.X0..block.X1].Clear();
-                roads = true;
+                for (int z = block.Z0; z < block.Z1; z++)
+                {
+                    if (kept is null)
+                    {
+                        grid.Row(z)[block.X0..block.X1].Clear();
+                        continue;
+                    }
+                    foreach (var (x0, x1, stays) in kept.Runs(z, block.X0, block.X1))
+                    {
+                        if (stays || !grid.Row(z)[x0..x1].ContainsAnyExcept((byte)0)) continue;
+                        grid.Row(z)[x0..x1].Clear();
+                        roads = true;
+                    }
+                }
+                roads |= kept is null;
             }
         }
         return new(prefabs, spawns, roads);
     }
 
     /// <summary>The prefabs that <see cref="TakeDownBuilt"/> takes down for <paramref name="region"/>, and the box round them.</summary>
-    internal static (HashSet<PrefabInstance> Prefabs, GridRect Bounds) PrefabsOn(World world, PrefabLibrary library, GridRect region)
+    internal static (HashSet<PrefabInstance> Prefabs, GridRect Bounds) PrefabsOn(World world, PrefabLibrary library, GridRect region, KeptRegion? kept = null)
     {
         var doomed = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
         var bounds = GridRect.Empty;
         var reaching = new List<PrefabInstance>();
         var loose = OtherBuiltPrefabs(world, library).ToHashSet();
+        if (kept is not null) loose.RemoveWhere(kept.Keeps);
         foreach (var p in loose)
         {
             var r = PrefabPlacer.Footprint(world, p, library);

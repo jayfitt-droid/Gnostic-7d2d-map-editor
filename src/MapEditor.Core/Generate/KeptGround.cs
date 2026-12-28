@@ -42,6 +42,8 @@ internal sealed class KeptGround
     }
 
     private readonly World _world;
+    /// <summary>The Keep areas with what stands in them: nothing there changes.</summary>
+    private readonly KeptRegion? _region;
     private readonly int _across;
     /// <summary>The street tiles, also those that go: the ground under them stays level.</summary>
     private readonly PrefabPlacer.StreetTileIndex _tiles;
@@ -50,9 +52,10 @@ internal sealed class KeptGround
     private readonly Dictionary<int, Cell[]?> _blocks = [];
     private readonly List<(int X, int Z, byte Dry, byte Level)> _water = [];
 
-    private KeptGround(World world, PrefabLibrary library)
+    private KeptGround(World world, PrefabLibrary library, KeptRegion? region)
     {
         _world = world;
+        _region = region;
         _tiles = new(world, library);
         _across = (world.Size + Block - 1) / Block;
     }
@@ -65,7 +68,7 @@ internal sealed class KeptGround
     /// back when it comes down later.
     /// </summary>
     internal static KeptGround? Find(World world, PrefabLibrary library, IEnumerable<byte[]> records, IReadOnlySet<PrefabInstance> leaving,
-        IEnumerable<byte[]>? others = null)
+        IEnumerable<byte[]>? others = null, KeptRegion? region = null)
     {
         var loose = world.Prefabs.Where(p => p.Group is null && !leaving.Contains(p)).ToList();
         if (loose.Count == 0) return null;
@@ -76,13 +79,13 @@ internal sealed class KeptGround
         {
             if (library.Find(prefab.Name) is not { IsPart: false, IsBridgeSection: false } info) continue;
             var footprint = PrefabPlacer.Footprint(world, prefab, library).Clamp(world.Size, world.Size);
-            if (footprint.IsEmpty) continue;
+            if (footprint.IsEmpty || region?.Overlaps(footprint) == true) continue;
             int blend = info.IsStreetTile ? PrefabPlacer.StreetTileBlend : PrefabPlacer.PoiBlend;
             var blended = Around(footprint, blend);
             if (!reach.Any(r => GroupGroundEdit.Overlaps(r, blended))) continue;
             riders ??= [.. PlacedGroupSites.Riders(world, library)];
             if (riders.Contains(prefab)) continue;
-            kept ??= new(world, library);
+            kept ??= new(world, library, region);
             kept._standing.Add((prefab, footprint, blend));
             foreach (int block in kept.BlocksOf(kept.SlopeOf(footprint))) kept._blocks.TryAdd(block, null);
         }
@@ -184,7 +187,7 @@ internal sealed class KeptGround
             ForEach(slope, (int x, int z, ref Cell cell) =>
             {
                 // Slopes can overlap.
-                if (cell.Held == 0 || cell.Fixed || cell.Done) return;
+                if (cell.Held == 0 || cell.Fixed || cell.Done || _region?.Contains(x, z) == true) return;
                 cell.Done = true;
                 ref ushort height = ref _world.Height.Row(z)[x];
                 int change = ChangeOf(x, z, cell);
@@ -196,6 +199,7 @@ internal sealed class KeptGround
         foreach (var (key, height) in blended)
         {
             int x = key % _world.Size, z = key / _world.Size;
+            if (_region?.Contains(x, z) == true) continue;
             session.Touch(_world.Height, new GridRect(x, z, x + 1, z + 1));
             _world.Height[x, z] = (ushort)MathF.Round(height);
         }

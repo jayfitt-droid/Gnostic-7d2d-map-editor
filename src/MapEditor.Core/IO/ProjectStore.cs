@@ -39,6 +39,8 @@ public static class ProjectStore
     /// and an optional group index on each prefab (#800).
     /// 13: <see cref="ProjectSettings.CameraPaths"/>, several named camera paths (#680). Older projects have one path without
     /// a name, or none. It becomes "Path 1".
+    /// 14: <see cref="GeneratorSettings.KeepAreas"/>, the areas no Generate stage changes, and the parts of roads and wilderness
+    /// POIs that were cut at their edge (#1006). Older projects have none.
     /// </summary>
     /// <remarks>
     /// Users keep projects from every release, and each release must open them all. project.json holds the records
@@ -54,7 +56,7 @@ public static class ProjectStore
     /// SaveCompatibilityTests load a project saved by each release (tests/.../SaveSamples) and fail when a value is
     /// lost or changes meaning. For each release, add a sample with tools/save-samples/make-sample.ps1.
     /// </remarks>
-    public const int FormatVersion = 13;
+    public const int FormatVersion = 14;
 
     private const string ManifestEntry = "project.json";
     private const string HistoryFile = "history.jsonl";
@@ -517,6 +519,8 @@ public static class ProjectStore
             first.Name = "Path 1";
             settings.CameraPaths = new() { Paths = [first] };
         }
+        // Format 14 added the Keep areas.
+        if (format < 14 && generator is not null) generator.KeepAreas = [];
     }
 
     /// <summary>
@@ -531,6 +535,7 @@ public static class ProjectStore
         FitDrawing(settings.LandDraft, world.Size);
         if (settings.Generator is not { } generator) return;
         generator.BiomeBands.ByHeight = generator.BiomeMode == TerrainBiomeMode.ByHeight;
+        generator.KeepAreas = KeepArea.Normalize(generator.KeepAreas, world.Size, KeepArea.CellOf(world));
         if (generator.BiomeMask is { } mask &&
             (world.Biomes is not { } layer ||
              mask.Width != layer.Indices.Width || mask.Height != layer.Indices.Height ||

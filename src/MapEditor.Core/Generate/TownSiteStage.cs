@@ -633,19 +633,24 @@ public static class TownSiteStage
 
     // standing: the tool bridges, if they are not down for a stage. imported: the ground is a new heightmap, so only paint goes back.
     internal static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session,
-        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false)
+        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false, KeptRegion? region = null)
     {
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
+        if (region is not null)
+        {
+            foreach (var s in down.Where(region.Keeps)) region.Stay(GeneratorStage.TownSites, s);
+            down.RemoveAll(region.Keeps);
+        }
         if (down.Count == 0) return 0;
         session.TouchList(world.Prefabs, p => p.Clone(), down.Aggregate(GridRect.Empty, (r, s) => r.Union(s.Bounds)).Clamp(world.Size, world.Size));
-        var onTiles = OnTiles(world, library, down);
+        var onTiles = OnTiles(world, library, down, region);
         // Every town goes before the ground is levelled again under what stays, so towns side by side leave no step.
         KeptGround? kept = null;
         if (!imported && down.Any(s => s.Outskirts is not null))
             kept = KeptGround.Find(world, library, down.Where(s => s.Outskirts is not null).Select(s => s.Outskirts!.Ground),
-                onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet());
+                onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet(), region: region);
         world.Prefabs.RemoveAll(onTiles.Contains);
-        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library), standing, kept, paintOnly: imported);
+        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region);
         foreach (var s in down)
         {
             if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, outskirts, session, ground);
@@ -657,17 +662,17 @@ public static class TownSiteStage
     }
 
     /// <summary>The prefabs that <see cref="TakeDown"/> removes with these built towns.</summary>
-    internal static HashSet<PrefabInstance> PrefabsOf(World world, PrefabLibrary library, IReadOnlyList<TownSite> down)
+    internal static HashSet<PrefabInstance> PrefabsOf(World world, PrefabLibrary library, IReadOnlyList<TownSite> down, KeptRegion? region = null)
     {
         var prefabs = InOutskirts(world, down);
-        if (down.Count > 0) prefabs.UnionWith(OnTiles(world, library, down));
+        if (down.Count > 0) prefabs.UnionWith(OnTiles(world, library, down, region));
         return prefabs;
     }
 
     private static HashSet<PrefabInstance> InOutskirts(World world, IReadOnlyList<TownSite> down) =>
         [.. PlacedPrefab.FindMatches(world.Prefabs, down.SelectMany(s => s.Outskirts?.Prefabs ?? [])).Select(m => m.Prefab)];
 
-    private static HashSet<PrefabInstance> OnTiles(World world, PrefabLibrary library, IReadOnlyList<TownSite> down)
+    private static HashSet<PrefabInstance> OnTiles(World world, PrefabLibrary library, IReadOnlyList<TownSite> down, KeptRegion? region)
     {
         // Every town prefab stands on a street tile. A cell the town skipped has none (towns built before #700 still
         // list such cells), so the prefabs placed by hand there stay. So does a street tile on an organic town's land, with
@@ -684,7 +689,7 @@ public static class TownSiteStage
         bool OverEdge(PrefabInstance p) => edges.Count > 0 && library.Find(p.Name) is { IsPart: true }
             && PrefabPlacer.Footprint(world, p, library) is var f && edges.Any(r => Overlaps(r, f))
             && !others.Any(r => r.Contains((f.X0 + f.X1) / 2, (f.Z0 + f.Z1) / 2));
-        return [.. world.Prefabs.Where(p => p.Group is null && !riders.Contains(p) && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)))];
+        return [.. world.Prefabs.Where(p => p.Group is null && !riders.Contains(p) && region?.Keeps(p) != true && (cells.Contains(CellOf(world, p, library)) || OverEdge(p)))];
     }
 
     /// <summary>

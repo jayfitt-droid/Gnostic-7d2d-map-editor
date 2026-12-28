@@ -681,7 +681,10 @@ public sealed class PrefabGroup
     }
 
     /// <summary>Removes the selected prefabs, their riders and the selected spawn points.</summary>
-    public string? Delete(EditSession session)
+    public string? Delete(EditSession session) => Delete(session, null);
+
+    /// <param name="region">What a stage leaves as it is: its groups are not lifted for this.</param>
+    internal string? Delete(EditSession session, KeptRegion? region)
     {
         if (!_prefabs.IsSubsetOf(_world.Prefabs) || _spawns.Any(spawn => !_world.Spawns.Contains(spawn)))
             throw new ArgumentException("The selection contains a prefab or spawn point that isn't in the world.");
@@ -690,7 +693,7 @@ public sealed class PrefabGroup
         {
             TouchPrefabs(session, _prefabs, []);
             var removed = _prefabs.Select(p => p.Group).OfType<PlacedPoiGroup>().ToHashSet();
-            var edit = GroupGroundEdit.Find(_world, _library, removed, _prefabs, bridges: _bridges);
+            var edit = GroupGroundEdit.Find(_world, _library, removed, _prefabs, bridges: _bridges, region: region);
             edit.Lift(session, new PoiGroupPlacer(_world, _library, bridges: _bridges).Layers(_wilderness));
             _world.Prefabs.RemoveAll(_prefabs.Contains);
             edit.LevelAgain(session, removed);

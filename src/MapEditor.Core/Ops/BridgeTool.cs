@@ -566,6 +566,18 @@ public static class BridgeTool
         return r.Clamp(worldSize, worldSize);
     }
 
+    /// <summary>All the ground a bridge can change when it is built again: <see cref="KeepClearArea"/> with the banks of its ramps.</summary>
+    internal static GridRect RebuildArea(PlacedBridge bridge, int worldSize)
+    {
+        var r = KeepClearArea(bridge, worldSize);
+        // A ramp is as wide as the deck, and its tip is round.
+        int reach = (int)MathF.Ceiling(RampPath(default, default).MaxReach), beside = reach - BridgeOp.Width / 2;
+        r = bridge.AlongZ
+            ? new(r.X0 - beside, r.Z0 - reach, r.X1 + beside, r.Z1 + reach)
+            : new(r.X0 - reach, r.Z0 - beside, r.X1 + reach, r.Z1 + beside);
+        return r.Clamp(worldSize, worldSize);
+    }
+
     // ---- when a generator stage changes the ground ----
 
     /// <summary>
@@ -586,12 +598,13 @@ public static class BridgeTool
         return taken;
     }
 
+    // region: the Keep areas with what stands in them. Its bridges stay up as they are: built again, a deck can get another height.
     internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PrefabLibrary library,
-        PlacedGroupSites sites)
+        PlacedGroupSites sites, KeptRegion? region = null)
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        var taken = bridges.ToList();
+        var taken = bridges.Where(b => region?.Keeps(b) != true).ToList();
         var ground = GroundUnder(world, library, session, sites);
         // Newest first, so each puts back the ground it found.
         for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, ground);

@@ -24,10 +24,13 @@ internal sealed class GroupGroundEdit
     private readonly IReadOnlySet<PrefabInstance>? _covered;
     private HashSet<PrefabInstance>? _ignore, _riders;
     private Func<int, int, bool>? _keep;
+    /// <summary>The Keep areas with what stands in them. Its groups are not lifted, and nothing in it changes.</summary>
+    private readonly KeptRegion? _region;
 
     private GroupGroundEdit(World world, PrefabLibrary library, BridgeOwners? bridges, Entry[] entries,
-        IReadOnlySet<PrefabInstance>? leaving, IReadOnlySet<PrefabInstance>? covered)
+        IReadOnlySet<PrefabInstance>? leaving, IReadOnlySet<PrefabInstance>? covered, KeptRegion? region)
     {
+        _region = region;
         _world = world;
         _library = library;
         _bridges = bridges;
@@ -38,17 +41,17 @@ internal sealed class GroupGroundEdit
     }
 
     internal IReadOnlyList<Entry> Entries => _entries;
-    internal PlacedGroupSites StandingSites => PlacedGroupSites.Read(_world, _library, _groups);
+    internal PlacedGroupSites StandingSites => PlacedGroupSites.Read(_world, _library, _groups).With(_region);
 
     internal static GroupGroundEdit Find(World world, PrefabLibrary library,
         IReadOnlySet<PlacedPoiGroup>? edited = null, IReadOnlySet<PrefabInstance>? leaving = null,
         IEnumerable<(PlacedGroupSites.Site Site, int Blend)>? destinations = null,
         IEnumerable<GridRect>? changed = null, IEnumerable<byte[]>? records = null, BridgeOwners? bridges = null,
-        IReadOnlySet<PrefabInstance>? covered = null)
+        IReadOnlySet<PrefabInstance>? covered = null, KeptRegion? region = null)
     {
-        var all = world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
+        var all = world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!).Where(g => region?.Keeps(g.Key) != true)
             .Select(g => new Entry(g, PlacedGroupSites.For(world, library, g))).ToArray();
-        if (all.Length == 0) return new(world, library, bridges, [], leaving, covered);
+        if (all.Length == 0) return new(world, library, bridges, [], leaving, covered, region);
 
         var areas = changed?.ToArray() ?? [];
         var targets = destinations?.ToArray() ?? [];
@@ -69,7 +72,7 @@ internal sealed class GroupGroundEdit
                 }
         }
 
-        return new(world, library, bridges, selected.OrderBy(e => e.Group.Order).ToArray(), leaving, covered);
+        return new(world, library, bridges, selected.OrderBy(e => e.Group.Order).ToArray(), leaving, covered, region);
     }
 
     internal byte[][] Records => _entries.Reverse().Select(e => e.Group.GroundRecord).ToArray();
@@ -168,11 +171,11 @@ internal sealed class GroupGroundEdit
     // Each connected component was lifted as a whole, so the new components can come up independently.
     internal GroupGroundEdit LiftMore(EditSession session, IEnumerable<GridRect> changed)
     {
-        var all = Find(_world, _library, _groups, _leaving, changed: changed, bridges: _bridges);
+        var all = Find(_world, _library, _groups, _leaving, changed: changed, bridges: _bridges, region: _region);
         all._laterLayers = _laterLayers;
         var more = all._entries.Where(e => !_groups.Contains(e.Group)).ToArray();
         if (more.Length == 0) return this;
-        var lifted = new GroupGroundEdit(_world, _library, _bridges, more, _leaving, _covered);
+        var lifted = new GroupGroundEdit(_world, _library, _bridges, more, _leaving, _covered, _region);
         lifted.Lift(session, _laterLayers);
         foreach (var (group, cells) in _sparedRoads.Concat(lifted._sparedRoads)) all._sparedRoads[group] = cells;
         return all;
@@ -193,7 +196,8 @@ internal sealed class GroupGroundEdit
             int level = heights?.GetValueOrDefault(entry.Group, entry.Group.Ground) ?? entry.Group.Ground;
             int blend = terrain is { } region && entry.Site.BandOverlaps(region, entry.Group.Blend)
                 ? placer.TerrainBlend(entry.Site, level) : entry.Group.Blend;
-            var otherSites = standing.Where(e => e != entry).SelectMany(e => e.Site.Areas).Concat(extraProtected ?? []);
+            var otherSites = standing.Where(e => e != entry).SelectMany(e => e.Site.Areas).Concat(extraProtected ?? [])
+                .Concat(_region?.Rectangles(entry.Site.BandBounds(blend + TerrainStage.Feather)) ?? []);
             var record = placer.Level(entry.Site, level, Ignore(), session, blend, otherSites, SparedRoads(entry.Group));
             session.TouchList(_world.Prefabs, p => p.Clone(), entry.Site.Bounds);
             var updated = entry.Group with { Ground = level, GroundRecord = record, Blend = blend, Order = order++ };

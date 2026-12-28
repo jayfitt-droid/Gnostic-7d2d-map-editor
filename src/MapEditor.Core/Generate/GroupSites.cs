@@ -137,12 +137,12 @@ public static class TownOutput
     /// pieces go. Call it while the roads, POIs and bridges of the later stages still stand.
     /// </summary>
     internal static int TakeDownGroups(World world, PrefabLibrary library, IReadOnlyCollection<PlacedPoiGroup> groups, EditSession session,
-        List<PlacedBridge>? bridges, GeneratorSettings settings)
+        List<PlacedBridge>? bridges, GeneratorSettings settings, KeptRegion? region = null)
     {
         if (groups.Count == 0) return 0;
         var leaving = groups.ToHashSet();
         new PrefabGroup(world, library, world.Prefabs.Where(p => p.Group is { } g && leaving.Contains(g)), [],
-            bridges: new BridgeOwners(bridges ?? [], settings.PlacedRoads), wilderness: settings.PlacedWilderness).Delete(session);
+            bridges: new BridgeOwners(bridges ?? [], settings.PlacedRoads), wilderness: settings.PlacedWilderness).Delete(session, region);
         return leaving.Count;
     }
 

@@ -315,24 +315,28 @@ public static class FeatureStage
 
     internal static FeatureResult Run(World world, FeatureOptions options, List<Feature> features, StampLibrary stamps, RwgMixer mixer,
         PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight, EditSession session,
-        IProgress<double>? progress, CancellationToken cancel, int groundOffset, GroupGroundEdit? alreadyLifted, GeneratorSettings? stages = null)
+        IProgress<double>? progress, CancellationToken cancel, int groundOffset, GroupGroundEdit? alreadyLifted, GeneratorSettings? stages = null,
+        KeptRegion? region = null)
     {
+        bool Kept(Feature f) => region?.Keeps(f) == true;
+        if (region is not null)
+            foreach (var f in features.Where(f => f.Drawn && !f.ByHand && Kept(f))) region.Stay(GeneratorStage.Features, f);
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(features, f => f.Clone(), all);
 
         // Out with the last run's features; features placed by hand stay where they are.
-        var gone = features.Where(f => !f.ByHand && f.Drawn).ToList();
+        var gone = features.Where(f => !f.ByHand && f.Drawn && !Kept(f)).ToList();
         var groups = alreadyLifted ?? GroupGroundEdit.Find(world, library, changed: gone.Select(f => f.Reach(world.Size)));
         if (alreadyLifted is null) groups.Lift(session, []);
         // The organic towns stand during this stage: their ground records follow (#952).
         TakeOut(world, gone, stamps, session, groups.StandingSites, library, stages);
         int removed = gone.Count;
-        features.RemoveAll(f => !f.ByHand);
+        features.RemoveAll(f => !f.ByHand && !Kept(f));
 
         // Features placed by hand that a terrain run took out come back too. The ground held level for prefabs on them goes back
         // first: placing features and their water levels depend on the ground.
         var sitesOnGround = PlacedGroupSites.Read(world, library);
-        var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
+        var back = features.Where(f => !f.Drawn && !Kept(f)).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
             .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
         if (back.Any(f => f.Held is not null)) groups = groups.LiftMore(session, back.Select(f => f.Reach(world.Size)));
         GridRect[] backReaches = [.. back.Select(f => f.Reach(world.Size))];
@@ -1136,6 +1140,41 @@ public static class FeatureStage
                 if (delta != 0) change(z, row, x, delta);
             }
         });
+    }
+
+    /// <summary>
+    /// The ground a drawn feature has, as runs in one row: every cell the stamp or its channel changed, and its water with the
+    /// banks in it. Without its stamp in the game folder, everything it can reach.
+    /// </summary>
+    internal static List<GridRect> AreaOf(int worldSize, Feature f, StampLibrary stamps)
+    {
+        var reach = f.Reach(worldSize);
+        if (reach.IsEmpty) return [];
+        if (stamps.Find(f.Stamp) is not { } stamp) return [reach];
+        var coordinates = new StampCoordinates(f, stamp);
+        var rows = new List<GridRect>[reach.Z1 - reach.Z0];
+        Parallel.For(reach.Z0, reach.Z1, z =>
+        {
+            var runs = new List<GridRect>();
+            int start = -1;
+            for (int x = reach.X0; x <= reach.X1; x++)
+                if (x < reach.X1 && Has(coordinates.At(x - f.X, z - f.Z))) start = start < 0 ? x : start;
+                else if (start >= 0)
+                {
+                    runs.Add(new(start, z, x, z + 1));
+                    start = -1;
+                }
+            rows[z - reach.Z0] = runs;
+        });
+        return [.. rows.SelectMany(r => r), .. f.Clipped.Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1)),
+            .. f.Water.Select(r => new GridRect(r[1], r[0], r[2], r[0] + 1))];
+
+        bool Has((float X, float Y) p)
+        {
+            float alpha = stamp.SampleAlpha(p.X, p.Y);
+            return alpha >= 1e-5f && (int)MathF.Round((stamp.SampleHeight(p.X, p.Y) - f.BaseHeight) * alpha * 257f) != 0
+                || f.WaterLevel > 0 && InWaterMask(stamp, p);
+        }
     }
 
     /// <summary>Takes a drawn feature out: puts back the ground it lowered and clears the water it filled, if still its.</summary>

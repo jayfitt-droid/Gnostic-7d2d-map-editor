@@ -418,6 +418,9 @@ public sealed class SaveCompatibilityTests : IDisposable
         ["v2.8.1"] = ["$.Format", DrawnCameraPath],
         ["v2.9.0-rc.1"] = ["$.Format", DrawnCameraPath],
         ["v2.9.0"] = ["$.Format", DrawnCameraPath],
+        // Format 14 adds the Keep areas.
+        ["v2.10.0-rc.1"] = ["$.Format"],
+        ["v2.10.0"] = ["$.Format"],
     };
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-compat-").FullName;
@@ -651,14 +654,14 @@ public sealed class SaveCompatibilityTests : IDisposable
     }
 
     [Fact]
-    public void New_project_declares_format_thirteen()
+    public void New_project_declares_format_fourteen()
     {
         var world = ProjectStore.Load(SamplePath("v2.2.0" + ProjectStore.Extension), out var settings);
         string path = Path.Combine(_dir, "current" + ProjectStore.Extension);
         ProjectStore.Save(world, path, settings);
         using var manifest = ReadManifest(path);
-        Assert.Equal(13, ProjectStore.FormatVersion);
-        Assert.Equal(13, manifest.RootElement.GetProperty("Format").GetInt32());
+        Assert.Equal(14, ProjectStore.FormatVersion);
+        Assert.Equal(14, manifest.RootElement.GetProperty("Format").GetInt32());
     }
 
     [Fact]
