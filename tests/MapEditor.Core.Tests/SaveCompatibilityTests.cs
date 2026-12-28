@@ -112,11 +112,227 @@ public sealed class SaveCompatibilityTests : IDisposable
         });
     }
 
+    // The tests below lower a new project's format number, so it holds data its format never had. Each migration must
+    // see its own format as current and the one before it as old.
+
+    [Theory]
+    [InlineData(2, false)]
+    [InlineData(3, true)]
+    public void Bridges_load_from_format_three(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(kept ? 1 : 0, settings.Bridges.Count);
+    }
+
+    [Theory]
+    [InlineData(3, false)]
+    [InlineData(4, true)]
+    public void The_starter_trader_option_loads_from_format_four(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(kept, settings.Generator!.Spawns.NearStarterTrader);
+        // The option is set after a missing section gets its defaults, which have it on.
+        ProjectStore.Load(FormatProject(format, saved => saved["Generator"]!["Spawns"] = null), out settings);
+        Assert.Equal(kept, settings.Generator!.Spawns.NearStarterTrader);
+    }
+
+    [Theory]
+    [InlineData(5, false)]
+    [InlineData(6, true)]
+    public void Playtest_pins_and_receipts_load_from_format_six(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(kept ? (1, 1) : (0, 0), (settings.Pins.Count, settings.PendingPinAcks.Count));
+    }
+
+    [Theory]
+    [InlineData(8, false)]
+    [InlineData(9, true)]
+    public void The_land_draft_loads_from_format_nine(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(LandShapeKind.Drawn, settings.Generator!.Terrain.Shape.Kind);
+        Assert.Equal(kept, settings.LandDraft is not null);
+    }
+
+    [Theory]
+    [InlineData(9, true, null, TerrainBiomeMode.ByHeight)]
+    [InlineData(9, false, null, TerrainBiomeMode.CurrentLayout)]
+    [InlineData(10, true, TerrainBiomeMode.OneBiome, TerrainBiomeMode.OneBiome)]
+    [InlineData(10, false, TerrainBiomeMode.OneBiome, TerrainBiomeMode.OneBiome)]
+    [InlineData(10, true, null, TerrainBiomeMode.CurrentLayout)]
+    public void The_biome_choice_loads_from_format_ten_and_the_height_bands_follow_it(
+        int format, bool byHeight, TerrainBiomeMode? saved, TerrainBiomeMode expected)
+    {
+        string path = FormatProject(format, project =>
+        {
+            // Reading a biome choice sets ByHeight too, and a real format 9 file has no choice.
+            var generator = project["Generator"]!.AsObject();
+            if (saved is { } mode) generator["BiomeMode"] = (int)mode;
+            else generator.Remove("BiomeMode");
+            generator["BiomeBands"]!["ByHeight"] = byHeight;
+        });
+        ProjectStore.Load(path, out var settings);
+        Assert.Equal(expected, settings.Generator!.BiomeMode);
+        Assert.Equal(expected == TerrainBiomeMode.ByHeight, settings.Generator.BiomeBands.ByHeight);
+    }
+
+    [Fact]
+    public void A_format_nine_project_without_height_bands_or_a_land_shape_still_gets_a_biome_choice()
+    {
+        string path = FormatProject(9, saved =>
+        {
+            // Reading a biome choice makes the missing bands.
+            saved["Generator"]!.AsObject().Remove("BiomeMode");
+            saved["Generator"]!["BiomeBands"] = null;
+            saved["Generator"]!["Terrain"]!["Shape"] = null;
+        });
+        ProjectStore.Load(path, out var settings);
+        Assert.Equal(TerrainBiomeMode.CurrentLayout, settings.Generator!.BiomeMode);
+    }
+
+    [Theory]
+    [InlineData(10, false)]
+    [InlineData(11, true)]
+    public void The_biome_mask_loads_from_format_eleven(int format, bool kept)
+    {
+        ProjectStore.Load(FormatProject(format), out var settings);
+        Assert.Equal(kept, settings.Generator!.BiomeMask is not null);
+    }
+
+    [Theory]
+    [InlineData(11, false)]
+    [InlineData(12, true)]
+    public void Placed_poi_groups_load_from_format_twelve(int format, bool kept)
+    {
+        var world = ProjectStore.Load(FormatProject(format), out _);
+        Assert.Equal(kept, Assert.Single(world.Prefabs).Group is not null);
+    }
+
+    [Theory]
+    [InlineData(12, "Path 1", 90)]
+    [InlineData(13, "Harbour", 50)]
+    public void Camera_paths_load_from_format_thirteen(int format, string name, int height)
+    {
+        string path = FormatProject(format, saved => saved["CameraPath"] = JsonNode.Parse("""{ "Height": 90 }"""));
+        ProjectStore.Load(path, out var settings);
+        var read = Assert.Single(settings.CameraPaths.Paths);
+        Assert.Equal((name, height), (read.Name, (int)read.Height));
+        Assert.Null(settings.OldCameraPath);
+    }
+
+    [Theory]
+    // Only an offset saved with GroundLevel says that Y was converted. The attribute means it wasn't.
+    [InlineData(1, false, "true", true, null, 0)]
+    [InlineData(1, true, "True", true, -2, 0)]
+    [InlineData(1, false, "false", false, null, 1)]
+    [InlineData(1, false, "yes", false, null, 1)]
+    [InlineData(2, false, "true", false, null, 1)]
+    [InlineData(2, true, "true", true, -2, 1)]
+    public void The_ground_level_attribute_is_read_only_in_format_one(
+        int format, bool saved, string attribute, bool expected, int? offset, int attributesKept)
+    {
+        string path = CraftedFiles.CraftedProject(_dir, manifest =>
+        {
+            manifest["Format"] = format;
+            manifest["Prefabs"] = new JsonArray(null, new JsonObject
+            {
+                ["Name"] = "trader_joel", ["Y"] = 43, ["GroundLevel"] = saved, ["GroundLevelOffset"] = -2,
+                ["Extra"] = new JsonArray(null, new JsonArray("help"), new JsonArray("help", null),
+                    new JsonArray(GroundLevel.Attribute, attribute), new JsonArray("help", "x")),
+            });
+        });
+        var prefab = Assert.Single(ProjectStore.Load(path).Prefabs);
+        Assert.Equal((expected, offset, 43), (prefab.GroundLevel, prefab.GroundLevelOffset, prefab.Position.Y));
+        Assert.Equal(attributesKept, prefab.ExtraAttributes.Count(a => a.Key == GroundLevel.Attribute));
+        Assert.Equal(new("help", "x"), prefab.ExtraAttributes[^1]);
+        Assert.Equal(attributesKept + 1, prefab.ExtraAttributes.Count);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(13)]
+    public void Null_lists_in_project_json_load_as_empty(int format)
+    {
+        string path = FormatProject(format, saved =>
+        {
+            foreach (var list in new[] { "Bridges", "Pins", "PendingPinAcks", "PrefabFacts", "CameraPaths" }) saved[list] = null;
+        }, manifest =>
+        {
+            foreach (var list in new[] { "Groups", "Prefabs", "Spawns", "Passthrough", "ExtraFiles" }) manifest[list] = null;
+        });
+        var world = ProjectStore.Load(path, out var settings);
+        Assert.Empty(world.Prefabs);
+        Assert.Empty(world.ExtraFiles);
+        Assert.Empty(settings.Bridges);
+        Assert.Empty(settings.Pins);
+        Assert.Empty(settings.PendingPinAcks);
+        Assert.Empty(settings.PrefabFacts);
+        Assert.Equal("Path 1", Assert.Single(settings.CameraPaths.Paths).Name);
+    }
+
+    [Fact]
+    public void Load_warnings_keep_their_order()
+    {
+        string path = FormatProject(13, saved => saved["LandGuide"] = JsonNode.Parse("""{ "Format": "png" }"""),
+            manifest => manifest["ExtraFiles"] = new JsonArray("lost.xml"));
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        using (var history = new StreamWriter(zip.CreateEntry("history.jsonl").Open()))
+            history.Write("damaged");
+        var world = ProjectStore.Load(path, out _, out string? missing);
+        Assert.Collection(world.Warnings,
+            w => Assert.Contains("lost.xml", w),
+            w => Assert.Contains("guide picture", w),
+            w => Assert.Contains("project history", w));
+        Assert.Contains("lost.xml", missing);
+    }
+
+    /// <summary>
+    /// A project with a placed POI group, and settings that the migrations for older formats change, saved now and then
+    /// marked as an older format. A test of the biome choice sets it up itself.
+    /// </summary>
+    private string FormatProject(int format, Action<JsonNode>? editSettings = null, Action<JsonNode>? editManifest = null)
+    {
+        var world = TestWorlds.Flat(256);
+        world.Biomes = new(new Grid<byte>(32, 32), [BiomeLayout.ForestColor]);
+        world.Prefabs.Add(new() { Name = "shop", Group = new(Guid.NewGuid(), "Test", 40, [1, 2, 3]) });
+        var mask = new BiomeMaskRecord();
+        mask.SetGridSize(32, 32);
+        mask.AddEntry(5, 0, 0);
+        var pin = new GameLinkPin(Guid.NewGuid(), 1, 40, 2, 0, "Sample", "Test Save", DateTimeOffset.UnixEpoch, "Note");
+        var settings = new ProjectStore.ProjectSettings
+        {
+            Bridges = [new() { Pieces = 2 }],
+            Pins = [pin],
+            PendingPinAcks = { [GameLinkPins.WorldKey(pin.World)] = pin.Id },
+            LandDraft = new() { Boxes = [new(32, 32, 128, 128)] },
+            Generator = new() { BiomeMask = mask },
+            CameraPaths = new() { Paths = [new() { Name = "Harbour", Height = 50 }] },
+        };
+        settings.Generator.Terrain.Shape = new() { Kind = LandShapeKind.Drawn, Drawing = settings.LandDraft.Clone() };
+
+        string path = Path.Combine(_dir, "format" + ProjectStore.Extension);
+        ProjectStore.Save(world, path, settings);
+        EditManifest(path, manifest =>
+        {
+            manifest["Format"] = format;
+            editSettings?.Invoke(manifest["DrawnWorldSettings"]!);
+            editManifest?.Invoke(manifest);
+        });
+        return path;
+    }
+
     /// <summary>A copy of a sample with changes in its project.json.</summary>
     private string EditedSample(string release, Action<JsonNode> edit)
     {
         string path = Path.Combine(_dir, "edited" + ProjectStore.Extension);
         File.Copy(SamplePath(release + ProjectStore.Extension), path);
+        EditManifest(path, edit);
+        return path;
+    }
+
+    private static void EditManifest(string path, Action<JsonNode> edit)
+    {
         using var zip = ZipFile.Open(path, ZipArchiveMode.Update);
         var entry = zip.GetEntry("project.json")!;
         JsonNode manifest;
@@ -125,7 +341,6 @@ public sealed class SaveCompatibilityTests : IDisposable
         entry.Delete();
         using var updated = zip.CreateEntry("project.json").Open();
         JsonSerializer.Serialize(updated, manifest);
-        return path;
     }
 
     public static TheoryData<string> Samples => ["v1.2.0", "v1.2.1", "v2.0.0-beta.1", "v2.0.0-beta.3", "v2.0.0-beta.4", "v2.0.0", "v2.1.0", "v2.2.0-rc.1", "v2.2.0-rc.2", "v2.2.0-rc.3", "v2.2.0", "v2.3.0-rc.1", "v2.3.0-rc.2", "v2.3.0-rc.3", "v2.3.0", "v2.4.0-rc.1", "v2.4.0-rc.2", "v2.4.0-rc.3", "v2.4.0", "v2.5.0-rc.1", "v2.5.0", "v2.6.0", "v2.7.0-rc.1", "v2.7.0-rc.2", "v2.7.0", "v2.7.1", "v2.8.0-rc.1", "v2.8.0", "v2.8.1", "v2.9.0-rc.1", "v2.9.0", "v2.10.0-rc.1", "v2.10.0"];
@@ -159,7 +374,7 @@ public sealed class SaveCompatibilityTests : IDisposable
 
     /// <summary>
     /// Saved values that change on purpose when a sample is saved again, by sample and JSON path. For paths other
-    /// than $.Format, add an entry only with its migration in ProjectStore.Load and a test of the migrated value.
+    /// than $.Format, add an entry only with its migration in ProjectStore and a test of the migrated value.
     /// </summary>
     private static readonly Dictionary<string, string[]> Migrated = new()
     {
