@@ -28,21 +28,31 @@ public sealed partial class KeepAreaTests
         }));
     }
 
-    /// <summary>The level ground of an organic town, without its core and its prefabs.</summary>
-    private TownOutskirts Outskirts(EditSession session, GridRect land, GridRect pad, int level) => new()
+    /// <summary>
+    /// The level ground of an organic town and a street across its land, without its core and its prefabs. With a saved
+    /// order, a street holds the ground under it when an older road goes. Tests of the slopes there have no street (0).
+    /// </summary>
+    private TownOutskirts Outskirts(EditSession session, GridRect land, GridRect pad, int level, byte street = 1) => new()
     {
         Area = land,
-        Ground = GroundRecord.Capture(_world, [Around(land, 40)], () => PrefabPlacer.Flatten(_world, pad, level, 25, session, library: Library)),
+        Ground = GroundRecord.Capture(_world, [Around(land, 40)], () =>
+        {
+            PrefabPlacer.Flatten(_world, pad, level, 25, session, library: Library);
+            GridRect cells = new(land.X0, pad.Z1 + 1, land.X1, pad.Z1 + 8);
+            session.Touch(_world.Roads!, cells);
+            for (int z = cells.Z0; z < cells.Z1; z++)
+                for (int x = cells.X0; street != 0 && x < cells.X1; x++) _world.Roads![x, z] = street;
+        }),
     };
 
     /// <summary>A town of the Town tool, with a street tile east of its land.</summary>
-    private TownOutskirts DrawTown(GridRect land, GridRect pad, int level)
+    private TownOutskirts DrawTown(GridRect land, GridRect pad, int level, byte street = 1)
     {
         TownOutskirts town = null!;
         Run(s =>
         {
             s.TouchList(_settings.DrawnOutskirts, t => t.Clone(), GridRect.Empty);
-            town = Outskirts(s, land, pad, level);
+            town = Outskirts(s, land, pad, level, street);
             town.Prefabs = [PlacedPrefab.Of(Add(s, Shop, pad.X0, pad.Z0, level))];
             town.Tiles = [[land.X1, land.Z0]];
             Add(s, Tile, land.X1, land.Z0, level);
@@ -64,14 +74,14 @@ public sealed partial class KeepAreaTests
     });
 
     /// <summary>A town of the Towns stage with only its outskirts: a shop on level ground.</summary>
-    private TownSite StageTown(GridRect land, GridRect pad, int level)
+    private TownSite StageTown(GridRect land, GridRect pad, int level, byte street = 1)
     {
         TownSite town = null!;
         Run(s =>
         {
             int order = Orders(s).Next();
             s.TouchList(_settings.Sites, t => t.Clone(), GridRect.Empty);
-            town = new() { Township = "town", Built = true, Cells = [[0, 0]], Land = [], Outskirts = Outskirts(s, land, pad, level) };
+            town = new() { Township = "town", Built = true, Cells = [[0, 0]], Land = [], Outskirts = Outskirts(s, land, pad, level, street) };
             town.Outskirts.BuildOrder = order;
             town.Outskirts.Prefabs = [PlacedPrefab.Of(Add(s, Shop, pad.X0, pad.Z0, level))];
             _settings.Sites.Add(town);
@@ -410,7 +420,7 @@ public sealed partial class KeepAreaTests
         TownOutskirts Build(KeepAreaTests t)
         {
             t.Poi(300, 300, rise, new(315, 331), new(760, z));
-            return t.DrawTown(new(600, 480, 780, 580), new(635, 515, 665, 545), level);
+            return t.DrawTown(new(600, 480, 780, 580), new(635, 515, 665, 545), level, street: 0);
         }
         using var plain = new KeepAreaTests();
         Build(plain);
@@ -453,7 +463,7 @@ public sealed partial class KeepAreaTests
     public void A_POI_on_a_town_that_goes_keeps_its_level_ground()
     {
         var bare = Take();
-        var town = StageTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55);
+        var town = StageTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55, street: 0);
         var poi = Poi(520, 520, 0, new(535, 535), new(620, 600), new(700, 700));
         int level = _world.Height[525, 535];
         KeepFarAway(gone: false);
@@ -549,8 +559,8 @@ public sealed partial class KeepAreaTests
         void Build(KeepAreaTests t)
         {
             t.Poi(300, 300, 8, new(315, 331), new(330, 530), new(760, 545));
-            t.DrawTown(new(600, 420, 860, 580), new(640, 520, 670, 550), 52);
-            if (over == "a newer town") t.DrawTown(new(630, 590, 860, 660), new(640, 600, 670, 630), 48);
+            t.DrawTown(new(600, 420, 860, 580), new(640, 520, 670, 550), 52, street: 0);
+            if (over == "a newer town") t.DrawTown(new(630, 590, 860, 660), new(640, 600, 670, 630), 48, street: 0);
         }
         using var plain = new KeepAreaTests();
         Build(plain);
@@ -732,6 +742,243 @@ public sealed partial class KeepAreaTests
         for (int z = 520; z < 550; z++)
             for (int x = 550; x < 580; x++) Assert.Equal(level, _world.Height[x, z]);
         Remove(GeneratorStage.Wilderness);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
+    /// What stands on a lake holds the ground around it in a slope when the lake goes. What crosses that slope has a height of its own or a
+    /// bank, and still leaves the slope whole when it goes later. So it doesn't matter whether the features or the wilderness go first (#1037).
+    /// </summary>
+    [Theory]
+    [InlineData("a road past a town")]
+    [InlineData("a road past a street tile")]
+    [InlineData("a road past a loose POI")]
+    [InlineData("a POI beside a town")]
+    [InlineData("a town beside a road")]
+    public void What_crosses_the_slope_beside_a_prefab_leaves_it_whole(string what)
+    {
+        var bare = Take();
+        Lake(520, 520, 400);
+        int z = what == "a road past a street tile" ? 425 : 490;
+        void Road() => Poi(300, 700, 3, new(330, 715), new(420, z), new(800, z));
+        GridRect pad = new(585, 525, 615, 555);
+        int level = PrefabPlacer.MedianGround(_world, pad);
+        if (what == "a town beside a road") Road();
+        if (what == "a road past a street tile") Town(3, 3);
+        else if (what == "a road past a loose POI")
+            Run(s =>
+            {
+                PrefabPlacer.Flatten(_world, pad, level, 25, s, library: Library);
+                Add(s, Shop, pad.X0, pad.Z0, level);
+            });
+        else DrawTown(Around(pad, 25), pad, level);
+        if (what == "a POI beside a town") Poi(590, 462, 0);
+        else if (what != "a town beside a road") Road();
+        Assert.False(StandingGround.HasOrder(_settings));
+
+        Remove(GeneratorStage.Wilderness);
+        Remove(GeneratorStage.Features);
+        var expected = Take();
+        Assert.True(HighestDifference(expected, bare) > 5, "The lake left no slope.");
+        _undo.Undo();
+        _undo.Undo();
+        RemoveAndCheckUndo(GeneratorStage.Features);
+        RemoveAndCheckUndo(GeneratorStage.Wilderness);
+        // The slope was made with the bank of the road on it, so it can be a little wider.
+        Assert.InRange(HighestDifference(expected, Take()), 0, 0.3f);
+        AssertNoHigherSteps(expected, 0.05f);
+        // A town over a road keeps the road's bank under it, with or without a lake.
+        if (_settings.DrawnOutskirts.Count == 0 || what == "a town beside a road") return;
+        TakeOut(_settings.DrawnOutskirts[0]);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
+    /// A street lies on ground that its town didn't change. When a lake goes, the slope beside the town, or beside a newer one, comes to lie
+    /// under it. The street still goes with its town, also after a second lake came and went (#1037).
+    /// </summary>
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public void A_street_on_the_slope_beside_a_town_goes_with_its_town(bool newerTown, bool secondLake)
+    {
+        var bare = Take();
+        Lake(520, 520, 400);
+        GridRect pad = new(500, 500, 530, 530);
+        StageTown(Around(pad, 60), pad, PrefabPlacer.MedianGround(_world, pad));
+        // Beside the end of the street, so its slope is the one that holds the street there.
+        GridRect other = new(596, 520, 626, 550);
+        if (newerTown) StageTown(Around(other, 5), other, PrefabPlacer.MedianGround(_world, other));
+        Assert.False(StandingGround.HasOrder(_settings));
+        RemoveAndCheckUndo(GeneratorStage.Features);
+        if (secondLake)
+        {
+            Lake(560, 470, 300);
+            RemoveAndCheckUndo(GeneratorStage.Features);
+        }
+        Assert.Contains(_settings.Sites, t => GroundRecord.HeightsIn(t.Outskirts!.Ground, [new(500, 531, 530, 538)], Size).Any(c => c.Value.Before != c.Value.After));
+
+        RunAndCheckUndo(s => _stages.ReplanTowns(s));
+        Assert.DoesNotContain(_settings.Sites, t => t.Outskirts is not null);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>A heightmap import takes the newest town down first, so the paint of one on the street of another goes as well (#1037).</summary>
+    [Fact]
+    public void Import_takes_the_streets_of_towns_that_cross_off()
+    {
+        var bare = Take();
+        GridRect pad = new(500, 500, 530, 530), other = new(560, 500, 590, 530);
+        StageTown(Around(pad, 40), pad, 50);
+        StageTown(Around(other, 40), other, 50, street: 2);
+        Assert.Contains((byte)2, _world.Roads!.Data);
+        var imported = TestWorlds.Flat(Size, metres: 60).Height;
+
+        RunAndCheckUndo(s => HeightmapFile.ApplyImported(_world, imported, _settings, Library, s, _bridges));
+        Assert.DoesNotContain(_settings.Sites, t => t.Built);
+        Assert.Equal(bare.Roads, _world.Roads.Data);
+        Assert.Equal(imported.Data, _world.Height.Data);
+    }
+
+    /// <summary>No two cells side by side are further apart in height than in <paramref name="expected"/>, by more than <paramref name="most"/> metres.</summary>
+    private void AssertNoHigherSteps(State expected, float most)
+    {
+        var now = _world.Height.Data;
+        for (int i = 0; i < Size * (Size - 1) - 1; i++)
+            foreach (int next in new[] { i + 1, i + Size })
+            {
+                int step = Math.Abs(now[i] - now[next]), was = Math.Abs(expected.Height[i] - expected.Height[next]);
+                Assert.True(step <= was + most * 257, $"There is a step of {step / 257f} m at {i % Size}, {i / Size}, where it is {was / 257f} m the other way round.");
+            }
+    }
+
+    private static float HighestDifference(State a, State b) => a.Height.Zip(b.Height, (x, y) => Math.Abs(x - y)).Max() / 257f;
+
+    private void RemoveAndCheckUndo(GeneratorStage stage) => RunAndCheckUndo(s => _stages.Remove(stage, s));
+
+    private void RunAndCheckUndo(Action<EditSession> edit)
+    {
+        var before = Take();
+        Run(edit);
+        var after = Take();
+        _undo.Undo();
+        AssertWorld(before, Take());
+        Assert.Equal(before.Settings, Take().Settings);
+        _undo.Redo();
+        AssertWorld(after, Take());
+        Assert.Equal(after.Settings, Take().Settings);
+    }
+
+    /// <summary>
+    /// A gravel road went from under a town, which left a slope past the town's own ground. A POI placed by hand on that slope keeps its
+    /// level ground when the towns are planned again, without a cliff around it (#1037).
+    /// </summary>
+    [Theory]
+    [InlineData(-6)]
+    [InlineData(8)]
+    [InlineData(12)]
+    public void A_POI_on_the_slope_beside_a_town_that_goes_gets_a_slope_of_its_own(int rise)
+    {
+        KeepFarAway(gone: false);
+        Poi(300, 300, rise, new(315, 331), new(330, 530), new(840, 530));
+        var town = StageTown(new(600, 440, 760, 620), new(620, 490, 700, 570), 45 + rise);
+        Remove(GeneratorStage.Wilderness);
+        town = Assert.Single(_settings.Sites);
+        Assert.NotNull(town.Outskirts!.Tail);
+        GridRect own = GroundRecord.BoundsOf(town.Outskirts.Ground);
+        // Too far from the town's own ground for that to reach the POI.
+        GridRect pad = new(own.X0 - PrefabPlacer.PoiBlend - 33, 515, own.X0 - PrefabPlacer.PoiBlend - 3, 545);
+        int level = PrefabPlacer.MedianGround(_world, pad);
+        Run(s =>
+        {
+            PrefabPlacer.Flatten(_world, pad, level, PrefabPlacer.PoiBlend, s, library: Library);
+            Add(s, Shop, pad.X0, pad.Z0, level);
+        });
+        int height = _world.Height[pad.X0, pad.Z0];
+
+        RunAndCheckUndo(s => _stages.ReplanTowns(s));
+
+        Assert.DoesNotContain(_settings.Sites, t => t.Outskirts is not null);
+        for (int z = pad.Z0; z < pad.Z1; z++)
+            for (int x = pad.X0; x < pad.X1; x++) Assert.Equal(height, _world.Height[x, z]);
+        Assert.InRange(SteepestStep(Around(pad, 40)), 0, 1);
+    }
+
+    /// <summary>
+    /// A town has its slope on the ground of an older one. Both go at once, in either order. When the newer one is first, its slope is gone when
+    /// the other goes, and the ground under it still comes back (#1037).
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Two_towns_that_go_at_once_leave_the_old_ground_where_one_had_a_slope_on_the_other(bool newerFirst)
+    {
+        var bare = Take();
+        KeepFarAway(gone: false);
+        StageTown(new(400, 420, 560, 640), new(420, 440, 540, 620), 50);
+        Poi(300, 700, 8, new(330, 715), new(500, 530), new(840, 530));
+        StageTown(new(560, 460, 700, 600), new(580, 480, 680, 580), 54);
+        Remove(GeneratorStage.Wilderness);
+        // The stage takes the last town down first.
+        if (!newerFirst) Run(s =>
+        {
+            s.TouchList(_settings.Sites, t => t.Clone(), GridRect.Empty);
+            _settings.Sites.Reverse();
+        });
+        var (older, newer) = (_settings.Sites.MinBy(t => t.Outskirts!.BuildOrder)!, _settings.Sites.MaxBy(t => t.Outskirts!.BuildOrder)!);
+        var slope = GroundRecord.HeightsIn(newer.Outskirts!.Tail!, [new(0, 0, Size, Size)], Size);
+        Assert.Contains(GroundRecord.HeightsIn(older.Outskirts!.Ground, [new(0, 0, Size, Size)], Size), c => slope.ContainsKey(c.Key) && c.Value.Before != c.Value.After);
+
+        RunAndCheckUndo(s => _stages.ReplanTowns(s));
+        Assert.DoesNotContain(_settings.Sites, t => t.Outskirts is not null);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
+    /// A town is built beside an older POI on a lake. When the lake goes, the POI's slope makes the ground as high as the town had made it in a few
+    /// cells. The POI still doesn't take its ground off from under the town there (#1037).
+    /// </summary>
+    [Fact]
+    public void A_POI_under_the_edge_of_a_town_leaves_no_holes_there()
+    {
+        Lake(520, 520, 300);
+        Poi(560, 520, 3, new(575, 520), new(575, 440), new(800, 440));
+        GridRect pad = new(560, 454, 620, 484);
+        DrawTown(Around(pad, 25), pad, PrefabPlacer.MedianGround(_world, pad));
+        Remove(GeneratorStage.Wilderness);
+        Remove(GeneratorStage.Features);
+        var expected = Take();
+        _undo.Undo();
+        _undo.Undo();
+        RemoveAndCheckUndo(GeneratorStage.Features);
+        RemoveAndCheckUndo(GeneratorStage.Wilderness);
+        AssertNoHigherSteps(expected, 1);
+    }
+
+    /// <summary>
+    /// Two towns stand side by side on a lake that goes. Their slopes overlap, and each reaches the ground of the other. The old ground is
+    /// back when both go (#1037).
+    /// </summary>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(30)]
+    [InlineData(60)]
+    public void Two_towns_whose_slopes_overlap_leave_the_old_ground(int gap)
+    {
+        var bare = Take();
+        Lake(520, 520, 400);
+        foreach (int x in new[] { 470 - gap / 2, 540 + gap / 2 })
+        {
+            GridRect pad = new(x, 500, x + 40, 540);
+            StageTown(Around(pad, 10), pad, PrefabPlacer.MedianGround(_world, pad));
+        }
+        Assert.False(StandingGround.HasOrder(_settings));
+        RemoveAndCheckUndo(GeneratorStage.Features);
+        Assert.True(HighestDifference(bare, Take()) > 5, "The lake left no slope.");
+        RunAndCheckUndo(s => _stages.ReplanTowns(s));
+        Assert.DoesNotContain(_settings.Sites, t => t.Outskirts is not null);
         AssertWorld(bare, Take());
     }
 }

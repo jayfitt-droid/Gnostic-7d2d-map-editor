@@ -919,7 +919,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
     private int TakeDownTowns(IEnumerable<TownSite> sites, GridRect? area, EditSession session, IReadOnlySet<PrefabInstance>? leaving = null)
     {
-        var built = sites.Where(s => s.Built).ToList();
+        // The newest first.
+        var built = sites.Where(s => s.Built).Reverse().ToList();
         if (_kept is not null) foreach (var site in built.Where(_kept.Keeps)) _kept.Stay(GeneratorStage.TownSites, site);
         built.RemoveAll(s => !Goes(s));
         if (built.Count == 0) return 0;
