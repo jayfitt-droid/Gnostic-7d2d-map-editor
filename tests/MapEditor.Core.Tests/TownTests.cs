@@ -327,6 +327,100 @@ public sealed class TownTests
         Assert.Null(Covering(keep, 620, 620));
     }
 
+    // ---- what blocks the Town tool (#1036) ----
+
+    private const string TownInTheWay = "another town is in the way", RoadInTheWay = "an asphalt road is in the way",
+        BothInTheWay = "another town and an asphalt road are in the way";
+
+    private static string? InTheWay(World world, GridRect selection) => TownObstacles.Find(world, Library, new GeneratorSettings(), selection);
+
+    private static void Paint(World world, GridRect area, RoadType type)
+    {
+        world.Roads ??= new Grid<byte>(world.Size, world.Size);
+        for (int z = area.Z0; z < area.Z1; z++) world.Roads.Row(z)[area.X0..area.X1].Fill((byte)type);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_street_tile_in_the_selection_blocks_a_town(bool grouped)
+    {
+        var world = TestWorlds.Flat(1500);
+        var tile = StreetTileAt(world, new TownTile(4, 4), 40);
+        if (grouped) tile.Group = new PlacedPoiGroup(Guid.NewGuid(), "Group", 40, []);
+        world.Prefabs.Add(tile);
+
+        Assert.Equal(TownInTheWay, InTheWay(world, new GridRect(150, 150, 1200, 1200)));
+        Assert.Equal(TownInTheWay, InTheWay(world, new GridRect(451, 600, 601, 750)));
+        // Edges that touch don't overlap.
+        foreach (var beside in new GridRect[] { new(450, 600, 600, 750), new(750, 600, 900, 750), new(600, 450, 750, 600), new(600, 750, 750, 900) })
+            Assert.Null(InTheWay(world, beside));
+    }
+
+    [Fact]
+    public void A_street_tile_without_its_file_blocks_a_town_too()
+    {
+        var world = TestWorlds.Flat(1500);
+        world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_mod_cap", Position = new Int3(world.GridToWorld(600), 28, world.GridToWorld(600)) });
+
+        Assert.Equal(TownInTheWay, InTheWay(world, new GridRect(700, 700, 850, 850)));
+    }
+
+    [Fact]
+    public void Only_asphalt_in_the_selection_blocks_a_town()
+    {
+        var world = TestWorlds.Flat(1500);
+        var selection = new GridRect(150, 150, 1200, 1200);
+        Assert.Null(InTheWay(world, selection));
+
+        Paint(world, new(0, 100, 1500, 150), RoadType.Asphalt);
+        Paint(world, new(1200, 0, 1210, 1500), RoadType.Asphalt);
+        Paint(world, new(150, 400, 1200, 409), RoadType.Gravel);
+        Paint(world, new(150, 500, 1200, 509), RoadType.Water);
+        Assert.Null(InTheWay(world, selection));
+
+        world.Roads![1199, 1199] = (byte)RoadType.Asphalt;
+        Assert.Equal(RoadInTheWay, InTheWay(world, selection));
+        // A selection past the edge of the world counts for the part inside.
+        Assert.Equal(RoadInTheWay, InTheWay(world, new GridRect(1050, 1050, 1800, 1800)));
+    }
+
+    [Fact]
+    public void The_streets_of_a_town_in_the_way_are_not_reported_as_a_road()
+    {
+        var world = TestWorlds.Flat(1500);
+        world.Prefabs.Add(StreetTileAt(world, new TownTile(4, 4), 40));
+        Paint(world, new(600, 670, 750, 680), RoadType.Asphalt);
+        var selection = new GridRect(150, 150, 1200, 1200);
+        Assert.Equal(TownInTheWay, InTheWay(world, selection));
+
+        Paint(world, new(750, 670, 760, 680), RoadType.Asphalt);
+        Assert.Equal(BothInTheWay, InTheWay(world, selection));
+    }
+
+    [Fact]
+    public void A_single_POI_does_not_block_a_town_and_is_replaced()
+    {
+        var world = TestWorlds.Flat(1500);
+        var house = new PrefabInstance { Name = "house_01", Position = new Int3(world.GridToWorld(620), 41, world.GridToWorld(620)) };
+        world.Prefabs.Add(house);
+        var selection = new GridRect(150, 150, 1200, 1200);
+
+        Assert.Null(InTheWay(world, selection));
+        Assert.Contains(house, TownGenerator.Plan(world, Library, Mixer, Biomes, selection, new TownOptions(Town, 1)).Removed);
+    }
+
+    [Fact]
+    public void A_town_beside_a_highway_is_not_blocked_and_gets_a_link_road_to_it()
+    {
+        var world = TestWorlds.Flat(1500);
+        Paint(world, new(0, 48, 1500, 52), RoadType.Asphalt);
+        var selection = new GridRect(150, 150, 1200, 1200);
+
+        Assert.Null(InTheWay(world, selection));
+        Assert.Contains(TownGenerator.Plan(world, Library, Mixer, Biomes, selection, new TownOptions(Town, 2)).Roads, r => r.Points[^1].Y < 52);
+    }
+
     private static readonly PrefabLibrary BridgeLibrary = PrefabLibrary.Of(MakeLibrary().Concat(
     [
         new PrefabInfo(BridgeOp.Tile, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),

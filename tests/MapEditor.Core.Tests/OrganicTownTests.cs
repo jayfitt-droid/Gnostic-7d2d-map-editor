@@ -1432,6 +1432,84 @@ public sealed class OrganicTownTests : IDisposable
         Assert.Equal(kept, world.Prefabs);
     }
 
+    // ---- what blocks the Town tool (#1036) ----
+
+    private const string TownInTheWay = "another town is in the way", RoadInTheWay = "an asphalt road is in the way";
+
+    private static GridRect CellAt(int x, int z) => new(x, z, x + 150, z + 150);
+
+    [Fact]
+    public void All_the_land_of_a_drawn_town_blocks_another_town_while_it_stands()
+    {
+        var world = Land();
+        var settings = new GeneratorSettings();
+        Draw(world, Drawn(world, Box), Box, settings);
+        string? InTheWay(GridRect selection) => TownObstacles.Find(world, _library, settings, selection);
+        // Land with no street or tile on it, so that only the town's record can tell.
+        var bare = new GridRect(Box.X0, Box.Z0, Box.X0 + 5, Box.Z0 + 5);
+        Assert.True(world.Roads!.Data.AsSpan().Contains((byte)RoadType.Asphalt));
+        Assert.DoesNotContain(TownUnderBridge.Cells(bare), i => world.Roads.Data[i] == (byte)RoadType.Asphalt);
+
+        Assert.Equal(TownInTheWay, InTheWay(Box));
+        Assert.Equal(TownInTheWay, InTheWay(new(Box.X0 - 145, Box.Z0 - 145, Box.X0 + 5, Box.Z0 + 5)));
+        Assert.Null(InTheWay(CellAt(Box.X0 - 150, Box.Z0 - 150)));
+
+        // Its streets are still there without the tiles, and then its land is free.
+        world.Prefabs.RemoveAll(p => _library.Find(p.Name)!.IsStreetTile);
+        Assert.Equal(RoadInTheWay, InTheWay(Box));
+        Assert.Null(InTheWay(bare));
+        Array.Clear(world.Roads.Data);
+        Assert.Null(InTheWay(Box));
+    }
+
+    [Fact]
+    public void The_land_of_a_generated_town_blocks_another_town_until_all_of_it_is_deleted()
+    {
+        var world = Land();
+        var (settings, stages) = Stages(world, organic: true);
+        Run(world, s => stages.ReplanTowns(s));
+        var site = settings.Sites.First(s => s.Organic);
+        var land = site.Land!.Select(c => CellAt(c[0] * 150, c[1] * 150)).ToList();
+        string? InTheWay(GridRect selection) => TownObstacles.Find(world, _library, settings, selection);
+        // A plan isn't in the way.
+        Assert.All(land, c => Assert.Null(InTheWay(c)));
+
+        Run(world, s => stages.Towns(s));
+        Assert.All(land, c => Assert.Equal(TownInTheWay, InTheWay(c)));
+
+        // As when it is deleted by hand: the site still says that it is built.
+        var streets = (byte[])world.Roads!.Data.Clone();
+        Array.Clear(world.Roads.Data);
+        world.Prefabs.RemoveAll(p => _library.Find(p.Name)!.IsStreetTile);
+        Assert.All(land, c => Assert.Equal(TownInTheWay, InTheWay(c)));
+        world.Prefabs.RemoveAll(p => !_library.Find(p.Name)!.IsPart);
+        Assert.True(site.Built);
+        Assert.All(land, c => Assert.Null(InTheWay(c)));
+        // A newer town on its cells isn't that town.
+        var (cx, cz) = site.Core.First();
+        var tile = CellAt(cx * 150, cz * 150);
+        world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_mod_cap", Position = new Int3(world.GridToWorld(tile.X0), 28, world.GridToWorld(tile.Z0)) });
+        Assert.Equal(TownInTheWay, InTheWay(tile));
+        Assert.All(land.Where(c => c != tile), c => Assert.Null(InTheWay(c)));
+        world.Prefabs.Clear();
+        streets.CopyTo(world.Roads.Data, 0);
+        Assert.Contains(land, c => InTheWay(c) == RoadInTheWay);
+    }
+
+    [Fact]
+    public void The_tiles_and_streets_of_an_organic_town_in_an_opened_world_block_another_town()
+    {
+        var world = Land();
+        var town = Drawn(world, Box);
+        Draw(world, town, Box, new GeneratorSettings());
+        string? InTheWay(GridRect selection) => TownObstacles.Find(world, _library, new GeneratorSettings(), selection);
+
+        Assert.Equal(TownInTheWay, InTheWay(town.Tiles[0].Cells));
+        Assert.Equal("another town and an asphalt road are in the way", InTheWay(Box));
+        var end = town.Outskirts!.MainStreets[0].Points[^1];
+        Assert.Equal(RoadInTheWay, InTheWay(new((int)end.X - 20, (int)end.Y - 20, (int)end.X + 20, (int)end.Y + 20)));
+    }
+
     [Fact]
     public void A_box_too_small_for_outskirts_says_so()
     {
