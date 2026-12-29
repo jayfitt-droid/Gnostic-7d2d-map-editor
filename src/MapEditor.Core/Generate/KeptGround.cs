@@ -74,12 +74,10 @@ internal sealed class KeptGround
     /// Null when no prefab that can stay is near the <paramref name="records"/> that come down. Call it while everything still
     /// stands: <paramref name="leaving"/> has the prefabs that go in the same edit. Parts and bridge sections have no level ground of
     /// their own, the size of a prefab the library doesn't have isn't known, and what stands on a placed group follows the group.
-    /// Cells that still have the height a record in <paramref name="others"/> left are not moved, or that record couldn't put them
-    /// back when it comes down later.
     /// </summary>
     /// <param name="sloped">The prefabs with a slope beside them from an earlier take-down (<see cref="StandingGround.WithSlopes"/>).</param>
     internal static KeptGround? Find(World world, PrefabLibrary library, IEnumerable<byte[]> records, IReadOnlySet<PrefabInstance> leaving,
-        IEnumerable<byte[]>? others = null, KeptRegion? region = null, IReadOnlySet<PrefabInstance>? sloped = null)
+        KeptRegion? region = null, IReadOnlySet<PrefabInstance>? sloped = null)
     {
         var loose = world.Prefabs.Where(p => p.Group is null && !leaving.Contains(p)).ToList();
         if (loose.Count == 0) return null;
@@ -106,14 +104,6 @@ internal sealed class KeptGround
         var tiles = kept._standing.Where(s => s.Blend == PrefabPlacer.StreetTileBlend).Select(s => s.Footprint).ToList();
         kept._standing.RemoveAll(s => s.Blend != PrefabPlacer.StreetTileBlend && tiles.Any(t => t.X0 <= s.Footprint.X0 && t.Z0 <= s.Footprint.Z0
             && t.X1 >= s.Footprint.X1 && t.Z1 >= s.Footprint.Z1));
-        GridRect[] slopes = [.. kept._standing.Select(s => kept.SlopeOf(s.Footprint))];
-        foreach (var ground in others ?? [])
-        {
-            var bounds = GroundRecord.BoundsOf(ground);
-            if (!slopes.Any(s => GroupGroundEdit.Overlaps(s, bounds))) continue;
-            foreach (var (x, z, after) in GroundRecord.ChangedHeights(ground))
-                if (world.Height[x, z] == after && kept.CellsAt(x, z) is { } cells) cells[IndexOf(x, z)].Fixed = true;
-        }
         return kept;
     }
 

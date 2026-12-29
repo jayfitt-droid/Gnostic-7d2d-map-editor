@@ -289,31 +289,9 @@ public sealed class KeptGroundTests
         AssertBarePast(Footprint(poi));
     }
 
-    [Fact]
-    public void Ground_that_a_newer_poi_was_built_on_stays_as_that_poi_left_it()
-    {
-        Place(480, 480, 61);
-        var old = new TownOutskirts { Area = new(440, 440, 560, 560), Prefabs = _pois[0].Prefabs, Ground = _pois[0].Ground };
-        var shop = At(Shop, 480, 484, 61);
-        Run(s =>
-        {
-            s.TouchList(_world.Prefabs, p => p.Clone(), GridRect.Empty);
-            _world.Prefabs.Add(shop);
-        });
-        Place(530, 484, 58);
-        var newer = GroundRecord.ChangedHeights(_pois[1].Ground).ToList();
-        Assert.Contains(newer, c => _bare[c.X + c.Z * Size] != _world.Height[c.X, c.Z] && c.X < 516 + PrefabPlacer.PoiBlend);
-        // The new town stands far from both.
-        var plan = new TownPlan { Township = Mixer.Townships.First(), Ground = 60, Replaced = [old] };
-        plan.Tiles.Add(new TownTile(0, 0));
-        plan.Removed.Add(_world.Prefabs[0]);
-        _pois.RemoveAt(0);
-
-        Run(s => TownGenerator.Apply(_world, Library, plan, s, wilderness: _pois));
-
-        Assert.All(newer, c => Assert.Equal(c.After, _world.Height[c.X, c.Z]));
-        AssertLevel(new GridRect(480, 484, 510, 518), 61);
-    }
+    /// <summary>Takes down a town of the Towns stage that has only these outskirts.</summary>
+    private void TakeTownDown(TownOutskirts outskirts) => Run(s =>
+        TownSiteStage.TakeDown(_world, Library, [new() { Township = "town", Built = true, Land = [], Outskirts = outskirts }], null, s));
 
     [Fact]
     public void A_poi_that_only_the_edge_of_a_blend_reached_leaves_no_mound()
@@ -337,7 +315,7 @@ public sealed class KeptGroundTests
     }
 
     [Fact]
-    public void An_older_poi_under_a_replaced_town_can_still_come_down_after_it()
+    public void An_older_poi_under_a_town_can_still_come_down_after_it()
     {
         // The wilderness POI stood first, then the outskirts of a town were built over it.
         Place(490, 470, 58);
@@ -346,10 +324,8 @@ public sealed class KeptGroundTests
         var poi = _world.Prefabs[1];
         _pois.RemoveAt(1);
         Run(s => PrefabPlacer.Move(_world, Library, poi, new PrefabSpot(poi.Position.X, poi.Position.Y, poi.Position.Z, 1), true, s));
-        var plan = new TownPlan { Township = Mixer.Townships.First(), Ground = 60, Replaced = [old] };
-        plan.Tiles.Add(new TownTile(0, 0));
 
-        Run(s => TownGenerator.Apply(_world, Library, plan, s, wilderness: _pois));
+        TakeTownDown(old);
 
         AssertLevel(Footprint(poi), 61);
         float steepest = Steepest(_world, Around(Footprint(poi), 60));

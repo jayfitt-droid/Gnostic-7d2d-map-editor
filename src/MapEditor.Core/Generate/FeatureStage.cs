@@ -842,14 +842,9 @@ public static class FeatureStage
     /// hand and stays dry, and so does a strip in a lake that was drained. A feature whose stamp isn't in the game folder is left as it is.
     /// </summary>
     internal static Action FillAfterTakeDown(World world, List<Feature> features, GeneratorSettings? stages, List<PlacedBridge>? bridges,
-        StampLibrary stamps, EditSession session, PlacedGroupSites sites) =>
-        FillAfterTakeDown(world, features, () => FeatureGround.RecordsOf(stages, bridges), stamps, session, sites);
-
-    /// <param name="recordsOf">Gives the ground records of what may come down.</param>
-    internal static Action FillAfterTakeDown(World world, List<Feature> features, Func<IReadOnlyList<byte[]>> recordsOf,
         StampLibrary stamps, EditSession session, PlacedGroupSites sites)
     {
-        var banks = BanksIn(world, features, recordsOf, stamps, sites);
+        var banks = BanksIn(world, features, () => FeatureGround.RecordsOf(stages, bridges), stamps, sites);
         if (world.Water is not { } water || banks.Count == 0) return () => { };
         var wet = banks.Select(b => (b.Feature, Runs: WetRuns(b.Feature))).ToList();
 
@@ -867,7 +862,7 @@ public static class FeatureStage
             // In list order, as they were drawn, so where features overlap the first one fills the cell.
             foreach (var (f, runs) in banks)
             {
-                var filled = UnderWaterNow(world, water, features, f, runs, (x, z) => world.Height[x, z]);
+                var filled = UnderWaterNow(world, water, features, f, runs);
                 if (filled.Count == 0) continue;
                 session.TouchList(features, x => x.Clone(), GridRect.Empty);
                 session.Touch(water, f.Reach(world.Size));
@@ -894,17 +889,6 @@ public static class FeatureStage
             }
     }
 
-    /// <summary>The cells (x + z * the world's size) that <see cref="FillAfterTakeDown"/> would fill once <paramref name="records"/>, given newest first, are put back.</summary>
-    internal static HashSet<int> WetAfterTakeDown(World world, List<Feature> features, IReadOnlyList<byte[]> records, StampLibrary stamps, PlacedGroupSites sites)
-    {
-        var banks = BanksIn(world, features, () => records, stamps, sites);
-        if (world.Water is not { } water || banks.Count == 0) return [];
-        var heights = GroundRecord.HeightsWithout(world, records, banks.SelectMany(b => CellsOf(b.Runs)).Distinct());
-        return [.. banks.SelectMany(b => CellsOf(UnderWaterNow(world, water, features, b.Feature, b.Runs, (x, z) => heights[x + z * world.Size])))];
-
-        IEnumerable<int> CellsOf(List<int[]> runs) => runs.SelectMany(r => Enumerable.Range(r[1] + r[0] * world.Size, r[2] - r[1]));
-    }
-
     /// <summary>The features that <paramref name="recordsOf"/> has ground on, with where ground above the surface keeps their water out.</summary>
     private static List<(Feature Feature, List<int[]> Runs)> BanksIn(World world, List<Feature> features, Func<IReadOnlyList<byte[]>> recordsOf,
         StampLibrary stamps, PlacedGroupSites sites)
@@ -922,15 +906,15 @@ public static class FeatureStage
         return banks;
     }
 
-    /// <summary>The cells of <paramref name="runs"/> that <paramref name="f"/> fills on ground with these heights, as runs [z, x0, x1).</summary>
-    private static List<int[]> UnderWaterNow(World world, Grid<byte> water, List<Feature> features, Feature f, List<int[]> runs, Func<int, int, ushort> height)
+    /// <summary>The cells of <paramref name="runs"/> that <paramref name="f"/> fills on the ground as it is now, as runs [z, x0, x1).</summary>
+    private static List<int[]> UnderWaterNow(World world, Grid<byte> water, List<Feature> features, Feature f, List<int[]> runs)
     {
         var cells = new HashSet<(int Z, int X)>();
         foreach (var run in runs)
         {
             var w = water.Row(run[0]);
             for (int x = run[1]; x < run[2]; x++)
-                if (w[x] == 0 && !IsAbove(height(x, run[0]), f.WaterLevel)) cells.Add((run[0], x));
+                if (w[x] == 0 && !IsAbove(world.Height[x, run[0]], f.WaterLevel)) cells.Add((run[0], x));
         }
         if (cells.Count == 0) return [];
 

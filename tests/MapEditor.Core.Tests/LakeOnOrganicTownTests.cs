@@ -124,7 +124,7 @@ public abstract class LakeOnOrganicTownTests : IDisposable
             var township = organic ? OrganicTown.TownshipIn(World, BiomeTable.Vanilla, Mixer, box)! : Mixer.Townships.First(t => t.Name == "oldwest");
             var town = TownGenerator.Plan(World, _test._library, Mixer, BiomeTable.Vanilla, box, new TownOptions(township, seed)
             {
-                Organic = organic, ConnectRoads = false, Drawn = Settings.DrawnOutskirts, Features = new(Settings.PlacedFeatures, _test._stamps),
+                Organic = organic, ConnectRoads = false,
             });
             if (organic)
                 town.Outskirts = new OutskirtDraft(World, town, box).Plan(_test._library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
@@ -136,6 +136,13 @@ public abstract class LakeOnOrganicTownTests : IDisposable
             var town = Plan(seed, organic, area);
             Run(s => DrawnTown.Build(World, _test._library, town, area ?? Box, Settings, null, s));
             return town;
+        }
+
+        /// <summary>Draws an organic town and makes it one of the Towns stage, which can take it down.</summary>
+        public void DrawForStage(int seed)
+        {
+            Draw(seed);
+            OrganicTownTests.MakeStageTown(Settings);
         }
 
         /// <summary>Takes the drawn towns away, the newest first, with the ground and roads they changed. The level ground of their tiles stays.</summary>
@@ -304,19 +311,19 @@ public sealed class LakeOnPlannedTownTests : LakeOnOrganicTownTests
     }
 }
 
-/// <summary>A new town takes the place of a drawn one.</summary>
+/// <summary>The lake is on a town in the box of the Town tool.</summary>
 public sealed class LakeOnDrawnTownTests : LakeOnOrganicTownTests
 {
     [Theory]
     [InlineData(4, true)]
     [InlineData(4, false)]
     [InlineData(6, true)]
-    [InlineData(4, true, 2191, 1636)] // The new streets would run over the strip if their plan had no water on it.
-    public void A_town_drawn_over_the_old_one_leaves_a_lake_on_its_street_full(int seed, bool organic, int x = 0, int z = 0)
+    [InlineData(4, true, 2191, 1636)] // The new streets would run over the strip if it was still dry.
+    public void A_town_drawn_where_an_old_one_was_taken_down_leaves_a_lake_on_its_street_full(int seed, bool organic, int x = 0, int z = 0)
     {
         var s = new Site(this, 1);
-        s.Draw(seed);
-        var at = x > 0 ? new Vector2(x, z) : OnStreet(s, s.Settings.DrawnOutskirts);
+        s.DrawForStage(seed);
+        var at = x > 0 ? new Vector2(x, z) : OnStreet(s, [s.Settings.Sites[0].Outskirts!]);
         // The lake placed when the old town was gone, and then the new town.
         var alone = new Site(this, 1);
         alone.Draw(seed);
@@ -324,53 +331,21 @@ public sealed class LakeOnDrawnTownTests : LakeOnOrganicTownTests
         alone.Press(at);
         s.Press(at);
         AssertDryStrip(alone, s);
-        alone.Draw(5, organic);
 
         var before = s.Take();
-        var town = s.Plan(5, organic);
+        s.PlanAgain();
+        AssertAsAlone(alone, s);
+        AssertUndoAndRedo(before, s);
+
+        alone.Draw(5, organic);
+        before = s.Take();
+        s.Plan(5, organic);
         // Planning changes nothing.
         AssertSame(before, s.Take());
-        Assert.Single(town.Replaced);
         s.Draw(5, organic);
-
         AssertAsAlone(alone, s);
         Assert.Equal(alone.Take().Prefabs, s.Take().Prefabs);
         AssertUndoAndRedo(before, s);
-    }
-
-    [Fact]
-    public void A_new_town_gets_no_street_tile_where_the_water_comes_back()
-    {
-        // The old town raised the ground of a whole cell of the box, so it is dry until that town goes.
-        var cell = new GridRect(Box.X0 + 150, Box.Z0 + 150, Box.X0 + 300, Box.Z0 + 300);
-        TownPlan Plan(bool raised)
-        {
-            var s = new Site(this, 1);
-            s.Run(session =>
-            {
-                var tile = new PrefabInstance { Name = "rwg_tile_residential_t", Position = new Int3(s.World.GridToWorld(2100), 25, s.World.GridToWorld(2100)) };
-                session.TouchList(s.World.Prefabs, p => p.Clone(), GridRect.Empty);
-                s.World.Prefabs.Add(tile);
-                var block = new GridRect(cell.X0 - 5, cell.Z0 - 5, cell.X1 + 5, cell.Z1 + 5);
-                s.Settings.DrawnOutskirts.Add(new() { Area = Box, Tiles = [[2100, 2100]], Ground = !raised ? [] : GroundRecord.Capture(s.World, [block], () =>
-                {
-                    session.Touch(s.World.Height, block);
-                    for (int z = block.Z0; z < block.Z1; z++) s.World.Height.Row(z)[block.X0..block.X1].Fill(World.MetresToHeight(65));
-                }) });
-            });
-            s.Press(new((cell.X0 + cell.X1) / 2f, (cell.Z0 + cell.Z1) / 2f));
-            Assert.Equal(!raised, WetGround.InTile(s.World, cell));
-            var town = s.Plan(5, organic: false);
-            Assert.Single(town.Replaced);
-            return town;
-        }
-
-        var alone = Plan(false);
-        var town = Plan(true);
-
-        Assert.Contains(alone.Warnings, w => w.EndsWith("cells left out for water"));
-        Assert.Equal(alone.Warnings, town.Warnings);
-        Assert.Equal(alone.Tiles.Select(t => t.Cells), town.Tiles.Select(t => t.Cells));
     }
 
     [Theory]
@@ -488,13 +463,12 @@ public sealed class DroppedLakeOnTownTests : LakeOnOrganicTownTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_poi_that_stays_in_the_lake_keeps_its_ground_dry_and_level(bool drawn)
+    public void A_poi_that_stays_in_the_lake_keeps_its_ground_dry_and_level(bool inBox)
     {
         var s = new Site(this, 1);
-        if (drawn) s.Draw(4);
+        if (inBox) s.DrawForStage(4);
         else s.BuildTowns();
-        IEnumerable<TownOutskirts> towns = drawn ? s.Settings.DrawnOutskirts : s.Settings.Sites.Select(t => t.Outskirts).OfType<TownOutskirts>();
-        var at = OnStreet(s, towns);
+        var at = OnStreet(s, s.Settings.Sites.Select(t => t.Outskirts).OfType<TownOutskirts>());
         s.Press(at);
         var info = _library.Find("house_00")!;
         // On the dry strip, 3 m above the water.
@@ -506,8 +480,7 @@ public sealed class DroppedLakeOnTownTests : LakeOnOrganicTownTests
         int wet = Wet(s.World);
         var before = s.Take();
 
-        if (drawn) Replace();
-        else s.PlanAgain();
+        s.PlanAgain();
 
         Assert.Contains(poi, s.World.Prefabs);
         Assert.True(Wet(s.World) > wet);
@@ -522,14 +495,6 @@ public sealed class DroppedLakeOnTownTests : LakeOnOrganicTownTests
             for (int x = kept.X0 - 40; x < kept.X1 + 40; x++)
                 if (s.World.Water![x, z] > 0 && before.Water[x + z * Size] == 0) Assert.True(WetGround.At(s.World, x, z), $"Water under the ground at {x}, {z}");
         AssertUndoAndRedo(before, s);
-
-        void Replace()
-        {
-            // An ordinary town leaves what is outside its tiles. An organic one would take the POI's land.
-            var town = s.Plan(5, organic: false);
-            Assert.DoesNotContain(poi, town.Removed);
-            s.Run(session => DrawnTown.Build(s.World, _library, town, Box, s.Settings, null, session));
-        }
     }
 }
 

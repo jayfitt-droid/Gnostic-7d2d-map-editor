@@ -71,7 +71,7 @@ public static class OutskirtStage
     /// <summary>
     /// Builds the planned outskirts of a town the Town tool has just put into the world, on the rest of its box, and adds
     /// them to <paramref name="drawn"/> so that roads made later leave from their edge. <see cref="OutskirtDraft"/> makes the plan.
-    /// Call it after <see cref="ForgetGone"/>, which takes a town that this one replaced off the list.
+    /// Call it after <see cref="ForgetGone"/>, which takes a town that was deleted by hand off the list.
     /// </summary>
     internal static void BuildDrawn(World world, PrefabLibrary library, TownPlan town, GridRect box, List<TownOutskirts> drawn, BuildCounter orders, EditSession session)
     {
@@ -97,7 +97,8 @@ public static class OutskirtStage
         IEnumerable<PrefabInstance>? except = null)
     {
         if (drawn.Count == 0) return [];
-        var tiles = StreetTiles(world.Prefabs.Except(except ?? []), world, library).Select(t => t.Rect).ToList();
+        var tiles = world.Prefabs.Except(except ?? []).Where(p => p.Group is null && library.Find(p.Name) is { IsStreetTile: true })
+            .Select(p => PrefabPlacer.Footprint(world, p, library)).ToList();
         return [.. drawn.Where(o => tiles.Any(o.Owns))];
     }
 
@@ -109,32 +110,6 @@ public static class OutskirtStage
         session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
         drawn.RemoveAll(o => !standing.Contains(o));
     }
-
-    /// <summary>
-    /// The drawn organic towns that a new town in <paramref name="box"/> takes the place of: those with every tile that still
-    /// stands inside it. Gives their tiles and the prefabs of their outskirts too.
-    /// </summary>
-    internal static (List<TownOutskirts> Towns, List<GridRect> Tiles, HashSet<PrefabInstance> Prefabs) ReplacedBy(World world, PrefabLibrary library,
-        IReadOnlyCollection<TownOutskirts> drawn, GridRect box)
-    {
-        var towns = new List<TownOutskirts>();
-        var tiles = new List<GridRect>();
-        var prefabs = new HashSet<PrefabInstance>(ReferenceEqualityComparer.Instance);
-        if (drawn.Count == 0) return (towns, tiles, prefabs);
-        var standing = StreetTiles(world.Prefabs, world, library).Select(t => t.Rect).ToList();
-        foreach (var town in drawn)
-        {
-            var own = standing.Where(town.Owns).ToList();
-            if (own.Count == 0 || own.Any(t => t.X0 < box.X0 || t.Z0 < box.Z0 || t.X1 > box.X1 || t.Z1 > box.Z1)) continue;
-            towns.Add(town);
-            tiles.AddRange(own);
-            prefabs.UnionWith(PlacedPrefab.FindMatches(world.Prefabs, town.Prefabs).Select(m => m.Prefab));
-        }
-        return (towns, tiles, prefabs);
-    }
-
-    private static IEnumerable<(PrefabInstance Prefab, GridRect Rect)> StreetTiles(IEnumerable<PrefabInstance> prefabs, World world, PrefabLibrary library) =>
-        prefabs.Where(p => p.Group is null && library.Find(p.Name) is { IsStreetTile: true }).Select(p => (p, PrefabPlacer.Footprint(world, p, library)));
 
     /// <summary>The ground that outskirts on <paramref name="land"/> can change.</summary>
     internal static GridRect Reach(GridRect land) => new(land.X0 - Beyond, land.Z0 - Beyond, land.X1 + Beyond, land.Z1 + Beyond);

@@ -63,14 +63,29 @@ public sealed partial class KeepAreaTests
         _settings.DrawnOutskirts.Remove(town);
     });
 
-    /// <summary>Puts a new town far from everything in the place of these.</summary>
-    private void Replace(params TownOutskirts[] towns)
+    /// <summary>A town of the Towns stage with only its outskirts: a shop on level ground.</summary>
+    private TownSite StageTown(GridRect land, GridRect pad, int level)
     {
-        var plan = new TownPlan { Township = new("town", [], false, false, null, 0), Ground = 46, Replaced = towns };
-        plan.Tiles.Add(new TownTile(0, 0));
-        plan.Removed.AddRange(_world.Prefabs.Where(p => towns.Any(t => t.Prefabs.Any(q => q.Matches(p)) || t.Owns(PrefabPlacer.Footprint(_world, p, Library)))));
-        Run(s => DrawnTown.Build(_world, Library, plan, new(0, 0, 150, 150), _settings, null, s));
+        TownSite town = null!;
+        Run(s =>
+        {
+            int order = Orders(s).Next();
+            s.TouchList(_settings.Sites, t => t.Clone(), GridRect.Empty);
+            town = new() { Township = "town", Built = true, Cells = [[0, 0]], Land = [], Outskirts = Outskirts(s, land, pad, level) };
+            town.Outskirts.BuildOrder = order;
+            town.Outskirts.Prefabs = [PlacedPrefab.Of(Add(s, Shop, pad.X0, pad.Z0, level))];
+            _settings.Sites.Add(town);
+        });
+        return town;
     }
+
+    /// <summary>Takes these towns down as the Towns stage does, but leaves the roads, the POIs and the other towns.</summary>
+    private void TakeDownTowns(params TownSite[] towns) => Run(s =>
+    {
+        StandingGround.EnsureOrder(_world, _settings, _bridges, _tunnels, s);
+        s.TouchList(_settings.Sites, t => t.Clone(), GridRect.Empty);
+        Assert.Equal(towns.Length, TownSiteStage.TakeDown(_world, Library, towns, null, s, leaving: null, standing: null, over: StandingGround.Find(_world, _settings, s, null)));
+    });
 
     /// <summary>An area far from everything, which only gives the project its order. With <paramref name="gone"/>, it is deleted again.</summary>
     private void KeepFarAway(bool gone)
@@ -211,27 +226,25 @@ public sealed partial class KeepAreaTests
     }
 
     /// <summary>
-    /// A tail of a highway lies on a town of the Town tool, and a new town takes that one's place. The tail follows the ground.
+    /// A tail of a highway lies on a town, and the towns are planned again. The tail follows the ground.
     /// </summary>
     [Fact]
-    public void A_tail_on_a_replaced_town_follows_the_ground()
+    public void A_tail_on_a_town_that_goes_follows_the_ground()
     {
         var bare = Take();
-        DrawTown(new(690, 470, 760, 570), new(690, 505, 720, 535), 55);
+        StageTown(new(690, 470, 760, 570), new(690, 505, 720, 535), 55);
         Highway(4, new(60, 520), new(680, 520));
         Keep(Box);
         Remove(GeneratorStage.Highways);
-        var town = Assert.Single(_settings.DrawnOutskirts);
+        var town = Assert.Single(_settings.Sites);
         Assert.False(Region().Keeps(town));
-        Assert.True(GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(_settings.PlacedRoads[0].Tail!), GroundRecord.BoundsOf(town.Ground)));
-        Replace(town);
-        Assert.Empty(_settings.DrawnOutskirts);
+        Assert.True(GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(_settings.PlacedRoads[0].Tail!), GroundRecord.BoundsOf(town.Outskirts!.Ground)));
+        Run(s => _stages.ReplanTowns(s));
+        Assert.Empty(_settings.Sites);
         Assert.NotNull(_settings.PlacedRoads[0].Tail);
         Keep();
         Remove(GeneratorStage.Highways);
-        for (int z = 250; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                Assert.True(bare.Height[x + z * Size] == _world.Height[x, z], $"The old ground isn't back at {x}, {z}.");
+        AssertWorld(bare, Take());
     }
 
     /// <summary>The areas move between the runs, and the project is saved and loaded in between.</summary>
@@ -413,44 +426,39 @@ public sealed partial class KeepAreaTests
         AssertWorld(bare, Take());
     }
 
-    /// <summary>The same when the town under the edge of another one is replaced. A highway that was built over both since only makes its own bank.</summary>
+    /// <summary>The same when the town under the edge of another one goes. A highway that was built over both since only makes its own bank.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void The_ground_beside_a_town_slopes_when_the_one_under_it_is_replaced(bool highway)
+    public void The_ground_beside_a_town_slopes_when_the_one_under_it_goes(bool highway)
     {
-        (TownOutskirts Old, TownOutskirts New) Build(KeepAreaTests t) => (t.DrawTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55), t.DrawTown(new(630, 480, 700, 580), new(635, 515, 665, 545), 50));
+        (TownSite Old, TownSite New) Build(KeepAreaTests t) => (t.StageTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55), t.StageTown(new(630, 480, 700, 580), new(635, 515, 665, 545), 50));
         using var plain = new KeepAreaTests();
-        plain.Replace(Build(plain).Old);
+        plain.TakeDownTowns(Build(plain).Old);
 
         var bare = Take();
         var towns = Build(this);
         KeepFarAway(gone: false);
         if (highway) Highway(2, new(500, 600), new(900, 480));
-        Replace(towns.Old);
+        TakeDownTowns(towns.Old);
         if (highway) Remove(GeneratorStage.Highways);
-        if (!highway)
-            for (int z = 250; z < Size; z++)
-                for (int x = 0; x < Size; x++)
-                    Assert.True(plain._world.Height[x, z] == _world.Height[x, z], $"The slope differs at {x}, {z}.");
+        if (!highway) Assert.True(plain._world.Height.Data.AsSpan().SequenceEqual(_world.Height.Data), "The slopes differ.");
         Assert.InRange(SteepestStep(new(520, 460, 720, 620)), 0, plain.SteepestStep(new(520, 460, 720, 620)) + 0.01f);
-        TakeOut(towns.New);
-        for (int z = 250; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                Assert.True(bare.Height[x + z * Size] == _world.Height[x, z], $"The old ground isn't back at {x}, {z}.");
+        TakeDownTowns(towns.New);
+        AssertWorld(bare, Take());
     }
 
-    /// <summary>A POI and its road stand on the land of a town that is replaced. The ground under the POI stays level, and slopes to its road.</summary>
+    /// <summary>A POI and its road stand on the land of a town that goes. The ground under the POI stays level, and slopes to its road.</summary>
     [Fact]
-    public void A_POI_on_a_replaced_town_keeps_its_level_ground()
+    public void A_POI_on_a_town_that_goes_keeps_its_level_ground()
     {
         var bare = Take();
-        var town = DrawTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55);
+        var town = StageTown(new(540, 480, 640, 580), new(560, 500, 630, 570), 55);
         var poi = Poi(520, 520, 0, new(535, 535), new(620, 600), new(700, 700));
         int level = _world.Height[525, 535];
         KeepFarAway(gone: false);
         var before = Take();
-        Replace(town);
+        TakeDownTowns(town);
         var after = Take();
         _undo.Undo();
         AssertWorld(before, Take());
@@ -463,9 +471,7 @@ public sealed partial class KeepAreaTests
         Assert.InRange(SteepestStep(new(490, 490, 580, 580)), 0, 0.8f);
         Assert.Contains(poi, _settings.PlacedWilderness);
         Remove(GeneratorStage.Wilderness);
-        for (int z = 250; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                Assert.True(bare.Height[x + z * Size] == _world.Height[x, z], $"The old ground isn't back at {x}, {z}.");
+        AssertWorld(bare, Take());
     }
 
     /// <summary>In metres, between two cells side by side.</summary>
@@ -478,14 +484,25 @@ public sealed partial class KeepAreaTests
         return most / 257f;
     }
 
-    /// <summary>A town on an older road is all that needs the order. It goes with the town.</summary>
+    /// <summary>A town of the Town tool on an older road is all that needs the order. It is deleted by hand, and the order goes with the next town.</summary>
     [Fact]
-    public void The_order_ends_when_the_town_that_needs_it_is_replaced()
+    public void The_order_ends_with_the_next_town_when_the_one_that_needs_it_is_gone()
     {
         Highway(3, new(100, 520), new(900, 520));
         var town = DrawTown(new(600, 480, 700, 580), new(635, 515, 665, 545), 50);
         KeepFarAway(gone: true);
-        Replace(town);
+        void Build(int z)
+        {
+            var plan = new TownPlan { Township = new("town", [], false, false, null, 0), Ground = 46 };
+            plan.Tiles.Add(new TownTile(0, 0, 0, z));
+            Run(s => DrawnTown.Build(_world, Library, plan, plan.Bounds, _settings, null, s));
+        }
+        Build(0);
+        Assert.Equal([town], _settings.DrawnOutskirts);
+        Assert.True(StandingGround.HasOrder(_settings));
+        _world.Prefabs.Clear();
+        Build(150);
+        Assert.Empty(_settings.DrawnOutskirts);
         Assert.False(StandingGround.HasOrder(_settings));
     }
 
@@ -601,34 +618,32 @@ public sealed partial class KeepAreaTests
         Assert.True(off <= most * 257, $"{off / 257f:0.00} m off at {at % Size}, {at / Size}.");
     }
 
-    /// <summary>A POI stands on two towns. One after the other is replaced, and the slope beside the POI follows, as when both go at once.</summary>
+    /// <summary>A POI stands on two towns. One after the other goes, and the slope beside the POI follows, as when both go at once.</summary>
     [Fact]
     public void The_slope_beside_a_POI_moves_with_the_ground_under_it()
     {
         void Build(KeepAreaTests t)
         {
-            t.DrawTown(new(440, 460, 800, 700), new(470, 440, 680, 650), 56);
-            t.DrawTown(new(440, 300, 800, 700), new(475, 445, 675, 645), 70);
+            t.StageTown(new(440, 460, 800, 700), new(470, 440, 680, 650), 56);
+            t.StageTown(new(440, 300, 800, 700), new(475, 445, 675, 645), 70);
             t.Poi(560, 530, 0);
             t.KeepFarAway(gone: false);
         }
         using var plain = new KeepAreaTests();
         Build(plain);
-        plain.Replace([.. plain._settings.DrawnOutskirts]);
+        plain.TakeDownTowns([.. Enumerable.Reverse(plain._settings.Sites)]);
 
         var bare = Take();
         Build(this);
-        Replace(_settings.DrawnOutskirts[1]);
+        TakeDownTowns(_settings.Sites[1]);
         var poi = Assert.Single(_settings.PlacedWilderness);
         Assert.NotNull(poi.Tail);
-        Replace(_settings.DrawnOutskirts[0]);
+        TakeDownTowns(_settings.Sites[0]);
         Assert.InRange(SteepestStep(new(440, 410, 720, 690)), 0, plain.SteepestStep(new(440, 410, 720, 690)) + 0.5f);
         // The towns took off 25 m in two steps.
         AssertClose(plain, 7);
         Remove(GeneratorStage.Wilderness);
-        for (int z = 250; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                Assert.True(bare.Height[x + z * Size] == _world.Height[x, z], $"The old ground isn't back at {x}, {z}.");
+        AssertWorld(bare, Take());
     }
 
     /// <summary>
@@ -663,16 +678,16 @@ public sealed partial class KeepAreaTests
 
     /// <summary>
     /// A POI's gravel road runs over the gravel of an older town, at the same height, so its record had nothing of that paint. Both stood
-    /// before the first area. The road stays painted when the town is replaced.
+    /// before the first area. The road stays painted when the town goes.
     /// </summary>
     [Fact]
     public void A_road_from_before_the_area_keeps_its_paint_when_a_town_under_it_goes()
     {
-        var town = DrawTown(new(480, 480, 700, 640), new(500, 500, 530, 530), 50);
+        StageTown(new(480, 480, 700, 640), new(500, 500, 530, 530), 50);
         Run(s =>
         {
-            s.TouchList(_settings.DrawnOutskirts, t => t.Clone(), GridRect.Empty);
-            town = _settings.DrawnOutskirts[0];
+            s.TouchList(_settings.Sites, t => t.Clone(), GridRect.Empty);
+            var town = _settings.Sites[0].Outskirts!;
             var street = new GridRect(600, 560, 608, 640);
             town.Ground = GroundRecord.WriteRuns([.. GroundRecord.ReadRuns(town.Ground), .. GroundRecord.ReadRuns(GroundRecord.Capture(_world, [street], () =>
             {
@@ -685,7 +700,7 @@ public sealed partial class KeepAreaTests
         Assert.Contains(GroundRecord.ReadRuns(_settings.PlacedWilderness[0].Road!.Ground), r => r.Kind == 5);
         Assert.DoesNotContain(GroundRecord.ReadRuns(_settings.PlacedWilderness[0].Road!.Ground), r => r.Kind == 5 && r.Z == 610 && r.X0 <= 604 && r.X0 + r.Count > 604);
         KeepFarAway(gone: false);
-        Replace(_settings.DrawnOutskirts[0]);
+        TakeDownTowns(_settings.Sites[0]);
         Assert.Equal((byte)RoadType.Gravel, _world.Roads![604, 610]);
         Assert.NotEqual(0, bare.Roads[604 + 630 * Size]);
         Assert.Equal(0, _world.Roads![604, 630]);
@@ -694,14 +709,14 @@ public sealed partial class KeepAreaTests
     }
 
     /// <summary>
-    /// A POI from a mod that is no longer installed stands on a town that is replaced. Its size isn't known, so nothing levels the
+    /// A POI from a mod that is no longer installed stands on a town that goes. Its size isn't known, so nothing levels the
     /// ground under it again: only its record holds it.
     /// </summary>
     [Fact]
     public void The_ground_under_a_POI_the_library_does_not_have_stays()
     {
         var bare = Take();
-        DrawTown(new(480, 480, 700, 580), new(500, 500, 640, 570), 56);
+        StageTown(new(480, 480, 700, 580), new(500, 500, 640, 570), 56);
         Poi(550, 520, 0);
         Run(s =>
         {
@@ -713,12 +728,10 @@ public sealed partial class KeepAreaTests
         });
         int level = _world.Height[565, 535];
         KeepFarAway(gone: false);
-        Replace(_settings.DrawnOutskirts[0]);
+        TakeDownTowns(_settings.Sites[0]);
         for (int z = 520; z < 550; z++)
             for (int x = 550; x < 580; x++) Assert.Equal(level, _world.Height[x, z]);
         Remove(GeneratorStage.Wilderness);
-        for (int z = 250; z < Size; z++)
-            for (int x = 0; x < Size; x++)
-                Assert.True(bare.Height[x + z * Size] == _world.Height[x, z], $"The old ground isn't back at {x}, {z}.");
+        AssertWorld(bare, Take());
     }
 }

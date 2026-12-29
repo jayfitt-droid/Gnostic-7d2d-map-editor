@@ -19,11 +19,11 @@ public static class DrawnTown
         GeneratorSettings settings, BridgeOwners? bridges, EditSession session, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         StandingGround.EnsureOrder(world, settings, bridges?.ToolList, tunnels, session);
-        var changed = TownGenerator.Apply(world, library, plan, session, bridges, settings.PlacedWilderness, settings);
+        var changed = TownGenerator.Apply(world, library, plan, session, bridges, settings.PlacedWilderness);
         if (changed.IsEmpty) return new(changed, 0);
 
         GeneratorStages.ClearRoadPlan(settings, session);
-        // Also for an ordinary town. A town that this one replaced has no place in the order any more.
+        // Also for an ordinary town. A town that was deleted by hand has no place in the order any more.
         OutskirtStage.ForgetGone(world, library, settings.DrawnOutskirts, session, plan.Prefabs);
         OutskirtStage.BuildDrawn(world, library, plan, box, settings.DrawnOutskirts, StandingGround.CountFrom(settings, session), session);
         int dropped = FeatureStage.DropWaiting(settings.PlacedFeatures, plan, box, session);

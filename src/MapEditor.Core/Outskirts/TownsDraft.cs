@@ -29,8 +29,7 @@ public sealed class TownsDraft
         _data = data;
         _towns = towns;
         _groups = groups;
-        _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin,
-            fillsWater: towns.Any(t => t.Plan.Replaced.Count > 0));
+        _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin);
     }
 
     internal static bool HasOutskirts(PlannedTown town) => town.Site.Land is not null && town.Plan.Tiles.Count > 0;
