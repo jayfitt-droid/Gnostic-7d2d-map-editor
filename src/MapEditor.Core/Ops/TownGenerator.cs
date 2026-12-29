@@ -962,10 +962,25 @@ public static class TownGenerator
             var (type, radius) = StyleAt(points[^1]);
             plan.Roads.Add(new RoadPath(points, type, radius));
         }
-        if (missing > 0) plan.Warnings.Add($"no road within {RoadSearch / 1000} km of {missing} town exit{(missing == 1 ? "" : "s")}");
+        // One link road is enough to join the town. A blocked exit does face a road, and has its own warning.
+        if (missing > 0 && blocked == 0 && plan.Roads.Count == 0)
+            plan.Warnings.Add(roads.Any(p => IsNearTown(plan, p))
+                ? $"no town exit faces a road within {RoadSearch / 1000} km"
+                : $"no road within {RoadSearch / 1000} km of the town");
         if (blocked > 0)
             plan.Warnings.Add($"{blocked} town exit{(blocked == 1 ? "" : "s")} left unjoined: prefabs or another town are in the way");
     }
+
+    /// <summary>
+    /// Whether a point is within <see cref="RoadSearch"/> of one of the town's tiles. <see cref="RoadPixels"/>
+    /// searches a square, whose corners are farther away than that.
+    /// </summary>
+    private static bool IsNearTown(TownPlan plan, Vector2 p) => plan.Tiles.Any(t =>
+    {
+        var cells = t.Cells;
+        var nearest = Vector2.Clamp(p, new(cells.X0, cells.Z0), new(cells.X1 - 1, cells.Z1 - 1));
+        return Vector2.DistanceSquared(p, nearest) < (float)RoadSearch * RoadSearch;
+    });
 
     /// <summary>
     /// The nearest road pixel ahead of <paramref name="aheadOf"/> that <paramref name="accept"/> takes, measured

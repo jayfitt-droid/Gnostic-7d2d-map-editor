@@ -58,8 +58,8 @@ public class ToolCardTextTests
     }
 
     [Theory]
-    [InlineData("No road within 2 km of 4 town exits", "no road within 2 km of 4 town exits")]
-    [InlineData("No traders; no road within 2 km of 1 town exit", "no traders", "no road within 2 km of 1 town exit")]
+    [InlineData("No road within 2 km of the town", "no road within 2 km of the town")]
+    [InlineData("No traders; no town exit faces a road within 2 km", "no traders", "no town exit faces a road within 2 km")]
     [InlineData("2 lots found no POI; no traders", "2 lots found no POI", "no traders")]
     public void Town_warning_starts_with_a_capital(string expected, params string[] warnings) =>
         Assert.Equal((expected, false), ToolCardText.TownWarning(18, warnings));

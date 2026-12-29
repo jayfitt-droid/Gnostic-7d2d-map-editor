@@ -660,6 +660,98 @@ public sealed class TownTests
         Assert.Equal((byte)RoadType.Asphalt, world.Roads[(int)exit.X, (int)exit.Y - 10]);
     }
 
+    private const string NoRoadNear = "no road within 2 km of the town", NoExitFacesRoad = "no town exit faces a road within 2 km";
+
+    /// <summary>The town's exits that lead out of it.</summary>
+    private static List<(TownTile Tile, int Dir)> ExitsOut(TownPlan plan) =>
+        [.. from t in plan.Tiles from dir in Enumerable.Range(0, 4)
+            where (t.Exits & (1 << dir)) != 0 && At(plan, t.Cx + Dirs[dir].X, t.Cz + Dirs[dir].Z) is null
+            select (t, dir)];
+
+    private static bool Faces((TownTile Tile, int Dir) exit, Vector2 point) =>
+        Vector2.Dot(point - exit.Tile.ExitPoint(exit.Dir), new(Dirs[exit.Dir].X, Dirs[exit.Dir].Z)) > 0;
+
+    private static void AssertNoMissingRoadWarning(TownPlan plan) => Assert.DoesNotContain(plan.Warnings, w => w.Contains("within 2 km"));
+
+    [Fact]
+    public void A_road_on_one_side_of_the_town_gives_no_warning_for_the_exits_on_the_other_side()
+    {
+        var world = TestWorlds.Flat(1500, roads: true);
+        Paint(world, new(0, 48, 1500, 52), RoadType.Asphalt);
+
+        var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 150, 1200, 1200), new TownOptions(Town, 2));
+
+        Assert.NotEmpty(plan.Roads);
+        Assert.Contains(ExitsOut(plan), e => e.Dir == 0);
+        AssertNoMissingRoadWarning(plan);
+    }
+
+    [Fact]
+    public void A_warning_says_when_no_exit_faces_the_road_near_the_town()
+    {
+        var world = TestWorlds.Flat(1500, roads: true);
+        var selection = new GridRect(150, 150, 1200, 1200);
+        var options = new TownOptions(Town, 2);
+        // The gateways don't depend on roads. Find a cell without a tile that they all face away from, and put a
+        // short piece of road in it.
+        var before = TownGenerator.Plan(world, Library, Mixer, Biomes, selection, options);
+        var exits = ExitsOut(before);
+        Assert.NotEmpty(exits);
+        var (x, z) = (from cz in Enumerable.Range(0, 7) from cx in Enumerable.Range(0, 7)
+                      let middle = (X: 225 + cx * 150, Z: 225 + cz * 150)
+                      where Covering(before, middle.X, middle.Z) is null && !exits.Any(e => Faces(e, new(middle.X, middle.Z)))
+                      select middle).First();
+        Paint(world, new(x - 4, z - 4, x + 4, z + 4), RoadType.Gravel);
+
+        var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, selection, options);
+
+        Assert.Empty(plan.Roads);
+        Assert.Contains(NoExitFacesRoad, plan.Warnings);
+        Assert.DoesNotContain(NoRoadNear, plan.Warnings);
+    }
+
+    [Fact]
+    public void A_warning_says_when_there_is_no_road_near_the_town()
+    {
+        var world = TestWorlds.Flat(1500);
+
+        var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 150, 1200, 1200), new TownOptions(Town, 2));
+
+        Assert.Contains(NoRoadNear, plan.Warnings);
+        Assert.DoesNotContain(NoExitFacesRoad, plan.Warnings);
+    }
+
+    [Fact]
+    public void A_road_in_the_corner_of_the_search_square_is_not_near_the_town()
+    {
+        var world = TestWorlds.Flat(3200, roads: true);
+        var selection = new GridRect(150, 150, 1200, 1200);
+        Paint(world, new(3000, 3000, 3008, 3008), RoadType.Asphalt);
+
+        var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, selection, new TownOptions(Town, 2));
+
+        Assert.True(plan.Bounds.X1 + TownGenerator.RoadSearch > 3008 && plan.Bounds.Z1 + TownGenerator.RoadSearch > 3008);
+        Assert.Contains(NoRoadNear, plan.Warnings);
+        Assert.DoesNotContain(NoExitFacesRoad, plan.Warnings);
+    }
+
+    [Fact]
+    public void Only_the_blocked_warning_shows_when_prefabs_cut_the_town_off_from_the_road()
+    {
+        var world = TestWorlds.Flat(1500, roads: true);
+        Paint(world, new(0, 48, 1500, 52), RoadType.Asphalt);
+        // A row of houses right across the world, between the road and the town.
+        for (int x = 0; x < 1500; x += 25)
+            world.Prefabs.Add(new PrefabInstance { Name = "house_02", Position = new Int3(world.GridToWorld(x), 40, world.GridToWorld(150)) });
+
+        var plan = TownGenerator.Plan(world, Library, Mixer, Biomes, new GridRect(150, 300, 1200, 1200), new TownOptions(Town, 2));
+
+        Assert.Empty(plan.Roads);
+        Assert.Contains(ExitsOut(plan), e => !Faces(e, new Vector2(750, 51)));
+        Assert.Contains(plan.Warnings, w => w.EndsWith("left unjoined: prefabs or another town are in the way"));
+        AssertNoMissingRoadWarning(plan);
+    }
+
     [Fact]
     public void Link_roads_route_clear_of_a_stage_bridge_between_a_town_and_a_road()
     {
