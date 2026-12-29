@@ -140,7 +140,7 @@ public static class HeightmapFile
             if (generator.Sites.Any(s => s.Built))
             {
                 session.TouchList(generator.Sites, s => s.Clone(), GridRect.Empty);
-                towns = TownSiteStage.TakeDown(world, library, generator.Sites, area: null, session,
+                towns = TownSiteStage.TakeDown(world, library, generator.Sites.AsEnumerable().Reverse(), area: null, session,
                     leaving: null, standing: bridges, imported: true);
             }
             groups = TownOutput.ForgetGroups(world, library, generator, session);

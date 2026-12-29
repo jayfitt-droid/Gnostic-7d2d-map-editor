@@ -122,7 +122,7 @@ internal static class FeatureGround
         layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
         var tooLow = new Dictionary<int, int>();
-        if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
+        if (MoveRecords(world, change, layers, new(), reaches, session, tooLow, floor)) return;
 
         // The ground under a bank would go below the floor, and below 0 it couldn't come back. The features dig less there.
         var keptUp = new Dictionary<int, List<int[]>>();
@@ -137,7 +137,7 @@ internal static class FeatureGround
             cells.Add([x, z, missing]);
         }
         foreach (var (index, cells) in keptUp) made[index].Clipped = [.. made[index].Clipped, .. cells];
-        MoveRecords(world, change, layers, [], reaches, session);
+        MoveRecords(world, change, layers, new(), reaches, session);
     }
 
     /// <summary>
@@ -154,7 +154,7 @@ internal static class FeatureGround
         }
         layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, edit, heightsOnly: true));
-        MoveRecords(world, change, layers, [], reaches, session);
+        MoveRecords(world, change, layers, new(), reaches, session);
     }
 
     /// <summary>
@@ -181,10 +181,8 @@ internal static class FeatureGround
 
         layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, putBack, heightsOnly: true));
-        foreach (var s in standing.Where(s => s.Owner is null)) Hold(world, change, s, null);
-        // The cells a POI holds back, with the height they have without the POIs.
-        var held = new Dictionary<int, (ushort Without, object Owner)>();
-        foreach (var s in standing.Where(s => s.Owner is not null)) Hold(world, change, s, held);
+        var held = new Slopes();
+        foreach (var s in standing) Hold(world, change, s, held);
         if (onRecords || held.Count > 0) MoveRecords(world, change, layers, held, reaches, session);
     }
 
@@ -370,7 +368,7 @@ internal static class FeatureGround
     /// cell stays between its height before and the one that came back, so the land outside the features doesn't change and
     /// their edges get no step. Where slopes meet, a cell keeps the height nearest to the one it had.
     /// </summary>
-    private static void Hold(World world, HeldGround change, Standing standing, Dictionary<int, (ushort Without, object Owner)>? held)
+    private static void Hold(World world, HeldGround change, Standing standing, Slopes? held)
     {
         int difference = 0;
         foreach (var (x, z) in standing.Cells)
@@ -403,16 +401,9 @@ internal static class FeatureGround
                 change.Reach(x, z, 1 - share);
                 var (before, full) = change.At(x, z);
                 if (before == full) continue;
-                int slope = standing.Level + (int)MathF.Round((full - standing.Level) * share);
-                int height = Math.Clamp(slope, Math.Min(before, full), Math.Max(before, full));
-                int now = change[x, z];
-                if (Math.Abs(height - before) >= Math.Abs(now - before)) continue;
-                if (held is not null)
-                {
-                    int key = x + z * world.Size;
-                    held[key] = (held.TryGetValue(key, out var had) ? had.Without : (ushort)now, standing.Owner!);
-                }
-                change[x, z] = height;
+                held?.Add(x, z, standing, share);
+                int height = SlopeAt(standing, share, before, full), now = change[x, z];
+                if (Math.Abs(height - before) < Math.Abs(now - before)) change[x, z] = height;
             }
         }
 
@@ -423,55 +414,218 @@ internal static class FeatureGround
 
     /// <summary>
     /// The records were made on the ground as it was before the features went in or came out. They now put back the ground as it
-    /// is since. A POI's slope over <paramref name="held"/> cells goes when the POI does: cells its own record doesn't have are
-    /// added to it (or to its slopes, see <see cref="Layer"/>), what was built on it later keeps the slope, and what is older gets the
-    /// ground without it.
+    /// is since. The slope of a town or POI in <paramref name="held"/> goes when the town or POI does: cells its own record doesn't
+    /// have are added to it (or to its slopes, see <see cref="Layer"/>), what goes before it puts the slope back, and what goes
+    /// later gets the ground without it. A slope is worked out again on the ground under each record: a road across it had a bank.
     /// With <paramref name="tooLow"/>, nothing is written if a record would put back ground below <paramref name="floor"/>: it then has those cells and
     /// how far below, and the result is false.
     /// </summary>
     private static bool MoveRecords(World world, Change change, List<Layer> layers,
-        Dictionary<int, (ushort Without, object Owner)> held, IReadOnlyList<GridRect> reaches, EditSession session,
+        Slopes held, IReadOnlyList<GridRect> reaches, EditSession session,
         Dictionary<int, int>? tooLow = null, int floor = 0)
     {
+        // Without a saved order the stages take the towns down last, also one that is newer than the rest.
+        bool townsLast = layers.Any(l => l.Owner is TownOutskirts && l is { Slopes: null, IsTail: false });
         var updates = new List<(Layer Layer, byte[] Ground)>();
-        var slopes = held.ToLookup(c => c.Value.Owner, c => c.Key);
+        var more = new List<(Layer Layer, List<GroundRecord.EasedCell> Cells)>();
+        var cellsOf = held.ByOwner(world.Size);
         var under = new Dictionary<int, GroundRecord.MovedCell>();
-        // The POIs and towns whose records had their turn, with the cells that moved in them.
+        // The POIs and towns whose records had their turn, with the cells where their slope is part of the record.
         var reached = new Dictionary<object, HashSet<int>>();
-        var more = new List<(Layer Slopes, List<GroundRecord.EasedCell> Cells)>();
-        foreach (var layer in layers)
+        // The cells that a town has in its record without a change (its streets), with their height there.
+        var streets = new Dictionary<object, Dictionary<int, int>>();
+        // Where the slopes of towns came off: the height with all of them, and the height now.
+        var bared = new Dictionary<int, (int With, int Now)>();
+        // By cell that a slope reaches, the oldest record with a height there.
+        var oldest = new Lazy<CellMap>(() =>
         {
+            var cells = new CellMap();
+            for (int i = 0; i < layers.Count; i++)
+                if (layers[i].Read() is var ground && IsOn(ground, reaches))
+                    foreach (var run in GroundRecord.ReadRuns(ground).Where(r => GroundRecord.IsHeight(r.Kind)))
+                        for (int x = run.X0; x < run.X0 + run.Count; x++)
+                            if (held.Reach(x, run.Z)) cells[x, run.Z] = i;
+            return cells;
+        });
+        for (int i = 0; i < layers.Count; i++)
+        {
+            var layer = layers[i];
+            int place = i;
             var ground = layer.Read();
-            HashSet<int>? moved = null;
-            if (layer.Owner is not null && !reached.TryGetValue(layer.Owner, out moved)) reached[layer.Owner] = moved = [];
-            var updated = IsOn(ground, reaches) ? GroundRecord.MoveHeights(ground, world.Size, under, HeightsAt, moved, tooLow, floor) : ground;
-
-            var added = new List<GroundRecord.EasedCell>();
-            foreach (int key in (layer.Owner is null || layer.IsTail ? [] : slopes[layer.Owner]).Where(key => !moved!.Contains(key)).Order())
+            if (GoesLast(layer.Owner) && held.Count > 0 && IsOn(ground, reaches))
             {
-                int x = key % world.Size, z = key / world.Size;
-                ushort was = (ushort)change.At(x, z).Before;
-                if (!under.TryGetValue(key, out var cell)) cell = new(was, world.Height[x, z]);
-                int without = Math.Clamp(cell.Was + held[key].Without - was, 0, ushort.MaxValue);
-                added.Add(new(x, z, (ushort)without, (ushort)cell.Now));
-                under[key] = cell with { Now = without };
+                // The newer towns go before this one, so their slopes lie on top of its own ground.
+                var changed = GroundRecord.ChangedHeights(ground).Select(c => c.X + c.Z * world.Size).ToHashSet();
+                foreach (var newer in layers.Take(i).Where(l => GoesLast(l.Owner))) AddSlope(newer, changed);
             }
-            if (added.Count > 0 && layer.Slopes is { } tail) more.Add((tail, added));
-            else if (added.Count > 0) updated = GroundRecord.AddHeights(updated, added);
+            HashSet<int>? own = null;
+            if (layer.Owner is not null && !reached.TryGetValue(layer.Owner, out own)) reached[layer.Owner] = own = [];
+            var updated = IsOn(ground, reaches) ? GroundRecord.MoveHeights(ground, world.Size, under, HeightsAt, (x, z, before, changed) =>
+            {
+                // On a cell that the town only has in its record, what is older can still come off. So its slope there goes last too.
+                int key = x + z * world.Size;
+                if (changed || !GoesLast(layer.Owner)) own?.Add(key);
+                int height = Beneath(x, z, before);
+                bool same = height == (under.TryGetValue(key, out var cell) ? cell.Now : world.Height[x, z]);
+                if (!changed && same && GoesLast(layer.Owner))
+                {
+                    if (!streets.TryGetValue(layer.Owner!, out var level)) streets[layer.Owner!] = level = [];
+                    level[key] = height;
+                }
+                if (!changed || !held.Reach(x, z) || !same) return height;
+                // A slope can make the ground under the record as high as the record itself. The cell must still count as changed, or an
+                // older record or slope would come off from under it, and leave a hole. So the two meet a step lower (1/257 m).
+                bool alone = oldest.Value[x, z] <= place && !held.Any(x, z, owner => !GoesLast(owner) && !IsGone(owner, key));
+                return alone ? height : height > 0 ? height - 1 : 1;
+            }, tooLow, floor) : ground;
             if (!ReferenceEquals(updated, ground)) updates.Add((layer, updated));
+            if (!GoesLast(layer.Owner)) AddSlope(layer);
         }
+        foreach (var layer in layers.Where(l => GoesLast(l.Owner))) AddSlope(layer);
         if (tooLow is { Count: > 0 }) return false;
         foreach (var (layer, ground) in updates) layer.Write(ground, session);
-        foreach (var (tail, cells) in more) tail.Write(GroundRecord.AddHeights(tail.Read(), cells), session);
+        foreach (var (layer, cells) in more) layer.Write(GroundRecord.AddHeights(layer.Read(), cells), session);
         return true;
 
-        (ushort Before, ushort Now, ushort Without)? HeightsAt(int x, int z)
+        bool GoesLast(object? owner) => townsLast && owner is TownOutskirts;
+
+        bool IsGone(object owner, int key) => reached.TryGetValue(owner, out var own) && (!GoesLast(owner) || own.Contains(key));
+
+        // The slope of a town or POI on the cells where it has none yet. Its streets there get the ground that the newer towns leave.
+        void AddSlope(Layer layer, HashSet<int>? within = null)
+        {
+            if (layer.Owner is null || layer.IsTail) return;
+            var level = streets.GetValueOrDefault(layer.Owner);
+            if (!cellsOf.TryGetValue(layer.Owner, out var cells) && level is null) return;
+            var own = reached[layer.Owner];
+            var added = new List<GroundRecord.EasedCell>();
+            foreach (int key in cells ?? [])
+            {
+                if (within?.Contains(key) == false || !own.Add(key)) continue;
+                int x = key % world.Size, z = key / world.Size;
+                if (!under.TryGetValue(key, out var cell)) cell = new(change.At(x, z).Before, world.Height[x, z]);
+                int without = Math.Clamp(Beneath(x, z, cell.Was), 0, ushort.MaxValue);
+                int street = StreetAt(key, cell.Now);
+                if (without == cell.Now && (street < 0 || street == cell.Now)) continue;
+                added.Add(new(x, z, (ushort)without, (ushort)cell.Now, street));
+                under[key] = cell with { Now = without };
+                if (GoesLast(layer.Owner)) bared[key] = (With(key, cell.Now), without);
+            }
+            foreach (int key in (level ?? []).Keys)
+            {
+                if (within?.Contains(key) == false || !own.Add(key)) continue;
+                int now = under[key].Now, street = StreetAt(key, now);
+                if (street >= 0 && street != now) added.Add(new(key % world.Size, key / world.Size, (ushort)now, (ushort)now, street));
+            }
+            if (added.Count > 0) more.Add((layer.Slopes ?? layer, added));
+
+            int With(int key, int now) => bared.TryGetValue(key, out var cell) && cell.Now == now ? cell.With : now;
+
+            // Not where an older record changed the cell since: that one goes before the town.
+            int StreetAt(int key, int now) => level is not null && level.TryGetValue(key, out int height) && height == With(key, now) ? height : -1;
+        }
+
+        (ushort Before, ushort Now)? HeightsAt(int x, int z)
         {
             ushort was = (ushort)change.At(x, z).Before, now = world.Height[x, z];
-            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.ContainsKey(cell.Owner) ? cell.Without : now);
-            return was == now ? null : (was, now, now);
+            return was == now && !held.Reach(x, z) ? null : (was, now);
+        }
+
+        // The ground under a record, which was at this height: with what the features changed, and the slopes that are still there
+        // when the record and all that goes before it are gone.
+        int Beneath(int x, int z, int before)
+        {
+            var (was, all) = change.At(x, z);
+            return held.Reach(x, z) ? held.Hold(x, z, before, before + all - was, owner => IsGone(owner, x + z * world.Size)) : before + world.Height[x, z] - was;
         }
     }
+
+    /// <summary>The slopes beside the prefabs that are held, by the cells they reach.</summary>
+    private sealed class Slopes
+    {
+        /// <summary>By cell, its last entry. Each entry has the one before it for the cell, or -1.</summary>
+        private readonly CellMap _last = new();
+        private readonly List<(Standing Prefab, float Share, int Before)> _entries = [];
+
+        internal int Count => _entries.Count;
+
+        internal bool Reach(int x, int z) => _last[x, z] >= 0;
+
+        internal void Add(int x, int z, Standing prefab, float share)
+        {
+            _entries.Add((prefab, share, _last[x, z]));
+            _last[x, z] = _entries.Count - 1;
+        }
+
+        /// <summary>
+        /// The height of a cell between <paramref name="before"/> and the height that comes back in full, held by the prefabs whose
+        /// town or POI isn't <paramref name="gone"/>: the one nearest to before.
+        /// </summary>
+        internal int Hold(int x, int z, int before, int full, Func<object, bool> gone)
+        {
+            int height = full;
+            for (int i = _last[x, z]; i >= 0; i = _entries[i].Before)
+            {
+                var (prefab, share, _) = _entries[i];
+                if (prefab.Owner is { } owner && gone(owner)) continue;
+                int slope = SlopeAt(prefab, share, before, full);
+                if (Math.Abs(slope - before) < Math.Abs(height - before)) height = slope;
+            }
+            return height;
+        }
+
+        /// <summary>Whether the slope of such a town or POI reaches this cell.</summary>
+        internal bool Any(int x, int z, Func<object, bool> such)
+        {
+            for (int i = _last[x, z]; i >= 0; i = _entries[i].Before)
+                if (_entries[i].Prefab.Owner is { } owner && such(owner)) return true;
+            return false;
+        }
+
+        /// <summary>The cells (x + z * <paramref name="size"/>) that the slopes of each town and POI reach, row by row.</summary>
+        internal Dictionary<object, List<int>> ByOwner(int size)
+        {
+            var cells = new Dictionary<object, List<int>>();
+            foreach (var (x, z, last) in _last.All())
+                for (int i = last, key = x + z * size; i >= 0; i = _entries[i].Before)
+                {
+                    if (_entries[i].Prefab.Owner is not { } owner) continue;
+                    if (!cells.TryGetValue(owner, out var list)) cells[owner] = list = [];
+                    if (list.Count == 0 || list[^1] != key) list.Add(key);
+                }
+            foreach (var list in cells.Values) list.Sort();
+            return cells;
+        }
+    }
+
+    /// <summary>A number for each cell, -1 until it has one. It has only the blocks with such cells.</summary>
+    private sealed class CellMap
+    {
+        private const int Block = GroundRecord.Block;
+
+        private readonly Dictionary<(int, int), int[]> _blocks = [];
+
+        internal int this[int x, int z]
+        {
+            get => _blocks.TryGetValue((x / Block, z / Block), out var cells) ? cells[x % Block + z % Block * Block] : -1;
+            set
+            {
+                if (!_blocks.TryGetValue((x / Block, z / Block), out var cells)) Array.Fill(_blocks[(x / Block, z / Block)] = cells = new int[Block * Block], -1);
+                cells[x % Block + z % Block * Block] = value;
+            }
+        }
+
+        internal IEnumerable<(int X, int Z, int Value)> All()
+        {
+            foreach (var ((bx, bz), cells) in _blocks)
+                for (int i = 0; i < cells.Length; i++)
+                    if (cells[i] >= 0) yield return (bx * Block + i % Block, bz * Block + i / Block, cells[i]);
+        }
+    }
+
+    /// <summary>The height of a prefab's slope where it takes this share of the ground that comes back: 0 at the prefab, 1 at the slope's end.</summary>
+    private static int SlopeAt(Standing prefab, float share, int before, int full) =>
+        Math.Clamp(prefab.Level + (int)MathF.Round((full - prefab.Level) * share), Math.Min(before, full), Math.Max(before, full));
 
     /// <summary>The ground a prefab is held on: before the features went in or came out, right after, and with the prefabs held so far.</summary>
     private abstract class HeldGround

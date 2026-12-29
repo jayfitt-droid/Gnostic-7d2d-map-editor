@@ -94,6 +94,8 @@ internal sealed class GroundTakeDown(World world, PrefabLibrary library, EditSes
         }
         var change = GroundRecord.Cut(world, town.Ground, town.Tail, null, tails: false).Change;
         Restore(town, change);
+        // Off the ground now, so what goes after this town, and the slopes beside what stays, no longer change it.
+        town.Tail = null;
         over?.Settle(town);
     }
 

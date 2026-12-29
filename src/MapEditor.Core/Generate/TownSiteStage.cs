@@ -627,6 +627,7 @@ public static class TownSiteStage
     /// Takes built towns down: removes the prefabs standing on their cells, for a terrain run or a new town plan. The
     /// sites stay in the list, unbuilt, and the caller keeps or drops them. Returns the towns taken down.
     /// </summary>
+    /// <param name="sites">The newest first: they can stand on each other's ground, and their slopes can overlap.</param>
     /// <param name="leaving">Other prefabs that go later in the same edit: their ground doesn't stay level.</param>
     public static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session,
         IReadOnlySet<PrefabInstance>? leaving = null) => TakeDown(world, library, sites, area, session, leaving, standing: null);
@@ -647,7 +648,7 @@ public static class TownSiteStage
         // Every town goes before the ground is levelled again under what stays, so towns side by side leave no step.
         KeptGround? kept = null;
         if (!imported && down.Any(s => s.Outskirts is not null))
-            kept = KeptGround.Find(world, library, down.Where(s => s.Outskirts is not null).Select(s => s.Outskirts!.Ground),
+            kept = KeptGround.Find(world, library, down.Select(s => s.Outskirts).OfType<TownOutskirts>().SelectMany(t => new[] { t.Ground, t.Tail ?? [] }),
                 onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet(), region: region, sloped: over?.WithSlopes(library));
         world.Prefabs.RemoveAll(onTiles.Contains);
         var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region, over: over);

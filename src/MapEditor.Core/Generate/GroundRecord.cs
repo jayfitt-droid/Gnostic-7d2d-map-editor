@@ -57,15 +57,15 @@ internal static class GroundRecord
 
     /// <summary>
     /// Copies a record made on ground that has moved since (#814, #811). <paramref name="change"/> gives a cell's height before the
-    /// move, its height now, and its height after the move without the record's item and newer ones, or null if the cell didn't
-    /// move: what the record puts back moves by the difference between the last and the first. Call it for the newest record
+    /// move and its height now, or null if the cell didn't move. <paramref name="beneath"/> gives what the record puts back now
+    /// at a cell (x, z), from the height it put back before and whether it had changed the cell. Call it for the newest record
     /// first. <paramref name="under"/> carries each cell (x + z * <paramref name="size"/>) on to the next older record.
-    /// <paramref name="moved"/> receives the cells that moved. Cells changed after the record was made stay as recorded. What a
-    /// record puts back stops at 0, so it always stays in step with the ground, and <paramref name="tooLow"/> receives how far
-    /// below <paramref name="floor"/> the lowest one of each cell would have gone (or below its height before, if that was lower).
+    /// Cells changed after the record was made stay as recorded. What a record puts back stops at 0, so it always stays in step
+    /// with the ground, and <paramref name="tooLow"/> receives how far below <paramref name="floor"/> the lowest one of each cell
+    /// would have gone (or below its height before, if that was lower).
     /// </summary>
     internal static byte[] MoveHeights(byte[] ground, int size, Dictionary<int, MovedCell> under,
-        Func<int, int, (ushort Before, ushort Now, ushort Without)?> change, HashSet<int>? moved = null, Dictionary<int, int>? tooLow = null, int floor = 0)
+        Func<int, int, (ushort Before, ushort Now)?> change, Func<int, int, int, bool, int> beneath, Dictionary<int, int>? tooLow = null, int floor = 0)
     {
         if (ground.Length == 0) return ground;
         bool any = false;
@@ -76,7 +76,7 @@ internal static class GroundRecord
             for (int i = 0; i < run.Count; i++)
             {
                 int x = run.X0 + i, key = x + run.Z * size;
-                if (change(x, run.Z) is not var (was, now, without)) continue;
+                if (change(x, run.Z) is not var (was, now)) continue;
                 if (!under.TryGetValue(key, out var cell)) cell = new(was, now);
                 if (!cell.Known) continue;
                 if (run.Kind == 4 && values[2 * i + 1] != cell.Was)
@@ -85,14 +85,13 @@ internal static class GroundRecord
                     continue;
                 }
                 int before = run.Kind == 4 ? values[2 * i] : cell.Was + values[i];
-                int after = before + without - was;
+                int after = beneath(x, run.Z, before, before != cell.Was);
                 int missing = Math.Min(before, floor) - after;
                 if (missing > 0 && tooLow is not null) tooLow[key] = Math.Max(tooLow.GetValueOrDefault(key), missing);
                 after = Math.Clamp(after, 0, ushort.MaxValue);
                 if (run.Kind == 4) (values[2 * i], values[2 * i + 1]) = (after, cell.Now);
                 else values[i] = after - cell.Now;
                 under[key] = new(before, after);
-                moved?.Add(key);
                 any = true;
             }
             // Kind 1 holds short changes only.
@@ -727,8 +726,11 @@ internal static class GroundRecord
         internal HashSet<int> Held { get; } = [];
     }
 
-    /// <summary>A cell eased towards ground that stays, with the height it has without that ground.</summary>
-    internal readonly record struct EasedCell(int X, int Z, ushort Before, ushort After);
+    /// <summary>
+    /// A cell eased towards ground that stays, with the height it has without that ground. <paramref name="Street"/> is the height at which
+    /// the record already has the cell without a change, for the paint of a street on it, or -1.
+    /// </summary>
+    internal readonly record struct EasedCell(int X, int Z, ushort Before, ushort After, int Street = -1);
 
     /// <summary>
     /// Puts back the ground under a placed group, in <paramref name="heights"/> (whose first cell is
@@ -845,9 +847,25 @@ internal static class GroundRecord
     /// <summary>Adds water entries to a record.</summary>
     internal static byte[] AddWater(byte[] ground, IEnumerable<GroundRun> water) => WriteRuns([.. ReadRuns(ground), .. water]);
 
-    /// <summary>Adds height entries to a record, given row by row. They come first, so a cell the record already has goes back in two steps.</summary>
+    /// <summary>
+    /// Adds height entries to a record, given row by row. They come first, so a cell the record already has goes back in two steps.
+    /// Under a street the entry that is there gets the heights instead: <see cref="Restore"/> leaves the paint where a height doesn't match.
+    /// </summary>
     internal static byte[] AddHeights(byte[] ground, IReadOnlyList<EasedCell> cells)
     {
+        var runs = ReadRuns(ground).ToList();
+        var streets = cells.Where(c => c.Street >= 0).ToDictionary(c => (c.X, c.Z));
+        if (streets.Count > 0)
+        {
+            foreach (var run in runs.Where(r => r.Kind == 4))
+                for (int i = 0; i < run.Count; i++)
+                    if (streets.TryGetValue((run.X0 + i, run.Z), out var cell) && run.Values[2 * i] == cell.Street && run.Values[2 * i + 1] == cell.Street)
+                    {
+                        (run.Values[2 * i], run.Values[2 * i + 1]) = (cell.Before, cell.After);
+                        streets.Remove((cell.X, cell.Z));
+                    }
+            cells = [.. cells.Where(c => c.Street < 0 || (c.Before != c.After && streets.ContainsKey((c.X, c.Z))))];
+        }
         var added = new List<GroundRun>();
         for (int i = 0; i < cells.Count;)
         {
@@ -858,7 +876,7 @@ internal static class GroundRecord
             added.Add(new GroundRun(4, cells[start].Z, cells[start].X, i - start, values));
         }
         // Height runs stay ahead of road runs: Restore reads the heights first.
-        return WriteRuns([.. added, .. ReadRuns(ground)]);
+        return WriteRuns([.. added, .. runs]);
     }
 
     /// <summary>
@@ -1124,7 +1142,7 @@ internal static class GroundRecord
     }
 
     /// <summary>Height runs: kinds 1 and 3 hold a legacy change, kind 4 each cell's before and after.</summary>
-    private static bool IsHeight(byte kind) => kind is 1 or 3 or 4;
+    internal static bool IsHeight(byte kind) => kind is 1 or 3 or 4;
 
     /// <summary>Road runs: kind 2 holds the legacy value, kind 5 each cell's before and after.</summary>
     private static bool IsRoad(byte kind) => kind is 2 or 5;
