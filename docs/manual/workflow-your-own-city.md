@@ -48,5 +48,5 @@ You need 7 Days to Die installed.
 
 ## Good to know
 
-- **Build is grey:** No town fits inside the rectangle. The reason appears above the button.
+- **Build is grey:** No town fits inside the rectangle, or another town or an asphalt road is in the way. The reason appears above the button.
 - **Order matters:** Run the stages in order, from 1 to 6.

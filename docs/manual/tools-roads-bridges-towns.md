@@ -109,7 +109,7 @@ You can change the plan before building:
 
 | Setting | What it does | Default |
 | --- | --- | --- |
-| **Replace prefabs in the way** | Removes existing prefabs that are in the way of the town. | On |
+| **Replace prefabs in the way** | Removes single POIs and other prefabs that are in the way of the new town. It never removes another town. | On |
 | **Street furniture and props** | Places street furniture and props in the town. | On |
 | **Traders** | Places from 0 to 5 traders, if enough lots are big enough. The first trader goes nearest the middle, and the rest spread out. | 1 |
 | **Join exits to the nearest road** | Connects town exits to the nearest road. | On |
@@ -118,8 +118,9 @@ You can change the plan before building:
 ### Good to know: Towns
 
 - **Plan warnings:** A warning about the plan appears above **Build**. If no town fits the rectangle, **Build** is grey.
+- **Another town or an asphalt road in the way:** You cannot draw a town over another town or an asphalt road. **Build** is grey, and the warning says what is in the way. Resize the rectangle, or draw a new one, so that it is clear of them. Gravel roads do not block a town.
 - **Aligning against a road:** Hold **Alt** at the start of the drag to start the grid at the pointer. Use this to place a town close against a road.
-- **Space around street tiles and bridges:** The tool leaves at least 150 m to street tiles that stay in the world. It also leaves out cells on a bridge or ramp from the **Bridge** tool. Both rules still apply with **Replace prefabs in the way** selected.
+- **Space around street tiles and bridges:** The tool leaves at least 150 m between the new town and street tiles outside the rectangle. It also leaves out cells under a bridge from the **Bridge** tool. Both rules still apply with **Replace prefabs in the way** selected. The ramps of a bridge are asphalt roads, so a ramp in the rectangle makes **Build** grey.
 - **Mod street tiles:** Some street tiles from mods have a street that does not meet the middle of the tile's edge, so they cannot join the next tile. The editor does not use them in towns it makes. You can place them by hand.
 
 ## Organic towns
@@ -141,5 +142,6 @@ The districts and POI rules come from a game town type that fits the biome (the 
 
 - **Planning time:** The street tiles show first, and the curved streets and POIs around them appear when ready. This takes a few seconds for a large town. If you click **Build** earlier, the town is built when the plan is ready.
 - **Steep ground and water:** On steep ground or beside water, an organic town gets fewer streets and POIs.
-- **Replacing an organic town:** To replace an organic town you drew, draw a rectangle around all of its street tiles with **Replace prefabs in the way** selected. Its old curved streets and outer POIs go too.
+- **Land of an organic town:** An organic town you drew takes up its whole rectangle, also where there are no streets. An organic town from [Stage 2: Town sites](stage-2-town-sites.md) also takes up the land around its centre. You cannot draw another town on that land.
+- **Replacing an organic town:** Remove the old town before you draw a new one there. If you have just built it, press **Ctrl+Z**. If not, select its street tiles and POIs with **Multi-select** (**M**) and press **Del**. The curved streets and the level ground stay. To erase the streets, select the **Road** tool (**O**), hold **Shift** and drag over them.
 - **Generate stages:** The stages in [The Generate panel](generate.md) do not build on an organic town's area. New highways from [Stage 4: Highways](stage-4-highways.md) start at the ends of its main streets.
