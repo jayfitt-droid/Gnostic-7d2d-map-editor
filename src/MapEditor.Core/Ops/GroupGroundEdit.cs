@@ -135,8 +135,11 @@ internal sealed class GroupGroundEdit
             var spared = _sparedRoads[entry.Group] = [];
             var eased = GroundRecord.RestoreGroup(_world.Size, heights, origin, entry.Group.GroundRecord, entry.Group.Blend, Keep, cells, spared);
             foreach (var (k, changed) in eased)
-                if (records[k].Count == 0) records[k].Add(GroundRecord.AddHeights([], changed));
-                else records[k][0] = GroundRecord.AddHeights(records[k][0], changed);
+            {
+                int slopes = touched[k].SlopesApart ? 1 : 0;
+                while (records[k].Count <= slopes) records[k].Add([]);
+                records[k][slopes] = GroundRecord.AddHeights(records[k][slopes], changed);
+            }
             if (session is not null)
                 foreach (var (k, dry) in GroundRecord.RestoreGroupWater(_world, entry.Group.GroundRecord, session, Keep, cells))
                     if (records[k].Count == 0) records[k].Add(GroundRecord.AddWater([], dry));
@@ -224,7 +227,8 @@ internal sealed class GroupGroundEdit
     internal static bool Overlaps(GridRect a, GridRect b) =>
         !a.IsEmpty && !b.IsEmpty && a.X0 < b.X1 && a.X1 > b.X0 && a.Z0 < b.Z1 && a.Z1 > b.Z0;
 
-    internal sealed record Layer(long Order, Func<IReadOnlyList<byte[]>> Read, Action<List<byte[]>, EditSession> Replace, IReadOnlyList<GridRect> Footprints)
+    /// <param name="SlopesApart">The first record is the piece's own ground, and slopes go in the second one (<see cref="IOrderedGround.Tail"/>).</param>
+    internal sealed record Layer(long Order, Func<IReadOnlyList<byte[]>> Read, Action<List<byte[]>, EditSession> Replace, IReadOnlyList<GridRect> Footprints, bool SlopesApart = false)
     {
         internal IReadOnlyList<byte[]> Grounds => Read();
     }
@@ -236,18 +240,18 @@ internal sealed class GroupGroundEdit
 
     internal static IEnumerable<Layer> RoadLayers(List<HighwayRoad> roads, World world, PrefabLibrary library) =>
         roads.Select(road => new Layer(road.GroundOrder,
-        () => [road.Ground], (grounds, session) =>
+        () => Read(road), (grounds, session) =>
         {
             session.TouchList(roads, r => r.Clone(), GridRect.Empty);
-            road.Ground = grounds[0];
+            Write(road, grounds);
         }, BoundsOf(road.Prefabs, world, library)));
 
     internal static IEnumerable<Layer> WildernessLayers(List<WildernessPoi> pois, World world, PrefabLibrary library) =>
         pois.Where(p => p.Drawn).SelectMany(p => p.Road is { } road
-            ? new[] { Poi(p, pois, world, library), (p.RoadOrder, new Layer(road.GroundOrder, () => [road.Ground], (grounds, session) =>
+            ? new[] { Poi(p, pois, world, library), (p.RoadOrder, new Layer(road.GroundOrder, () => Read(road), (grounds, session) =>
             {
                 session.TouchList(pois, x => x.Clone(), GridRect.Empty);
-                road.Ground = grounds[0];
+                Write(road, grounds);
             }, [])) }
             : [Poi(p, pois, world, library)]).OrderBy(x => x.Item1).Select(x => x.Item2);
 
@@ -260,11 +264,17 @@ internal sealed class GroupGroundEdit
 
     private static (int, Layer) Poi(WildernessPoi poi, List<WildernessPoi> pois, World world, PrefabLibrary library) =>
         (poi.Order, new Layer(poi.GroundOrder,
-        () => [poi.Ground], (grounds, session) =>
+        () => Read(poi), (grounds, session) =>
         {
             session.TouchList(pois, p => p.Clone(), GridRect.Empty);
-            poi.Ground = grounds[0];
-        }, BoundsOf(poi.Prefabs, world, library)));
+            Write(poi, grounds);
+        }, BoundsOf(poi.Prefabs, world, library), SlopesApart: poi.BuildOrder > 0));
+
+    // With its slopes, if it has any.
+    private static byte[][] Read(IOrderedGround piece) => piece.Tail is { } tail ? [piece.Ground, tail] : [piece.Ground];
+
+    private static void Write(IOrderedGround piece, List<byte[]> grounds) =>
+        (piece.Ground, piece.Tail) = (grounds[0], grounds.Count > 1 ? grounds[1] : null);
 
     private static GridRect[] BoundsOf(List<PlacedPrefab> prefabs, World world, PrefabLibrary library) => prefabs.Select(p =>
     {

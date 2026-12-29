@@ -633,7 +633,7 @@ public static class TownSiteStage
 
     // standing: the tool bridges, if they are not down for a stage. imported: the ground is a new heightmap, so only paint goes back.
     internal static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session,
-        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false, KeptRegion? region = null)
+        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false, KeptRegion? region = null, StandingGround? over = null)
     {
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
         if (region is not null)
@@ -648,9 +648,9 @@ public static class TownSiteStage
         KeptGround? kept = null;
         if (!imported && down.Any(s => s.Outskirts is not null))
             kept = KeptGround.Find(world, library, down.Where(s => s.Outskirts is not null).Select(s => s.Outskirts!.Ground),
-                onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet(), region: region);
+                onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet(), region: region, sloped: over?.WithSlopes(library));
         world.Prefabs.RemoveAll(onTiles.Contains);
-        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region);
+        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region, over: over);
         foreach (var s in down)
         {
             if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, outskirts, session, ground);

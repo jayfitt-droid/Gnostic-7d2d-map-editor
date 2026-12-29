@@ -71,11 +71,10 @@ public static class OutskirtStage
     /// <summary>
     /// Builds the planned outskirts of a town the Town tool has just put into the world, on the rest of its box, and adds
     /// them to <paramref name="drawn"/> so that roads made later leave from their edge. <see cref="OutskirtDraft"/> makes the plan.
-    /// Call it for an ordinary town too: a town that it replaced comes off the list.
+    /// Call it after <see cref="ForgetGone"/>, which takes a town that this one replaced off the list.
     /// </summary>
-    public static void BuildDrawn(World world, PrefabLibrary library, TownPlan town, GridRect box, List<TownOutskirts> drawn, EditSession session)
+    internal static void BuildDrawn(World world, PrefabLibrary library, TownPlan town, GridRect box, List<TownOutskirts> drawn, BuildCounter orders, EditSession session)
     {
-        ForgetGone(world, library, drawn, session, town.Prefabs);
         if (town.Outskirts is not { } plan) return;
         var links = town.Roads.SelectMany(r => GroundRecord.RoadAreas(r, RoadOp.Centreline(r.Points, RoadOp.CornerRounding(r.Type))));
         var ground = GroundRecord.Capture(world, [Reach(box), .. links], () =>
@@ -87,7 +86,7 @@ public static class OutskirtStage
         session.TouchList(drawn, o => o.Clone(), GridRect.Empty);
         drawn.Add(new()
         {
-            Area = box, Style = plan.Options.Method, Gates = [.. plan.Gates, .. LinkGates(town, box)], Ground = ground,
+            Area = box, Style = plan.Options.Method, Gates = [.. plan.Gates, .. LinkGates(town, box)], Ground = ground, BuildOrder = orders.Next(),
             Tiles = [.. town.Tiles.Select(t => new[] { t.X0, t.Z0 })],
             Prefabs = [.. plan.Lots.Select(l => l.Poi).Concat(plan.Parts).Select(PlacedPrefab.Of)],
         });
@@ -344,7 +343,7 @@ public static class OutskirtStage
     internal static void TakeDown(World world, TownOutskirts outskirts, EditSession session, GroundTakeDown ground)
     {
         // First the ground: a ramp built beside the prefabs has no bank under them.
-        ground.Restore(outskirts.Ground);
+        ground.TakeOut(outskirts);
         session.TouchList(world.Prefabs, p => p.Clone(), outskirts.Area.Clamp(world.Size, world.Size));
         PlacedPrefab.RemoveMatches(world.Prefabs, outskirts.Prefabs);
     }

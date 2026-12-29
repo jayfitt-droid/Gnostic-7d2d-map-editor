@@ -70,7 +70,7 @@ public enum HighwayKind
 }
 
 /// <summary>One road the stage drew, with the ground and road pixels it replaced, so it can be taken out exactly.</summary>
-public sealed class HighwayRoad
+public sealed class HighwayRoad : IOrderedGround
 {
     public HighwayKind Kind { get; set; }
     public RoadType Type { get; set; }
@@ -82,8 +82,16 @@ public sealed class HighwayRoad
     /// <summary>The cells it changed and what they held before, compressed (see <see cref="GroundRecord"/>).</summary>
     public byte[] Ground { get; set; } = [];
 
+    /// <summary>Where a Keep area cut it: its bank or cutting fades out here, outside the area (#1006).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte[]? Tail { get; set; }
+
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public long GroundOrder { get; set; }
+
+    /// <summary>When it was built among the roads, POIs and organic towns (<see cref="IOrderedGround"/>), or 0 in a project without Keep areas (#1006).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BuildOrder { get; set; }
 
     /// <summary>A bridge's pieces, taken out with it.</summary>
     public List<PlacedPrefab> Prefabs { get; set; } = [];
@@ -94,7 +102,7 @@ public sealed class HighwayRoad
         Type = Type,
         Radius = Radius,
         Points = [.. Points.Select(p => (float[])p.Clone())],
-        Ground = Ground, GroundOrder = GroundOrder,
+        Ground = Ground, Tail = Tail, GroundOrder = GroundOrder, BuildOrder = BuildOrder,
         Prefabs = [.. Prefabs.Select(p => p.Clone())],
     };
 
@@ -1521,12 +1529,17 @@ public static partial class HighwayStage
     /// <param name="alreadyDown">The caller has taken the last run's roads down. Those still in the list stay: they are in a Keep area.</param>
     public static HighwayResult Run(World world, HighwayOptions options, List<HighwayRoad> roads, PrefabLibrary library, RwgMixer mixer,
         IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null, CancellationToken cancel = default,
-        IReadOnlyList<GridRect>? keepClear = null, byte seaLevel = StampOp.DefaultWaterLevel, bool alreadyDown = false)
+        IReadOnlyList<GridRect>? keepClear = null, byte seaLevel = StampOp.DefaultWaterLevel, bool alreadyDown = false) =>
+        Run(world, options, roads, library, mixer, sites, session, BuildCounter.None, progress, cancel, keepClear, seaLevel, alreadyDown);
+
+    internal static HighwayResult Run(World world, HighwayOptions options, List<HighwayRoad> roads, PrefabLibrary library, RwgMixer mixer,
+        IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
+        IReadOnlyList<GridRect>? keepClear, byte seaLevel, bool alreadyDown)
     {
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int removed = alreadyDown ? 0 : TakeDown(world, roads, session, library);
         var plan = Plan(world, options, library, mixer, sites, progress, cancel, keepClear, seaLevel, null, out var grid);
-        return Build(world, plan, roads, library, mixer, sites, session, progress, cancel, grid) with { Removed = removed };
+        return Build(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, grid) with { Removed = removed };
     }
 
     public static RoadPlan Plan(World world, HighwayOptions options, PrefabLibrary library, RwgMixer mixer,
@@ -1562,20 +1575,20 @@ public static partial class HighwayStage
 
     public static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
         RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null,
-        CancellationToken cancel = default) => Build(world, plan, roads, library, mixer, sites, session, progress, cancel, null);
+        CancellationToken cancel = default) => Build(world, plan, roads, library, mixer, sites, session, BuildCounter.None, progress, cancel);
 
-    private static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
-        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress,
-        CancellationToken cancel, PathGrid? plannedGrid)
+    internal static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
+        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress,
+        CancellationToken cancel, PathGrid? plannedGrid = null)
     {
         var result = GroundCaptures.Run(captures =>
-            BuildRoads(world, plan, roads, library, mixer, sites, session, progress, cancel, plannedGrid, captures));
+            BuildRoads(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, plannedGrid, captures));
         roads.AddRange(result.Added);
         return result;
     }
 
     private static HighwayResult BuildRoads(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
-        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress,
+        RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress,
         CancellationToken cancel, PathGrid? plannedGrid, GroundCaptures captures)
     {
         var planned = plan.Roads.Where(p => !p.Removed).ToList();
@@ -1611,13 +1624,15 @@ public static partial class HighwayStage
                 cancel.ThrowIfCancellationRequested();
                 var bridge = p.Bridge!.WithKit(kit);
                 if (plannedGrid is null) HoldBridge(grid, bridge);
-                added.Add(BridgeOp.Build(world, bridge with { WreckSeed = plan.DeckWrecks ? plan.Seed : null }, session));
+                var built = BridgeOp.Build(world, bridge with { WreckSeed = plan.DeckWrecks ? plan.Seed : null }, session);
+                built.BuildOrder = orders.Next();
+                added.Add(built);
             }
         }
         // Highways first, then country roads, so asphalt is down where gravel meets it.
         var order = planned.Where(p => p.Bridge is null).OrderBy(p => p.Kind == HighwayKind.Country).ToList();
         var exits = towns.SelectMany(t => t.Exits).ToLookup(e => e.Point, e => e.Tile.Rect);
-        var roadLayer = new RoadLayer(world, library, session, captures);
+        var roadLayer = new RoadLayer(world, library, session, captures, orders);
         for (int i = 0; i < order.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -1642,8 +1657,8 @@ public static partial class HighwayStage
                 {
                     byte existing = previousPaint?.Data[index] ?? 0;
                     // Keep the existing road's grade wherever the new road meets it (#313). New asphalt covers its
-                    // gravel shoulder at the join.
-                    return IsRoad(existing) ? (existing != (byte)RoadType.Asphalt, false) : (true, true);
+                    // gravel shoulder at the join, and gravel leaves asphalt alone.
+                    return (true, !IsRoad(existing));
                 }
                 int x = index % size, z = index / size;
                 var centre = new Vector2(x + 0.5f, z + 0.5f);
@@ -1678,36 +1693,46 @@ public static partial class HighwayStage
     // standing: the tool bridges, if they are not down for a stage. region: the Keep areas with what stands in them. A road that
     // crosses the edge keeps its part inside, so the count has it too.
     internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PrefabLibrary library, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, KeptRegion? region = null)
+        List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null)
     {
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int n = roads.Count;
-        List<HighwayRoad> gone = [.. roads], stay = [];
-        // Prefabs beside a road don't keep their level ground yet (#975).
-        var ground = new GroundTakeDown(world, library, session, sites, standing, kept: null, region: region);
+        List<HighwayRoad> gone = [.. roads];
+        // By road, what stays of it.
+        var stay = new Dictionary<HighwayRoad, List<HighwayRoad>>(ReferenceEqualityComparer.Instance);
+        var cut = new List<(HighwayRoad Road, bool HadGround)>();
+        // Prefabs beside a road don't keep their level ground yet (#975), but a slope that an earlier take-down made there does.
+        var sloped = over?.WithSlopes(library);
+        var kept = sloped is not { Count: > 0 } ? null : KeptGround.Find(world, library, roads.SelectMany(r => new[] { r.Ground, r.Tail ?? [] }),
+            world.Prefabs.Where(p => !sloped.Contains(p)).ToHashSet(), region: region, sloped: sloped);
+        var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over);
         for (int i = roads.Count - 1; i >= 0; i--)
         {
             var road = roads[i];
-            bool whole = region?.Keeps(road) == true;
-            var inside = whole ? road.Ground : ground.RestoreOutside(road.Ground);
-            if (region is null) continue;
-            if (whole || inside.Length > 0 && ReferenceEquals(inside, road.Ground))
+            bool hadGround = road.Ground.Length > 0;
+            var how = region?.Keeps(road) == true ? GroundTakeDown.Cut.Stays : ground.CutOf(road);
+            ground.TakeOut(road, how);
+            if (how != GroundTakeDown.Cut.Stays)
             {
-                n--;
-                gone.Remove(road);
-                stay.Add(road);
-                region.Stay(GeneratorStage.Highways, road);
+                if (region is not null) cut.Add((road, hadGround));
                 continue;
             }
-            var parts = CutAt(region, road, inside);
-            // The list goes back in the order built, so the last part goes first here.
-            stay.AddRange(Enumerable.Reverse(parts));
-            foreach (var part in parts.Where(p => p.Points.Count > 1)) region.Stay(GeneratorStage.Highways, part);
-            // Only its bank came down.
-            if (parts.Count > 0 && road.Points.All(p => region.Contains((int)MathF.Floor(p[0]), (int)MathF.Floor(p[1])))) n--;
+            n--;
+            gone.Remove(road);
+            stay[road] = [road];
+            region!.Stay(GeneratorStage.Highways, road);
         }
         ground.Level();
+        // Once all are down: the tail of a road moves when an older one goes.
+        foreach (var (road, hadGround) in cut)
+        {
+            var parts = CutAt(region!, road, hadGround);
+            foreach (var part in parts.Where(p => p.Points.Count > 1)) region!.Stay(GeneratorStage.Highways, part);
+            // Only its bank came down.
+            if (parts.Count > 0 && road.Points.All(p => region!.Contains((int)MathF.Floor(p[0]), (int)MathF.Floor(p[1])))) n--;
+            stay[road] = parts;
+        }
 
         // A bridge's pieces: each takes out one prefab that matches it exactly.
         var wanted = gone.SelectMany(r => r.Prefabs).ToList();
@@ -1716,26 +1741,29 @@ public static partial class HighwayStage
             session.TouchList(world.Prefabs, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
             PlacedPrefab.RemoveMatches(world.Prefabs, wanted);
         }
+        // In the order built.
+        var left = roads.SelectMany(r => stay.GetValueOrDefault(r) ?? []).ToList();
         roads.Clear();
-        roads.AddRange(Enumerable.Reverse(stay));
+        roads.AddRange(left);
         return n;
     }
 
     /// <summary>
     /// What stays of a road that was cut at the edge of <paramref name="region"/>: one entry for each stretch inside. The first has
-    /// the record <paramref name="inside"/>, also when only the road's bank reaches in and it has no points left. Empty when
+    /// the record of what is inside and the tail, also when only its bank or its POI reaches in and it has no points left. Empty when
     /// nothing stays.
     /// </summary>
-    internal static List<HighwayRoad> CutAt(KeptRegion region, HighwayRoad road, byte[] inside)
+    internal static List<HighwayRoad> CutAt(KeptRegion region, HighwayRoad road, bool hadGround)
     {
         // A stretch without a record is one that an earlier take-down cut off another.
-        if (inside.Length == 0 && road.Ground.Length > 0) return [];
+        if (road.Ground.Length == 0 && road.Tail is null && hadGround) return [];
         var stretches = region.Clip(road.Points);
-        if (inside.Length == 0 && stretches.Count == 0) return [];
+        if (road.Ground.Length == 0 && road.Tail is null && stretches.Count == 0) return [];
         if (stretches.Count == 0) stretches.Add([]);
         return [.. stretches.Select((points, i) => new HighwayRoad
         {
-            Kind = road.Kind, Type = road.Type, Radius = road.Radius, Points = points, Ground = i == 0 ? inside : [], GroundOrder = road.GroundOrder,
+            Kind = road.Kind, Type = road.Type, Radius = road.Radius, Points = points, GroundOrder = road.GroundOrder, BuildOrder = road.BuildOrder,
+            Ground = i == 0 ? road.Ground : [], Tail = i == 0 ? road.Tail : null,
         })];
     }
 

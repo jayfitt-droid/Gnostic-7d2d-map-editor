@@ -1708,7 +1708,7 @@ public sealed class FeatureStageTests : IDisposable
         float[] profile = [.. RoadOp.HeightProfile(s.World, line, type).Select(h => h + bank)];
         return GroundCaptures.Run(captures =>
         {
-            new RoadLayer(s.World, Loose, session, captures).Lay(road, path, line, profile);
+            new RoadLayer(s.World, Loose, session, captures, BuildCounter.None).Lay(road, path, line, profile);
             return road;
         });
     }

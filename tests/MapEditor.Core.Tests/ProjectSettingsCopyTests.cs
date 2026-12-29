@@ -57,8 +57,10 @@ public sealed class ProjectSettingsCopyTests
         {
             byte[] => path is
                 "LandGuide.Image" or // The guide bytes are loaded once, then only read by the map, trace and save code.
-                "Bridges[].Grounds[]" or "Tunnels[].Grounds[]" or "Generator.PlacedRoads[].Ground" or
+                "Bridges[].Grounds[]" or "Tunnels[].Grounds[]" or "Generator.PlacedRoads[].Ground" or "Generator.PlacedRoads[].Tail" or
                 "Generator.Sites[].Outskirts.Ground" or "Generator.DrawnOutskirts[].Ground" or
+                "Generator.Sites[].Outskirts.Tail" or "Generator.DrawnOutskirts[].Tail" or
+                "Generator.PlacedWilderness[].Tail" or "Generator.PlacedWilderness[].Road.Tail" or
                 "Generator.PlacedWilderness[].Ground" or "Generator.PlacedWilderness[].Road.Ground", // GroundRecord encodes replacement buffers.
             // The feature stage replaces a feature's record lists, and never edits a list or a row.
             IReadOnlyList<int[]> => path is "Generator.PlacedFeatures[].Cells" or "Generator.PlacedFeatures[].Water" or

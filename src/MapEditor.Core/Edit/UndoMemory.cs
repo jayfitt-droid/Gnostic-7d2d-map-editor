@@ -31,9 +31,11 @@ internal static class UndoMemory
                 return 144;
             case HighwayRoad road:
                 AddShared(shared, road.Ground);
+                AddShared(shared, road.Tail);
                 return 128 + PairBytes * road.Points.Count + PlacedPrefabBytes * road.Prefabs.Count;
             case WildernessPoi poi:
                 AddShared(shared, poi.Ground);
+                AddShared(shared, poi.Tail);
                 return 128 + PlacedPrefabBytes * poi.Prefabs.Count
                     + (poi.Road is null ? 0 : ItemBytes(poi.Road, shared));
             case PlacedBridge bridge:
@@ -49,10 +51,12 @@ internal static class UndoMemory
                 return 128 + 16L * prefab.ExtraAttributes.Count;
             case TownSite town:
                 AddShared(shared, town.Outskirts?.Ground);
+                AddShared(shared, town.Outskirts?.Tail);
                 return 104 + PairBytes * (town.Cells.Count + (long)town.Reserve.Count + (town.Land?.Count ?? 0))
                     + PlacedPrefabBytes * (town.Outskirts?.Prefabs.Count ?? 0);
             case TownOutskirts outskirts:
                 AddShared(shared, outskirts.Ground);
+                AddShared(shared, outskirts.Tail);
                 return 128 + PairBytes * (outskirts.Gates.Count + (long)outskirts.Tiles.Count) + PlacedPrefabBytes * outskirts.Prefabs.Count;
             default:
                 return 64;

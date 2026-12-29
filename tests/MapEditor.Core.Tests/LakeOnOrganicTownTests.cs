@@ -158,7 +158,7 @@ public abstract class LakeOnOrganicTownTests : IDisposable
             float[] profile = [.. RoadOp.HeightProfile(World, line, path.Type).Select(h => h + 4)];
             Settings.PlacedRoads.Add(GroundCaptures.Run(captures =>
             {
-                new RoadLayer(World, _test._library, s, captures).Lay(road, path, line, profile);
+                new RoadLayer(World, _test._library, s, captures, BuildCounter.None).Lay(road, path, line, profile);
                 return road;
             }));
         });

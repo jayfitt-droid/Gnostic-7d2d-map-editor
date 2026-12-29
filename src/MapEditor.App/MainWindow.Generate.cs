@@ -137,7 +137,7 @@ public partial class MainWindow
     private GeneratorStages StagesFor(World world, GeneratorSettings settings) =>
         new(world, settings, new GeneratorData(_vm.Stamps, _vm.Mixer, _vm.GeneratorPrefabs, _vm.Biomes, _projectSettings.PrefabFacts)
                 { Groups = _vm.Generate.InstalledGroups },
-            _projectSettings.Bridges, _vm.BridgeWrecks);
+            _projectSettings.Bridges, _vm.BridgeWrecks, _projectSettings.Tunnels);
 
     private async void RepaintBiomes_Click(object sender, RoutedEventArgs e) => await RepaintBiomesAsync();
 

@@ -447,7 +447,7 @@ static int Generate(string project, string[] args)
         GroundLevel.Resolve(world, data.Prefabs);
         if (seaLevel is { } level) generator.SeaLevel = level;
         if (keepGround) generator.KeepGroundHeight = true;
-        GeneratorRunner.RunAgain(world, generator, data, settings.Bridges, stages, seed, PrintStageReport);
+        GeneratorRunner.RunAgain(world, generator, data, settings.Bridges, stages, seed, PrintStageReport, tunnels: settings.Tunnels);
         // A new project file is not linked to the old one's export folder, as after Save As in the app.
         if (!string.Equals(Path.GetFullPath(output), Path.GetFullPath(project), StringComparison.OrdinalIgnoreCase))
             settings.ForgetExportForSaveAs(world.Name, output);

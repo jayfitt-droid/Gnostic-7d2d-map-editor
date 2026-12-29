@@ -66,7 +66,7 @@ public static class GeneratorRunner
     /// </summary>
     public static List<StageReport> RunAgain(World world, GeneratorSettings settings, GeneratorData data,
         List<PlacedBridge> bridges, IEnumerable<GeneratorStage> stages, int? seed = null,
-        Action<StageReport>? finished = null, CancellationToken cancel = default)
+        Action<StageReport>? finished = null, CancellationToken cancel = default, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var wanted = stages.ToHashSet();
         var run = Order.Where(wanted.Contains).ToList();
@@ -82,7 +82,7 @@ public static class GeneratorRunner
                 throw new EditRefusedException("The land shape is set to Drawn, but the project has no land drawing. Draw the land in the editor first.");
         }
         ApplyRowDefaults(settings, data.Mixer);
-        return RunStages(world, settings, new GeneratorStages(world, settings, data, bridges, bridgeWrecks: true),
+        return RunStages(world, settings, new GeneratorStages(world, settings, data, bridges, bridgeWrecks: true, tunnels),
             run, runAgain: true, seed, progress: null, finished, cancel);
     }
 

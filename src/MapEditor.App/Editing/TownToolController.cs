@@ -63,6 +63,9 @@ public sealed class TownToolController
     public World? World { get; set; }
     public Func<BridgeOwners>? Bridges { get; set; }
 
+    /// <summary>The project's tunnels, for the order of what stands on what.</summary>
+    public Func<IReadOnlyList<PlacedTunnel>>? Tunnels { get; set; }
+
     public bool IsDragging => _dragStart is not null || _resize != Edges.None;
 
     private void OnOptionChanged(object? sender, PropertyChangedEventArgs e)
@@ -436,7 +439,7 @@ public sealed class TownToolController
         // On failure the plan stays, so it can be built again or cancelled.
         if (!_edits.Step(session, s =>
                 (changed, featuresOut) = DrawnTown.Build(world, _vm.GeneratorPrefabs, plan, box,
-                    _vm.Generate.Settings, Bridges?.Invoke(), s))) return true;
+                    _vm.Generate.Settings, Bridges?.Invoke(), s, Tunnels?.Invoke()))) return true;
         _map.InvalidateRegion(changed);
         _map.InvalidateRegion(session.Bounds);
         if (_edits.Commit(session)) TownBuilt?.Invoke(this, EventArgs.Empty);

@@ -866,7 +866,8 @@ public sealed class OrganicTownTests : IDisposable
             {
                 TownGenerator.Apply(World, Library, town, s, new BridgeOwners(Bridges, null));
                 if (Drawn.Count == 0) Streetless = ([.. World.Height.Data], [.. World.Roads!.Data]);
-                OutskirtStage.BuildDrawn(World, Library, town, box, Drawn, s);
+                OutskirtStage.ForgetGone(World, Library, Drawn, s, town.Prefabs);
+                OutskirtStage.BuildDrawn(World, Library, town, box, Drawn, BuildCounter.None, s);
             });
             return town;
         }

@@ -310,7 +310,8 @@ public static class TerrainStage
         GridRect? area, BiomeMaskRecord? previousMask, EditSession session,
         IProgress<double>? progress, CancellationToken cancel, BiomeLayoutSettings? replanBiomes,
         bool biomesByHeight, uint? oneBiome, TerrainBiomeMode biomeMode, byte seaLevel, int groundOffset, PrefabLibrary? prefabs,
-        IReadOnlyList<StoredPrefabInfo>? storedPrefabs, GroupGroundEdit? alreadyLifted, Action? beforeGroups = null)
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs, GroupGroundEdit? alreadyLifted, Action? beforeGroups = null,
+        KeptRegion? kept = null, LiftedTails? tails = null)
     {
         cancel.ThrowIfCancellationRequested();
         int tiles = world.Size / TileSize;
@@ -380,6 +381,7 @@ public static class TerrainStage
             AddClusters(draws, type, block, tiles, plan, selected, tileBiome, stamps, mixer, rand);
 
         cancel.ThrowIfCancellationRequested();
+        var edge = kept is null ? null : new KeptEdge(world, kept, region, session);
         session.Touch(world.Height, region);
         cancel.ThrowIfCancellationRequested();
 
@@ -504,6 +506,7 @@ public static class TerrainStage
         if (groundOffset != seaLevel - StampOp.DefaultWaterLevel && world.Water is { } seaWater
             && (land is not null || options.Edges.Contains(EdgeStyle.Water)))
             LandShapes.SpreadSea(world.Height, seaWater, region, seaLevel, session, cancel);
+        edge?.Blend(keepsWater: area is not null, cancel);
         if (options.Erosion.Enabled)
         {
             var erosion = new ErosionSettings(Math.Max((float)ErosionSettings.MinimumPassStrength, options.Erosion.Strength),
@@ -516,6 +519,7 @@ public static class TerrainStage
             progress?.Report(1);
         }
         cancel.ThrowIfCancellationRequested();
+        edge?.JoinWater(seaLevel, tails, cancel);
         beforeGroups?.Invoke();
         groupGround.LevelAgain(session, terrain: region, cancel: cancel, stored: storedPrefabs);
         return new TerrainResult(plan, draws.Count, mask, biomesPlanned);
