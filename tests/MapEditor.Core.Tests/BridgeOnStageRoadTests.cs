@@ -276,46 +276,45 @@ public sealed class BridgeOnStageRoadTests
         s.AssertSame(highways);
     }
 
-    /// <summary>A town of one tile far from the bridges, in place of organic ones with these streets.</summary>
-    private static TownPlan TownFor(params HighwayRoad[] streets)
+    /// <summary>
+    /// Makes the highways the streets of organic towns with these prefabs, one each, then takes the towns down under the
+    /// bridges that stand on them, the newest first.
+    /// </summary>
+    private static void TakeStreetsDown(Site s, params PlacedPrefab[] prefabs)
     {
-        var plan = new TownPlan
+        s.Settings.Sites.AddRange(Enumerable.Reverse(s.Settings.PlacedRoads).Select(r => new TownSite
         {
-            Township = new("town", [], false, false, null, 0), Ground = 41,
-            Replaced = [.. streets.Select(r => new TownOutskirts { Area = new(100, 250, 650, 350), Ground = r.Ground })],
-        };
-        plan.Tiles.Add(new TownTile(0, 0, 500, 550));
-        return plan;
+            Township = "town", Built = true, Land = [], Outskirts = new() { Area = new(100, 250, 650, 350), Ground = r.Ground, Prefabs = [.. prefabs] },
+        }));
+        s.Settings.PlacedRoads.Clear();
+        s.Run("Town", e => TownSiteStage.TakeDown(s.World, Library, s.Settings.Sites, null, e, leaving: null, standing: s.Bridges));
     }
 
-    /// <summary>Two streets of replaced organic towns (#956), side by side so that their banks and the ramp's overlap.</summary>
+    /// <summary>Two streets of organic towns (#956), side by side so that their banks and the ramp's overlap.</summary>
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_bridge_on_the_streets_of_two_towns_puts_back_the_ground_from_before_both_once_they_are_replaced(bool between)
+    public void A_bridge_on_the_streets_of_two_towns_puts_back_the_ground_from_before_both_once_they_go(bool between)
     {
-        var clean = new Site();
-        clean.Run("Town", e => TownGenerator.Apply(clean.World, Library, TownFor(), e));
         var s = new Site();
+        var original = s.Take();
         s.Highway(new(120, 300), new(640, 300));
         if (between) s.Bridge(Along);
         s.Highway(new(120, 317), new(640, 317));
         if (!between) s.Bridge(Along);
-        var streets = s.Settings.PlacedRoads.ToArray();
-        s.Settings.PlacedRoads.Clear();
         var before = s.Take();
         var ramps = RampRoad(s.Bridges[0]);
 
-        s.Run("Town", e => TownGenerator.Apply(s.World, Library, TownFor(streets), e, new BridgeOwners(s.Bridges, null)));
+        TakeStreetsDown(s);
 
         int changed = ramps.Count(i => (before.Roads[i], before.Height[i]) != (s.World.Roads!.Data[i], s.World.Height.Data[i]));
         Assert.True(changed == 0, $"{changed} cells of the ramps changed");
         s.Delete(s.Bridges.Single());
-        s.AssertSame(clean.Take());
+        s.AssertSame(original);
     }
 
     [Fact]
-    public void A_ramp_lays_no_bank_where_a_prefab_of_the_replaced_town_stood()
+    public void A_ramp_lays_no_bank_where_a_prefab_of_the_town_stood()
     {
         var s = new Site();
         var original = s.Take();
@@ -330,11 +329,8 @@ public sealed class BridgeOnStageRoadTests
         var cells = Enumerable.Range(0, Size * Size).Where(i => under.Contains(i % Size, i / Size) && street.Height[i] != original.Height[i]).ToList();
         Assert.True(cells.Count > 50);
         Assert.All(cells, i => Assert.Equal(street.Height[i], before.Height[i]));
-        var plan = TownFor(s.Settings.PlacedRoads[0]);
-        plan.Removed.Add(shop);
-        s.Settings.PlacedRoads.Clear();
 
-        s.Run("Town", e => TownGenerator.Apply(s.World, Library, plan, e, new BridgeOwners(s.Bridges, null)));
+        TakeStreetsDown(s, PlacedPrefab.Of(shop));
 
         Assert.DoesNotContain(shop, s.World.Prefabs);
         int wrong = cells.Count(i => s.World.Height.Data[i] != original.Height[i]);

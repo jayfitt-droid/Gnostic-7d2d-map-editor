@@ -17,10 +17,7 @@ internal sealed class GroundCopy
     private readonly List<(GridRect Area, ushort[] Height, byte[]? Roads, byte[]? Water)> _areas = [];
 
     /// <param name="margin">How far past each area to copy, in metres.</param>
-    /// <param name="fillsWater">
-    /// Whether the planning can put water on dry ground, which it does only in a water layer that is there. Else dry areas get none.
-    /// </param>
-    public GroundCopy(World world, IEnumerable<GridRect> areas, int margin, bool fillsWater = false)
+    public GroundCopy(World world, IEnumerable<GridRect> areas, int margin)
     {
         (_name, _size) = (world.Name, world.Size);
         _biomes = world.Biomes is { } biomes ? new IndexedLayer(biomes.Indices.Clone(), [.. biomes.Palette]) : null;
@@ -30,7 +27,7 @@ internal sealed class GroundCopy
         {
             var area = new GridRect(r.X0 - margin, r.Z0 - margin, r.X1 + margin, r.Z1 + margin).Clamp(world.Size, world.Size);
             _areas.Add((area, Cut(world.Height, area), world.Roads is { } roads ? Cut(roads, area) : null,
-                world.Water is { } water && (fillsWater || AnyIn(water, area)) ? Cut(water, area) : null));
+                world.Water is { } water && AnyIn(water, area) ? Cut(water, area) : null));
         }
     }
 

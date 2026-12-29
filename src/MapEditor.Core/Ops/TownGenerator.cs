@@ -48,12 +48,6 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     /// </summary>
     public bool Organic { get; init; }
 
-    /// <summary>The organic towns drawn before. One with all its street tiles in the selection is replaced as a whole.</summary>
-    public IReadOnlyCollection<Outskirts.TownOutskirts> Drawn { get; init; } = [];
-
-    /// <summary>The features in the world, whose water comes back where a replaced organic town kept it out.</summary>
-    public TownFeatures? Features { get; init; }
-
     /// <summary>
     /// Multiplies rwgmixer's caps on street tiles (maxtiles) and POIs (max_count), for cities bigger than RWG makes,
     /// so they don't run out of tiles and lots. 1 keeps RWG's caps.
@@ -62,13 +56,6 @@ public sealed record TownOptions(TownshipType Township, int Seed)
 
     /// <summary>Prefabs of other towns planned alongside this one, counted for the caps and repeat rules as if built.</summary>
     public IReadOnlyList<PrefabInstance> Planned { get; init; } = [];
-}
-
-/// <summary>The features placed in the world, and the stamps they were made with.</summary>
-public sealed record TownFeatures(List<Feature> Placed, StampLibrary Stamps)
-{
-    /// <summary>The same with a list of its own, to plan on in the background.</summary>
-    internal TownFeatures Copy() => this with { Placed = [.. Placed.Select(f => f.Clone())] };
 }
 
 public enum LinkRoadStyle
@@ -150,12 +137,6 @@ public sealed class TownPlan
     /// <summary>The ramps of those bridges.</summary>
     internal IReadOnlyList<BridgeRamp> Ramps { get; init; } = [];
 
-    /// <summary>The drawn organic towns this one takes the place of. Their prefabs are among <see cref="Removed"/>.</summary>
-    internal IReadOnlyList<Outskirts.TownOutskirts> Replaced { get; init; } = [];
-
-    /// <summary>The features that fill with water where those towns kept it out (#952).</summary>
-    internal TownFeatures? Features { get; init; }
-
     public int PoiCount { get; set; }
     public int PartCount { get; set; }
     public int TraderCount { get; set; }
@@ -171,7 +152,7 @@ public sealed class TownPlan
         var copy = new TownPlan
         {
             Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas, Ramps = Ramps,
-            Replaced = Replaced, Features = Features?.Copy(), AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
+            AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
         copy.Prefabs.AddRange(Prefabs);
@@ -306,13 +287,6 @@ public static class TownGenerator
             .Where(r => !r.IsEmpty).ToArray() ?? [];
         var streetTiles = footprints.Where(f => Overlaps(clamped, TownBuffer(f.Rect))
             && library.Find(f.Prefab.Name) is { IsStreetTile: true }).Select(f => f.Rect).ToList();
-        var old = Outskirts.OutskirtStage.ReplacedBy(world, library, options.ReplacePrefabs ? options.Drawn : [], clamped);
-        streetTiles.RemoveAll(old.Tiles.Contains);
-        // Water that comes back when those towns go is in the way like any other.
-        var refilled = old.Towns.Count > 0 && options.Features is { } features
-            ? FeatureStage.WetAfterTakeDown(world, features.Placed, [.. Enumerable.Reverse(old.Towns).Select(o => o.Ground)], features.Stamps, groupSites) : [];
-        bool Refills(GridRect r) => refilled.Any(key => key % world.Size is var x && key / world.Size is var z && r.Contains(x, z)
-            && (x - r.X0) % 3 == 0 && (z - r.Z0) % 3 == 0); // As WetGround.InTile samples.
         var valid = new HashSet<(int, int)>();
         int wet = 0, taken = 0, bridges = 0;
         foreach (var cell in CellsIn(world, selection))
@@ -320,7 +294,7 @@ public static class TownGenerator
             var rect = CellRect(cell);
             if (groupSites.Overlaps(rect)) { taken++; continue; }
             if (bridgeAreas.Any(b => Overlaps(b, rect))) { bridges++; continue; }
-            if (WetGround.InTile(world, rect) || Refills(rect)) { wet++; continue; }
+            if (WetGround.InTile(world, rect)) { wet++; continue; }
             if (!options.ReplacePrefabs && footprints.Any(f => Overlaps(f.Rect, rect))) { taken++; continue; }
             valid.Add(cell);
         }
@@ -335,7 +309,7 @@ public static class TownGenerator
             plan = new TownPlan
             {
                 Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas, Ramps = options.Bridges?.Ramps(world, library).ToList() ?? [],
-                Replaced = old.Towns, Features = options.Features, AddParts = options.AddParts,
+                AddParts = options.AddParts,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
             town = valid.Count == 0 || core is { Count: 0 } ? []
@@ -373,22 +347,19 @@ public static class TownGenerator
         {
             var area = plan.Tiles.Select(t => t.Cells).ToList();
             // The outskirts take the rest of the box, but leave other towns whole.
-            bool InTheWay(PrefabInstance p, GridRect rect) => area.Any(a => Overlaps(a, rect)) || old.Prefabs.Contains(p) || old.Tiles.Any(t => Overlaps(t, rect))
+            bool InTheWay(GridRect rect) => area.Any(a => Overlaps(a, rect))
                 || options.Organic && Overlaps(clamped, rect) && !bridgeAreas.Any(b => Overlaps(b, rect)) && !streetTiles.Any(t => Overlaps(t, rect));
-            plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && InTheWay(f.Prefab, f.Rect)).Select(f => f.Prefab));
+            plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && InTheWay(f.Rect)).Select(f => f.Prefab));
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
         var removed = plan.Removed.ToHashSet();
-        // The streets and link roads of a town that this one replaces go.
-        var roadGrid = world.Roads is { } painted && plan.Replaced.Count > 0
-            ? GroundRecord.RoadsWithout(painted, plan.Replaced.Reverse().Select(o => o.Ground)) : world.Roads;
-        var roads = options.ConnectRoads ? RoadPixels(world, roadGrid, plan, town) : [];
+        var roads = options.ConnectRoads ? RoadPixels(world, plan, town) : [];
         OpenGateways(plan, town, roads);
-        if (options.Organic) OpenOuterEdges(plan, town, world, (x, z) => clamped.Contains(x, z) && !refilled.Contains(x + z * world.Size));
+        if (options.Organic) OpenOuterEdges(plan, town, world, clamped.Contains);
         // Tiles are picked before the link roads are routed, so a road can take the width of the street it leaves.
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         if (options.ConnectRoads)
-            PlanLinks(world, library, plan, town, township, options, roadGrid, roads,
+            PlanLinks(world, library, plan, town, township, options, roads,
                 footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).ToList());
         return plan;
     }
@@ -925,7 +896,7 @@ public static class TownGenerator
     /// township's own style is only the fallback when neither can be measured.
     /// </summary>
     private static void PlanLinks(World world, PrefabLibrary library, TownPlan plan, Dictionary<(int, int), TownTile> town,
-        TownshipType township, TownOptions options, Grid<byte>? roadGrid, List<Vector2> roads, List<GridRect> obstacles)
+        TownshipType township, TownOptions options, List<Vector2> roads, List<GridRect> obstacles)
     {
         bool asphalt = township.Name.EndsWith("city", StringComparison.OrdinalIgnoreCase)
                        || township.Name.Equals("citybig", StringComparison.OrdinalIgnoreCase)
@@ -938,7 +909,7 @@ public static class TownGenerator
         {
             if (street is { } s) return s;
             if (!styles.TryGetValue(p, out var style))
-                styles[p] = style = MeasureRoad(roadGrid!, p) ?? fallback;
+                styles[p] = style = MeasureRoad(world.Roads!, p) ?? fallback;
             return style;
         }
         var views = new Dictionary<(string, int), PrefabTopView?>();
@@ -1051,11 +1022,11 @@ public static class TownGenerator
     }
 
     /// <summary>Road pixels (every other metre) within <see cref="RoadSearch"/> of the town, outside its tiles.</summary>
-    private static List<Vector2> RoadPixels(World world, Grid<byte>? roads, TownPlan plan, Dictionary<(int, int), TownTile> town)
+    private static List<Vector2> RoadPixels(World world, TownPlan plan, Dictionary<(int, int), TownTile> town)
     {
         var bounds = plan.Bounds;
         var found = new List<Vector2>();
-        if (roads is null || bounds.IsEmpty) return found;
+        if (world.Roads is not { } roads || bounds.IsEmpty) return found;
         var area = new GridRect(bounds.X0 - RoadSearch, bounds.Z0 - RoadSearch, bounds.X1 + RoadSearch, bounds.Z1 + RoadSearch)
             .Clamp(world.Size, world.Size);
         for (int z = area.Z0; z < area.Z1; z += 2)
@@ -1574,12 +1545,10 @@ public static class TownGenerator
     /// flattens every tile to the town's level, adds the prefabs and grades the link roads. The ground it levels stays
     /// when the generated roads and <paramref name="wilderness"/> POIs or the tool <paramref name="bridges"/> that were
     /// there first come down later, also after the town is deleted (#841). With planned outskirts, the link roads are left
-    /// to <see cref="Outskirts.OutskirtStage.BuildDrawn"/>. <paramref name="stages"/> has the roads that a Keep area cut on an
-    /// organic town that goes: what is left of them outside the area follows the ground.
-    /// Returns the area changed.
+    /// to <see cref="Outskirts.OutskirtStage.BuildDrawn"/>. Returns the area changed.
     /// </summary>
     public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session,
-        BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null, GeneratorSettings? stages = null)
+        BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null)
     {
         if (plan.Tiles.Count == 0) return GridRect.Empty;
         var sites = PlacedGroupSites.Read(world, library);
@@ -1593,25 +1562,6 @@ public static class TownGenerator
         var removed = plan.Removed.ToHashSet();
         var prefabArea = plan.Removed.Aggregate(bounds, (r, p) => r.Union(PrefabPlacer.Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), prefabArea.Clamp(world.Size, world.Size));
-        var over = stages is null || plan.Replaced.Count == 0 ? null : StandingGround.Find(world, stages, session, region: null);
-        // With an order, the records of the roads and POIs follow the slopes. Those of a tool bridge never do.
-        var pinned = over is null ? new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).SelectMany(l => l.Grounds)
-            : bridges?.ToolList?.SelectMany(b => b.Grounds);
-        var kept = plan.Replaced.Count == 0 ? null : KeptGround.Find(world, library, plan.Replaced.Select(o => o.Ground), removed, pinned, sloped: over?.WithSlopes(library));
-
-        // A replaced organic town leaves the ground and roads as they were before its streets, the newest first. Its prefabs go
-        // after that: a ramp built beside them has no bank under them.
-        var ground = plan.Replaced.Count == 0 ? null : new GroundTakeDown(world, library, session, sites, bridges?.ToolList, kept, leaving: removed, over: over);
-        var fill = plan.Replaced.Count > 0 && plan.Features is { } features
-            ? FeatureStage.FillAfterTakeDown(world, features.Placed, () => [.. plan.Replaced.Select(o => o.Ground)], features.Stamps, session, sites) : null;
-        foreach (var old in plan.Replaced.Reverse())
-        {
-            ground!.TakeOut(old);
-            changed = changed.Union(Outskirts.OutskirtStage.Reach(old.Area).Clamp(world.Size, world.Size));
-        }
-        ground?.Level();
-        // Before the new town is built, so it goes over the water as over that of any lake that was there first.
-        fill?.Invoke();
         world.Prefabs.RemoveAll(p => p.Group is null && removed.Contains(p));
 
         // RWG leaves splat3 empty under towns (the tiles carry their own streets), so old roads there go.

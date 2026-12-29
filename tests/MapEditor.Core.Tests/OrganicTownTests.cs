@@ -234,12 +234,30 @@ public sealed class OrganicTownTests : IDisposable
 
     private static readonly GridRect Box = new(1500, 1500, 2550, 2550);
 
-    private TownPlan Drawn(World world, GridRect box, int seed = 4, List<TownOutskirts>? drawn = null)
+    private TownPlan Drawn(World world, GridRect box, int seed = 4)
     {
         var town = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, box,
-            new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed) { Organic = true, Drawn = drawn ?? [] });
+            new TownOptions(OrganicTown.TownshipIn(world, BiomeTable.Vanilla, Mixer, box)!, seed) { Organic = true });
         town.Outskirts = new OutskirtDraft(world, town, box).Plan(_library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
         return town;
+    }
+
+    /// <summary>Makes the drawn town one of the Towns stage, with all of its box as its land, so that the stage can take it down.</summary>
+    internal static void MakeStageTown(GeneratorSettings settings)
+    {
+        var town = Assert.Single(settings.DrawnOutskirts);
+        const int cell = TownSiteStage.Cell;
+        Assert.True(town.Area.X0 % cell == 0 && town.Area.Z0 % cell == 0);
+        List<int[]> tiles = [.. town.Tiles.Select(t => new[] { t[0] / cell, t[1] / cell })];
+        settings.Sites.Add(new()
+        {
+            Township = "town", Built = true, Cells = tiles, Outskirts = town,
+            Land = [.. from z in Enumerable.Range(town.Area.Z0 / cell, (town.Area.Z1 - town.Area.Z0) / cell)
+                from x in Enumerable.Range(town.Area.X0 / cell, (town.Area.X1 - town.Area.X0) / cell)
+                where !tiles.Any(t => t[0] == x && t[1] == z) select new[] { x, z }],
+        });
+        town.Tiles = [];
+        settings.DrawnOutskirts.Clear();
     }
 
     [Fact]
@@ -715,8 +733,6 @@ public sealed class OrganicTownTests : IDisposable
         var held = new HeldLayers();
 
         using (var dry = new GroundCopy(world, [Box], OutskirtDraft.Margin).Open(held.Pool, TestContext.Current.CancellationToken)) Assert.Null(dry.World.Water);
-        // Taking a town down can fill a lake's dry ground.
-        using (var kept = new GroundCopy(world, [Box], OutskirtDraft.Margin, fillsWater: true).Open(held.Pool, TestContext.Current.CancellationToken)) Assert.NotNull(kept.World.Water);
         using (var wet = new GroundCopy(world, [new(Box.X0, Box.Z0, Box.X1 + 1100, Box.Z1 + 1100)], 0).Open(held.Pool, TestContext.Current.CancellationToken))
             Assert.Equal(100, wet.World.Water![Box.X1 + 1000, Box.Z1 + 1000]);
 
@@ -776,7 +792,7 @@ public sealed class OrganicTownTests : IDisposable
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public void A_town_drawn_over_an_organic_one_takes_its_place_with_nothing_left_of_it(bool linked)
+    public void A_town_drawn_where_an_organic_one_was_taken_down_has_nothing_left_of_it(bool linked)
     {
         World Land()
         {
@@ -794,26 +810,29 @@ public sealed class OrganicTownTests : IDisposable
         Draw(clean, Drawn(clean, Box, seed: 5), Box, new GeneratorSettings());
 
         var world = Land();
-        var settings = new GeneratorSettings();
-        var drawn = settings.DrawnOutskirts;
+        var (settings, stages) = Stages(world, organic: false);
         var old = Drawn(world, Box);
         Assert.Equal(linked, old.Roads.Count > 0);
         Draw(world, old, Box, settings);
+        MakeStageTown(settings);
         var first = Prefabs(world);
         var height = (ushort[])world.Height.Data.Clone();
         var roads = (byte[])world.Roads!.Data.Clone();
-        Draw(world, Drawn(world, Box, seed: 5, drawn), Box, settings);
+        Run(world, s => stages.ReplanTowns(s));
+        Assert.Empty(world.Prefabs);
+        Draw(world, Drawn(world, Box, seed: 5), Box, settings);
 
         Assert.Equal(Prefabs(clean), Prefabs(world));
         Assert.Equal(clean.Roads!.Data, world.Roads.Data);
         Assert.Equal(clean.Height.Data, world.Height.Data);
-        Assert.Single(drawn);
+        Assert.Single(settings.DrawnOutskirts);
 
+        _undo.Undo();
         _undo.Undo();
         Assert.Equal(first, Prefabs(world));
         Assert.Equal(roads, world.Roads.Data);
         Assert.Equal(height, world.Height.Data);
-        Assert.Single(drawn);
+        Assert.True(Assert.Single(settings.Sites).Built);
     }
 
     /// <summary>
@@ -826,7 +845,7 @@ public sealed class OrganicTownTests : IDisposable
         public World World { get; } = Hills();
         public PrefabLibrary Library { get; }
         public List<PlacedBridge> Bridges { get; } = [];
-        public List<TownOutskirts> Drawn { get; } = [];
+        public GeneratorSettings Settings { get; } = new();
         public (ushort[] Height, byte[] Roads) Streetless { get; private set; }
 
         public TownUnderBridge(OrganicTownTests test, bool bridge = true)
@@ -836,6 +855,7 @@ public sealed class OrganicTownTests : IDisposable
                 new PrefabInfo(BridgeOp.Tile, test._dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null),
                 new PrefabInfo(BridgeOp.End, test._dir, new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null)]);
             var town = Build(Box, seed: 1);
+            MakeStageTown(Settings);
             if (!bridge) return;
             var street = town.Outskirts!.MainStreets.MaxBy(s => s.Points[^1].Y)!;
             Assert.Equal(2, street.Points.Count);
@@ -854,7 +874,7 @@ public sealed class OrganicTownTests : IDisposable
         {
             var bridges = new BridgeOwners(Bridges, null);
             var township = organic ? OrganicTown.TownshipIn(World, BiomeTable.Vanilla, Mixer, box)! : Mixer.Townships.First(t => t.Name == "oldwest");
-            var town = TownGenerator.Plan(World, Library, Mixer, BiomeTable.Vanilla, box, new TownOptions(township, seed) { Organic = organic, ConnectRoads = false, Bridges = bridges, Drawn = Drawn });
+            var town = TownGenerator.Plan(World, Library, Mixer, BiomeTable.Vanilla, box, new TownOptions(township, seed) { Organic = organic, ConnectRoads = false, Bridges = bridges });
             if (organic) town.Outskirts = new OutskirtDraft(World, town, box).Plan(Library, Mixer, BiomeTable.Vanilla, TestContext.Current.CancellationToken);
             return town;
         }
@@ -865,12 +885,18 @@ public sealed class OrganicTownTests : IDisposable
             _test.Run(World, s =>
             {
                 TownGenerator.Apply(World, Library, town, s, new BridgeOwners(Bridges, null));
-                if (Drawn.Count == 0) Streetless = ([.. World.Height.Data], [.. World.Roads!.Data]);
-                OutskirtStage.ForgetGone(World, Library, Drawn, s, town.Prefabs);
-                OutskirtStage.BuildDrawn(World, Library, town, box, Drawn, BuildCounter.None, s);
+                if (Settings.Sites.Count == 0) Streetless = ([.. World.Height.Data], [.. World.Roads!.Data]);
+                OutskirtStage.BuildDrawn(World, Library, town, box, Settings.DrawnOutskirts, BuildCounter.None, s);
             });
             return town;
         }
+
+        /// <summary>Takes the first town down under the bridge.</summary>
+        public void TakeTownDown() => _test.Run(World, s =>
+        {
+            s.TouchList(Settings.Sites, t => t.Clone(), GridRect.Empty);
+            Assert.Equal(1, TownSiteStage.TakeDown(World, Library, Settings.Sites, null, s, leaving: null, standing: Bridges));
+        });
 
         public void DeleteBridge() => _test.Run(World, s => BridgeTool.Remove(World, Bridges, Bridges.Single(), s, Library));
 
@@ -888,32 +914,35 @@ public sealed class OrganicTownTests : IDisposable
             from z in Enumerable.Range(r.Z0, r.Z1 - r.Z0) from x in Enumerable.Range(r.X0, r.X1 - r.X0) select x + z * Size;
     }
 
-    /// <summary>A box with every tile of the town in <see cref="Box"/>. What is built in it ends short of the bridge.</summary>
+    /// <summary>What is built in this part of <see cref="Box"/> ends short of the bridge.</summary>
     private static readonly GridRect Smaller = new(1500, 1500, 2400, 2400);
 
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_bridge_ramp_on_a_main_street_stays_whole_when_another_town_replaces_the_street(bool organic)
+    public void A_bridge_ramp_on_a_main_street_stays_whole_when_the_town_goes_and_another_is_drawn(bool organic)
     {
         var site = new TownUnderBridge(this);
         var (world, bridge) = (site.World, site.Bridges.Single());
         var road = site.RampRoad();
-        var street = GroundRecord.RoadRuns(site.Drawn.Single().Ground).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToHashSet();
+        var street = GroundRecord.RoadRuns(site.Settings.Sites.Single().Outskirts!.Ground).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToHashSet();
         var ramp = GroundRecord.RoadRuns(bridge.Grounds[1]).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToHashSet();
         // Most of the ramp's road looked the same as the street, so its record doesn't have the paint.
         Assert.True(road.Count(i => street.Contains(i) && !ramp.Contains(i)) > 1000);
         var before = site.Take();
 
-        var town = site.Build(Smaller, seed: 5, organic);
+        site.TakeTownDown();
 
-        Assert.Single(town.Replaced);
+        AssertRampStands(before, world, road);
+        var town = site.Build(Smaller, seed: 5, organic);
         Assert.Equal(organic, town.Outskirts is { Lots.Count: > 0 });
         var after = site.Take();
         AssertRampStands(before, world, road);
         _undo.Undo();
+        _undo.Undo();
         AssertSame(before, site.Take());
         Assert.Same(before.Records[1], site.Bridges.Single().Grounds[1]);
+        _undo.Redo();
         _undo.Redo();
         AssertSame(after, site.Take());
 
@@ -921,6 +950,7 @@ public sealed class OrganicTownTests : IDisposable
 
         // As if there never was a bridge, and past the new town as before the streets of the old one.
         var other = new TownUnderBridge(this, bridge: false);
+        other.TakeTownDown();
         other.Build(Smaller, seed: 5, organic);
         AssertSame(other.Take(), site.Take());
         var changed = OutskirtStage.Reach(Smaller);
@@ -929,7 +959,7 @@ public sealed class OrganicTownTests : IDisposable
     }
 
     [Fact]
-    public void A_poi_beside_the_ramp_keeps_its_level_ground_when_another_town_replaces_the_street()
+    public void A_poi_beside_the_ramp_keeps_its_level_ground_when_the_town_goes()
     {
         var site = new TownUnderBridge(this);
         var world = site.World;
@@ -948,7 +978,7 @@ public sealed class OrganicTownTests : IDisposable
         Assert.DoesNotContain(TownUnderBridge.Cells(kept), i => world.Height.Data[i] != level);
         var before = site.Take();
 
-        site.Build(Smaller, seed: 5);
+        site.TakeTownDown();
 
         Assert.Contains(poi, world.Prefabs);
         Assert.DoesNotContain(TownUnderBridge.Cells(kept), i => world.Height.Data[i] != level);
@@ -975,22 +1005,6 @@ public sealed class OrganicTownTests : IDisposable
     }
 
     [Fact]
-    public void An_ordinary_town_drawn_over_an_organic_one_takes_its_streets_away_too()
-    {
-        var world = Land();
-        var settings = new GeneratorSettings();
-        var drawn = settings.DrawnOutskirts;
-        Draw(world, Drawn(world, Box), Box, settings);
-        var town = TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
-            new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
-        Draw(world, town, Box, settings);
-
-        Assert.Empty(drawn);
-        Assert.Equal(town.Prefabs.Count, world.Prefabs.Count);
-        Assert.DoesNotContain(world.Roads!.Data, RoadPaint.IsRoad);
-    }
-
-    [Fact]
     public void An_organic_town_beside_another_leaves_that_one_and_its_land_alone()
     {
         var world = Land();
@@ -999,8 +1013,7 @@ public sealed class OrganicTownTests : IDisposable
         Draw(world, Drawn(world, Box), Box, settings);
         int before = world.Prefabs.Count;
         var beside = new GridRect(Box.X1 - 150, Box.Z0, Box.X1 + 900, Box.Z1);
-        var town = Drawn(world, beside, seed: 5, drawn);
-        Assert.Empty(town.Replaced);
+        var town = Drawn(world, beside, seed: 5);
         Draw(world, town, beside, settings);
 
         Assert.Equal([Box, beside], drawn.Select(o => o.Area));
@@ -1396,21 +1409,20 @@ public sealed class OrganicTownTests : IDisposable
     [InlineData("turn")]
     [InlineData("move")]
     [InlineData("replace")]
-    public void A_town_drawn_over_an_organic_one_keeps_the_level_ground_of_an_edited_poi(string edit)
+    public void Planning_again_keeps_the_level_ground_of_an_edited_poi_by_a_main_street(string edit)
     {
         var world = Hills();
         var bare = (ushort[])world.Height.Data.Clone();
-        var settings = new GeneratorSettings();
-        var drawn = settings.DrawnOutskirts;
-        Draw(world, Drawn(world, Box), Box, settings);
-        TownPlan Plan() => TownGenerator.Plan(world, _library, Mixer, BiomeTable.Vanilla, Box,
-            new TownOptions(Mixer.Townships.First(t => t.Name == "oldwest"), 3) { Drawn = drawn });
-        // Clear of the new town and its blend of 110 m.
-        var tiles = Plan().Tiles.Select(t => t.Cells).ToList();
+        var (settings, stages) = Stages(world, organic: false);
+        var town = Drawn(world, Box);
+        Draw(world, town, Box, settings);
+        MakeStageTown(settings);
+        // Clear of the town's tiles and their blend of 110 m.
+        var tiles = town.Tiles.Select(t => t.Cells).ToList();
 
-        EditAndTakeDown(world, drawn[0].Prefabs, bare, edit,
+        EditAndTakeDown(world, settings.Sites[0].Outskirts!.Prefabs, bare, edit,
             r => tiles.All(t => r.X0 - t.X1 > 130 || t.X0 - r.X1 > 130 || r.Z0 - t.Z1 > 130 || t.Z0 - r.Z1 > 130),
-            () => Draw(world, Plan(), Box, settings));
+            () => Run(world, s => stages.ReplanTowns(s)));
     }
 
     [Theory]

@@ -33,9 +33,7 @@ public sealed class OutskirtDraft
         _town = town.Copy();
         _land = land;
         var near = town.Roads.SelectMany(r => r.Points).Aggregate(land.Union(town.Bounds), (r, p) => r.Union(new((int)p.X, (int)p.Y, (int)p.X + 1, (int)p.Y + 1)));
-        _ground = new GroundCopy(world, [near, .. town.Replaced.Select(o => o.Area)], Margin,
-            // Where a replaced town goes, a lake can fill its ground again (#952).
-            fillsWater: town.Replaced.Count > 0);
+        _ground = new GroundCopy(world, [near], Margin);
     }
 
     /// <summary>The planned outskirts, or null when the plan has no town. The world isn't changed.</summary>
