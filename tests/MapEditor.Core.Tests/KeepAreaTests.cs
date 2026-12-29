@@ -13,7 +13,7 @@ using MapEditor.Core.Outskirts;
 namespace MapEditor.Core.Tests;
 
 /// <summary>Areas that no Generate stage changes: what a take-down leaves alone, and the ground at the edge (#1006).</summary>
-public sealed class KeepAreaTests : IDisposable
+public sealed partial class KeepAreaTests : IDisposable
 {
     private const int Size = 1024;
 
@@ -31,13 +31,14 @@ public sealed class KeepAreaTests : IDisposable
     private static readonly GridRect Box = new(400, 400, 640, 640);
 
     private readonly string _dir = Directory.CreateTempSubdirectory("mapeditor-keep-").FullName;
-    private readonly World _world = TestWorlds.Flat(Size, roads: true, water: true);
-    private readonly GeneratorSettings _settings = new();
-    private readonly List<PlacedBridge> _bridges = [];
-    private readonly UndoStack _undo = new();
-    private readonly EditRunner _edits;
+    private World _world = TestWorlds.Flat(Size, roads: true, water: true);
+    private GeneratorSettings _settings = new();
+    private List<PlacedBridge> _bridges = [];
+    private List<PlacedTunnel> _tunnels = [];
+    private UndoStack _undo = new();
+    private EditRunner _edits;
     private readonly GeneratorData _data;
-    private readonly GeneratorStages _stages;
+    private GeneratorStages _stages;
 
     public KeepAreaTests()
     {
@@ -55,7 +56,7 @@ public sealed class KeepAreaTests : IDisposable
         WriteStamp("river_01", (_, y) => Math.Abs(y - 64) < 12 ? (15, 0.5f, Math.Abs(y - 64) < 6 ? 5 : 0) : (0, 0, 0));
         var mixer = RwgMixer.Parse(XDocument.Parse("<rwgmixer/>"), Size);
         _data = new(StampLibrary.Load(_dir), mixer, Library, BiomeTable.Vanilla);
-        _stages = new(_world, _settings, _data, _bridges);
+        _stages = new(_world, _settings, _data, _bridges, tunnels: _tunnels);
         _settings.Features.Rows = [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 0 })];
         _settings.Spawns.Min = 0;
         _edits = new EditRunner(_undo);
@@ -90,20 +91,26 @@ public sealed class KeepAreaTests : IDisposable
         _settings.KeepAreas = [.. boxes.Select(KeepArea.Box)];
     });
 
-    private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, Library, _data.Stamps, rebuilds: true)!;
+    private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, Library, _data.Stamps, rebuilds: true, tunnels: _tunnels)!;
 
     // ---- building a world by hand, as the stages do ----
 
-    private HighwayRoad Lay(EditSession session, RoadType type, float rise, Vector2[] points)
+    private HighwayRoad Lay(EditSession session, RoadType type, float rise, Vector2[] points, BuildCounter? orders = null)
     {
         var road = new HighwayRoad { Type = type, Kind = type == RoadType.Gravel ? HighwayKind.Country : HighwayKind.Highway, Radius = 5, Points = [.. points.Select(p => new[] { p.X, p.Y })] };
         var path = new RoadPath([.. points], type, 5);
         return GroundCaptures.Run(captures =>
         {
             var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(type));
-            new RoadLayer(_world, Library, session, captures).Lay(road, path, line, [.. RoadOp.HeightProfile(_world, line, type).Select(h => h + rise)]);
+            new RoadLayer(_world, Library, session, captures, orders ?? Orders(session)).Lay(road, path, line, [.. RoadOp.HeightProfile(_world, line, type).Select(h => h + rise)]);
             return road;
         });
+    }
+
+    private BuildCounter Orders(EditSession session)
+    {
+        StandingGround.EnsureOrder(_world, _settings, _bridges, _tunnels, session);
+        return StandingGround.CountFrom(_settings, session);
     }
 
     private void Highway(float rise, params Vector2[] points) => Run(s =>
@@ -121,19 +128,25 @@ public sealed class KeepAreaTests : IDisposable
         return prefab;
     }
 
+    private int NextWild() => _settings.PlacedWilderness.Count == 0 ? 0 : _settings.PlacedWilderness.Max(p => Math.Max(p.Order, p.RoadOrder)) + 1;
+
     /// <summary>A shop with its ground levelled, and a gravel road from its south-west corner through these points.</summary>
     private WildernessPoi Poi(int x, int z, float rise, params Vector2[] road)
     {
-        var poi = new WildernessPoi { Name = Shop.Name, Drawn = true, Order = 2 * _settings.PlacedWilderness.Count, RoadOrder = 2 * _settings.PlacedWilderness.Count + 1 };
+        var poi = new WildernessPoi { Name = Shop.Name, Drawn = true, Order = NextWild(), RoadOrder = NextWild() + 1 };
+        // As the stage does.
+        if (_world.Prefabs.Any(p => p.Group is not null)) poi.GroundOrder = GroupGroundEdit.NextOrder(_world);
         Run(s =>
         {
+            var orders = Orders(s);
             s.TouchList(_settings.PlacedWilderness, p => p.Clone(), GridRect.Empty);
             var pad = new GridRect(x, z, x + 30, z + 30);
             int ground = PrefabPlacer.MedianGround(_world, pad) + 3;
             poi.Ground = GroundRecord.Capture(_world, [new(x - 20, z - 20, x + 50, z + 50)],
                 () => PrefabPlacer.Flatten(_world, pad, ground, PrefabPlacer.PoiBlend, s, library: Library));
             poi.Prefabs = [PlacedPrefab.Of(Add(s, Shop, x, z, ground))];
-            if (road.Length > 0) poi.Road = Lay(s, RoadType.Gravel, rise, road);
+            poi.BuildOrder = orders.Next();
+            if (road.Length > 0) poi.Road = Lay(s, RoadType.Gravel, rise, road, orders);
             _settings.PlacedWilderness.Add(poi);
             _settings.Done.Add(GeneratorStage.Wilderness);
         });
@@ -175,7 +188,8 @@ public sealed class KeepAreaTests : IDisposable
     {
         var group = new PoiGroup(new PoiGroupFile($"rwg_group_{x}.xml", "Test", [new(Shop.Name, new(0, 50, 0), 0), new(Shop.Name, new(40, 50, 0), 0)]), Library);
         int from = _world.Prefabs.Count;
-        Run(s => new PoiGroupPlacer(_world, Library).Place(group, x, z, 0, s, stage: stage ? new PoiGroupOrigin(group.File.Key, 0) : null));
+        Run(s => new PoiGroupPlacer(_world, Library, bridges: new BridgeOwners(_bridges, _settings.PlacedRoads))
+            .Place(group, x, z, 0, s, _settings.PlacedWilderness, stage: stage ? new PoiGroupOrigin(group.File.Key, 0) : null));
         return _world.Prefabs[from].Group!;
     }
 
@@ -393,17 +407,65 @@ public sealed class KeepAreaTests : IDisposable
 
     // ---- cut roads ----
 
-    /// <summary>Outside the region the ground, the roads and the water are as they were in <paramref name="bare"/>.</summary>
+    /// <summary>
+    /// Outside the region the roads are as they were in <paramref name="bare"/>, and so is the ground under the tails of the cut roads
+    /// and POIs, which end less than 50 m away. The water is back where no tail is above it.
+    /// </summary>
     private void AssertOutside(KeptRegion region, State bare)
     {
+        ushort[] heights = WithoutTails(region);
         for (int i = 0; i < Size * Size; i++)
         {
             int x = i % Size, z = i / Size;
             if (region.Contains(x, z)) continue;
-            Assert.True(bare.Height[i] == _world.Height.Data[i], $"The old ground isn't back at {x}, {z}: {bare.Height[i]}, not {_world.Height.Data[i]}.");
+            Assert.True(bare.Height[i] == heights[i], $"The old ground isn't back at {x}, {z}: {bare.Height[i]}, not {heights[i]}.");
+            if (region.ShareNear(x, z, StandingGround.TailLength) == 0) Assert.True(bare.Height[i] == _world.Height.Data[i], $"There is a tail at {x}, {z}.");
             Assert.True(bare.Roads[i] == _world.Roads!.Data[i], $"There is a road at {x}, {z}.");
-            Assert.True(bare.Water[i] == _world.Water!.Data[i], $"The water differs at {x}, {z}.");
+            Assert.True(bare.Water[i] == _world.Water!.Data[i] || _world.Water.Data[i] == 0 && World.HeightToMetres(_world.Height.Data[i]) - 0.5f > bare.Water[i],
+                $"The water differs at {x}, {z}.");
         }
+    }
+
+    /// <summary>The heights outside the region once the tails go, the newest first, and before them what a tool bridge took over of them.</summary>
+    private ushort[] WithoutTails(KeptRegion region)
+    {
+        ushort[] heights = [.. _world.Height.Data];
+        foreach (var run in _bridges.SelectMany(b => b.Grounds).Reverse().SelectMany(GroundRecord.ReadRuns).Where(r => r.Kind == 4))
+            for (int i = 0; i < run.Count; i++)
+                if (heights[run.X0 + i + run.Z * Size] == run.Values[2 * i + 1]) heights[run.X0 + i + run.Z * Size] = (ushort)run.Values[2 * i];
+        foreach (var piece in StandingGround.NewestFirst(_settings).OfType<IOrderedGround>())
+            foreach (var run in GroundRecord.ReadRuns(piece.Tail ?? []))
+                for (int i = 0; i < run.Count; i++)
+                {
+                    if (region.Contains(run.X0 + i, run.Z)) continue;
+                    ref ushort height = ref heights[run.X0 + i + run.Z * Size];
+                    Assert.True(height == run.Values[2 * i + 1], $"The tail doesn't match the ground at {run.X0 + i}, {run.Z}.");
+                    height = (ushort)run.Values[2 * i];
+                }
+        return heights;
+    }
+
+    /// <summary>
+    /// Outside the region no step between two cells is more than <paramref name="extra"/> m higher than the highest one within 2 m in
+    /// one of <paramref name="built"/>.
+    /// </summary>
+    private void AssertNoNewSteps(KeptRegion? region, float extra, params State[] built)
+    {
+        int limit = (int)(extra * 257);
+        var now = _world.Height.Data;
+        for (int z = 2; z < Size - 3; z++)
+            for (int x = 2; x < Size - 3; x++)
+                foreach (int side in new[] { 1, Size })
+                {
+                    int i = x + z * Size, step = Math.Abs(now[i] - now[i + side]);
+                    if (step <= limit || region is not null && region.Contains(x, z) && region.Contains((i + side) % Size, (i + side) / Size)) continue;
+                    int before = built.Max(b => Enumerable.Range(-2, 5).Max(dz => Enumerable.Range(-2, 5).Max(dx =>
+                    {
+                        int n = i + dx + dz * Size;
+                        return Math.Max(Math.Abs(b.Height[n] - b.Height[n + 1]), Math.Abs(b.Height[n] - b.Height[n + Size]));
+                    })));
+                    Assert.True(step <= before + limit, $"There is a step of {step / 257f} m at {x}, {z}, where it was {before / 257f} m.");
+                }
     }
 
     private static GridRect Around(GridRect r, int reach) => new(r.X0 - reach, r.Z0 - reach, r.X1 + reach, r.Z1 + reach);
@@ -427,6 +489,7 @@ public sealed class KeepAreaTests : IDisposable
         AssertKept(region, built, [], []);
         var cut = Take();
         AssertOutside(region, bare);
+        AssertNoNewSteps(region, 0.3f, bare, built);
 
         // Taking it down again changes nothing.
         Run(s => _stages.Remove(GeneratorStage.Highways, s));
@@ -438,6 +501,288 @@ public sealed class KeepAreaTests : IDisposable
         AssertWorld(bare, Take());
         Assert.Empty(_settings.PlacedRoads);
         Assert.Empty(_settings.PlacedWilderness);
+    }
+
+    /// <summary>The bank and the cut run out over 50 m from the edge, also round the corner of the area.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(-5)]
+    public void A_cut_road_ends_in_a_slope(float rise)
+    {
+        Ground((_, _) => 45);
+        Highway(rise, new(60, 636), new(980, 636));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+
+        float Change(int x, int z) => (_world.Height[x, z] / 257f - 45) / rise;
+        Assert.InRange(Change(639, 636), 0.99f, 1.01f);
+        Assert.InRange(Change(640, 636), 0.99f, 1.01f);
+        Assert.InRange(Change(664, 636), 0.45f, 0.55f);
+        Assert.Equal(0, Change(690, 636));
+        // 30 m along x and 4 m along z from the corner.
+        Assert.Equal(Change(669, 643), Change(370, 643), 0.01f);
+        for (int x = 640; x < 690; x++)
+        {
+            Assert.InRange(Change(x + 1, 636), Change(x, 636) - 0.04f, Change(x, 636));
+            Assert.Equal(0, _world.Roads![x, 636]);
+        }
+    }
+
+    /// <summary>The ground of a POI and its gravel road fit each other, so when one of them is cut, both end in a slope.</summary>
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void A_poi_and_its_road_are_cut_together(bool road)
+    {
+        var bare = Take();
+        // The road comes out of the area to a POI beside it, or leads away from a POI whose bank is in it.
+        if (road) Poi(658, 473, 6, new(658, 473), new(626, 522));
+        else Poi(645, 500, 6, new(676, 515), new(760, 515));
+        Keep(Box);
+        var region = Region();
+        var built = Take();
+        Assert.NotEqual(road, GroundRecord.ReachesInto(_settings.PlacedWilderness[0].Ground, region));
+        Assert.Equal(road, GroundRecord.ReachesInto(_settings.PlacedWilderness[0].Road!.Ground, region));
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+
+        AssertOutside(region, bare);
+        AssertNoNewSteps(region, 0.3f, bare, built);
+        var left = Assert.Single(_settings.PlacedWilderness);
+        Assert.NotNull(left.Tail);
+        Assert.NotNull(left.Road?.Tail);
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>A highway over the tail of a gravel road goes down with it when the area is gone.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(-5)]
+    public void A_road_over_a_tail_moves_with_the_ground(float gravel)
+    {
+        var bare = Take();
+        Poi(850, 700, gravel, new(850, 710), new(700, 520), new(300, 520));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        var cut = Take();
+        Highway(1, new(665, 60), new(665, 980));
+        var built = Take();
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        Assert.Empty(_settings.PlacedWilderness);
+        Assert.NotEqual(built.Height[665 + 520 * Size], _world.Height[665, 520]);
+        Assert.Equal(built.Roads[665 + 520 * Size], _world.Roads![665, 520]);
+        AssertNoNewSteps(null, 0.3f, bare, cut, built);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>A tail somewhere else doesn't change how whole roads that cross come down.</summary>
+    [Theory]
+    [InlineData(5, 3)]
+    [InlineData(-4, 6)]
+    public void Whole_roads_that_cross_come_down_beside_a_tail(float under, float over)
+    {
+        var bare = Take();
+        Highway(6, new(60, 520), new(980, 520));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        Assert.True(StandingGround.HasTails(_settings));
+        Highway(under, new(300, 850), new(980, 850));
+        Highway(over, new(800, 700), new(800, 980));
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        Assert.Empty(_settings.PlacedRoads);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
+    /// A POI and its gravel road stay in an area that goes later, and a new highway crosses the road. So the wilderness is older than the
+    /// highway, though no area and no tail tells so any more: only the order does.
+    /// </summary>
+    [Fact]
+    public void A_highway_over_a_road_that_stayed_comes_down_first_when_the_area_is_gone()
+    {
+        var bare = Take();
+        Poi(450, 450, 2, new(450, 460), new(520, 480), new(600, 600));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        Assert.Single(_settings.PlacedWilderness);
+        Assert.False(StandingGround.HasTails(_settings));
+        Highway(2, new(60, 480), new(980, 480));
+        Keep();
+        Remove(GeneratorStage.Features);
+        Assert.True(_settings.PlacedRoads[0].BuildOrder > _settings.PlacedWilderness[0].Road!.BuildOrder);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
+    /// A highway over the gravel that stayed of a cut road, or a country road with the same paint. The gravel under it comes out with
+    /// its road, whichever goes first.
+    /// </summary>
+    [Theory]
+    [InlineData(RoadType.Asphalt, false)]
+    [InlineData(RoadType.Asphalt, true)]
+    [InlineData(RoadType.Gravel, false)]
+    [InlineData(RoadType.Gravel, true)]
+    public void The_paint_under_a_newer_road_comes_out_with_its_own_road(RoadType type, bool wildFirst)
+    {
+        var bare = Take();
+        Vector2[] line = [new(520, 60), new(520, 980)];
+        void Build() => Run(s =>
+        {
+            s.TouchList(_settings.PlacedRoads, r => r.Clone(), GridRect.Empty);
+            _settings.PlacedRoads.Add(Lay(s, type, 2, line));
+            _settings.Done.Add(GeneratorStage.Highways);
+        });
+        Build();
+        byte[] alone = [.. _world.Roads!.Data];
+        _undo.Undo();
+
+        Poi(750, 520, 6, new(750, 530), new(640, 520), new(450, 520));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        Assert.NotNull(Assert.Single(_settings.PlacedWilderness).Road?.Tail);
+        Keep();
+        Build();
+        if (wildFirst)
+        {
+            Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+            Assert.Empty(_settings.PlacedWilderness);
+            Assert.Equal(alone, _world.Roads!.Data);
+        }
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>Two highways that meet beside the edge, in a project from when the records only had the change of the ground.</summary>
+    [Theory]
+    [InlineData(645)]
+    [InlineData(700)]
+    public void Roads_with_old_records_come_out_exactly(int x)
+    {
+        var bare = Take();
+        Highway(5, new(60, 520), new(980, 520));
+        Highway(3, new(x, 300), new(620, 560));
+        void Cut()
+        {
+            Keep(Box);
+            Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        }
+        Cut();
+        ushort[] cut = [.. _world.Height.Data];
+        _undo.Undo();
+        _undo.Undo();
+        ToOldRecords();
+        Cut();
+        Assert.Equal(2, _settings.PlacedRoads.Count);
+        // The same slopes as with the records of today.
+        Assert.Equal(cut, _world.Height.Data);
+        AssertOutside(Region(), bare);
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>Two cut roads and an area that moves along them, and then goes.</summary>
+    [Fact]
+    public void A_moved_area_cuts_what_was_left_again()
+    {
+        var bare = Take();
+        Highway(6, new(60, 520), new(980, 520));
+        Poi(850, 700, -4, new(850, 710), new(700, 540), new(300, 540));
+        State[] built = [bare, Take()];
+        foreach (var box in new GridRect[] { Box, new(480, 400, 640, 640), new(480, 400, 560, 640), new(540, 500, 900, 600), new(700, 400, 760, 640) })
+        {
+            Keep(box);
+            var region = Region();
+            var before = Take();
+            Run(s => _stages.Remove(GeneratorStage.Highways, s));
+            AssertKept(region, before, [], []);
+            AssertOutside(region, bare);
+            AssertNoNewSteps(region, 0.3f, built);
+        }
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>Roads and POIs in a random order, with cuts and moved areas between them. New ones stay out of the areas.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    [InlineData(5)]
+    [InlineData(6)]
+    public void Any_order_of_building_and_cutting_comes_out_exactly(int seed)
+    {
+        var random = new Random(seed);
+        var bare = Take();
+        List<State> built = [bare];
+        GridRect NewBox()
+        {
+            int x = random.Next(25, 75) * 8, z = random.Next(25, 75) * 8;
+            return new(x, z, x + random.Next(10, 30) * 8, z + random.Next(10, 30) * 8);
+        }
+        Vector2 Point() => new(random.Next(60, 960), random.Next(60, 960));
+        for (int round = 0; round < 6; round++)
+        {
+            var region = Region();
+            for (int i = 0; i < 2; i++)
+            {
+                bool highway = random.Next(2) == 0;
+                if (highway) Highway(random.Next(-6, 9), Point(), Point());
+                else
+                {
+                    var at = Point();
+                    Poi((int)at.X, (int)at.Y, random.Next(-6, 9), at, Point());
+                }
+                byte[][] grounds = highway ? [_settings.PlacedRoads[^1].Ground] : [_settings.PlacedWilderness[^1].Ground, _settings.PlacedWilderness[^1].Road!.Ground];
+                if (region is not null && grounds.SelectMany(GroundRecord.ChangedCells).Any(region.Overlaps)) _undo.Undo();
+                else built.Add(Take());
+            }
+            if (round is 0 or 2 or 4) Keep(NewBox(), NewBox());
+            region = Region();
+            var before = Take();
+            string[] prefabs = PrefabsIn(region);
+            Run(s => _stages.Remove(random.Next(2) == 0 ? GeneratorStage.Highways : GeneratorStage.Wilderness, s));
+            AssertKept(region, before, prefabs, []);
+            AssertNoNewSteps(region, 0.45f, [.. built]);
+        }
+        Keep();
+        foreach (var stage in new[] { GeneratorStage.Wilderness, GeneratorStage.Highways }) Run(s => _stages.Remove(stage, s));
+        AssertWorld(bare, Take());
+        Assert.Empty(_settings.PlacedRoads);
+        Assert.Empty(_settings.PlacedWilderness);
+    }
+
+    [Fact]
+    public void The_distance_to_the_areas_is_exact()
+    {
+        Keep(new(130, 200, 200, 216), new(320, 320, 520, 520), new(900, 1000, 1024, 1024));
+        Run(s =>
+        {
+            GeneratorEditState.Touch(s, _settings);
+            _settings.KeepAreas = [.. _settings.KeepAreas, KeepArea.Outline([new(600, 100), new(800, 140), new(640, 300)])];
+        });
+        var region = Region();
+        var edge = new List<(int X, int Z)>();
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+                if (region.Contains(x, z) && (x == 0 || z == 0 || x == Size - 1 || z == Size - 1 || !region.Contains(x - 1, z) || !region.Contains(x + 1, z)
+                    || !region.Contains(x, z - 1) || !region.Contains(x, z + 1))) edge.Add((x, z));
+        for (int z = 3; z < Size; z += 13)
+            for (int x = 5; x < Size; x += 11)
+            {
+                if (region.Contains(x, z)) continue;
+                int nearest = edge.Min(e => (e.X - x) * (e.X - x) + (e.Z - z) * (e.Z - z));
+                var found = region.Distances.Nearest(x, z);
+                if (nearest >= KeptDistance.Reach * KeptDistance.Reach) Assert.Null(found);
+                else Assert.Equal(nearest, (found!.Value.X - x) * (found.Value.X - x) + (found.Value.Z - z) * (found.Value.Z - z));
+            }
     }
 
     [Fact]
@@ -829,6 +1174,371 @@ public sealed class KeepAreaTests : IDisposable
         AssertWorld(bare, Take());
     }
 
+    // ---- new ground ----
+
+    /// <summary>Stages that can make new ground: the stamps are round hills.</summary>
+    private GeneratorStages TerrainStages()
+    {
+        foreach (string kind in new[] { "plains", "hills", "mountains" })
+            for (int k = 0; k < 3; k++)
+                WriteStamp($"{kind}_0{k}", (x, y) => MathF.Sqrt((x - 64f) * (x - 64) + (y - 64f) * (y - 64)) / 62 is var d && d < 1
+                    ? (40 + 12 * MathF.Sin(x / 11f + k), (1 - d) * (1 + d), 0) : (0, 0, 0));
+        return new(_world, _settings, new(StampLibrary.Load(_dir), _data.Mixer, Library, BiomeTable.Vanilla), _bridges, tunnels: _tunnels);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void New_ground_fades_into_the_areas_with_the_tails_on_it(bool inArea)
+    {
+        var stages = TerrainStages();
+        var options = new TerrainOptions { Seed = 5, BaseHeight = 38, Shape = new() { Kind = LandShapeKind.Island, Seed = 3, LandPercent = 60 } };
+        GridRect? area = inArea ? new GridRect(1, 1, 4, 4) : null;
+        var old = Take();
+        Run(s => stages.Terrain(s, options.Clone(), area));
+        var free = Take();
+        _undo.Undo();
+        Highway(6, new(60, 520), new(980, 520));
+        Poi(850, 700, -4, new(850, 710), new(700, 545), new(300, 545));
+        Keep(Box);
+        var region = Region();
+        var built = Take();
+
+        Run(s => stages.Terrain(s, options.Clone(), area));
+
+        AssertHeld(region, built);
+        AssertNoNewSteps(region, 0.6f, old, free, built);
+        AssertNoNewWalls(region, old, free);
+        var made = Take();
+        ushort[] bare = WithoutTails(region);
+        for (int i = 0; i < Size * Size; i++)
+        {
+            int x = i % Size, z = i / Size;
+            if (region.Contains(x, z)) continue;
+            Assert.Equal(0, made.Roads[i]);
+            float share = region.ShareNear(x, z, TerrainStage.Feather);
+            if (share == 0) Assert.Equal((free.Height[i], free.Water[i]), (made.Height[i], made.Water[i]));
+            // No water needed the ground raised here.
+            else if (!inArea) Assert.InRange(bare[i] - (free.Height[i] + (old.Height[i] - free.Height[i]) * share), -1.01f, 1.01f);
+        }
+
+        _undo.Undo();
+        AssertWorld(built, Take());
+        Assert.Equal(built.Settings, Take().Settings);
+        _undo.Redo();
+        AssertWorld(made, Take());
+        // The cut roads come out of the new ground.
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        Assert.Empty(_settings.PlacedRoads);
+        Assert.Empty(_settings.PlacedWilderness);
+        for (int i = 0; i < Size * Size; i++)
+            if (!region.Contains(i % Size, i / Size)) Assert.True(bare[i] == _world.Height.Data[i], $"The ground differs at {i % Size}, {i / Size}.");
+        AssertNoNewSteps(null, 0.6f, old, free, built);
+    }
+
+    private void AssertHeld(KeptRegion region, State before)
+    {
+        for (int i = 0; i < Size * Size; i++)
+            if (region.Contains(i % Size, i / Size))
+                Assert.True((before.Height[i], before.Water[i], before.Roads[i]) == (_world.Height.Data[i], _world.Water!.Data[i], _world.Roads!.Data[i]),
+                    $"The area changed at {i % Size}, {i / Size}.");
+    }
+
+    /// <summary>Outside the region no water ends in an open wall, where it did not within 2 m in one of <paramref name="others"/>.</summary>
+    private void AssertNoNewWalls(KeptRegion region, params State[] others)
+    {
+        for (int z = 2; z < Size - 3; z++)
+            for (int x = 2; x < Size - 3; x++)
+                foreach (int side in new[] { 1, Size })
+                {
+                    int i = x + z * Size;
+                    if (region.Contains(x, z) && region.Contains((i + side) % Size, (i + side) / Size) || !IsWall(_world.Height.Data, _world.Water!.Data, i, side)) continue;
+                    Assert.True(others.Any(o => Enumerable.Range(0, 25).Any(k => i - 2 - 2 * Size + k % 5 + k / 5 * Size is var n
+                        && (IsWall(o.Height, o.Water, n, 1) || IsWall(o.Height, o.Water, n, Size)))), $"The water ends in a wall at {x}, {z}.");
+                }
+
+        static bool IsWall(ushort[] height, byte[] water, int i, int side)
+        {
+            int j = i + side;
+            return water[i] != water[j] && (water[i] > water[j] ? World.HeightToMetres(height[j]) - 0.5f <= water[i] : World.HeightToMetres(height[i]) - 0.5f <= water[j]);
+        }
+    }
+
+    /// <summary>
+    /// A lake (or a hollow without water) across the east edge of the area, on ground at 45 m, and new ground at
+    /// <paramref name="land"/> m, which is sea at 40 m where it is lower.
+    /// </summary>
+    [Theory]
+    // The new ground would let the lake out, on land and into lower water.
+    [InlineData(true, 30, false, 40)]
+    [InlineData(true, 20, true, 44)]
+    // It is above the lake, or has the same water.
+    [InlineData(true, 48, false, 40)]
+    [InlineData(true, 34, true, 40)]
+    // The sea would run into the hollow.
+    [InlineData(false, 20, true, 0)]
+    [InlineData(false, 38, true, 0)]
+    public void Water_at_the_edge_joins_or_ground_rises_above_it(bool lake, float land, bool sea, byte level)
+    {
+        Ground((x, z) => MathF.Sqrt((x - 640f) * (x - 640) + (z - 520f) * (z - 520)) / 70 is var d && d < 1 ? 45 - 11 * (1 - d * d) : 45);
+        for (int i = 0; i < Size * Size; i++)
+            if (lake && World.HeightToMetres(_world.Height.Data[i]) - 0.5f <= level) _world.Water!.Data[i] = level;
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Run(s =>
+        {
+            GridRect all = new(0, 0, Size, Size);
+            var edge = new KeptEdge(_world, region, all, s);
+            s.Touch(_world.Height, all);
+            s.Touch(_world.Water!, all);
+            Ground((_, _) => land);
+            Array.Clear(_world.Water!.Data);
+            edge.Blend(keepsWater: false, default);
+            // The new coast is 100 m from the area.
+            for (int i = 0; sea && i < Size * Size; i++)
+                if (region.ShareNear(i % Size, i / Size, 100) == 0) _world.Water.Data[i] = 40;
+            edge.JoinWater(40, null, default);
+        });
+
+        AssertHeld(region, before);
+        // The sea goes on to where the old ground is higher.
+        Assert.Equal(sea ? 40 : 0, _world.Water![735, 420]);
+        AssertNoNewWalls(region);
+        AssertNoNewSteps(region, 0.75f, before);
+        for (int i = 0; i < Size * Size; i++)
+            if (region.ShareNear(i % Size, i / Size, TerrainStage.Feather) == 0) Assert.Equal(World.MetresToHeight(land), _world.Height.Data[i]);
+    }
+
+    /// <summary>
+    /// The land beside the lake is just above its water, and the ground outside just below it. So the lake would run along the edge
+    /// to the end of the ground that was raised for it.
+    /// </summary>
+    [Fact]
+    public void Water_does_not_run_along_the_edge_past_the_raised_ground()
+    {
+        Ground((x, z) => MathF.Sqrt((x - 640f) * (x - 640) + (z - 430f) * (z - 430)) / 25 is var d && d < 1 ? 34 + 6.4f * d : x < 640 ? 40.6f : 40.4f);
+        for (int i = 0; i < Size * Size; i++)
+            if (MathF.Sqrt(MathF.Pow(i % Size - 640, 2) + MathF.Pow(i / Size - 430, 2)) < 25) _world.Water!.Data[i] = 40;
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, _) => 30, (_, _) => false);
+
+        AssertHeld(region, before);
+        AssertNoNewWalls(region, before);
+        AssertNoNewSteps(region, 0.75f, before);
+    }
+
+    /// <summary>
+    /// The sea comes in over the low old ground near the area, and there is low dry ground past the end of the blend, or past the end
+    /// of the new ground. The Terrain stage leaves that dry without areas, so a rise keeps the sea away from it.
+    /// </summary>
+    [Theory]
+    [InlineData(Size)]
+    [InlineData(720)]
+    public void The_sea_stays_out_of_low_dry_ground_past_the_blend(int end)
+    {
+        Ground((x, z) => Box.Contains(x, z) ? 45 : 30);
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        float Land(int x, int z) => z < 390 || x is > 640 and < 860 && z is > 450 and < 590 ? 35 : 60;
+        bool IsSea(int x, int z) => z < 390 && (x >= end || region.ShareNear(x, z, TerrainStage.Feather) == 0);
+        GridRect run = new(0, 0, end, Size);
+        Join(region, Land, IsSea, run);
+
+        AssertHeld(region, before);
+        Assert.Equal(40, _world.Water![520, 380]);
+        for (int i = 0; i < Size * Size; i++)
+            if (!run.Contains(i % Size, i / Size) || region.ShareNear(i % Size, i / Size, TerrainStage.Feather) == 0)
+                Assert.Equal((World.MetresToHeight(Land(i % Size, i / Size)), IsSea(i % Size, i / Size) ? 40 : 0), (_world.Height.Data[i], _world.Water.Data[i]));
+        // At the end of an area run, the sea there now has nothing to do with the areas.
+        AssertNoNewWalls(region);
+    }
+
+    /// <summary>
+    /// Past the blend the sea ends in an open wall at low dry ground, and it would run along the raised ground to the dry side. No rise
+    /// can hold that, so the sea leaves the strip there and stays everywhere else.
+    /// </summary>
+    [Fact]
+    public void Sea_that_no_rise_holds_leaves_only_the_strip_beside_the_dry_ground()
+    {
+        Ground((x, z) => Box.Contains(x, z) ? 45 : 30);
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, z) => z < 390 ? 35 : 60, (x, z) => z < 390 && x < 560 && region.ShareNear(x, z, TerrainStage.Feather) == 0);
+
+        AssertHeld(region, before);
+        Assert.Equal(40, _world.Water![450, 300]);
+        int walls = 0;
+        for (int z = 1; z < 390; z++)
+            for (int x = 1; x < Size - 1; x++)
+                if (region.ShareNear(x, z, TerrainStage.Feather) is > 0 and < 1 && _world.Water[x, z] == 40)
+                    foreach (var (sx, sz) in new[] { (x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1) })
+                        if (_world.Water[sx, sz] == 0 && World.HeightToMetres(_world.Height[sx, sz]) - 0.5f <= 40)
+                        {
+                            Assert.False(region.ShareNear(sx, sz, TerrainStage.Feather) == 0, $"The sea ends beside the dry ground at {x}, {z}.");
+                            walls++;
+                        }
+        Assert.InRange(walls, 0, 40);
+    }
+
+    /// <summary>
+    /// The area has a lake at its edge that ends in an open wall inside, and low dry ground beside it. The water runs along the edge
+    /// from the one to the other, under the raised ground: it leaves the dry side, but for the one cell where it has to end.
+    /// </summary>
+    [Fact]
+    public void Water_leaves_the_strip_beside_low_dry_ground_of_the_area()
+    {
+        Ground((x, z) => x < 600 || z is < 440 or > 600 ? 45 : 34);
+        for (int z = 520; z <= 600; z++) _world.Water!.Row(z)[600..Size].Fill(40);
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, _) => 20, (x, z) => region.ShareNear(x, z, 100) == 0);
+
+        AssertHeld(region, before);
+        Assert.Equal(40, _world.Water![640, 560]);
+        for (int z = 440; z < 510; z++) Assert.Equal(0, _world.Water[640, z]);
+        AssertNoNewWalls(region, before);
+        AssertNoNewSteps(region, 0.75f, before);
+    }
+
+    /// <summary>The ground is raised in tiles of 512 m, and very low ground further on has its effect on both sides of a border.</summary>
+    [Fact]
+    public void Raised_ground_has_no_step_where_its_tiles_meet()
+    {
+        Ground((x, z) => MathF.Sqrt((x - 640f) * (x - 640) + (z - 405f) * (z - 405)) / 15 is var d && d < 1 ? 40.6f - 7 * (1 - d * d) : Box.Contains(x, z) ? 45 : 40.6f);
+        for (int i = 0; i < Size * Size; i++) if (World.HeightToMetres(_world.Height.Data[i]) - 0.5f <= 40) _world.Water!.Data[i] = 40;
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, z) => 34 - 33 * Math.Clamp((z - 640) / 60f, 0, 1), (_, _) => false);
+        AssertHeld(region, before);
+        AssertNoNewSteps(region, 0.75f, before);
+    }
+
+    /// <summary>Sea in the areas is not new sea: what it does at the edge has its own rules.</summary>
+    [Fact]
+    public void Only_the_sea_it_may_start_from_spreads()
+    {
+        Ground((_, _) => 30);
+        for (int z = 500; z < 540; z++) _world.Water!.Row(z)[500..640].Fill(40);
+        byte[] before = [.. _world.Water!.Data];
+        GridRect all = new(0, 0, Size, Size);
+        Run(s => LandShapes.SpreadSea(_world.Height, _world.Water, all, 40, s, from: (x, z) => !Box.Contains(x, z)));
+        Assert.Equal(before, _world.Water.Data);
+        Run(s => LandShapes.SpreadSea(_world.Height, _world.Water, all, 40, s, open: (x, z) => z < 600));
+        Assert.Equal((40, 0), (_world.Water[800, 599], _world.Water[800, 600]));
+    }
+
+    /// <summary>With the sea level at 0 there is no sea, and low ground is just low ground.</summary>
+    [Fact]
+    public void Without_a_sea_low_ground_stays_as_it_is()
+    {
+        Ground((x, z) => Box.Contains(x, z) ? 45 : 0.2f);
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, _) => 0.2f, (_, _) => false, seaLevel: 0);
+        Assert.Equal(before.Height, _world.Height.Data);
+        Assert.Equal(before.Water, _world.Water!.Data);
+    }
+
+    /// <summary>New ground in some tiles leaves the lakes in them. One beside the area also stays where the old ground does.</summary>
+    [Fact]
+    public void A_lake_beside_the_area_stays_as_far_as_the_old_ground()
+    {
+        Ground((x, z) => x is >= 640 and < 740 && z is > 480 and < 560 ? 34 : 45);
+        for (int z = 481; z < 560; z++) _world.Water!.Row(z)[640..740].Fill(40);
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (_, _) => 60, (_, _) => false, new(0, 0, 900, Size));
+        for (int x = 640; x < 760; x++)
+            Assert.Equal(x < 740 && World.HeightToMetres(_world.Height[x, 520]) - 0.5f <= 40 ? 40 : 0, _world.Water![x, 520]);
+        Assert.Equal(40, _world.Water![660, 520]);
+        AssertNoNewWalls(region, before);
+    }
+
+    /// <summary>
+    /// A cut road runs along the edge beside a lake, and the new ground is lower than the lake. The ground that holds the lake covers
+    /// the road's slope, so nothing is missing from it when the road is gone, and its far side fades into the ground under the slope.
+    /// </summary>
+    /// <param name="land">The height of the old ground outside, past the lake.</param>
+    [Theory]
+    [InlineData(-4, 520, 45, Size)]
+    [InlineData(-4, 600, 45, Size)]
+    [InlineData(10, 520, 45, Size)]
+    [InlineData(10, 620, 30, Size)]
+    // The slope goes on past the end of an area run.
+    [InlineData(10, 620, 30, 612)]
+    public void Ground_that_holds_water_stays_whole_without_the_road_beside_it(float rise, int z, float land, int end)
+    {
+        Ground((x, z) => MathF.Sqrt((x - 640f) * (x - 640) + (z - 480f) * (z - 480)) / 30 is var d && d < 1
+            ? 45 - 11 * (1 - d * d) : Box.Contains(x, z) ? 45 : 45 + (land - 45) * Math.Clamp((z - 535) / 30f, 0, 1));
+        for (int i = 0; i < 520 * Size; i++) if (World.HeightToMetres(_world.Height.Data[i]) - 0.5f <= 40) _world.Water!.Data[i] = 40;
+        var old = Take();
+        Highway(rise, new(60, z), new(980, z));
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        var region = Region();
+        var before = Take();
+        // It fades out at the end, as the ground of an area run does.
+        Join(region, (x, z) => 12 + (World.HeightToMetres(_world.Height[x, z]) - 12) * Math.Clamp((z - end) / 60f + 1, 0, 1),
+            (_, _) => false, end == Size ? null : new(0, 0, Size, end), lift: true);
+
+        AssertHeld(region, before);
+        AssertNoNewWalls(region, before);
+        AssertNoNewSteps(region, 1, old, before);
+        var made = Take();
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertNoNewWalls(region, before);
+        AssertNoNewSteps(region, 1, old, before);
+        Assert.Equal(made.Water, _world.Water!.Data);
+    }
+
+    /// <summary>
+    /// New ground up to x = 700 makes the bank of a lake there lower, so the lake would run into the area. The rest of the lake is
+    /// past the new ground, so the part on it doesn't dry up.
+    /// </summary>
+    [Fact]
+    public void A_lake_that_goes_on_past_the_new_ground_stays()
+    {
+        static bool IsLake(int x, int z) => x is >= 665 and < 760 && z is > 480 and < 560;
+        static float Old(int x, int z) => z is <= 480 or >= 560 || x >= 760 ? 45 : x < 650 ? 38 : x < 665 ? 40.6f : 35;
+        Ground(Old);
+        for (int i = 0; i < Size * Size; i++) if (IsLake(i % Size, i / Size)) _world.Water!.Data[i] = 40;
+        Keep(Box);
+        var region = Region();
+        var before = Take();
+        Join(region, (x, z) => x < 700 && z is > 480 and < 560 ? 30 : Old(x, z), IsLake, new(0, 0, 700, Size));
+
+        AssertHeld(region, before);
+        Assert.Equal(40, _world.Water![698, 520]);
+        AssertNoNewWalls(region, before);
+    }
+
+    /// <summary>New ground with a sea at 40 m, as the Terrain stage makes it.</summary>
+    /// <param name="run">The cells that get new ground, if not all of them.</param>
+    /// <param name="lift">There are cut roads near.</param>
+    private void Join(KeptRegion region, Func<int, int, float> land, Func<int, int, bool> sea, GridRect? run = null, bool lift = false, byte seaLevel = 40) => Run(s =>
+    {
+        GridRect all = new(0, 0, Size, Size);
+        var tails = lift ? StandingGround.Find(_world, _settings, s, region)!.LiftTails(run ?? all, region) : null;
+        var edge = new KeptEdge(_world, region, run ?? all, s);
+        s.Touch(_world.Height, all);
+        s.Touch(_world.Water!, all);
+        Ground(land);
+        for (int i = 0; i < Size * Size; i++) _world.Water!.Data[i] = (byte)(sea(i % Size, i / Size) ? seaLevel : 0);
+        edge.Blend(keepsWater: run is not null, default);
+        edge.JoinWater(seaLevel, tails, default);
+    });
+
     // ---- what stands across the edge ----
 
     [Fact]
@@ -1070,12 +1780,13 @@ public sealed class KeepAreaTests : IDisposable
     }
 
     /// <summary>
-    /// The outskirts of a Town tool town stand on the bank of an older road. The town stands while the road is cut, and what
-    /// comes out with it is the same as without a Keep area.
+    /// The outskirts of a Town tool town stand on the bank of an older road. The town stands while the road is cut, and later both
+    /// come out exactly.
     /// </summary>
     [Fact]
-    public void An_organic_town_drawn_later_beside_a_cut_comes_out_as_without_the_area()
+    public void An_organic_town_drawn_later_beside_a_cut_comes_out_exactly()
     {
+        var bare = Take();
         Highway(13, new(60, 520), new(645, 520));
         Run(s =>
         {
@@ -1087,27 +1798,24 @@ public sealed class KeepAreaTests : IDisposable
             town.Prefabs = [PlacedPrefab.Of(Add(s, Shop, pad.X0, pad.Z0, 52))];
             _settings.DrawnOutskirts.Add(town);
         });
-        string start = Take().Settings;
-        var without = AllOut();
-        while (Take().Settings != start) _undo.Undo();
         Keep(Box);
         Assert.False(Region().Keeps(_settings.DrawnOutskirts[0]));
-        AssertWorld(without, AllOut());
-
-        State AllOut()
+        var built = Take();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        Assert.Equal(built.Height[687 + 560 * Size], _world.Height[687, 560]);
+        Run(s =>
         {
-            Run(s => _stages.Remove(GeneratorStage.Highways, s));
-            Run(s =>
-            {
-                s.TouchList(_settings.DrawnOutskirts, t => t.Clone(), GridRect.Empty);
-                var town = Assert.Single(_settings.DrawnOutskirts);
-                OutskirtStage.TakeDown(_world, town, s, new GroundTakeDown(_world, Library, s, PlacedGroupSites.Read(_world, Library), standing: null, kept: null));
-                _settings.DrawnOutskirts.Remove(town);
-            });
-            Keep();
-            Run(s => _stages.Remove(GeneratorStage.Highways, s));
-            return Take();
-        }
+            s.TouchList(_settings.DrawnOutskirts, t => t.Clone(), GridRect.Empty);
+            s.TouchList(_world.Prefabs, p => p.Clone(), GridRect.Empty);
+            var town = Assert.Single(_settings.DrawnOutskirts);
+            OutskirtStage.TakeDown(_world, town, s, new GroundTakeDown(_world, Library, s, PlacedGroupSites.Read(_world, Library), standing: null, kept: null,
+                over: StandingGround.Find(_world, _settings, s, null)));
+            _settings.DrawnOutskirts.Remove(town);
+            _world.Prefabs.Clear();
+        });
+        Keep();
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        AssertWorld(bare, Take());
     }
 
     [Fact]
@@ -1277,6 +1985,25 @@ public sealed class KeepAreaTests : IDisposable
         Assert.Equal(JsonSerializer.Serialize(_settings.KeepAreas), JsonSerializer.Serialize(loaded.KeepAreas));
         Assert.Equal(JsonSerializer.Serialize(_settings.PlacedRoads), JsonSerializer.Serialize(loaded.PlacedRoads));
         Assert.Equal(JsonSerializer.Serialize(_settings.PlacedWilderness), JsonSerializer.Serialize(loaded.PlacedWilderness));
+        Assert.NotNull(loaded.PlacedRoads[0].Tail);
+        Assert.NotNull(loaded.PlacedWilderness[0].Road!.Tail);
+    }
+
+    /// <summary>A project from before the tails has none, and a road without one doesn't write any.</summary>
+    [Fact]
+    public void A_road_without_a_tail_saves_none()
+    {
+        Highway(5, new(60, 520), new(980, 520));
+        Poi(850, 470, 2, new(850, 480), new(700, 475), new(560, 470));
+        string without = JsonSerializer.Serialize(_settings);
+        Assert.DoesNotContain("\"Tail\"", without);
+        Assert.DoesNotContain("\"GroundOrder\"", without);
+        Assert.DoesNotContain("\"BuildOrder\"", without);
+        Assert.Null(SaveAndLoad(null).PlacedRoads[0].Tail);
+        Keep(Box);
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        Assert.Contains("\"Tail\"", JsonSerializer.Serialize(_settings));
+        Assert.Null(SaveAndLoad(root => Generator(root)["PlacedRoads"]![0]!.AsObject().Remove("Tail")).PlacedRoads[0].Tail);
     }
 
     [Fact]

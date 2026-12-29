@@ -166,7 +166,7 @@ public partial class MainWindow : Window
         Map.ToolInput += (_, e) => { if (e.Phase == ToolPhase.Up) UpdateRoadEraser(); }; // after _tools has ended the stroke
         _prefabTools = new PrefabToolController(Map, _vm, _edits) { StoredPrefabs = () => _projectSettings.PrefabFacts };
         BridgeOwners CurrentBridges() => new(_projectSettings.Bridges, _projectSettings.Generator?.PlacedRoads);
-        _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges };
+        _townTools = new TownToolController(Map, _vm, _edits) { Bridges = CurrentBridges, Tunnels = () => _projectSettings.Tunnels };
         _mountainRangeTools = new MountainRangeToolController(Map, _vm, _edits)
         {
             StoredPrefabs = () => _projectSettings.PrefabFacts,

@@ -559,8 +559,10 @@ public static class LandShapes
         water == 0 && height / 257f - 0.5f <= seaLevel;
 
     /// <summary>Spreads existing sea water into adjoining low ground within the run region.</summary>
+    /// <param name="open">Where it can spread to, if not everywhere.</param>
+    /// <param name="from">The sea that can spread, if not all of it.</param>
     internal static void SpreadSea(Grid<ushort> height, Grid<byte> water, GridRect region, byte seaLevel,
-        EditSession? session = null, CancellationToken cancel = default)
+        EditSession? session = null, CancellationToken cancel = default, Func<int, int, bool>? open = null, Func<int, int, bool>? from = null)
     {
         if (region.IsEmpty || seaLevel == 0) return;
         int width = water.Width;
@@ -582,10 +584,10 @@ public static class LandShapes
             {
                 if (!CanFlood(ground[cell], levels[cell], seaLevel)) continue;
                 // Sea just outside an area run's region seeds it too; only cells inside the region change.
-                if (!(x > 0 && levels[cell - 1] == seaLevel
-                    || x + 1 < width && levels[cell + 1] == seaLevel
-                    || z > 0 && levels[cell - width] == seaLevel
-                    || z + 1 < water.Height && levels[cell + width] == seaLevel)) continue;
+                if (!(x > 0 && IsSea(x - 1, z)
+                    || x + 1 < width && IsSea(x + 1, z)
+                    || z > 0 && IsSea(x, z - 1)
+                    || z + 1 < water.Height && IsSea(x, z + 1))) continue;
 
                 Flood(x, z, cell);
                 while (frontier.TryDequeue(out int next))
@@ -600,9 +602,11 @@ public static class LandShapes
             }
         }
 
+        bool IsSea(int x, int z) => levels[x + z * width] == seaLevel && from?.Invoke(x, z) != false;
+
         void Flood(int x, int z, int cell)
         {
-            if (!CanFlood(ground[cell], levels[cell], seaLevel)) return;
+            if (!CanFlood(ground[cell], levels[cell], seaLevel) || open?.Invoke(x, z) == false) return;
             int tx = x / tile, tz = z / tile;
             int block = tx + tz * tilesAcross;
             if (!touched[block])

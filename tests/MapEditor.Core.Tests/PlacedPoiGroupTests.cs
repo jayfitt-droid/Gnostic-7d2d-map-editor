@@ -494,7 +494,7 @@ public sealed class PlacedPoiGroupTests
             GroundCaptures.Run(captures =>
             {
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
-                new RoadLayer(world, Library, s, captures).Lay(road, path, line, Enumerable.Repeat(48f, line.Count).ToArray());
+                new RoadLayer(world, Library, s, captures, BuildCounter.None).Lay(road, path, line, Enumerable.Repeat(48f, line.Count).ToArray());
                 return road;
             });
             if (wilderness)
@@ -1107,7 +1107,7 @@ public sealed class PlacedPoiGroupTests
         GroundCaptures.Run(captures =>
         {
             var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
-            new RoadLayer(world, Library, session, captures).Lay(road, path, line, Enumerable.Repeat(level, line.Count).ToArray());
+            new RoadLayer(world, Library, session, captures, BuildCounter.None).Lay(road, path, line, Enumerable.Repeat(level, line.Count).ToArray());
             return road;
         });
         settings.PlacedRoads.Add(road);

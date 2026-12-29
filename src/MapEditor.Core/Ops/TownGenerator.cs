@@ -1574,11 +1574,12 @@ public static class TownGenerator
     /// flattens every tile to the town's level, adds the prefabs and grades the link roads. The ground it levels stays
     /// when the generated roads and <paramref name="wilderness"/> POIs or the tool <paramref name="bridges"/> that were
     /// there first come down later, also after the town is deleted (#841). With planned outskirts, the link roads are left
-    /// to <see cref="Outskirts.OutskirtStage.BuildDrawn"/>.
+    /// to <see cref="Outskirts.OutskirtStage.BuildDrawn"/>. <paramref name="stages"/> has the roads that a Keep area cut on an
+    /// organic town that goes: what is left of them outside the area follows the ground.
     /// Returns the area changed.
     /// </summary>
     public static GridRect Apply(World world, PrefabLibrary library, TownPlan plan, EditSession session,
-        BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null)
+        BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null, GeneratorSettings? stages = null)
     {
         if (plan.Tiles.Count == 0) return GridRect.Empty;
         var sites = PlacedGroupSites.Read(world, library);
@@ -1592,17 +1593,20 @@ public static class TownGenerator
         var removed = plan.Removed.ToHashSet();
         var prefabArea = plan.Removed.Aggregate(bounds, (r, p) => r.Union(PrefabPlacer.Footprint(world, p, library)));
         session.TouchList(world.Prefabs, p => p.Clone(), prefabArea.Clamp(world.Size, world.Size));
-        var kept = plan.Replaced.Count == 0 ? null : KeptGround.Find(world, library, plan.Replaced.Select(o => o.Ground), removed,
-            new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).SelectMany(l => l.Grounds));
+        var over = stages is null || plan.Replaced.Count == 0 ? null : StandingGround.Find(world, stages, session, region: null);
+        // With an order, the records of the roads and POIs follow the slopes. Those of a tool bridge never do.
+        var pinned = over is null ? new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).SelectMany(l => l.Grounds)
+            : bridges?.ToolList?.SelectMany(b => b.Grounds);
+        var kept = plan.Replaced.Count == 0 ? null : KeptGround.Find(world, library, plan.Replaced.Select(o => o.Ground), removed, pinned, sloped: over?.WithSlopes(library));
 
         // A replaced organic town leaves the ground and roads as they were before its streets, the newest first. Its prefabs go
         // after that: a ramp built beside them has no bank under them.
-        var ground = plan.Replaced.Count == 0 ? null : new GroundTakeDown(world, library, session, sites, bridges?.ToolList, kept, leaving: removed);
+        var ground = plan.Replaced.Count == 0 ? null : new GroundTakeDown(world, library, session, sites, bridges?.ToolList, kept, leaving: removed, over: over);
         var fill = plan.Replaced.Count > 0 && plan.Features is { } features
             ? FeatureStage.FillAfterTakeDown(world, features.Placed, () => [.. plan.Replaced.Select(o => o.Ground)], features.Stamps, session, sites) : null;
         foreach (var old in plan.Replaced.Reverse())
         {
-            ground!.Restore(old.Ground);
+            ground!.TakeOut(old);
             changed = changed.Union(Outskirts.OutskirtStage.Reach(old.Area).Clamp(world.Size, world.Size));
         }
         ground?.Level();

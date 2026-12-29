@@ -10,8 +10,8 @@ namespace MapEditor.Core.Generate;
 /// <summary>
 /// The cells that one stage edit leaves as they are (#1006): the Keep areas, and everything built that reaches into them, whole.
 /// Find it before the first take-down. A road never makes it larger: roads, and the ground of wilderness POIs that stand outside,
-/// are cut at the edge (<see cref="GroundTakeDown.RestoreOutside"/>). Everything else is either wholly in it or has changed
-/// nothing in it, so no record outside it lies over or under one inside. A road that is cut can leave a step beside the edge (#1006).
+/// are cut at the edge (<see cref="GroundTakeDown.TakeOut(IOrderedGround, GroundTakeDown.Cut)"/>). Everything else is either wholly in it or has changed
+/// nothing in it, so no record outside it lies over or under one inside.
 /// </summary>
 internal sealed class KeptRegion
 {
@@ -40,7 +40,7 @@ internal sealed class KeptRegion
     /// </summary>
     /// <param name="rebuilds">The edit takes the tool bridges down and builds them again, so their new ramps count too.</param>
     internal static KeptRegion? Find(World world, GeneratorSettings settings, List<PlacedBridge>? bridges, PrefabLibrary library, StampLibrary stamps,
-        bool rebuilds, GridRect? newGround = null)
+        bool rebuilds, GridRect? newGround = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         if (settings.KeepAreas.Count == 0) return null;
         var region = new KeptRegion(world.Size);
@@ -55,7 +55,7 @@ internal sealed class KeptRegion
         if (!any) return null;
 
         // What joins can reach something else that has to join too.
-        var open = ItemsIn(world, settings, bridges, library, stamps, rebuilds, newGround).ToList();
+        var open = ItemsIn(world, settings, bridges, tunnels ?? [], library, stamps, rebuilds, newGround).ToList();
         for (bool grown = true; grown;)
         {
             grown = false;
@@ -93,8 +93,8 @@ internal sealed class KeptRegion
         }
     }
 
-    private static IEnumerable<Item> ItemsIn(World world, GeneratorSettings settings, List<PlacedBridge>? bridges, PrefabLibrary library, StampLibrary stamps,
-        bool rebuilds, GridRect? newGround)
+    private static IEnumerable<Item> ItemsIn(World world, GeneratorSettings settings, List<PlacedBridge>? bridges, IReadOnlyList<PlacedTunnel> tunnels,
+        PrefabLibrary library, StampLibrary stamps, bool rebuilds, GridRect? newGround)
     {
         // Loose prefabs, also those of the items below, so that nothing in the region stands half in it.
         foreach (var prefab in world.Prefabs.Where(p => p.Group is null))
@@ -109,10 +109,10 @@ internal sealed class KeptRegion
         {
             var cells = site.TileCells.ToHashSet();
             var own = tiles.Where(t => cells.Contains(((t.X0 + t.X1) / 2 / TownSiteStage.Cell, (t.Z0 + t.Z1) / 2 / TownSiteStage.Cell)));
-            yield return Item.Of(site, [.. own, .. site.Outskirts is { } outskirts ? AreaOf(outskirts) : []], site.Outskirts is { } built ? [built.Ground] : []);
+            yield return Item.Of(site, [.. own, .. site.Outskirts is { } outskirts ? AreaOf(outskirts) : []], site.Outskirts is { } built ? [built.Ground, built.Tail ?? []] : []);
         }
         foreach (var town in OutskirtStage.Standing(world, library, settings.DrawnOutskirts))
-            yield return Item.Of(town, [.. tiles.Where(town.Owns), .. AreaOf(town)], town.Ground);
+            yield return Item.Of(town, [.. tiles.Where(town.Owns), .. AreaOf(town)], town.Ground, town.Tail ?? []);
 
         foreach (var group in world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!))
             yield return Item.Of(group.Key, [.. PlacedGroupSites.For(world, library, group).Rectangles()], group.Key.GroundRecord);
@@ -143,11 +143,14 @@ internal sealed class KeptRegion
         foreach (var road in settings.PlacedRoads.Where(r => r.Kind == HighwayKind.Bridge))
             yield return Item.Of(road, [.. new BridgeOwners([], [road]).Areas(world, library)], road.Ground);
 
+        // No stage takes a tunnel down, but new ground takes its pieces as loose prefabs, and only those outside.
+        foreach (var tunnel in tunnels) yield return Item.Of(tunnel, [.. new TunnelLayout(tunnel).Boxes.Select(b => b.Cells)], tunnel.Grounds);
+
         // A POI outside goes, and leaves its bank in the region. A POI in the region keeps the ground round it too.
         foreach (var poi in settings.PlacedWilderness.Where(p => p.Drawn && p.Prefabs.Count > 0))
         {
             var footprints = Footprints(poi.Prefabs);
-            yield return Item.Of(poi, footprints, poi.Ground) with { Touching = () => footprints };
+            yield return Item.Of(poi, footprints, poi.Ground, poi.Tail ?? []) with { Touching = () => footprints };
         }
 
         GridRect[] AreaOf(TownOutskirts outskirts) => [outskirts.Area, .. Footprints(outskirts.Prefabs)];
@@ -167,6 +170,27 @@ internal sealed class KeptRegion
 
     internal bool Contains(World world, SpawnPoint spawn) =>
         Contains(world.WorldToGrid((int)MathF.Floor(spawn.X)), world.WorldToGrid((int)MathF.Floor(spawn.Z)));
+
+    /// <summary>How far each cell near the areas is from them. Worked out once, when something first needs it.</summary>
+    internal KeptDistance Distances => _distances ??= new(_blocks, _across);
+    private KeptDistance? _distances;
+
+    /// <summary>1 in the areas, easing to 0 at <paramref name="reach"/> metres outside them (at most <see cref="KeptDistance.Reach"/>).</summary>
+    internal float ShareNear(int x, int z, int reach)
+    {
+        if (Contains(x, z)) return 1;
+        if (Distances.Nearest(x, z) is not var (nx, nz)) return 0;
+        float t = 1 - MathF.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z)) / reach;
+        return t <= 0 ? 0 : t * t * (3 - 2 * t);
+    }
+
+    /// <summary>The 64 m blocks with cells in the areas or in reach of <see cref="Distances"/>.</summary>
+    internal IEnumerable<GridRect> BlocksNear()
+    {
+        for (int b = 0; b < _blocks.Length; b++)
+            if (_blocks[b] is not null || Distances.Has(b))
+                yield return new GridRect(b % _across, b / _across, b % _across + 1, b / _across + 1).Scale(Block).Clamp(_size, _size);
+    }
 
     internal bool Overlaps(GridRect rect)
     {

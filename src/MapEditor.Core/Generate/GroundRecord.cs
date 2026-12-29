@@ -118,7 +118,7 @@ internal static class GroundRecord
         if (generator?.PlacedRoads is { Count: > 0 } roads)
         {
             session.TouchList(roads, road => road.Clone(), fullWorld);
-            foreach (var road in roads) road.Ground = WithoutHeights(world, road.Ground);
+            foreach (var road in roads) Forget(road);
         }
 
         if (generator?.PlacedWilderness is { Count: > 0 } pois)
@@ -126,8 +126,8 @@ internal static class GroundRecord
             session.TouchList(pois, poi => poi.Clone(), fullWorld);
             foreach (var poi in pois)
             {
-                poi.Ground = WithoutHeights(world, poi.Ground);
-                if (poi.Road is { } road) road.Ground = WithoutHeights(world, road.Ground);
+                Forget(poi);
+                if (poi.Road is { } road) Forget(road);
             }
         }
 
@@ -135,13 +135,13 @@ internal static class GroundRecord
         {
             session.TouchList(sites, site => site.Clone(), fullWorld);
             foreach (var site in sites)
-                if (site.Outskirts is { } outskirts) outskirts.Ground = WithoutHeights(world, outskirts.Ground);
+                if (site.Outskirts is { } outskirts) Forget(outskirts);
         }
 
         if (generator?.DrawnOutskirts is { Count: > 0 } drawn)
         {
             session.TouchList(drawn, outskirts => outskirts.Clone(), fullWorld);
-            foreach (var outskirts in drawn) outskirts.Ground = WithoutHeights(world, outskirts.Ground);
+            foreach (var outskirts in drawn) Forget(outskirts);
         }
 
         if (bridges is { Count: > 0 })
@@ -151,6 +151,8 @@ internal static class GroundRecord
                 for (int i = 0; i < bridge.Grounds.Count; i++)
                     bridge.Grounds[i] = WithoutHeights(world, bridge.Grounds[i]);
         }
+
+        void Forget(IOrderedGround piece) => (piece.Ground, piece.Tail) = (WithoutHeights(world, piece.Ground), null);
     }
 
     /// <summary>
@@ -411,21 +413,143 @@ internal static class GroundRecord
         }
     }
 
+    /// <summary>Whether a record has cells, and all of them are in <paramref name="region"/>.</summary>
+    internal static bool LiesIn(byte[] ground, KeptRegion region) => ground.Length > 0 && region.Overlaps(BoundsOf(ground))
+        && ReadRuns(ground).All(run => region.Runs(run.Z, run.X0, run.X0 + run.Count).All(r => r.Kept));
+
+    /// <summary>Whether a record has a cell in <paramref name="region"/>.</summary>
+    internal static bool ReachesInto(byte[] ground, KeptRegion region) => region.Overlaps(BoundsOf(ground))
+        && ReadRuns(ground).Any(run => region.Overlaps(new(run.X0, run.Z, run.X0 + run.Count, run.Z + 1)));
+
     /// <summary>
-    /// Cuts a record at the edge of <paramref name="region"/>. A part without cells is empty, and a record that lies wholly on
-    /// one side comes back as it is.
+    /// Cuts what a road or POI changed at the edge of <paramref name="region"/>: the part inside, the tail that is left outside, and
+    /// the change that takes the rest off the ground (what each cell becomes, and what the record left there). The tail is the change
+    /// of the cell, less and less of it up to <see cref="StandingGround.TailLength"/> metres from the region, and none of the paint.
+    /// Without <paramref name="tails"/> all the ground outside comes back. <paramref name="tail"/> is what an earlier cut left.
     /// </summary>
-    internal static (byte[] Inside, byte[] Outside) Split(byte[] ground, KeptRegion region)
+    internal static (List<GroundRun> Inside, List<GroundRun> Tail, List<GroundRun> Change) Cut(World world, byte[] ground, byte[]? tail, KeptRegion? region, bool tails)
     {
-        if (ground.Length == 0 || !region.Overlaps(BoundsOf(ground))) return ([], ground);
-        List<GroundRun> inside = [], outside = [];
-        foreach (var run in ReadRuns(ground))
+        List<GroundRun> inside = [], outside = [], change = [];
+        foreach (var run in ReadRuns(tail ?? []).Concat(ReadRuns(ground)))
         {
             int width = run.Values.Length / run.Count;
-            foreach (var (x0, x1, kept) in region.Runs(run.Z, run.X0, run.X0 + run.Count))
+            foreach (var (x0, x1, kept) in region?.Runs(run.Z, run.X0, run.X0 + run.Count) ?? [(run.X0, run.X0 + run.Count, false)])
                 (kept ? inside : outside).Add(run with { X0 = x0, Count = x1 - x0, Values = run.Values[((x0 - run.X0) * width)..((x1 - run.X0) * width)] });
         }
-        return inside.Count == 0 ? ([], ground) : outside.Count == 0 ? (ground, []) : (WriteRuns(inside), WriteRuns(outside));
+
+        // By cell: the ground without the road, what the road made of it, and the height of the tail.
+        var cells = new Dictionary<int, (int Before, int After, int Tail)>();
+        foreach (var run in outside)
+        {
+            if (run.Kind != 4)
+            {
+                change.Add(run);
+                continue;
+            }
+            var values = new int[2 * run.Count];
+            for (int i = 0; i < run.Count; i++)
+            {
+                int x = run.X0 + i, key = x + run.Z * world.Size;
+                int before = run.Values[2 * i], after = run.Values[2 * i + 1];
+                float share = !tails ? 0 : region!.ShareNear(x, run.Z, StandingGround.TailLength);
+                if (share > 0)
+                {
+                    // The first of two entries for a cell is the newer one, so the second goes on from it.
+                    bool first = !cells.TryGetValue(key, out var cell);
+                    if (!first && cell.Before != after) (before, after) = (cell.Tail, cell.Tail);
+                    else
+                    {
+                        int top = first ? after : cell.After, height = before + (int)MathF.Round((top - before) * share);
+                        cells[key] = (before, top, height);
+                        (before, after) = (height, first ? after : cell.Tail);
+                    }
+                }
+                (values[2 * i], values[2 * i + 1]) = (before, after);
+            }
+            change.Add(new(4, run.Z, run.X0, run.Count, values));
+        }
+        var rest = cells.Where(c => c.Value.Before != c.Value.Tail)
+            .Select(c => new GroundRun(4, c.Key / world.Size, c.Key % world.Size, 1, [c.Value.Before, c.Value.Tail])).ToList();
+        return (inside, Joined(rest), change);
+    }
+
+    /// <summary>Whether a record is from before project format 7, with only the change of a height and the paint from before.</summary>
+    internal static bool IsOld(byte[] ground) => ReadRuns(ground).Any(run => !HasAfter(run.Kind));
+
+    /// <summary>
+    /// What <see cref="IsOld"/> records hold is not enough once something under them or over them goes first (#1006). Gives
+    /// <paramref name="records"/>, the newest first, with the before and after of each cell, from the ground as it is now.
+    /// <paramref name="newer"/> has every record made after them. It is best the newest first, but their order isn't always known: at each cell, the
+    /// one that left the height or paint there comes off next.
+    /// </summary>
+    internal static List<byte[]> WithBeforeAndAfter(World world, IEnumerable<byte[]> newer, List<byte[]> records)
+    {
+        Dictionary<int, int> heights = [], paint = [];
+        foreach (var run in records.SelectMany(ReadRuns).Where(run => !HasAfter(run.Kind)))
+            for (int x = run.X0; x < run.X0 + run.Count; x++)
+                if (IsRoad(run.Kind)) paint[x + run.Z * world.Size] = world.Roads?[x, run.Z] ?? 0;
+                else heights[x + run.Z * world.Size] = world.Height[x, run.Z];
+        if (heights.Count + paint.Count == 0) return records;
+
+        var all = newer.ToList();
+        Dictionary<int, List<(int Before, int After)>> onHeights = [], onPaint = [];
+        foreach (var run in all.Where(r => !IsOld(r)).SelectMany(ReadRuns).Where(run => run.Kind is 4 or 5))
+        {
+            var (now, on) = run.Kind == 4 ? (heights, onHeights) : (paint, onPaint);
+            for (int i = 0; i < run.Count; i++)
+            {
+                int key = run.X0 + i + run.Z * world.Size, before = run.Values[2 * i], after = run.Values[2 * i + 1];
+                if (before == after || !now.ContainsKey(key)) continue;
+                if (!on.TryGetValue(key, out var changes)) on[key] = changes = [];
+                changes.Add((before, after));
+            }
+        }
+        foreach (var (now, on) in new[] { (heights, onHeights), (paint, onPaint) })
+            foreach (var (key, changes) in on)
+                while (changes.FindIndex(c => c.After == now[key]) is >= 0 and var top)
+                {
+                    now[key] = changes[top].Before;
+                    changes.RemoveAt(top);
+                }
+        // A tool bridge can be as old as the roads.
+        foreach (var record in all.Where(IsOld)) TakeOff(record);
+        return [.. records.Select(TakeOff)];
+
+        byte[] TakeOff(byte[] record)
+        {
+            bool old = false;
+            var runs = new List<GroundRun>();
+            foreach (var run in ReadRuns(record))
+            {
+                var now = IsHeight(run.Kind) ? heights : paint;
+                var values = HasAfter(run.Kind) ? run.Values : new int[2 * run.Count];
+                for (int i = 0; run.Kind != 6 && i < run.Count; i++)
+                {
+                    int key = run.X0 + i + run.Z * world.Size;
+                    if (!now.TryGetValue(key, out int after)) continue;
+                    if (!HasAfter(run.Kind))
+                        (values[2 * i], values[2 * i + 1]) = (IsRoad(run.Kind) ? run.Values[i] : Math.Clamp(after + run.Values[i], 0, ushort.MaxValue), after);
+                    if (values[2 * i + 1] == after) now[key] = values[2 * i];
+                }
+                old |= !HasAfter(run.Kind);
+                runs.Add(HasAfter(run.Kind) ? run : run with { Kind = (byte)(IsRoad(run.Kind) ? 5 : 4), Values = values });
+            }
+            return old ? WriteRuns(runs) : record;
+        }
+    }
+
+    /// <summary>Entries of one cell each as runs, in the order of the cells.</summary>
+    internal static List<GroundRun> Joined(List<GroundRun> cells)
+    {
+        var runs = new List<GroundRun>();
+        var sorted = cells.OrderBy(c => c.Z).ThenBy(c => c.X0).ToList();
+        for (int i = 0; i < sorted.Count;)
+        {
+            int start = i++;
+            while (i < sorted.Count && sorted[i].Kind == sorted[start].Kind && sorted[i].Z == sorted[start].Z && sorted[i].X0 == sorted[i - 1].X0 + 1) i++;
+            runs.Add(sorted[start] with { Count = i - start, Values = [.. sorted[start..i].SelectMany(c => c.Values)] });
+        }
+        return runs;
     }
 
     /// <summary>What a record changed inside <paramref name="areas"/>: each cell's height (x + z * <paramref name="size"/>) before and after.</summary>
@@ -969,7 +1093,7 @@ internal static class GroundRecord
     /// <summary>One run of a ground record, read whole: kinds 4 and 5 hold each cell's before and after in turn, the legacy kinds one value.</summary>
     internal sealed record GroundRun(byte Kind, int Z, int X0, int Count, int[] Values);
 
-    private static IEnumerable<GroundRun> ReadRuns(byte[] ground)
+    internal static IEnumerable<GroundRun> ReadRuns(byte[] ground)
     {
         if (ground.Length == 0) yield break;
         using var r = new BinaryReader(new BufferedStream(new DeflateStream(new MemoryStream(ground), CompressionMode.Decompress)));
@@ -983,7 +1107,7 @@ internal static class GroundRecord
         }
     }
 
-    private static byte[] WriteRuns(IEnumerable<GroundRun> runs)
+    internal static byte[] WriteRuns(IEnumerable<GroundRun> runs)
     {
         using var ms = new MemoryStream();
         using (var w = new BinaryWriter(new DeflateStream(ms, CompressionLevel.Optimal, leaveOpen: true)))

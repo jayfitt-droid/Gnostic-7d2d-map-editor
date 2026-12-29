@@ -25,9 +25,11 @@ internal static class FeatureGround
 
     /// <summary>
     /// A ground record of something that can stand on a feature. <paramref name="Owner"/> is the wilderness POI or the organic
-    /// town whose prefabs stand on the record's own ground. A POI's road has none.
+    /// town whose prefabs stand on the record's own ground, or the one with these slopes. A POI's road has none.
+    /// <paramref name="Slopes"/> is where a new slope beside those prefabs goes. In a project without a saved order that is null, and
+    /// the slope goes in the record itself.
     /// </summary>
-    private sealed record Layer(Func<byte[]> Read, Action<byte[], EditSession> Write, object? Owner = null);
+    private sealed record Layer(Func<byte[]> Read, Action<byte[], EditSession> Write, object? Owner = null, Layer? Slopes = null, bool IsTail = false);
 
     /// <summary>
     /// Everything with a ground record, newest first, in the order the stages take it down: the tool bridges (built again at the
@@ -50,63 +52,48 @@ internal static class FeatureGround
             }
         if (stages is null) return layers;
 
-        var pois = stages.PlacedWilderness;
-        var drawn = pois.Where(p => p.Drawn).ToList();
-        layers.AddRange(drawn.Select(p => (p.Order, Layer: new Layer(() => p.Ground, (ground, session) =>
-            {
-                session.TouchList(pois, x => x.Clone(), GridRect.Empty);
-                p.Ground = ground;
-            }, p)))
-            .Concat(drawn.Where(p => p.Road is not null).Select(p => (Order: p.RoadOrder, Layer: new Layer(() => p.Road!.Ground, (ground, session) =>
-            {
-                session.TouchList(pois, x => x.Clone(), GridRect.Empty);
-                p.Road!.Ground = ground;
-            }))))
-            .OrderByDescending(l => l.Order).Select(l => l.Layer));
-
-        var roads = stages.PlacedRoads;
-        layers.AddRange(Enumerable.Reverse(roads).Select(road => new Layer(() => road.Ground, (ground, session) =>
+        bool ordered = StandingGround.HasOrder(stages);
+        foreach (var item in StandingGround.NewestFirst(stages))
         {
-            session.TouchList(roads, r => r.Clone(), GridRect.Empty);
-            road.Ground = ground;
-        })));
-
-        var drawnTowns = stages.DrawnOutskirts;
-        layers.AddRange(Enumerable.Reverse(drawnTowns).Select(town => new Layer(() => town.Ground, (ground, session) =>
-        {
-            session.TouchList(drawnTowns, t => t.Clone(), GridRect.Empty);
-            town.Ground = ground;
-        }, town)));
-        var sites = stages.Sites;
-        layers.AddRange(Enumerable.Reverse(sites).Select(s => s.Outskirts).OfType<TownOutskirts>().Select(town => new Layer(() => town.Ground, (ground, session) =>
-        {
-            session.TouchList(sites, s => s.Clone(), GridRect.Empty);
-            town.Ground = ground;
-        }, town)));
+            var owner = item is HighwayRoad ? null : item;
+            var tail = new Layer(() => item.Tail ?? [], (ground, session) => Replace(session, () => item.Tail = ground), owner, IsTail: true);
+            if (item.Tail is not null) layers.Add(tail);
+            layers.Add(new(() => item.Ground, (ground, session) => Replace(session, () => item.Ground = ground), owner, ordered ? tail : null));
+        }
         return layers;
+
+        void Replace(EditSession session, Action write)
+        {
+            StandingGround.Touch(stages, session);
+            write();
+        }
     }
 
+    /// <summary>The layers, with the organic towns in their places in a project without a saved order.</summary>
+    private static List<Layer> InOrder(List<Layer> layers, GeneratorSettings? stages, IReadOnlyList<GridRect> reaches, int size) =>
+        stages is not null && StandingGround.HasOrder(stages) ? layers : InOrder(layers, l => l.Read(), l => l.Owner is TownOutskirts, reaches, size);
+
     /// <summary>
-    /// The layers with each organic town moved in front of the ones it was built on. The records tell: the newer one found the
-    /// heights that the older one left.
+    /// The items, the newest first, with each organic town moved in front of the ones it was built on. The records tell: the newer
+    /// one found the heights that the older one left.
     /// </summary>
-    private static List<Layer> InOrder(List<Layer> layers, IReadOnlyList<GridRect> reaches, int size)
+    internal static List<T> InOrder<T>(List<T> items, Func<T, byte[]> read, Func<T, bool> isTown, IReadOnlyList<GridRect> reaches, int size)
     {
-        var ordered = layers.Where(l => l.Owner is not TownOutskirts).ToList();
+        var ordered = items.Where(i => !isTown(i)).ToList();
         // The oldest first, so that each finds the older towns it was built on in their places.
-        foreach (var town in layers.Where(l => l.Owner is TownOutskirts).Reverse())
+        foreach (var town in items.Where(isTown).Reverse())
         {
-            var ground = town.Read();
+            var ground = read(town);
             int older = -1;
             if (IsOn(ground, reaches))
             {
                 var bounds = GroundRecord.BoundsOf(ground);
                 var heights = new Lazy<Dictionary<int, (int Before, int After)>>(() => GroundRecord.HeightsIn(ground, reaches, size));
-                older = ordered.FindIndex(l => l.Read() is var other && IsOn(other, reaches) && IsOn(other, [bounds])
+                older = ordered.FindIndex(i => read(i) is var other && IsOn(other, reaches) && IsOn(other, [bounds])
                     && GroundRecord.IsBuiltOn(heights.Value, other, size));
             }
             // With nothing to tell, it is older than all but the towns before it.
-            ordered.Insert(older < 0 ? ordered.FindLastIndex(l => l.Owner is not TownOutskirts) + 1 : older, town);
+            ordered.Insert(older < 0 ? ordered.FindLastIndex(i => !isTown(i)) + 1 : older, town);
         }
         return ordered;
     }
@@ -132,7 +119,7 @@ internal static class FeatureGround
             draw();
             return;
         }
-        layers = InOrder(layers, reaches, world.Size);
+        layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, draw, heightsOnly: true));
         var tooLow = new Dictionary<int, int>();
         if (MoveRecords(world, change, layers, [], reaches, session, tooLow, floor)) return;
@@ -165,7 +152,7 @@ internal static class FeatureGround
             edit();
             return;
         }
-        layers = InOrder(layers, reaches, world.Size);
+        layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, edit, heightsOnly: true));
         MoveRecords(world, change, layers, [], reaches, session);
     }
@@ -192,7 +179,7 @@ internal static class FeatureGround
             return;
         }
 
-        layers = InOrder(layers, reaches, world.Size);
+        layers = InOrder(layers, stages, reaches, world.Size);
         var change = new Change(world, GroundRecord.SnapshotBeforeAfter(world, reaches, putBack, heightsOnly: true));
         foreach (var s in standing.Where(s => s.Owner is null)) Hold(world, change, s, null);
         // The cells a POI holds back, with the height they have without the POIs.
@@ -437,7 +424,8 @@ internal static class FeatureGround
     /// <summary>
     /// The records were made on the ground as it was before the features went in or came out. They now put back the ground as it
     /// is since. A POI's slope over <paramref name="held"/> cells goes when the POI does: cells its own record doesn't have are
-    /// added to it, what was built on it later keeps the slope, and what is older gets the ground without it.
+    /// added to it (or to its slopes, see <see cref="Layer"/>), what was built on it later keeps the slope, and what is older gets the
+    /// ground without it.
     /// With <paramref name="tooLow"/>, nothing is written if a record would put back ground below <paramref name="floor"/>: it then has those cells and
     /// how far below, and the result is false.
     /// </summary>
@@ -448,16 +436,18 @@ internal static class FeatureGround
         var updates = new List<(Layer Layer, byte[] Ground)>();
         var slopes = held.ToLookup(c => c.Value.Owner, c => c.Key);
         var under = new Dictionary<int, GroundRecord.MovedCell>();
-        var reached = new HashSet<object>();
+        // The POIs and towns whose records had their turn, with the cells that moved in them.
+        var reached = new Dictionary<object, HashSet<int>>();
+        var more = new List<(Layer Slopes, List<GroundRecord.EasedCell> Cells)>();
         foreach (var layer in layers)
         {
             var ground = layer.Read();
-            var moved = layer.Owner is null ? null : new HashSet<int>();
-            if (layer.Owner is not null) reached.Add(layer.Owner);
+            HashSet<int>? moved = null;
+            if (layer.Owner is not null && !reached.TryGetValue(layer.Owner, out moved)) reached[layer.Owner] = moved = [];
             var updated = IsOn(ground, reaches) ? GroundRecord.MoveHeights(ground, world.Size, under, HeightsAt, moved, tooLow, floor) : ground;
 
             var added = new List<GroundRecord.EasedCell>();
-            foreach (int key in (layer.Owner is null ? [] : slopes[layer.Owner]).Where(key => !moved!.Contains(key)).Order())
+            foreach (int key in (layer.Owner is null || layer.IsTail ? [] : slopes[layer.Owner]).Where(key => !moved!.Contains(key)).Order())
             {
                 int x = key % world.Size, z = key / world.Size;
                 ushort was = (ushort)change.At(x, z).Before;
@@ -466,17 +456,19 @@ internal static class FeatureGround
                 added.Add(new(x, z, (ushort)without, (ushort)cell.Now));
                 under[key] = cell with { Now = without };
             }
-            if (added.Count > 0) updated = GroundRecord.AddHeights(updated, added);
+            if (added.Count > 0 && layer.Slopes is { } tail) more.Add((tail, added));
+            else if (added.Count > 0) updated = GroundRecord.AddHeights(updated, added);
             if (!ReferenceEquals(updated, ground)) updates.Add((layer, updated));
         }
         if (tooLow is { Count: > 0 }) return false;
         foreach (var (layer, ground) in updates) layer.Write(ground, session);
+        foreach (var (tail, cells) in more) tail.Write(GroundRecord.AddHeights(tail.Read(), cells), session);
         return true;
 
         (ushort Before, ushort Now, ushort Without)? HeightsAt(int x, int z)
         {
             ushort was = (ushort)change.At(x, z).Before, now = world.Height[x, z];
-            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.Contains(cell.Owner) ? cell.Without : now);
+            if (held.TryGetValue(x + z * world.Size, out var cell)) return (was, now, reached.ContainsKey(cell.Owner) ? cell.Without : now);
             return was == now ? null : (was, now, now);
         }
     }

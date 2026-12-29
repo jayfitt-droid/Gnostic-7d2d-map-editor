@@ -346,9 +346,13 @@ public static class RoadOp
         }
     }
 
-    /// <summary>Draws a road with optional paint and grading limits for each cell, indexed as x + z * world size.</summary>
+    /// <summary>
+    /// Draws a road with optional paint and grading limits for each cell, indexed as x + z * world size.
+    /// <paramref name="onSamePaint"/> gets the cells (x, z) that already have the paint, from several threads.
+    /// </summary>
     internal static GridRect Draw(World world, RoadPath road, List<Vector2> line, float[] profile, EditSession session,
-        PrefabLibrary? library, Func<int, (bool Paint, bool Grade)>? cellEdits, PrefabFootprintIndex? prefabIndex = null)
+        PrefabLibrary? library, Func<int, (bool Paint, bool Grade)>? cellEdits, PrefabFootprintIndex? prefabIndex = null,
+        Action<int, int, RoadType>? onSamePaint = null)
     {
         if (line.Count < 2 || road.Radius <= 0) return GridRect.Empty;
         world.Roads ??= new Grid<byte>(world.Size, world.Size);
@@ -505,6 +509,7 @@ public static class RoadOp
                             touchedRoads = true;
                             roads[key] = (byte)type;
                         }
+                        else if (existing == type) onSamePaint?.Invoke(x, z, type);
                     }
                     // Keep existing road pixels in the bank and keep asphalt under a gravel road (#34).
                     if (!road.Grade || !grade || protectedCells[cell] || (!onRoad && existing is RoadType.Gravel or RoadType.Asphalt)

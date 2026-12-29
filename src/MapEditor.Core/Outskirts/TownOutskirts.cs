@@ -12,7 +12,7 @@ namespace MapEditor.Core.Outskirts;
 public sealed record OutskirtGate(int X, int Z, int Dir, int Heading, float EndX, float EndZ);
 
 /// <summary>The outskirts built round a town: what roads need to know, and what it takes to remove them again.</summary>
-public sealed class TownOutskirts
+public sealed class TownOutskirts : IOrderedGround
 {
     /// <summary>The land they stand on, in grid metres.</summary>
     [JsonConverter(typeof(GridRectConverter))]
@@ -35,10 +35,18 @@ public sealed class TownOutskirts
     /// <summary>The ground and roads they changed (see <see cref="GroundRecord"/>).</summary>
     public byte[] Ground { get; set; } = [];
 
+    /// <summary>The ground beside its prefabs that slopes to what came back when something under it was taken down (<see cref="IOrderedGround.Tail"/>, #1006).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public byte[]? Tail { get; set; }
+
+    /// <summary>When it was built among the roads, POIs and organic towns (<see cref="IOrderedGround"/>), or 0 in a project without Keep areas (#1006).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public int BuildOrder { get; set; }
+
     public TownOutskirts Clone() => new()
     {
         Area = Area, Style = Style, Gates = [.. Gates], Tiles = [.. Tiles.Select(t => (int[])t.Clone())],
-        Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground,
+        Prefabs = [.. Prefabs.Select(p => p.Clone())], Ground = Ground, Tail = Tail, BuildOrder = BuildOrder,
     };
 
     /// <summary>Whether a street tile is one of the town's own.</summary>

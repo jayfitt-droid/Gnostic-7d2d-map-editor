@@ -18,9 +18,10 @@ namespace MapEditor.Core.Generate;
 /// <param name="leaving">Prefabs that go in the same edit, whose street tiles hold no ground.</param>
 /// <param name="paintOnly">For records without heights, after a heightmap import: a standing ramp takes over road paint only.</param>
 /// <param name="region">The Keep areas with what stands in them, or null. <paramref name="groups"/> must spare them too.</param>
+/// <param name="over">The roads, POIs and towns that can stand on this ground, in a project with Keep areas.</param>
 internal sealed class GroundTakeDown(World world, PrefabLibrary library, EditSession session, PlacedGroupSites groups,
     List<PlacedBridge>? standing, KeptGround? kept, PlacedBridge? after = null, IReadOnlySet<PrefabInstance>? leaving = null, bool paintOnly = false,
-    KeptRegion? region = null)
+    KeptRegion? region = null, StandingGround? over = null)
 {
     private readonly StreetTileLevels _tiles = new(world, library, leaving);
     private readonly StandingBridges _bridges = new(world, library, standing, session, after, paintOnly);
@@ -33,24 +34,86 @@ internal sealed class GroundTakeDown(World world, PrefabLibrary library, EditSes
             GroundRecord.Restore(world, records[i], session, keep, groups.Contains, _tiles, kept);
     }
 
-    /// <summary>
-    /// Puts back the part of a record outside the Keep areas and gives the part inside, for the item to keep: that ground comes
-    /// back when the item is taken down without the Keep area. Empty when the record has nothing inside.
-    /// </summary>
-    internal byte[] RestoreOutside(byte[] record)
+    /// <summary>What a take-down does with a road, or with a POI and its road.</summary>
+    internal enum Cut
     {
-        if (region is null)
+        /// <summary>It has no ground in the Keep areas, so all of it comes back.</summary>
+        Goes,
+        /// <summary>It crosses the edge.</summary>
+        AtEdge,
+        /// <summary>All its ground is in the Keep areas: it was cut before, or never reached out. It stays as it is.</summary>
+        Stays,
+    }
+
+    /// <summary>
+    /// What happens to <paramref name="pieces"/>. A POI and its road are one thing: the road fits the level ground of the POI, so if
+    /// one of them has a tail, the other one has too.
+    /// </summary>
+    internal Cut CutOf(params IReadOnlyList<IOrderedGround> pieces)
+    {
+        if (region is null) return Cut.Goes;
+        var records = pieces.Select(p => p.Ground).Where(g => g.Length > 0).ToList();
+        if (records.Count > 0 && records.All(g => GroundRecord.LiesIn(g, region))) return Cut.Stays;
+        return records.Concat(pieces.Select(p => p.Tail).OfType<byte[]>()).Any(g => GroundRecord.ReachesInto(g, region)) ? Cut.AtEdge : Cut.Goes;
+    }
+
+    /// <summary>
+    /// Puts back the ground of a road or POI outside the Keep areas (all of it without them), as <see cref="CutOf"/> says. What it
+    /// changed inside stays in its record, to come back when it is taken down without the Keep area, and a tail fades out from
+    /// the edge.
+    /// </summary>
+    internal void TakeOut(IOrderedGround piece, Cut cut)
+    {
+        if (cut == Cut.Stays)
         {
-            Restore(record);
-            return [];
+            over?.Settle(piece);
+            return;
         }
-        var (inside, outside) = GroundRecord.Split(record, region);
-        if (outside.Length == 0) return inside;
-        // Not the whole record: a standing bridge would take over the ground inside from the item that keeps it.
-        Restore(outside);
-        return inside;
+        var bounds = GroundRecord.BoundsOf(piece.Ground).Union(GroundRecord.BoundsOf(piece.Tail ?? []));
+        if (piece.Tail is null && cut == Cut.Goes && over?.IsUnder(piece, bounds) != true)
+        {
+            Restore(piece.Ground);
+            if (region is not null) piece.Ground = [];
+            over?.Settle(piece);
+            return;
+        }
+        var (inside, tail, change) = GroundRecord.Cut(world, piece.Ground, piece.Tail, region, tails: cut == Cut.AtEdge);
+        Restore(piece, change);
+        piece.Ground = inside.Count == 0 ? [] : GroundRecord.WriteRuns(inside);
+        piece.Tail = tail.Count == 0 ? null : GroundRecord.WriteRuns(tail);
+        over?.Settle(piece);
+    }
+
+    /// <summary>Puts back the ground of an organic town. The tails of roads that were built on it go up or down with it.</summary>
+    internal void TakeOut(Outskirts.TownOutskirts town)
+    {
+        if (town.Tail is null && over?.IsUnder(town, GroundRecord.BoundsOf(town.Ground)) != true)
+        {
+            Restore(town.Ground);
+            over?.Settle(town);
+            return;
+        }
+        var change = GroundRecord.Cut(world, town.Ground, town.Tail, null, tails: false).Change;
+        Restore(town, change);
+        over?.Settle(town);
+    }
+
+    private void Restore(IOrderedGround item, List<GroundRecord.GroundRun> change)
+    {
+        var held = new List<StandingGround.HeldCell>();
+        var sloped = new List<(int X, int Z)>();
+        Restore(GroundRecord.WriteRuns(over?.Shift(item, change, held, sloped) ?? change));
+        // A newer town or POI stands on these at a height of its own, so there is nothing to put back. The slope beside it still needs
+        // to know what the item had done there.
+        foreach (var (x, z, before, after) in held) kept?.Add(x, z, world.Height[x, z], before, after, stays: true);
+        foreach (var (x, z) in sloped) kept?.AddSlope(x, z);
     }
 
     /// <summary>Gives the prefabs that stay their level ground again, after the last record.</summary>
-    internal void Level() => kept?.Level(session);
+    internal void Level()
+    {
+        if (kept is null) return;
+        kept.Level(session);
+        over?.Follow(kept.Moved, kept.Staying, library);
+    }
 }

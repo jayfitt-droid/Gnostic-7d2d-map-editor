@@ -89,7 +89,7 @@ public sealed class TownOverPoiTests
             return GroundCaptures.Run(captures =>
             {
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(type));
-                new RoadLayer(World, Library, session, captures).Lay(road, path, line, RoadOp.HeightProfile(World, line, type));
+                new RoadLayer(World, Library, session, captures, BuildCounter.None).Lay(road, path, line, RoadOp.HeightProfile(World, line, type));
                 return road;
             });
         }
