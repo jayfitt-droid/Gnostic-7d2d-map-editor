@@ -46,6 +46,7 @@ Click **Reset to game values** to restore the game's values for your world size.
 
 - **Organic towns preview:** With **Organic towns** on, the plan first shows white squares for the curved streets. The streets and POIs replace them when ready, which takes a few seconds on a large map.
 - **150 m grid:** All towns use the world's 150 m grid, with at least one free 150 m cell between towns. Turn on **Layers > World grid** and zoom in to see the grid.
+- **Streets out of town:** Every planned town has at least one street that leads out of it, so that a road can join the town there.
 
 ## Town presets
 
