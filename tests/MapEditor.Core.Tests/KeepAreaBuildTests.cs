@@ -120,7 +120,7 @@ public sealed class KeepAreaBuildTests : IDisposable
         _settings.KeepAreas = [.. boxes.Select(KeepArea.Box)];
     });
 
-    private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, _library, _data.Stamps, rebuilds: true)!;
+    private KeptRegion Region(bool forRoads = false) => KeptRegion.Find(_world, _settings, _bridges, _library, _data.Stamps, rebuilds: true, forRoads: forRoads)!;
 
     // ---- comparing ----
 
@@ -719,6 +719,189 @@ public sealed class KeepAreaBuildTests : IDisposable
         Assert.DoesNotContain(run.Notes, n => n.Contains("in the forest: no more room") || n.Contains("in the desert: no more room"));
     }
 
+    /// <summary>A POI in an area has its road outside laid again from where that was cut. One without a road still gets none.</summary>
+    [Fact]
+    public void A_poi_in_an_area_is_joined_to_a_road_again()
+    {
+        ushort[] ground = [.. _world.Height.Data];
+        Highway(1500);
+        ushort[] withHighway = [.. _world.Height.Data];
+        Run(s => _stages.Wilderness(s));
+        var poi = _settings.PlacedWilderness.Where(p => p.Road is { } r && Length(r) > 200).OrderBy(p => MathF.Abs(p.Road!.Points[0][0] - 1500)).First();
+        var start = poi.Road!.Points[0];
+        var foot = PrefabPlacer.Footprint(_world, _library.Find(poi.Name)!, poi.X, poi.Z, poi.Rotation);
+        Keep(new GridRect(foot.X0 - 40, foot.Z0 - 40, foot.X1 + 40, foot.Z1 + 40));
+        var region = Region(forRoads: true);
+        Assert.True(region.Keeps(poi));
+        Assert.False(region.Contains(1500, (int)start[1]));
+        var before = Take();
+        string[] items = ItemsIn(region);
+        for (int seed = 20; seed < 23; seed++)
+        {
+            _settings.Wilderness.Seed = seed;
+            Run(s => _stages.Wilderness(s));
+            Assert.Equal((0, 0, 0, 0, 0), Changes(region, before, items));
+            Assert.True(LeadsToHighway(start), $"The road of the POI ends at the area with seed {seed}.");
+            // The new part is an entry of its own, which the next run takes down.
+            Assert.Single(_settings.PlacedWilderness, p => p.Prefabs.Count == 0 && p.Road is { } r && r.Points.Any(q => MathF.Abs(q[0] - 1500) < 12));
+        }
+        Keep();
+        _settings.Wilderness.Amount = 0;
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        Assert.Empty(_settings.PlacedWilderness);
+        Assert.True(withHighway.AsSpan().SequenceEqual(_world.Height.Data), "The ground is not as it was before the POIs.");
+        Assert.NotEqual(ground, withHighway);
+
+        static float Length(HighwayRoad r) => r.Points.Zip(r.Points.Skip(1), (a, b) => Vector2.Distance(new(a[0], a[1]), new(b[0], b[1]))).Sum();
+    }
+
+    private bool LeadsToHighway(float[] from)
+    {
+        var seen = new HashSet<(int X, int Z)> { ((int)from[0], (int)from[1]) };
+        var open = new Stack<(int X, int Z)>(seen);
+        while (open.TryPop(out var c))
+        {
+            if (_world.Roads![c.X, c.Z] == (byte)RoadType.Asphalt) return true;
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                    if (RoadPaint.IsRoad(_world.Roads[c.X + dx, c.Z + dz]) && seen.Add((c.X + dx, c.Z + dz))) open.Push((c.X + dx, c.Z + dz));
+        }
+        return false;
+    }
+
+    /// <summary>High ground with steep sides lies ahead, so the new road has to turn sooner than it does elsewhere.</summary>
+    [Fact]
+    public void The_road_of_a_poi_in_an_area_turns_where_there_is_room()
+    {
+        Highway(1500);
+        Run(s => _stages.Wilderness(s));
+        // One whose road is the only one that leaves its area.
+        GridRect area = default;
+        HighwayStage.Exit end = null!;
+        var poi = _settings.PlacedWilderness.Where(p => p.Road is { } r && MathF.Abs(r.Points[0][0] - 1500) > 200).First(p =>
+        {
+            var foot = PrefabPlacer.Footprint(_world, _library.Find(p.Name)!, p.X, p.Z, p.Rotation);
+            Keep(area = new(foot.X0 / 8 * 8 - 40, foot.Z0 / 8 * 8 - 40, foot.X1 / 8 * 8 + 48, foot.Z1 / 8 * 8 + 48));
+            var ends = HighwayStage.WithKeptRoads(_world, _library, [], new(Region(forRoads: true), [], [p])).SelectMany(t => t.Exits).ToList();
+            end = ends.FirstOrDefault()!;
+            return ends.Count == 1;
+        });
+        Run(s => _stages.Remove(GeneratorStage.Wilderness, s));
+        Assert.Same(poi, Assert.Single(_settings.PlacedWilderness));
+        var hill = end.Point + end.Direction * 55;
+        for (int z = (int)hill.Y - 40; z < hill.Y + 40; z++)
+            for (int x = (int)hill.X - 40; x < hill.X + 40; x++)
+                if (Vector2.Distance(new(x, z), hill) < 30) _world.Height[x, z] += World.MetresToHeight(20);
+        var region = Region(forRoads: true);
+        Assert.True(region.Keeps(poi));
+        var before = Take();
+        string[] items = ItemsIn(region);
+        _settings.Wilderness.Seed = 20;
+        Run(s => _stages.Wilderness(s));
+        Assert.Equal((0, 0, 0, 0, 0), Changes(region, before, items));
+        Assert.True(LeadsToHighway(poi.Road!.Points[0]));
+    }
+
+    /// <summary>A new gravel road can end on a kept road where that ends at the edge.</summary>
+    [Fact]
+    public void Gravel_roads_of_new_pois_join_the_end_of_a_kept_road()
+    {
+        var area = new GridRect(1300, 1300, 1600, 1600);
+        Keep(area);
+        Run(s => RoadOp.Draw(_world, new RoadPath([new Vector2(1450, 1400), new Vector2(1450, 1600)], RoadType.Asphalt, 8), s));
+        for (int z = 1600; z < 1700; z++)
+            for (int x = 1400; x < 1500; x++) _world.Roads![x, z] = 0;
+        var region = Region(forRoads: true);
+        var before = Take();
+        Run(s => _stages.Wilderness(s));
+        Assert.Equal((0, 0), Changes(region, before, []) is var c ? (c.Height, c.Roads) : default);
+        Assert.Contains(_settings.PlacedWilderness, p => p.Road is { } r && Vector2.Distance(new(r.Points[^1][0], r.Points[^1][1]), new(1450, 1600)) < 2);
+        Assert.Contains(Enumerable.Range(1440, 20), x => RoadPaint.IsRoad(_world.Roads![x, 1601]));
+    }
+
+    /// <summary>
+    /// Roads go over a lake or river that stays, as they do over any other. Else one that crosses the map would cut the towns off from each
+    /// other. New POIs stay off it.
+    /// </summary>
+    [Fact]
+    public void A_feature_that_stays_keeps_roads_out_of_the_drawn_area_only()
+    {
+        Run(s => _stages.Features(s));
+        var lake = _settings.PlacedFeatures.First(f => f.Kind == FeatureKind.Lake && f.Water.Count > 0);
+        Keep(new GridRect((int)lake.X, (int)lake.Z, (int)lake.X + 40, (int)lake.Z + 40));
+        KeptRegion all = Region(), roads = Region(forRoads: true);
+        Assert.True(all.Keeps(lake) && roads.Keeps(lake));
+        Assert.True(all.Contains((int)lake.X - 10, (int)lake.Z));
+        Assert.False(roads.Contains((int)lake.X - 10, (int)lake.Z));
+        Assert.True(roads.Contains((int)lake.X + 10, (int)lake.Z + 10));
+        // It is never more than what stays for the other stages.
+        Assert.All(roads.Rectangles(new GridRect(0, 0, Size, Size)), r => Assert.Equal((r.X1 - r.X0) * (r.Z1 - r.Z0), all.Rectangles(r).Sum(a => (a.X1 - a.X0) * (a.Z1 - a.Z0))));
+    }
+
+    /// <summary>
+    /// A bridge, a road and a POI over a lake that stays, well outside the drawn area. A road stage and its Remove button take them down, as
+    /// those only keep out of the lake in the area. The other stages leave them where they are.
+    /// </summary>
+    [Theory]
+    [InlineData("run")]
+    [InlineData("remove")]
+    public void What_the_road_stages_built_on_a_lake_that_stays_can_go(string how)
+    {
+        Run(s => _stages.Features(s));
+        var lake = _settings.PlacedFeatures.First(f => f.Kind == FeatureKind.Lake && f.Water.Count > 0);
+        int x = (int)lake.X / 8 * 8, z = (int)lake.Z / 8 * 8;
+        Keep(new GridRect(x, z, x + 40, z + 40));
+        var before = Take();
+        HighwayRoad bridge = null!, road = null!, gravel = null!;
+        WildernessPoi poi = null!;
+        Run(s =>
+        {
+            GeneratorEditState.Touch(s, _settings);
+            bridge = BridgeOp.Build(_world, new BridgePlan(BridgeKit.From(_library)!, AlongZ: true, x - 36, z - 24, 5, 40), s);
+            GroundCaptures.Run(captures =>
+            {
+                var layer = new RoadLayer(_world, _library, s, captures, StandingGround.CountFrom(_settings, s));
+                HighwayRoad Lay(int at)
+                {
+                    List<Vector2> line = [.. Enumerable.Range(0, 60).Select(i => new Vector2(at, z - 120 + i * 4))];
+                    var laid = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = 3, Points = [[at, z - 120], [at, z + 116]] };
+                    layer.Lay(laid, new RoadPath(line, RoadType.Gravel, 3), line, [.. RoadOp.GroundWithCauseways(_world, line).Heights.Select(h => h + 1)]);
+                    return laid;
+                }
+                (road, gravel) = (Lay(x - 60), Lay(x - 50));
+                return true;
+            });
+            s.TouchList(_world.Prefabs, p => p.Clone(), new GridRect(0, 0, Size, Size));
+            var cabin = new PrefabInstance { Name = "cabin_01", Position = new Int3(_world.GridToWorld(x - 30), 45, _world.GridToWorld(z - 70)) };
+            _world.Prefabs.Add(cabin);
+            poi = new() { Name = cabin.Name, X = cabin.Position.X, Z = cabin.Position.Z, Drawn = true, Road = gravel, Prefabs = [new() { Name = cabin.Name, X = cabin.Position.X, Y = 45, Z = cabin.Position.Z }] };
+            _settings.PlacedRoads.AddRange([bridge, road]);
+            _settings.PlacedWilderness.Add(poi);
+        });
+        KeptRegion all = Region(), roads = Region(forRoads: true);
+        Assert.True(all.Keeps(lake) && all.Keeps(bridge) && all.Keeps(poi));
+        Assert.True(roads.Keeps(lake));
+        Assert.False(roads.Keeps(bridge) || roads.Keeps(poi));
+
+        Run(s =>
+        {
+            if (how == "run") _stages.HighwaysIgnoringPlan(s);
+            else
+            {
+                _stages.Remove(GeneratorStage.Wilderness, s);
+                Assert.Empty(_settings.PlacedWilderness);
+                _stages.Remove(GeneratorStage.Highways, s);
+            }
+        });
+        Assert.Empty(_settings.PlacedRoads);
+        Assert.Empty(_settings.PlacedWilderness);
+        var now = Take();
+        Assert.Equal(before.Prefabs, now.Prefabs);
+        Assert.True(before.Height.AsSpan().SequenceEqual(now.Height), "The ground is not as it was.");
+        Assert.True(before.Roads.AsSpan().SequenceEqual(now.Roads), "Some of a road is left.");
+        Assert.True(before.Water.AsSpan().SequenceEqual(now.Water), "The water is not as it was.");
+    }
+
     /// <summary>What a cut left of a POI holds no place, although its old spot is saved with it.</summary>
     [Fact]
     public void What_a_cut_left_of_a_poi_is_not_a_poi()
@@ -843,7 +1026,7 @@ public sealed class KeepAreaBuildTests : IDisposable
 
         foreach (var stage in GeneratorRunner.Order)
         {
-            var region = Region();
+            var region = Region(forRoads: stage is GeneratorStage.Highways or GeneratorStage.Wilderness);
             Assert.Contains(_settings.PlacedFeatures, region.Keeps);
             Assert.Contains(_settings.Sites, region.Keeps);
             var before = Take();
@@ -860,7 +1043,7 @@ public sealed class KeepAreaBuildTests : IDisposable
                     default: _stages.Spawns(s); break;
                 }
             });
-            if (stage != GeneratorStage.Highways) Assert.Equal((stage, (0, 0, 0, 0, 0)), (stage, Changes(region, before, items)));
+            Assert.Equal((stage, (0, 0, 0, 0, 0)), (stage, Changes(region, before, items)));
         }
     }
 
@@ -871,11 +1054,11 @@ public sealed class KeepAreaBuildTests : IDisposable
         Keep(Three);
         foreach (var stage in GeneratorRunner.Order)
         {
-            var region = Region();
+            var region = Region(forRoads: stage is GeneratorStage.Highways or GeneratorStage.Wilderness);
             var before = Take();
             string[] items = ItemsIn(region);
             GeneratorRunner.Run(_world, _settings, _data, [stage], cancel: Cancel);
-            if (stage != GeneratorStage.Highways) Assert.Equal((stage, (0, 0, 0, 0, 0)), (stage, Changes(region, before, items)));
+            Assert.Equal((stage, (0, 0, 0, 0, 0)), (stage, Changes(region, before, items)));
         }
         Assert.Contains(_settings.Sites, s => s.Built);
         Assert.NotEmpty(_settings.PlacedFeatures);
@@ -966,20 +1149,35 @@ public sealed class KeepAreaBuildTests : IDisposable
             Set(s, _world.Water!, 1300, 1199, (byte)9);
             Set(s, _world.Biomes!.Indices, 1192 / Biome, 1300 / Biome, (byte)0);
         }, null);
-        // An earlier part of the same edit is not its business, such as the highways, but what comes after that is.
+        // An earlier part of the same edit is not its business, but what comes after that is.
         Guarded(_ => { }, null, earlier: s => Set(s, _world.Height, 1300, 1300, (ushort)2));
         Guarded(s => Set(s, _world.Height, 1301, 1300, (ushort)3), "changed the ground", earlier: s => Set(s, _world.Height, 1300, 1300, (ushort)3));
     }
 
-    /// <summary>Highways still go into the areas, and that alone does not stop an edit.</summary>
-    [Fact]
-    public void Highways_are_not_guarded_yet()
+    /// <summary>A highway drawn into an area stops the edit, as any other change there does.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Highways_are_guarded(bool plan)
     {
         Run(s => _stages.ReplanTowns(s));
         Run(s => _stages.Towns(s));
         Keep(new GridRect(1300, 300, 1800, 2800));
-        Run(s => _stages.Highways(s));
-        Assert.NotEmpty(_settings.PlacedRoads);
-        Run(s => _stages.Wilderness(s));
+        Assert.False(_edits.Run(_world, "Test", s =>
+        {
+            void Draw(double _)
+            {
+                s.Touch(_world.Height, new GridRect(1500, 1500, 1501, 1501));
+                _world.Height[1500, 1500]++;
+            }
+            if (plan) _stages.PlanRoads(s, progress: new Direct(Draw));
+            else _stages.HighwaysIgnoringPlan(s, new Direct(Draw));
+        }));
+        Assert.Contains("changed the ground", Assert.IsType<InvalidOperationException>(_error).Message);
+    }
+
+    private sealed class Direct(Action<double> report) : IProgress<double>
+    {
+        public void Report(double value) => report(value);
     }
 }

@@ -879,6 +879,29 @@ public sealed class RoadPlanTests
         Assert.Equal(ends, f.Settings.RoadPlan!.Roads.Where(r => r.Bridge is null).Select(r => r.Line[0]));
     }
 
+    [Fact]
+    public void A_changed_road_to_a_bridge_still_runs_straight_onto_it()
+    {
+        var f = new Fixture();
+        f.SplitWithWater();
+        var plan = f.Plan();
+        var deck = Assert.Single(plan.Roads, r => r.Bridge is not null).Bridge!;
+        foreach (int index in Enumerable.Range(0, plan.Roads.Length).Where(i => plan.Roads[i].Bridge is null && plan.Roads[i].Crossing is not null))
+        {
+            var end = plan.Roads[index].Line[^1].ToVector();
+            var outward = (deck.AlongZ ? end.Y : end.X) == deck.Start ? -1 : 1;
+            var (ahead, across) = deck.AlongZ ? (new Vector2(0, outward), new Vector2(1, 0)) : (new Vector2(outward, 0), new Vector2(0, 1));
+            f.Edit("Change the road", s => Assert.True(f.Stages.ChangePlannedRoute(s, index, new(end + ahead * 40 + across * 60), Cancel)));
+
+            var line = f.Settings.RoadPlan!.Roads[index].Line.Select(p => p.ToVector() - end).ToList();
+            Assert.Equal(Vector2.Zero, line[^1]);
+            // The straight run that a planned road has too, apart from the rounding of its corner.
+            var run = line.Where(p => Vector2.Dot(p, ahead) <= 40 && p.Length() <= 60).ToList();
+            Assert.True(run.Count > 5);
+            Assert.All(run, p => Assert.InRange(MathF.Abs(Vector2.Dot(p, across)), 0, 1.5f));
+        }
+    }
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]

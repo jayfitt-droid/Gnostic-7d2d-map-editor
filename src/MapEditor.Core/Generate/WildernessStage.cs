@@ -403,6 +403,10 @@ public static class WildernessStage
         public required IReadOnlyList<GridRect> TunnelGround { get; init; }
         /// <summary>The Keep areas with what stands in them. Nothing is built there.</summary>
         public KeptRegion? Kept { get; init; }
+        /// <summary>The same with the ground that only roads may cross.</summary>
+        public KeptRegion? KeptForPois { get; init; }
+        /// <summary>The kept roads that gravel roads can join at the edge of those areas (<see cref="HighwayStage.WithKeptRoads"/>).</summary>
+        public IReadOnlyList<HighwayStage.Town> KeptRoads { get; set; } = [];
         public required GroundCaptures Captures { get; init; }
         public int NextOrder { get; set; }
         public required BuildCounter Orders { get; init; }
@@ -410,7 +414,7 @@ public static class WildernessStage
 
     private static Context MakeContext(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, WildernessOptions options,
         List<WildernessPoi> pois, EditSession session, GroundCaptures captures, BuildCounter orders, IReadOnlyList<GridRect>? keepClear,
-        IReadOnlyList<PlacedTunnel>? tunnels, KeptRegion? region)
+        IReadOnlyList<PlacedTunnel>? tunnels, KeptPlaces? kept)
     {
         int across = (world.Size + Context.OccupiedBucket - 1) / Context.OccupiedBucket;
         var ctx = new Context
@@ -421,7 +425,8 @@ public static class WildernessStage
             Orders = orders,
             TunnelAreas = TunnelBuffer.AreasOf(tunnels),
             TunnelGround = TunnelBuffer.GroundOf(tunnels),
-            Kept = region,
+            Kept = kept?.Region,
+            KeptForPois = kept?.ForPois ?? kept?.Region,
             StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
             OccupiedAcross = across,
             OccupiedBuckets = new List<(GridRect, bool, int)>?[across * across],
@@ -450,20 +455,21 @@ public static class WildernessStage
 
     internal static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null, KeptRegion? region = null) =>
-        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown, tunnels, region));
+        IReadOnlyList<GridRect>? keepClear, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null, KeptPlaces? kept = null) =>
+        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown, tunnels, kept));
 
     private static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels, KeptRegion? region)
+        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels, KeptPlaces? kept)
     {
+        var region = kept?.Region;
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
         session.TouchList(world.Prefabs, p => p.Clone(), all);
         int removed = alreadyDown ? 0 : pois.Count(p => !p.ByHand && p.Drawn);
         if (!alreadyDown) TakeDown(world, pois, session, library, null);
         var notes = new List<string>();
-        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear, tunnels, region);
+        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear, tunnels, kept);
         // Draw kept POIs even if no candidates remain for new placement.
         foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p, notes);
 
@@ -474,13 +480,14 @@ public static class WildernessStage
         }
 
         var siteList = sites.ToList();
-        var towns = HighwayStage.ReadTowns(world, library, mixer, siteList).Select(t => t.Centre).ToList();
+        var roadTowns = HighwayStage.ReadTowns(world, library, mixer, siteList);
+        var towns = roadTowns.Select(t => t.Centre).ToList();
         var cells = new Cells(world, library, biomes, siteList, towns);
         // Cells holding a POI already (including ones just drawn again) are used.
         foreach (var p in pois.Where(p => !IsLeftover(p))) MarkUsed(world, library, cells, p);
         if (region is not null)
             for (int i = 0; i < cells.Used.Length; i++)
-                cells.Used[i] |= region.HoldsMostOf(new GridRect(i % cells.Width, i / cells.Width, i % cells.Width + 1, i / cells.Width + 1).Scale(Cell));
+                cells.Used[i] |= ctx.KeptForPois!.HoldsMostOf(new GridRect(i % cells.Width, i / cells.Width, i % cells.Width + 1, i / cells.Width + 1).Scale(Cell));
 
         var added = new List<WildernessPoi>();
         var rand = new Random(unchecked(options.Seed + 409651));
@@ -522,7 +529,8 @@ public static class WildernessStage
         {
             // A road from a POI in a Keep area would change the ground there.
             var needRoad = pois.Where(p => p.Drawn && p.Road is null && p.Prefabs.Count > 0 && region?.Keeps(p) != true).ToList();
-            LayRoads(ctx, needRoad, notes, progress, cancel);
+            ctx.KeptRoads = HighwayStage.WithKeptRoads(world, library, roadTowns, kept).FindAll(t => t.KeptRoads is not null);
+            pois.AddRange(LayRoads(ctx, needRoad, notes, progress, cancel));
         }
         return new WildernessResult(added, notes, removed);
     }
@@ -548,7 +556,7 @@ public static class WildernessStage
     }
 
     /// <summary>Whether a POI with this footprint, or its bank, would change ground in a Keep area.</summary>
-    private static bool InKeepArea(Context ctx, GridRect rect) => ctx.Kept?.Overlaps(TunnelBuffer.Expand(rect, PrefabPlacer.PoiBlend + 1)) == true;
+    private static bool InKeepArea(Context ctx, GridRect rect) => ctx.KeptForPois?.Overlaps(TunnelBuffer.Expand(rect, PrefabPlacer.PoiBlend + 1)) == true;
 
     private static void MarkUsed(World world, PrefabLibrary library, Cells cells, WildernessPoi p)
     {
@@ -948,20 +956,17 @@ public static class WildernessStage
     /// WildernessPathPlanner.Plan: wider roads first, then those nearest a road; each runs RWG's country-road A* to the
     /// nearest road (asphalt or gravel, the roads laid before it included), or with no roads at all to the nearest POI.
     /// Roads that would be longer than <see cref="WildernessOptions.MaxRoad"/> aren't laid.
+    /// Gives an entry without prefabs for each new road from the end of a kept POI's road at the edge of a Keep area. As that is what a
+    /// Keep area leaves of a POI too (<see cref="IsLeftover"/>), it comes down with the next run, and the POI keeps its own road.
     /// </summary>
-    private static void LayRoads(Context ctx, List<WildernessPoi> pois, List<string> notes, IProgress<double>? progress, CancellationToken cancel)
+    private static List<WildernessPoi> LayRoads(Context ctx, List<WildernessPoi> pois, List<string> notes, IProgress<double>? progress, CancellationToken cancel)
     {
         var world = ctx.World;
-        var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 }, shareRoads: false);
+        var again = new List<WildernessPoi>();
+        var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 }, shareRoads: false, kept: ctx.Kept);
         foreach (var area in ctx.KeepClear) grid.KeepClear(area);
         foreach (var area in ctx.TunnelAreas) grid.KeepClear(TunnelBuffer.Expand(area, HighwayStage.Step * 2));
         int w = grid.Width;
-        // The roads in the Keep areas are no goal, and no road or bank goes there.
-        const int bank = (int)HighwayStage.CountryRadius + 32 + 1;
-        if (ctx.Kept is not null)
-            for (int i = 0; i < grid.Flags.Length; i++)
-                if (ctx.Kept.Overlaps(TunnelBuffer.Expand(new GridRect(i % w, i / w, i % w + 1, i / w + 1).Scale(HighwayStage.Step), bank)))
-                    grid.Flags[i] = (byte)(grid.Flags[i] & ~HighwayStage.PathGrid.Road | HighwayStage.PathGrid.Blocked | HighwayStage.PathGrid.Prefab);
         const int roadBlock = 16;
         int blocksAcross = (w + roadBlock - 1) / roadBlock;
         var hasRoadBlock = new bool[blocksAcross * blocksAcross];
@@ -972,57 +977,94 @@ public static class WildernessStage
                 if ((grid.Flags[cx + row] & HighwayStage.PathGrid.Road) != 0)
                     hasRoadBlock[cx / roadBlock + bz] = true;
         }
-        var exits = new List<(WildernessPoi Poi, Vector2 Exit, Vector2 Lead, float Radius)>();
+        var exits = new List<(WildernessPoi Poi, Vector2 Exit, Vector2 Lead, float Radius, HighwayStage.Exit? From)>();
         int noExit = 0;
         foreach (var p in pois)
         {
             if (ExitOf(world, ctx.Library, p) is not { } e) { noExit++; continue; }
-            exits.Add((p, e.Point, LeadFrom(e.Point, e.Footprint), e.Radius));
+            exits.Add((p, e.Point, LeadFrom(e.Point, e.Footprint), e.Radius, null));
         }
-        if (exits.Count == 0) return;
+        // By cell, the ends of kept roads that lead to a town or a highway.
+        var keptEnds = new Dictionary<int, HighwayStage.Exit>();
+        // All of those, also the ones with room for a road over a short gap only.
+        var facing = new List<HighwayStage.Exit>();
+        foreach (var roads in ctx.KeptRoads)
+        {
+            foreach (var end in roads.Exits) grid.FitLead(end);
+            var open = roads.Exits.Where(e => e.IsClosed || !e.Used || roads.KeptRoads!.IsPoiRoad).ToList();
+            if (roads.Touching.Count > 0 || roads.KeptRoads!.GoesOn || roads.SpawnGateway)
+            {
+                facing.AddRange(open);
+                foreach (var end in open.Where(e => !e.IsClosed)) keptEnds.TryAdd(grid.CellOf(end.LeadPoint), end);
+            }
+            else if (roads.KeptRoads.Pois.FirstOrDefault() is { } poi)
+                exits.AddRange(open.Select(e => (poi, e.Point, e.LeadPoint, poi.Road!.Radius, (HighwayStage.Exit?)e)));
+        }
+        if (exits.Count == 0) return again;
 
-        bool anyRoad = grid.Flags.Any(f => (f & HighwayStage.PathGrid.Road) != 0);
+        bool anyRoad = keptEnds.Count > 0 || grid.Flags.Any(f => (f & HighwayStage.PathGrid.Road) != 0);
         var nearest = RoadDistance(grid);
+        UpdateDistance(grid, nearest, [.. keptEnds.Keys]);
         exits = [.. exits
             .OrderByDescending(e => e.Radius < 2.4f ? e.Radius : 3f)
             .ThenBy(e => nearest[grid.CellOf(e.Lead)])];
 
-        var roadLayer = new RoadLayer(world, ctx.Library, ctx.Session, ctx.Captures, ctx.Orders, ctx.TunnelGround);
+        var roadLayer = new RoadLayer(world, ctx.Library, ctx.Session, ctx.Captures, ctx.Orders, ctx.TunnelGround, ctx.Kept);
         int tooFar = 0, noPath = 0;
+        var otherLeads = new Dictionary<HighwayStage.Exit, Queue<float>>();
         float maxRoad = Math.Max(50, ctx.Options.MaxRoad);
         for (int i = 0; i < exits.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
-            var (poi, exit, lead, radius) = exits[i];
+            var (poi, exit, lead, radius, from) = exits[i];
             progress?.Report(0.5 + 0.5 * (i + 1) / exits.Count);
+            // Its road needs to be joined at one end only.
+            if (from is not null && again.Any(p => p.Name == poi.Name && p.X == poi.X && p.Z == poi.Z)) continue;
             int start = grid.CellOf(lead);
             List<int> goals;
-            if (anyRoad)
+            (List<Vector2> Points, RoadPath Path, List<Vector2> Line, float[] Profile, HighwayStage.Exit? To)? laid = from is null ? null : AcrossGap(from, radius);
+            if (laid is not null) goals = [];
+            else if (from is { IsClosed: true })
+            {
+                if (!TryAnotherLead(i)) noPath++;
+                continue;
+            }
+            else if (anyRoad)
             {
                 // Recomputed as roads are laid, so later roads can end on earlier ones.
                 // The spread is 4-way, so it can run up to √2 over the straight distance.
-                if (nearest[start] * HighwayStage.Step > maxRoad * 1.42f) { tooFar++; continue; }
+                if (nearest[start] * HighwayStage.Step > maxRoad * 1.42f)
+                {
+                    if (!TryAnotherLead(i)) tooFar++;
+                    continue;
+                }
                 goals = RoadGoals(grid, start, (int)(maxRoad / HighwayStage.Step), hasRoadBlock, blocksAcross, roadBlock);
+                goals.AddRange(keptEnds.Where(e => !e.Value.Used && Vector2.Distance(e.Value.LeadPoint, lead) <= maxRoad).Select(e => e.Key).Except(goals).ToList());
             }
             else
             {
                 goals = [.. exits.Where(o => o.Poi != poi && Vector2.Distance(o.Lead, lead) <= maxRoad)
                     .OrderBy(o => Vector2.DistanceSquared(o.Lead, lead)).Take(3).Select(o => grid.CellOf(o.Lead))];
             }
-            if (goals.Count == 0) { tooFar++; continue; }
+            if (laid is null && goals.Count == 0)
+            {
+                if (!TryAnotherLead(i)) tooFar++;
+                continue;
+            }
             // Where the ground a road must keep to (round a prefab, or the road it joins) is too steep on the way to one
             // goal, another may still have a drivable way.
-            (List<Vector2> Points, RoadPath Path, List<Vector2> Line, float[] Profile)? laid = null;
             bool tooLong = false, tooSteep = false;
             while (laid is null && goals.Count > 0)
             {
                 cancel.ThrowIfCancellationRequested();
                 if (HighwayStage.FindPath(grid, start, goals, country: true, climb: HighwayStage.GravelClimb) is not { } cells) break;
+                var to = keptEnds.GetValueOrDefault(cells[^1]) is { Used: false } keptEnd ? keptEnd : null;
                 // With no roads yet the goal is another POI's lead, so there is no paint to end on.
-                var end = anyRoad ? RoadPointIn(world, grid, cells[^1]) : grid.Centre(cells[^1]);
-                var points = new List<Vector2> { exit, lead };
+                var end = to?.LeadPoint ?? (anyRoad ? RoadPointIn(world, grid, cells[^1]) : grid.Centre(cells[^1]));
+                List<Vector2> points = [exit, .. from is null ? [] : HighwayStage.OnLead(from), lead];
                 points.AddRange(cells.Select(grid.Centre).Where(c => Vector2.Distance(c, lead) >= 20 && Vector2.Distance(c, end) >= 20));
                 points.Add(end);
+                if (to is not null) points.AddRange([.. HighwayStage.OnLead(to).Reverse(), to.Point]);
                 float length = 0;
                 for (int k = 1; k < points.Count; k++) length += Vector2.Distance(points[k - 1], points[k]);
                 if (length > maxRoad * 1.25f) { tooLong = !tooSteep; break; }
@@ -1031,8 +1073,7 @@ public static class WildernessStage
                 var path = new RoadPath(points, RoadType.Gravel, radius);
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
                 var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
-                bool clear = ctx.Kept is null || !line.Any(p => ctx.Kept.Overlaps(TunnelBuffer.Expand(new GridRect((int)p.X, (int)p.Y, (int)p.X + 1, (int)p.Y + 1), bank)));
-                if (drivable && clear && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile);
+                if (drivable && grid.ClearsStreets(line, true, from, to) && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile, to);
                 else
                 {
                     tooSteep = true;
@@ -1041,14 +1082,33 @@ public static class WildernessStage
             }
             if (laid is not { } way)
             {
+                if (TryAnotherLead(i)) continue;
                 if (tooLong) tooFar++;
                 else noPath++;
                 continue;
             }
             var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. way.Points.Select(v => new[] { v.X, v.Y })] };
-            roadLayer.Lay(road, way.Path, way.Line, way.Profile);
-            poi.Road = road;
-            poi.RoadOrder = ctx.NextOrder++;
+            var (drawn, heights) = from is null ? (way.Line, way.Profile) : HighwayStage.OntoKeptRoad(world, way.Line, way.Profile, radius, atStart: true);
+            if (way.To is not null) (drawn, heights) = HighwayStage.OntoKeptRoad(world, drawn, heights, radius, atStart: false);
+            roadLayer.Lay(road, way.Path, drawn, heights);
+            if (way.To is not null)
+            {
+                way.To.Used = true;
+                facing.Remove(way.To);
+            }
+            if (from is not null)
+            {
+                again.Add(new()
+                {
+                    Name = poi.Name, X = poi.X, Z = poi.Z, Rotation = poi.Rotation, Seed = poi.Seed, Drawn = true, Order = poi.Order, BuildOrder = road.BuildOrder,
+                    Road = road, RoadOrder = ctx.NextOrder++,
+                });
+            }
+            else
+            {
+                poi.Road = road;
+                poi.RoadOrder = ctx.NextOrder++;
+            }
             // The drawn line cuts corners, so it can miss cells of the route. Mark the cells it runs through: they hold paint.
             var painted = way.Line.Select(grid.CellOf).Distinct().ToList();
             grid.MarkLaidRoad(painted);
@@ -1060,6 +1120,37 @@ public static class WildernessStage
         if (noExit > 0) notes.Add($"{noExit} POI{(noExit == 1 ? " has" : "s have")} no road exit, so no road.");
         if (tooFar > 0) notes.Add($"{tooFar} POI{(tooFar == 1 ? " is" : "s are")} more than {maxRoad:0} m from a road, so no road.");
         if (noPath > 0) notes.Add($"{noPath} POI{(noPath == 1 ? " has" : "s have")} no way to a road that is not blocked or too steep, so no road.");
+        return again;
+
+        // The road from the end of a kept one can turn somewhere else than at first. Then that is the next to be laid.
+        bool TryAnotherLead(int i)
+        {
+            if (exits[i].From is not { } from) return false;
+            if (!otherLeads.TryGetValue(from, out var left))
+                otherLeads[from] = left = new(new float[] { 30, 40, 20, 50, 60, 10 }.Where(l => from.IsClosed || l != from.LeadLength));
+            while (left.TryDequeue(out float length))
+            {
+                // A corner of the area right at the end does no harm, as nothing is drawn there.
+                bool free = true;
+                for (float ahead = 10; ahead <= length; ahead += 2)
+                    free &= from.Point + from.Direction * ahead is var p && !ctx.Kept!.Contains((int)p.X, (int)p.Y) && grid.IsFree(p);
+                if (!free) continue;
+                from.LeadLength = length;
+                from.IsClosed = false;
+                exits.Insert(i + 1, exits[i] with { Lead = from.LeadPoint });
+                return true;
+            }
+            return false;
+        }
+
+        // Straight on to another kept road that starts close by.
+        (List<Vector2>, RoadPath, List<Vector2>, float[], HighwayStage.Exit?)? AcrossGap(HighwayStage.Exit from, float radius)
+        {
+            foreach (var to in facing.Where(e => e.IsClosed || !e.Used).OrderBy(e => Vector2.DistanceSquared(e.Point, from.Point)))
+                if (HighwayStage.AcrossGap(grid, ctx.Kept!, from, to, radius) is { } line && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius))
+                    return (line, new RoadPath(line, RoadType.Gravel, radius), line, HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out _), to);
+            return null;
+        }
     }
 
     /// <summary>

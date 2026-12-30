@@ -19,12 +19,6 @@ internal sealed class KeptGuard
         false;
 #endif
 
-    /// <summary>
-    /// The highways stage, Plan roads and Build roads still build in the Keep areas, so they are not checked. Remove this with
-    /// <see cref="StartForRoads"/> once they keep out too.
-    /// </summary>
-    private const bool RoadsBuildInKeepAreas = true;
-
     private readonly World _world;
     private readonly KeptRegion _region;
     private readonly EditSession _session;
@@ -44,10 +38,6 @@ internal sealed class KeptGuard
     /// <summary>Call it before the edit changes anything. Null without Keep areas, or when it is off.</summary>
     internal static KeptGuard? Start(World world, KeptRegion? region, EditSession session, PrefabLibrary library) =>
         On && region is not null ? new(world, region, session, library) : null;
-
-    /// <summary>The same for the edits that plan or build highways.</summary>
-    internal static KeptGuard? StartForRoads(World world, KeptRegion? region, EditSession session, PrefabLibrary library) =>
-        RoadsBuildInKeepAreas ? null : Start(world, region, session, library);
 
     /// <summary>Call it once the edit has changed everything.</summary>
     /// <exception cref="InvalidOperationException">Something in the Keep areas has changed.</exception>
