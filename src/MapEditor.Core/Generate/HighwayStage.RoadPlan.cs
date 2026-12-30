@@ -93,18 +93,17 @@ public static partial class HighwayStage
         return true;
     }
 
-    private static bool InTunnelBuffer(PlannedRoad road, IReadOnlyList<GridRect> buffer) =>
+    private static bool InTunnelBuffer(PlannedRoad road, IReadOnlyList<PlacedTunnel> tunnels) =>
         road.Bridge is { } b
-            ? TunnelBuffer.Overlaps(buffer, BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))
-            : TunnelBuffer.CrossesRoad(buffer, road.Line.Select(p => p.ToVector()).ToArray(),
-                road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius);
+            ? TunnelBuffer.Overlaps(tunnels, BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))
+            : TunnelBuffer.CrossesRoad(tunnels, road.Line.Select(p => p.ToVector()).ToArray(),
+                road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius, road.StartsAtKeptRoad, road.EndsAtKeptRoad);
 
     internal static void RefuseRoadsInTunnelBuffer(IEnumerable<PlannedRoad> roads, IReadOnlyList<PlacedTunnel>? tunnels)
     {
         if (tunnels is not { Count: > 0 }) return;
-        var buffer = TunnelBuffer.AreasOf(tunnels);
         foreach (var road in roads)
-            if (InTunnelBuffer(road, buffer)) throw TunnelRoadRefusal(road);
+            if (InTunnelBuffer(road, tunnels)) throw TunnelRoadRefusal(road);
     }
 
     private static EditRefusedException TunnelRoadRefusal(PlannedRoad road) => new(LocalizedText.Shared.Get(road.Bridge is null
@@ -113,11 +112,10 @@ public static partial class HighwayStage
     internal static RoadPlan KeepRoadsOffTunnels(RoadPlan plan, IReadOnlyList<PlacedTunnel>? tunnels)
     {
         if (tunnels is not { Count: > 0 }) return plan;
-        var buffer = TunnelBuffer.AreasOf(tunnels);
         var roads = plan.Roads.ToList();
         bool Blocked(PlannedRoad road)
         {
-            if (road.Removed || !InTunnelBuffer(road, buffer)) return false;
+            if (road.Removed || !InTunnelBuffer(road, tunnels)) return false;
             if (road.Pinned) throw TunnelRoadRefusal(road);
             return true;
         }

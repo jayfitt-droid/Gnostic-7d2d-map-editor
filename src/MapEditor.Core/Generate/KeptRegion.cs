@@ -162,8 +162,8 @@ internal sealed class KeptRegion
         foreach (var road in settings.PlacedRoads.Where(r => r.Kind == HighwayKind.Bridge))
             yield return Item.Of(road, [.. new BridgeOwners([], [road]).Areas(world, library)], road.Ground);
 
-        // A tunnel goes with its road or for new ground, as a whole. One that stays keeps its approaches.
-        foreach (var tunnel in tunnels) yield return Item.Of(tunnel, [.. new TunnelLayout(tunnel).Boxes.Select(b => b.Cells)], tunnel.Grounds);
+        // A tunnel goes with its road or for new ground, as a whole. One that stays keeps its approaches, with the whole width of the road on them.
+        foreach (var tunnel in tunnels) yield return Item.Of(tunnel, [.. TunnelCutting.WithRoadsOut(tunnel)], tunnel.Grounds);
 
         // A POI outside goes, and leaves its bank in the region. A POI in the region keeps the ground round it too.
         foreach (var poi in settings.PlacedWilderness.Where(p => p.Drawn && p.Prefabs.Count > 0))
@@ -180,6 +180,14 @@ internal sealed class KeptRegion
 
     /// <summary>Whether this town, group, feature, bridge, POI or loose prefab stays whole.</summary>
     internal bool Keeps(object item) => _items.Contains(item);
+
+    /// <summary>The tunnels that stay whole.</summary>
+    internal IReadOnlyList<PlacedTunnel> Tunnels => _tunnels ??= [.. _items.OfType<PlacedTunnel>()];
+    private List<PlacedTunnel>? _tunnels;
+
+    /// <summary>The ground of those tunnels, with the roads out of them (<see cref="TunnelCutting.WithRoadsOut"/>).</summary>
+    internal IReadOnlyList<GridRect> TunnelGround => _tunnelGround ??= [.. Tunnels.SelectMany(TunnelCutting.WithRoadsOut)];
+    private List<GridRect>? _tunnelGround;
 
     /// <summary>Whether a prefab belongs to a town of the stage, a POI or a bridge that stays, and not to the loose prefabs.</summary>
     internal bool Owns(PrefabInstance prefab) => _owned.Contains(prefab);

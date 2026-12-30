@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Generate;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -41,7 +42,7 @@ internal sealed class TunnelCutting
         IReadOnlyList<TunnelLayout> others, IReadOnlyDictionary<int, ushort>? earlier = null)
     {
         const double open = 0.5;
-        double runOut = Math.Max(6, tunnel.Half + Verge);
+        double runOut = RunOut(tunnel);
         double past = TunnelLayout.NearReach(tunnel.Half + TunnelLayout.Side);
         int direction = side.AtStart ? -1 : 1;
         double portal = side.Opening.Along;
@@ -77,6 +78,29 @@ internal sealed class TunnelCutting
             return World.HeightToMetres(earlier?.GetValueOrDefault(cx + cz * world.Size, raw) ?? raw);
         }
     }
+
+    /// <summary>
+    /// The boxes of a tunnel, and the road with its verges from each opening to where the cutting ends, without holes and straight across at
+    /// the end. The records have only the cells that got lower, so where the ground was low already they are full of holes.
+    /// </summary>
+    internal static IEnumerable<GridRect> WithRoadsOut(PlacedTunnel placed)
+    {
+        var tunnel = new TunnelLayout(placed);
+        foreach (var box in tunnel.Boxes) yield return box.Cells;
+        TunnelOpening[] openings = [placed.Start, placed.End];
+        double[] lengths = [.. openings.Select(_ => RunOut(tunnel))];
+        foreach (var (i, record) in placed.Grounds.Take(2).Index())
+            foreach (var row in GroundRecord.ChangedCells(record))
+                for (int x = row.X0; x < row.X1; x++)
+                    if (tunnel.Field.TryGet(x, row.Z0, out var cell) && cell.Offset <= tunnel.Half)
+                        lengths[i] = Math.Max(lengths[i], Math.Abs(cell.Along - openings[i].Along));
+        foreach (var (x, z, cell) in tunnel.Field.Cells())
+            if (cell.Offset <= tunnel.Half + Verge && cell.Beyond <= 0 && (cell.Along < openings[0].Along ? openings[0].Along - cell.Along <= lengths[0]
+                : cell.Along > openings[1].Along && cell.Along - openings[1].Along <= lengths[1])) yield return new(x, z, x + 1, z + 1);
+    }
+
+    /// <summary>How far the cutting goes on where the ground is open, in metres.</summary>
+    private static double RunOut(TunnelLayout tunnel) => Math.Max(6, tunnel.Half + Verge);
 
     private enum State : byte
     {

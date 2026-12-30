@@ -12,7 +12,7 @@ using MapEditor.Core.Outskirts;
 namespace MapEditor.Core.Tests;
 
 /// <summary>What the Generate stages build round the Keep areas, and that nothing of it goes into them (#1006).</summary>
-public sealed class KeepAreaBuildTests : IDisposable
+public sealed partial class KeepAreaBuildTests : IDisposable
 {
     private const int Size = 3072, Biome = 8;
 
@@ -46,6 +46,7 @@ public sealed class KeepAreaBuildTests : IDisposable
     private readonly World _world;
     private readonly GeneratorSettings _settings = new();
     private readonly List<PlacedBridge> _bridges = [];
+    private readonly List<PlacedTunnel> _tunnels = [];
     private readonly UndoStack _undo = new(4L << 30);
     private readonly EditRunner _edits;
     private readonly GeneratorStages _stages;
@@ -89,7 +90,7 @@ public sealed class KeepAreaBuildTests : IDisposable
         _settings.Towns.Rows = TownSiteStage.DefaultRows(Mixer);
         _settings.Features.Rows = [.. FeatureStage.Order.Select(kind => new FeatureRow { Kind = kind, Count = 6, ScaleMin = 1, ScaleMax = 1.4f })];
         _settings.Spawns.Min = 20;
-        _stages = new(_world, _settings, _data, _bridges);
+        _stages = new(_world, _settings, _data, _bridges, tunnels: _tunnels);
         _edits = new EditRunner(_undo);
         _edits.Failed += (_, e) => _error = e.Error;
     }
@@ -120,7 +121,7 @@ public sealed class KeepAreaBuildTests : IDisposable
         _settings.KeepAreas = [.. boxes.Select(KeepArea.Box)];
     });
 
-    private KeptRegion Region(bool forRoads = false) => KeptRegion.Find(_world, _settings, _bridges, _library, _data.Stamps, rebuilds: true, forRoads: forRoads)!;
+    private KeptRegion Region(bool forRoads = false) => KeptRegion.Find(_world, _settings, _bridges, _library, _data.Stamps, rebuilds: true, tunnels: _tunnels, forRoads: forRoads)!;
 
     // ---- comparing ----
 

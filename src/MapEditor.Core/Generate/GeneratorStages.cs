@@ -1146,10 +1146,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         ? () => { }
         : FeatureStage.FillAfterTakeDown(world, settings.PlacedFeatures, settings, bridges, data.Stamps, session, sites);
 
-    /// <summary>What new roads and POIs keep clear of: the tool bridges that are down for the stage, and the tunnels that stay.</summary>
+    /// <summary>
+    /// What new roads and POIs keep clear of: the tool bridges that are down for the stage, and the tunnels that stay. For roads, not
+    /// those of a Keep area, which <see cref="HighwayStage.PathGrid"/> keeps clear of itself.
+    /// </summary>
     private GridRect[]? AreasToKeepClear(List<PlacedBridge> taken, bool roads = false) => taken.Count == 0 && tunnels is not { Count: > 0 } ? null
         : [.. taken.Select(b => BridgeTool.KeepClearArea(b, world.Size)),
-           .. TunnelBuffer.AreasOf(tunnels).Select(a => roads
+           .. TunnelBuffer.AreasOf(roads ? tunnels?.FindAll(Goes) : tunnels).Select(a => roads
                ? TunnelBuffer.Expand(a, HighwayStage.Step * 2)
                : a)];
 

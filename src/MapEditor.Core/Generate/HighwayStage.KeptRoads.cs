@@ -80,9 +80,10 @@ public static partial class HighwayStage
 
     /// <summary>
     /// The line of a new road with a piece back onto the kept road it joins, at the height of that road. Nothing is drawn in the
-    /// area, but at an edge that crosses the road at an angle, the piece fills the corner outside.
+    /// area, but at an edge that crosses the road at an angle, the piece fills the corner outside. It stops before the ground of a tunnel in
+    /// <paramref name="kept"/>, or its banks would cut into the mountain beside the opening.
     /// </summary>
-    internal static (List<Vector2> Line, float[] Profile) OntoKeptRoad(World world, List<Vector2> line, float[] profile, float radius, bool atStart)
+    internal static (List<Vector2> Line, float[] Profile) OntoKeptRoad(World world, KeptRegion? kept, List<Vector2> line, float[] profile, float radius, bool atStart)
     {
         Vector2 end = line[atStart ? 0 : ^1], back = Vector2.Normalize(end - line[atStart ? 1 : ^2]);
         // Not under the deck of a bridge.
@@ -90,10 +91,11 @@ public static partial class HighwayStage
         var more = new List<Vector2>();
         var heights = new List<float>();
         float height = profile[atStart ? 0 : ^1];
+        var tunnels = kept?.TunnelGround ?? [];
         for (float d = 2; d <= 3 * radius; d += 2)
         {
             var p = end + back * d;
-            if (p.X < 0 || p.Y < 0 || p.X >= world.Size || p.Y >= world.Size) break;
+            if (p.X < 0 || p.Y < 0 || p.X >= world.Size || p.Y >= world.Size || tunnels.Any(r => r.Contains((int)p.X, (int)p.Y))) break;
             if (BuiltRoadAt(world, p)) height = World.HeightToMetres(world.Height[(int)p.X, (int)p.Y]);
             more.Add(p);
             heights.Add(height);
@@ -191,7 +193,7 @@ public static partial class HighwayStage
         private readonly int _across = (world.Size + Block - 1) / Block;
         /// <summary>By block, the number of the road paint each cell is part of, plus one.</summary>
         private readonly int[]?[] _paint = new int[]?[((world.Size + Block - 1) / Block) * ((world.Size + Block - 1) / Block)];
-        /// <summary>What leads to what: road paint, towns and bridges.</summary>
+        /// <summary>What leads to what: road paint, towns, bridges and tunnels.</summary>
         private readonly List<int> _parent = [];
 
         private sealed record End(int Node, Exit Exit);
@@ -210,6 +212,7 @@ public static partial class HighwayStage
             var ends = new List<End>();
             var goOn = new HashSet<int>();
             FindBridges(ends, goOn);
+            FindTunnels();
             FindEdges(ends, goOn);
             foreach (var town in towns)
                 for (int i = 0; i < town.Exits.Count; i++)
@@ -312,6 +315,22 @@ public static partial class HighwayStage
             }
         }
 
+        /// <summary>A tunnel leads from opening to opening, though its road has no paint between them.</summary>
+        private void FindTunnels()
+        {
+            foreach (var tunnel in _region.Tunnels)
+            {
+                var line = new TunnelLine(tunnel.Line);
+                int node = NewNode();
+                for (int beside = 1; beside <= 3; beside++)
+                    foreach (float along in new[] { tunnel.Start.Along - beside, tunnel.End.Along + beside })
+                    {
+                        var (x, z, _) = line.At(along);
+                        JoinPaint(node, new((float)x, (float)z));
+                    }
+            }
+        }
+
         private void FindEdges(List<End> ends, HashSet<int> goOn)
         {
             if (world.Roads is null) return;
@@ -331,7 +350,7 @@ public static partial class HighwayStage
                 bool goesOn = crossing.Count(c => Neighbours8.Any(n => !_region.Contains(c.X + n.X, c.Z + n.Z)
                     && new Vector2(c.X + n.X, c.Z + n.Z) is var p && BuiltRoadAt(world, p) && !ComesDown(p))) * 3 > crossing.Count;
                 if (goesOn) goOn.Add(node);
-                if ((Measure(crossing) ?? FromRecord(crossing)) is not var (point, way)) continue;
+                if ((FromTunnel(crossing) ?? Measure(crossing) ?? FromRecord(crossing)) is not var (point, way)) continue;
                 // An edge in steps can meet the side of the road in more than one place.
                 if (ends.Find(e => Vector2.Distance(e.Exit.Point, point) < 3) is { } same)
                 {
@@ -373,6 +392,35 @@ public static partial class HighwayStage
         /// </summary>
         private bool ComesDown(Vector2 p) => kept.Pois.Any(poi => poi is { Drawn: true, Road: { Points.Count: > 1 } r }
             && r.Points.Any(at => !In(new(at[0], at[1]))) && DistanceTo(r.Points, p) <= r.Radius + 3);
+
+        /// <summary>
+        /// The same as <see cref="Measure"/> for the road out of a tunnel, from the tunnel's own line. Often its paint is shorter than it is
+        /// wide, which doesn't tell which way it goes.
+        /// </summary>
+        private (Vector2 Point, Vector2 Way)? FromTunnel(List<(int X, int Z)> crossing)
+        {
+            const double step = 0.25;
+            foreach (var tunnel in _region.Tunnels)
+            {
+                var line = new TunnelLine(tunnel.Line);
+                foreach (var (opening, outward) in new[] { ((double)tunnel.Start.Along, -1), (tunnel.End.Along, 1) })
+                {
+                    double along = opening + 2 * outward;
+                    while (along > 0 && along < line.Length && In(At(along + step * outward))) along += step * outward;
+                    // The area can go on past the line that is saved with the tunnel.
+                    if (along <= 0 || along >= line.Length) continue;
+                    var point = At(along);
+                    if (crossing.Any(c => Vector2.Distance(new(c.X + 0.5f, c.Z + 0.5f), point) < 2)) return (point, Vector2.Normalize(point - At(along - 2 * outward)));
+                }
+
+                Vector2 At(double along)
+                {
+                    var (x, z, _) = line.At(along);
+                    return new((float)x, (float)z);
+                }
+            }
+            return null;
+        }
 
         /// <summary>
         /// The middle of a road where it meets the edge in these cells, and the way it goes on there. Worked out from the paint, which

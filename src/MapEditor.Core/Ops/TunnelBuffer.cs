@@ -152,22 +152,57 @@ public static class TunnelBuffer
     internal static GridRect Expand(GridRect area, int by) =>
         new(area.X0 - by, area.Z0 - by, area.X1 + by, area.Z1 + by);
 
-    internal static bool CrossesRoad(IReadOnlyList<GridRect> buffer, IReadOnlyList<Vector2> line, float radius)
+    /// <param name="fromKeptRoad">
+    /// The road goes on from a kept road at the edge of a Keep area. If that comes out of a tunnel, the new one starts in its buffer,
+    /// and only counts where it comes back after leaving that. It has to leave soon, and not over the tunnel.
+    /// </param>
+    /// <param name="toKeptRoad">The same for its other end.</param>
+    internal static bool CrossesRoad(IReadOnlyList<PlacedTunnel>? tunnels, IReadOnlyList<Vector2> line, float radius, bool fromKeptRoad, bool toKeptRoad)
     {
-        if (buffer.Count == 0) return false;
+        foreach (var tunnel in tunnels ?? [])
+        {
+            var points = Metres(line).ToList();
+            var buffer = Of(tunnel);
+            bool InBuffer(Vector2 p) => Overlaps(buffer, Around(p, radius));
+            if (!points.Any(InBuffer)) continue;
+            List<GridRect>? ground = null;
+            if (fromKeptRoad && !Leaves()) return true;
+            points.Reverse();
+            if (toKeptRoad && !Leaves()) return true;
+            if (points.Any(InBuffer)) return true;
+
+            // Takes off the stretch that goes out of the buffer.
+            bool Leaves()
+            {
+                // The road goes straight on for the first metres, where it can still lie on the end of the cutting.
+                const int start = 3, longest = 60;
+                int count = points.TakeWhile(InBuffer).Count();
+                if (count == 0) return true;
+                ground ??= [.. TunnelCutting.WithRoadsOut(tunnel)];
+                var way = points.Take(count).Where(p => Vector2.Distance(p, points[0]) > start).ToList();
+                if (way.Count > longest || way.Any(p => ground.Any(r => r.Contains((int)p.X, (int)p.Y)))) return false;
+                points.RemoveRange(0, count);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    internal static bool CrossesRoad(IReadOnlyList<GridRect> buffer, IReadOnlyList<Vector2> line, float radius) =>
+        buffer.Count > 0 && Metres(line).Any(p => Overlaps(buffer, Around(p, radius)));
+
+    private static GridRect Around(Vector2 p, float radius) => new((int)MathF.Floor(p.X - radius), (int)MathF.Floor(p.Y - radius),
+        (int)MathF.Ceiling(p.X + radius), (int)MathF.Ceiling(p.Y + radius));
+
+    /// <summary>A point for each metre along a road.</summary>
+    internal static IEnumerable<Vector2> Metres(IReadOnlyList<Vector2> line)
+    {
         for (int i = 1; i < line.Count; i++)
         {
             Vector2 a = line[i - 1], b = line[i];
             int steps = Math.Max(1, (int)MathF.Ceiling(Vector2.Distance(a, b)));
-            for (int s = 0; s <= steps; s++)
-            {
-                var p = Vector2.Lerp(a, b, (float)s / steps);
-                var box = new GridRect((int)MathF.Floor(p.X - radius), (int)MathF.Floor(p.Y - radius),
-                    (int)MathF.Ceiling(p.X + radius), (int)MathF.Ceiling(p.Y + radius));
-                if (Overlaps(buffer, box)) return true;
-            }
+            for (int s = 0; s <= steps; s++) yield return Vector2.Lerp(a, b, (float)s / steps);
         }
-        return false;
     }
 
     /// <summary>Whether a standing tunnel lies along the planned road <paramref name="road"/>.</summary>

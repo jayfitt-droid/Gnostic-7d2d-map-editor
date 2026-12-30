@@ -530,6 +530,10 @@ public static partial class HighwayStage
         private readonly Dictionary<(int X, int Z), List<GridRect>> _streets = [];
         /// <summary>The Keep areas with what stands in them. No road may go there (<see cref="KeepsOut"/>).</summary>
         private readonly KeptRegion? _kept;
+        /// <summary>
+        /// The cells that are blocked only because a tunnel in the Keep areas is near. The road out of that tunnel goes over them.
+        /// </summary>
+        private readonly HashSet<int> _nearTunnels = [];
 
         public byte HighestWaterOnLine(bool alongZ, int line, int start, int end, byte minimum)
         {
@@ -684,7 +688,11 @@ public static partial class HighwayStage
                 for (int i = 0; i < w * w; i++)
                     if ((Flags[i] & Water) != 0 && dist[i] > reach) Flags[i] |= Blocked;
             }
-            if (kept is not null) KeepOut(kept);
+            if (kept is not null)
+            {
+                foreach (var area in TunnelBuffer.AreasOf(kept.Tunnels)) KeepClear(TunnelBuffer.Expand(area, Step * 2), ofKeptTunnel: true);
+                KeepOut(kept);
+            }
             if (roads is not null) IndexExistingRoads(roads, shareRoads);
         }
 
@@ -762,7 +770,7 @@ public static partial class HighwayStage
 
         /// <summary>Whether a road beside a Keep area can go here: on the map, and nothing else than the area is in the way.</summary>
         internal bool IsFree(Vector2 p) => p.X >= 0 && p.Y >= 0 && p.X < _size && p.Y < _size
-            && ((Flags[CellOf(p)] & Blocked) == 0 || _kept!.DistanceTo((int)p.X, (int)p.Y) <= RoadReach(true) + Step);
+            && ((Flags[CellOf(p)] & Blocked) == 0 || _kept!.DistanceTo((int)p.X, (int)p.Y) <= RoadReach(true) + Step || _nearTunnels.Contains(CellOf(p)));
 
         // Capture the bare ground last, before the scratch edit rolls back and restores tool bridges.
         internal void FreezeBridgeGround(World world)
@@ -928,7 +936,8 @@ public static partial class HighwayStage
         /// Marks an area (grid metres) as taken, as a prefab's footprint is, so no road is routed through it and no bridge is
         /// planned across it; with its approaches, as a bridge's are, kept out of joins.
         /// </summary>
-        public void KeepClear(GridRect area)
+        /// <param name="ofKeptTunnel">For a tunnel in the Keep areas: a road can still go straight out from the end of the one through it.</param>
+        public void KeepClear(GridRect area, bool ofKeptTunnel = false)
         {
             // Widened by half a deck and a metre: a new bridge is checked along its centre line.
             int pad = BridgeOp.Width / 2 + 1;
@@ -936,7 +945,12 @@ public static partial class HighwayStage
             int w = Width;
             for (int cz = Math.Max(0, area.Z0 / Step); cz <= Math.Min(w - 1, (area.Z1 - 1) / Step); cz++)
                 for (int cx = Math.Max(0, area.X0 / Step); cx <= Math.Min(w - 1, (area.X1 - 1) / Step); cx++)
-                    Flags[cx + cz * w] |= Blocked | Prefab;
+                {
+                    int cell = cx + cz * w;
+                    if (!ofKeptTunnel) _nearTunnels.Remove(cell);
+                    else if ((Flags[cell] & Blocked) == 0) _nearTunnels.Add(cell);
+                    Flags[cell] |= Blocked | Prefab;
+                }
             MarkNoJoin(area);
         }
 
@@ -1894,8 +1908,8 @@ public static partial class HighwayStage
                     || (Vector2.DistanceSquared(centre, end) <= radius * radius && endTiles.Any(r => r.Contains(x, z)));
                 return (paint, false);
             }
-            if (p.StartsAtKeptRoad) (line, profile) = OntoKeptRoad(world, line, profile, radius, atStart: true);
-            if (p.EndsAtKeptRoad) (line, profile) = OntoKeptRoad(world, line, profile, radius, atStart: false);
+            if (p.StartsAtKeptRoad) (line, profile) = OntoKeptRoad(world, kept?.Region, line, profile, radius, atStart: true);
+            if (p.EndsAtKeptRoad) (line, profile) = OntoKeptRoad(world, kept?.Region, line, profile, radius, atStart: false);
             roadLayer.Lay(road, path, line, profile, CellEdits);
             added.Add(road);
             double fraction = (double)(i + 1) / order.Count;
