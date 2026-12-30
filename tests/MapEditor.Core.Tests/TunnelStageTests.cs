@@ -346,6 +346,54 @@ public sealed class TunnelStageTests
         AssertIs(bare);
     }
 
+    /// <summary>
+    /// A newer road crosses the approach, and an area beside the tunnel cuts it: only the slope outside the area is left on the approach.
+    /// </summary>
+    [Theory]
+    [InlineData(544, 600, true)]
+    [InlineData(544, 600, false)]
+    [InlineData(424, 480, true)]
+    public void A_deleted_tunnel_hands_its_ground_to_the_slope_of_a_newer_road(int x0, int x1, bool tunnelFirst)
+    {
+        Paint(Route("straight"));
+        var bare = Take();
+        var tunnel = Tunnel(Route("straight"));
+        Highway([new(300, 452), new(720, 452)]);
+        GridRect area = new(x0, 424, x1, 480);
+        _settings.KeepAreas = [KeepArea.Box(area)];
+        Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        var road = Assert.Single(_settings.PlacedRoads);
+        var approach = tunnel.Grounds.Take(2).SelectMany(GroundRecord.ChangedHeights).Select(c => (c.X, c.Z)).ToHashSet();
+        Assert.DoesNotContain(GroundRecord.ChangedHeights(road.Ground), c => approach.Contains((c.X, c.Z)));
+        Assert.Contains(GroundRecord.ChangedHeights(road.Tail!), c => approach.Contains((c.X, c.Z)));
+        var cut = Take();
+
+        void Delete() => Run(s => TunnelTakeDown.RemoveToSolidGround(_world, _library, _tunnels, Assert.Single(_tunnels), s, _bridges, _settings));
+        void RemoveRoad()
+        {
+            _settings.KeepAreas = [];
+            Run(s => _stages.Remove(GeneratorStage.Highways, s));
+        }
+        if (tunnelFirst)
+        {
+            Delete();
+            var deleted = Take();
+            _undo.Undo();
+            AssertIs(cut);
+            _undo.Redo();
+            AssertIs(deleted);
+            for (int z = area.Z0; z < area.Z1; z++) Assert.True(cut.Heights.Row(z)[x0..x1].SequenceEqual(_world.Height.Row(z)[x0..x1]));
+            RemoveRoad();
+        }
+        else
+        {
+            RemoveRoad();
+            Delete();
+        }
+        Assert.Empty(_settings.PlacedRoads);
+        AssertSame(bare.Heights, _world.Height);
+    }
+
     // ---- deleting on a highway ----
 
     [Theory]

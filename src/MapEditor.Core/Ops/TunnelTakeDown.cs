@@ -48,7 +48,7 @@ public static class TunnelTakeDown
     {
         if (which.Count == 0) return;
         TakePieces(world, tunnels, which, session);
-        // Prefabs beside an approach don't keep their level ground yet, as beside a ramp (#975).
+        // Prefabs beside an approach don't keep their level ground, unlike those beside a ramp.
         var ground = new GroundTakeDown(world, library, session, sites, standing, kept: null, region: region);
         foreach (var tunnel in Enumerable.Reverse(tunnels).Where(which.Contains).ToList())
         {
@@ -132,8 +132,8 @@ public static class TunnelTakeDown
         if (generator is null || change.Count == 0) return [];
         var bounds = change.Aggregate(GridRect.Empty, (all, c) => all.Union(new(c.X0, c.Z, c.X0 + c.Count, c.Z + 1)));
         var newer = StandingGround.NewestFirst(generator).Reverse()
-            .Where(i => i.Ground.Length > 0 && GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(i.Ground), bounds)
-                && IsBuiltOnApproach(world, i.Ground, change, bounds)).ToList();
+            .Where(i => new[] { i.Ground, i.Tail ?? [] }.Any(g => g.Length > 0 && GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(g), bounds))
+                && IsBuiltOnApproach(world, i, change, bounds)).ToList();
         if (newer.Count == 0) return [];
         var record = GroundRecord.WriteRuns(GroundRecord.Joined(change));
         List<List<byte[]>> grounds = [.. newer.Select(i => i.Tail is { } tail ? new List<byte[]> { i.Ground, tail } : [i.Ground])];
@@ -149,13 +149,17 @@ public static class TunnelTakeDown
     }
 
     /// <summary>
-    /// Whether <paramref name="ground"/> was built on top of the tunnel's approach <paramref name="change"/>. An older road painted on
+    /// Whether <paramref name="built"/> was built on top of the tunnel's approach <paramref name="change"/>. One that was cut at a Keep
+    /// area can lie there with only its tail. An older road painted on
     /// flat land before the mountain was raised can have before == after == the tunnel's after height by chance, so unchanged cells never
     /// count as proof of being newer, and a cell whose height now is still the tunnel's after height counts against it.
     /// </summary>
-    private static bool IsBuiltOnApproach(World world, byte[] ground, List<GroundRecord.GroundRun> change, GridRect bounds)
+    private static bool IsBuiltOnApproach(World world, IOrderedGround built, List<GroundRecord.GroundRun> change, GridRect bounds)
     {
-        var heights = GroundRecord.HeightsIn(ground, [bounds], world.Size);
+        var heights = GroundRecord.HeightsIn(built.Ground, [bounds], world.Size);
+        // The tail is on top.
+        foreach (var (key, tail) in GroundRecord.HeightsIn(built.Tail ?? [], [bounds], world.Size))
+            heights[key] = heights.TryGetValue(key, out var own) ? (own.Before, tail.After) : tail;
         if (heights.Count == 0) return false;
         int newer = 0, older = 0;
         foreach (var cell in change)

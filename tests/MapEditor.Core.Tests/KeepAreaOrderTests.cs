@@ -407,6 +407,39 @@ public sealed partial class KeepAreaTests
     }
 
     /// <summary>
+    /// The approach of a tunnel on a generated road reaches over the ground of a lake or town that stays, outside the drawn area. The road
+    /// stages take the tunnel down with its road there, and nothing of the lake, the town or the area changes. For the other stages it stays.
+    /// </summary>
+    [Theory]
+    [InlineData("lake", "remove")]
+    [InlineData("lake", "run")]
+    [InlineData("town", "remove")]
+    [InlineData("town", "run")]
+    public void A_tunnel_that_only_touches_the_ground_of_something_kept_goes_with_its_road(string beside, string how)
+    {
+        Ground((x, _) => 45 + Math.Clamp(Math.Min(x - 580, 760 - x), 0, 30));
+        if (beside == "lake") Lake(560, 620, 260);
+        else StageTown(new(500, 380, 582, 492), new(548, 458, 578, 488), 49, street: 0);
+        var drawn = beside == "lake" ? new GridRect(520, 640, 600, 680) : new(504, 384, 536, 416);
+        var bare = Take();
+        Highway(0, new(400, 520), new(940, 520));
+        AddTunnel(new(400, 520, 45), new(940, 520, 45));
+        Keep(drawn);
+        object item = beside == "lake" ? Assert.Single(_settings.PlacedFeatures) : Assert.Single(_settings.Sites);
+        KeptRegion all = Region(), roads = KeptRegion.Find(_world, _settings, _bridges, Library, _data.Stamps, rebuilds: true, tunnels: _tunnels, forRoads: true)!;
+        Assert.True(all.Keeps(item) && roads.Keeps(item));
+        Assert.True(all.Keeps(_tunnels[0]));
+        Assert.False(roads.Keeps(_tunnels[0]));
+
+        StageChanges changes = new();
+        RunAndCheckUndo(s => changes = how == "run" ? _stages.HighwaysIgnoringPlan(s).Changes : _stages.Remove(GeneratorStage.Highways, s));
+        Assert.Equal((1, 1, 0), (changes.Highways, changes.Tunnels, changes.Kept.Tunnels));
+        Assert.Empty(_tunnels);
+        Assert.Empty(_settings.PlacedRoads);
+        AssertWorld(bare, Take());
+    }
+
+    /// <summary>
     /// A gravel road runs under a town of the Town tool and goes. The ground beside the town's shop slopes as in a project that
     /// never had an area: it has no cliff. The town's record follows the slope, so the old ground is back once the town is gone too.
     /// </summary>

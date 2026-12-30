@@ -10,7 +10,7 @@ using MapEditor.Core.Ops;
 namespace MapEditor.Core.Tests;
 
 /// <summary>Highways, road plans and their edits beside Keep areas, and the kept roads that new ones go on from (#1006).</summary>
-public sealed class KeepAreaRoadTests
+public sealed partial class KeepAreaRoadTests
 {
     private const int Size = 2048;
 
@@ -30,6 +30,7 @@ public sealed class KeepAreaRoadTests
     private readonly World _world = TestWorlds.Flat(Size, water: true, roads: true);
     private readonly GeneratorSettings _settings = new() { Highways = { Seed = 7 } };
     private readonly List<PlacedBridge> _bridges = [];
+    private readonly List<PlacedTunnel> _tunnels = [];
     private readonly UndoStack _undo = new(4L << 30);
     private readonly EditRunner _edits;
     private readonly GeneratorStages _stages;
@@ -41,7 +42,7 @@ public sealed class KeepAreaRoadTests
             for (int x = 0; x < Size; x++)
                 _world.Height[x, z] = World.MetresToHeight(45 + 5 * MathF.Sin(x / 70f) + 4 * MathF.Cos(z / 55f));
         _world.Biomes = new IndexedLayer(new Grid<byte>(Size / 8, Size / 8), [BiomeLayout.ForestColor]);
-        _stages = new(_world, _settings, new(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla), _bridges);
+        _stages = new(_world, _settings, new(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla), _bridges, tunnels: _tunnels);
         _edits = new(_undo);
         _edits.Failed += (_, e) => _error = e.Error;
     }
@@ -73,7 +74,7 @@ public sealed class KeepAreaRoadTests
         _settings.KeepAreas = areas;
     });
 
-    private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, Library, StampLibrary.Empty, rebuilds: true, forRoads: true)!;
+    private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, Library, StampLibrary.Empty, rebuilds: true, tunnels: _tunnels, forRoads: true)!;
 
     private StageRun<HighwayResult> Highways(int seed)
     {
@@ -153,14 +154,14 @@ public sealed class KeepAreaRoadTests
     /// No gap in the paint and no step along the middle of a road from 12 m inside the edge to 8 m outside, at a point where the road
     /// crosses the edge on the way out of the area.
     /// </summary>
-    private void AssertJoint(Vector2 edge, Vector2 way, float half = 0)
+    private void AssertJoint(Vector2 edge, Vector2 way, float half = 0, int back = 12)
     {
         way = Vector2.Normalize(way);
         var across = new Vector2(-way.Y, way.X);
         foreach (float side in new[] { 0, -half, half })
         {
             float? last = null;
-            for (int d = -12; d <= 8; d++)
+            for (int d = -back; d <= 8; d++)
             {
                 var p = edge + way * d + across * side;
                 Assert.True(Paved(p), $"No road at {p}, {d} m from the edge.");

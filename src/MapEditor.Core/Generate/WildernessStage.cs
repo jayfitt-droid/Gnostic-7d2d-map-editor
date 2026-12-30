@@ -399,6 +399,7 @@ public static class WildernessStage
 
         /// <summary>Areas (grid metres) kept free though nothing stands there now: see <see cref="Run"/>'s keepClear.</summary>
         public IReadOnlyList<GridRect> KeepClear { get; init; } = [];
+        public required IReadOnlyList<PlacedTunnel> Tunnels { get; init; }
         public required IReadOnlyList<GridRect> TunnelAreas { get; init; }
         public required IReadOnlyList<GridRect> TunnelGround { get; init; }
         /// <summary>The Keep areas with what stands in them. Nothing is built there.</summary>
@@ -423,6 +424,7 @@ public static class WildernessStage
             Picker = new Picker(world, library, mixer, options), KeepClear = keepClear ?? [],
             GroupSites = PlacedGroupSites.Read(world, library),
             Orders = orders,
+            Tunnels = tunnels ?? [],
             TunnelAreas = TunnelBuffer.AreasOf(tunnels),
             TunnelGround = TunnelBuffer.GroundOf(tunnels),
             Kept = kept?.Region,
@@ -964,8 +966,10 @@ public static class WildernessStage
         var world = ctx.World;
         var again = new List<WildernessPoi>();
         var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 }, shareRoads: false, kept: ctx.Kept);
-        foreach (var area in ctx.KeepClear) grid.KeepClear(area);
-        foreach (var area in ctx.TunnelAreas) grid.KeepClear(TunnelBuffer.Expand(area, HighwayStage.Step * 2));
+        // The grid keeps clear of the tunnels in the Keep areas itself.
+        var ofKeptTunnels = TunnelBuffer.AreasOf(ctx.Kept?.Tunnels).ToHashSet();
+        foreach (var area in ctx.KeepClear.Where(a => !ofKeptTunnels.Contains(a))) grid.KeepClear(area);
+        foreach (var area in ctx.TunnelAreas.Where(a => !ofKeptTunnels.Contains(a))) grid.KeepClear(TunnelBuffer.Expand(area, HighwayStage.Step * 2));
         int w = grid.Width;
         const int roadBlock = 16;
         int blocksAcross = (w + roadBlock - 1) / roadBlock;
@@ -1073,7 +1077,7 @@ public static class WildernessStage
                 var path = new RoadPath(points, RoadType.Gravel, radius);
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
                 var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
-                if (drivable && grid.ClearsStreets(line, true, from, to) && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile, to);
+                if (drivable && grid.ClearsStreets(line, true, from, to) && !TunnelBuffer.CrossesRoad(ctx.Tunnels, line, radius, from is not null, to is not null)) laid = (points, path, line, profile, to);
                 else
                 {
                     tooSteep = true;
@@ -1088,8 +1092,8 @@ public static class WildernessStage
                 continue;
             }
             var road = new HighwayRoad { Kind = HighwayKind.Country, Type = RoadType.Gravel, Radius = radius, Points = [.. way.Points.Select(v => new[] { v.X, v.Y })] };
-            var (drawn, heights) = from is null ? (way.Line, way.Profile) : HighwayStage.OntoKeptRoad(world, way.Line, way.Profile, radius, atStart: true);
-            if (way.To is not null) (drawn, heights) = HighwayStage.OntoKeptRoad(world, drawn, heights, radius, atStart: false);
+            var (drawn, heights) = from is null ? (way.Line, way.Profile) : HighwayStage.OntoKeptRoad(world, ctx.Kept, way.Line, way.Profile, radius, atStart: true);
+            if (way.To is not null) (drawn, heights) = HighwayStage.OntoKeptRoad(world, ctx.Kept, drawn, heights, radius, atStart: false);
             roadLayer.Lay(road, way.Path, drawn, heights);
             if (way.To is not null)
             {
@@ -1147,7 +1151,7 @@ public static class WildernessStage
         (List<Vector2>, RoadPath, List<Vector2>, float[], HighwayStage.Exit?)? AcrossGap(HighwayStage.Exit from, float radius)
         {
             foreach (var to in facing.Where(e => e.IsClosed || !e.Used).OrderBy(e => Vector2.DistanceSquared(e.Point, from.Point)))
-                if (HighwayStage.AcrossGap(grid, ctx.Kept!, from, to, radius) is { } line && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius))
+                if (HighwayStage.AcrossGap(grid, ctx.Kept!, from, to, radius) is { } line && !TunnelBuffer.CrossesRoad(ctx.Tunnels, line, radius, fromKeptRoad: true, toKeptRoad: true))
                     return (line, new RoadPath(line, RoadType.Gravel, radius), line, HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out _), to);
             return null;
         }
