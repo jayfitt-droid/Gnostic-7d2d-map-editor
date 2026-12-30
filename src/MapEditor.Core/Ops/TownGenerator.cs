@@ -16,6 +16,9 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     /// <summary>Bridges the Town tool must keep clear of.</summary>
     public BridgeOwners? Bridges { get; init; }
 
+    /// <summary>Tunnels the Town tool and its outskirts must keep clear of.</summary>
+    public IReadOnlyList<PlacedTunnel>? Tunnels { get; init; }
+
     /// <summary>Run a road from each town exit to the nearest road (within <see cref="TownGenerator.RoadSearch"/>).</summary>
     public bool ConnectRoads { get; init; } = true;
 
@@ -133,6 +136,7 @@ public sealed class TownPlan
     public Outskirts.OutskirtPlan? Outskirts { get; set; }
 
     internal IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
+    internal TunnelRoom Tunnels { get; init; } = TunnelRoom.None;
 
     /// <summary>The ramps of those bridges.</summary>
     internal IReadOnlyList<BridgeRamp> Ramps { get; init; } = [];
@@ -151,7 +155,7 @@ public sealed class TownPlan
     {
         var copy = new TownPlan
         {
-            Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas, Ramps = Ramps,
+            Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas, Tunnels = Tunnels, Ramps = Ramps,
             AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
@@ -285,6 +289,8 @@ public static class TownGenerator
         var groupSites = PlacedGroupSites.Read(world, library);
         var bridgeAreas = options.Bridges?.Areas(world, library).Select(r => r.Clamp(world.Size, world.Size))
             .Where(r => !r.IsEmpty).ToArray() ?? [];
+        var tunnelRoom = TunnelRoom.Of(options.Tunnels);
+        var tunnelAreas = tunnelRoom.Buffer;
         var streetTiles = footprints.Where(f => Overlaps(clamped, TownBuffer(f.Rect))
             && library.Find(f.Prefab.Name) is { IsStreetTile: true }).Select(f => f.Rect).ToList();
         var valid = new HashSet<(int, int)>();
@@ -294,6 +300,7 @@ public static class TownGenerator
             var rect = CellRect(cell);
             if (groupSites.Overlaps(rect)) { taken++; continue; }
             if (bridgeAreas.Any(b => Overlaps(b, rect))) { bridges++; continue; }
+            if (tunnelAreas.Any(b => Overlaps(b, rect))) continue;
             if (WetGround.InTile(world, rect)) { wet++; continue; }
             if (!options.ReplacePrefabs && footprints.Any(f => Overlaps(f.Rect, rect))) { taken++; continue; }
             valid.Add(cell);
@@ -308,7 +315,7 @@ public static class TownGenerator
         {
             plan = new TownPlan
             {
-                Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas, Ramps = options.Bridges?.Ramps(world, library).ToList() ?? [],
+                Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas, Tunnels = tunnelRoom, Ramps = options.Bridges?.Ramps(world, library).ToList() ?? [],
                 AddParts = options.AddParts,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
@@ -348,7 +355,7 @@ public static class TownGenerator
             var area = plan.Tiles.Select(t => t.Cells).ToList();
             // The outskirts take the rest of the box, but leave other towns whole.
             bool InTheWay(GridRect rect) => area.Any(a => Overlaps(a, rect))
-                || options.Organic && Overlaps(clamped, rect) && !bridgeAreas.Any(b => Overlaps(b, rect)) && !streetTiles.Any(t => Overlaps(t, rect));
+                || options.Organic && Overlaps(clamped, rect) && !bridgeAreas.Any(b => Overlaps(b, rect)) && !tunnelAreas.Any(b => Overlaps(b, rect)) && !streetTiles.Any(t => Overlaps(t, rect));
             plan.Removed.AddRange(footprints.Where(f => f.Prefab.Group is null && InTheWay(f.Rect)).Select(f => f.Prefab));
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
@@ -360,7 +367,7 @@ public static class TownGenerator
         new Filler(world, library, mixer, biomes, plan, options).Fill();
         if (options.ConnectRoads)
             PlanLinks(world, library, plan, town, township, options, roads,
-                footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).ToList());
+                footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).Concat(tunnelAreas).ToList());
         return plan;
     }
 
@@ -372,7 +379,11 @@ public static class TownGenerator
     public static TownPlan PlanCells(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
         IReadOnlyCollection<(int Cx, int Cz)> core, IReadOnlySet<(int Cx, int Cz)> valid, TownOptions options)
     {
-        var plan = new TownPlan { Township = options.Township, Seed = options.Seed, AddParts = options.AddParts };
+        var plan = new TownPlan
+        {
+            Township = options.Township, Seed = options.Seed, AddParts = options.AddParts,
+            Tunnels = TunnelRoom.Of(options.Tunnels),
+        };
         var usable = new HashSet<(int, int)>(valid);
         usable.UnionWith(core);
         var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts || options.Organic, biomes);
@@ -1587,13 +1598,15 @@ public static class TownGenerator
                 for (int z = t.Z0; z < t.Z0 + Tile; z++) roads.Row(z).Slice(t.X0, Tile).Clear();
             }
 
-        // The blend leaves existing roads, street tiles and bridges alone.
+        // The blend leaves existing roads, street tiles, bridges and the ground of tunnels alone.
         var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.BridgeAreas);
+        var tunnelGround = plan.Tunnels.Ground.Count == 0 ? null
+            : new PrefabPlacer.StreetTileIndex(world, library, plan.Tunnels.Ground, protectGroups: false, protectTiles: false);
         int width = changed.X1 - changed.X0;
         var levelled = new BitArray(width * (changed.Z1 - changed.Z0));
         foreach (var t in plan.Tiles)
             PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles,
-                onLevelled: (x, z) => levelled[x - changed.X0 + (z - changed.Z0) * width] = true);
+                onLevelled: (x, z) => levelled[x - changed.X0 + (z - changed.Z0) * width] = true, tunnels: tunnelGround);
         // Before the link roads: a record must still see that they regraded its ground.
         foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).ToArray())
             if (layer.Grounds.Any(ground => GroundRecord.Touches(ground, changed)))
@@ -1614,7 +1627,8 @@ public static class TownGenerator
         foreach (var road in plan.Roads)
         {
             var line = RoadOp.Centreline(road.Points, RoadOp.CornerRounding(road.Type));
-            changed = changed.Union(RoadOp.Draw(world, road, line, RoadOp.HeightProfile(world, line, road.Type), session, library, cellEdits));
+            changed = changed.Union(RoadOp.Draw(world, road, line, RoadOp.HeightProfile(world, line, road.Type), session, library, cellEdits,
+                keepGround: plan.Tunnels.Ground));
         }
         return changed;
     }

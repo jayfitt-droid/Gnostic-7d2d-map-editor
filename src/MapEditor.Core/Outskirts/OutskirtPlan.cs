@@ -26,6 +26,9 @@ public sealed record OutskirtOptions(OutskirtMethod Method, TownshipType Townshi
     /// <summary>The bridges and their ramps, which keep their own ground and roads. No street or POI goes near them but a main street.</summary>
     public IReadOnlyList<GridRect> BridgeAreas { get; init; } = [];
 
+    /// <summary>The standing tunnels. No street or POI goes into their buffers.</summary>
+    public TunnelRoom Tunnels { get; init; } = TunnelRoom.None;
+
     /// <summary>The ramps of those bridges.</summary>
     internal IReadOnlyList<BridgeRamp> Ramps { get; init; } = [];
 

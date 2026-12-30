@@ -493,6 +493,7 @@ static void PrintStageReport(StageReport report)
     Count(changes.Highways, "highways");
     Count(changes.Wilderness, "wilderness POIs");
     Count(changes.Spawns, "spawns");
+    Count(changes.Tunnels, "tunnels");
     if (removed.Count > 0) Console.WriteLine($"    Took down {string.Join(", ", removed)}");
     if (changes.BridgesRebuilt + changes.BridgesDropped > 0)
         Console.WriteLine($"    {changes.BridgesRebuilt} tool bridges built again, {changes.BridgesDropped} couldn't be");

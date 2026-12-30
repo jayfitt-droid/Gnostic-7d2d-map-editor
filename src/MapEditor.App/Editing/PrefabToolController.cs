@@ -272,18 +272,19 @@ public sealed class PrefabToolController
         spot = Snapped(world, info, spot, lot, null);
         bool inLot = lot is { Fits: true };
         var covered = PrefabPlacer.Covered(world, Library, info, spot);
-        if (PrefabPlacer.Blocked(world, Library, info, spot, covered, Bridges?.Invoke()) is { } blocked)
+        var tunnels = TunnelProject?.Invoke().Tunnels;
+        if (PrefabPlacer.Blocked(world, Library, info, spot, covered, Bridges?.Invoke(), tunnels: tunnels, flatten: _vm.PrefabFlatten && !inLot) is { } blocked)
         {
             _vm.Status = blocked;
             return;
         }
-        var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: inLot);
+        var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: inLot, tunnels, _vm.PrefabFlatten);
         PrefabInstance placed = null!;
         int parts = 0;
         if (!Run(world, "Place " + info.Name, session =>
             {
                 foreach (var old in covered) PrefabPlacer.Delete(world, Library, old, session);
-                placed = PrefabPlacer.Place(world, info, spot, _vm.PrefabFlatten, session, inLot, Library);
+                placed = PrefabPlacer.Place(world, info, spot, _vm.PrefabFlatten, session, inLot, Library, tunnels);
                 parts = AddParts(world, info, spot, inLot ? lot!.Tile : null);
             }))
             return;
@@ -337,7 +338,8 @@ public sealed class PrefabToolController
             return;
         }
         var bridges = Bridges?.Invoke();
-        var plan = PrefabPlacer.PlanReplace(world, Library, old, info, bridges, stored);
+        var tunnels = TunnelProject?.Invoke().Tunnels;
+        var plan = PrefabPlacer.PlanReplace(world, Library, old, info, bridges, stored, tunnels, _vm.PrefabFlatten);
         if (plan.Blocked is { } blocked)
         {
             _vm.Status = blocked;
@@ -346,7 +348,7 @@ public sealed class PrefabToolController
         PrefabInstance placed = null!;
         if (!Run(world, $"Replace {old.Name}", session =>
             {
-                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session, stored, bridges);
+                var (p, lot) = PrefabPlacer.Replace(world, Library, old, info, _vm.PrefabFlatten, session, stored, bridges, tunnels);
                 placed = p;
                 AddParts(world, info, new PrefabSpot(p.Position.X, p.Position.Y, p.Position.Z, p.Rotation), lot?.Tile);
             }, PrefabReplaced))
@@ -389,7 +391,7 @@ public sealed class PrefabToolController
             _groupEdit ??= _edits.Begin(world, "Move " + group.Name);
             _dragAt = grid;
             _groupDelta = ((int)Math.Round(grid.X - _groupStart.X), (int)Math.Round(grid.Y - _groupStart.Y));
-            var preview = _groupDrag.Preview(_groupDelta.X, _groupDelta.Z, _dragTurns);
+            var preview = _groupDrag.Preview(_groupDelta.X, _groupDelta.Z, _dragTurns, flatten: _vm.PrefabFlatten);
             _map.HiddenPrefabs = _groupDrag.MovingPrefabs;
             ShowGroup(world, preview.Layout, preview.Replaced.Values);
             ShowDragStatus(preview.Problem ?? $"Moving {group.Name}.");
@@ -411,7 +413,8 @@ public sealed class PrefabToolController
         _dropInLot = lot is { Fits: true };
         _dropSpot = spot;
         _dropCovered = PrefabPlacer.Covered(world, Library, info, spot, ignore);
-        var problems = PrefabPlacer.Check(world, Library, info, spot, [.. ignore, .. _dropCovered], _dropInLot);
+        var problems = PrefabPlacer.Check(world, Library, info, spot, [.. ignore, .. _dropCovered], _dropInLot, TunnelProject?.Invoke().Tunnels,
+            _vm.PrefabFlatten, PrefabPlacer.Footprint(world, p, Library));
         _map.PrefabGhost = Ghost(info, spot, problems.Count > 0, lot, _dropCovered);
         _vm.PlacementText = Describe(info, spot, problems, lot) + Replacing(_dropCovered, "\n");
     }
@@ -451,7 +454,8 @@ public sealed class PrefabToolController
         }
         if (Library.Find(p.Name) is { } info
             && PrefabPlacer.Blocked(world, Library, info, spot, _dropCovered, Bridges?.Invoke(),
-                [.. PrefabPlacer.Contents(world, Library, p), p]) is { } blocked)
+                [.. PrefabPlacer.Contents(world, Library, p), p], TunnelProject?.Invoke().Tunnels, _vm.PrefabFlatten && !_dropInLot,
+                PrefabPlacer.Footprint(world, p, Library)) is { } blocked)
         {
             _dropCovered = [];
             Select(p);
@@ -470,7 +474,7 @@ public sealed class PrefabToolController
         if (!Run(world, label, session =>
             {
                 foreach (var old in covered ?? []) PrefabPlacer.Delete(world, Library, old, session);
-                PrefabPlacer.Move(world, Library, p, spot, _vm.PrefabFlatten, session, inLot);
+                PrefabPlacer.Move(world, Library, p, spot, _vm.PrefabFlatten, session, inLot, TunnelProject?.Invoke().Tunnels);
             }, onCommitted))
             return;
         Select(p);
@@ -577,6 +581,12 @@ public sealed class PrefabToolController
                 : $"Turned that way, {p.Name} doesn't fit its {lot.Lot.Size.X}×{lot.Lot.Size.Z} m lot.";
             return;
         }
+        if (PrefabPlacer.TunnelBlocked(world, info, spot, TunnelProject?.Invoke().Tunnels, _vm.PrefabFlatten && !inLot,
+                PrefabPlacer.Footprint(world, p, Library)) is { } blocked)
+        {
+            _vm.Status = blocked;
+            return;
+        }
         MoveTo(world, p, spot, lot is { Fits: true }, "Rotate " + p.Name);
     }
 
@@ -590,7 +600,7 @@ public sealed class PrefabToolController
         if (World is not { } world) return;
         if (_selectedTunnel is not null)
         {
-            _vm.Status = TunnelText.CannotDelete;
+            DeleteTunnel(world);
             return;
         }
         if (_dragging is not null) DropDrag();
@@ -605,6 +615,20 @@ public sealed class PrefabToolController
         {
             Delete(world, p);
         }
+    }
+
+    /// <summary>The project's tunnels, with what can stand on their ground.</summary>
+    public Func<(List<PlacedTunnel> Tunnels, List<PlacedBridge> Bridges, GeneratorSettings? Generator)>? TunnelProject { get; set; }
+
+    private void DeleteTunnel(World world)
+    {
+        if (_vm.IsBusy || TunnelProject is null) return;
+        var (tunnels, bridges, generator) = TunnelProject();
+        if (_selectedTunnel is not { } tunnel || !tunnels.Contains(tunnel)) return;
+        if (!Run(world, TunnelText.Delete, session =>
+            TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, tunnel, session, bridges, generator))) return;
+        SelectTunnel(null);
+        _vm.Status = TunnelText.Deleted;
     }
 
     /// <summary>Selects a prefab picked in the Placed list.</summary>
@@ -835,7 +859,8 @@ public sealed class PrefabToolController
     private PrefabGroup CaptureGroup(World world, PrefabInstance member, bool shown = false)
     {
         var bridges = Bridges?.Invoke();
-        return new(world, Library, [member], [], bridges is null ? null : bridges.IsBridgePiece, bridges, Wilderness, shown);
+        return new(world, Library, [member], [], bridges is null ? null : bridges.IsBridgePiece, bridges, Wilderness, shown,
+            TunnelProject?.Invoke().Tunnels);
     }
 
     private void EditGroup(World world, PrefabInstance member, string label, Func<PrefabGroup, EditSession, string?> change, string? success = null)
@@ -907,7 +932,7 @@ public sealed class PrefabToolController
         var ignore = PrefabPlacer.Contents(world, Library, p);
         ignore.Add(p);
         // Ground under a placed prefab was flattened (or is a lot), so only overlaps and water matter now.
-        var problems = PrefabPlacer.Check(world, Library, info, spot, ignore, snappedToLot: true);
+        var problems = PrefabPlacer.Check(world, Library, info, spot, ignore, snappedToLot: true, TunnelProject?.Invoke().Tunnels);
         _vm.SelectedMapFacts = PrefabCardText.Placed(info, spot, problems, ignore.Count - 1);
     }
 
@@ -924,7 +949,10 @@ public sealed class PrefabToolController
     public void RefreshTunnel()
     {
         if (_selectedTunnel is not { } tunnel) return;
-        SelectTunnel(_vm.IsSelectTool ? _vm.Tunnels.Outlines.FirstOrDefault(o => ReferenceEquals(o.Tunnel, tunnel)) : null);
+        // Undo and redo put copies of the records in the list.
+        var outlines = _vm.Tunnels.Outlines;
+        SelectTunnel(!_vm.IsSelectTool ? null : outlines.FirstOrDefault(o => ReferenceEquals(o.Tunnel, tunnel))
+            ?? outlines.FirstOrDefault(o => TunnelTool.IsSame(o.Tunnel, tunnel)));
     }
 
     private void SelectSpawn(SpawnPoint? spawn)
@@ -969,7 +997,8 @@ public sealed class PrefabToolController
             snapTiles: Snaps, lotTurns: PickLotTurns(info), snapLots: Snaps);
         spot = Snapped(world, info, spot, lot, null);
         var covered = PrefabPlacer.Covered(world, Library, info, spot);
-        var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: lot is { Fits: true });
+        var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: lot is { Fits: true }, TunnelProject?.Invoke().Tunnels,
+            _vm.PrefabFlatten);
         _map.PrefabGhost = Ghost(info, spot, problems.Count > 0, lot, covered);
         _vm.PlacementText = Describe(info, spot, problems, lot) + Replacing(covered, "\n");
     }

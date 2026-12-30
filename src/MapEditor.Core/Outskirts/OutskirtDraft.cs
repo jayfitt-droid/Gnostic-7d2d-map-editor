@@ -51,7 +51,7 @@ public sealed class OutskirtDraft
     private OutskirtPlan? Plan(World world, EditSession session, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, CancellationToken cancel)
     {
         TownGenerator.Apply(world, library, _town, session);
-        return OutskirtStage.Plan(world, library, mixer, biomes, _town.Township, _town.Seed, [.. _town.Tiles.Select(t => t.Cells)], [_land], _town.Roads, session, cancel, _town.AddParts, _town.BridgeAreas, _town.Ramps);
+        return OutskirtStage.Plan(world, library, mixer, biomes, _town.Township, _town.Seed, [.. _town.Tiles.Select(t => t.Cells)], [_land], _town.Roads, session, cancel, _town.AddParts, _town.BridgeAreas, _town.Ramps, _town.Tunnels);
     }
 
     /// <summary>Reads what the planning needs of every POI ahead, so that the first plan doesn't wait for it.</summary>

@@ -6,7 +6,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.IO;
 
-public readonly record struct HeightmapImportResult(int TownsTakenDown, int SpawnsRemoved, int GroupsTakenDown = 0);
+public readonly record struct HeightmapImportResult(int TownsTakenDown, int SpawnsRemoved, int GroupsTakenDown = 0, int TunnelsTakenDown = 0);
 
 /// <summary>Heightmap import/export for use with other tools (World Machine, Gaea, image editors).</summary>
 public static class HeightmapFile
@@ -84,12 +84,12 @@ public static class HeightmapFile
     /// <summary>Applies the heightmap as one background edit. Returns null if the edit fails and rolls back.</summary>
     public static async Task<HeightmapImportResult?> ApplyImportedAsync(EditRunner edits, World world,
         Grid<ushort> imported, GeneratorSettings? generator, PrefabLibrary library, List<PlacedBridge>? bridges = null,
-        Action<EditSession>? prepare = null)
+        Action<EditSession>? prepare = null, List<PlacedTunnel>? tunnels = null)
     {
         HeightmapImportResult result = default;
         bool ok = await edits.RunInBackgroundAsync(world, "Import Heightmap", session =>
         {
-            result = ApplyImported(world, imported, generator, library, session, bridges);
+            result = ApplyImported(world, imported, generator, library, session, bridges, tunnels);
         }, prepare: session =>
         {
             if (generator is not null) GeneratorEditState.Touch(session, generator, trackCompletion: true);
@@ -101,14 +101,16 @@ public static class HeightmapFile
     /// <summary>
     /// Replaces the ground and updates the affected Generate stages and spawns in the same edit. Highways, wilderness
     /// POIs and <paramref name="bridges"/> stay, but their ground records no longer put back the old heights (#725).
+    /// Tunnels go: they only fit the mountain they were built in.
     /// </summary>
     public static HeightmapImportResult ApplyImported(World world, Grid<ushort> imported, GeneratorSettings? generator,
-        PrefabLibrary library, EditSession session, List<PlacedBridge>? bridges = null)
+        PrefabLibrary library, EditSession session, List<PlacedBridge>? bridges = null, List<PlacedTunnel>? tunnels = null)
     {
         if (imported.Width != world.Size || imported.Height != world.Size)
             throw new ArgumentException("The heightmap must match the world size.", nameof(imported));
 
         var fullWorld = new GridRect(0, 0, world.Size, world.Size);
+        int tunnelsDown = TunnelTakeDown.RemoveAll(world, tunnels, session);
         // Older bridges need the original records to find the ends of their ramps.
         if (bridges is { Count: > 0 })
             BridgeTool.RememberRampLengths(world, library, bridges, session);
@@ -128,7 +130,7 @@ public static class HeightmapFile
             FeatureStage.Forget(world, generator.PlacedFeatures, session);
         }
 
-        return UpdateTownsAndSpawns(world, generator, library, session, bridges);
+        return UpdateTownsAndSpawns(world, generator, library, session, bridges) with { TunnelsTakenDown = tunnelsDown };
     }
 
     private static HeightmapImportResult UpdateTownsAndSpawns(World world, GeneratorSettings? generator,

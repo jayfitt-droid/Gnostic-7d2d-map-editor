@@ -167,12 +167,12 @@ public sealed class PlacedGroupSites
     /// there no longer comes back when they are taken down, as nothing protects the site after this.
     /// </summary>
     public static void Ungroup(World world, PrefabLibrary library, PlacedPoiGroup group, EditSession session,
-        BridgeOwners? bridges, List<WildernessPoi>? wilderness)
+        BridgeOwners? bridges, List<WildernessPoi>? wilderness, List<PlacedTunnel>? tunnels = null)
     {
         var members = world.Prefabs.Where(p => p.Group == group).ToArray();
         if (members.Length == 0) return;
         var site = For(world, library, group, members);
-        foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).ToArray())
+        foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges, tunnels: tunnels).Layers(wilderness).ToArray())
             if (layer.Grounds.Any(ground => GroundRecord.Touches(ground, site, 0)))
                 layer.Replace([.. layer.Grounds.Select(ground => GroundRecord.PinHeights(world, ground, site.Contains))], session);
         session.TouchList(world.Prefabs, p => p.Clone(), GridRect.Empty);
@@ -183,7 +183,7 @@ public sealed class PlacedGroupSites
         IReadOnlySet<PlacedPoiGroup> restoring, IReadOnlySet<PrefabInstance> leaving, BridgeOwners? bridges)
     {
         var otherSites = Read(world, library, restoring);
-        var protectedAreas = world.Prefabs.Where(p => !leaving.Contains(p))
+        var protectedAreas = world.Prefabs.Where(p => !leaving.Contains(p) && !TunnelPrefabs.IsPiece(p.Name))
             .Select(p => Footprint(world, p, library)).Concat(bridges?.Areas(world, library) ?? []);
         const int bucket = 64;
         var index = new Dictionary<(int, int), List<GridRect>>();

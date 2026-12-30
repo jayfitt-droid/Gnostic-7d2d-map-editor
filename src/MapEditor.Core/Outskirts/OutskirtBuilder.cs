@@ -39,7 +39,7 @@ public static class OutskirtBuilder
 
         var locked = RoadSteps.UnderPrefab(world, library);
         var nearExit = RoadSteps.NearStreetExit(world, library);
-        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.Options.BridgeAreas);
+        var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, [.. plan.Options.BridgeAreas, .. plan.Options.Tunnels.Ground]);
         foreach (var road in plan.Streets.Concat(plan.Lots.SelectMany(l => l.Drives)))
             changed = changed.Union(RoadSteps.Ease(world, road.Line, road.Radius, library, session, locked, nearExit, streetTiles));
         return changed;
@@ -65,7 +65,7 @@ public static class OutskirtBuilder
                 // Where it meets a road that is there, that road keeps its height, and asphalt covers its shoulder.
                 byte existing = before.Data[key];
                 return RoadPaint.IsRoad(existing) ? (existing != (byte)RoadType.Asphalt, false) : (true, true);
-            }), prefabs);
+            }), prefabs, keepGround: plan.Options.Tunnels.Ground);
         }
     }
 

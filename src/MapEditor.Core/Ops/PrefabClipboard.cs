@@ -101,7 +101,7 @@ public sealed class PrefabClipboard
 
     /// <summary>Builds a preview and drop group for the target world. Each missing prefab is skipped.</summary>
     public PrefabGroup PreparePaste(World world, PrefabLibrary library, Func<PrefabInstance, bool> isBridgePiece,
-        out int skippedPrefabs, BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null)
+        out int skippedPrefabs, BridgeOwners? bridges = null, List<WildernessPoi>? wilderness = null, List<PlacedTunnel>? tunnels = null)
     {
         var prefabs = new PrefabInstance?[_data.Prefabs.Length];
         int half = world.Size / 2;
@@ -133,7 +133,7 @@ public sealed class PrefabClipboard
                 riders.Add(rider, root);
         var spawnOffsets = _data.Spawns.ToDictionary(s => new SpawnPoint { X = s.X, Z = s.Z, RotationY = s.Rotation },
             s => s.HeightOffset);
-        return new PrefabGroup(world, library, prefabOffsets.Keys, spawnOffsets.Keys, isBridgePiece, riders, prefabOffsets, spawnOffsets, bridges, wilderness);
+        return new PrefabGroup(world, library, prefabOffsets.Keys, spawnOffsets.Keys, isBridgePiece, riders, prefabOffsets, spawnOffsets, bridges, wilderness, tunnels: tunnels);
     }
 
     private static bool IsValid(Payload data)

@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -118,12 +119,12 @@ public static class PrefabPlacer
         private readonly int _size, _across;
         private readonly List<(PrefabInstance? Prefab, GridRect Cells)>?[] _buckets;
 
-        public StreetTileIndex(World world, PrefabLibrary library, IReadOnlyList<GridRect>? protectedAreas = null, bool protectGroups = true)
+        public StreetTileIndex(World world, PrefabLibrary library, IReadOnlyList<GridRect>? protectedAreas = null, bool protectGroups = true, bool protectTiles = true)
         {
             _size = world.Size;
             _across = (_size + Bucket - 1) / Bucket;
             _buckets = new List<(PrefabInstance?, GridRect)>?[_across * _across];
-            foreach (var prefab in world.Prefabs)
+            foreach (var prefab in protectTiles ? world.Prefabs : [])
             {
                 if (library.Find(prefab.Name) is not { IsStreetTile: true } info) continue;
                 Add(prefab, Footprint(world, info, prefab.Position.X, prefab.Position.Z, prefab.Rotation).Clamp(_size, _size));
@@ -191,9 +192,12 @@ public static class PrefabPlacer
         PrefabLibrary? library = null, PrefabInstance? ownTile = null) =>
         Flatten(world, cells, height, blend, session, spareRoads, library, ownTile, null);
 
-    /// <summary>As above. <paramref name="onLevelled"/> receives each cell levelled or blended, also where its height was right already.</summary>
+    /// <summary>
+    /// As above. <paramref name="onLevelled"/> receives each cell levelled or blended, also where its height was right already.
+    /// The ground in <paramref name="tunnels"/> stays, and the blend is over before it.
+    /// </summary>
     internal static GridRect Flatten(World world, GridRect cells, int height, int blend, EditSession session, bool spareRoads,
-        PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles, Action<int, int>? onLevelled = null)
+        PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles, Action<int, int>? onLevelled = null, StreetTileIndex? tunnels = null)
     {
         var area = new GridRect(cells.X0 - blend - 1, cells.Z0 - blend - 1, cells.X1 + blend + 1, cells.Z1 + blend + 1)
             .Clamp(world.Size, world.Size);
@@ -205,6 +209,7 @@ public static class PrefabPlacer
             : world.Prefabs.Any(p => p.Group is not null)
                 ? new StreetTileIndex(world, library ?? PrefabLibrary.Empty).DistanceTo(area, ownTile)
                 : library is null ? null : StreetTileDistance(world, area, library, ownTile);
+        var tunnelDistance = tunnels?.DistanceTo(area, null, blend);
         int width = area.X1 - area.X0;
         for (int z = area.Z0; z < area.Z1; z++)
         {
@@ -213,7 +218,8 @@ public static class PrefabPlacer
             {
                 int i = (z - area.Z0) * width + x - area.X0;
                 float tile = tileDistance?[i] ?? float.MaxValue;
-                if (tile == 0) continue;
+                float tunnel = tunnelDistance?[i] ?? float.MaxValue;
+                if (tile == 0 || tunnel == 0) continue;
                 int dx = x < cells.X0 ? cells.X0 - x : x >= cells.X1 ? x - (cells.X1 - 1) : 0;
                 if (dx == 0 && dz == 0)
                 {
@@ -222,7 +228,7 @@ public static class PrefabPlacer
                     continue;
                 }
                 if (blend == 0) continue;
-                float t = MathF.Sqrt(dx * dx + dz * dz) / blend;
+                float away = MathF.Sqrt(dx * dx + dz * dz), t = Math.Max(away / blend, away / (away + tunnel));
                 if (t >= 1) continue;
                 float r = Math.Min((roadDistance?[i] ?? float.MaxValue) / RoadClearance, tile / StreetTileClearance);
                 if (r <= 0) continue;
@@ -533,12 +539,15 @@ public static class PrefabPlacer
     /// Why a prefab can't go to <paramref name="spot"/>, or null when it can: a street tile would partly overlap another
     /// one, or a prefab it covers (<paramref name="covered"/>) is part of a placed POI group or a bridge. Bridges are taken
     /// down by their records, so a piece removed some other way would break them. <paramref name="ignore"/> has the
-    /// prefabs that leave their place: the one that moves or is replaced, and what goes with it.
+    /// prefabs that leave their place: the one that moves or is replaced, and what goes with it. <paramref name="flatten"/> says
+    /// whether the ground is levelled there, whose blend must not reach a tunnel's ground.
     /// </summary>
     public static string? Blocked(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
-        IReadOnlyCollection<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance>? ignore = null) =>
+        IReadOnlyCollection<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance>? ignore = null,
+        IReadOnlyList<PlacedTunnel>? tunnels = null, bool flatten = true, GridRect? from = null) =>
         Blocked(world, library, info, spot, covered, bridges, ignore ?? [],
-            "Move it clear, or over that tile's middle to replace it.", "Move it somewhere else, or delete the bridge first.");
+            "Move it clear, or over that tile's middle to replace it.", "Move it somewhere else, or delete the bridge first.")
+            ?? TunnelBlocked(world, info, spot, tunnels, flatten, from);
 
     private static string? Blocked(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
         IReadOnlyCollection<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance> ignore,
@@ -549,6 +558,32 @@ public static class PrefabPlacer
         if (covered.FirstOrDefault(p => p.Group is not null)?.Group is { } group) return GroupBlocked(group);
         return bridges is not null && covered.Any(bridges.IsBridgePiece) ? $"{ReplacesBridge} {bridgeHint}" : null;
     }
+
+    /// <summary>
+    /// Why a prefab or its blend would be too close to a tunnel, or null if clear. One that stood at <paramref name="from"/> can stay as
+    /// near as it was: its new blend ends before the tunnel's ground.
+    /// </summary>
+    public static string? TunnelBlocked(World world, PrefabInfo info, PrefabSpot spot, IReadOnlyList<PlacedTunnel>? tunnels,
+        bool flatten = true, GridRect? from = null) =>
+        !info.IsPart && TooCloseToTunnel(tunnels, Footprint(world, info, spot.X, spot.Z, spot.Rotation), info, flatten, from)
+            ? LocalizedText.Shared.Get("Tunnel_NearPrefab") : null;
+
+    internal static bool TooCloseToTunnel(IReadOnlyList<PlacedTunnel>? tunnels, GridRect cells, PrefabInfo info, bool flatten,
+        GridRect? from = null)
+    {
+        if (tunnels is not { Count: > 0 }) return false;
+        if (TunnelBuffer.Overlaps(tunnels, cells)) return true;
+        if (!flatten) return false;
+        var ground = TunnelBuffer.GroundOf(tunnels);
+        long distance = TunnelBuffer.DistanceSquared(ground, cells);
+        int blend = info.IsStreetTile ? StreetTileBlend : PoiBlend;
+        return distance < blend * blend && !(from is { } old && distance >= TunnelBuffer.DistanceSquared(ground, old));
+    }
+
+    /// <summary>The ground of the tunnels, for a blend to end before. Null when there are none.</summary>
+    internal static StreetTileIndex? TunnelGround(World world, PrefabLibrary? library, IReadOnlyList<PlacedTunnel>? tunnels) =>
+        tunnels is not { Count: > 0 } ? null
+            : new(world, library ?? PrefabLibrary.Empty, TunnelBuffer.GroundOf(tunnels), protectGroups: false, protectTiles: false);
 
     /// <summary>The ground height of a street tile sharing an edge with this one, so streets meet level.</summary>
     internal static int? NeighbourTileGround(World world, PrefabLibrary library, PrefabInfo info, int x, int z, int rotation,
@@ -626,13 +661,15 @@ public static class PrefabPlacer
 
     /// <summary>Things to warn about for a prefab at <paramref name="spot"/>, each a short phrase.</summary>
     public static List<string> Check(World world, PrefabLibrary library, PrefabInfo info, PrefabSpot spot,
-        IReadOnlyCollection<PrefabInstance>? ignore = null, bool snappedToLot = false)
+        IReadOnlyCollection<PrefabInstance>? ignore = null, bool snappedToLot = false, IReadOnlyList<PlacedTunnel>? tunnels = null,
+        bool flatten = true, GridRect? from = null)
     {
         var problems = new List<string>();
         var cells = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
         if (cells.X0 < 0 || cells.Z0 < 0 || cells.X1 > world.Size || cells.Z1 > world.Size) problems.Add("outside the world");
         if (spot.Y < 2) problems.Add("too low (under 2 m)");
         if (info.IsPart) return problems;
+        if (TooCloseToTunnel(tunnels, cells, info, flatten && !snappedToLot, from)) problems.Add(LocalizedText.Shared.Get("Tunnel_Near"));
 
         foreach (var p in world.Prefabs)
         {
@@ -673,13 +710,16 @@ public static class PrefabPlacer
     /// street-tile lot is left on the tile's ground.
     /// </summary>
     public static PrefabInstance Place(World world, PrefabInfo info, PrefabSpot spot, bool flatten, EditSession session,
-        bool snappedToLot = false, PrefabLibrary? library = null)
+        bool snappedToLot = false, PrefabLibrary? library = null, IReadOnlyList<PlacedTunnel>? tunnels = null,
+        GridRect? from = null)
     {
-        var instance = new PrefabInstance { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation };
         var cells = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
+        if (TunnelBlocked(world, info, spot, tunnels, flatten && !snappedToLot, from) is { } reason)
+            throw new EditRefusedException(reason);
+        var instance = new PrefabInstance { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation };
         session.TouchList(world.Prefabs, p => p.Clone(), cells.Clamp(world.Size, world.Size));
         world.Prefabs.Add(instance);
-        if (flatten && !snappedToLot && !info.IsPart) FlattenUnder(world, info, cells, instance, session, library);
+        if (flatten && !snappedToLot && !info.IsPart) FlattenUnder(world, info, cells, instance, session, library, tunnels);
         return instance;
     }
 
@@ -721,12 +761,14 @@ public static class PrefabPlacer
     /// and turns with it. The ground at the new place is flattened if asked; the old place keeps its flattened ground.
     /// </summary>
     public static void Move(World world, PrefabLibrary library, PrefabInstance prefab, PrefabSpot spot, bool flatten,
-        EditSession session, bool snappedToLot = false)
+        EditSession session, bool snappedToLot = false, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         RefuseGrouped(prefab);
         if (library.Find(prefab.Name) is not { } info) return;
-        var contents = Contents(world, library, prefab);
         var before = Footprint(world, prefab, library);
+        if (TunnelBlocked(world, info, spot, tunnels, flatten && !snappedToLot, before) is { } reason)
+            throw new EditRefusedException(reason);
+        var contents = Contents(world, library, prefab);
         session.TouchList(world.Prefabs, p => p.Clone(), before.Clamp(world.Size, world.Size));
 
         var (tx, tz) = info.Footprint(prefab.Rotation);
@@ -752,7 +794,7 @@ public static class PrefabPlacer
 
         var after = Footprint(world, info, spot.X, spot.Z, spot.Rotation);
         session.TouchList(world.Prefabs, p => p.Clone(), after.Clamp(world.Size, world.Size));
-        if (flatten && !snappedToLot && !info.IsPart) FlattenUnder(world, info, after, prefab, session, library);
+        if (flatten && !snappedToLot && !info.IsPart) FlattenUnder(world, info, after, prefab, session, library, tunnels);
     }
 
     /// <summary>
@@ -760,10 +802,11 @@ public static class PrefabPlacer
     /// (the prefab takes a road's height instead, in <see cref="SpotAt"/>).
     /// </summary>
     private static void FlattenUnder(World world, PrefabInfo info, GridRect cells, PrefabInstance prefab, EditSession session,
-        PrefabLibrary? library)
+        PrefabLibrary? library, IReadOnlyList<PlacedTunnel>? tunnels)
     {
         int ground = GroundUnder(info, prefab.Position.Y);
-        Flatten(world, cells, ground, info.IsStreetTile ? StreetTileBlend : PoiBlend, session, library: library, ownTile: prefab);
+        Flatten(world, cells, ground, info.IsStreetTile ? StreetTileBlend : PoiBlend, session, true, library, prefab, null,
+            tunnels: TunnelGround(world, library, tunnels));
     }
 
     /// <summary>
@@ -790,7 +833,8 @@ public static class PrefabPlacer
     /// <paramref name="stored"/> gives the size, front and height offset of an old prefab the library doesn't have.
     /// </summary>
     public static ReplacePlan PlanReplace(World world, PrefabLibrary library, PrefabInstance old, PrefabInfo info,
-        BridgeOwners? bridges = null, StoredPrefabInfo? stored = null)
+        BridgeOwners? bridges = null, StoredPrefabInfo? stored = null, IReadOnlyList<PlacedTunnel>? tunnels = null,
+        bool flatten = true)
     {
         if (!world.Prefabs.Contains(old)) throw new ArgumentException("The prefab isn't in the list.", nameof(old));
         var oldInfo = library.Find(old.Name);
@@ -826,17 +870,18 @@ public static class PrefabPlacer
 
         var covered = Covered(world, library, info, spot, leaving);
         var oldCells = new GridRect(x, z, x + ox, z + oz);
-        string? blocked = ReplaceBlocked(world, library, old, oldCells, info, spot, covered, bridges, leaving);
+        string? blocked = ReplaceBlocked(world, library, old, oldCells, info, spot, covered, bridges, leaving, tunnels, flatten && inLot is null);
         return new ReplacePlan(old, info, spot, inLot, covered, blocked)
         {
             Leaving = leaving,
             OldCells = oldCells,
-            Warnings = blocked is null ? Check(world, library, info, spot, [.. leaving, .. covered], inLot is not null) : [],
+            Warnings = blocked is null ? Check(world, library, info, spot, [.. leaving, .. covered], inLot is not null, tunnels, flatten, oldCells) : [],
         };
     }
 
     private static string? ReplaceBlocked(World world, PrefabLibrary library, PrefabInstance old, GridRect oldCells, PrefabInfo info,
-        PrefabSpot spot, List<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance> leaving)
+        PrefabSpot spot, List<PrefabInstance> covered, BridgeOwners? bridges, IReadOnlyCollection<PrefabInstance> leaving,
+        IReadOnlyList<PlacedTunnel>? tunnels, bool flatten)
     {
         if (GroupedReason(old) is { } grouped) return grouped;
         string kind = info.IsStreetTile ? "street tile" : info.IsPart ? "part" : "POI";
@@ -852,6 +897,8 @@ public static class PrefabPlacer
         if (PlacedAround(world, library, info.IsStreetTile, leaving)
                 .FirstOrDefault(o => o.Prefab.Group is not null && Meets(o.Cells)).Prefab?.Group is { } group)
             return $"The new {kind} would overlap the placed POI group {group.Name}. {GroupBlocked(group)}";
+        if (TooCloseToTunnel(tunnels, cells, info, flatten, oldCells))
+            return LocalizedText.Shared.Format("Tunnel_NearReplacement", kind);
         const string hint = "Pick a smaller one, or delete the bridge first.";
         // Bridge prefabs that the project has no record of, as in a world made elsewhere, count too.
         if (!info.IsStreetTile && (bridges?.Areas(world, library).Any(Meets) == true ||
@@ -873,9 +920,10 @@ public static class PrefabPlacer
     /// blocked. Returns the new prefab and the lot it is in.
     /// </summary>
     public static (PrefabInstance Prefab, LotSnap? Lot) Replace(World world, PrefabLibrary library, PrefabInstance old,
-        PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null, BridgeOwners? bridges = null)
+        PrefabInfo info, bool flatten, EditSession session, StoredPrefabInfo? stored = null, BridgeOwners? bridges = null,
+        IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
-        var plan = PlanReplace(world, library, old, info, bridges, stored);
+        var plan = PlanReplace(world, library, old, info, bridges, stored, tunnels, flatten);
         if (plan.Blocked is { } reason) throw new EditRefusedException(reason);
 
         session.TouchList(world.Prefabs, p => p.Clone(), plan.OldCells.Clamp(world.Size, world.Size));
@@ -885,7 +933,7 @@ public static class PrefabPlacer
         foreach (var p in plan.Covered) Delete(world, library, p, session);
         int index = world.Prefabs.Count(before.Contains);
 
-        var placed = Place(world, info, plan.Spot, flatten, session, plan.Lot is not null, library);
+        var placed = Place(world, info, plan.Spot, flatten, session, plan.Lot is not null, library, tunnels, plan.OldCells);
         // Keep its place in the list, so prefabs.xml only changes on that line.
         world.Prefabs.Remove(placed);
         world.Prefabs.Insert(index, placed);

@@ -4,6 +4,7 @@ using System.Windows.Threading;
 using MapEditor.App.Editing;
 using MapEditor.Core.Edit;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -449,15 +450,17 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         _townTools.Refresh();
-        ShowRunStatus("Highways taken out. Undo (Ctrl+Z) puts them back.");
+        ShowRunStatus("Highways taken out. Undo (Ctrl+Z) puts them back." + BridgeNote(changes));
     }
 
+    /// <summary>The status note for what a stage did to the bridges and tunnels.</summary>
     private static string BridgeNote(StageChanges changes)
     {
         int dropped = changes.BridgesDropped, rebuilt = changes.BridgesRebuilt;
+        string tunnels = TunnelText.TakenDown(changes.Tunnels);
         if (dropped > 0)
-            return $" {dropped} bridge{(dropped == 1 ? " couldn't" : "s couldn't")} be built again and {(dropped == 1 ? "was" : "were")} dropped.";
-        return rebuilt == 0 ? "" : $" {rebuilt} bridge{(rebuilt == 1 ? " was" : "s were")} rebuilt on the new ground.";
+            return $"{tunnels} {dropped} bridge{(dropped == 1 ? " couldn't" : "s couldn't")} be built again and {(dropped == 1 ? "was" : "were")} dropped.";
+        return rebuilt == 0 ? tunnels : $"{tunnels} {rebuilt} bridge{(rebuilt == 1 ? " was" : "s were")} rebuilt on the new ground.";
     }
 
     private void NoteHighwaysTakenDown(StageChanges changes)
@@ -558,7 +561,7 @@ public partial class MainWindow
         _genTools.Refresh();
         _townTools.Refresh();
         SetStageStatus(GeneratorStage.Wilderness, "Every POI and gravel road this stage placed was taken out.");
-        ShowRunStatus($"{name}: done. Undo (Ctrl+Z) puts it back.");
+        ShowRunStatus($"{name}: done. Undo (Ctrl+Z) puts it back." + BridgeNote(changes));
     }
 
     /// <summary>What POIs and their roads can have changed on the map.</summary>
@@ -766,6 +769,8 @@ public partial class MainWindow
         var region = TerrainStage.RunRegion(area, world.Size);
         bool hasOther = TerrainStage.HasBuilt(world, library, region)
                         || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
+        bool hasTunnels = GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0
+                          || _projectSettings.Tunnels.Any(t => TunnelTakeDown.Touches(t, region));
         bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built) == true;
         // The stage's own groups come down with the towns; groups placed by hand stay.
         List<PlacedPoiGroup> groupsDown = gen is null ? [] : TownOutput.GroupsUnder(world, library, area is null ? null : region);
@@ -777,7 +782,7 @@ public partial class MainWindow
         var question = TerrainRunQuestion.Build(new(world.Name, builtTowns, plannedToClear, areaSites,
             hasFeatures, hasRoads, hasWild, spawnsLater, hasOther,
             world.Prefabs.Any(p => p.Group is { } placed && !groupsDown.Contains(placed)))
-            { BuildsWorld = drawing is not null, BuiltGroups = groupsDown.Count, PlannedGroups = groupSites });
+            { BuildsWorld = drawing is not null, BuiltGroups = groupsDown.Count, PlannedGroups = groupSites, HasTunnels = hasTunnels });
         if (question is not null && ThemedMessageBox.Show(this, question,
                 drawing is null ? "Generate Terrain" : action, MessageBoxButton.OKCancel, MessageBoxImage.Question, [action, "Cancel"],
                 artwork: drawing is null ? MessageArtwork.Mountains : MessageArtwork.OfKind) != MessageBoxResult.OK)

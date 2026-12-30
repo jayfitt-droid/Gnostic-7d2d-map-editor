@@ -177,7 +177,8 @@ public sealed class TownCells
     /// than 20 m off the middle), clear of existing prefabs and one cell away from built street tiles.
     /// With <paramref name="crossBorders"/> a cell may hold more than one biome, and counts as the biome at its middle.
     /// </summary>
-    public static TownCells Build(World world, BiomeTable biomes, PrefabLibrary library, TerrainType[]? terrainPlan, bool crossBorders = false)
+    public static TownCells Build(World world, BiomeTable biomes, PrefabLibrary library, TerrainType[]? terrainPlan, bool crossBorders = false,
+        IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         int width = world.Size / TownSiteStage.Cell;
         var valid = new bool[width * width];
@@ -195,6 +196,15 @@ public sealed class TownCells
                 for (int cx = Math.Max(0, f.X0 / TownSiteStage.Cell - gap); cx <= Math.Min(width - 1, (f.X1 - 1) / TownSiteStage.Cell + gap); cx++)
                     taken[cx + cz * width] = true;
         }
+        if (tunnels is { Count: > 0 })
+            foreach (var area in TunnelBuffer.AreasOf(tunnels))
+            {
+                var f = area.Clamp(world.Size, world.Size);
+                if (f.IsEmpty) continue;
+                for (int cz = f.Z0 / TownSiteStage.Cell; cz <= (f.Z1 - 1) / TownSiteStage.Cell; cz++)
+                    for (int cx = f.X0 / TownSiteStage.Cell; cx <= (f.X1 - 1) / TownSiteStage.Cell; cx++)
+                        taken[cx + cz * width] = true;
+            }
 
         var groupSites = PlacedGroupSites.Read(world, library);
         var b = world.Biomes;
@@ -513,7 +523,7 @@ public static class TownSiteStage
     /// </summary>
     public static List<PlannedTown> PlanTowns(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownCells cells,
         IReadOnlyList<TownSite> sites, CancellationToken cancel = default, TraderMode traders = TraderMode.RwgCaps,
-        IReadOnlyList<PrefabInstance>? plannedGroups = null)
+        IReadOnlyList<PrefabInstance>? plannedGroups = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var types = mixer.Townships.ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         var quotas = traders == TraderMode.RwgCaps ? TraderQuotas(world, library, mixer, cells, sites.Where(s => !s.Built && types.ContainsKey(s.Township)), plannedGroups) : null;
@@ -541,6 +551,7 @@ public static class TownSiteStage
             {
                 ReplacePrefabs = false,
                 ConnectRoads = false,
+                Tunnels = tunnels,
                 LimitScale = scale,
                 Planned = [.. planned],
                 Traders = quotas is null ? 1 : quotas.GetValueOrDefault(site),
@@ -634,7 +645,8 @@ public static class TownSiteStage
 
     // standing: the tool bridges, if they are not down for a stage. imported: the ground is a new heightmap, so only paint goes back.
     internal static int TakeDown(World world, PrefabLibrary library, IEnumerable<TownSite> sites, GridRect? area, EditSession session,
-        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false, KeptRegion? region = null, StandingGround? over = null)
+        IReadOnlySet<PrefabInstance>? leaving, List<PlacedBridge>? standing, bool imported = false, KeptRegion? region = null, StandingGround? over = null,
+        List<PlacedTunnel>? tunnels = null)
     {
         var down = sites.Where(s => s.Built && (area is not { } a || Overlaps(s.Bounds, a))).ToList();
         if (region is not null)
@@ -651,7 +663,7 @@ public static class TownSiteStage
             kept = KeptGround.Find(world, library, down.Select(s => s.Outskirts).OfType<TownOutskirts>().SelectMany(t => new[] { t.Ground, t.Tail ?? [] }),
                 onTiles.Concat(InOutskirts(world, down)).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet(), region: region, sloped: over?.WithSlopes(library));
         world.Prefabs.RemoveAll(onTiles.Contains);
-        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region, over: over);
+        var ground = new GroundTakeDown(world, library, session, PlacedGroupSites.Read(world, library).With(region), standing, kept, paintOnly: imported, region: region, over: over, tunnels: tunnels);
         foreach (var s in down)
         {
             if (s.Outskirts is { } outskirts) OutskirtStage.TakeDown(world, outskirts, session, ground);

@@ -66,7 +66,7 @@ public static class GeneratorRunner
     /// </summary>
     public static List<StageReport> RunAgain(World world, GeneratorSettings settings, GeneratorData data,
         List<PlacedBridge> bridges, IEnumerable<GeneratorStage> stages, int? seed = null,
-        Action<StageReport>? finished = null, CancellationToken cancel = default, IReadOnlyList<PlacedTunnel>? tunnels = null)
+        Action<StageReport>? finished = null, CancellationToken cancel = default, List<PlacedTunnel>? tunnels = null)
     {
         var wanted = stages.ToHashSet();
         var run = Order.Where(wanted.Contains).ToList();
@@ -194,6 +194,7 @@ public static class GeneratorRunner
             Highways = plan.Changes.Highways + build.Changes.Highways,
             Wilderness = plan.Changes.Wilderness + build.Changes.Wilderness,
             Spawns = plan.Changes.Spawns + build.Changes.Spawns,
+            Tunnels = plan.Changes.Tunnels + build.Changes.Tunnels,
             // Build tries the surviving bridges again. Count each bridge by its final outcome.
             BridgesDropped = plan.Changes.BridgesDropped + build.Changes.BridgesDropped,
         };

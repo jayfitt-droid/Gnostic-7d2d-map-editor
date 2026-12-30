@@ -8,12 +8,12 @@ namespace MapEditor.Core.Generate;
 
 /// <summary>Draws one stage run's roads, eases their steps and records the ground each one replaced.</summary>
 internal sealed class RoadLayer(World world, PrefabLibrary library, EditSession session, GroundCaptures captures,
-    BuildCounter orders, PrefabPlacer.StreetTileIndex? streetTiles = null)
+    BuildCounter orders, IReadOnlyList<GridRect>? keepGround = null)
 {
     private readonly RoadOp.PrefabFootprintIndex _prefabIndex = new(world, library);
     private readonly Func<int, bool> _locked = RoadSteps.UnderPrefab(world, library);
     private readonly Func<int, bool> _nearExit = RoadSteps.NearStreetExit(world, library);
-    private readonly PrefabPlacer.StreetTileIndex _streetTiles = streetTiles ?? new(world, library);
+    private readonly PrefabPlacer.StreetTileIndex _streetTiles = new(world, library, keepGround);
 
     private readonly bool _hasGroups = world.Prefabs.Any(p => p.Group is not null);
 
@@ -30,7 +30,7 @@ internal sealed class RoadLayer(World world, PrefabLibrary library, EditSession 
         };
         captures.Add(world, path, line, () =>
         {
-            RoadOp.Draw(world, path, line, profile, session, library, cellEdits, _prefabIndex, onSamePaint);
+            RoadOp.Draw(world, path, line, profile, session, library, cellEdits, _prefabIndex, onSamePaint, keepGround);
             // A sharp turn on a slope, or this road over an earlier one, can leave a step across the road (#312).
             RoadSteps.Ease(world, line, path.Radius, library, session, _locked, _nearExit, _streetTiles);
         }, bytes => road.Ground = bytes, samePaint);

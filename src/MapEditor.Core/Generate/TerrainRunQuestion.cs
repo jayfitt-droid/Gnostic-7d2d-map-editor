@@ -17,6 +17,9 @@ public sealed record TerrainRunQuestionInput(string World, int BuiltTowns, bool 
 
     /// <summary>Planned POI groups the run clears.</summary>
     public int PlannedGroups { get; init; }
+
+    /// <summary>A tunnel of the project is in the region.</summary>
+    public bool HasTunnels { get; init; }
 }
 
 /// <summary>Wording for the confirmation before replacing terrain.</summary>
@@ -36,10 +39,10 @@ public static class TerrainRunQuestion
         if (input.HasRoads) cleared.Add("Every highway will be taken out");
         if (input.HasWild) cleared.Add("Every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)");
         if (!wholeMap && input.SpawnsLater) cleared.Add("Every spawn point from the Spawn points stage, on the whole map, will be taken down");
-        if (input.HasOther)
+        if (input.HasOther || input.HasTunnels)
             cleared.Add(input.HasGroups
-                ? "Loose POIs, street tiles, bridges, roads and spawn points will be taken down"
-                : $"Every {(cleared.Count > 0 ? "other " : "")}POI, street tile, bridge, road and spawn point will be taken down");
+                ? $"Loose POIs, street tiles, bridges, {(input.HasTunnels ? "tunnels, " : "")}roads and spawn points will be taken down"
+                : $"Every {(cleared.Count > 0 ? "other " : "")}POI, street tile, bridge, {(input.HasTunnels ? "tunnel, " : "")}road and spawn point will be taken down");
         if (cleared.Count == 0) return null;
 
         return new(input.BuildsWorld ? "Build the world?" : "Generate terrain?",

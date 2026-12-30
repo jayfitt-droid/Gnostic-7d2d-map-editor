@@ -1534,12 +1534,12 @@ public static partial class HighwayStage
 
     internal static HighwayResult Run(World world, HighwayOptions options, List<HighwayRoad> roads, PrefabLibrary library, RwgMixer mixer,
         IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, byte seaLevel, bool alreadyDown)
+        IReadOnlyList<GridRect>? keepClear, byte seaLevel, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
         int removed = alreadyDown ? 0 : TakeDown(world, roads, session, library);
         var plan = Plan(world, options, library, mixer, sites, progress, cancel, keepClear, seaLevel, null, out var grid);
-        return Build(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, grid) with { Removed = removed };
+        return Build(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, grid, tunnels) with { Removed = removed };
     }
 
     public static RoadPlan Plan(World world, HighwayOptions options, PrefabLibrary library, RwgMixer mixer,
@@ -1575,22 +1575,24 @@ public static partial class HighwayStage
 
     public static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
         RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, IProgress<double>? progress = null,
-        CancellationToken cancel = default) => Build(world, plan, roads, library, mixer, sites, session, BuildCounter.None, progress, cancel);
+        CancellationToken cancel = default, IReadOnlyList<PlacedTunnel>? tunnels = null) =>
+        Build(world, plan, roads, library, mixer, sites, session, BuildCounter.None, progress, cancel, tunnels: tunnels);
 
     internal static HighwayResult Build(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
         RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress,
-        CancellationToken cancel, PathGrid? plannedGrid = null)
+        CancellationToken cancel, PathGrid? plannedGrid = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var result = GroundCaptures.Run(captures =>
-            BuildRoads(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, plannedGrid, captures));
+            BuildRoads(world, plan, roads, library, mixer, sites, session, orders, progress, cancel, plannedGrid, captures, tunnels));
         roads.AddRange(result.Added);
         return result;
     }
 
     private static HighwayResult BuildRoads(World world, RoadPlan plan, List<HighwayRoad> roads, PrefabLibrary library,
         RwgMixer mixer, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress,
-        CancellationToken cancel, PathGrid? plannedGrid, GroundCaptures captures)
+        CancellationToken cancel, PathGrid? plannedGrid, GroundCaptures captures, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
+        plan = KeepRoadsOffTunnels(plan, tunnels);
         var planned = plan.Roads.Where(p => !p.Removed).ToList();
         if (planned.Count == 0) return new([], [.. plan.Notes], 0);
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -1632,7 +1634,7 @@ public static partial class HighwayStage
         // Highways first, then country roads, so asphalt is down where gravel meets it.
         var order = planned.Where(p => p.Bridge is null).OrderBy(p => p.Kind == HighwayKind.Country).ToList();
         var exits = towns.SelectMany(t => t.Exits).ToLookup(e => e.Point, e => e.Tile.Rect);
-        var roadLayer = new RoadLayer(world, library, session, captures, orders);
+        var roadLayer = new RoadLayer(world, library, session, captures, orders, TunnelBuffer.GroundOf(tunnels));
         for (int i = 0; i < order.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -1693,7 +1695,7 @@ public static partial class HighwayStage
     // standing: the tool bridges, if they are not down for a stage. region: the Keep areas with what stands in them. A road that
     // crosses the edge keeps its part inside, so the count has it too.
     internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PrefabLibrary library, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null)
+        List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null, List<PlacedTunnel>? tunnels = null)
     {
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -1706,7 +1708,7 @@ public static partial class HighwayStage
         var sloped = over?.WithSlopes(library);
         var kept = sloped is not { Count: > 0 } ? null : KeptGround.Find(world, library, roads.SelectMany(r => new[] { r.Ground, r.Tail ?? [] }),
             world.Prefabs.Where(p => !sloped.Contains(p)).ToHashSet(), region: region, sloped: sloped);
-        var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over);
+        var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over, tunnels: tunnels);
         for (int i = roads.Count - 1; i >= 0; i--)
         {
             var road = roads[i];

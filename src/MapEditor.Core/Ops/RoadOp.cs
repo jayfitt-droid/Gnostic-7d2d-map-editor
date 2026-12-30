@@ -349,10 +349,11 @@ public static class RoadOp
     /// <summary>
     /// Draws a road with optional paint and grading limits for each cell, indexed as x + z * world size.
     /// <paramref name="onSamePaint"/> gets the cells (x, z) that already have the paint, from several threads.
+    /// The road leaves the areas in <paramref name="keepGround"/> as they are, and its banks come out of the ground before them.
     /// </summary>
     internal static GridRect Draw(World world, RoadPath road, List<Vector2> line, float[] profile, EditSession session,
         PrefabLibrary? library, Func<int, (bool Paint, bool Grade)>? cellEdits, PrefabFootprintIndex? prefabIndex = null,
-        Action<int, int, RoadType>? onSamePaint = null)
+        Action<int, int, RoadType>? onSamePaint = null, IReadOnlyList<GridRect>? keepGround = null)
     {
         if (line.Count < 2 || road.Radius <= 0) return GridRect.Empty;
         world.Roads ??= new Grid<byte>(world.Size, world.Size);
@@ -403,6 +404,7 @@ public static class RoadOp
         var groupSites = PlacedGroupSites.Read(world, library);
         if (groupSites.Overlaps(Expand(footprintSearch, (int)maximum)))
             foreach (var area in groupSites.Areas) AddFootprint(area, bridge: true, streetTile: true);
+        foreach (var area in keepGround ?? []) AddFootprint(area, bridge: true, streetTile: true);
 
         void AddFootprint(GridRect rect, bool bridge, bool streetTile)
         {
@@ -615,6 +617,47 @@ public static class RoadOp
             bankHeight = BankHeight(fromEdge, delta, road.BlendDistance, maximum, bankLimit);
         }
         return bankHeight == delta ? ground : TerrainBrush.ToRaw(roadHeight + bankHeight);
+    }
+
+    /// <summary>
+    /// Whether this profile's bank would change any of the protected ground. <paramref name="heights"/> has the cells, by
+    /// x + z * the world's size, that will have another height than the world's.
+    /// </summary>
+    internal static bool GradesAny(World world, RoadPath road, IReadOnlyList<Vector2> line, float[] profile, IReadOnlyList<GridRect> ground,
+        IReadOnlyDictionary<int, ushort>? heights = null)
+    {
+        if (ground.Count == 0) return false;
+        float reach = road.MaxReach;
+        var segments = Enumerable.Range(0, line.Count - 1).Select(i =>
+        {
+            var ab = line[i + 1] - line[i];
+            return (Index: i, A: line[i], AB: ab, Inverse: 1 / Math.Max(ab.LengthSquared(), 1e-6f),
+                Bounds: SegmentBounds(line[i], line[i + 1], reach));
+        }).ToArray();
+        foreach (var area in ground)
+        {
+            var rect = area.Clamp(world.Size, world.Size);
+            var near = segments.Where(s => GroupGroundEdit.Overlaps(s.Bounds, rect)).ToArray();
+            if (near.Length == 0) continue;
+            for (int z = rect.Z0; z < rect.Z1; z++)
+                for (int x = rect.X0; x < rect.X1; x++)
+                {
+                    if (RoadPaint.IsRoad(world.Roads?[x, z] ?? 0)) continue;
+                    float best = reach * reach, height = 0;
+                    foreach (var seg in near)
+                    {
+                        if (!seg.Bounds.Contains(x, z)) continue;
+                        float distance = DistanceSq(x, z, seg.A, seg.AB, seg.Inverse, out float t);
+                        if (distance >= best) continue;
+                        best = distance;
+                        height = profile[seg.Index] + (profile[seg.Index + 1] - profile[seg.Index]) * t;
+                    }
+                    if (best >= reach * reach) continue;
+                    ushort raw = heights is not null && heights.TryGetValue(x + z * world.Size, out ushort planned) ? planned : world.Height[x, z];
+                    if (Graded(road, raw, height, MathF.Sqrt(best) - road.Radius, x, z, null) != raw) return true;
+                }
+        }
+        return false;
     }
 
     // A cell is sampled at its centre (x + 0.5, z + 0.5).

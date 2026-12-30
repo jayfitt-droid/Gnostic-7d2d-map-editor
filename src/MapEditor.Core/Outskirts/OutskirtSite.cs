@@ -61,7 +61,8 @@ internal sealed class OutskirtSite
         _world = world;
         Options = options;
         const int blend = PrefabPlacer.PoiBlend;
-        _bridges = [.. options.BridgeAreas.Select(r => Round(r, blend)), .. options.Ramps.SelectMany(r => r.Raised).Select(r => Round(r.Rect,
+        _bridges = [.. options.BridgeAreas.Select(r => Round(r, blend)), .. options.Tunnels.Buffer.Select(r => Round(r, blend)),
+            .. options.Ramps.SelectMany(r => r.Raised).Select(r => Round(r.Rect,
             (int)MathF.Ceiling(BridgeRamp.Clearance(r.Rise, OutskirtPlanner.MainRadius, RoadPath.BlendFor(RoadType.Asphalt)))))];
         // A street is led to another over ground that isn't looked at else.
         Graph = new() { Barred = (a, b) => _bridges.Count > 0 && Geometry.Resample([a, b], 2).Any(p => _bridges.Any(r => r.Contains((int)p.X, (int)p.Y))) };

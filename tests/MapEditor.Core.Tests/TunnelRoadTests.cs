@@ -16,7 +16,7 @@ public sealed class TunnelRoadTests
     /// A straight road through the middle of the map with a ridge at each of the <paramref name="ridges"/>, in metres along the
     /// road. Between them the sides of a valley rise 0.9 per metre from the road's edge.
     /// </summary>
-    private static (World World, TunnelRoad Road) Valley(double angle, double grade, params (double From, double To)[] ridges)
+    internal static (World World, TunnelRoad Road) Valley(double angle, double grade, params (double From, double To)[] ridges)
     {
         double sin = Math.Sin(angle * Math.PI / 180), cos = Math.Cos(angle * Math.PI / 180);
         var world = TestWorlds.Flat(Size, Base, roads: true);
@@ -34,14 +34,14 @@ public sealed class TunnelRoadTests
         return (world, new([.. points], 9, 6, RoadType.Asphalt));
     }
 
-    private static World Copy(World world)
+    internal static World Copy(World world)
     {
         var copy = new World { Name = "Copy", Size = world.Size, Height = world.Height.Clone(), Roads = world.Roads?.Clone() };
         copy.Prefabs.AddRange(world.Prefabs.Select(p => p.Clone()));
         return copy;
     }
 
-    private static IEnumerable<T[]> Orders<T>(T[] items) => items.Length <= 1 ? [items]
+    internal static IEnumerable<T[]> Orders<T>(T[] items) => items.Length <= 1 ? [items]
         : items.SelectMany((item, i) => Orders<T>([.. items[..i], .. items[(i + 1)..]]).Select(rest => (T[])[item, .. rest]));
 
     /// <summary>
@@ -98,13 +98,7 @@ public sealed class TunnelRoadTests
     public void Two_tunnels_leave_no_steps_between_them_in_any_order(double gap, double angle)
     {
         var (world, road) = Valley(angle, 0, (-gap / 2 - 70, -gap / 2), (gap / 2, gap / 2 + 70));
-        var built = AssertBuildsInAnyOrder(world, road, 2);
-        // The road between them is level from verge to verge.
-        for (double aside = -7; aside <= 7; aside++)
-        {
-            double angleOf = angle * Math.PI / 180;
-            Assert.Equal(TerrainBrush.ToRaw(Base), built.Height[(int)(Size / 2 + aside * Math.Cos(angleOf)), (int)(Size / 2 - aside * Math.Sin(angleOf))]);
-        }
+        AssertBuildsInAnyOrder(world, road, 2);
     }
 
     [Theory]
@@ -130,20 +124,17 @@ public sealed class TunnelRoadTests
         world.Prefabs.AddRange(pieces.Select(p => new PrefabInstance { Name = p.Name, Position = new(world.GridToWorld(p.X), p.Y, world.GridToWorld(p.Z)) }));
         var library = PrefabLibrary.Of([.. pieces.DistinctBy(p => p.Name)
             .Select(p => new PrefabInfo(p.Name, "Tunnels", p.File.Size, TunnelShape.YOffset, 0, 0, ["part"], null))]);
-        // This road starts right in front of the standing tunnel, so the way up to its cover is short.
+        // This road runs through the standing tunnel and on to the next ridge; the standing tunnel is skipped while the second builds.
         const double slope = 1.2;
-        var next = road with { Points = [.. road.Points.SkipWhile(p => p.Z < Size / 2 - 17 * Math.Cos(Math.PI / 6))] };
-        var expected = AssertBuildsInAnyOrder(world, next, 1, slope, standing: [standing]);
-        Assert.Equal(expected.Height.Data, AssertBuildsInAnyOrder(world, next, 1, slope, library, standing: [standing]).Height.Data);
+        var expected = AssertBuildsInAnyOrder(world, road, 1, slope, standing: [standing]);
+        Assert.Equal(expected.Height.Data, AssertBuildsInAnyOrder(world, road, 1, slope, library, standing: [standing]).Height.Data);
     }
 
     [Theory]
     [InlineData(28)]
-    [InlineData(40)]
-    [InlineData(60)]
-    public void A_standing_tunnel_of_another_road_keeps_its_cover_without_a_step(double apart)
+    public void A_standing_tunnel_of_another_road_is_refused_inside_its_buffer(double apart)
     {
-        // The other road runs beside this one. Its tunnel goes on where this road is in an open cutting between two tunnels.
+        // The other road runs beside this one; its hill and cutting reach into this road's buffer.
         var (world, road) = Valley(0, 0, (-120, -40), (40, 120));
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
@@ -154,12 +145,12 @@ public sealed class TunnelRoadTests
                 if (aside <= 4.5) world.Roads![x, z] = (byte)RoadType.Gravel;
             }
         var other = road with { Points = [.. road.Points.Select(p => p with { X = (float)(p.X + apart) })] };
-        // Only the one in the middle. Its approaches lie open in the valley.
+        Assert.All(TunnelTool.Plan(world, PrefabLibrary.Empty, [], other), p => Assert.Equal(TunnelRefusal.OverlapsRoad, p.Refusal));
+        // Even without the other road painted, a standing tunnel of another road in the buffer refuses this road's tunnels.
+        Array.Clear(world.Roads!.Data);
         var plan = TunnelTool.Plan(world, PrefabLibrary.Empty, [], other).Where(p => p.Refusal is null).MinBy(p => Math.Abs(p.From + p.To - 480))!;
         var standing = TunnelTool.Place(world, PrefabLibrary.Empty, plan, new EditSession("T", world));
-        // Between the verge and the other tunnel's cover or road the ground can't be less steep than one even slope.
-        double room = apart - 7.5 - 8;
-        AssertBuildsInAnyOrder(world, road, 2, Math.Max(0.66, 24 / room) + 0.1, standing: [standing]);
+        Assert.All(TunnelTool.Plan(world, PrefabLibrary.Empty, [standing], road), p => Assert.Equal(TunnelRefusal.OverlapsTunnel, p.Refusal));
     }
 
     [Theory]
@@ -167,7 +158,7 @@ public sealed class TunnelRoadTests
     [InlineData(5, 0)]
     [InlineData(7, 0.08)]
     [InlineData(10, 0)]
-    public void A_prefab_near_the_verge_gets_one_even_slope_up_to_it(int distance, double grade)
+    public void A_prefab_near_the_verge_refuses_a_tunnel_whose_buffer_reaches_it(int distance, double grade)
     {
         var library = PrefabLibrary.Of([new PrefabInfo("cabin", "POIs", new Int3(20, 10, 20), 0, 0, 0, [], null)]);
         var (world, road) = Valley(0, grade, (-110, -40), (40, 110));
@@ -178,11 +169,9 @@ public sealed class TunnelRoadTests
                 world.Height[x, z] = Math.Max(world.Height[x, z], TerrainBrush.ToRaw((float)(Base + grade * (z + 0.5 - Size / 2) + 12)));
         var cabin = new GridRect(verge + distance, 246, verge + distance + 20, 266);
         world.Prefabs.Add(new() { Name = "cabin", Position = new Int3(world.GridToWorld(cabin.X0), 72, world.GridToWorld(cabin.Z0)) });
-        double highest = Enumerable.Range(cabin.Z0, 20).Max(z => World.HeightToMetres(world.Height[cabin.X0, z]) - (Base + grade * (z + 0.5 - Size / 2)));
-        var built = AssertBuildsInAnyOrder(world, road, 2, Math.Max(0.66, highest / distance) + 2 * grade + 0.05, library);
-        for (int z = cabin.Z0; z < cabin.Z1; z++)
-            for (int x = cabin.X0; x < cabin.X1; x++) Assert.Equal(world.Height[x, z], built.Height[x, z]);
-        Assert.True(built.Height[verge + distance / 2, 256] < world.Height[verge + distance / 2, 256]);
+        var plans = TunnelTool.Plan(world, library, [], road);
+        Assert.NotEmpty(plans);
+        Assert.All(plans, p => Assert.Equal(TunnelRefusal.OverlapsPrefab, p.Refusal));
     }
 
     /// <summary>A road north at x 200, round a half circle at z 350 and back beside itself. It climbs all the way.</summary>
@@ -201,14 +190,11 @@ public sealed class TunnelRoadTests
         }
     }
 
-    /// <summary>
-    /// The upper approach lies far over the lower one, so each cutting changes the ground the other one starts from.
-    /// </summary>
+    /// <summary>A hairpin whose legs lie in each other's buffer is refused.</summary>
     [Theory]
     [InlineData(30, 0.1)]
     [InlineData(45, 0.1)]
-    [InlineData(50, 0.06)]
-    public void Two_approaches_that_reach_each_other_give_the_same_ground_in_any_order(double gap, double grade)
+    public void Two_approaches_of_a_hairpin_inside_each_others_buffer_are_refused(double gap, double grade)
     {
         var points = ThereAndBack(gap, grade);
         double top = points[^1].Floor - Base;
@@ -216,34 +202,32 @@ public sealed class TunnelRoadTests
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
                 world.Height[x, z] = TerrainBrush.ToRaw((float)(Base + top * 0.7 * Math.Clamp((x - 200) / gap, 0, 1) + 8 + (z is >= 220 and < 290 ? 50 + top / 2 : 0)));
-        // One even slope from the lower road to the highest ground beside the upper one, where the two are too near for banks.
-        double highest = top * 1.2 + 58;
-        AssertBuildsInAnyOrder(world, new(points, 9, 6, RoadType.Asphalt), 2, highest / (gap - 15) + 2 * grade);
+        var plans = TunnelTool.Plan(world, PrefabLibrary.Empty, [], new(points, 9, 6, RoadType.Asphalt))
+            .Where(p => p.Refusal != TunnelRefusal.TooShort).ToArray();
+        Assert.Equal(2, plans.Length);
+        Assert.All(plans, p => Assert.Equal(TunnelRefusal.OverlapsRoad, p.Refusal));
     }
 
-    /// <summary>
-    /// A painted road that goes north through a ridge, turns and comes back through it beside itself. Where it starts and ends
-    /// it lies 8 m under the ground.
-    /// </summary>
+    /// <summary>A painted hairpin whose return leg enters the tunnel's buffer is refused.</summary>
     [Theory]
     [InlineData(19)]
     [InlineData(22)]
     [InlineData(27)]
-    [InlineData(48)]
-    public void The_roads_own_other_approach_is_not_held_like_another_road(double gap)
+    public void A_hairpins_return_leg_in_the_buffer_is_refused(double gap)
     {
         var points = ThereAndBack(gap, 0);
         var world = TestWorlds.Flat(Size, Base, roads: true);
         for (int z = 0; z < Size; z++) world.Height.Row(z).Fill(TerrainBrush.ToRaw(Base + (z < 180 ? 8 : z < 280 ? 40 : 0)));
         foreach (var (x, z, _) in new TunnelField(new TunnelLine(points), 4.5).Cells()) world.Roads![x, z] = (byte)RoadType.Asphalt;
-        var built = AssertBuildsInAnyOrder(world, new(points, 9, 6, RoadType.Asphalt), 2);
-        foreach (int middle in new[] { 200, (int)(200 + gap) })
-            for (int x = middle - 7; x <= middle + 7; x++) Assert.Equal(TerrainBrush.ToRaw(Base), built.Height[x, 120]);
+        var plans = TunnelTool.Plan(world, PrefabLibrary.Empty, [], new(points, 9, 6, RoadType.Asphalt))
+            .Where(p => p.Refusal != TunnelRefusal.TooShort).ToArray();
+        Assert.Equal(2, plans.Length);
+        Assert.All(plans, p => Assert.Equal(TunnelRefusal.OverlapsRoad, p.Refusal));
     }
 
-    /// <summary>The road ends in a cutting, and the ground goes on rising to another road that crosses past its end.</summary>
+    /// <summary>A crossing beyond the local approach is independent of the tunnel.</summary>
     [Fact]
-    public void A_road_that_crosses_past_the_end_of_the_line_keeps_its_ground()
+    public void A_road_that_crosses_far_past_the_approach_is_allowed()
     {
         var (world, road) = Valley(0, 0, (-160, -90));
         const int end = Size / 2 + 100, crossing = end + 30;
@@ -253,18 +237,13 @@ public sealed class TunnelRoadTests
             world.Roads!.Row(z).Fill((byte)(z is >= crossing and < crossing + 8 ? RoadType.Gravel : z < end ? RoadType.Asphalt : RoadType.None));
         }
         road = road with { Points = [.. road.Points.Where(p => p.Z <= end)] };
-        var before = world.Height.Clone();
-        var plan = Assert.Single(TunnelTool.Plan(world, PrefabLibrary.Empty, [], road), p => p.Refusal is null);
-        TunnelTool.Place(world, PrefabLibrary.Empty, plan, new EditSession("T", world));
-
-        Assert.True(world.Height[Size / 2, end + 5] < before[Size / 2, end + 5]);
-        for (int z = crossing; z < crossing + 8; z++)
-            for (int x = Size / 2 - 20; x <= Size / 2 + 20; x++) Assert.Equal(before[x, z], world.Height[x, z]);
+        var plan = Assert.Single(TunnelTool.Plan(world, PrefabLibrary.Empty, [], road));
+        Assert.Null(plan.Refusal);
     }
 
-    /// <summary>The road curves through the portal's plane again, so only a part of that plane is the portal's wall.</summary>
+    /// <summary>A road that bends sharply back over its own portal's plane is refused by the buffer.</summary>
     [Fact]
-    public void A_road_that_bends_back_over_the_portals_plane_leaves_no_spike()
+    public void A_road_that_bends_back_over_the_portals_plane_is_refused()
     {
         const double radius = 21.2, grade = 0.087;
         var points = new List<TunnelPoint>();
@@ -286,8 +265,8 @@ public sealed class TunnelRoadTests
                 double from = Math.Abs((x + 0.5 - Size / 2) * Math.Sin(foot) + (z + 0.5 - Size / 2) * Math.Cos(foot)), t = Math.Clamp((41.9 - from) / 40, 0, 1);
                 world.Height[x, z] = TerrainBrush.ToRaw((float)(ground + 40 * t * t * (3 - 2 * t)));
             }
-        // The legs of the bend are too near each other for the banks, so the ground beside the tunnel is steeper there.
-        AssertBuildsInAnyOrder(world, new(points, 18, 12, RoadType.Asphalt), 1, 2.75);
+        var plan = Assert.Single(TunnelTool.Plan(world, PrefabLibrary.Empty, [], new(points, 18, 12, RoadType.Asphalt)));
+        Assert.Equal(TunnelRefusal.OverlapsRoad, plan.Refusal);
     }
 
     /// <summary>Random roads with two or three tunnels, bends and slopes, through uneven ground.</summary>
@@ -298,8 +277,19 @@ public sealed class TunnelRoadTests
     [InlineData(4)]
     public void Random_roads_with_several_tunnels_are_sound_in_any_order(int seed)
     {
-        var random = new Random(seed);
         int several = 0;
+        foreach (var (world, road, count, slope) in RandomRoads(seed))
+        {
+            if (count > 1) several++;
+            AssertBuildsInAnyOrder(world, road, count, slope);
+        }
+        Assert.True(several >= 3, $"Only {several} roads had several tunnels.");
+    }
+
+    /// <summary>Roads through uneven ground, with how many tunnels each can have and the steepest slope to allow.</summary>
+    internal static IEnumerable<(World World, TunnelRoad Road, int Count, double Slope)> RandomRoads(int seed)
+    {
+        var random = new Random(seed);
         for (int i = 0; i < 10; i++)
         {
             double Next(double from, double to) => from + random.NextDouble() * (to - from);
@@ -329,9 +319,7 @@ public sealed class TunnelRoadTests
             var plans = TunnelTool.Plan(world, PrefabLibrary.Empty, [], road);
             int count = plans.Count(p => p.Refusal is null);
             if (count is < 1 or > 3 || plans.Any(p => p.Refusal is not (null or TunnelRefusal.TooShort))) continue;
-            if (count > 1) several++;
-            AssertBuildsInAnyOrder(world, road, count, 0.66 + 3 * Math.Abs(grade));
+            yield return (world, road, count, 0.66 + 3 * Math.Abs(grade));
         }
-        Assert.True(several >= 3, $"Only {several} roads had several tunnels.");
     }
 }

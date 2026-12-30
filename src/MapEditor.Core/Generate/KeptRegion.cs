@@ -26,6 +26,7 @@ internal sealed class KeptRegion
     private readonly Dictionary<GeneratorStage, HashSet<object>> _stayed = [];
     private readonly HashSet<object> _groupsStayed = new(ReferenceEqualityComparer.Instance);
     private readonly HashSet<object> _bridgesStayed = new(ReferenceEqualityComparer.Instance);
+    private readonly HashSet<object> _tunnelsStayed = new(ReferenceEqualityComparer.Instance);
 
     private KeptRegion(int size)
     {
@@ -143,7 +144,7 @@ internal sealed class KeptRegion
         foreach (var road in settings.PlacedRoads.Where(r => r.Kind == HighwayKind.Bridge))
             yield return Item.Of(road, [.. new BridgeOwners([], [road]).Areas(world, library)], road.Ground);
 
-        // No stage takes a tunnel down, but new ground takes its pieces as loose prefabs, and only those outside.
+        // A tunnel goes with its road or for new ground, as a whole. One that stays keeps its approaches.
         foreach (var tunnel in tunnels) yield return Item.Of(tunnel, [.. new TunnelLayout(tunnel).Boxes.Select(b => b.Cells)], tunnel.Grounds);
 
         // A POI outside goes, and leaves its bank in the region. A POI in the region keeps the ground round it too.
@@ -303,11 +304,13 @@ internal sealed class KeptRegion
 
     internal void Stay(PlacedBridge bridge) => _bridgesStayed.Add(bridge);
 
+    internal void Stay(PlacedTunnel tunnel) => _tunnelsStayed.Add(tunnel);
+
     /// <summary>What <paramref name="stage"/> noted, or nothing.</summary>
     internal int StayedOf(GeneratorStage stage) => _stayed.GetValueOrDefault(stage)?.Count ?? 0;
 
     // Terrain takes down what the other stages did not place, so its own items are the loose prefabs.
     internal KeptItems Stayed => new(StayedOf(GeneratorStage.TownSites), _groupsStayed.Count, StayedOf(GeneratorStage.Features),
         StayedOf(GeneratorStage.Highways), StayedOf(GeneratorStage.Wilderness), StayedOf(GeneratorStage.Spawns), _bridgesStayed.Count,
-        StayedOf(GeneratorStage.Terrain));
+        StayedOf(GeneratorStage.Terrain), _tunnelsStayed.Count);
 }

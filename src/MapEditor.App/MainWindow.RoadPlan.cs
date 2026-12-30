@@ -64,7 +64,8 @@ public partial class MainWindow
         if (takesDown && ThemedMessageBox.Show(this,
                 new(reroll ? "Re-roll the road plan?" : "Plan the roads again?", "Undo (Ctrl+Z) puts everything back.")
                 {
-                    BoxTitle = "The editor will take down the highways, wilderness POIs and spawns placed by Generate.",
+                    BoxTitle = "The editor will take down the highways, wilderness POIs and spawns placed by Generate."
+                        + (GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0 ? " The tunnels on those roads go too." : ""),
                 },
                 "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question, [reroll ? "Re-roll roads" : "Plan roads", "Cancel"]) != MessageBoxResult.OK) return false;
         if (!CanResumeWorldWork(world)) return false;

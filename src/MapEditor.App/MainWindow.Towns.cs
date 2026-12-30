@@ -20,7 +20,7 @@ public partial class MainWindow
         // Ticking "Let towns cross biome borders" changes which cells are usable.
         if (_townCells is null || _townCellsCross != cross)
         {
-            _townCells = TownCells.Build(world, _vm.Biomes, _vm.Prefabs, _projectSettings.Generator?.TerrainPlan, cross);
+            _townCells = TownCells.Build(world, _vm.Biomes, _vm.Prefabs, _projectSettings.Generator?.TerrainPlan, cross, _projectSettings.Tunnels);
             _townCellsCross = cross;
         }
         return _townCells;
@@ -175,7 +175,8 @@ public partial class MainWindow
     /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task<bool> TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed, GenerationBatch? batch)
     {
-        var question = GenerateSettingsText.ReplanTownsQuestion(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count, reroll: newSeed is not null);
+        var question = GenerateSettingsText.ReplanTownsQuestion(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count, reroll: newSeed is not null,
+            tunnels: GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0);
         if (ThemedMessageBox.Show(this, question, "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question,
                 [newSeed is null ? "Plan towns" : "Re-roll towns", "Cancel"]) != MessageBoxResult.OK)
             return false;

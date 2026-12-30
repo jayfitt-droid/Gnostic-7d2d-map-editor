@@ -262,6 +262,17 @@ internal sealed class GroupGroundEdit
             bridge.Grounds = grounds;
         }, [.. new BridgeOwners([bridge], null).Areas(world, library)]));
 
+    /// <summary>
+    /// The approaches of the tunnels. The mountain over a tunnel isn't its own ground, so there are no footprints. The third record is
+    /// that of the paint.
+    /// </summary>
+    internal static IEnumerable<Layer> TunnelLayers(List<PlacedTunnel> tunnels) => tunnels.Select(tunnel => new Layer(tunnel.GroundOrder,
+        () => [.. tunnel.Grounds.Take(2)], (grounds, session) =>
+        {
+            session.TouchList(tunnels, t => t.Clone(), GridRect.Empty);
+            tunnel.Grounds = [.. grounds, .. tunnel.Grounds.Skip(2)];
+        }, []));
+
     private static (int, Layer) Poi(WildernessPoi poi, List<WildernessPoi> pois, World world, PrefabLibrary library) =>
         (poi.Order, new Layer(poi.GroundOrder,
         () => Read(poi), (grounds, session) =>
