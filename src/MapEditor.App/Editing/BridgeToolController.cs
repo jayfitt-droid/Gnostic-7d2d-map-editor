@@ -73,6 +73,9 @@ public sealed class BridgeToolController
     /// <summary>The project's list of the user's bridges.</summary>
     public Func<List<PlacedBridge>>? Bridges { get; set; }
 
+    /// <summary>The project's standing tunnels, whose buffers bridges keep clear of.</summary>
+    public Func<List<PlacedTunnel>>? Tunnels { get; set; }
+
     /// <summary>True while a bridge is being dragged (so undo and save wait).</summary>
     public bool IsDragging => _drag is not null;
 
@@ -213,7 +216,7 @@ public sealed class BridgeToolController
     {
         if (Kit() is not { } kit) return;
         PlacedBridge? made = null;
-        if (RunEdit(world, name, s => made = BridgeTool.Replace(world, kit, List, bridge, line, y, s, _vm.BridgeWrecks, _vm.Generate.Settings, _vm.Stamps)))
+        if (RunEdit(world, name, s => made = BridgeTool.Replace(world, kit, List, bridge, line, y, s, _vm.BridgeWrecks, _vm.Generate.Settings, _vm.Stamps, Tunnels?.Invoke())))
         {
             _selected = made;
             _vm.Status = $"{name}: {BridgeTool.Describe(line, made!.DeckLevel)}.";
@@ -251,7 +254,7 @@ public sealed class BridgeToolController
         if (World is not { } world || _plan is not { } line) return false;
         if (Kit() is not { } kit) return true;
         PlacedBridge? made = null;
-        if (!RunEdit(world, "Bridge", s => made = BridgeTool.Add(world, kit, List, line, _planY, s, _vm.BridgeWrecks, _vm.Generate.Settings))) return true;
+        if (!RunEdit(world, "Bridge", s => made = BridgeTool.Add(world, kit, List, line, _planY, s, _vm.BridgeWrecks, _vm.Generate.Settings, Tunnels?.Invoke()))) return true;
         _first = null;
         _plan = null;
         _selected = made;
@@ -302,7 +305,7 @@ public sealed class BridgeToolController
         }
         if (Kit() is not { } kit) return;
         (int Rebuilt, int Dropped) done = default;
-        if (RunEdit(world, "Rebuild bridges", s => done = BridgeTool.RebuildEvery(world, kit, List, s, _vm.BridgeWrecks, _vm.Generate.Settings, _vm.Stamps)))
+        if (RunEdit(world, "Rebuild bridges", s => done = BridgeTool.RebuildEvery(world, kit, List, s, _vm.BridgeWrecks, _vm.Generate.Settings, _vm.Stamps, Tunnels?.Invoke())))
         {
             _selected = null;
             _vm.Status = $"Rebuilt {done.Rebuilt} bridge{(done.Rebuilt == 1 ? "" : "s")} with new ramps and deck heights"
@@ -315,7 +318,7 @@ public sealed class BridgeToolController
     public bool DeleteSelected()
     {
         if (World is not { } world || _selected is not { } bridge) return false;
-        if (RunEdit(world, "Delete bridge", s => BridgeTool.Remove(world, List, bridge, s, _vm.Prefabs, _vm.Generate.Settings, _vm.Stamps)))
+        if (RunEdit(world, "Delete bridge", s => BridgeTool.Remove(world, List, bridge, s, _vm.Prefabs, _vm.Generate.Settings, _vm.Stamps, Tunnels?.Invoke())))
         {
             _selected = null;
             _vm.Status = "Took the bridge down and put back the ground under it.";
@@ -374,7 +377,8 @@ public sealed class BridgeToolController
             _vm.BridgeDeck = l;
             _settingDeck = false;
         }
-        _vm.CanBuildBridge = _plan is not null;
+        _vm.CanBuildBridge = _plan is { } planned
+            && BridgeTool.Blocked(world, BridgeKit.From(_vm.Prefabs), planned, _planY, Tunnels?.Invoke()) is null;
         _vm.CanCancelBridge = IsDragging || _first is not null || _plan is not null || _selected is not null;
         _vm.CanDeleteBridge = _selected is not null;
         _vm.BridgeCard = _plan is not null ? ToolCards.BridgePlanned
@@ -421,7 +425,10 @@ public sealed class BridgeToolController
     private BridgePreview WithRamps(World world, BridgeLine line, BridgePreviewKind kind, int y)
     {
         string label = Label(line, y + BridgeOp.Deck);
-        if (BridgeKit.From(_vm.Prefabs) is not { } kit) return Preview(world, line, kind, label);
+        var kit = BridgeKit.From(_vm.Prefabs);
+        if (kind != BridgePreviewKind.Dragging && BridgeTool.Blocked(world, kit, line, y, Tunnels?.Invoke()) is { } blocked)
+            return Preview(world, line, kind, label + Environment.NewLine + blocked);
+        if (kit is null) return Preview(world, line, kind, label);
         var plan = new BridgePlan(kit, line.AlongZ, line.Line, line.Start, line.Pieces, y);
         var ramps = new List<RampPreview>();
         var parts = new List<string>();

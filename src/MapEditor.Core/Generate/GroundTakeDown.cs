@@ -18,19 +18,22 @@ namespace MapEditor.Core.Generate;
 /// <param name="paintOnly">For records without heights, after a heightmap import: a standing ramp takes over road paint only.</param>
 /// <param name="region">The Keep areas with what stands in them, or null. <paramref name="groups"/> must spare them too.</param>
 /// <param name="over">The roads, POIs and towns that can stand on this ground, in a project with Keep areas.</param>
+/// <param name="tunnels">The tunnels that stay. They take over the ground under their approaches.</param>
 internal sealed class GroundTakeDown(World world, PrefabLibrary library, EditSession session, PlacedGroupSites groups,
     List<PlacedBridge>? standing, KeptGround? kept, PlacedBridge? after = null, bool paintOnly = false,
-    KeptRegion? region = null, StandingGround? over = null)
+    KeptRegion? region = null, StandingGround? over = null, List<PlacedTunnel>? tunnels = null)
 {
     private readonly StreetTileLevels _tiles = new(world, library);
     private readonly StandingBridges _bridges = new(world, library, standing, session, after, paintOnly);
+    private readonly StandingTunnels _tunnels = new(world, paintOnly ? null : tunnels, session);
 
     /// <summary>Puts back the records of one item, given in the order they were made.</summary>
     internal void Restore(params IReadOnlyList<byte[]> records)
     {
         var keep = _bridges.HandOn(records);
+        var approaches = _tunnels.HandOn(records);
         for (int i = records.Count - 1; i >= 0; i--)
-            GroundRecord.Restore(world, records[i], session, keep, groups.Contains, _tiles, kept);
+            GroundRecord.Restore(world, records[i], session, keep, groups.Contains, _tiles, kept, approaches.Count == 0 ? null : approaches);
     }
 
     /// <summary>What a take-down does with a road, or with a POI and its road.</summary>

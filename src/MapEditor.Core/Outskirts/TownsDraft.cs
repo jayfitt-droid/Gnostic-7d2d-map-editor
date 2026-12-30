@@ -21,14 +21,17 @@ public sealed class TownsDraft
     private readonly GeneratorData _data;
     private readonly IReadOnlyList<PlannedTown> _towns;
     private readonly IReadOnlyList<PrefabInstance> _groups;
+    private readonly TunnelRoom? _tunnels;
     private readonly GroundCopy _ground;
 
     /// <param name="groups">The prefabs of the POI groups planned with the towns.</param>
-    internal TownsDraft(World world, GeneratorData data, IReadOnlyList<PlannedTown> towns, IReadOnlyList<PrefabInstance> groups)
+    internal TownsDraft(World world, GeneratorData data, IReadOnlyList<PlannedTown> towns, IReadOnlyList<PrefabInstance> groups,
+        TunnelRoom? tunnels = null)
     {
         _data = data;
         _towns = towns;
         _groups = groups;
+        _tunnels = tunnels;
         _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin);
     }
 
@@ -60,7 +63,7 @@ public sealed class TownsDraft
         foreach (var town in _towns.Where(HasOutskirts))
         {
             if (OutskirtStage.Plan(world, _data.Prefabs, _data.Mixer, _data.Biomes, town.Plan.Township, town.Site.Seed,
-                    [.. town.Plan.Tiles.Select(t => t.Cells)], LandOf(town.Site), [], session, cancel) is not { } plan) continue;
+                    [.. town.Plan.Tiles.Select(t => t.Cells)], LandOf(town.Site), [], session, cancel, tunnels: _tunnels) is not { } plan) continue;
             planned.Report((town, plan));
             OutskirtBuilder.Apply(world, _data.Prefabs, plan, session);
         }

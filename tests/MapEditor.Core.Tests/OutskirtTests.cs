@@ -36,6 +36,8 @@ public sealed class OutskirtTests : IDisposable
     private readonly string _dir = Directory.CreateTempSubdirectory("outskirts").FullName;
     private readonly PrefabLibrary _library;
 
+    internal PrefabLibrary Library => _library;
+
     public OutskirtTests() => _library = MakeLibrary(_dir);
 
     /// <summary>Street tiles, and POIs with real block files in <paramref name="dir"/>.</summary>
@@ -64,7 +66,8 @@ public sealed class OutskirtTests : IDisposable
     public static TheoryData<OutskirtMethod> Methods => [.. Enum.GetValues<OutskirtMethod>()];
 
     /// <summary>A 3 x 3 town in the middle of rolling land, and its outskirts as planned.</summary>
-    private (World World, OutskirtPlan Plan, EditRunner Edits, UndoStack Undo) Planned(OutskirtMethod method, int seed = 5, float hills = 6, int pois = 60)
+    internal (World World, OutskirtPlan Plan, EditRunner Edits, UndoStack Undo) Planned(OutskirtMethod method, int seed = 5, float hills = 6, int pois = 60,
+        TunnelRoom? tunnels = null)
     {
         var world = TestWorlds.Flat(2048, 60, roads: true);
         for (int z = 0; z < world.Size; z++)
@@ -80,8 +83,18 @@ public sealed class OutskirtTests : IDisposable
             Reserve = [.. town.Tiles.Where(t => t.IsGateway).Select(t => new[] { t.Cx, t.Cz })] };
         Assert.True(edits.Run(world, "Town", s => TownSiteStage.Build(world, _library, [new PlannedTown(site, town)], s)));
         var read = Assert.Single(HighwayStage.ReadTowns(world, _library, Mixer, [site]));
-        var plan = OutskirtPlanner.Plan(world, _library, Mixer, BiomeTable.Vanilla, read, [], new OutskirtOptions(method, Town, seed) { MaxPois = pois });
+        var plan = OutskirtPlanner.Plan(world, _library, Mixer, BiomeTable.Vanilla, read, [], new OutskirtOptions(method, Town, seed) { MaxPois = pois, Tunnels = tunnels ?? TunnelRoom.None });
         return (world, plan, edits, undo);
+    }
+
+    /// <summary>The outskirts as the stage plans them, with its main streets drawn, and the ground from before those.</summary>
+    internal (World World, OutskirtPlan Plan, Grid<ushort> Before) StagePlan(int seed, float hills, TunnelRoom? tunnels)
+    {
+        var (world, free, _, _) = Planned(OutskirtMethod.Flow, seed, hills);
+        var before = world.Height.Clone();
+        var plan = OutskirtStage.Plan(world, _library, Mixer, BiomeTable.Vanilla, Town, seed, [.. free.Tiles], [new GridRect(420, 420, 1540, 1540)], [],
+            new EditSession("Main streets", world), tunnels: tunnels);
+        return (world, Assert.IsType<OutskirtPlan>(plan), before);
     }
 
     private static bool Overlap(GridRect a, GridRect b) => a.X0 < b.X1 && b.X0 < a.X1 && a.Z0 < b.Z1 && b.Z0 < a.Z1;

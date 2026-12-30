@@ -14,6 +14,7 @@ using MapEditor.Core.GameLink;
 using MapEditor.Core.Generate;
 using MapEditor.Core.IO;
 using MapEditor.Core.Layout;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
@@ -174,7 +175,7 @@ public partial class MainWindow : Window
         };
         InitializeTours();
         _genTools = new GenerateToolController(Map, _vm);
-        _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges };
+        _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges, Tunnels = () => _projectSettings.Tunnels };
         _ruler = new RulerToolController(Map, _vm);
         _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPaths,
             MarkSettingsChanged, UpdateCameraPathPlay, ShowArea);
@@ -183,12 +184,13 @@ public partial class MainWindow : Window
         _tools.BridgeEnds = () => _bridgeTools.Ends(_projectSettings.Generator?.PlacedRoads);
         // A click on a piece or ramp of one of the tool's bridges picks the whole bridge, in the Bridge tool.
         _prefabTools.Bridges = CurrentBridges;
+        _prefabTools.TunnelProject = () => (_projectSettings.Tunnels, _projectSettings.Bridges, _projectSettings.Generator);
         _prefabTools.BridgeAt = _bridgeTools.BridgeAt;
-        _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges);
+        _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges, () => _projectSettings.Tunnels);
         Map.ToolInput += _multiSelect.OnToolInput;
         _clipboard = new PrefabClipboardController(Map, _vm, _edits, _prefabTools, _multiSelect);
         _poiGroupTools = new PoiGroupToolController(Map, _vm, _edits, () => _projectSettings.PrefabFacts, CurrentBridges,
-            () => _projectSettings.Generator?.PlacedWilderness, _prefabTools.Deselect);
+            () => _projectSettings.Generator?.PlacedWilderness, _prefabTools.Deselect, () => _projectSettings.Tunnels);
         _prefabTools.BridgePicked += (_, bridge) =>
         {
             _vm.SelectedTool = EditorTool.Bridge;
@@ -959,7 +961,7 @@ public partial class MainWindow : Window
             _vm.Report("Applying the heightmap...", MessageKind.Progress);
             // Restore the card text after undo restores the generator's completion marks.
             if (await HeightmapFile.ApplyImportedAsync(_edits, world, imported, gen, prefabs, bridges,
-                    prepare: gen is null ? null : session => GeneratorUndoState.TouchPanel(session, panel)) is not { } result)
+                    prepare: gen is null ? null : session => GeneratorUndoState.TouchPanel(session, panel), _projectSettings.Tunnels) is not { } result)
                 return;
             _vm.Generate.RefreshFeatures();
             if (featuresOut > 0)
@@ -982,7 +984,8 @@ public partial class MainWindow : Window
             if (gen is null)
                 _genTools.Refresh();
             string fileName = Path.GetFileName(path);
-            _vm.Report("Imported " + fileName, MessageKind.Normal, icon: MessageIcon.Done, names: [fileName]);
+            string tunnelsDown = result.TunnelsTakenDown == 0 ? "" : "." + TunnelText.TakenDown(result.TunnelsTakenDown);
+            _vm.Report("Imported " + fileName + tunnelsDown, MessageKind.Normal, icon: MessageIcon.Done, names: [fileName]);
         }
         catch (Exception ex) when (IsBadInput(ex) || ex is OutOfMemoryException)
         {

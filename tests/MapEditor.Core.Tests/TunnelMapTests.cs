@@ -410,6 +410,5 @@ public sealed class TunnelMapTests
         string half = 4.5.ToString();
         Assert.Equal($"Tunnel, 86 m long, {half} m wide", TunnelText.Label(tunnel));
         Assert.Equal($"86 m long · {half} m wide · 6 m high inside\ngravel · steepest slope 8%", ToolCardText.Plain(TunnelText.Facts(new(tunnel))));
-        Assert.Equal("Tunnels can't be deleted yet.", TunnelText.CannotDelete);
     }
 }

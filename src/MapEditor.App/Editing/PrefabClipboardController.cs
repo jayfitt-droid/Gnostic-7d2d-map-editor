@@ -99,7 +99,8 @@ internal sealed class PrefabClipboardController
             _vm.Status = "Nothing to paste.";
             return;
         }
-        var group = copy.PreparePaste(world, _vm.Prefabs, IsBridgePiece, out int skipped, _select.Bridges?.Invoke(), _select.Wilderness);
+        var group = copy.PreparePaste(world, _vm.Prefabs, IsBridgePiece, out int skipped, _select.Bridges?.Invoke(), _select.Wilderness,
+            _select.TunnelProject?.Invoke().Tunnels);
         Cancel();
         _skipped = skipped;
         if (copy.Count == skipped)
@@ -142,7 +143,7 @@ internal sealed class PrefabClipboardController
             return;
         }
         var (dx, dz) = DeltaTo(group, world, point);
-        _multiSelect.ShowPastePreview(world, group.Preview(dx, dz, _turns, MultiSelectToolController.SnapDistance(_map)));
+        _multiSelect.ShowPastePreview(world, group.Preview(dx, dz, _turns, MultiSelectToolController.SnapDistance(_map), _vm.PrefabFlatten));
     }
 
     private bool OnToolInput(ToolInputEventArgs e)

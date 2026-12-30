@@ -2,6 +2,7 @@ using System.Collections.Immutable;
 using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -84,6 +85,39 @@ public static partial class HighwayStage
         var crossings = cut.Where(r => r.Crossing.HasValue).Select(r => r.Crossing).ToHashSet();
         roads.RemoveAll(r => cut.Contains(r) || crossings.Contains(r.Crossing));
         return true;
+    }
+
+    private static bool InTunnelBuffer(PlannedRoad road, IReadOnlyList<GridRect> buffer) =>
+        road.Bridge is { } b
+            ? TunnelBuffer.Overlaps(buffer, BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))
+            : TunnelBuffer.CrossesRoad(buffer, road.Line.Select(p => p.ToVector()).ToArray(),
+                road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius);
+
+    internal static void RefuseRoadsInTunnelBuffer(IEnumerable<PlannedRoad> roads, IReadOnlyList<PlacedTunnel>? tunnels)
+    {
+        if (tunnels is not { Count: > 0 }) return;
+        var buffer = TunnelBuffer.AreasOf(tunnels);
+        foreach (var road in roads)
+            if (InTunnelBuffer(road, buffer)) throw TunnelRoadRefusal(road);
+    }
+
+    private static EditRefusedException TunnelRoadRefusal(PlannedRoad road) => new(LocalizedText.Shared.Get(road.Bridge is null
+        ? "Tunnel_NearPinnedRoad" : "Tunnel_NearPinnedBridge"));
+
+    internal static RoadPlan KeepRoadsOffTunnels(RoadPlan plan, IReadOnlyList<PlacedTunnel>? tunnels)
+    {
+        if (tunnels is not { Count: > 0 }) return plan;
+        var buffer = TunnelBuffer.AreasOf(tunnels);
+        var roads = plan.Roads.ToList();
+        bool Blocked(PlannedRoad road)
+        {
+            if (road.Removed || !InTunnelBuffer(road, buffer)) return false;
+            if (road.Pinned) throw TunnelRoadRefusal(road);
+            return true;
+        }
+        return DropRoads(roads, Blocked)
+            ? plan with { Roads = [.. roads], Notes = [.. plan.Notes, LocalizedText.Shared.Get("Tunnel_SkippedRoads")] }
+            : plan;
     }
 
     /// <summary>

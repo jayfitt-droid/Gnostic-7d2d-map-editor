@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -243,7 +244,8 @@ public static class BridgeTool
     /// Builds a bridge at <paramref name="line"/> with its sections' bottom at <paramref name="y"/>, plus a ramp road from
     /// each deck end down to the ground, and returns its record. The caller adds it to its list.
     /// </summary>
-    public static PlacedBridge Place(World world, BridgeKit kit, BridgeLine line, int y, EditSession session, bool ramps = true, bool wrecks = true)
+    public static PlacedBridge Place(World world, BridgeKit kit, BridgeLine line, int y, EditSession session, bool ramps = true,
+        bool wrecks = true, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         // The wrecks come from the bridge's axis, line, start and length alone (salt 0), so Move, Resize, Rebuild all and a
         // height change each give the same result for the same place, and the height never reshuffles them.
@@ -258,6 +260,8 @@ public static class BridgeTool
             EndRampLength = 0,
         };
         if (ramps)
+        {
+            if (Blocked(world, kit, line, y, tunnels) is { } reason) throw new EditRefusedException(reason);
             foreach (bool atStart in new[] { true, false })
                 if (PlanRamp(world, plan, atStart) is { } ramp)
                 {
@@ -265,6 +269,7 @@ public static class BridgeTool
                     if (atStart) bridge.StartRampLength = ramp.Length;
                     else bridge.EndRampLength = ramp.Length;
                 }
+        }
         return bridge;
     }
 
@@ -274,27 +279,12 @@ public static class BridgeTool
     /// </summary>
     private static byte[] DrawRamp(World world, BridgePlan plan, bool atStart, RampPlan ramp, EditSession session)
     {
-        float deck = plan.DeckTop;
         var path = RampPath(ramp.From, ramp.To);
         var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
         var direction = Direction(plan, atStart);
         var library = plan.Kit.Library ?? PrefabLibrary.Of([plan.Kit.Tile, plan.Kit.End, .. plan.Kit.Wrecks.Select(w => w.Info)]);
-        return GroundRecord.Capture(world, path, () =>
-        {
-            float[] profile;
-            // A prefab in the way (a town's street tile, a POI): the ramp ends at its edge, level with its ground there, as the
-            // highway stage's roads meet prefabs. It climbs (or drops) at one even grade on the way, the gentlest the room allows.
-            if (ramp.Ends == RampEnd.Prefab)
-            {
-                float ground = PrefabAhead(world, plan, ramp.From, direction, ramp.Length)!.Value.Ground;
-                profile = HeldProfile(line, deck, ground, Math.Max(0, ramp.Length - HeldLevel));
-            }
-            else
-            {
-                profile = ApproachProfile(world, line, path.Type, deck, null, ramp.Length);
-            }
-            RoadOp.Draw(world, path, line, profile, session, library, CellEdits);
-        });
+        var profile = RampProfile(world, plan, ramp, line, direction);
+        return GroundRecord.Capture(world, path, () => RoadOp.Draw(world, path, line, profile, session, library, CellEdits));
 
         (bool Paint, bool Grade) CellEdits(int key)
         {
@@ -304,6 +294,13 @@ public static class BridgeTool
                 && (RoadType)world.Roads!.Data[key] is RoadType.Gravel or RoadType.Asphalt;
             return (true, !keepGrade);
         }
+    }
+
+    private static float[] RampProfile(World world, BridgePlan plan, RampPlan ramp, List<Vector2> line, Vector2 direction)
+    {
+        if (ramp.Ends != RampEnd.Prefab) return ApproachProfile(world, line, RoadType.Asphalt, plan.DeckTop, null, ramp.Length);
+        float ground = PrefabAhead(world, plan, ramp.From, direction, ramp.Length)!.Value.Ground;
+        return HeldProfile(line, plan.DeckTop, ground, Math.Max(0, ramp.Length - HeldLevel));
     }
 
     private static RoadPath RampPath(Vector2 from, Vector2 to) => new([from, to], RoadType.Asphalt, BridgeOp.Width / 2f);
@@ -466,17 +463,67 @@ public static class BridgeTool
         PlacedPrefab.RemoveMatches(world.Prefabs, bridge.Prefabs);
     }
 
+    /// <summary>Why a bridge at <paramref name="line"/> and <paramref name="y"/> can't be built, or null.</summary>
+    public static string? Blocked(World world, BridgeKit? kit, BridgeLine line, int y, IReadOnlyList<PlacedTunnel>? tunnels)
+    {
+        if (tunnels is not { Count: > 0 }) return null;
+        if (TunnelBuffer.Overlaps(tunnels, line.Rect)) return LocalizedText.Shared.Get("Tunnel_NearBridge");
+        if (kit is null) return null;
+        var plan = new BridgePlan(kit, line.AlongZ, line.Line, line.Start, line.Pieces, y);
+        var ground = TunnelBuffer.GroundOf(tunnels);
+        int half = BridgeOp.Width / 2;
+        foreach (bool atStart in new[] { true, false })
+        {
+            if (PlanRamp(world, plan, atStart) is not { Length: > 0 } ramp) continue;
+            float a = line.AlongZ ? ramp.From.Y : ramp.From.X, b = line.AlongZ ? ramp.To.Y : ramp.To.X;
+            int low = (int)MathF.Floor(Math.Min(a, b) - half), high = (int)MathF.Ceiling(Math.Max(a, b) + half);
+            var rect = line.AlongZ
+                ? new GridRect(line.Line - half, low, line.Line + half, high)
+                : new GridRect(low, line.Line - half, high, line.Line + half);
+            var path = RampPath(ramp.From, ramp.To);
+            var centre = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
+            if (TunnelBuffer.Overlaps(tunnels, rect.Clamp(world.Size, world.Size))
+                || RoadOp.GradesAny(world, path, centre, RampProfile(world, plan, ramp, centre, Direction(plan, atStart)), ground))
+                return LocalizedText.Shared.Get("Tunnel_NearRamp");
+        }
+        return null;
+    }
+
     /// <summary>
     /// Builds a bridge and adds it to <paramref name="bridges"/>. Clears the road plan if generator settings are supplied.
     /// </summary>
     public static PlacedBridge Add(World world, BridgeKit kit, List<PlacedBridge> bridges, BridgeLine line, int y,
-        EditSession session, bool wrecks = true, GeneratorSettings? generator = null)
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
+        if (Blocked(world, kit, line, y, tunnels) is { } reason) throw new EditRefusedException(reason);
         session.TouchList(bridges, b => b.Clone(), line.Rect.Clamp(world.Size, world.Size));
-        var made = Place(world, kit, line, y, session, wrecks: wrecks);
+        var made = Place(world, kit, line, y, session, wrecks: wrecks, tunnels: tunnels);
         bridges.Add(made);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return made;
+    }
+
+    /// <summary>
+    /// Whether a ramp of a standing bridge, built again beside a planned tunnel, would have a bank on that tunnel's ground:
+    /// <see cref="Blocked"/> would then drop the bridge. <paramref name="heights"/> are those of the planned cuttings, by x + z * the
+    /// world's size.
+    /// </summary>
+    internal static bool BanksReach(World world, PrefabLibrary library, PlacedBridge bridge, IReadOnlyList<GridRect> ground,
+        IReadOnlyDictionary<int, ushort> heights)
+    {
+        if (!TunnelBuffer.Overlaps(ground, RebuildArea(bridge, world.Size))) return false;
+        var line = bridge.Where;
+        foreach (bool atStart in new[] { true, false })
+        {
+            float length = RampLength(world, library, bridge, atStart);
+            if (length <= 0) continue;
+            var from = line.At(atStart ? line.Start : line.End);
+            var path = RampPath(from, from + Direction(line.AlongZ, atStart) * length);
+            var centre = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
+            if (RoadOp.GradesAny(world, path, centre, RoadOp.HeightProfile(world, centre, path.Type), ground, heights)) return true;
+        }
+        return bridge.Grounds.Skip(1).SelectMany(GroundRecord.ReadRuns)
+            .Any(run => run.Kind == 4 && TunnelBuffer.Overlaps(ground, new GridRect(run.X0, run.Z, run.X0 + run.Count, run.Z + 1)));
     }
 
     /// <summary>
@@ -486,7 +533,7 @@ public static class BridgeTool
     /// where the bridge's banks stood in their water (#825).
     /// </summary>
     public static void Remove(World world, List<PlacedBridge> bridges, PlacedBridge bridge, EditSession session,
-        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null)
+        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null, List<PlacedTunnel>? tunnels = null)
     {
         library ??= PrefabLibrary.Empty;
         if (!bridges.Contains(bridge)) throw new ArgumentException("The bridge isn't in the list.", nameof(bridge));
@@ -494,7 +541,7 @@ public static class BridgeTool
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
-        TakeDown(world, bridge, session, GroundUnder(world, library, session, groups.StandingSites, bridges, bridge));
+        TakeDown(world, bridge, session, GroundUnder(world, library, session, groups.StandingSites, bridges, bridge, tunnels));
         bridges.Remove(bridge);
         fill();
         groups.LevelAgain(session);
@@ -502,7 +549,8 @@ public static class BridgeTool
 
     // Prefabs beside a ramp don't keep their level ground yet (#975).
     private static GroundTakeDown GroundUnder(World world, PrefabLibrary library, EditSession session, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, PlacedBridge? after = null) => new(world, library, session, sites, standing, kept: null, after);
+        List<PlacedBridge>? standing = null, PlacedBridge? after = null, List<PlacedTunnel>? tunnels = null) =>
+        new(world, library, session, sites, standing, kept: null, after, tunnels: tunnels);
 
     private static Action FillAfterTakeDown(World world, List<PlacedBridge> bridges, EditSession session, GeneratorSettings? stages,
         StampLibrary? stamps, GroupGroundEdit groups) => stages is null || stamps is null
@@ -522,19 +570,22 @@ public static class BridgeTool
     /// Clears the road plan if generator settings are supplied.
     /// </summary>
     public static PlacedBridge Replace(World world, BridgeKit kit, List<PlacedBridge> bridges, PlacedBridge old, BridgeLine line, int y,
-        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null)
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null,
+        List<PlacedTunnel>? tunnels = null)
     {
         if (!bridges.Contains(old)) throw new ArgumentException("The bridge isn't in the list.", nameof(old));
+        if (Blocked(world, kit, line, y, tunnels) is { } early) throw new EditRefusedException(early);
         session.TouchList(bridges, b => b.Clone(), old.Where.Rect.Union(line.Rect).Clamp(world.Size, world.Size));
         var library = kit.Library ?? PrefabLibrary.Empty;
         var groups = AffectedGroups(world, library, [old]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
         var fill = FillAfterTakeDown(world, bridges, session, generator, stamps, groups);
-        TakeDown(world, old, session, GroundUnder(world, library, session, groups.StandingSites, bridges, old));
+        TakeDown(world, old, session, GroundUnder(world, library, session, groups.StandingSites, bridges, old, tunnels));
         bridges.Remove(old);
         fill();
         groups.LevelAgain(session);
-        var made = Place(world, kit, line, y, session, wrecks: wrecks);
+        if (Blocked(world, kit, line, y, tunnels) is { } reason) throw new EditRefusedException(reason);
+        var made = Place(world, kit, line, y, session, wrecks: wrecks, tunnels: tunnels);
         bridges.Add(made);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return made;
@@ -546,10 +597,11 @@ public static class BridgeTool
     /// Clears the road plan if generator settings are supplied.
     /// </summary>
     public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges,
-        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null)
+        EditSession session, bool wrecks = true, GeneratorSettings? generator = null, StampLibrary? stamps = null,
+        List<PlacedTunnel>? tunnels = null)
     {
-        var taken = TakeDownAll(world, bridges, session, kit?.Library, generator, stamps);
-        int dropped = RebuildAll(world, kit, bridges, taken, session, wrecks);
+        var taken = TakeDownAll(world, bridges, session, kit?.Library, generator, stamps, tunnels);
+        int dropped = RebuildAll(world, kit, bridges, taken, session, wrecks, tunnels);
         if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return (taken.Count - dropped, dropped);
     }
@@ -585,14 +637,14 @@ public static class BridgeTool
     /// the stage's own edit. The records stay in the list, to be replaced by <see cref="RebuildAll"/>; returns them.
     /// </summary>
     public static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session,
-        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null)
+        PrefabLibrary? library = null, GeneratorSettings? stages = null, StampLibrary? stamps = null, List<PlacedTunnel>? tunnels = null)
     {
         library ??= PrefabLibrary.Empty;
         if (bridges.Count == 0) return [];
         var groups = AffectedGroups(world, library, bridges);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
-        var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites);
+        var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites, tunnels: tunnels);
         fill();
         groups.LevelAgain(session);
         return taken;
@@ -600,12 +652,12 @@ public static class BridgeTool
 
     // region: the Keep areas with what stands in them. Its bridges stay up as they are: built again, a deck can get another height.
     internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PrefabLibrary library,
-        PlacedGroupSites sites, KeptRegion? region = null)
+        PlacedGroupSites sites, KeptRegion? region = null, List<PlacedTunnel>? tunnels = null)
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var taken = bridges.Where(b => region?.Keeps(b) != true).ToList();
-        var ground = GroundUnder(world, library, session, sites);
+        var ground = GroundUnder(world, library, session, sites, tunnels: tunnels);
         // Newest first, so each puts back the ground it found.
         for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, ground);
         return taken;
@@ -617,7 +669,8 @@ public static class BridgeTool
     /// can't be built any more (it no longer fits the world, or there is no <paramref name="kit"/>) is dropped from the list.
     /// Returns how many were dropped.
     /// </summary>
-    public static int RebuildAll(World world, BridgeKit? kit, List<PlacedBridge> bridges, List<PlacedBridge> taken, EditSession session, bool wrecks = true)
+    public static int RebuildAll(World world, BridgeKit? kit, List<PlacedBridge> bridges, List<PlacedBridge> taken, EditSession session,
+        bool wrecks = true, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         if (taken.Count == 0) return 0;
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -627,13 +680,15 @@ public static class BridgeTool
             int index = bridges.IndexOf(old);
             if (index < 0) continue;
             var line = old.Where;
-            if (kit is null || !Fits(line, world.Size) || PlacedGroupSites.Read(world, kit.Library).Overlaps(line.Rect))
+            int y = Fits(line, world.Size) ? AutoY(world, line) : 0;
+            if (kit is null || !Fits(line, world.Size) || PlacedGroupSites.Read(world, kit.Library).Overlaps(line.Rect)
+                || Blocked(world, kit, line, y, tunnels) is not null)
             {
                 bridges.RemoveAt(index);
                 dropped++;
                 continue;
             }
-            bridges[index] = Place(world, kit, line, AutoY(world, line), session, wrecks: wrecks);
+            bridges[index] = Place(world, kit, line, y, session, wrecks: wrecks, tunnels: tunnels);
         }
         return dropped;
     }

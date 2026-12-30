@@ -6,7 +6,7 @@ using MapEditor.Core.Outskirts;
 
 namespace MapEditor.Core.Ops;
 
-/// <summary>What stops the Town tool from drawing a town: another town or an asphalt road in the selection (#1036).</summary>
+/// <summary>What stops the Town tool from drawing a town: another town, an asphalt road or a tunnel in the selection (#1036).</summary>
 public static class TownObstacles
 {
     /// <summary>
@@ -14,16 +14,23 @@ public static class TownObstacles
     /// Gravel roads and other prefabs aren't in the way.
     /// </summary>
     /// <param name="stages">Has the organic towns, whose land counts as well as their street tiles.</param>
-    public static string? Find(World world, PrefabLibrary library, GeneratorSettings stages, GridRect selection)
+    /// <param name="tunnels">Their buffers, including the approaches, are kept clear.</param>
+    public static string? Find(World world, PrefabLibrary library, GeneratorSettings stages, GridRect selection,
+        IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         selection = selection.Clamp(world.Size, world.Size);
         var towns = Towns(world, library, stages).Where(t => GroupGroundEdit.Overlaps(t, selection)).ToList();
         bool road = world.Roads is { } roads && HasRoad(roads, selection, towns);
-        return (towns.Count > 0, road) switch
+        bool tunnel = TunnelBuffer.Overlaps(tunnels, selection);
+        return (towns.Count > 0, road, tunnel) switch
         {
-            (true, true) => "another town and an asphalt road are in the way",
-            (true, false) => "another town is in the way",
-            (false, true) => "an asphalt road is in the way",
+            (true, true, true) => "another town, an asphalt road and a tunnel are in the way",
+            (true, true, false) => "another town and an asphalt road are in the way",
+            (true, false, true) => "another town and a tunnel are in the way",
+            (false, true, true) => "an asphalt road and a tunnel are in the way",
+            (true, false, false) => "another town is in the way",
+            (false, true, false) => "an asphalt road is in the way",
+            (false, false, true) => "a tunnel is in the way",
             _ => null,
         };
     }

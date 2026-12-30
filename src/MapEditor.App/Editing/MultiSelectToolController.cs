@@ -9,7 +9,7 @@ namespace MapEditor.App.Editing;
 
 /// <summary>Picks and edits a group on the map. A drag previews one transform and applies it on release.</summary>
 public sealed class MultiSelectToolController(MapView map, MainViewModel vm, EditRunner edits,
-    Func<BridgeOwners> bridges)
+    Func<BridgeOwners> bridges, Func<List<PlacedTunnel>>? tunnels = null)
 {
     private sealed record Gesture(Point Start, bool Shift, PrefabInstance? Prefab, SpawnPoint? Spawn, bool Moving);
 
@@ -158,7 +158,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     }
 
     private PrefabGroup Capture(World world) =>
-        new(world, vm.Prefabs, _prefabs, _spawns, bridges().IsBridgePiece, bridges(), vm.Generate.Settings.PlacedWilderness);
+        new(world, vm.Prefabs, _prefabs, _spawns, bridges().IsBridgePiece, bridges(), vm.Generate.Settings.PlacedWilderness, tunnels: tunnels?.Invoke());
 
     private (int X, int Z) DragDelta()
     {
@@ -169,7 +169,7 @@ public sealed class MultiSelectToolController(MapView map, MainViewModel vm, Edi
     private void PreviewMove(World world)
     {
         var (dx, dz) = DragDelta();
-        var preview = _moving!.Preview(dx, dz, _turns, SnapDistance(map));
+        var preview = _moving!.Preview(dx, dz, _turns, SnapDistance(map), vm.PrefabFlatten);
         var layout = preview.Layout;
         ShowSelection(world, layout: layout with { Prefabs = layout.Prefabs.Where(t => _prefabs.Contains(t.Prefab)).ToArray() },
             replaced: preview.Replaced.Values);

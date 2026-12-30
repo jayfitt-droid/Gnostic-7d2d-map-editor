@@ -47,6 +47,10 @@ public sealed class BridgeOwners(IEnumerable<PlacedBridge> bridges, IEnumerable<
 
     public bool IsBridgePiece(PrefabInstance piece) => ToolOwner(piece) is not null || IsStagePiece(piece);
 
+    /// <summary>Whether a Bridge tool bridge would have a ramp's bank on a planned tunnel's ground when it is built again.</summary>
+    internal bool BanksReach(World world, PrefabLibrary library, IReadOnlyList<GridRect> ground, IReadOnlyDictionary<int, ushort> heights) =>
+        bridges.Any(b => BridgeTool.BanksReach(world, library, b, ground, heights));
+
     /// <summary>The deck, built ramps and recorded pieces, in grid metres.</summary>
     internal IEnumerable<GridRect> Areas(World world, PrefabLibrary library)
     {

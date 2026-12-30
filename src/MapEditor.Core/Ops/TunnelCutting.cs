@@ -40,11 +40,26 @@ internal sealed class TunnelCutting
     internal static List<(int X, int Z, ushort Height)> Find(World world, PrefabLibrary library, TunnelField road, TunnelLayout tunnel, Side side,
         IReadOnlyList<TunnelLayout> others, IReadOnlyDictionary<int, ushort>? earlier = null)
     {
-        // Only the road outside the tunnel counts. It goes on a little past the opening, for the cells in front of a slanted portal.
+        const double open = 0.5;
+        double runOut = Math.Max(6, tunnel.Half + Verge);
         double past = TunnelLayout.NearReach(tunnel.Half + TunnelLayout.Side);
-        double from = Math.Max(0, side.AtStart ? side.Stop?.Along - past ?? 0 : side.Opening.Along - past);
-        double to = Math.Min(road.Line.Length, side.AtStart ? side.Opening.Along + past : side.Stop?.Along + past ?? road.Line.Length);
-        side = side with { Opening = Moved(side.Opening), Stop = side.Stop is { } stop ? Moved(stop) : null };
+        int direction = side.AtStart ? -1 : 1;
+        double portal = side.Opening.Along;
+        double limit = side.Stop is { } stop
+            ? stop.Along - direction * Math.Min(past, Math.Abs(stop.Along - portal) / 4)
+            : side.AtStart ? 0 : road.Line.Length;
+        double end = portal;
+        for (; (limit - end) * direction > 0; end += direction)
+        {
+            var (x, z, floor) = road.Line.At(end);
+            if (GroundAt(x, z, floor) > floor + open) continue;
+            end += direction * runOut;
+            break;
+        }
+        end = direction < 0 ? Math.Max(end, limit) : Math.Min(end, limit);
+        double from = side.AtStart ? end : Math.Max(0, portal - past);
+        double to = side.AtStart ? Math.Min(road.Line.Length, portal + past) : end;
+        side = side with { Opening = side.Opening with { Along = (float)(portal - from) } };
         var sites = PlacedGroupSites.Read(world, library);
         TunnelLayout[] tunnels = [tunnel, .. others];
         // A tunnel keeps only the ground over its bore, not the whole boxes of its prefabs.
@@ -54,7 +69,13 @@ internal sealed class TunnelCutting
         GridRect[] keep = [.. prefabs.Select(p => PrefabPlacer.Footprint(world, p, library)), .. sites.Areas];
         return new TunnelCutting(world, road, from, to, tunnels, side, keep, sites, earlier).Run();
 
-        TunnelOpening Moved(TunnelOpening opening) => opening with { Along = (float)(opening.Along - from) };
+        double GroundAt(double x, double z, double fallback)
+        {
+            int cx = (int)Math.Floor(x), cz = (int)Math.Floor(z);
+            if ((uint)cx >= (uint)world.Size || (uint)cz >= (uint)world.Size) return fallback;
+            ushort raw = world.Height[cx, cz];
+            return World.HeightToMetres(earlier?.GetValueOrDefault(cx + cz * world.Size, raw) ?? raw);
+        }
     }
 
     private enum State : byte
@@ -106,7 +127,7 @@ internal sealed class TunnelCutting
     private readonly GridRect[] _keep;
     private readonly PlacedGroupSites _sites;
     private readonly double _half, _flat;
-    private readonly Wall[] _walls;
+    private readonly Wall _wall;
     private readonly Tile?[] _tiles;
     private readonly int _tilesAcross;
     private readonly List<(int X, int Z, ushort Height)> _found = [];
@@ -127,7 +148,7 @@ internal sealed class TunnelCutting
         _field = new(_line, _flat + 2);
         _tilesAcross = (world.Size + Tile.Size - 1) >> Tile.Shift;
         _tiles = new Tile?[_tilesAcross * _tilesAcross];
-        _walls = side.Stop is { } stop ? [WallAt(side.Opening), WallAt(stop)] : [WallAt(side.Opening)];
+        _wall = WallAt(side.Opening);
         _capPoints = (int)Math.Ceiling(2 * _flat / EdgeStep) + 1;
         (_edge, _leftAlong, _rightAlong) = FindEdge();
     }
@@ -140,9 +161,46 @@ internal sealed class TunnelCutting
         foreach (var (x, z) in BankCells())
         {
             ushort raw = TerrainBrush.ToRaw(Math.Max(At(x, z).Low, At(x, z).High));
-            if (raw < Ground(x, z)) _found.Add((x, z, raw));
+            _found.Add((x, z, raw));
         }
+        _found.RemoveAll(c => c.Height >= Ground(c.X, c.Z));
+        EaseEnd();
         return _found;
+    }
+
+    /// <summary>
+    /// Raises the cutting where it is lower than a bank from the ground beside it: at its far end, so that no wall stands before the
+    /// next portal, and where the run-out and the side banks of a short valley meet.
+    /// </summary>
+    private void EaseEnd()
+    {
+        if (_found.Count == 0) return;
+        var cuts = _found.Select((cell, index) => (cell, index))
+            .ToDictionary(p => p.cell.X + p.cell.Z * _world.Size, p => p.index);
+        var queue = new Queue<int>();
+        for (int i = 0; i < _found.Count; i++) queue.Enqueue(i);
+        int bank = (int)Math.Ceiling(BankSlope * 257);
+        while (queue.TryDequeue(out int i))
+        {
+            var (x, z, raw) = _found[i];
+            ushort ground = Ground(x, z);
+            int held = raw;
+            foreach (var (dx, dz) in Sides)
+            {
+                int nx = x + dx, nz = z + dz;
+                if (!InWorld(nx, nz) || IsThroughWall(x, z, nx, nz)) continue;
+                ushort adjacent = Ground(nx, nz);
+                int slope = Math.Max(bank, Math.Abs(adjacent - ground));
+                ushort height = cuts.TryGetValue(nx + nz * _world.Size, out int next) ? _found[next].Height : adjacent;
+                held = Math.Max(held, height - slope);
+            }
+            if (held == raw) continue;
+            _found[i] = (x, z, (ushort)held);
+            foreach (var (dx, dz) in Sides)
+                if (InWorld(x + dx, z + dz) && cuts.TryGetValue(x + dx + (z + dz) * _world.Size, out int next))
+                    queue.Enqueue(next);
+        }
+        _found.RemoveAll(c => c.Height == Ground(c.X, c.Z));
     }
 
     // ---- the bed ----
@@ -164,8 +222,7 @@ internal sealed class TunnelCutting
         return cut;
     }
 
-    private bool IsOpen(int x, int z, TunnelCell cell) => TunnelLayout.Outside(_side.Opening, _side.AtStart, _half, x, z, cell)
-        && (_side.Stop is not { } stop || TunnelLayout.Outside(stop, !_side.AtStart, _half, x, z, cell));
+    private bool IsOpen(int x, int z, TunnelCell cell) => TunnelLayout.Outside(_side.Opening, _side.AtStart, _half, x, z, cell);
 
     /// <summary>The points of the bed's edge, as a ring round the whole line, and how far along the line those of each side are.</summary>
     private (EdgePoint[] Edge, double[] LeftAlong, double[] RightAlong) FindEdge()
@@ -430,28 +487,19 @@ internal sealed class TunnelCutting
     }
 
     /// <summary>Whether a portal's wall stands between two cells beside each other.</summary>
-    private bool IsThroughWall(int x, int z, int nx, int nz)
-    {
-        foreach (var wall in _walls)
-            if (wall.IsBetween(x, z, nx, nz) && (wall.AlongZ ? x : z) + 0.5 is var across && across > wall.From && across < wall.To) return true;
-        return false;
-    }
+    private bool IsThroughWall(int x, int z, int nx, int nz) => _wall.IsBetween(x, z, nx, nz)
+        && (_wall.AlongZ ? x : z) + 0.5 is var across && across > _wall.From && across < _wall.To;
 
     /// <summary>The shortest way between two places that doesn't go through a portal's wall.</summary>
     private double Distance(double ax, double az, double bx, double bz)
     {
         double distance = Math.Sqrt(Square(ax - bx) + Square(az - bz));
-        foreach (var wall in _walls)
-        {
-            if (!wall.IsBetween(ax, az, bx, bz)) continue;
-            var (a, aAcross, b, bAcross) = wall.AlongZ ? (az, ax, bz, bx) : (ax, az, bx, bz);
-            double crossing = aAcross + (bAcross - aAcross) * (wall.At - a) / (b - a);
-            if (crossing <= wall.From || crossing >= wall.To) continue;
-            distance = Math.Max(distance, Math.Min(Round(wall.From), Round(wall.To)));
+        if (!_wall.IsBetween(ax, az, bx, bz)) return distance;
+        var (a, aAcross, b, bAcross) = _wall.AlongZ ? (az, ax, bz, bx) : (ax, az, bx, bz);
+        double crossing = aAcross + (bAcross - aAcross) * (_wall.At - a) / (b - a);
+        return crossing <= _wall.From || crossing >= _wall.To ? distance : Math.Max(distance, Math.Min(Round(_wall.From), Round(_wall.To)));
 
-            double Round(double end) => Math.Sqrt(Square(a - wall.At) + Square(aAcross - end)) + Math.Sqrt(Square(b - wall.At) + Square(bAcross - end));
-        }
-        return distance;
+        double Round(double end) => Math.Sqrt(Square(a - _wall.At) + Square(aAcross - end)) + Math.Sqrt(Square(b - _wall.At) + Square(bAcross - end));
     }
 
     // ---- cells ----

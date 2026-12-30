@@ -340,7 +340,7 @@ public sealed class TownToolController
             return;
         }
         if (Organic) township = OrganicTown.TownshipIn(world, _vm.Biomes, _vm.Mixer, selection)!;
-        if (TownObstacles.Find(world, _vm.GeneratorPrefabs, _vm.Generate.Settings, selection) is { } inTheWay)
+        if (TownObstacles.Find(world, _vm.GeneratorPrefabs, _vm.Generate.Settings, selection, Tunnels?.Invoke()) is { } inTheWay)
         {
             _plan = new TownPlan { Township = township, Warnings = { inTheWay } };
             ShowPreview();
@@ -351,6 +351,7 @@ public sealed class TownToolController
             Organic = Organic,
             ReplacePrefabs = _vm.TownReplace,
             Bridges = Bridges?.Invoke(),
+            Tunnels = Tunnels?.Invoke(),
             ConnectRoads = _vm.TownRoads,
             LinkStyle = _vm.TownLinkStyle,
             AddParts = _vm.TownParts,
@@ -437,7 +438,7 @@ public sealed class TownToolController
             return true;
         }
         // Something placed since the plan was made, such as a POI group with street tiles, can be in the way now.
-        if (TownObstacles.Find(world, _vm.GeneratorPrefabs, _vm.Generate.Settings, box) is not null)
+        if (TownObstacles.Find(world, _vm.GeneratorPrefabs, _vm.Generate.Settings, box, Tunnels?.Invoke()) is not null)
         {
             Replan();
             return true;

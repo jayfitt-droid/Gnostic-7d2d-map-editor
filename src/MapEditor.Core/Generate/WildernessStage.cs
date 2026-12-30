@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -398,13 +399,16 @@ public static class WildernessStage
 
         /// <summary>Areas (grid metres) kept free though nothing stands there now: see <see cref="Run"/>'s keepClear.</summary>
         public IReadOnlyList<GridRect> KeepClear { get; init; } = [];
+        public required IReadOnlyList<GridRect> TunnelAreas { get; init; }
+        public required IReadOnlyList<GridRect> TunnelGround { get; init; }
         public required GroundCaptures Captures { get; init; }
         public int NextOrder { get; set; }
         public required BuildCounter Orders { get; init; }
     }
 
     private static Context MakeContext(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, WildernessOptions options,
-        List<WildernessPoi> pois, EditSession session, GroundCaptures captures, BuildCounter orders, IReadOnlyList<GridRect>? keepClear)
+        List<WildernessPoi> pois, EditSession session, GroundCaptures captures, BuildCounter orders, IReadOnlyList<GridRect>? keepClear,
+        IReadOnlyList<PlacedTunnel>? tunnels)
     {
         int across = (world.Size + Context.OccupiedBucket - 1) / Context.OccupiedBucket;
         var ctx = new Context
@@ -413,6 +417,8 @@ public static class WildernessStage
             Picker = new Picker(world, library, mixer, options), KeepClear = keepClear ?? [],
             GroupSites = PlacedGroupSites.Read(world, library),
             Orders = orders,
+            TunnelAreas = TunnelBuffer.AreasOf(tunnels),
+            TunnelGround = TunnelBuffer.GroundOf(tunnels),
             StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
             OccupiedAcross = across,
             OccupiedBuckets = new List<(GridRect, bool, int)>?[across * across],
@@ -441,12 +447,12 @@ public static class WildernessStage
 
     internal static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, bool alreadyDown) =>
-        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown));
+        IReadOnlyList<GridRect>? keepClear, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null) =>
+        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown, tunnels));
 
     private static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown)
+        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
@@ -454,9 +460,9 @@ public static class WildernessStage
         int removed = alreadyDown ? 0 : pois.Count(p => !p.ByHand && p.Drawn);
         if (!alreadyDown) TakeDown(world, pois, session, library, null);
         var notes = new List<string>();
-        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear);
+        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear, tunnels);
         // Draw kept POIs even if no candidates remain for new placement.
-        foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p);
+        foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p, notes);
 
         if (ctx.Picker.Count == 0)
         {
@@ -578,7 +584,8 @@ public static class WildernessStage
     private static bool Fits(Context ctx, GridRect rect, out int median)
     {
         median = 0;
-        if (ctx.GroupSites.Overlaps(rect)) return false;
+        if (ctx.GroupSites.Overlaps(rect) || TunnelBuffer.Overlaps(ctx.TunnelAreas, rect)
+            || TunnelBuffer.MeetsBlend(ctx.TunnelGround, rect, PrefabPlacer.PoiBlend)) return false;
         var world = ctx.World;
         int gap = Math.Max(0, ctx.Options.Gap);
         int across = ctx.OccupiedAcross;
@@ -710,11 +717,17 @@ public static class WildernessStage
     }
 
     /// <summary>Draws a kept POI again after a takedown.</summary>
-    private static void Redraw(Context ctx, WildernessPoi poi)
+    private static void Redraw(Context ctx, WildernessPoi poi, List<string> notes)
     {
         if (ctx.Library.Find(poi.Name) is not { } info) return;
         poi.Road = null;
-        if (ctx.GroupSites.Overlaps(PrefabPlacer.Footprint(ctx.World, info, poi.X, poi.Z, poi.Rotation))) return;
+        var footprint = PrefabPlacer.Footprint(ctx.World, info, poi.X, poi.Z, poi.Rotation);
+        if (TunnelBuffer.Overlaps(ctx.TunnelAreas, footprint) || TunnelBuffer.MeetsBlend(ctx.TunnelGround, footprint, PrefabPlacer.PoiBlend))
+        {
+            notes.Add(LocalizedText.Shared.Format("Tunnel_NearWildernessPoi", poi.Name));
+            return;
+        }
+        if (ctx.GroupSites.Overlaps(footprint)) return;
         Draw(ctx, poi, info);
     }
 
@@ -723,7 +736,8 @@ public static class WildernessStage
         PrefabLibrary? library = null) => Remove(world, pois, which, session, library ?? PrefabLibrary.Empty, null);
 
     internal static int Remove(World world, List<WildernessPoi> pois, IEnumerable<WildernessPoi> which, EditSession session,
-        PrefabLibrary library, PlacedGroupSites? sites, List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null)
+        PrefabLibrary library, PlacedGroupSites? sites, List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null,
+        List<PlacedTunnel>? tunnels = null)
     {
         var gone = which.Where(pois.Contains).ToList();
         if (gone.Count == 0) return 0;
@@ -732,7 +746,7 @@ public static class WildernessStage
         if (sites is null) TakeOutWithGroups(world, library, pois, gone, session);
         // Not the POIs that stay, nor what an earlier take-down left of others.
         int count = region is null ? gone.Count : gone.Count(p => !region.Keeps(p) && !(p.Drawn && p.Prefabs.Count == 0));
-        var stay = sites is null ? [] : TakeOut(world, library, gone, session, sites, standing, region: region, over: over);
+        var stay = sites is null ? [] : TakeOut(world, library, gone, session, sites, standing, region: region, over: over, tunnels: tunnels);
         pois.RemoveAll(p => gone.Contains(p) && !stay.Contains(p));
         AddCut(pois, stay);
         return count;
@@ -747,14 +761,15 @@ public static class WildernessStage
         TakeDown(world, pois, session, PrefabLibrary.Empty, null);
 
     internal static int TakeDown(World world, List<WildernessPoi> pois, EditSession session, PrefabLibrary library, PlacedGroupSites? sites,
-        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null, KeptRegion? region = null, StandingGround? over = null)
+        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null, KeptRegion? region = null, StandingGround? over = null,
+        List<PlacedTunnel>? tunnels = null)
     {
         var drawn = pois.Where(p => p.Drawn).ToList();
         if (drawn.Count == 0 && pois.All(p => p.ByHand)) return 0;
         session.TouchList(pois, p => p.Clone(), new GridRect(0, 0, world.Size, world.Size));
         if (sites is null) TakeOutWithGroups(world, library, pois, drawn, session);
         int count = region is null ? drawn.Count : drawn.Count(p => p.Prefabs.Count > 0 && !region.Keeps(p));
-        var stay = sites is null ? [] : TakeOut(world, library, drawn, session, sites, standing, leaving, region, over);
+        var stay = sites is null ? [] : TakeOut(world, library, drawn, session, sites, standing, leaving, region, over, tunnels);
         pois.RemoveAll(p => !p.ByHand && !stay.Contains(p));
         AddCut(pois, stay);
         return count;
@@ -796,7 +811,8 @@ public static class WildernessStage
     // region: the Keep areas with what stands in them. Gives what stays: the POIs in the region, whose roads are cut at its edge,
     // and an entry without prefabs for the ground and road inside of each POI that goes.
     private static List<WildernessPoi> TakeOut(World world, PrefabLibrary library, List<WildernessPoi> which, EditSession session, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null, KeptRegion? region = null, StandingGround? over = null)
+        List<PlacedBridge>? standing = null, IReadOnlySet<PrefabInstance>? leaving = null, KeptRegion? region = null, StandingGround? over = null,
+        List<PlacedTunnel>? tunnels = null)
     {
         var stay = new List<WildernessPoi>();
         if (which.Count == 0) return stay;
@@ -813,7 +829,7 @@ public static class WildernessStage
         var gone = PlacedPrefab.FindMatches(world.Prefabs, wanted).Select(m => m.Prefab).ToHashSet();
         if (leaving is not null) gone.UnionWith(leaving);
         var kept = KeptGround.Find(world, library, pieces.SelectMany(x => new[] { x.Piece.Ground, x.Piece.Tail ?? [] }), gone, region: region, sloped: over?.WithSlopes(library));
-        var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over);
+        var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over, tunnels: tunnels);
         // The roads that had a record and now have a part of it at most.
         var cut = new HashSet<IOrderedGround>(ReferenceEqualityComparer.Instance);
         var how = pieces.GroupBy(x => x.Poi).ToDictionary(g => g.Key, g => ground.CutOf([.. g.Select(x => x.Piece)]));
@@ -912,6 +928,7 @@ public static class WildernessStage
         var world = ctx.World;
         var grid = new HighwayStage.PathGrid(world, ctx.Library, new HighwayOptions { Seed = ctx.Options.Seed, Wiggle = 0.3f, CausewayMax = 0 }, shareRoads: false);
         foreach (var area in ctx.KeepClear) grid.KeepClear(area);
+        foreach (var area in ctx.TunnelAreas) grid.KeepClear(TunnelBuffer.Expand(area, HighwayStage.Step * 2));
         int w = grid.Width;
         const int roadBlock = 16;
         int blocksAcross = (w + roadBlock - 1) / roadBlock;
@@ -938,7 +955,7 @@ public static class WildernessStage
             .OrderByDescending(e => e.Radius < 2.4f ? e.Radius : 3f)
             .ThenBy(e => nearest[grid.CellOf(e.Lead)])];
 
-        var roadLayer = new RoadLayer(world, ctx.Library, ctx.Session, ctx.Captures, ctx.Orders, ctx.StreetTiles);
+        var roadLayer = new RoadLayer(world, ctx.Library, ctx.Session, ctx.Captures, ctx.Orders, ctx.TunnelGround);
         int tooFar = 0, noPath = 0;
         float maxRoad = Math.Max(50, ctx.Options.MaxRoad);
         for (int i = 0; i < exits.Count; i++)
@@ -982,7 +999,7 @@ public static class WildernessStage
                 var path = new RoadPath(points, RoadType.Gravel, radius);
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
                 var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
-                if (drivable) laid = (points, path, line, profile);
+                if (drivable && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile);
                 else
                 {
                     tooSteep = true;

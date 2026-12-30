@@ -603,9 +603,10 @@ internal static class GroundRecord
     /// Ground at the level of a street tile in <paramref name="tiles"/> stays: a cell can have the recorded height by chance
     /// after a town was built over it (#841). Its road paint still goes, as a road ends on the tile's street.
     /// <paramref name="kept"/> is told what goes back, to hold the ground of the prefabs that stay after the last record.
+    /// In the cells (x + z * size) of <paramref name="heightStays"/>, the approaches of a tunnel that stays, only the paint goes.
     /// </summary>
     internal static void Restore(World world, byte[] ground, EditSession session, HandedOn? keep = null,
-        Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null, KeptGround? kept = null)
+        Func<int, int, bool>? protectedCell = null, StreetTileLevels? tiles = null, KeptGround? kept = null, HashSet<int>? heightStays = null)
     {
         if (ground.Length == 0) return;
         if (protectedCell is null)
@@ -638,6 +639,11 @@ internal static class GroundRecord
                         {
                             kept?.Fix(x, z, row[x], stays: false);
                             row[x] = bank;
+                            continue;
+                        }
+                        if (heightStays?.Contains(x + z * world.Size) == true)
+                        {
+                            kept?.Fix(x, z, row[x], stays: true);
                             continue;
                         }
                         bool stays = row[x] != after || tiles?.Keeps(x, z, row[x]) == true;

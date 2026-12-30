@@ -362,7 +362,7 @@ public sealed partial class KeepAreaTests
     [Fact]
     public void An_old_road_under_a_tunnel_is_cut_as_one_of_today()
     {
-        Ground((x, _) => x is >= 720 and < 820 ? 75 : 45);
+        Ground((x, _) => x is >= 780 and < 880 ? 75 : 45);
         Highway(-1, new(60, 520), new(980, 520));
         var now = Cut();
         for (int i = 0; i < 3; i++) _undo.Undo();
@@ -371,8 +371,8 @@ public sealed partial class KeepAreaTests
 
         State Cut()
         {
-            AddTunnel(new(660, 520.5f, 45), new(880, 520.5f, 45));
-            Assert.Contains(_tunnels[0].Grounds.SelectMany(GroundRecord.ChangedHeights), c => c.X < 720);
+            AddTunnel(new(60, 520, 45), new(980, 520, 45));
+            Assert.Contains(_tunnels[0].Grounds.SelectMany(GroundRecord.ChangedHeights), c => c.X < 780);
             Keep(Box);
             Assert.False(Region().Keeps(_tunnels[0]));
             Remove(GeneratorStage.Highways);

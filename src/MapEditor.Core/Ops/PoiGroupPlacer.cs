@@ -2,6 +2,7 @@ using System.Buffers;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -15,7 +16,7 @@ public sealed record PoiGroupPlan(GridRect Bounds, string? Blocked, int Ground =
 public sealed record PoiGroupPlacement(PoiGroupFile Group, int Ground, IReadOnlyList<PrefabInstance> Placed, int Replaced);
 
 public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnlyList<StoredPrefabInfo>? stored = null,
-    BridgeOwners? bridges = null, List<WildernessPoi>? standingWilderness = null)
+    BridgeOwners? bridges = null, List<WildernessPoi>? standingWilderness = null, List<PlacedTunnel>? tunnels = null)
 {
     /// <summary>The lowest height for the bottom of a piece, in metres.</summary>
     internal const int LowestPiece = 2;
@@ -60,11 +61,13 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
     }
 
     internal PoiGroupPlan CheckSite(PlacedGroupSites.Site site, IReadOnlyList<GridRect> tiles,
-        IReadOnlySet<PrefabInstance>? moving = null, Func<PrefabInstance, bool>? bridgePiece = null, bool replaceCovered = true)
+        IReadOnlySet<PrefabInstance>? moving = null, Func<PrefabInstance, bool>? bridgePiece = null, bool replaceCovered = true,
+        int blend = PrefabPlacer.StreetTileBlend)
     {
         var bounds = site.Bounds;
         if (bounds != bounds.Clamp(world.Size, world.Size)) return new(bounds, "The group would put a prefab outside the map.");
         if (bridges?.Areas(world, library).Any(site.Overlaps) == true) return new(bounds, "The group would overlap a bridge.");
+        if (TunnelBuffer.Overlaps(tunnels, site, blend)) return new(bounds, LocalizedText.Shared.Get("Tunnel_NearGroup"));
         var replaced = new Dictionary<PrefabInstance, GridRect>();
         var roots = new List<PrefabInstance>();
         var oldGroups = new HashSet<PlacedPoiGroup>();
@@ -225,7 +228,8 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
 
     internal IEnumerable<GroupGroundEdit.Layer> Layers(List<WildernessPoi>? pois) =>
         (bridges?.RoadLayers(world, library) ?? []).Concat(pois is null ? [] : GroupGroundEdit.WildernessLayers(pois, world, library))
-            .Concat(bridges?.ToolLayers(world, library) ?? []);
+            .Concat(bridges?.ToolLayers(world, library) ?? [])
+            .Concat(tunnels is null ? [] : GroupGroundEdit.TunnelLayers(tunnels));
 
     internal int TerrainBlend(PlacedGroupSites.Site site, int ground)
     {

@@ -1,5 +1,6 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -41,7 +42,7 @@ public static class GroupSiteStage
     /// </summary>
     public static Result Plan(World world, GeneratorData data, TownSiteOptions options, TerrainType[]? terrainPlan,
         IEnumerable<TownSite> towns, IReadOnlyList<PlacedBridge>? bridges = null, IReadOnlyList<HighwayRoad>? roads = null,
-        IEnumerable<Feature>? features = null, CancellationToken cancel = default)
+        IEnumerable<Feature>? features = null, CancellationToken cancel = default, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var sites = new List<GroupSite>();
         var notes = new List<string>();
@@ -59,7 +60,7 @@ public static class GroupSiteStage
         var field = new Field(world, terrainPlan, cancel);
         var owners = new BridgeOwners(bridges ?? [], roads);
         var placer = new PoiGroupPlacer(world, data.Prefabs, data.StoredPrefabs, owners);
-        var obstacles = Obstacles.In(world, data, towns, bridges, owners, features);
+        var obstacles = Obstacles.In(world, data, towns, bridges, owners, features, tunnels);
         int margin = (int)(world.Size * Math.Clamp(options.EdgeMargin, 0, 0.5f));
         var standing = TownOutput.Groups(world);
 
@@ -89,13 +90,14 @@ public static class GroupSiteStage
     /// stage, so the ground they need is checked here and not through the placer.
     /// </summary>
     internal static string? Problem(World world, PoiGroupPlacer placer, GroupSite site, PoiGroup group, GeneratorData data,
-        bool crossBorders, IReadOnlyList<PlacedBridge>? bridges)
+        bool crossBorders, IReadOnlyList<PlacedBridge>? bridges, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var plan = placer.Plan(group, site.X, site.Z, site.Turn);
+        var shape = new PlacedGroupSites.Site(plan.Bounds, group.Layout(site.Turn).Runs);
+        if (TunnelBuffer.Overlaps(tunnels, shape, PrefabPlacer.StreetTileBlend)) return LocalizedText.Shared.Get("Tunnel_NearGroupSite");
         if (plan.Blocked is not null) return "something is in the way on its site.";
         if (plan.Replaced.Count > 0) return "a prefab now stands on its site.";
         if (plan.WetPercent > 0) return "its site now has water.";
-        var shape = new PlacedGroupSites.Site(plan.Bounds, group.Layout(site.Turn).Runs);
         if (bridges?.Any(b => shape.Overlaps(BridgeTool.KeepClearArea(b, world.Size))) == true) return "a bridge is now too close to its site.";
         if (shape.Areas.Any(r => TownCells.HasRadiation(world, r))) return "its site now has radiation.";
         if (!InBiome(world, shape.Areas, GroupBiomes.Of(group, data.Mixer), data.Biomes, crossBorders)) return "its site is not in the right biome now.";
@@ -163,7 +165,7 @@ public static class GroupSiteStage
         private readonly List<(HashSet<(int Cx, int Cz)> Cells, int Gap)> _cells = [];
 
         internal static Obstacles In(World world, GeneratorData data, IEnumerable<TownSite> towns, IReadOnlyList<PlacedBridge>? bridges, BridgeOwners owners,
-            IEnumerable<Feature>? features)
+            IEnumerable<Feature>? features, IReadOnlyList<PlacedTunnel>? tunnels)
         {
             var result = new Obstacles();
             var tiles = new List<GridRect>();
@@ -181,6 +183,7 @@ public static class GroupSiteStage
             // A bridge can come back with another ramp, so the longest one stays free too.
             result._loose.AddRange((bridges ?? []).Select(b => BridgeTool.KeepClearArea(b, world.Size)));
             result._loose.AddRange(owners.Areas(world, data.Prefabs));
+            result._loose.AddRange(TunnelBuffer.AreasOf(tunnels));
             result._loose.AddRange((features ?? []).Where(f => f.Drawn && f.ByHand).SelectMany(f => f.Cells)
                 .Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1).Scale(TownSiteStage.Cell)));
             return result;

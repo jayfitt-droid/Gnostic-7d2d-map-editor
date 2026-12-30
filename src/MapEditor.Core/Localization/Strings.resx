@@ -46,11 +46,28 @@
 Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Spawn_Status" xml:space="preserve"><value>Spawn at {0:0} E, {1:0} N, y {2:0}, facing {3:0}°</value></data>
   <data name="Tunnel_Asphalt" xml:space="preserve"><value>asphalt</value></data>
-  <data name="Tunnel_CannotDelete" xml:space="preserve"><value>Tunnels can't be deleted yet.</value></data>
+  <data name="Tunnel_Delete" xml:space="preserve"><value>Delete tunnel</value></data>
+  <data name="Tunnel_DeletedSolid" xml:space="preserve"><value>Deleted the tunnel. The road ends at the mountain now.</value></data>
   <data name="Tunnel_Gravel" xml:space="preserve"><value>gravel</value></data>
   <data name="Tunnel_InsideHeight" xml:space="preserve"><value>{0:0.#} m high inside</value></data>
   <data name="Tunnel_Label" xml:space="preserve"><value>Tunnel, {0:0} m long, {1:0.#} m wide</value></data>
   <data name="Tunnel_Length" xml:space="preserve"><value>{0:0} m long</value></data>
+  <data name="Tunnel_Near" xml:space="preserve"><value>too close to a tunnel</value></data>
+  <data name="Tunnel_NearBridge" xml:space="preserve"><value>The bridge is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearGroup" xml:space="preserve"><value>The group is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearGroupSite" xml:space="preserve"><value>a tunnel is now too close to its site.</value></data>
+  <data name="Tunnel_NearPaste" xml:space="preserve"><value>The paste is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearPinnedBridge" xml:space="preserve"><value>A bridge that you added or changed is too close to a tunnel. Delete the tunnel, or select the bridge and move or remove it.</value></data>
+  <data name="Tunnel_NearPinnedRoad" xml:space="preserve"><value>A road that you added or changed is too close to a tunnel. Delete the tunnel, or select the road and move or remove it.</value></data>
+  <data name="Tunnel_NearPrefab" xml:space="preserve"><value>That would be too close to a tunnel. Move it somewhere else, or delete the tunnel first.</value></data>
+  <data name="Tunnel_NearRamp" xml:space="preserve"><value>The bridge's ramp is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearReplacement" xml:space="preserve"><value>The new {0} would be too close to a tunnel. Pick a smaller one, or delete the tunnel first.</value></data>
+  <data name="Tunnel_NearSelection" xml:space="preserve"><value>The selection is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearWildernessPoi" xml:space="preserve"><value>Could not put {0} back because it is too close to a tunnel.</value></data>
+  <data name="Tunnel_SkippedRoads" xml:space="preserve"><value>Skipped roads or crossings that were too close to a tunnel.</value></data>
   <data name="Tunnel_Slope" xml:space="preserve"><value>steepest slope {0:0.#}%</value></data>
+  <data name="Tunnel_TakenDown_one" xml:space="preserve"><value>{0} tunnel was taken down.</value></data>
+  <data name="Tunnel_TakenDown_other" xml:space="preserve"><value>{0} tunnels were taken down.</value></data>
+  <data name="Tunnel_TownPlanChanged" xml:space="preserve"><value>The tunnels changed since the town was planned. Plan the town again.</value></data>
   <data name="Tunnel_Width" xml:space="preserve"><value>{0:0.#} m wide</value></data>
 </root>

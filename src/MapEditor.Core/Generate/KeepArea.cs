@@ -63,9 +63,9 @@ public sealed record KeepArea
 
 /// <summary>What a stage left standing because of the Keep areas (#1006). A road that was cut counts too.</summary>
 public sealed record KeptItems(int Towns = 0, int Groups = 0, int Features = 0, int Highways = 0, int Wilderness = 0, int Spawns = 0,
-    int Bridges = 0, int Prefabs = 0)
+    int Bridges = 0, int Prefabs = 0, int Tunnels = 0)
 {
     public static KeptItems None { get; } = new();
 
-    public int Total => Towns + Groups + Features + Highways + Wilderness + Spawns + Bridges + Prefabs;
+    public int Total => Towns + Groups + Features + Highways + Wilderness + Spawns + Bridges + Prefabs + Tunnels;
 }

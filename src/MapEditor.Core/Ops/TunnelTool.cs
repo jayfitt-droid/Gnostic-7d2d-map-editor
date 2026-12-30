@@ -32,6 +32,10 @@ public enum TunnelRefusal
     OverlapsTunnel,
     /// <summary>The ground beside the tunnel is so low that the bottom of its pieces would show.</summary>
     LowGroundBeside,
+    /// <summary>A bridge or its ramp lies in the tunnel's buffer.</summary>
+    OverlapsBridge,
+    /// <summary>Another road, overly wide road paint, or the road bending back lies in the tunnel's buffer.</summary>
+    OverlapsRoad,
 }
 
 /// <summary>
@@ -101,10 +105,13 @@ public static class TunnelTool
     /// <summary>
     /// The stretches of a road that lie deep enough under the ground, in order along it. The ground must be at least the
     /// inside height plus <see cref="Cover"/> above the road over the whole width of the portals and the shell. A stretch
-    /// that isn't covered from side to side stays an open cutting.
+    /// that isn't covered from side to side gets no tunnel.
     /// </summary>
     /// <param name="standing">The tunnels in the world.</param>
-    public static IReadOnlyList<TunnelPlan> Plan(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> standing, TunnelRoad road)
+    /// <param name="bridges">The Bridge tool's bridges, whose decks and ramps must stay out of the buffer.</param>
+    /// <param name="roads">The generated roads (Highways and Wilderness), including stage bridges.</param>
+    public static IReadOnlyList<TunnelPlan> Plan(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> standing, TunnelRoad road,
+        IReadOnlyList<PlacedBridge>? bridges = null, IReadOnlyList<HighwayRoad>? roads = null)
     {
         road = Checked(road);
         if (road.Points.Count < 2) return [];
@@ -117,36 +124,54 @@ public static class TunnelTool
 
         // One after the other: a tunnel must also leave room for those before it on the same road.
         TunnelLayout[] stood = [.. standing.Select(t => new TunnelLayout(t))];
+        var earlier = WithoutTunnels(world, stood);
+        var sameRoadStood = new List<TunnelLayout>();
+        var otherRoadStood = new List<PlacedTunnel>();
+        for (int i = 0; i < standing.Count; i++)
+            if (TunnelBuffer.IsSameRoad(field, stood[i])) sameRoadStood.Add(stood[i]);
+            else otherRoadStood.Add(standing[i]);
         var taken = stood.SelectMany(CellsOf).ToList();
-        for (int i = 0; i < found.Count; i++)
-        {
-            var (plan, layout) = found[i];
-            if (layout is null || plan.Refusal is not null) continue;
-            var (refusal, prefab) = Obstacle(world, library, taken, layout);
-            found[i] = (plan with { Refusal = refusal, Prefab = prefab }, layout);
-            if (refusal is null) taken.AddRange(CellsOf(layout));
-        }
+        var bridgeOwners = new BridgeOwners(bridges ?? [], roads);
+        var groupSites = ReadGroupBlends(world, library);
         var plans = new List<TunnelPlan>();
         for (int i = 0; i < found.Count; i++)
         {
             var (plan, layout) = found[i];
-            if (layout is null)
+            if (layout is null || plan.Refusal is not null)
             {
                 plans.Add(plan);
                 continue;
             }
-            plan = plan with
-            {
-                // A stretch too short for a tunnel becomes a part of the cutting.
-                Before = found.Take(i).LastOrDefault(f => f.Plan.Refusal != TunnelRefusal.TooShort).Plan?.End,
-                After = found.Skip(i + 1).FirstOrDefault(f => f.Plan.Refusal != TunnelRefusal.TooShort).Plan?.Start,
-                Siblings = [.. found.Where(f => f.Layout is not null && f.Layout != layout && f.Plan.Refusal is null).Select(f => f.Layout!)],
-                Standing = stood,
-            };
-            if (plan.Refusal is null && RunsIntoCutting(world, library, field, plan, layout)) plan = plan with { Refusal = TunnelRefusal.UnderWater };
+            var (before, after) = AdjacentOpenings(field, found, i, sameRoadStood, plan.Start!.Value, plan.End!.Value);
+            TunnelLayout[] siblings = [.. found.Where(f => f.Layout is not null && f.Layout != layout && f.Plan.Refusal is null).Select(f => f.Layout!)];
+            plan = plan with { Before = before, After = after, Siblings = siblings, Standing = stood };
+            var cuttings = Cuttings(world, library, field, plan, layout, stood, earlier);
+            var (refusal, prefab) = Obstacle(world, library, line, layout, cuttings, taken, otherRoadStood, bridgeOwners, groupSites, roads);
+            plan = plan with { Refusal = refusal, Prefab = prefab };
+            if (plan.Refusal is null) taken.AddRange(CellsOf(layout));
+            else found[i] = (plan, layout);
             plans.Add(plan);
         }
         return plans;
+    }
+
+    private static (TunnelOpening? Before, TunnelOpening? After) AdjacentOpenings(TunnelField road,
+        List<(TunnelPlan Plan, TunnelLayout? Layout)> found, int index, List<TunnelLayout> sameRoadStood,
+        TunnelOpening start, TunnelOpening end)
+    {
+        // A stretch too short for a tunnel has no portal to stop at.
+        TunnelOpening? before = found.Take(index).LastOrDefault(f => f.Plan.Refusal != TunnelRefusal.TooShort).Plan?.End;
+        TunnelOpening? after = found.Skip(index + 1).FirstOrDefault(f => f.Plan.Refusal != TunnelRefusal.TooShort).Plan?.Start;
+        foreach (var other in sameRoadStood)
+            foreach (var opening in new[] { other.Tunnel.Start, other.Tunnel.End })
+            {
+                var (x, z, _) = other.Field.Line.At(opening.Along);
+                if (!road.TryGet((int)Math.Floor(x), (int)Math.Floor(z), out var cell)) continue;
+                var here = opening with { Along = (float)cell.Along };
+                if (cell.Along < start.Along && !(before?.Along > cell.Along)) before = here;
+                if (cell.Along > end.Along && !(after?.Along < cell.Along)) after = here;
+            }
+        return (before, after);
     }
 
     private static IEnumerable<GridRect> CellsOf(TunnelLayout layout) => layout.Boxes.Select(b => b.Cells);
@@ -391,35 +416,131 @@ public static class TunnelTool
         return false;
     }
 
-    /// <summary>What stands in the way of a tunnel that fits the road.</summary>
-    private static (TunnelRefusal? Refusal, string? Prefab) Obstacle(World world, PrefabLibrary library, List<GridRect> tunnels, TunnelLayout layout)
+    private static List<(PlacedGroupSites.Site Site, int Blend, string Prefab)> ReadGroupBlends(World world, PrefabLibrary library) =>
+        [.. world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
+            .Select(g => (PlacedGroupSites.For(world, library, g), Math.Max(g.Key.Blend, PrefabPlacer.StreetTileBlend), g.First().Name))];
+
+    /// <summary>
+    /// What stands in the way of a tunnel: in its pieces' boxes, in its <paramref name="cuttings"/> or in the buffer round both. An
+    /// obstacle that the cuttings had to spare lies beside them, so it is in the buffer.
+    /// </summary>
+    private static (TunnelRefusal? Refusal, string? Prefab) Obstacle(World world, PrefabLibrary library, TunnelLine roadLine,
+        TunnelLayout layout, List<List<(int X, int Z, ushort Height)>> cuttings, List<GridRect> takenBoxes, IReadOnlyList<PlacedTunnel> otherRoadTunnels, BridgeOwners bridgeOwners,
+        List<(PlacedGroupSites.Site Site, int Blend, string Prefab)> groupSites, IReadOnlyList<HighwayRoad>? roads)
     {
+        var buffer = TunnelBuffer.Planned(layout, cuttings.SelectMany(c => c));
         // The game replaces blocks of another prefab in the box, so the boxes count, at any height.
         var boxes = CellsOf(layout).ToArray();
-        if (boxes.Any(b => tunnels.Any(s => GroupGroundEdit.Overlaps(b, s)))) return (TunnelRefusal.OverlapsTunnel, null);
+        if (boxes.Any(b => takenBoxes.Any(s => GroupGroundEdit.Overlaps(b, s)))) return (TunnelRefusal.OverlapsTunnel, null);
+        if (otherRoadTunnels.Any(t => TunnelBuffer.Overlaps(buffer, TunnelBuffer.Of(t)))) return (TunnelRefusal.OverlapsTunnel, null);
+        if (bridgeOwners.Areas(world, library).Any(a => TunnelBuffer.Overlaps(buffer, a))) return (TunnelRefusal.OverlapsBridge, null);
+        var heights = new Dictionary<int, ushort>();
+        foreach (var (x, z, height) in cuttings.SelectMany(c => c))
+            heights[x + z * world.Size] = Math.Min(height, heights.GetValueOrDefault(x + z * world.Size, height));
+        var ground = TunnelBuffer.PlannedGround(layout, heights.Keys.Select(key => (key % world.Size, key / world.Size)));
+        if (bridgeOwners.BanksReach(world, library, ground, heights)) return (TunnelRefusal.OverlapsBridge, null);
+
+        foreach (var (site, blend, name) in groupSites)
+            if (TunnelBuffer.Overlaps(buffer, site, blend)) return (TunnelRefusal.OverlapsPrefab, name);
+
         foreach (var prefab in world.Prefabs)
         {
+            if (prefab.Group is not null || TunnelPrefabs.IsPiece(prefab.Name)) continue;
             var footprint = PrefabPlacer.Footprint(world, prefab, library);
+            var info = library.Find(prefab.Name);
+            if (bridgeOwners.IsBridgePiece(prefab) || info?.IsBridge == true || info is null && PrefabInfo.HasBridgeName(prefab.Name))
+            {
+                if (TunnelBuffer.Overlaps(buffer, footprint)) return (TunnelRefusal.OverlapsBridge, prefab.Name);
+                continue;
+            }
             if (boxes.Any(b => GroupGroundEdit.Overlaps(b, footprint))) return (TunnelRefusal.OverlapsPrefab, prefab.Name);
+            // Parts (props) in the buffer outside the pieces don't count.
+            if (info is not { IsPart: true } && TunnelBuffer.Overlaps(buffer, footprint)) return (TunnelRefusal.OverlapsPrefab, prefab.Name);
         }
-        var sites = PlacedGroupSites.Read(world, library);
-        if (boxes.Any(sites.Overlaps)) return (TunnelRefusal.OverlapsPrefab, null);
-        if (world.Water is null) return (null, null);
-        foreach (var box in boxes)
-            for (int z = box.Z0; z < box.Z1; z++)
-                for (int x = box.X0; x < box.X1; x++)
-                    if (layout.At(x, z).Part != TunnelPart.None && WetGround.At(world, x, z)) return (TunnelRefusal.UnderWater, null);
-        return (null, null);
+
+        if (world.Water is not null)
+            foreach (var box in boxes)
+                for (int z = box.Z0; z < box.Z1; z++)
+                    for (int x = box.X0; x < box.X1; x++)
+                        if (layout.At(x, z).Part != TunnelPart.None && WetGround.At(world, x, z)) return (TunnelRefusal.UnderWater, null);
+
+        if (RoadInBuffer(world, roadLine, layout.Half, buffer, roads)) return (TunnelRefusal.OverlapsRoad, null);
+        return (RunsIntoCutting(world, cuttings) ? TunnelRefusal.UnderWater : null, null);
+    }
+
+    private static bool RoadInBuffer(World world, TunnelLine roadLine, double half, IReadOnlyList<GridRect> buffer,
+        IReadOnlyList<HighwayRoad>? roads)
+    {
+        double ownReach = half + TunnelCutting.Verge;
+        // Refuse a strongly bent road (hairpin) that comes back into the buffer beside itself.
+        var inBuffer = new List<(double Along, double X, double Z)>();
+        for (double s = 0; s <= roadLine.Length; s += 2)
+        {
+            var (x, z, _) = roadLine.At(s);
+            if (TunnelBuffer.Contains(buffer, (int)Math.Floor(x), (int)Math.Floor(z))) inBuffer.Add((s, x, z));
+        }
+        double minSpan = 4 * ownReach;
+        for (int i = 0; i < inBuffer.Count; i++)
+        {
+            var a = inBuffer[i];
+            for (int j = i + 1; j < inBuffer.Count; j++)
+            {
+                var b = inBuffer[j];
+                double arc = b.Along - a.Along;
+                if (arc <= minSpan) continue;
+                double dx = b.X - a.X, dz = b.Z - a.Z;
+                if (dx * dx + dz * dz < 0.25 * arc * arc) return true;
+            }
+        }
+
+        var ownField = new TunnelField(roadLine, ownReach);
+        bool IsOwn(int x, int z) => ownField.TryGet(x, z, out var cell) && cell.Offset <= ownReach;
+
+        if (world.Roads is { } paint)
+            foreach (var rect in buffer)
+            {
+                var r = rect.Clamp(world.Size, world.Size);
+                for (int z = r.Z0; z < r.Z1; z++)
+                {
+                    var row = paint.Row(z);
+                    for (int x = r.X0; x < r.X1; x++)
+                        if (RoadPaint.IsRoad(row[x]) && !IsOwn(x, z)) return true;
+                }
+            }
+
+        if (roads is { Count: > 0 })
+        {
+            var bufBounds = TunnelBuffer.BoundsOf(buffer);
+            foreach (var road in roads)
+            {
+                if (road.Kind == HighwayKind.Bridge) continue;
+                if (road.Ground.Length > 0 && GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(road.Ground), bufBounds))
+                    foreach (var (z, x0, count) in GroundRecord.RoadRuns(road.Ground))
+                        if (z >= bufBounds.Z0 && z < bufBounds.Z1)
+                            for (int x = Math.Max(x0, bufBounds.X0); x < Math.Min(x0 + count, bufBounds.X1); x++)
+                                if (TunnelBuffer.Contains(buffer, x, z) && !IsOwn(x, z)) return true;
+                if (road.Points.Count < 2) continue;
+                var centre = RoadOp.Centreline([.. road.Points.Select(p => new System.Numerics.Vector2(p[0], p[1]))], RoadOp.CornerRounding(road.Type));
+                foreach (var p in centre)
+                {
+                    int x = (int)MathF.Floor(p.X), z = (int)MathF.Floor(p.Y);
+                    if (TunnelBuffer.Contains(buffer, x, z) && !IsOwn(x, z)) return true;
+                }
+            }
+        }
+        return false;
     }
 
     /// <summary>Whether water would run into the cuttings.</summary>
-    private static bool RunsIntoCutting(World world, PrefabLibrary library, TunnelField road, TunnelPlan plan, TunnelLayout layout) =>
-        world.Water is { } water
-        && Sides(plan).Any(side => TunnelCutting.Find(world, library, road, layout, side, [.. plan.Siblings, .. plan.Standing])
-            .Any(c => water[c.X, c.Z] is > 0 and var level && WetGround.IsWet(c.Height, level)));
+    private static bool RunsIntoCutting(World world, List<List<(int X, int Z, ushort Height)>> cuttings) => world.Water is { } water
+        && cuttings.SelectMany(c => c).Any(c => water[c.X, c.Z] is > 0 and var level && WetGround.IsWet(c.Height, level));
 
-    private static TunnelCutting.Side[] Sides(TunnelPlan plan) =>
-        [new(plan.Start!.Value, true, plan.Before), new(plan.End!.Value, false, plan.After)];
+    /// <summary>The approaches on both sides. Both are worked out before either is cut.</summary>
+    /// <param name="earlier">The heights without the tunnels that stand (<see cref="WithoutTunnels"/>).</param>
+    private static List<List<(int X, int Z, ushort Height)>> Cuttings(World world, PrefabLibrary library, TunnelField road, TunnelPlan plan,
+        TunnelLayout layout, IReadOnlyList<TunnelLayout> standing, IReadOnlyDictionary<int, ushort>? earlier) =>
+        [.. new TunnelCutting.Side[] { new(plan.Start!.Value, true, plan.Before), new(plan.End!.Value, false, plan.After) }
+            .Select(side => TunnelCutting.Find(world, library, road, layout, side, [.. plan.Siblings, .. standing], earlier))];
 
     // ---- building ----
 
@@ -437,9 +558,13 @@ public static class TunnelTool
         var tunnel = plan.Tunnel.Clone();
         var layout = new TunnelLayout(tunnel);
         var road = new TunnelField(new TunnelLine(plan.Road.Points), layout.Half + TunnelLayout.Side);
-        var earlier = WithoutSiblings(world, plan, standing);
-        // Both sides are worked out before either is cut.
-        var cuttings = Sides(plan).Select(side => TunnelCutting.Find(world, library, road, layout, side, [.. plan.Siblings, .. standing], earlier)).ToList();
+        var cuttings = Cuttings(world, library, road, plan, layout, standing, WithoutTunnels(world, standing));
+        return Build(world, tunnel, layout, cuttings, session);
+    }
+
+    private static PlacedTunnel Build(World world, PlacedTunnel tunnel, TunnelLayout layout,
+        List<List<(int X, int Z, ushort Height)>> cuttings, EditSession session)
+    {
         foreach (var cells in cuttings) tunnel.Grounds.Add(Lower(world, cells, session));
         tunnel.Grounds.Add(RemovePaint(world, layout, session));
 
@@ -463,50 +588,61 @@ public static class TunnelTool
 
     /// <summary>
     /// Builds a planned tunnel and adds it to <paramref name="tunnels"/>. A plan that overlaps one of them, because that was
-    /// built after the planning, is an error and changes nothing.
+    /// built after the planning, is an error and changes nothing. Clears the road plan if generator settings are supplied.
     /// </summary>
-    public static PlacedTunnel Add(World world, PrefabLibrary library, List<PlacedTunnel> tunnels, TunnelPlan plan, EditSession session)
+    public static PlacedTunnel Add(World world, PrefabLibrary library, List<PlacedTunnel> tunnels, TunnelPlan plan, EditSession session,
+        GeneratorSettings? generator = null, IReadOnlyList<PlacedBridge>? bridges = null)
     {
+        if (plan.Refusal is not null || plan.Tunnel is null) throw new ArgumentException("The plan was refused.", nameof(plan));
         TunnelLayout[] standing = [.. tunnels.Select(t => new TunnelLayout(t))];
-        if (plan.Refusal is null && plan.Tunnel is not null)
-        {
-            var boxes = CellsOf(new TunnelLayout(plan.Tunnel)).ToArray();
-            if (standing.SelectMany(CellsOf).Any(other => boxes.Any(b => GroupGroundEdit.Overlaps(b, other))))
-                throw new ArgumentException("The plan overlaps a tunnel that stands there now.", nameof(plan));
-        }
+        var roadLine = new TunnelLine(plan.Road.Points);
+        var roadField = new TunnelField(roadLine, plan.Tunnel.Width / 2.0 + TunnelLayout.Side + 9);
+        var layout = new TunnelLayout(plan.Tunnel);
+        var otherRoad = standing.Where(t => !TunnelBuffer.IsSameRoad(roadField, t)).Select(t => t.Tunnel).ToList();
+        var cuttings = Cuttings(world, library, roadField, plan, layout, standing, WithoutTunnels(world, standing));
+        var roads = generator is null ? null : GeneratorStages.RoadsOf(generator, highways: true);
+        var (refusal, prefab) = Obstacle(world, library, roadLine, layout, cuttings,
+            [.. standing.SelectMany(CellsOf)], otherRoad, new BridgeOwners(bridges ?? [], roads), ReadGroupBlends(world, library), roads);
+        if (refusal is not null) throw new ArgumentException($"The plan is blocked ({refusal}{(prefab is null ? "" : $", {prefab}")}).", nameof(plan));
+        var made = plan.Tunnel.Clone();
         session.TouchList(tunnels, t => t.Clone(), GridRect.Empty);
-        var made = Place(world, library, plan, standing, session);
+        Build(world, made, new TunnelLayout(made), cuttings, session);
         tunnels.Add(made);
+        if (generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
         return made;
     }
 
     /// <summary>
-    /// The heights from before the plan's siblings that stand now, where they changed them. Each cutting is worked out from
-    /// that ground and a cell gets the lowest of them, so the order of building makes no difference.
+    /// The heights from before the tunnels that stand now, where they changed them. Each cutting is worked out from that ground
+    /// and a cell gets the lowest of them, so the order of building and of deleting makes no difference.
     /// </summary>
-    private static Dictionary<int, ushort>? WithoutSiblings(World world, TunnelPlan plan, IEnumerable<TunnelLayout> standing)
+    internal static Dictionary<int, ushort>? WithoutTunnels(World world, IEnumerable<TunnelLayout> standing)
     {
         // Newest first, and in each the cutting made last.
-        byte[][] records = [.. standing.Select(s => s.Tunnel).Where(t => plan.Siblings.Any(s => IsSame(s.Tunnel, t))).Reverse()
-            .SelectMany(t => t.Grounds.AsEnumerable().Reverse())];
+        byte[][] records = [.. standing.Reverse().SelectMany(t => t.Tunnel.Grounds.AsEnumerable().Reverse())];
         return records.Length == 0 ? null : GroundRecord.HeightsWithout(world, records,
             records.SelectMany(GroundRecord.ChangedHeights).Select(c => c.X + c.Z * world.Size).Distinct());
     }
 
-    private static bool IsSame(PlacedTunnel a, PlacedTunnel b) =>
+    /// <summary>Whether two records are of the same tunnel: undo and redo put copies in the list.</summary>
+    public static bool IsSame(PlacedTunnel a, PlacedTunnel b) =>
         a.Start == b.Start && a.End == b.End && a.Width == b.Width && a.InsideHeight == b.InsideHeight && a.Line.SequenceEqual(b.Line);
 
-    private static GridRect BoundsOf(TunnelLayout layout) => layout.Boxes.Aggregate(GridRect.Empty, (bounds, b) => bounds.Union(b.Cells));
+    internal static GridRect BoundsOf(TunnelLayout layout) => layout.Boxes.Aggregate(GridRect.Empty, (bounds, b) => bounds.Union(b.Cells));
 
     private static byte[] Lower(World world, List<(int X, int Z, ushort Height)> cells, EditSession session)
     {
+        // Another tunnel's cutting is as low already. The record has the height wanted there too, for when that tunnel goes.
+        var low = cells.Where(c => c.Height >= world.Height[c.X, c.Z]).OrderBy(c => c.Z).ThenBy(c => c.X)
+            .Select(c => new GroundRecord.EasedCell(c.X, c.Z, c.Height, c.Height)).ToList();
         cells.RemoveAll(c => c.Height >= world.Height[c.X, c.Z]);
         var areas = Blocks(cells.Select(c => (c.X, c.Z)));
-        return GroundRecord.Capture(world, areas, () =>
+        var record = GroundRecord.Capture(world, areas, () =>
         {
             foreach (var area in areas) session.Touch(world.Height, area);
             foreach (var (x, z, height) in cells) world.Height[x, z] = height;
         }, heightsOnly: true);
+        return low.Count == 0 ? record : GroundRecord.AddHeights(record, low);
     }
 
     private static byte[] RemovePaint(World world, TunnelLayout layout, EditSession session)
@@ -515,9 +651,9 @@ public static class TunnelTool
         var cells = new List<(int X, int Z)>();
         foreach (var (x, z, cell) in layout.Field.Cells())
         {
-            // The outer row of the wall still has the road in front of the mountain. A line read from the paint can be a little
-            // off the middle.
-            if (cell.Offset > layout.Half + 1 || !InWorld(world, x, z) || !RoadPaint.IsRoad(roads[x, z])) continue;
+            // The outer row of the wall still has the road in front of the mountain. A road painted by hand can be up to
+            // half the width plus the verge wide, so clear that whole strip inside the tunnel.
+            if (cell.Offset > layout.Half + TunnelCutting.Verge || !InWorld(world, x, z) || !RoadPaint.IsRoad(roads[x, z])) continue;
             var (part, portal) = layout.At(x, z);
             if (part == TunnelPart.None || portal is not null && (portal.Opening.AlongZ ? z : x) == portal.Opening.OuterRow) continue;
             cells.Add((x, z));
@@ -531,7 +667,7 @@ public static class TunnelTool
     }
 
     /// <summary>The blocks of cells that <see cref="GroundRecord"/> works in, for the cells that change.</summary>
-    private static List<GridRect> Blocks(IEnumerable<(int X, int Z)> cells)
+    internal static List<GridRect> Blocks(IEnumerable<(int X, int Z)> cells)
     {
         const int block = GroundRecord.Block;
         return [.. cells.Select(c => (X: c.X / block, Z: c.Z / block)).Distinct().OrderBy(b => b.Z).ThenBy(b => b.X)

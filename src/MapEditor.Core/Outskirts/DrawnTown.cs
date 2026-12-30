@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -18,6 +19,8 @@ public static class DrawnTown
     public static Result Build(World world, PrefabLibrary library, TownPlan plan, GridRect box,
         GeneratorSettings settings, BridgeOwners? bridges, EditSession session, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
+        if (tunnels is not null && !TunnelBuffer.AreasOf(tunnels).SequenceEqual(plan.Tunnels.Buffer))
+            throw new EditRefusedException(LocalizedText.Shared.Get("Tunnel_TownPlanChanged"));
         StandingGround.EnsureOrder(world, settings, bridges?.ToolList, tunnels, session);
         var changed = TownGenerator.Apply(world, library, plan, session, bridges, settings.PlacedWilderness);
         if (changed.IsEmpty) return new(changed, 0);

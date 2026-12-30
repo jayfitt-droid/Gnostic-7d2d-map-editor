@@ -17,6 +17,7 @@ internal sealed class PoiGroupToolController
     private readonly Func<IReadOnlyList<StoredPrefabInfo>> _stored;
     private readonly Func<BridgeOwners> _bridges;
     private readonly Func<List<WildernessPoi>?> _wilderness;
+    private readonly Func<List<PlacedTunnel>>? _tunnels;
     private PoiGroupRow? _ready;
     private World? _world;
     private PoiGroupPlacer? _placer;
@@ -29,7 +30,8 @@ internal sealed class PoiGroupToolController
     private readonly Action _deselect;
 
     public PoiGroupToolController(MapView map, MainViewModel vm, EditRunner edits,
-        Func<IReadOnlyList<StoredPrefabInfo>> stored, Func<BridgeOwners> bridges, Func<List<WildernessPoi>?> wilderness, Action deselect)
+        Func<IReadOnlyList<StoredPrefabInfo>> stored, Func<BridgeOwners> bridges, Func<List<WildernessPoi>?> wilderness, Action deselect,
+        Func<List<PlacedTunnel>>? tunnels = null)
     {
         _deselect = deselect;
         _map = map;
@@ -38,6 +40,7 @@ internal sealed class PoiGroupToolController
         _stored = stored;
         _bridges = bridges;
         _wilderness = wilderness;
+        _tunnels = tunnels;
         var previous = map.PreviewToolInput;
         map.PreviewToolInput = e => previous?.Invoke(e) == true || Input(e);
         map.CursorMoved += (_, point) => Refresh(point);
@@ -215,7 +218,7 @@ internal sealed class PoiGroupToolController
         return true;
     }
 
-    private PoiGroupPlacer Placer(World world) => _placer ??= new(world, _vm.Prefabs, _stored(), _bridges(), _wilderness());
+    private PoiGroupPlacer Placer(World world) => _placer ??= new(world, _vm.Prefabs, _stored(), _bridges(), _wilderness(), _tunnels?.Invoke());
 
     private static (int X, int Z) GridPoint(World world, Point p) =>
         ((int)Math.Floor(p.X), world.Size - 1 - (int)Math.Floor(p.Y));
