@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Numerics;
+using System.Text.Json.Serialization;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Generate;
@@ -21,7 +22,16 @@ public readonly record struct RoadPlanPoint(float X, float Z)
 /// road: on Re-roll, the stage runs no other country roads from that town.</summary>
 public sealed record PlannedRoad(HighwayKind Kind, ImmutableArray<RoadPlanPoint> Points, ImmutableArray<RoadPlanPoint> Line,
     bool StartsAtTown, bool EndsAtTown, PlannedRoadBridge? Bridge = null, int? Crossing = null, bool Removed = false, bool Pinned = false,
-    bool JoinedByHand = false);
+    bool JoinedByHand = false)
+{
+    /// <summary>The road goes on from a kept road at the edge of a Keep area, which must still end there (#1006).</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool StartsAtKeptRoad { get; init; }
+
+    /// <summary>As <see cref="StartsAtKeptRoad"/>, for its other end.</summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool EndsAtKeptRoad { get; init; }
+}
 
 /// <summary>Bridge geometry saved independently of the installed prefab library.</summary>
 public sealed record PlannedRoadBridge(bool AlongZ, int Line, int Start, int Pieces, int Y)

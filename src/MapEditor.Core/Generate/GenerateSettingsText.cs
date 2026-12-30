@@ -163,6 +163,10 @@ public static class GenerateSettingsText
         if (smaller > 0) yield return $"{(smaller == 1 ? "1 planned town was" : $"{smaller:N0} planned towns were")} made smaller: a Keep area is now too close.";
     }
 
+    /// <summary>The ends of kept roads at the edge of a Keep area that got no new road.</summary>
+    internal static string KeptRoadsNotJoined(int ends) =>
+        $"{(ends == 1 ? "1 road that ends" : $"{ends:N0} roads that end")} at a Keep area could not be joined to a new road.";
+
     /// <summary>A planned group that Build left out. <paramref name="reason"/> ends the sentence.</summary>
     public static string GroupSkipped(string name, string reason) => $"{name} was skipped: {reason}";
 
