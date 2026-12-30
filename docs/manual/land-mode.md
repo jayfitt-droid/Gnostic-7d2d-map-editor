@@ -73,7 +73,7 @@ You can return to Land mode after building a world to adjust its coast.
 3. Change the drawing.
 4. Click **Build World**.
 
-**Important:** **Build World** makes the terrain again for the whole map and removes everything on it, including towns and bridges you drew with the tools. You must run the later stages again and draw your own things again.
+**Important:** **Build World** makes the terrain again for the whole map and removes everything on it, including towns and bridges you drew with the tools. You must run the later stages again and draw your own things again. The ground and everything in a [Keep area](generate.md#keep-areas) stay.
 
 Click **Cancel** to discard your changes and return to the world. For a new world that was never saved, **Cancel** closes it and shows the start screen.
 

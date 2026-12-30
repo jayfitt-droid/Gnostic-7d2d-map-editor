@@ -13,7 +13,7 @@ This stage presses lakes, rivers, canyons and craters into the ground, using the
 
 Click **Re-roll** to generate again with a new seed. A seed is a number that controls random choices.
 
-Generating features removes generated highways, wilderness POIs (points of interest: buildings or places in the game) and spawn points (where players start), because the ground changes. It also clears any road plan. Run [Stage 4: Highways](stage-4-highways.md), [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) and [Stage 6: Spawn points](stage-6-spawn-points.md) again afterwards.
+Generating features removes generated highways, wilderness POIs (points of interest: buildings or places in the game) and spawn points (where players start), because the ground changes. It also clears any road plan. What is in a [Keep area](generate.md#keep-areas) stays. Run [Stage 4: Highways](stage-4-highways.md), [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) and [Stage 6: Spawn points](stage-6-spawn-points.md) again afterwards.
 
 ## Settings
 
@@ -40,7 +40,7 @@ The water settings are under **Lakes & rivers**:
 
 To remove a feature, click it and then click **Drop**. Removing a long river removes all of it.
 
-Features you placed by hand stay when you click **Generate features** or **Re-roll**. To remove them too, click **More actions > Remove all, including placed by hand**.
+Features you placed by hand stay when you click **Generate features** or **Re-roll**. To remove them too, click **More actions > Remove all, including placed by hand**. Features in a [Keep area](generate.md#keep-areas) stay.
 
 ## Good to know
 

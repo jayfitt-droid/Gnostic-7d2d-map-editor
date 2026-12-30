@@ -12,7 +12,7 @@ Then it places more in the free cells nearest a trader until there are enough.
 2. Check the settings.
 3. Click **Generate spawns**.
 
-Choose **More actions > Remove all** to take out the spawn points placed by this stage.
+Choose **More actions > Remove all** to take out the spawn points placed by this stage. The ones in a [Keep area](generate.md#keep-areas) stay.
 
 To place or move spawn points by hand, use the **Spawn points** tool (**H**). A spawn point that you add or move stays when you run this stage again.
 

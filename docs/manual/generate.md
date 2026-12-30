@@ -47,6 +47,8 @@ Point at a stage to read its status. Each stage shows one of three marks:
 - Amber exclamation mark: **Needs attention**
 - Outlined circle: **Nothing placed**
 
+Above the stage selector, **World settings** and [**Keep areas**](#keep-areas) open when you click them.
+
 Below the stage selector, you see the stage's **Seed** and **Help**. In **Help**, **Read more in the manual** opens the page for that stage.
 
 Next is a status line showing what the stage did last. Point at it to read the full text.
@@ -66,9 +68,52 @@ Settings and buttons are unavailable while the editor is busy running a stage, s
 | --- | --- |
 | **Generate terrain**, **Generate features**, **Generate POIs**, **Generate spawns** | Removes the last result of the stage and makes a new one as one undo step. Items you placed by hand with a stage's map tool stay. ([Stage 2: Town sites](stage-2-town-sites.md) and [Stage 4: Highways](stage-4-highways.md) plan first, then build.) |
 | **Re-roll** | Does the same as the generate button with a new seed. |
-| Remove command under **More actions** (**...**) | Removes the stage's result and puts back the ground as one undo step. In [Stage 3: Water & landforms](stage-3-water-and-landforms.md), it also removes features placed by hand. |
+| Remove command under **More actions** (**...**) | Removes the stage's result and puts back the ground as one undo step. What is in a [Keep area](#keep-areas) stays. In [Stage 3: Water & landforms](stage-3-water-and-landforms.md), it also removes features placed by hand. |
 | **Reset to game values** | Sets the stage to the game's values for this world size. Keeps the seed. |
 | **Cancel** | Stops a running stage. A progress bar shows while it runs. |
+
+## Keep areas
+
+A Keep area is a part of the map that no **Generate** stage changes. Use one when you like a town or a valley, and want new terrain, towns or roads around it.
+
+<img src="../images/manual/keep-areas.png" alt="Two numbered Keep areas with stripes on the map, and the Keep areas list in the Generate panel with the second area selected" width="1000">
+
+### Draw a Keep area
+
+1. Open **Keep areas** near the top of the **Generate** panel (it is closed at first).
+2. Click **Rectangle** or **Outline**.
+3. For a rectangle, drag on the map from one corner to the opposite corner. For an outline, hold the mouse button and trace around the land.
+4. Release the mouse button. The area appears on the map with stripes and a number, and in the list in the panel.
+5. Click the button that is on to go back to **Select**.
+
+The edge follows small squares, so an outline has small steps. Everything inside the edge you see on the map stays.
+
+### Change or delete a Keep area
+
+Click an area in the list. The map moves to it and selects it. You can also click it on the map while **Rectangle** or **Outline** is on.
+
+| Action | How |
+| --- | --- |
+| Move an area | Drag it on the map. |
+| Resize a rectangle | Select it, then drag one of its eight handles. |
+| Change the shape of an outline | Delete it and trace it again. |
+| Delete an area | Select it and press **Del**, or click the delete button in its row. |
+| Stop a drag, clear the selection or leave the tool | Press **Esc**. |
+
+In the list, use the **Up** and **Down** arrow keys to select an area, **Enter** to go to it and **Del** to delete it.
+
+You can't start a new area inside another one, because the drag moves that area. Start outside it and drag over it. When areas overlap, a click selects the smallest one.
+
+### Good to know: Keep areas
+
+- **Things partly inside:** A town, POI group, bridge, lake or river that is partly inside an area stays whole. A road is cut at the edge, and new roads join it there.
+- **Numbers:** What stays counts towards the numbers of its stage. For example, if you ask for 10 towns and 2 stay, the stage adds 8.
+- **Around an area:** New roads can cross the part of a kept river that is outside the area. They can also cross the ground beside a kept town.
+- **Roads that are missing:** Now and then, a town or POI loses its road at the edge of an area. The status line of the stage and the **Messages** panel say so. Draw the missing piece with the [**Road**](tools-roads-bridges-towns.md) tool. New terrain removes that piece again.
+- **What stayed:** After a run, the status line of the stage says how many towns, roads and other things stayed.
+- **Tools:** The map tools still work inside an area. **Erode Whole Map** and **Repaint biomes** leave the areas alone.
+- **Import Heightmap:** An import replaces the ground inside the areas too. The editor warns you first.
+- **Saving and undo:** The areas are saved in the project, but not in a preset. **Ctrl+Z** undoes each change to an area.
 
 ## Seeds
 
@@ -133,4 +178,4 @@ For example, you can:
 - Draw a road, then run [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) so its gravel roads join your road.
 - Open a world from the game and run only Stage 6 for new spawns.
 
-You can run a stage again later without losing other stages or your own work. [Stage 1: Terrain](stage-1-terrain.md) is different: new terrain removes what stands on it.
+You can run a stage again later without losing other stages or your own work. [Stage 1: Terrain](stage-1-terrain.md) is different: new terrain removes what stands on it, except in a [Keep area](#keep-areas).

@@ -2,7 +2,7 @@
 
 This stage creates plains, hills and mountains. It divides the map into tiles of 256 m, gives each tile plains, hills or mountains, and places the game's terrain stamps there. It needs a biome map. If your world has no biome map yet, paint biomes first.
 
-**Important:** Generating new terrain removes what is built on the new ground. See [What new terrain removes](#what-new-terrain-removes) below.
+**Important:** Generating new terrain removes what is built on the new ground. See [What new terrain removes](#what-new-terrain-removes) below. To keep a part of the map, draw a [Keep area](generate.md#keep-areas) first.
 
 <img src="../images/manual/stage-1-terrain.png" alt="A new world after stage 1, with plains, hills and mountains in five biomes" width="1000">
 
@@ -12,7 +12,7 @@ This stage creates plains, hills and mountains. It divides the map into tiles of
 
 1. Set **Terrain mix** to choose the balance of plains, hills and mountains.
 2. Choose **Land shape** and **Biomes** if you want them different.
-3. Under **Generate on**, select **Whole map** or **Selected area**. If you choose **Selected area**, click **Select area** and drag on the map. New tiles blend into the surrounding land.
+3. Under **Generate on**, select **Whole map** or **Selected area**. If you choose **Selected area**, click **Select area** and drag on the map. New tiles blend into the surrounding land. A [Keep area](generate.md#keep-areas) stays as it is with both choices.
 4. Click **Generate terrain**. If anything would be removed, the editor asks you first. Undo puts everything back.
 
 ## Settings
@@ -68,7 +68,7 @@ Under **All biomes**, click **Game defaults** to reset the pattern and shares. C
 
 **Generate terrain** with **Whole map** applies your biome choice and makes the terrain. A new layout replaces biomes you painted.
 
-**Repaint biomes** applies your biome choice to the whole map without changing the ground. It is not available for **Current layout**. Undo works for both **Generate terrain** and **Repaint biomes**.
+**Repaint biomes** applies your biome choice to the whole map without changing the ground. The biomes in a [Keep area](generate.md#keep-areas) stay. It is not available for **Current layout**. Undo works for both **Generate terrain** and **Repaint biomes**.
 
 | Setting | What it does | Default |
 | --- | --- | --- |
@@ -103,7 +103,7 @@ For **By height**, each band starts at a set height above sea level. Below sea l
 
 ## What new terrain removes
 
-Because the ground under them changes, new terrain removes towns, separate POIs, bridges, roads and spawn points (where players start) on the new ground. This includes ones you made with the tools.
+Because the ground under them changes, new terrain removes towns, separate POIs, bridges, roads and spawn points (where players start) on the new ground. This includes ones you made with the tools. Everything in a [Keep area](generate.md#keep-areas) stays.
 
 POI groups (sets of prefabs placed as one piece) that you placed stay at their height with the prefabs on them, and the land blends into their sites. POI groups placed by [Stage 2: Town sites](stage-2-town-sites.md) are removed with the towns.
 

@@ -38,7 +38,7 @@ New to the editor? Read these two pages first.
 
 ## The Generate panel
 
-- [The Generate panel](manual/generate.md): run all stages at once, seeds and presets.
+- [The Generate panel](manual/generate.md): run all stages at once, Keep areas, seeds and presets.
 - [Stage 1: Terrain](manual/stage-1-terrain.md)
 - [Stage 2: Town sites](manual/stage-2-town-sites.md)
 - [Stage 3: Water & landforms](manual/stage-3-water-and-landforms.md)
