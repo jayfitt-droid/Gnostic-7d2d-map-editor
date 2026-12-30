@@ -47,6 +47,8 @@ The map shows the new route while you drag. Release to keep it, or press **Esc**
 
 If you plan again after a build, the editor removes the generated highways, wilderness POIs and spawn points. It asks you first. **Ctrl+Z** puts them back.
 
+When highways are removed, a POI that you placed or moved beside one keeps its level ground. The ground around the POI slopes to the restored ground. Other roads and ground you shaped yourself do not change, so a step can stay there. You can smooth it by hand.
+
 ## Settings
 
 **Connections** is always visible. **Route settings** is a closed group that you click to open. Changed settings apply on your next plan, except **Car wrecks on bridges**, which counts when you build.

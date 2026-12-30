@@ -79,6 +79,7 @@ Click **Rebuild all** to build every bridge again with the current rules as one 
 ### Good to know: Bridges
 
 - **Ground changes made later:** If you changed the ground after building a bridge, for example with a road, those changes stay when the bridge is removed. For bridges from older versions of the editor, this only applies after the editor has rebuilt them.
+- **POIs beside a ramp:** When you remove or move a bridge, a POI beside its ramp keeps its level ground. The ground around the POI slopes to the restored ground. Other roads and ground you shaped yourself do not change, so a step can stay there. You can smooth it by hand.
 - **Road plan in Stage 4:** Building, moving or changing a bridge clears the road plan of [Stage 4: Highways](stage-4-highways.md). Deleting a bridge does not clear the plan.
 - **Separate bridge lists:** The **Bridge** tool lists only its own bridges. Stage 4 has its own bridges and leaves yours alone.
 - **When Generate stages run:** Stages in [The Generate panel](generate.md) keep roads and POIs off your bridges and ramps. [Stage 2: Town sites](stage-2-town-sites.md) to [Stage 5: Wilderness POIs](stage-5-wilderness-pois.md) build your bridges again when they run. New terrain from [Stage 1: Terrain](stage-1-terrain.md) or **Build World** removes your bridges because the shores change.
