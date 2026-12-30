@@ -15,7 +15,11 @@ internal enum GenerateAllResult
 
 public partial class MainWindow
 {
-    private sealed record GenerationBatch(IProgress<double>? Progress, CancellationToken Cancel);
+    private sealed record GenerationBatch(IProgress<double>? Progress, CancellationToken Cancel)
+    {
+        /// <summary>What the stages so far left standing because of the Keep areas.</summary>
+        public KeptItems Kept { get; set; } = KeptItems.None;
+    }
 
     private async void GenerateAll_Click(object sender, RoutedEventArgs e) => await GenerateAllAsync();
 
@@ -46,7 +50,7 @@ public partial class MainWindow
                     var next = GeneratorPlan.Remaining(gen, _vm.Mixer).Where(stage => !finished.Contains(stage)).ToList();
                     if (next.Count == 0)
                     {
-                        _vm.Status = $"{label}: ran {finished.Count} stages in {timer.Elapsed.TotalSeconds:0.0} s.";
+                        _vm.Status = $"{label}: ran {finished.Count} stages in {timer.Elapsed.TotalSeconds:0.0} s.{GenerateSettingsText.Kept(batch.Kept)}";
                         return GenerateAllResult.Completed;
                     }
 

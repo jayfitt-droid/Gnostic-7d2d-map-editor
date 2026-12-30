@@ -14,6 +14,16 @@ public static class GeneratorEditState
         Touch(session, settings, trackCompletion, null);
 
     /// <summary>
+    /// Replaces the Keep areas. The undo step holds nothing else, so undoing it leaves seeds and marks that changed since alone.
+    /// </summary>
+    public static void SetKeepAreas(EditSession session, GeneratorSettings settings, IReadOnlyList<KeepArea> areas)
+    {
+        session.TouchState((settings, nameof(GeneratorSettings.KeepAreas)), () => settings.KeepAreas,
+            value => settings.KeepAreas = (IReadOnlyList<KeepArea>)value!, ReferenceEquals);
+        settings.KeepAreas = areas;
+    }
+
+    /// <summary>
     /// Records the generator state and applies the seeds before the stage runs. For Coast, the returned action
     /// records the final biome choice if the caller adjusts it again before commit.
     /// </summary>

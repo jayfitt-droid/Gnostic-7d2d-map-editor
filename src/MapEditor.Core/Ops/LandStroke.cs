@@ -26,6 +26,16 @@ public sealed record LandStroke
     /// <summary>Fits a trace to the map and discards points less than eight metres apart.</summary>
     public static LandStroke? FromTrace(bool cutsWater, IEnumerable<LandPoint> trace, int worldSize)
     {
+        var points = Thin(trace, worldSize);
+        if (points.Count < 3) return null;
+        var stroke = new LandStroke(cutsWater, points);
+        // An outline that covers no cell centre would change nothing.
+        return stroke.Spans(worldSize).Any() ? stroke : null;
+    }
+
+    /// <summary>The points of a trace, fitted to the map and at least eight metres apart.</summary>
+    internal static List<LandPoint> Thin(IEnumerable<LandPoint> trace, int worldSize)
+    {
         var points = new List<LandPoint>();
         foreach (var raw in trace)
         {
@@ -37,10 +47,7 @@ public sealed record LandStroke
             }
             points.Add(point);
         }
-        if (points.Count < 3) return null;
-        var stroke = new LandStroke(cutsWater, points);
-        // An outline that covers no cell centre would change nothing.
-        return stroke.Spans(worldSize).Any() ? stroke : null;
+        return points;
     }
 
     /// <summary>Fits a brush path to the map, thinning its points while keeping both ends.</summary>

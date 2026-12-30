@@ -49,6 +49,7 @@ public partial class MainWindow
     /// </summary>
     private bool IsFocusInSidePanelList()
     {
+        if (KeepAreaList.IsKeyboardFocusWithin) return true;
         if (!SidePanel.IsKeyboardFocusWithin || GeneratePanel.IsKeyboardFocusWithin) return false;
         for (var element = Keyboard.FocusedElement as DependencyObject; element is not null && element != SidePanel;
              element = element is Visual ? VisualTreeHelper.GetParent(element) : LogicalTreeHelper.GetParent(element))
@@ -152,7 +153,15 @@ public partial class MainWindow
             // What was typed goes, so that it isn't taken up when the box loses the focus.
             box?.GetBindingExpression(TextBox.TextProperty)?.UpdateTarget();
             Escape();
-            if (box is not null) Map.Focus();
+            // Del must not go on to a row of the Keep areas list that is no longer marked.
+            if (box is not null || KeepAreaList.IsKeyboardFocusWithin) Map.Focus();
+            e.Handled = true;
+            return;
+        }
+        // With any tool: the list's own row, and not what is selected on the map.
+        if (e.Key == Key.Delete && KeepAreaList.IsKeyboardFocusWithin)
+        {
+            if (!e.IsRepeat) DeleteFocusedKeepArea();
             e.Handled = true;
             return;
         }
@@ -203,6 +212,12 @@ public partial class MainWindow
         {
             if (e.Key == Key.Delete) _multiSelect.Delete();
             else _multiSelect.NudgeHeight(e.Key == Key.PageUp ? 1 : -1);
+            e.Handled = true;
+            return;
+        }
+        if (e.Key == Key.Delete && _vm.IsKeepAreaTool)
+        {
+            if (!e.IsRepeat) _keepAreaTools.DeleteSelected();
             e.Handled = true;
             return;
         }
@@ -292,6 +307,7 @@ public partial class MainWindow
                        || _vm.IsCameraPathTool && _cameraPathTools.Cancel()
                        || _vm.IsTownTool && _townTools.Cancel()
                        || _vm.IsMultiSelectTool && _multiSelect.Cancel()
+                       || _vm.IsKeepAreaTool && _keepAreaTools.Cancel()
                        || (_vm.IsPrefabTool || _vm.IsSpawnTool) && _prefabTools.Cancel();
         if (stopped) return;
         _vm.SelectedPrefabInfo = null;

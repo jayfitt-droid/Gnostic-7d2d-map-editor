@@ -20,6 +20,9 @@ public sealed record TerrainRunQuestionInput(string World, int BuiltTowns, bool 
 
     /// <summary>A tunnel of the project is in the region.</summary>
     public bool HasTunnels { get; init; }
+
+    /// <summary>The project has Keep areas. What stays because of them isn't in the other values.</summary>
+    public bool HasKeepAreas { get; init; }
 }
 
 /// <summary>Wording for the confirmation before replacing terrain.</summary>
@@ -35,22 +38,27 @@ public static class TerrainRunQuestion
                 ? [$"{GenerateSettingsText.TownsAndGroups(input.BuiltTowns, input.BuiltGroups, "built")} will be taken down and the town plan cleared"]
             : input.PlannedToClear ? [input.PlannedGroups > 0 ? "All planned towns and POI groups will be cleared" : "All planned towns will be cleared"]
             : input.PlannedGroups > 0 ? ["All planned POI groups will be cleared"] : [];
-        if (input.HasFeatures) cleared.Add("Lakes, rivers, canyons and craters will be taken out (ones placed by hand come back on the next Features run)");
-        if (input.HasRoads) cleared.Add("Every highway will be taken out");
-        if (input.HasWild) cleared.Add("Every wilderness POI and gravel road will be taken out (ones placed by hand come back on the next Wilderness run)");
-        if (!wholeMap && input.SpawnsLater) cleared.Add("Every spawn point from the Spawn points stage, on the whole map, will be taken down");
+        string outside = input.HasKeepAreas ? " outside the Keep areas" : "";
+        if (input.HasFeatures) cleared.Add($"Lakes, rivers, canyons and craters{outside} will be taken out (ones placed by hand come back on the next Features run)");
+        if (input.HasRoads) cleared.Add($"Every highway{outside} will be taken out");
+        if (input.HasWild) cleared.Add($"Every wilderness POI and gravel road{outside} will be taken out (ones placed by hand come back on the next Wilderness run)");
+        if (!wholeMap && input.SpawnsLater) cleared.Add($"Every spawn point from the Spawn points stage, on the whole map{outside}, will be taken down");
         if (input.HasOther || input.HasTunnels)
             cleared.Add(input.HasGroups
-                ? $"Loose POIs, street tiles, bridges, {(input.HasTunnels ? "tunnels, " : "")}roads and spawn points will be taken down"
-                : $"Every {(cleared.Count > 0 ? "other " : "")}POI, street tile, bridge, {(input.HasTunnels ? "tunnel, " : "")}road and spawn point will be taken down");
+                ? $"Loose POIs, street tiles, bridges, {(input.HasTunnels ? "tunnels, " : "")}roads and spawn points{outside} will be taken down"
+                : $"Every {(cleared.Count > 0 ? "other " : "")}POI, street tile, bridge, {(input.HasTunnels ? "tunnel, " : "")}road and spawn point{outside} will be taken down");
         if (cleared.Count == 0) return null;
 
         return new(input.BuildsWorld ? "Build the world?" : "Generate terrain?",
             wholeMap ? "This replaces the ground in " : "This replaces the ground in a part of ", input.World, ".")
         {
-            BoxTitle = input.HasGroups ? "New ground clears other work." : "New ground clears everything built on it.",
+            BoxTitle = input.HasGroups ? "New ground clears other work." : input.HasKeepAreas ? "New ground clears everything built outside the Keep areas." : "New ground clears everything built on it.",
             Box = (wholeMap ? "" : "In or near the area:\n") + string.Join("\n", cleared.Select(line => $"• {line}.")),
-            Body = input.HasGroups ? $"{(input.BuiltGroups > 0 ? "Other placed" : "Placed")} groups and prefabs on them will stay." : "",
+            Body = string.Join(" ", new[]
+            {
+                input.HasGroups ? $"{(input.BuiltGroups > 0 ? "Other placed" : "Placed")} groups and prefabs on them will stay." : "",
+                input.HasKeepAreas ? GenerateSettingsText.KeepAreasStay : "",
+            }.Where(text => text.Length > 0)),
         };
     }
 

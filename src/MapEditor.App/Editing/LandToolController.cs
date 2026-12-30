@@ -297,7 +297,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
                 SelectedIndex = hit.Index;
                 var box = h.Boxes[hit.Index];
                 _drag = new(pos, hit.Index, box, hit.Handle);
-                map.Cursor = ResizeCursor(MapRect(box), hit.Handle);
+                map.Cursor = ResizeHandles.CursorFor(MapRect(box), hit.Handle);
                 return;
             }
 
@@ -507,19 +507,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
         return null;
     }
 
-    private Point? HitHandle(Point point, Rect rect, bool cornersOnly = false)
-    {
-        double grab = 8 / map.Scale, nearest = double.PositiveInfinity;
-        Point? picked = null;
-        foreach (var handle in LandPreview.ResizeHandles(rect, cornersOnly))
-        {
-            var offset = point - handle;
-            if (Math.Abs(offset.X) > grab || Math.Abs(offset.Y) > grab || offset.LengthSquared >= nearest) continue;
-            nearest = offset.LengthSquared;
-            picked = handle;
-        }
-        return picked;
-    }
+    private Point? HitHandle(Point point, Rect rect, bool cornersOnly = false) => ResizeHandles.Hit(point, rect, map.Scale, cornersOnly);
 
     public void UpdateCursor(Point? point)
     {
@@ -530,16 +518,7 @@ public sealed partial class LandToolController(MapView map, MainViewModel vm) : 
             return;
         }
         map.Cursor = !OutlineTool && !UsesBrush && !vm.IsBusy && (Keyboard.Modifiers & ModifierKeys.Alt) == 0 && point is { } at
-            && HitBoxHandle(at, h.Boxes) is { } hit ? ResizeCursor(MapRect(h.Boxes[hit.Index]), hit.Handle) : null;
-    }
-
-    private static Cursor ResizeCursor(Rect box, Point handle)
-    {
-        bool horizontal = handle.X == box.Left || handle.X == box.Right;
-        bool vertical = handle.Y == box.Top || handle.Y == box.Bottom;
-        if (!horizontal) return Cursors.SizeNS;
-        if (!vertical) return Cursors.SizeWE;
-        return (handle.X == box.Left) == (handle.Y == box.Top) ? Cursors.SizeNWSE : Cursors.SizeNESW;
+            && HitBoxHandle(at, h.Boxes) is { } hit ? ResizeHandles.CursorFor(MapRect(h.Boxes[hit.Index]), hit.Handle) : null;
     }
 
     private LandBox DragBox(Drag drag, Point point)

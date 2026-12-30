@@ -451,6 +451,10 @@ internal sealed class KeptRegion
         return parts;
     }
 
+    /// <summary>Whether all of a road's line lies in the region, so nothing of it is cut off.</summary>
+    internal bool HoldsLine(IReadOnlyList<float[]> points) => points.Count == 0 || Clip(points) is [var part]
+        && part[0][0] == points[0][0] && part[0][1] == points[0][1] && part[^1][0] == points[^1][0] && part[^1][1] == points[^1][1];
+
     /// <summary>Notes something the stage would have taken down, for <see cref="Stayed"/>.</summary>
     internal void Stay(GeneratorStage stage, object item)
     {
@@ -467,8 +471,11 @@ internal sealed class KeptRegion
     /// <summary>What <paramref name="stage"/> noted, or nothing.</summary>
     internal int StayedOf(GeneratorStage stage) => _stayed.GetValueOrDefault(stage)?.Count ?? 0;
 
+    private int RoadsOfPois => _stayed.GetValueOrDefault(GeneratorStage.Wilderness)?.OfType<WildernessPoi>().Count(p => p.Prefabs.Count == 0) ?? 0;
+
     // Terrain takes down what the other stages did not place, so its own items are the loose prefabs.
+    // The road that stays of a POI that went is a road, not a POI.
     internal KeptItems Stayed => new(StayedOf(GeneratorStage.TownSites), _groupsStayed.Count, StayedOf(GeneratorStage.Features),
-        StayedOf(GeneratorStage.Highways), StayedOf(GeneratorStage.Wilderness), StayedOf(GeneratorStage.Spawns), _bridgesStayed.Count,
+        StayedOf(GeneratorStage.Highways) + RoadsOfPois, StayedOf(GeneratorStage.Wilderness) - RoadsOfPois, StayedOf(GeneratorStage.Spawns), _bridgesStayed.Count,
         StayedOf(GeneratorStage.Terrain), _tunnelsStayed.Count);
 }

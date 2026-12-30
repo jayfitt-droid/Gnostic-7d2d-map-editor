@@ -85,7 +85,9 @@ public sealed class PanelLayoutTests
     [Fact]
     public void Generate_buttons_are_off_while_the_editor_is_busy()
     {
-        var busyAware = BusyAwareProperties().Select(name => $"{{Binding Generate.{name}}}").ToHashSet();
+        // In a list's rows the DataContext is the item, so those read the view model from the list.
+        var busyAware = BusyAwareProperties().SelectMany(name => new[] { $"{{Binding Generate.{name}}}",
+            $"{{Binding DataContext.Generate.{name}, RelativeSource={{RelativeSource AncestorType=ListBox}}}}" }).ToHashSet();
         // These don't change the world or its settings. The items in a "..." menu are checked on their own.
         string[] stayOn = ["GenerateCancel_Click", "UserManual_Click", "MoreStageActions_Click"];
         var panel = Assert.Single(Window.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "GeneratePanel");

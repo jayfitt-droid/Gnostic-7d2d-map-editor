@@ -1,4 +1,5 @@
 using MapEditor.Core.Edit;
+using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Outskirts;
@@ -37,6 +38,9 @@ public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheW
 
     /// <summary>Whole sentences on the POI groups that got no site or could not be placed.</summary>
     public IReadOnlyList<string> GroupNotes { get; init; } = [];
+
+    /// <summary>Whole sentences on the planned towns that a Keep area dropped or made smaller.</summary>
+    public IReadOnlyList<string> TownNotes { get; init; } = [];
 }
 
 /// <summary>
@@ -260,14 +264,71 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (buildingWorld)
             foreach (var stage in GeneratorRunner.Order.Skip(1)) ClearCompletion(stage);
         // New ground on the whole map makes a features run out of date, also one that placed nothing.
-        if ((features > 0 || area is null) && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
-        if (towns + cleared + unusable + groupsDown + groupSites > 0 && !TownOutput.HasBuilt(settings, world)) ClearCompletion(GeneratorStage.TownSites);
+        if ((features > 0 || area is null) && !HasFeaturesOutside()) ClearCompletion(GeneratorStage.Features);
+        // The same goes for the towns: those in the Keep areas are not the ones for the new ground.
+        if (towns + cleared + unusable + groupsDown + groupSites > 0 && !HasTownsOutside()
+            || area is null && _kept is not null && !_addOnly) ClearCompletion(GeneratorStage.TownSites);
         if (settings.RanEmpty.Contains(GeneratorStage.TownSites)) ClearCompletion(GeneratorStage.TownSites);
         if (result.BiomesPlanned && replan is not null) replan.PlannedFor = options.Shape.Clone();
         if (!buildingWorld) RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         StandingGround.ForgetOrder(settings, session);
         guard?.Check();
         return new(new(result, cleared, unusable, built) { BiomeBands = bands, GroupSitesCleared = groupSites }, WithKept(changes), result.Stamps, []);
+    }
+
+    /// <summary>
+    /// What a terrain run on <paramref name="area"/>, or on the whole map for null, takes down, for the question before it. What stays
+    /// because of the Keep areas isn't in it.
+    /// </summary>
+    /// <param name="library">All the prefabs the editor knows, also those that Generate doesn't use.</param>
+    public TerrainRunQuestionInput WhatTerrainClears(PrefabLibrary library, GridRect? area, bool buildsWorld = false)
+    {
+        // Nothing built stays on new ground: POIs and towns from other tools, roads and spawn points come down too (#302).
+        var region = TerrainStage.RunRegion(area, world.Size);
+        // As the run finds it.
+        var kept = KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, region, tunnels);
+        bool Goes(object item) => kept?.Keeps(item) != true;
+        // The same sites as the run takes down or drops (#321).
+        var areaSites = area is null ? null : TownSiteStage.UnderNewGround(settings.Sites, region).FindAll(Goes);
+        // The stage's own groups come down with the towns; groups placed by hand stay.
+        var groups = TownOutput.GroupsUnder(world, library, area is null ? null : region);
+        var tunnelList = tunnels ?? [];
+        var roads = RoadsOf(settings, highways: true);
+        return new(world.Name, settings.Sites.Count(s => s.Built && Goes(s)), area is null && settings.Sites.Any(s => !s.Built), areaSites,
+            HasFeatures: settings.PlacedFeatures.Any(f => f.Drawn && Goes(f)),
+            HasRoads: settings.PlacedRoads.Any(r => RoadGoes(r, kept)),
+            HasWild: settings.PlacedWilderness.Any(p => PoiGoes(p, kept)),
+            // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
+            SpawnsLater: area is not null && (kept is null ? settings.PlacedSpawns.Count > 0
+                : SpawnsGo(kept)),
+            HasOther: TerrainStage.HasBuilt(world, library, region, kept) || (bridges ?? []).Any(b => Goes(b) && BridgeTool.Near(b, region, world.Size)),
+            HasGroups: world.Prefabs.Any(p => p.Group is { } placed && !groups.Contains(placed)))
+        {
+            BuildsWorld = buildsWorld, HasKeepAreas = kept is not null, BuiltGroups = groups.Count(Goes),
+            PlannedGroups = area is null ? settings.GroupSites.Count : GroupSitesUnder(region).Count,
+            HasTunnels = tunnelList.Any(t => Goes(t) && (TunnelTakeDown.RunsThrough(t, roads, world.Size) || TunnelTakeDown.Touches(t, region))),
+        };
+    }
+
+    // Whether a run takes some of these down, and not only what the Keep areas leave.
+    private static bool RoadGoes(HighwayRoad road, KeptRegion? kept) => kept is null || !kept.Keeps(road) && !kept.HoldsLine(road.Points);
+
+    private static bool PoiGoes(WildernessPoi poi, KeptRegion? kept) =>
+        poi.Drawn && (kept is null || poi.Prefabs.Count > 0 && !kept.Keeps(poi) || poi.Road is { } road && RoadGoes(road, kept));
+
+    private bool SpawnsGo(KeptRegion? kept) =>
+        settings.PlacedSpawns.Any(p => kept?.Contains(world, new SpawnPoint { X = p.X, Z = p.Z }) != true);
+
+    /// <summary>
+    /// The built towns and the stage's POI groups that a new town plan takes down, and whether it takes down generated features, roads,
+    /// POIs or spawn points too. What stays in the Keep areas isn't in it.
+    /// </summary>
+    public (int Towns, int Groups, bool Others) TownsToTakeDown()
+    {
+        var kept = KeptNow();
+        return (settings.Sites.Count(s => s.Built && kept?.Keeps(s) != true), TownOutput.Groups(world).Count(g => kept?.Keeps(g) != true),
+            settings.PlacedFeatures.Any(f => f.Drawn && !f.ByHand && kept?.Keeps(f) != true)
+            || settings.PlacedRoads.Any(r => RoadGoes(r, kept)) || settings.PlacedWilderness.Any(p => PoiGoes(p, kept)) || SpawnsGo(kept));
     }
 
     internal sealed class TerrainProgress(IProgress<double> progress, double start, double span) : IProgress<double>
@@ -497,7 +558,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // Features placed by hand stay.
         int features = RemoveFeatures(session, gone, protection);
         // New towns make a features run out of date, also one that placed nothing.
-        if (!settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
+        if (!HasFeaturesOutside()) ClearCompletion(GeneratorStage.Features);
         groups.LevelAgain(session);
         changes = RestoreBridges(taken, session, changes with { Towns = towns, Features = features, Groups = groupsDown });
         // Plan on the ground as it is now, with the bridges back and without the towns that came down.
@@ -523,7 +584,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         Begin(session);
         var guard = Guard(session);
         cells ??= TownCells.Build(world, data.Biomes, data.Prefabs, settings.TerrainPlan, options.CrossBorders, tunnels);
-        List<string> notes = [], groupNotes = [];
+        List<string> notes = [], groupNotes = [], townNotes = [];
         if (_addOnly)
         {
             var keep = settings.Sites.Where(s => s.Built).ToList();
@@ -541,7 +602,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session, groups.StandingSites);
         // Planning updates the reserved cells, and building trims the core to the cells used.
         if (sites.Count > 0) session.TouchList(settings.Sites, s => s.Clone(), GridRect.Empty);
-        if (_kept is not null) groupNotes.AddRange(TrimSites(sites, _kept));
+        if (_kept is not null) townNotes.AddRange(TrimSites(sites, _kept));
         int featuresInTheWay = 0, featuresOut = 0;
         var groupSites = settings.GroupSites;
         // A site that a Keep area now rules out takes no feature out.
@@ -585,13 +646,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (!_addOnly)
             featuresInTheWay += FeatureStage.DropWaiting(settings.PlacedFeatures, sites.Where(s => s.Built).SelectMany(s => s.AllCells).ToHashSet(), session);
         changes = RestoreBridges(taken, session, changes);
-        if (featuresOut > 0 && !settings.PlacedFeatures.Any(f => f.Drawn)) ClearCompletion(GeneratorStage.Features);
+        if (featuresOut > 0 && !HasFeaturesOutside()) ClearCompletion(GeneratorStage.Features);
         settings.GroupSites = [];
         // Groups alone can all be skipped, and then the stage has placed nothing.
-        SetCompletion(GeneratorStage.TownSites, groupNotes.Count == 0 || TownOutput.HasBuilt(settings, world));
+        SetCompletion(GeneratorStage.TownSites, groupNotes.Count + townNotes.Count == 0 || TownOutput.HasBuilt(settings, world));
         RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         guard?.Check();
-        return new(new(towns, featuresInTheWay) { Groups = placed, GroupNotes = groupNotes }, WithKept(changes), towns.Count, notes);
+        return new(new(towns, featuresInTheWay) { Groups = placed, GroupNotes = groupNotes, TownNotes = townNotes }, WithKept(changes), towns.Count, notes);
     }
 
     /// <summary>
@@ -1070,11 +1131,17 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             SetCompletion(GeneratorStage.Highways, placed: false);
     }
 
+    /// <summary>Whether the features stage still has something on the map. What stays in a Keep area doesn't keep its mark.</summary>
+    private bool HasFeaturesOutside() => settings.PlacedFeatures.Any(f => f.Drawn && (_addOnly || Goes(f)));
+
+    /// <summary>The same for the towns and the groups of the town stage.</summary>
+    private bool HasTownsOutside() => settings.Sites.Any(s => s.Built && (_addOnly || Goes(s))) || TownOutput.Groups(world).Any(g => _addOnly || Goes(g));
+
     private void UpdateTownPlanCompletion()
     {
         const GeneratorStage stage = GeneratorStage.TownSites;
         if (!settings.Done.Contains(stage) || !TownOutput.HasBuilt(settings, world)) ClearCompletion(stage);
-        if (!TownOutput.HasPlanned(settings) && !settings.Done.Contains(stage)) SetCompletion(stage, placed: false);
+        if (!TownOutput.HasPlanned(settings) && !settings.Done.Contains(stage)) SetCompletion(stage, placed: _kept is not null && TownOutput.HasBuilt(settings, world));
     }
 
     private int TakeDownTowns(IEnumerable<TownSite> sites, GridRect? area, EditSession session, IReadOnlySet<PrefabInstance>? leaving = null)

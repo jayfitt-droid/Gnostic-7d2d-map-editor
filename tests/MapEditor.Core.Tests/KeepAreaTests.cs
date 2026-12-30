@@ -85,11 +85,7 @@ public sealed partial class KeepAreaTests : IDisposable
 
     private void Run(Action<EditSession> edit) => Assert.True(_edits.Run(_world, "Test", edit), _error?.ToString());
 
-    private void Keep(params GridRect[] boxes) => Run(s =>
-    {
-        GeneratorEditState.Touch(s, _settings);
-        _settings.KeepAreas = [.. boxes.Select(KeepArea.Box)];
-    });
+    private void Keep(params GridRect[] boxes) => Run(s => GeneratorEditState.SetKeepAreas(s, _settings, [.. boxes.Select(KeepArea.Box)]));
 
     private KeptRegion Region() => KeptRegion.Find(_world, _settings, _bridges, Library, _data.Stamps, rebuilds: true, tunnels: _tunnels)!;
 
@@ -384,7 +380,7 @@ public sealed partial class KeepAreaTests : IDisposable
         StageRun<TownPlanResult> run = null!;
         Run(s => run = _stages.ReplanTowns(s));
 
-        Assert.Equal(new KeptItems(Towns: 1, Groups: 1, Features: 1, Highways: 1, Wilderness: 2, Spawns: 1, Bridges: 1), run.Changes.Kept);
+        Assert.Equal(new KeptItems(Towns: 1, Groups: 1, Features: 1, Highways: 2, Wilderness: 1, Spawns: 1, Bridges: 1), run.Changes.Kept);
         Assert.Equal((1, 1, 1, 2, 2, 1, 1), (run.Changes.Towns, run.Changes.Groups, run.Changes.Features, run.Changes.Highways, run.Changes.Wilderness,
             run.Changes.Spawns, run.Changes.BridgesRebuilt));
         // The town in the area is still a town of the stage.
@@ -846,7 +842,8 @@ public sealed partial class KeepAreaTests : IDisposable
 
         AssertKept(region, built, prefabs, []);
         Assert.Equal(1, changes.Wilderness);
-        Assert.Equal(2, changes.Kept.Wilderness);
+        // The rest of the other POI is only a road.
+        Assert.Equal((1, 1), (changes.Kept.Wilderness, changes.Kept.Highways));
         Assert.Single(_world.Prefabs);
         Assert.Contains(inside, _settings.PlacedWilderness);
         Assert.InRange(inside.Road!.Points[^1][0], 400, 400.5f);
@@ -1905,7 +1902,7 @@ public sealed partial class KeepAreaTests : IDisposable
         Keep(Box);
         StageChanges changes = null!;
         Run(s => changes = _stages.Terrain(s).Changes);
-        Assert.Equal(new KeptItems(Towns: 1, Groups: 1, Features: 1, Highways: 1, Wilderness: 2, Spawns: 1, Bridges: 1, Prefabs: 2), changes.Kept);
+        Assert.Equal(new KeptItems(Towns: 1, Groups: 1, Features: 1, Highways: 2, Wilderness: 1, Spawns: 1, Bridges: 1, Prefabs: 2), changes.Kept);
     }
 
     /// <summary>

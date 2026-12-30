@@ -515,8 +515,10 @@ public sealed partial class KeepAreaBuildTests : IDisposable
         Assert.Equal([2, 3], _settings.Sites.Select(s => s.Seed));
         Assert.All(_settings.Sites, s => Assert.True(s.Built));
         Assert.Equal([[13, 8], [14, 8]], _settings.Sites[0].Cells);
-        Assert.Equal(["1 planned town was skipped: a Keep area is now too close.", "1 planned town was made smaller: a Keep area is now too close.",
-            $"{_group.File.Name} was skipped: a Keep area is now too close to its site."], run.Result.GroupNotes);
+        Assert.Equal(["1 planned town was skipped: a Keep area is now too close.", "1 planned town was made smaller: a Keep area is now too close."],
+            run.Result.TownNotes);
+        Assert.Equal([$"{_group.File.Name} was skipped: a Keep area is now too close to its site."], run.Result.GroupNotes);
+        Assert.Equal("; some groups were skipped; a Keep area was too close to some towns", GenerateSettingsText.BuildNotesShort(run.Result));
         var after = Take();
         _undo.Undo();
         AssertSame(before, Take());
@@ -616,7 +618,10 @@ public sealed partial class KeepAreaBuildTests : IDisposable
         var site = Assert.Single(_settings.Sites);
         Assert.True(site.Built);
         Assert.Null(site.Outskirts);
-        Assert.Contains("1 planned town was made smaller: a Keep area is now too close.", run.Result.GroupNotes);
+        Assert.Equal(["1 planned town was made smaller: a Keep area is now too close."], run.Result.TownNotes);
+        Assert.Empty(run.Result.GroupNotes);
+        // No group was skipped, so the card doesn't say so.
+        Assert.Equal("; a Keep area was too close to some towns", GenerateSettingsText.BuildNotesShort(run.Result));
     }
 
     /// <summary>Land in an L: a Keep area in the corner of the box round it is not part of the town.</summary>
@@ -1046,6 +1051,47 @@ public sealed partial class KeepAreaBuildTests : IDisposable
             });
             Assert.Equal((stage, (0, 0, 0, 0, 0)), (stage, Changes(region, before, items)));
         }
+    }
+
+    /// <summary>
+    /// A town and a lake that stay are not the ones for the new ground, so Generate remaining makes those stages again. It has nothing
+    /// to ask, as nothing outside is left to take down.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void After_new_ground_everything_outside_still_has_to_be_made(bool inArea)
+    {
+        GeneratorRunner.Run(_world, _settings, _data, GeneratorRunner.Order, cancel: Cancel);
+        Assert.Empty(GeneratorPlan.Remaining(_settings, Mixer));
+        var cell = _settings.Sites.First(s => s.Built).Cells[0];
+        var town = new GridRect(cell[0], cell[1], cell[0] + 1, cell[1] + 1).Scale(TownSiteStage.Cell);
+        var lake = _settings.PlacedFeatures.First(f => f.Kind == FeatureKind.Lake && f.Water.Count > 0);
+        Keep(new GridRect(town.X0 + 50, town.Z0 + 50, town.X0 + 90, town.Z0 + 90), new GridRect((int)lake.X, (int)lake.Z, (int)lake.X + 60, (int)lake.Z + 60));
+        int towns = _settings.Sites.Count(s => s.Built);
+        _settings.Terrain.Seed = 51;
+        // The selected area is the whole map.
+        Run(s => _stages.Terrain(s, area: inArea ? new GridRect(0, 0, Size, Size) : null));
+        Assert.InRange(_settings.Sites.Count(s => s.Built), 1, towns - 1);
+        Assert.Contains(_settings.PlacedFeatures, f => f.Drawn);
+        Assert.Equal(GeneratorRunner.Order.Skip(1), GeneratorPlan.Remaining(_settings, Mixer));
+        Assert.Equal((0, 0, false), _stages.TownsToTakeDown());
+
+        int kept = _settings.Sites.Count(s => s.Built);
+        Run(s =>
+        {
+            _stages.ReplanTowns(s);
+            _stages.Towns(s);
+        });
+        Assert.True(_settings.Sites.Count(s => s.Built) > kept);
+        Assert.Equal(GeneratorRunner.Order.Skip(2), GeneratorPlan.Remaining(_settings, Mixer));
+
+        // No more towns are asked for than those that stay: the stage is done, and not run without a result.
+        foreach (var row in _settings.Towns.Rows) row.Count = 0;
+        _settings.Towns.Groups = [];
+        Keep(new GridRect(0, 0, Size, Size));
+        Run(s => _stages.ReplanTowns(s));
+        Assert.Equal(StageMark.Done, GeneratorPlan.Mark(_settings, GeneratorStage.TownSites));
     }
 
     /// <summary>The command line runs the same stages, without taking anything down.</summary>

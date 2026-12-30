@@ -175,9 +175,12 @@ public partial class MainWindow
     /// <summary>Asks before taking down generated output and planning new town sites in one undo step.</summary>
     private async Task<bool> TakeDownAndReplanAsync(World world, GeneratorSettings gen, int? newSeed, GenerationBatch? batch)
     {
-        var question = GenerateSettingsText.ReplanTownsQuestion(gen.Sites.Count(s => s.Built), TownOutput.Groups(world).Count, reroll: newSeed is not null,
-            tunnels: GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0);
-        if (ThemedMessageBox.Show(this, question, "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question,
+        var (townsDown, groupsDown, othersDown) = StagesFor(world, gen).TownsToTakeDown();
+        var question = GenerateSettingsText.ReplanTownsQuestion(townsDown, groupsDown, reroll: newSeed is not null,
+            tunnels: GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0, keepAreas: gen.KeepAreas.Count > 0);
+        // With Keep areas, all that stands can be what stays, for example after new terrain.
+        if ((townsDown + groupsDown > 0 || othersDown || gen.KeepAreas.Count == 0)
+            && ThemedMessageBox.Show(this, question, "Town Sites", MessageBoxButton.OKCancel, MessageBoxImage.Question,
                 [newSeed is null ? "Plan towns" : "Re-roll towns", "Cancel"]) != MessageBoxResult.OK)
             return false;
 
@@ -221,7 +224,7 @@ public partial class MainWindow
             : $"Planned {planned}";
         SetStageStatus(GeneratorStage.TownSites,
             $"{planStatus} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
-            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""));
+            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""), run.Changes.Kept);
         g.RefreshDone();
         ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts everything back." + BridgeNote(run.Changes));
         return true;
@@ -300,8 +303,8 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.TownSites,
             $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}, in {sw.Elapsed.TotalSeconds:0.0} s."
             + GenerateSettingsText.FeaturesInTheWay(featuresOut)
-            + string.Concat(run.Result.GroupNotes.Select(note => " " + note)),
-            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + (run.Result.GroupNotes.Count > 0 ? "; some groups were skipped" : ""));
+            + string.Concat(run.Result.TownNotes.Concat(run.Result.GroupNotes).Select(note => " " + note)),
+            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + GenerateSettingsText.BuildNotesShort(run.Result), run.Changes.Kept);
         g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
         ShowRunStatus($"Built {builtText} in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));

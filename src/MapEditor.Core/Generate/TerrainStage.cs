@@ -178,6 +178,13 @@ public static class TerrainStage
         || world.Spawns.Any(s => InRegion(world, s, region))
         || world.Roads is { } roads && RoadBlocks(roads, region).Any();
 
+    /// <summary>The same without what stays because of the Keep areas.</summary>
+    internal static bool HasBuilt(World world, PrefabLibrary library, GridRect region, KeptRegion? kept) => kept is null ? HasBuilt(world, library, region)
+        : PrefabsOn(world, library, region, kept).Prefabs.Count > 0
+        || world.Spawns.Any(s => InRegion(world, s, region) && !kept.Contains(world, s))
+        || world.Roads is { } roads && RoadBlocks(roads, region).Any(block => Enumerable.Range(block.Z0, block.Z1 - block.Z0).Any(z =>
+            kept.Runs(z, block.X0, block.X1).Any(run => !run.Kept && roads.Row(z)[run.X0..run.X1].ContainsAnyExcept((byte)0))));
+
     private static IEnumerable<PrefabInstance> OtherBuiltPrefabs(World world, PrefabLibrary library)
     {
         var riders = PlacedGroupSites.Riders(world, library);
