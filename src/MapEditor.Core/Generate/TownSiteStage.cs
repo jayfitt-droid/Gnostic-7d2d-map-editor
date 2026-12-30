@@ -147,6 +147,25 @@ public sealed class TownCells
         return new(Width, valid, _biome);
     }
 
+    /// <summary>
+    /// Metres between a town's cells and the Keep areas: the widest blend round street tiles. The bank of a street and the tail of a
+    /// cut road (<see cref="StandingGround.TailLength"/>) are not as wide.
+    /// </summary>
+    private const int KeptGap = 110;
+
+    /// <summary>Whether a town on this cell stays clear of the Keep areas, with the ground it changes round it.</summary>
+    internal static bool ClearOf(KeptRegion kept, int cx, int cz) =>
+        !kept.Overlaps(TunnelBuffer.Expand(new GridRect(cx, cz, cx + 1, cz + 1).Scale(TownSiteStage.Cell), KeptGap));
+
+    /// <summary>These cells with the ones too near the Keep areas unusable.</summary>
+    internal TownCells KeepClear(KeptRegion? kept)
+    {
+        if (kept is null) return this;
+        var valid = (bool[])_valid.Clone();
+        for (int i = 0; i < valid.Length; i++) valid[i] = valid[i] && ClearOf(kept, i % Width, i / Width);
+        return new(Width, valid, _biome);
+    }
+
     /// <summary>The cells the areas reach into.</summary>
     internal static HashSet<(int Cx, int Cz)> Touched(IEnumerable<GridRect> areas)
     {

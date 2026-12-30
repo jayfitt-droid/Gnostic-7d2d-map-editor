@@ -47,6 +47,9 @@ public sealed class EditSession(string name, World? world = null)
 
     internal object? CommittedPosition { get; set; }
 
+    /// <summary>What was touched so far, as it was before.</summary>
+    internal IReadOnlyCollection<TileSnapshot> Touched => _tiles.Values;
+
     /// <summary>Bounds of everything touched, in world metres.</summary>
     public GridRect Bounds { get; private set; } = GridRect.Empty;
 
@@ -210,6 +213,17 @@ public abstract class TileSnapshot
 
     /// <summary>Whether the live data may differ from what was stored. Only a grid tile can tell for sure.</summary>
     public virtual bool Differs => true;
+
+    /// <summary>The grid of a grid tile, the width of that grid and the tile's cells in it. Null and empty for anything else.</summary>
+    internal virtual object? Source => null;
+    internal virtual int Width => 0;
+    internal virtual GridRect Cells => GridRect.Empty;
+
+    /// <summary>The same grid tile as it is now.</summary>
+    internal virtual TileSnapshot? CaptureAgain() => null;
+
+    /// <summary>The first of these cells of a grid tile that is not as it was stored.</summary>
+    internal virtual (int X, int Z)? FindChange(Func<int, int, bool> cells) => null;
 }
 
 internal sealed class TileSnapshot<T> : TileSnapshot where T : unmanaged
@@ -233,6 +247,20 @@ internal sealed class TileSnapshot<T> : TileSnapshot where T : unmanaged
         for (int z = 0; z < snap._h; z++)
             grid.Row(z0 + z).Slice(x0, snap._w).CopyTo(snap._data.AsSpan(z * snap._w, snap._w));
         return snap;
+    }
+
+    internal override object Source => _grid;
+    internal override int Width => _grid.Width;
+    internal override GridRect Cells => new(_x0, _z0, _x0 + _w, _z0 + _h);
+    internal override TileSnapshot CaptureAgain() => Capture(_grid, _x0 / EditSession.TileSize, _z0 / EditSession.TileSize);
+
+    internal override (int X, int Z)? FindChange(Func<int, int, bool> cells)
+    {
+        if (!Differs) return null;
+        for (int z = 0; z < _h; z++)
+            for (int x = 0; x < _w; x++)
+                if (!_data[x + z * _w].Equals(_grid[_x0 + x, _z0 + z]) && cells(_x0 + x, _z0 + z)) return (_x0 + x, _z0 + z);
+        return null;
     }
 
     public override long Bytes => (long)_data.Length * System.Runtime.CompilerServices.Unsafe.SizeOf<T>();

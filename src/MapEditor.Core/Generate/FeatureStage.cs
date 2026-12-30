@@ -159,8 +159,9 @@ internal sealed class FeatureCells
     /// Towns (planned or built) and cells holding prefabs are blocked, as RWG's township, district and Used flags; the
     /// terrain plan's mountain tiles can't start a feature; cells of features already there are taken.
     /// </summary>
+    /// <param name="kept">The Keep areas. The cells they reach into are blocked.</param>
     public static FeatureCells Build(World world, PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan,
-        IEnumerable<Feature> standing)
+        IEnumerable<Feature> standing, KeptRegion? kept = null)
     {
         int width = world.Size / FeatureStage.Cell;
         var flags = new byte[width * width];
@@ -183,6 +184,9 @@ internal sealed class FeatureCells
                 Set(cx, area.Z0 / FeatureStage.Cell, Blocked);
         foreach (var feature in standing)
             foreach (var c in feature.Cells) Set(c[0], c[1], Taken);
+        if (kept is not null)
+            for (int i = 0; i < flags.Length; i++)
+                if (kept.Overlaps(new GridRect(i % width, i / width, i % width + 1, i / width + 1).Scale(FeatureStage.Cell))) flags[i] |= Blocked;
 
         int tiles = world.Size / TerrainStage.TileSize;
         if (terrainPlan is not null && terrainPlan.Length == tiles * tiles)
@@ -334,16 +338,17 @@ public static class FeatureStage
         features.RemoveAll(f => !f.ByHand && !Kept(f));
 
         // Features placed by hand that a terrain run took out come back too. The ground held level for prefabs on them goes back
-        // first: placing features and their water levels depend on the ground.
+        // first: placing features and their water levels depend on the ground. One that would reach a group or a Keep area goes on waiting.
         var sitesOnGround = PlacedGroupSites.Read(world, library);
-        var back = features.Where(f => !f.Drawn && !Kept(f)).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
-            .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)))).SelectMany(chain => chain).ToList();
+        var back = features.Where(f => !f.Drawn).GroupBy(f => f.Chain == 0 ? -features.IndexOf(f) - 1 : f.Chain)
+            .Where(chain => !chain.Any(f => sitesOnGround.Overlaps(f.Reach(world.Size)) || Kept(f) || !IsClear(region, world.Size, f, stamps, 0)))
+            .SelectMany(chain => chain).ToList();
         if (back.Any(f => f.Held is not null)) groups = groups.LiftMore(session, back.Select(f => f.Reach(world.Size)));
         GridRect[] backReaches = [.. back.Select(f => f.Reach(world.Size))];
         Action holdAgain = () => { };
         FeatureGround.Follow(world, stages, backReaches, session, () => holdAgain = FeatureGround.GiveBack(world, library, back, session));
 
-        var cells = FeatureCells.Build(world, library, sites, terrainPlan, features);
+        var cells = FeatureCells.Build(world, library, sites, terrainPlan, features, region);
         var added = new List<Feature>();
         var shortfalls = new List<string>();
         int nextChain = features.Count == 0 ? 1 : features.Max(f => f.Chain) + 1;
@@ -361,12 +366,14 @@ public static class FeatureStage
             // Each kind has its own random stream, as RWG seeds each feature by its name, so changing one count leaves
             // the other kinds where they were.
             var rand = new Random(unchecked(options.Seed * 397 ^ ((int)row.Kind + 1) * 7919));
-            int placed = 0;
-            for (int i = 0; i < row.Count; i++)
+            // Those of the last run in the Keep areas count, a long river with its end lake as one river.
+            int placed = region is null ? 0 : features.Where(f => f.Drawn && !f.ByHand && Kept(f) && (f.Chain == 0 ? f.Kind : FeatureKind.River) == row.Kind)
+                .DistinctBy(f => f.Chain == 0 ? (object)f : f.Chain).Count();
+            for (int i = placed; i < row.Count; i++)
             {
                 List<Feature>? made = row.Kind == FeatureKind.River && options.LongRivers
-                    ? PlaceRiver(world, cells, stamps, names, row, options, baseHeight, rand, nextChain, null)
-                    : PlaceOne(world, cells, stamps, names, row, options, baseHeight, rand, added, LakeLevel(groundOffset)) is { } one ? [one] : null;
+                    ? PlaceRiver(world, cells, stamps, names, row, options, baseHeight, rand, nextChain, null, region)
+                    : PlaceOne(world, cells, stamps, names, row, options, baseHeight, rand, added, LakeLevel(groundOffset), region) is { } one ? [one] : null;
                 if (made is null) continue;
                 if (made.Any(f => f.Chain != 0)) nextChain++;
                 added.AddRange(made);
@@ -613,7 +620,7 @@ public static class FeatureStage
     /// footprint free. Null if none has.
     /// </summary>
     private static Feature? PlaceOne(World world, FeatureCells cells, StampLibrary stamps, IReadOnlyList<string> names, FeatureRow row,
-        FeatureOptions options, float baseHeight, Random rand, IEnumerable<Feature> earlier, byte lakeLevel)
+        FeatureOptions options, float baseHeight, Random rand, IEnumerable<Feature> earlier, byte lakeLevel, KeptRegion? region)
     {
         var stamp = stamps.Get(names[rand.Next(names.Count)]);
         float scale = RandomScale(row, rand);
@@ -624,13 +631,24 @@ public static class FeatureStage
         {
             float x = cx * Cell + Cell / 2f, z = cz * Cell + Cell / 2f;
             var f = Make(row.Kind, stamp, x, z, scale, rotation, baseHeight);
-            if (cells.Footprint(x, z, Half(f)) is not { } covered) continue;
+            if (cells.Footprint(x, z, Half(f)) is not { } covered || !IsClear(region, world.Size, f, stamps, StandingGround.TailLength)) continue;
             cells.Take(covered);
             f.Cells = covered;
             f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, earlier, lakeLevel);
             return f;
         }
         return null;
+    }
+
+    /// <summary>
+    /// Whether nothing of a feature that isn't drawn yet, with the water it can have and the bank of its channel, comes within
+    /// <paramref name="margin"/> metres of the Keep areas.
+    /// </summary>
+    private static bool IsClear(KeptRegion? region, int worldSize, Feature f, StampLibrary stamps, int margin)
+    {
+        margin += ChannelBank;
+        return region is null || !region.Overlaps(TunnelBuffer.Expand(f.Reach(worldSize), margin))
+            || !AreaOf(worldSize, f, stamps, anyWater: true).Any(r => region.Overlaps(TunnelBuffer.Expand(r, margin)));
     }
 
     private static List<(int, int)> Shuffled(FeatureCells cells, Random rand, bool allowMountain)
@@ -1130,7 +1148,8 @@ public static class FeatureStage
     /// The ground a drawn feature has, as runs in one row: every cell the stamp or its channel changed, and its water with the
     /// banks in it. Without its stamp in the game folder, everything it can reach.
     /// </summary>
-    internal static List<GridRect> AreaOf(int worldSize, Feature f, StampLibrary stamps)
+    /// <param name="anyWater">Also the cells that can get water, for a feature that has no water level yet.</param>
+    internal static List<GridRect> AreaOf(int worldSize, Feature f, StampLibrary stamps, bool anyWater = false)
     {
         var reach = f.Reach(worldSize);
         if (reach.IsEmpty) return [];
@@ -1157,7 +1176,7 @@ public static class FeatureStage
         {
             float alpha = stamp.SampleAlpha(p.X, p.Y);
             return alpha >= 1e-5f && (int)MathF.Round((stamp.SampleHeight(p.X, p.Y) - f.BaseHeight) * alpha * 257f) != 0
-                || f.WaterLevel > 0 && InWaterMask(stamp, p);
+                || (f.WaterLevel > 0 || anyWater) && InWaterMask(stamp, p);
         }
     }
 
@@ -1320,7 +1339,7 @@ public static class FeatureStage
     /// the ground, each stamp's at most as high as the one above it. Null if not even one stamp fits.
     /// </summary>
     private static List<Feature>? PlaceRiver(World world, FeatureCells cells, StampLibrary stamps, IReadOnlyList<string> names, FeatureRow row,
-        FeatureOptions options, float baseHeight, Random rand, int chain, (float X, float Z)? from)
+        FeatureOptions options, float baseHeight, Random rand, int chain, (float X, float Z)? from, KeptRegion? region = null)
     {
         float offset = baseHeight - StampOp.DefaultWaterLevel;
         // Rivers start on high ground: random free cells from the highest quarter.
@@ -1375,7 +1394,8 @@ public static class FeatureStage
                         if (best is { } b && ground >= b.Score) continue;
                         // A long river needs only the cells its stamp really covers, not its whole square: it
                         // winds between towns.
-                        if (cells.Free(ShapeCells(world.Size, f, stamp), own) is not { } covered) continue;
+                        if (cells.Free(ShapeCells(world.Size, f, stamp), own) is not { } covered
+                            || !IsClear(region, world.Size, f, stamps, StandingGround.TailLength)) continue;
                         best = (f, d.X, d.Z, ground, covered);
                     }
                 }
@@ -1406,7 +1426,7 @@ public static class FeatureStage
                 float ahead = stamp.Size * lakeScale * 0.35f, hr = (heading ?? 0) * MathF.PI / 180;
                 float lx = px + MathF.Cos(hr) * ahead, lz = pz + MathF.Sin(hr) * ahead;
                 var lake = Make(FeatureKind.Lake, stamp, lx, lz, lakeScale, rand.Next(360), baseHeight);
-                if (cells.Free(ShapeCells(world.Size, lake, stamp), own) is { } covered)
+                if (cells.Free(ShapeCells(world.Size, lake, stamp), own) is { } covered && IsClear(region, world.Size, lake, stamps, StandingGround.TailLength))
                 {
                     cells.Take(covered, own);
                     lake.Cells = covered;

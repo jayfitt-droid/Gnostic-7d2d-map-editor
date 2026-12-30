@@ -49,7 +49,13 @@ public static class BiomeHeightStage
     public static BiomeHeightResult Run(World world, BiomeBandOptions options, StampLibrary stamps, PrefabLibrary prefabs,
         IEnumerable<TownSite> sites, EditSession session, int terrainSeed, GridRect? region = null,
         BiomeMaskRecord? mask = null, IProgress<double>? progress = null, CancellationToken cancel = default,
-        byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0, bool protectTowns = true)
+        byte seaLevel = StampOp.DefaultWaterLevel, int blendWidth = 0, bool protectTowns = true) =>
+        Run(world, options, stamps, prefabs, sites, session, terrainSeed, null, region, mask, progress, cancel, seaLevel, blendWidth, protectTowns);
+
+    // kept: the Keep areas with what stands in them. Their cells stay, with their entries in the mask.
+    internal static BiomeHeightResult Run(World world, BiomeBandOptions options, StampLibrary stamps, PrefabLibrary prefabs,
+        IEnumerable<TownSite> sites, EditSession session, int terrainSeed, KeptRegion? kept, GridRect? region,
+        BiomeMaskRecord? mask, IProgress<double>? progress, CancellationToken cancel, byte seaLevel, int blendWidth, bool protectTowns)
     {
         cancel.ThrowIfCancellationRequested();
         var layer = world.Biomes ?? throw new EditRefusedException("This world has no editable biome map. Paint biomes first.");
@@ -57,6 +63,7 @@ public static class BiomeHeightStage
         int cell = Math.Max(1, world.Size / grid.Width);
         var cells = CellsIn(grid, cell, region);
         var (protectedCells, towns, townArea) = protectTowns ? ProtectTowns(world, prefabs, sites, grid, cell, cells) : default;
+        if (kept is not null) protectedCells = kept.WithBiomeCells(protectedCells, grid);
         var bands = options.Bands.Where(band => options.OnlyBandsThatAreOn || band.Enabled)
             .OrderBy(band => band.Start).ThenBy(band => band.Enabled).ToArray();
         if (!bands.Any(band => band.Enabled))
