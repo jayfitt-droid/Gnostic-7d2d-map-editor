@@ -35,6 +35,8 @@ public enum EditorTool
     /// <summary>Edits planned roads from the Highways stage.</summary>
     RoadPlan,
     CameraPath,
+    /// <summary>The Generate panel's tool: draws and changes the Keep areas, as rectangles or outlines.</summary>
+    KeepArea,
 }
 
 /// <summary>

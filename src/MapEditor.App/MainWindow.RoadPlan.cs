@@ -35,7 +35,7 @@ public partial class MainWindow
         if (!TownOutput.HasPlanned(gen)) return MessageBoxResult.No;
         bool hasBuiltTowns = StagesFor(world, gen).ReadRoadTowns().Count > 0;
         if (RoadTownQuestion.Build(gen.Sites, hasBuiltTowns, buildPlan,
-                GeneratorStages.RoadPlanNeedsTakeDown(gen), keepsPlanEdits, gen.GroupSites.Count) is not { } question) return MessageBoxResult.No;
+                GeneratorStages.RoadPlanNeedsTakeDown(gen), keepsPlanEdits, gen.GroupSites.Count, gen.KeepAreas.Count > 0) is not { } question) return MessageBoxResult.No;
 
         const string buildFirst = "Build towns, then plan roads";
         if (question.AnywayLabel is { } anywayLabel)
@@ -64,8 +64,10 @@ public partial class MainWindow
         if (takesDown && ThemedMessageBox.Show(this,
                 new(reroll ? "Re-roll the road plan?" : "Plan the roads again?", "Undo (Ctrl+Z) puts everything back.")
                 {
-                    BoxTitle = "The editor will take down the highways, wilderness POIs and spawns placed by Generate."
-                        + (GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0 ? " The tunnels on those roads go too." : ""),
+                    BoxTitle = "The editor will take down the highways, wilderness POIs and spawns placed by Generate"
+                        + (gen.KeepAreas.Count > 0 ? " outside the Keep areas." : ".")
+                        + (GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0 ? " The tunnels on those roads go too." : "")
+                        + (gen.KeepAreas.Count > 0 ? " " + GenerateSettingsText.KeepAreasStay : ""),
                 },
                 "Highways", MessageBoxButton.OKCancel, MessageBoxImage.Question, [reroll ? "Re-roll roads" : "Plan roads", "Cancel"]) != MessageBoxResult.OK) return false;
         if (!CanResumeWorldWork(world)) return false;
@@ -83,7 +85,7 @@ public partial class MainWindow
         var (run, _, _) = outcome;
         NoteWildernessTakenDown(run.Changes);
         _prefabTools.Refresh();
-        ShowRoadPlanStatus(plan);
+        ShowRoadPlanStatus(plan, run.Changes.Kept);
         ShowRunStatus("Roads planned. Check them on the map, then Build. "
             + (takesDown ? "Undo (Ctrl+Z) puts the earlier output back."
                 : afterTownBuild ? "Undo (Ctrl+Z) clears the plan. Undo again takes the towns down."
@@ -178,12 +180,12 @@ public partial class MainWindow
         ShowRunStatus("Road removed. Undo (Ctrl+Z) brings it back.");
     }
 
-    private void ShowRoadPlanStatus(RoadPlan plan)
+    private void ShowRoadPlanStatus(RoadPlan plan, KeptItems? kept = null)
     {
         var g = _vm.Generate;
         string text = g.RoadPlanSummary + ".";
         if (g.RoadPlanWarning is { } warning) text += " " + warning;
         if (!plan.Notes.IsEmpty) text += " " + string.Join(" ", plan.Notes);
-        SetStageStatus(GeneratorStage.Highways, text);
+        SetStageStatus(GeneratorStage.Highways, text, kept: kept);
     }
 }

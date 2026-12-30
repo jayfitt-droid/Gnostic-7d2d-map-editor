@@ -145,6 +145,22 @@ public static class ToolCards
         "**Click** a road to select it, or **drag** it to change its route. **Drag** from a town to another town or a road to join them.",
         ("Remove road", "Del"), ("Undo", "Ctrl + Z"));
 
+    private static readonly (string, string) DeleteArea = ("Delete area", "Del");
+    private static readonly ToolCard
+        KeepRectangle = ToolCard.Of("**Drag** from empty ground to draw a Keep area. **Click** an area to select it, or **drag** it to move it."),
+        KeepOutline = ToolCard.Of("**Drag** from empty ground to trace a Keep area. **Click** an area to select it, or **drag** it to move it."),
+        KeepRectangleSelected = ToolCard.Of("**Drag** the area to move it, or **drag** a handle to resize it.", DeleteArea, Deselect),
+        KeepOutlineSelected = ToolCard.Of("**Drag** the area to move it. To give it another shape, delete it and trace it again.", DeleteArea, Deselect);
+
+    /// <param name="outlineTool">Whether a new area is traced and not a rectangle.</param>
+    /// <param name="selected">Whether the selected area is a rectangle, or null if none is selected.</param>
+    public static ToolCard KeepArea(bool outlineTool, bool? selected) => selected switch
+    {
+        true => KeepRectangleSelected,
+        false => KeepOutlineSelected,
+        _ => outlineTool ? KeepOutline : KeepRectangle,
+    };
+
     // ---- Land mode ----
 
     private static readonly (string, string) RemoveBox = ("Remove box", "Del");

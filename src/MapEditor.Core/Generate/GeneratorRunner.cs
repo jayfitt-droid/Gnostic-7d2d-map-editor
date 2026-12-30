@@ -226,7 +226,7 @@ public static class GeneratorRunner
         int groups = run.Result.Groups;
         return $"{towns.Count} towns, {(groups > 0 ? GenerateSettingsText.PoiGroups(groups) + ", " : "")}{pois:N0} POIs, {traders} traders (seed {seed})"
                + (run.Notes.Count > 0 ? ". No room for all of: " + string.Join("; ", run.Notes) : "")
-               + (run.Result.GroupNotes.Count > 0 ? ". " + string.Join(" ", run.Result.GroupNotes) : "");
+               + (run.Result.TownNotes.Count + run.Result.GroupNotes.Count > 0 ? ". " + string.Join(" ", run.Result.TownNotes.Concat(run.Result.GroupNotes)) : "");
     }
 
     private static string Features(FeatureResult result, int seed)

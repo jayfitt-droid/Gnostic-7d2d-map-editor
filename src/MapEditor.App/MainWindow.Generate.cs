@@ -87,11 +87,18 @@ public partial class MainWindow
 
     /// <summary>
     /// Sets a stage card's text after a user action, and keeps it for the Messages panel (#360). The card shows
-    /// <paramref name="shortLine"/>, or the text's first sentence when it is null. Call <see cref="ShowRunStatus"/> or
+    /// <paramref name="shortLine"/>, or the text's first sentence when it is null, and after it what <paramref name="kept"/> says
+    /// stayed because of the Keep areas. Call <see cref="ShowRunStatus"/> or
     /// <see cref="PostStageNotes"/> after it. Undo, redo and loading a world set the card texts directly, so they post nothing.
     /// </summary>
-    private void SetStageStatus(GeneratorStage stage, string text, string? shortLine = null)
+    private void SetStageStatus(GeneratorStage stage, string text, string? shortLine = null, KeptItems? kept = null)
     {
+        if (kept is { Total: > 0 })
+        {
+            string stayed = GenerateSettingsText.Kept(kept);
+            text += stayed;
+            if (shortLine is not null) shortLine += "." + stayed;
+        }
         var g = _vm.Generate;
         switch (stage)
         {
@@ -183,8 +190,9 @@ public partial class MainWindow
         _townCells = null;
         Map.InvalidateRegion(bounds);
         _townTools.Refresh();
-        SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownSummary);
-        ShowRunStatus(result.Summary);
+        string left = GenerateSettingsText.KeepAreasLeft(gen.KeepAreas.Count);
+        SetStageStatus(GeneratorStage.Terrain, result.Summary + left, result.TownSummary);
+        ShowRunStatus(result.Summary + left);
         // Town types follow the biome, so planned sites are planned again on the new biomes.
         if (TownOutput.HasPlanned(gen)) await ReplanTownsAsync();
     }
@@ -212,7 +220,7 @@ public partial class MainWindow
         if (!CanResumeWorldWork(world) || changed is not { } bounds) return;
         Map.InvalidateRegion(bounds);
         _townTools.Refresh();
-        _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map.";
+        _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map." + GenerateSettingsText.KeepAreasLeft(generator?.KeepAreas.Count ?? 0);
     }
 
     // ---- features --------------------------------------------------------------
@@ -263,7 +271,7 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.Features,
             (counts.Length == 0 ? "Nothing placed" : "Placed " + counts) + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s."
             + (result.Shortfalls.Count > 0 ? " " + string.Join(" ", result.Shortfalls) : ""),
-            counts.Length == 0 ? "Nothing placed" : "Placed " + counts);
+            counts.Length == 0 ? "Nothing placed" : "Placed " + counts, run.Changes.Kept);
         Map.InvalidateRegion(ran.Bounds);
         Map.InvalidateVisual();
         _genTools.Refresh();
@@ -284,8 +292,8 @@ public partial class MainWindow
     private void FeaturesRemove_Click(object sender, RoutedEventArgs e)
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen || gen.PlacedFeatures.Count == 0) return;
-        if (!RemoveFeatures(world, gen, gen.PlacedFeatures, "Remove features", all: true)) return;
-        SetStageStatus(GeneratorStage.Features, "Every feature taken out.");
+        if (RemoveFeatures(world, gen, gen.PlacedFeatures, "Remove features", all: true) is not { } changes) return;
+        SetStageStatus(GeneratorStage.Features, GenerateSettingsText.Removed(GeneratorStage.Features, changes.Kept));
         PostStageNotes();
     }
 
@@ -308,26 +316,28 @@ public partial class MainWindow
         RemoveFeatures(world, gen, [f], "Drop feature");
     }
 
-    private bool RemoveFeatures(World world, GeneratorSettings gen, IReadOnlyList<Feature> which, string name, bool all = false)
+    /// <summary>Takes these features out, or with <paramref name="all"/> all but those in the Keep areas. Null if the edit failed.</summary>
+    private StageChanges? RemoveFeatures(World world, GeneratorSettings gen, IReadOnlyList<Feature> which, string name, bool all = false)
     {
         var stages = StagesFor(world, gen);
         // What comes out, a long river whole, so the map redraws all of it.
         var chains = which.Where(f => f.Chain != 0).Select(f => f.Chain).ToHashSet();
         var reach = gen.PlacedFeatures.Where(f => which.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain))
             .Aggregate(GridRect.Empty, (r, f) => r.Union(f.Reach(world.Size)));
+        StageChanges changes = new();
         if (!_edits.Run(world, name, session =>
             {
                 NoteGeneratorState(session);
-                if (all) stages.Remove(GeneratorStage.Features, session);
+                if (all) changes = stages.Remove(GeneratorStage.Features, session);
                 else stages.DropFeatures(session, which);
-            })) return false;
+            })) return null;
         _vm.Generate.RefreshFeatures();
         Map.InvalidateRegion(reach);
         Map.InvalidateVisual();
         _genTools.Refresh();
         _townTools.Refresh();
         _vm.Status = $"{name}: done. Undo (Ctrl+Z) puts it back.";
-        return true;
+        return changes;
     }
 
     /// <summary>The Place features tool: a click on a feature picks it; a click on empty ground places one by hand.</summary>
@@ -425,7 +435,7 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.Highways,
             (parts.Count == 0 ? "No roads laid" : $"Laid {string.Join(", ", parts)}, {result.Kilometres:0} km,")
             + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s." + (result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : ""),
-            parts.Count == 0 ? "No roads laid" : $"{string.Join(", ", parts)}, {result.Kilometres:0} km");
+            parts.Count == 0 ? "No roads laid" : $"{string.Join(", ", parts)}, {result.Kilometres:0} km", run.Changes.Kept);
         Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
         Map.InvalidateVisual();
         // Bridges are prefabs.
@@ -448,7 +458,7 @@ public partial class MainWindow
             })) return;
         NoteWildernessTakenDown(changes);
         _vm.Generate.RefreshHighways();
-        SetStageStatus(GeneratorStage.Highways, "Every road this stage laid was taken out.");
+        SetStageStatus(GeneratorStage.Highways, GenerateSettingsText.Removed(GeneratorStage.Highways, changes.Kept));
         Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
         Map.InvalidateVisual();
         _prefabTools.Refresh();
@@ -522,7 +532,7 @@ public partial class MainWindow
             $"Placed {result.Added.Count} POIs ({result.Prefabs:N0} prefabs){(placedByHand > 0 ? $", kept {placedByHand} placed" : "")}, "
             + (roads ? $"{result.Roads} gravel roads, {result.RoadKilometres:0} km," : "no roads,")
             + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s." + (result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : ""),
-            $"{result.Added.Count} POIs, " + (roads ? $"{result.Roads} gravel roads, {result.RoadKilometres:0} km" : "no roads"));
+            $"{result.Added.Count} POIs, " + (roads ? $"{result.Roads} gravel roads, {result.RoadKilometres:0} km" : "no roads"), run.Changes.Kept);
         Map.InvalidateRegion(new GridRect(0, 0, world.Size, world.Size));
         Map.InvalidateVisual();
         _prefabTools.Refresh();
@@ -563,7 +573,7 @@ public partial class MainWindow
         _prefabTools.Refresh();
         _genTools.Refresh();
         _townTools.Refresh();
-        SetStageStatus(GeneratorStage.Wilderness, "Every POI and gravel road this stage placed was taken out.");
+        SetStageStatus(GeneratorStage.Wilderness, GenerateSettingsText.Removed(GeneratorStage.Wilderness, changes.Kept));
         ShowRunStatus($"{name}: done. Undo (Ctrl+Z) puts it back." + BridgeNote(changes));
     }
 
@@ -632,7 +642,7 @@ public partial class MainWindow
             + (result.Kept > 0 ? $", kept {result.Kept} already there" : "")
             + $"; {world.Spawns.Count} in all, {result.Traders} traders, seed {seed}."
             + (result.Notes.Count > 0 ? " " + string.Join(" ", result.Notes) : ""),
-            $"{world.Spawns.Count} spawns ({result.ByRoad} by roads, {result.TopUp} top-up" + (result.Kept > 0 ? $", {result.Kept} kept" : "") + ")");
+            $"{world.Spawns.Count} spawns ({result.ByRoad} by roads, {result.TopUp} top-up" + (result.Kept > 0 ? $", {result.Kept} kept" : "") + ")", run.Changes.Kept);
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         ShowRunStatus($"Spawns done in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them out again.");
@@ -654,14 +664,16 @@ public partial class MainWindow
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen || gen.PlacedSpawns.Count == 0) return;
         var stages = StagesFor(world, gen);
-        int n = 0;
+        StageChanges changes = new();
         if (!_edits.Run(world, "Remove spawns", session =>
             {
                 NoteGeneratorState(session);
-                n = stages.Remove(GeneratorStage.Spawns, session).Spawns;
+                changes = stages.Remove(GeneratorStage.Spawns, session);
             })) return;
+        int n = changes.Spawns;
         _vm.Generate.RefreshSpawns();
-        SetStageStatus(GeneratorStage.Spawns, $"Took out the {n} spawn{(n == 1 ? "" : "s")} this stage placed; {world.Spawns.Count} left.");
+        string removed = $"Took out the {n} spawn{(n == 1 ? "" : "s")} this stage placed; {world.Spawns.Count} left";
+        SetStageStatus(GeneratorStage.Spawns, removed + ".", removed + (changes.Kept.Total > 0 ? "" : "."), changes.Kept);
         Map.InvalidateVisual();
         _prefabTools.Refresh();
         ShowRunStatus("Spawns taken out. Undo (Ctrl+Z) puts them back.");
@@ -764,28 +776,7 @@ public partial class MainWindow
         // New ground clears the later stages: built towns come down in the same edit. After a whole-map run the town
         // plan is cleared; an area run drops the sites in the area and its blend band (#348).
         var gen = _projectSettings.Generator;
-        int builtTowns = gen?.Sites.Count(s => s.Built) ?? 0;
-        bool hasFeatures = gen?.PlacedFeatures.Any(f => f.Drawn) == true;
-        bool hasRoads = gen?.PlacedRoads.Count > 0;
-        bool hasWild = gen?.PlacedWilderness.Any(p => p.Drawn) == true;
-        // Nothing built stays on new ground: POIs and towns from other tools, roads and spawn points come down too (#302).
-        var region = TerrainStage.RunRegion(area, world.Size);
-        bool hasOther = TerrainStage.HasBuilt(world, library, region)
-                        || _projectSettings.Bridges.Any(b => BridgeTool.Near(b, region, world.Size));
-        bool hasTunnels = GeneratorStages.TunnelsOnRoads(gen, _projectSettings.Tunnels, world) > 0
-                          || _projectSettings.Tunnels.Any(t => TunnelTakeDown.Touches(t, region));
-        bool plannedToClear = area is null && gen?.Sites.Any(s => !s.Built) == true;
-        // The stage's own groups come down with the towns; groups placed by hand stay.
-        List<PlacedPoiGroup> groupsDown = gen is null ? [] : TownOutput.GroupsUnder(world, library, area is null ? null : region);
-        int groupSites = gen is null ? 0 : area is null ? gen.GroupSites.Count : StagesFor(world, gen).GroupSitesUnder(region).Count;
-        // The same sites as the run takes down or drops (#321).
-        var areaSites = area is null ? null : gen is null ? [] : TownSiteStage.UnderNewGround(gen.Sites, region);
-        // A run takes down all the Spawn points stage's spawn points, also outside the area (#321).
-        bool spawnsLater = area is not null && gen?.PlacedSpawns.Count > 0;
-        var question = TerrainRunQuestion.Build(new(world.Name, builtTowns, plannedToClear, areaSites,
-            hasFeatures, hasRoads, hasWild, spawnsLater, hasOther,
-            world.Prefabs.Any(p => p.Group is { } placed && !groupsDown.Contains(placed)))
-            { BuildsWorld = drawing is not null, BuiltGroups = groupsDown.Count, PlannedGroups = groupSites, HasTunnels = hasTunnels });
+        var question = TerrainRunQuestion.Build(StagesFor(world, g.Settings).WhatTerrainClears(library, area, buildsWorld: drawing is not null));
         if (question is not null && ThemedMessageBox.Show(this, question,
                 drawing is null ? "Generate Terrain" : action, MessageBoxButton.OKCancel, MessageBoxImage.Question, [action, "Cancel"],
                 artwork: drawing is null ? MessageArtwork.Mountains : MessageArtwork.OfKind) != MessageBoxResult.OK)
@@ -863,7 +854,7 @@ public partial class MainWindow
         string biomesNote = run.Result.BiomeBands is { } bands ? $" {bands.Summary}"
             : result.BiomesPlanned ? " The biomes were planned again for the land." : "";
         SetStageStatus(GeneratorStage.Terrain, $"Generated {where} with {seedDetail}: {result.Stamps:N0} stamps in {sw.Elapsed.TotalSeconds:0.0} s.{biomesNote}",
-            $"Generated {where}, {result.Stamps:N0} stamps");
+            $"Generated {where}, {result.Stamps:N0} stamps", run.Changes.Kept);
         if (drawing is not null)
         {
             g.RefreshDone();

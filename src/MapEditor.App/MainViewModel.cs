@@ -240,6 +240,8 @@ public sealed partial class MainViewModel : ObservableObject
             "Click empty ground to press in the feature picked in the Generate panel. Click a feature to pick it."),
         new(EditorTool.RoadPlan, "Edit road plan", "", Icons.Road,
             "Click a road to select it. Del removes it and Ctrl+Z brings it back. Drag a road to change its route. Drag from a town to another town or a road to join them."),
+        new(EditorTool.KeepArea, "Keep areas", "", Icons.Rectangle,
+            "Drag from empty ground to draw an area that no Generate stage changes. Click an area to select it, drag it to move it. Del deletes it."),
     ];
 
     /// <summary>Every tool, for shortcuts.</summary>
@@ -251,6 +253,25 @@ public sealed partial class MainViewModel : ObservableObject
     public bool IsGenerateAreaTool => SelectedTool == EditorTool.GenerateArea;
     public bool IsFeaturesTool => SelectedTool == EditorTool.Features;
 
+    public bool IsKeepAreaTool => SelectedTool == EditorTool.KeepArea;
+
+    /// <summary>Whether the Keep area tool traces an outline. Otherwise it draws a rectangle.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(IsKeepRectangleTool), nameof(IsKeepOutlineTool), nameof(MapCard))]
+    private bool _keepAreaOutline;
+
+    /// <summary>Whether the selected Keep area is a rectangle, or null if none is selected.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(MapCard))] private bool? _selectedKeepAreaIsBox;
+
+    /// <summary>The Keep areas section's buttons. Clicking the one that is on goes back to Select.</summary>
+    public bool IsKeepRectangleTool { get => IsKeepAreaTool && !KeepAreaOutline; set => SetKeepAreaTool(value, outline: false); }
+    public bool IsKeepOutlineTool { get => IsKeepAreaTool && KeepAreaOutline; set => SetKeepAreaTool(value, outline: true); }
+
+    private void SetKeepAreaTool(bool on, bool outline)
+    {
+        if (on) KeepAreaOutline = outline;
+        SelectedTool = on ? EditorTool.KeepArea : EditorTool.Select;
+    }
+
     public ToolItem CurrentTool => Tools.First(t => t.Tool == SelectedTool);
 
     [ObservableProperty]
@@ -259,7 +280,7 @@ public sealed partial class MainViewModel : ObservableObject
         nameof(ShownSidePanelWidth), nameof(SideBarOuterWidth), nameof(CompactTownTable), nameof(CompactPrefabFilters),
         nameof(HasRadius), nameof(IsBiomeTool), nameof(IsRadiationTool), nameof(IsWaterTool), nameof(IsRoadTool), nameof(IsBridgeTool),
         nameof(IsPrefabTool), nameof(IsTraderTool), nameof(IsPrefabsTool), nameof(ShowPrefabAddParts), nameof(PlacingPrefab), nameof(IsSpawnTool), nameof(IsSelectTool), nameof(IsMultiSelectTool), nameof(ShowSelectionText), nameof(IsTownTool), nameof(CurrentTool),
-        nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(StatusSelectionText),
+        nameof(IsGenerateAreaTool), nameof(IsFeaturesTool), nameof(IsKeepAreaTool), nameof(IsKeepRectangleTool), nameof(IsKeepOutlineTool), nameof(StatusSelectionText),
         nameof(HasSize), nameof(SizeValue), nameof(SizeMin), nameof(SizeMax), nameof(SizeText), nameof(SizeToolTip),
         nameof(HasStrength), nameof(IsLayerBrush), nameof(HasBrushSection), nameof(HasBrushShape),
         nameof(StrengthValue), nameof(StrengthMin), nameof(StrengthText))]
@@ -1131,6 +1152,7 @@ public sealed partial class MainViewModel : ObservableObject
             EditorTool.GenerateArea => ToolCards.GenerateArea,
             EditorTool.Features => ToolCards.Features,
             EditorTool.RoadPlan => ToolCards.RoadPlan,
+            EditorTool.KeepArea => ToolCards.KeepArea(KeepAreaOutline, SelectedKeepAreaIsBox),
             _ => ToolCard.Empty,
         };
 

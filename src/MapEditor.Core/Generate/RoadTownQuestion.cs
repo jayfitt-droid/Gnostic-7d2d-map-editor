@@ -6,12 +6,12 @@ namespace MapEditor.Core.Generate;
 public sealed record RoadTownQuestion(MessageBoxContent Content, string? AnywayLabel)
 {
     public static RoadTownQuestion? Build(IReadOnlyList<TownSite> sites, bool hasBuiltTowns, bool buildPlan,
-        bool takesDown = false, bool keepsPlanEdits = false, int plannedGroups = 0)
+        bool takesDown = false, bool keepsPlanEdits = false, int plannedGroups = 0, bool keepAreas = false)
     {
         int unbuilt = sites.Count(site => !site.Built);
         if (unbuilt + plannedGroups == 0) return null;
 
-        const string takenDown = "takes down the highways, wilderness POIs and spawns placed by Generate.";
+        string takenDown = $"takes down the highways, wilderness POIs and spawns placed by Generate{(keepAreas ? " outside the Keep areas" : "")}.";
         bool clearsPlan = buildPlan || keepsPlanEdits;
         var details = new List<string>();
         if (buildPlan) details.Add("Then the editor plans the roads again.");

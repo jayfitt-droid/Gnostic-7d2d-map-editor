@@ -63,6 +63,7 @@ public partial class MainWindow : Window
     private readonly MountainRangeToolController _mountainRangeTools;
     private readonly GenerateToolController _genTools;
     private readonly RoadPlanToolController _roadPlanTools;
+    private readonly KeepAreaToolController _keepAreaTools;
     private readonly BridgeToolController _bridgeTools;
     private readonly RulerToolController _ruler;
     private readonly CameraPathToolController _cameraPathTools;
@@ -202,7 +203,12 @@ public partial class MainWindow : Window
             _vm.SeaLevel = _vm.Generate.Settings.SeaLevel;
             MarkSettingsChanged();
         };
-        _vm.Generate.PropertyChanged += (_, _) => _genTools.Refresh();
+        _keepAreaTools = new KeepAreaToolController(Map, _vm, _edits);
+        _vm.Generate.PropertyChanged += (_, _) =>
+        {
+            _genTools.Refresh();
+            _keepAreaTools.Refresh();
+        };
         // A stage's map tool (Place features, Spawn points, ...) is put down when another stage card opens, so a
         // click made while working on stage 4 can't still place a stage 3 lake.
         _vm.Generate.PropertyChanged += (_, e) =>
@@ -250,6 +256,7 @@ public partial class MainWindow : Window
             }, _ => _mountainRangeTools.Cancel(announceQueued: false)),
             new MapTool(() => _genTools.IsDragging, world => _genTools.World = world, _ => _genTools.Refresh()),
             new MapTool(() => _roadPlanTools.IsDragging, world => _roadPlanTools.World = world),
+            new MapTool(() => _keepAreaTools.IsDragging, world => _keepAreaTools.World = world, _ => _keepAreaTools.Refresh()),
             new MapTool(() => _bridgeTools.IsDragging, world => _bridgeTools.World = world),
             new MapTool(() => false, world => _ruler.World = world),
             new MapTool(() => _cameraPathTools.HasPress),
@@ -929,6 +936,10 @@ public partial class MainWindow : Window
         string path = dialog.FileName;
         int size = world.Size;
         var gen = _projectSettings.Generator;
+        if (gen is { KeepAreas.Count: > 0 } && ThemedMessageBox.Show(this, GenerateSettingsText.ImportOverKeepAreasQuestion(world.Name), "Import Heightmap",
+                MessageBoxButton.OKCancel, MessageBoxImage.Warning, ["Import Heightmap", "Cancel"], defaultResult: MessageBoxResult.Cancel,
+                dismissResult: MessageBoxResult.Cancel) != MessageBoxResult.OK) return;
+        if (!CanResumeWorldWork(world)) return;
         var prefabs = _vm.GeneratorPrefabs;
         var bridges = _projectSettings.Bridges;
         var panel = _vm.Generate;
@@ -1245,10 +1256,12 @@ public partial class MainWindow : Window
                 _townTools.Refresh();
                 _genTools.Refresh();
                 _roadPlanTools.Refresh();
+                _keepAreaTools.Refresh();
                 UpdateToolState();
                 break;
             case nameof(MainViewModel.SidePanelTab) or nameof(MainViewModel.ShowSidePanel):
                 _genTools.Refresh();
+                _keepAreaTools.Refresh();
                 break;
             case nameof(MainViewModel.PlacedMatches):
                 Map.SearchMatches = _vm.PlacedMatches;
@@ -1304,7 +1317,7 @@ public partial class MainWindow : Window
         Map.BrushCursor = _vm.SelectedTool switch
         {
             EditorTool.Select or EditorTool.MultiSelect or EditorTool.Water or EditorTool.Prefab or EditorTool.Trader or EditorTool.Spawn or EditorTool.Town or EditorTool.Bridge
-                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange or EditorTool.CameraPath => null,
+                or EditorTool.GenerateArea or EditorTool.Features or EditorTool.RoadPlan or EditorTool.Ruler or EditorTool.MountainRange or EditorTool.CameraPath or EditorTool.KeepArea => null,
             EditorTool.Road => _showRoadEraser
                 ? new BrushCursor(_vm.RoadEraserSize, _vm.IsSquareBrush, _vm.BrushRotation) : new BrushCursor(_vm.RoadWidth),
             EditorTool.Stamp => new BrushCursor(_vm.StampSize, Square: true, _vm.StampRotation,

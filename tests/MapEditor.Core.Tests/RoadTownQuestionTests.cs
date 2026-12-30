@@ -66,4 +66,14 @@ public sealed class RoadTownQuestionTests
         var question = Assert.IsType<RoadTownQuestion>(RoadTownQuestion.Build([new()], hasBuiltTowns: false, buildPlan: false));
         Assert.Null(question.AnywayLabel);
     }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Building_first_leaves_the_keep_areas_alone(bool buildPlan)
+    {
+        string Text(bool keepAreas) => RoadTownQuestion.Build([new()], hasBuiltTowns: true, buildPlan, takesDown: true, keepAreas: keepAreas)!.Content.ToText();
+        Assert.Contains("placed by Generate outside the Keep areas.", Text(true));
+        Assert.DoesNotContain("Keep areas", Text(false));
+    }
 }

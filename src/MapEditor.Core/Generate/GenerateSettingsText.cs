@@ -116,15 +116,15 @@ public static class GenerateSettingsText
     }
 
     /// <summary>The question before a new town plan takes down the built towns and groups, and the later stages.</summary>
-    public static MessageBoxContent ReplanTownsQuestion(int towns, int groups, bool reroll, bool tunnels = false) =>
+    public static MessageBoxContent ReplanTownsQuestion(int towns, int groups, bool reroll, bool tunnels = false, bool keepAreas = false) =>
         new(reroll ? "Re-roll the towns?" : "Plan the towns again?", "Undo (Ctrl+Z) puts everything back.")
         {
             BoxTitle = "The editor will remove:",
             Box = (towns + groups == 0 ? "" : $"• {TownsAndGroups(towns, groups, "built")}\n")
-                + "• Generated lakes, rivers, canyons and craters\n"
-                + "• Any highways, wilderness POIs and spawns placed by Generate"
+                + $"• Generated lakes, rivers, canyons and craters{(keepAreas ? " outside the Keep areas" : "")}\n"
+                + $"• Any highways, wilderness POIs and spawns placed by Generate{(keepAreas ? " outside the Keep areas" : "")}"
                 + (tunnels ? "\n\u2022 The tunnels on those roads" : ""),
-            Body = $"Features{(groups > 0 ? " and POI groups" : "")} you placed by hand stay.",
+            Body = $"Features{(groups > 0 ? " and POI groups" : "")} you placed by hand stay." + (keepAreas ? " " + KeepAreasStay : ""),
         };
 
     /// <summary>What a new town took off the map, or off the list of features to draw again. Starts with a space; empty for none.</summary>
@@ -162,6 +162,56 @@ public static class GenerateSettingsText
         if (skipped > 0) yield return $"{(skipped == 1 ? "1 planned town was" : $"{skipped:N0} planned towns were")} skipped: a Keep area is now too close.";
         if (smaller > 0) yield return $"{(smaller == 1 ? "1 planned town was" : $"{smaller:N0} planned towns were")} made smaller: a Keep area is now too close.";
     }
+
+    /// <summary>What the short line on the stage card says about the notes of a town build, after a comma-separated list. Empty for none.</summary>
+    public static string BuildNotesShort(TownBuildResult result) =>
+        (result.GroupNotes.Count > 0 ? "; some groups were skipped" : "") + (result.TownNotes.Count > 0 ? "; a Keep area was too close to some towns" : "");
+
+    public const string KeepAreasStay = "The Keep areas and what stands in them will stay.";
+
+    /// <summary>For the stages and tools that don't count what is in the Keep areas. Starts with a space; empty for none.</summary>
+    public static string KeepAreasLeft(int areas) => areas == 0 ? "" : areas == 1 ? " The Keep area stayed as it was." : " The Keep areas stayed as they were.";
+
+    /// <summary>What a run left standing: " Keep areas: 2 towns and 5 roads stayed." Starts with a space; empty for none.</summary>
+    public static string Kept(KeptItems kept)
+    {
+        (int Count, string One, string Many)[] kinds =
+        [
+            (kept.Towns, "town", "towns"), (kept.Groups, "POI group", "POI groups"), (kept.Features, "feature stamp", "feature stamps"),
+            (kept.Highways, "road", "roads"), (kept.Bridges, "bridge", "bridges"), (kept.Tunnels, "tunnel", "tunnels"),
+            (kept.Wilderness, "wilderness POI", "wilderness POIs"), (kept.Prefabs, "other prefab", "other prefabs"),
+            (kept.Spawns, "spawn point", "spawn points"),
+        ];
+        var parts = kinds.Where(k => k.Count > 0).Select(k => $"{k.Count:N0} {(k.Count == 1 ? k.One : k.Many)}").ToList();
+        if (parts.Count == 0) return "";
+        return $" Keep areas: {(parts.Count == 1 ? parts[0] : string.Join(", ", parts.Take(parts.Count - 1)) + " and " + parts[^1])} stayed.";
+    }
+
+    /// <summary>What a stage's Remove button did, with what stayed because of the Keep areas.</summary>
+    public static string Removed(GeneratorStage stage, KeptItems kept)
+    {
+        bool all = kept.Total == 0;
+        return stage switch
+        {
+            GeneratorStage.Features => all ? "Every feature taken out." : "The features outside the Keep areas were taken out.",
+            GeneratorStage.Highways => all ? "Every road this stage laid was taken out." : "The roads this stage laid outside the Keep areas were taken out.",
+            GeneratorStage.Wilderness => all ? "Every POI and gravel road this stage placed was taken out."
+                : "The POIs and gravel roads this stage placed outside the Keep areas were taken out.",
+            _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
+        } + Kept(kept);
+    }
+
+    /// <summary>The question before Import Heightmap in a project with Keep areas, which it doesn't leave alone.</summary>
+    public static MessageBoxContent ImportOverKeepAreasQuestion(string world) =>
+        new("Import the heightmap?", "This replaces the ground in ", world, ", also inside the Keep areas.")
+        {
+            BoxTitle = "The Keep areas don't protect anything from an import.",
+            Box = "Generated towns, POI groups, lakes, rivers, canyons, craters, tunnels and spawn points in them are taken down, as on the rest of the map.",
+            Body = "The areas themselves stay. Undo (Ctrl+Z) puts everything back.",
+        };
+
+    /// <summary>The number beside the Keep areas heading, or nothing for none.</summary>
+    public static string KeepAreaCount(int areas) => areas switch { 0 => "", 1 => "1 area", _ => $"{areas:N0} areas" };
 
     /// <summary>The ends of kept roads at the edge of a Keep area that got no new road.</summary>
     internal static string KeptRoadsNotJoined(int ends) =>

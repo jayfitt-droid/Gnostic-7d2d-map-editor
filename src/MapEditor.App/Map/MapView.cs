@@ -910,6 +910,7 @@ public sealed partial class MapView : FrameworkElement
         if (ShowSpawns) DrawSpawns(dc, visible);
         if (ShowDeadEnds) DrawDeadEnds(dc, visible);
         DrawSearchMatches(dc, visible);
+        DrawKeepAreas(dc, visible);
         DrawTerrainTiles(dc);
         DrawTownPreview(dc);
         DrawPrefabLegends(dc);
@@ -1011,6 +1012,11 @@ public sealed partial class MapView : FrameworkElement
     {
         if (!cornersOnly) dc.DrawRectangle(null, CursorShadowPen, box);
         dc.DrawRectangle(null, SelectedLandBoxPen, box);
+        DrawResizeHandles(dc, box, cornersOnly);
+    }
+
+    private static void DrawResizeHandles(DrawingContext dc, Rect box, bool cornersOnly = false)
+    {
         if (box.Width > 0 && box.Height > 0)
             foreach (var handle in LandPreview.ResizeHandles(box, cornersOnly))
             {

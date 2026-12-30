@@ -198,7 +198,7 @@ public sealed partial class LandToolController
     {
         if (map.LandPreview?.Picture is not { } picture) return null;
         var rect = picture.Bounds;
-        if (HitHandle(position, rect, cornersOnly: true) is { } handle) return ResizeCursor(rect, handle);
+        if (HitHandle(position, rect, cornersOnly: true) is { } handle) return ResizeHandles.CursorFor(rect, handle);
         return rect.Contains(position) ? Cursors.SizeAll : null;
     }
 

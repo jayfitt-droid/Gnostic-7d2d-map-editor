@@ -3,6 +3,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Threading;
+using MapEditor.Core.Layout;
 
 namespace MapEditor.App;
 
@@ -10,28 +11,29 @@ public partial class MainWindow
 {
     private const double ShortGeneratePanelHeight = 560;
     private const double CompactGeneratePanelHeight = 340;
-    private bool _worldSettingsAutoClosed;
-    private double _lastGeneratePanelHeight = double.NaN;
+    private bool _sectionsAutoClosed;
+    private (double Height, bool WorldSettings, bool KeepAreas, bool HasKeepAreas) _lastGeneratePanelLayout;
 
     private void GeneratePanel_LayoutUpdated(object? sender, EventArgs e)
     {
-        if (GeneratePanel is not { IsVisible: true, IsEnabled: true } || WorldSettingsBody is null) return;
+        if (GeneratePanel is not { IsVisible: true, IsEnabled: true } || KeepAreaList is null) return;
         // The content can be taller than the visible slot when the window shrinks.
         double height = LayoutInformation.GetLayoutSlot(GeneratePanel).Height
             - GeneratePanel.Margin.Top - GeneratePanel.Margin.Bottom;
-        // LayoutUpdated fires for every layout pass in the window: only act when the panel's height changed.
-        if (height <= 0 || height == _lastGeneratePanelHeight) return;
-        _lastGeneratePanelHeight = height;
+        // LayoutUpdated fires for every layout pass in the window: only act when the panel's height or an open section changed.
+        var layout = (Height: height, WorldSettings: WorldSettingsToggle.IsChecked == true, KeepAreas: KeepAreasToggle.IsChecked == true,
+            HasKeepAreas: _vm.Generate.HasKeepAreas);
+        if (height <= 0 || layout == _lastGeneratePanelLayout) return;
+        _lastGeneratePanelLayout = layout;
         bool compact = height < CompactGeneratePanelHeight;
         if (GeneratePanel.Tag is not bool wasCompact || wasCompact != compact)
             GeneratePanel.Tag = compact;
-        // Keep some room for stage settings even when the user reopens World settings.
-        double worldSettingsHeight = Math.Clamp(height - 360, 48, 248);
-        if (WorldSettingsBody.MaxHeight != worldSettingsHeight)
-            WorldSettingsBody.MaxHeight = worldSettingsHeight;
-        if (height >= ShortGeneratePanelHeight || _worldSettingsAutoClosed) return;
-        _worldSettingsAutoClosed = true;
-        WorldSettingsToggle.IsChecked = false;
+        // Keep some room for stage settings even when the user reopens the sections above them.
+        (WorldSettingsBody.MaxHeight, KeepAreaList.MaxHeight) =
+            GeneratePanelHeight.Largest(height, layout.WorldSettings, layout.KeepAreas, layout.HasKeepAreas);
+        if (height >= ShortGeneratePanelHeight || _sectionsAutoClosed) return;
+        _sectionsAutoClosed = true;
+        WorldSettingsToggle.IsChecked = KeepAreasToggle.IsChecked = false;
     }
 
     private void StageSelector_PreviewKeyDown(object sender, KeyEventArgs e)

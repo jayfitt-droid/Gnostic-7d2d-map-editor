@@ -51,7 +51,9 @@ public partial class MainWindow
                 ran = session;
                 run = work(session, progress, cancel);
             }, prepare, cancel, finish);
-            return ok && run is not null && ran is not null ? new(run, ran, sw) : null;
+            if (!ok || run is null || ran is null) return null;
+            if (batch is not null) batch.Kept = batch.Kept.Or(run.Changes.Kept);
+            return new(run, ran, sw);
         }, batch);
 
     /// <summary>The successful run, its committed edit and the timer that keeps running during UI updates.</summary>
