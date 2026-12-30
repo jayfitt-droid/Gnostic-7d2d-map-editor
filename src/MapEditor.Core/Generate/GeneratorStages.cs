@@ -842,7 +842,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return ApplyRoadPlan(session, context.UpdateWarnings(world, result));
     }
 
-    private T OnGroundWithoutToolBridges<T>(Func<List<PlacedBridge>, T> work, Action<GridRect>? bridgePreviewRestored)
+    internal T OnGroundWithoutToolBridges<T>(Func<List<PlacedBridge>, T> work, Action<GridRect>? bridgePreviewRestored)
     {
         // A bridge in a Keep area is up when the roads are built, so the plan sees it as it stands.
         if (bridges?.FindAll(Goes) is not { Count: > 0 } taken) return work([]);
@@ -855,8 +855,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             // On copies of the features, so the list and its records stay as they are.
             var fill = FeatureStage.FillAfterTakeDown(world, [.. settings.PlacedFeatures.Select(f => f.Clone())], null, taken, data.Stamps,
                 preview, PlacedGroupSites.Read(world, data.Prefabs).With(_kept));
-            var ground = new GroundTakeDown(world, data.Prefabs, preview, PlacedGroupSites.Read(world, data.Prefabs).With(_kept), standing: null, kept: null,
-                region: _kept);
+            var ground = BridgeTool.GroundUnder(world, data.Prefabs, preview, PlacedGroupSites.Read(world, data.Prefabs).With(_kept), taken, bridges, settings, region: _kept);
             for (int i = taken.Count - 1; i >= 0; i--) BridgeTool.TakeDown(world, taken[i], preview, ground);
             ground.Level();
             fill();
@@ -1009,7 +1008,8 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // What stays in a Keep area doesn't keep the stage's mark.
         bool hadPois = settings.PlacedWilderness.Any(p => p.Drawn), hadRoads = settings.PlacedRoads.Count > 0;
         int wilderness = WildernessStage.TakeDown(world, settings.PlacedWilderness, session, data.Prefabs, sites, standing, leaving, _kept, Standing(session), tunnels);
-        int highways = first <= GeneratorStage.Highways ? HighwayStage.TakeDown(world, settings.PlacedRoads, session, data.Prefabs, sites, standing, _kept, Standing(session), tunnels) : 0;
+        int highways = first <= GeneratorStage.Highways ? HighwayStage.TakeDown(world, settings.PlacedRoads, session, data.Prefabs, sites, standing, _kept, Standing(session), tunnels,
+            leaving, GroupGroundEdit.AllRecords(settings, standing ?? bridges?.FindAll(b => !Goes(b)))) : 0;
         fill?.Invoke();
         groups?.LevelAgain(session);
         if (hadPois || settings.RanEmpty.Contains(GeneratorStage.Wilderness))
@@ -1107,8 +1107,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var tunnelsGone = takePois ? TunnelsToGo(first).All.FindAll(Goes) : [];
         var records = (takeRoads ? roadLayers : []).Concat(takePois ? poiLayers : []).Concat(takeBridges ? bridgeLayers : [])
             .SelectMany(l => l.Grounds).Concat(tunnelsGone.SelectMany(t => t.Grounds));
-        var prefabs = (takePois ? settings.PlacedWilderness.Where(p => p.Drawn && Goes(p)).SelectMany(p => p.Prefabs) : [])
-            .Concat(takeRoads ? settings.PlacedRoads.Where(Goes).SelectMany(r => r.Prefabs) : [])
+        var prefabs = (OnlyAdds ? [] : PrefabsToGo(first))
             .Concat(takeBridges && bridges is not null ? bridges.Where(Goes).SelectMany(b => b.Prefabs) : [])
             .Concat(tunnelsGone.SelectMany(t => t.Prefabs));
         var leaving = PlacedPrefab.FindMatches(world.Prefabs, prefabs).Select(p => p.Prefab).ToHashSet();
@@ -1120,6 +1119,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return groups;
     }
 
+    /// <summary>The prefabs of the wilderness and the highways that go with <paramref name="first"/>.</summary>
+    private IEnumerable<PlacedPrefab> PrefabsToGo(GeneratorStage first) =>
+        (first <= GeneratorStage.Wilderness ? settings.PlacedWilderness.Where(p => p.Drawn && Goes(p)).SelectMany(p => p.Prefabs) : [])
+            .Concat(first <= GeneratorStage.Highways ? settings.PlacedRoads.Where(Goes).SelectMany(r => r.Prefabs) : []);
+
     // fillLater: the caller takes more down after this, and fills the features when all of it is.
     private (List<PlacedBridge> Taken, StageChanges Changes) TakeDownForRun(GeneratorStage first, EditSession session,
         PlacedGroupSites? alreadyLifted = null, IReadOnlySet<PrefabInstance>? leaving = null, bool fillLater = false)
@@ -1127,7 +1131,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var groups = alreadyLifted is null ? LiftForTakeDown(first, session, takeBridges: true) : null;
         var sites = alreadyLifted ?? groups!.StandingSites;
         var fill = fillLater ? null : FillAfterTakeDown(session, sites);
-        var taken = bridges is null ? [] : BridgeTool.TakeDownAll(world, bridges, session, data.Prefabs, sites, _kept, tunnels);
+        // The POIs of the run go after the bridges, so they hold no ground under them.
+        var going = OnlyAdds ? [] : PlacedPrefab.FindMatches(world.Prefabs, PrefabsToGo(first)).Select(m => m.Prefab).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet();
+        var taken = bridges is null ? [] : BridgeTool.TakeDownAll(world, bridges, session, data.Prefabs, sites, _kept, tunnels, settings, going);
         if (_kept is not null)
             foreach (var bridge in (bridges ?? []).Where(_kept.Keeps)) _kept.Stay(bridge);
         var changes = OnlyAdds ? new StageChanges() : TakeDownFrom(first, session, sites, leaving: leaving);

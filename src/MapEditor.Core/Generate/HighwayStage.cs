@@ -1923,7 +1923,8 @@ public static partial class HighwayStage
     // standing: the tool bridges, if they are not down for a stage. region: the Keep areas with what stands in them. A road that
     // crosses the edge keeps its part inside, so the count has it too.
     internal static int TakeDown(World world, List<HighwayRoad> roads, EditSession session, PrefabLibrary library, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null, List<PlacedTunnel>? tunnels = null)
+        List<PlacedBridge>? standing = null, KeptRegion? region = null, StandingGround? over = null, List<PlacedTunnel>? tunnels = null,
+        IReadOnlySet<PrefabInstance>? leaving = null, IEnumerable<byte[]>? others = null)
     {
         if (roads.Count == 0) return 0;
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
@@ -1932,10 +1933,9 @@ public static partial class HighwayStage
         // By road, what stays of it.
         var stay = new Dictionary<HighwayRoad, List<HighwayRoad>>(ReferenceEqualityComparer.Instance);
         var cut = new List<(HighwayRoad Road, bool HadGround)>();
-        // Prefabs beside a road don't keep their level ground yet (#975), but a slope that an earlier take-down made there does.
-        var sloped = over?.WithSlopes(library);
-        var kept = sloped is not { Count: > 0 } ? null : KeptGround.Find(world, library, roads.SelectMany(r => new[] { r.Ground, r.Tail ?? [] }),
-            world.Prefabs.Where(p => !sloped.Contains(p)).ToHashSet(), region: region, sloped: sloped);
+        var grounds = roads.SelectMany(r => new[] { r.Ground, r.Tail ?? [] }).ToList();
+        var going = PlacedPrefab.FindMatches(world.Prefabs, roads.SelectMany(r => r.Prefabs)).Select(m => m.Prefab).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet();
+        var kept = KeptGround.Find(world, library, grounds, going, region, over?.WithSlopes(library), (others ?? []).Except(grounds));
         var ground = new GroundTakeDown(world, library, session, sites, standing, kept, region: region, over: over, tunnels: tunnels);
         for (int i = roads.Count - 1; i >= 0; i--)
         {

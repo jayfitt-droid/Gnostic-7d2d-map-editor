@@ -39,6 +39,8 @@ internal sealed class KeptGround
         public bool RoadGone, Own, Done;
         /// <summary>Whether the slope that an earlier take-down made beside a prefab moved here.</summary>
         public bool Sloped;
+        /// <summary>Whether it keeps the height the records left, for a road or a record that stays.</summary>
+        public bool Apart;
         /// <summary>The share of the change that is held back: 1 at ground that stays, 0 past the slope.</summary>
         public float Held;
     }
@@ -52,6 +54,12 @@ internal sealed class KeptGround
     private readonly List<(PrefabInstance Prefab, GridRect Footprint, int Blend)> _standing = [];
     /// <summary>The prefabs with a slope beside them from an earlier take-down.</summary>
     private readonly IReadOnlySet<PrefabInstance> _sloped;
+    /// <summary>
+    /// The records of what stays, or null. With them, only ground that a removed record put back moves, or that a prefab's own blend
+    /// laid on it. Roads that stay and ground shaped by hand keep their height, also where that leaves a step (#975). A prefab with a
+    /// slope from an earlier take-down is the exception: its slope is made again whole.
+    /// </summary>
+    private readonly IReadOnlyList<byte[]>? _others;
     /// <summary>The blocks near a standing prefab, with their cells once a record changes one.</summary>
     private readonly Dictionary<int, Cell[]?> _blocks = [];
     private readonly List<(int X, int Z, byte Dry, byte Level)> _water = [];
@@ -61,9 +69,10 @@ internal sealed class KeptGround
     /// <summary>The prefabs that have their level ground on what came down, once <see cref="Level"/> is done.</summary>
     internal List<(PrefabInstance Prefab, GridRect Footprint)> Staying { get; } = [];
 
-    private KeptGround(World world, PrefabLibrary library, KeptRegion? region, IReadOnlySet<PrefabInstance> sloped)
+    private KeptGround(World world, PrefabLibrary library, KeptRegion? region, IReadOnlySet<PrefabInstance> sloped, IReadOnlyList<byte[]>? others)
     {
         _sloped = sloped;
+        _others = others;
         _world = world;
         _region = region;
         _tiles = new(world, library);
@@ -76,8 +85,9 @@ internal sealed class KeptGround
     /// their own, the size of a prefab the library doesn't have isn't known, and what stands on a placed group follows the group.
     /// </summary>
     /// <param name="sloped">The prefabs with a slope beside them from an earlier take-down (<see cref="StandingGround.WithSlopes"/>).</param>
+    /// <param name="others">The records of what stays, for a highway or bridge: only the ground of the records that go moves then.</param>
     internal static KeptGround? Find(World world, PrefabLibrary library, IEnumerable<byte[]> records, IReadOnlySet<PrefabInstance> leaving,
-        KeptRegion? region = null, IReadOnlySet<PrefabInstance>? sloped = null)
+        KeptRegion? region = null, IReadOnlySet<PrefabInstance>? sloped = null, IEnumerable<byte[]>? others = null)
     {
         var loose = world.Prefabs.Where(p => p.Group is null && !leaving.Contains(p)).ToList();
         if (loose.Count == 0) return null;
@@ -95,7 +105,7 @@ internal sealed class KeptGround
             if (!reach.Any(r => GroupGroundEdit.Overlaps(r, blended))) continue;
             riders ??= [.. PlacedGroupSites.Riders(world, library)];
             if (riders.Contains(prefab)) continue;
-            kept ??= new(world, library, region, sloped ?? new HashSet<PrefabInstance>());
+            kept ??= new(world, library, region, sloped ?? new HashSet<PrefabInstance>(), others is null ? null : [.. others]);
             kept._standing.Add((prefab, footprint, blend));
             foreach (int block in kept.BlocksOf(kept.SlopeOf(footprint))) kept._blocks.TryAdd(block, null);
         }
@@ -154,25 +164,27 @@ internal sealed class KeptGround
     /// </summary>
     internal void Level(EditSession session)
     {
-        var staying = new List<(GridRect Footprint, int Width, bool Again)>();
+        var staying = new List<(GridRect Footprint, int Width, bool Again, bool Careful)>();
         var blended = new Dictionary<int, float>();
         foreach (var (prefab, footprint, blend) in _standing)
         {
             ushort level = LevelUnder(footprint);
             if (!Stays(footprint, blend, level, _sloped.Contains(prefab), out int change, out bool again) || !FindOwnBlend(prefab, footprint, blend, level, blended)) continue;
             Staying.Add((prefab, footprint));
-            staying.Add((footprint, Math.Clamp((int)MathF.Ceiling(World.HeightToMetres((ushort)change) * SlopeRun), blend, WidestSlope), again));
+            staying.Add((footprint, Math.Clamp((int)MathF.Ceiling(World.HeightToMetres((ushort)change) * SlopeRun), blend, WidestSlope), again, IsCareful(prefab)));
         }
         if (staying.Count == 0) return;
+        HoldOthers([.. staying.Where(s => s.Careful).Select(s => SlopeOf(s.Footprint))]);
 
-        foreach (var (footprint, width, again) in staying)
+        foreach (var (footprint, width, again, careful) in staying)
         {
             var area = SlopeOf(footprint);
-            var (built, back) = Edges(footprint, again);
+            var (built, back) = Edges(footprint, again, careful);
             var toBuilt = NearestCells.Find(area, built);
             var toBack = NearestCells.Find(area, back);
             ForEach(area, (int x, int z, ref Cell cell) =>
             {
+                if (careful && cell.Apart) return;
                 float distance = Distance(footprint, x, z);
                 float held = Math.Max(1 - Ease(distance / width), 1 - (toBuilt?.Fraction(x, z, width) ?? 1));
                 // Right beside the prefab its own ground comes first.
@@ -189,7 +201,7 @@ internal sealed class KeptGround
             }
         }
 
-        foreach (var (footprint, _, _) in staying)
+        foreach (var (footprint, _, _, _) in staying)
         {
             var slope = SlopeOf(footprint);
             session.Touch(_world.Height, slope);
@@ -201,14 +213,17 @@ internal sealed class KeptGround
                 ushort height = _world.Height[x, z];
                 int change = ChangeOf(x, z, cell);
                 float from = blended.Remove(x + z * _world.Size, out float level) ? level : cell.Recorded ? cell.Was : height;
-                Set(x, z, (ushort)Math.Clamp((int)MathF.Round(from + change * (1 - cell.Held)), 0, ushort.MaxValue));
+                var to = (ushort)Math.Clamp((int)MathF.Round(from + change * (1 - cell.Held)), 0, ushort.MaxValue);
+                // Right beside the prefab its blend is level, as a yard made by hand is.
+                if (_others is null || !cell.Own || Math.Abs(to - height) > Rounding) Set(x, z, to);
             });
         }
         // Cells beside a road that is gone, which no record changed.
         foreach (var (key, height) in blended)
         {
             int x = key % _world.Size, z = key / _world.Size;
-            if (_region?.Contains(x, z) == true) continue;
+            var cell = CellAt(x, z);
+            if (cell.Apart || _others is not null && cell.Recorded || _region?.Contains(x, z) == true) continue;
             session.Touch(_world.Height, new GridRect(x, z, x + 1, z + 1));
             Set(x, z, (ushort)MathF.Round(height));
         }
@@ -229,6 +244,22 @@ internal sealed class KeptGround
             Moved.TryAdd((x, z), now);
             now = height;
         }
+    }
+
+    private bool IsCareful(PrefabInstance prefab) => _others is not null && !_sloped.Contains(prefab);
+
+    /// <summary>
+    /// Marks the cells that keep the height the records left: a road that stays, and what another record has to find as it left it,
+    /// or a highway under a bridge would leave its bank and paint behind when it goes later.
+    /// </summary>
+    private void HoldOthers(GridRect[] slopes)
+    {
+        foreach (var slope in slopes)
+            ForEach(slope, (int x, int z, ref Cell cell) => cell.Apart = _world.Roads is { } roads && RoadPaint.IsRoad(roads[x, z]));
+        foreach (var run in (_others ?? []).Where(r => slopes.Any(s => GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(r), s))).SelectMany(GroundRecord.ReadRuns))
+            for (int i = 0; run.Kind is 1 or 3 or 4 && i < run.Count; i++)
+                if ((run.Kind != 4 || _world.Height[run.X0 + i, run.Z] == run.Values[2 * i + 1]) && _blocks.GetValueOrDefault(BlockOf(run.X0 + i, run.Z)) is { } cells)
+                    cells[IndexOf(run.X0 + i, run.Z)].Apart = true;
     }
 
     /// <summary>
@@ -290,6 +321,7 @@ internal sealed class KeptGround
     private bool FindOwnBlend(PrefabInstance prefab, GridRect footprint, int blend, ushort level, Dictionary<int, float> blended)
     {
         const int clearance = PrefabPlacer.RoadClearance;
+        bool careful = IsCareful(prefab);
         var area = Around(footprint, blend).Clamp(_world.Size, _world.Size);
         int width = area.X1 - area.X0;
         float[]? gone = null;
@@ -327,6 +359,13 @@ internal sealed class KeptGround
             // A prefab that was turned blended the ground twice.
             float before = Fractions(x, z).Before, once = level + (cell.After - level) * before, twice = level + (once - level) * before;
             bool fits = cell.Was >= Math.Min(once, twice) - Rounding && cell.Was <= Math.Max(once, twice) + Rounding;
+            // Ground shaped by hand can lie between the two, or a little beside them.
+            if (careful && fits)
+            {
+                ushort Blended(ushort height) => World.MetresToHeight(World.HeightToMetres(height) * before + World.HeightToMetres(level) * (1 - before));
+                ushort first = Blended(cell.After);
+                fits = cell.Was == first || cell.Was == Blended(first);
+            }
             if (fits) changed.Add((x, z));
             // Right beside the prefab or a road, or where the ground was level anyway, every blend looks the same.
             if (before is < 0.4f or > 0.75f || before > Ease(Distance(footprint, x, z) / blend) + 0.01f || Math.Abs(cell.After - level) < World.MetresToHeight(0.5f)) return;
@@ -336,6 +375,13 @@ internal sealed class KeptGround
         // The tiles of a big town are levelled together, with a wider blend. That town stands as before, so its ground does too.
         if (own <= other && blend == PrefabPlacer.StreetTileBlend) return false;
         if (other > own) return true;
+        // A cell shaped by hand can have the height of the blend by chance, but not the ones around it too.
+        if (careful)
+        {
+            var fitting = changed.ToHashSet();
+            changed.RemoveAll(c => new[] { (c.X + 1, c.Z), (c.X - 1, c.Z), (c.X, c.Z + 1), (c.X, c.Z - 1) }.Any(n =>
+                !fitting.Contains(n) && !footprint.Contains(n.Item1, n.Item2) && Distance(footprint, n.Item1, n.Item2) < blend && Stood(n.Item1, n.Item2, CellAt(n.Item1, n.Item2))));
+        }
         foreach (var (x, z) in changed) CellsAt(x, z)![IndexOf(x, z)].Own = true;
 
         if (gone is null) return true;
@@ -348,12 +394,21 @@ internal sealed class KeptGround
                 if (now >= before) continue;
                 int key = x + z * _world.Size;
                 var cell = CellAt(x, z);
-                if (cell.Fixed || Stood(x, z, cell) && !cell.Own) continue;
+                if (cell.Fixed || Stood(x, z, cell) && !cell.Own || careful && cell is { Recorded: false, RoadGone: false } && !IsWithin(x, z)) continue;
                 if (!blended.TryGetValue(key, out float height)) height = cell.Recorded ? cell.Was : _world.Height[x, z];
                 blended[key] = level + (height - level) * now / before;
             }
         return true;
     }
+
+    /// <summary>Whether a record that is gone changed this cell by metres, and one beside it not at all.</summary>
+    private bool IsWall(int x, int z, in Cell cell) => cell.Recorded && !Stood(x, z, cell) && Math.Abs(cell.Before - cell.After) > World.MetresToHeight(1)
+        && !(CellAt(Math.Max(0, x - 1), z).Recorded && CellAt(Math.Min(_world.Size - 1, x + 1), z).Recorded
+            && CellAt(x, Math.Max(0, z - 1)).Recorded && CellAt(x, Math.Min(_world.Size - 1, z + 1)).Recorded);
+
+    /// <summary>Whether a cell that the road left at its height by chance is inside the ground that came back, and not beside it.</summary>
+    private bool IsWithin(int x, int z) => new[] { (x + 1, z), (x - 1, z), (x, z + 1), (x, z - 1) }.Count(n => n.Item1 >= 0 && n.Item2 >= 0
+        && n.Item1 < _world.Size && n.Item2 < _world.Size && CellAt(n.Item1, n.Item2) is { Recorded: true } c && (c.Own || !Stood(n.Item1, n.Item2, c))) >= 3;
 
     /// <summary>
     /// The edge cells of the ground near a prefab that stays because something else changed it later. Most of it was fitted to the
@@ -361,12 +416,14 @@ internal sealed class KeptGround
     /// fits better (a road cut into the edge of a lot that is gone), the slope must give way to it. A slope that is made <paramref name="again"/> already
     /// fitted the ground beside the prefab, so it doesn't.
     /// </summary>
-    private (List<(int X, int Z)> Built, List<(int X, int Z)> Back) Edges(GridRect footprint, bool again)
+    private (List<(int X, int Z)> Built, List<(int X, int Z)> Back) Edges(GridRect footprint, bool again, bool careful)
     {
         List<(int X, int Z)> built = [], back = [];
         ForEach(Around(footprint, WidestSlope), (int x, int z, ref Cell cell) =>
         {
-            if (!Stood(x, z, cell) || cell.Own || footprint.Contains(x, z) || Distance(footprint, x, z) >= WidestSlope) return;
+            // A ramp starts with a wall under the deck, which would show without the deck.
+            bool apart = careful && (cell.Apart || IsWall(x, z, cell));
+            if (!apart && (!Stood(x, z, cell) || cell.Own) || footprint.Contains(x, z) || Distance(footprint, x, z) >= WidestSlope) return;
             bool edge = false;
             int asBuilt = 0, asBack = 0;
             foreach (var (dx, dz) in new[] { (1, 0), (-1, 0), (0, 1), (0, -1) })
@@ -374,13 +431,13 @@ internal sealed class KeptGround
                 int nx = x + dx, nz = z + dz;
                 if (nx < 0 || nz < 0 || nx >= _world.Size || nz >= _world.Size || footprint.Contains(nx, nz)) continue;
                 var beside = CellAt(nx, nz);
-                if (Stood(nx, nz, beside) && !beside.Own) continue;
+                if (careful && beside.Apart || Stood(nx, nz, beside) && !beside.Own) continue;
                 edge = true;
                 if (!beside.Recorded) continue;
                 asBuilt += Math.Abs(beside.Was - cell.Was);
                 asBack += Math.Abs(beside.Was + ChangeOf(nx, nz, beside) - cell.Was);
             }
-            if (edge) (again || asBuilt <= asBack ? built : back).Add((x, z));
+            if (edge) (!apart && (again || asBuilt <= asBack) ? built : back).Add((x, z));
         });
         return (built, back);
     }
