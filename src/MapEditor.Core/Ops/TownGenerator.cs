@@ -378,10 +378,13 @@ public static class TownGenerator
     /// <summary>
     /// Plans a town on given cells of the world's own 150 m grid (origin at the south-west corner), as the
     /// generator's town sites do: <paramref name="core"/> are the town's street tiles, and outskirts and gateways may
-    /// take other <paramref name="valid"/> cells round them.
+    /// take other <paramref name="valid"/> cells round them. The town always has a street that a road can join (#1056).
     /// </summary>
+    /// <param name="roadCan">Whether a road can cross a cell outside the town, apart from water there. Null for the usable cells.</param>
+    /// <param name="otherTowns">The middles of the other towns, which are read only for a town without an open street.</param>
     public static TownPlan PlanCells(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
-        IReadOnlyCollection<(int Cx, int Cz)> core, IReadOnlySet<(int Cx, int Cz)> valid, TownOptions options)
+        IReadOnlyCollection<(int Cx, int Cz)> core, IReadOnlySet<(int Cx, int Cz)> valid, TownOptions options,
+        Func<(int Cx, int Cz), bool>? roadCan = null, Func<IEnumerable<Vector2>>? otherTowns = null)
     {
         var plan = new TownPlan
         {
@@ -393,9 +396,14 @@ public static class TownGenerator
         var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts || options.Organic, biomes);
         if (plan.Tiles.Count == 0) return plan;
         if (plan.Ground == 0) plan.Ground = TownGround(world, CentreTile(plan.Tiles));
-        OpenGateways(plan, town, []);
+        OpenGatewayStreets(plan, []);
+        if (OpenExits(town, plan.Tiles).Count > 0) FillEmptyExits(plan);
         if (options.Organic) OpenOuterEdges(plan, town, world, (x, z) => usable.Contains((x / Tile, z / Tile)));
-        new Filler(world, library, mixer, biomes, plan, options).Fill();
+        var filler = new Filler(world, library, mixer, biomes, plan, options);
+        if (OpenExits(town, plan.Tiles).Count == 0)
+            OpenOneEdge(plan, town, world, filler, (x, z) => (roadCan ?? usable.Contains)((x / Tile, z / Tile)), [.. otherTowns?.Invoke() ?? []]);
+        FillEmptyExits(plan);
+        filler.Fill();
         return plan;
     }
 
@@ -844,6 +852,34 @@ public static class TownGenerator
     /// </summary>
     private static void OpenGateways(TownPlan plan, Dictionary<(int, int), TownTile> town, List<Vector2> roads)
     {
+        OpenGatewayStreets(plan, roads);
+        var open = OpenExits(town, plan.Tiles);
+        if (open.Count == 0)
+        {
+            // No gateway: open the outer edge nearest a road, or the south edge of the first tile.
+            (TownTile Tile, int Dir, float Distance)? best = null;
+            foreach (var t in plan.Tiles)
+                for (int dir = 0; dir < 4; dir++)
+                {
+                    if (Neighbour(town, t, dir) is not null) continue;
+                    float d = Nearest(roads, t.ExitPoint(dir), Outward(dir)) is { } p ? Vector2.Distance(p, t.ExitPoint(dir)) : float.MaxValue;
+                    if (best is null || d < best.Value.Distance) best = (t, dir, d);
+                }
+            if (best is { } b && (b.Distance < float.MaxValue || plan.Tiles.Any(t => t.Exits == 0)))
+                b.Tile.Exits |= 1 << b.Dir;
+        }
+        FillEmptyExits(plan);
+    }
+
+    /// <summary>Gives a street to each tile that has none, as every street tile has one.</summary>
+    private static void FillEmptyExits(TownPlan plan)
+    {
+        foreach (var t in plan.Tiles.Where(t => t.Exits == 0)) t.Exits = 0b0100;
+    }
+
+    /// <summary>Gives each gateway the exit facing away from town.</summary>
+    private static void OpenGatewayStreets(TownPlan plan, List<Vector2> roads)
+    {
         foreach (var g in plan.Tiles.Where(t => t.IsGateway))
         {
             if (g.Exits == 0)
@@ -859,27 +895,42 @@ public static class TownGenerator
                 g.Exits |= 1 << ((dir + 2) & 3);
             }
         }
-
-        var open = OpenExits(town, plan.Tiles);
-        if (open.Count == 0)
-        {
-            // No gateway: open the outer edge nearest a road, or the south edge of the first tile.
-            (TownTile Tile, int Dir, float Distance)? best = null;
-            foreach (var t in plan.Tiles)
-                for (int dir = 0; dir < 4; dir++)
-                {
-                    if (Neighbour(town, t, dir) is not null) continue;
-                    float d = Nearest(roads, t.ExitPoint(dir), Outward(dir)) is { } p ? Vector2.Distance(p, t.ExitPoint(dir)) : float.MaxValue;
-                    if (best is null || d < best.Value.Distance) best = (t, dir, d);
-                }
-            if (best is { } b && (b.Distance < float.MaxValue || plan.Tiles.Any(t => t.Exits == 0)))
-            {
-                b.Tile.Exits |= 1 << b.Dir;
-                open.Add((b.Tile, b.Dir));
-            }
-        }
-        foreach (var t in plan.Tiles.Where(t => t.Exits == 0)) t.Exits = 0b0100;
     }
+
+    /// <summary>
+    /// Opens one outer edge of a town whose streets all end inside it, so that a road meets a street (#1056): of the edges
+    /// with room for a road, the one nearest the next town, or nearest the middle of the world without another town.
+    /// </summary>
+    private static void OpenOneEdge(TownPlan plan, Dictionary<(int, int), TownTile> town, World world, Filler filler,
+        Func<int, int, bool> free, IReadOnlyList<Vector2> otherTowns)
+    {
+        var centre = plan.Tiles.Aggregate(Vector2.Zero, (sum, t) => sum + t.Centre) / plan.Tiles.Count;
+        var near = otherTowns.Count > 0 ? otherTowns.MinBy(o => Vector2.DistanceSquared(o, centre)) : new Vector2(world.Size / 2f);
+        var edges = plan.Tiles.SelectMany(t => Enumerable.Range(0, 4).Select(dir => (Tile: t, Dir: dir)))
+            .Where(e => Neighbour(town, e.Tile, e.Dir) is null)
+            .Select(e => (e.Tile, e.Dir, NoRoom: HasRoom(world, e.Tile, e.Dir, free) ? 0 : 1))
+            .OrderBy(e => e.NoRoom).ThenBy(e => Vector2.DistanceSquared(e.Tile.ExitPoint(e.Dir), near)).ToList();
+        // The street changes the tile's shape, which its district may not have. An empty cell has no street at all.
+        (TownTile Tile, int Dir, (int Empty, int NoRoom, int Foreign) Faults)? best = null;
+        foreach (var (tile, dir, noRoom) in edges)
+        {
+            int exits = tile.Exits;
+            tile.Exits |= 1 << dir;
+            var (empty, foreign) = filler.CountMissing();
+            tile.Exits = exits;
+            var faults = (empty, noRoom, foreign);
+            if (best is null || faults.CompareTo(best.Value.Faults) < 0) best = (tile, dir, faults);
+            if (empty + foreign == 0) break;
+        }
+        if (best is { } b) b.Tile.Exits |= 1 << b.Dir;
+    }
+
+    /// <summary>Whether the first stretch of a street or road out of this side is in the world, dry and free.</summary>
+    private static bool HasRoom(World world, TownTile tile, int dir, Func<int, int, bool> free) => Enumerable.Range(1, 6).All(i =>
+    {
+        var p = tile.ExitPoint(dir) + Outward(dir) * 10 * i;
+        return p.X >= 0 && p.Y >= 0 && p.X < world.Size && p.Y < world.Size && free((int)p.X, (int)p.Y) && !WetGround.At(world, (int)p.X, (int)p.Y);
+    });
 
     /// <summary>
     /// Opens three in four of the core's outer edges, each the farthest from the exits that are open already, so the
@@ -887,15 +938,9 @@ public static class TownGenerator
     /// </summary>
     private static void OpenOuterEdges(TownPlan plan, Dictionary<(int, int), TownTile> town, World world, Func<int, int, bool> free)
     {
-        // A street needs dry, free ground for its first stretch.
-        bool HasRoom(TownTile tile, int dir) => Enumerable.Range(1, 6).All(i =>
-        {
-            var p = tile.ExitPoint(dir) + HighwayStage.Outward(dir) * 10 * i;
-            return p.X >= 0 && p.Y >= 0 && p.X < world.Size && p.Y < world.Size && free((int)p.X, (int)p.Y) && !WetGround.At(world, (int)p.X, (int)p.Y);
-        });
         var open = OpenExits(town, plan.Tiles).Select(e => e.Tile.ExitPoint(e.Dir)).ToList();
         var edges = plan.Tiles.Where(t => !t.IsGateway).SelectMany(t => Enumerable.Range(0, 4).Select(dir => (Tile: t, Dir: dir)))
-            .Where(e => (e.Tile.Exits & (1 << e.Dir)) == 0 && Neighbour(town, e.Tile, e.Dir) is null && HasRoom(e.Tile, e.Dir)).ToList();
+            .Where(e => (e.Tile.Exits & (1 << e.Dir)) == 0 && Neighbour(town, e.Tile, e.Dir) is null && HasRoom(world, e.Tile, e.Dir, free)).ToList();
         for (int i = edges.Count * 3 / 4; i > 0; i--)
         {
             var next = edges.MaxBy(e => open.Count == 0 ? 0 : open.Min(o => Vector2.Distance(o, e.Tile.ExitPoint(e.Dir))));
@@ -1278,25 +1323,61 @@ public static class TownGenerator
         private bool IsTraderLot(PrefabSpot spot, PrefabMarker lot, int depth) =>
             depth == 0 && _traderLots.Contains((spot.X, spot.Z, lot.Start));
 
-        public void Fill()
+        /// <summary>How many street tiles there are of each kind, outside this town.</summary>
+        private Dictionary<string, int> CountTiles()
         {
             var tileCounts = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase);
             foreach (var p in _world.Prefabs.Except(_plan.Removed).Concat(_options.Planned))
                 if (p.Name.StartsWith("rwg_tile_", StringComparison.OrdinalIgnoreCase))
                     tileCounts[p.Name] = tileCounts.GetValueOrDefault(p.Name) + 1;
+            return tileCounts;
+        }
+
+        /// <summary>
+        /// With the exits as they are now, how many cells would stay empty, and how many would get a tile that is not from
+        /// their district. Nothing is placed.
+        /// </summary>
+        public (int Empty, int Foreign) CountMissing()
+        {
+            var tileCounts = CountTiles();
+            int empty = 0, foreign = 0;
+            foreach (var t in _plan.Tiles.Where(t => t.Exits != 0))
+            {
+                bool offCentre = false;
+                var info = PickTile(t, ShapeFor(t.Exits).Shape, tileCounts, ref offCentre, out bool own);
+                if (info is null) empty++;
+                else
+                {
+                    if (!own) foreign++;
+                    tileCounts[info.Name] = tileCounts.GetValueOrDefault(info.Name) + 1;
+                }
+            }
+            return (empty, foreign);
+        }
+
+        /// <summary>The street tile for a cell: of its own district, or else of no district.</summary>
+        private PrefabInfo? PickTile(TownTile t, int shape, Dictionary<string, int> tileCounts, ref bool offCentre, out bool own)
+        {
+            var rand = new Random(SeedHash.Mix(_options.Seed, t.Cx, t.Cz, 1));
+            var info = PickTile("rwg_tile_" + t.District!.PrefabName, shape, tileCounts, rand, ref offCentre);
+            own = info is not null;
+            return info ?? PickTile("rwg_tile_", shape, tileCounts, rand, ref offCentre);
+        }
+
+        public void Fill()
+        {
+            var tileCounts = CountTiles();
 
             // Every tile is picked before any lot is filled, so the trader's lot can be chosen across the whole town.
             var placed = new List<(TownTile Tile, PrefabInfo Info, PrefabSpot Spot)>();
             foreach (var t in _plan.Tiles)
             {
                 var (shape, rotations) = ShapeFor(t.Exits);
-                var rand = new Random(SeedHash.Mix(_options.Seed, t.Cx, t.Cz, 1));
                 bool offCentre = false;
-                var info = PickTile("rwg_tile_" + t.District!.PrefabName, shape, tileCounts, rand, ref offCentre)
-                           ?? PickTile("rwg_tile_", shape, tileCounts, rand, ref offCentre);
+                var info = PickTile(t, shape, tileCounts, ref offCentre, out _);
                 if (info is null)
                 {
-                    string name = $"rwg_tile_{t.District.PrefabName}{ShapeNames[shape]}";
+                    string name = $"rwg_tile_{t.District!.PrefabName}{ShapeNames[shape]}";
                     string warning = offCentre ? $"cells left empty: the streets of {name} tiles don't meet the middle of the tile edge"
                         : $"no {name} prefab";
                     if (!_plan.Warnings.Contains(warning)) _plan.Warnings.Add(warning);
