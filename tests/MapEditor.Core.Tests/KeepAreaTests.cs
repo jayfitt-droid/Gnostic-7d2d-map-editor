@@ -1874,15 +1874,15 @@ public sealed partial class KeepAreaTests : IDisposable
         Assert.False(region.Keeps(far));
     }
 
-    /// <summary>The site takes both lakes, of which one reaches into the area.</summary>
+    /// <summary>The site takes both lakes, of which one reaches into the area. The cells near the area go, so that one is not in the way.</summary>
     [Fact]
     public void Building_towns_takes_out_only_the_features_that_are_not_in_the_area()
     {
         var kept = Lake(420, 430, 80);
-        var other = Lake(375, 225, 80);
+        var other = Lake(375, 75, 80);
         kept.Cells = [[2, 2]];
-        other.Cells = [[2, 1]];
-        _settings.Sites.Add(new() { Township = "town", Cells = [[2, 1], [2, 2]] });
+        other.Cells = [[2, 0]];
+        _settings.Sites.Add(new() { Township = "town", Cells = [[2, 0], [2, 2]] });
         Keep(Box);
         var region = Region();
         Assert.True(region.Keeps(kept));
@@ -1894,7 +1894,7 @@ public sealed partial class KeepAreaTests : IDisposable
 
         AssertKept(region, before, [], []);
         Assert.Same(kept, Assert.Single(_settings.PlacedFeatures));
-        Assert.Equal((1, 1, 1), (run.Changes.Features, run.Result.FeaturesInTheWay, run.Changes.Kept.Features));
+        Assert.Equal((1, 1, 0), (run.Changes.Features, run.Result.FeaturesInTheWay, run.Changes.Kept.Features));
     }
 
     [Fact]

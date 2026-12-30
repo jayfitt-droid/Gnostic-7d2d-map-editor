@@ -22,6 +22,9 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
     internal const int LowestPiece = 2;
     internal const string TooLow = "The group would put a prefab under 2 m.";
 
+    /// <summary>The Keep areas with what stands in them. The groups there are not levelled again beside a new one.</summary>
+    internal KeptRegion? Kept { get; init; }
+
     private readonly Dictionary<string, StoredPrefabInfo>? _stored = stored is { Count: > 0 } ? PoiCompatibility.Index(stored) : null;
 
     private PlacedPoiGroup[] _previewGroups = [];
@@ -224,7 +227,7 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
 
     private GroupGroundEdit FindEdit(PlacedGroupSites.Site site, HashSet<PrefabInstance> leaving) =>
         GroupGroundEdit.Find(world, library, leaving.Select(p => p.Group).OfType<PlacedPoiGroup>().ToHashSet(),
-            leaving, [(site, PrefabPlacer.StreetTileBlend)], bridges: bridges, covered: leaving);
+            leaving, [(site, PrefabPlacer.StreetTileBlend)], bridges: bridges, covered: leaving, region: Kept);
 
     internal IEnumerable<GroupGroundEdit.Layer> Layers(List<WildernessPoi>? pois) =>
         (bridges?.RoadLayers(world, library) ?? []).Concat(pois is null ? [] : GroupGroundEdit.WildernessLayers(pois, world, library))

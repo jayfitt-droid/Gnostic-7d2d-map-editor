@@ -23,12 +23,18 @@ public static class Erosion
     /// <summary>Erodes the whole map as one edit. Returns null if the edit fails or is cancelled.</summary>
     public static async Task<GridRect?> RunWholeMapAsync(EditRunner edits, World world, PrefabLibrary library,
         ErosionSettings settings, GeneratorSettings? generator, IProgress<double>? progress = null,
-        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
+        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null,
+        StampLibrary? stamps = null, List<PlacedBridge>? bridges = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         GridRect bounds = GridRect.Empty;
         bool ok = await edits.RunInBackgroundAsync(world, "Erode whole map", session =>
         {
-            bounds = Run(world, library, settings, session, progress: progress, cancel: cancel, storedPrefabs: storedPrefabs);
+            var kept = generator is null ? null
+                : KeptRegion.Find(world, generator, bridges, library, stamps ?? StampLibrary.Empty, rebuilds: false, tunnels: tunnels);
+            var guard = KeptGuard.Start(world, kept, session, library);
+            // The tails of cut roads stay too: taken down later, each cell must still be as the record has it.
+            bounds = Run(world, library, settings, session, -1, null, 0, progress, cancel, storedPrefabs, true, kept, StandingGround.TailLength);
+            guard?.Check();
         }, cancel: cancel, finish: session =>
         {
             if (!bounds.IsEmpty && generator is not null) GeneratorStages.ClearRoadPlan(generator, session);
@@ -44,11 +50,12 @@ public static class Erosion
 
     internal static GridRect Run(World world, PrefabLibrary library, ErosionSettings settings, EditSession session,
         int maxWorkers, GridRect? region = null, int feather = 0, IProgress<double>? progress = null,
-        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, bool groupSites = true)
+        CancellationToken cancel = default, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, bool groupSites = true,
+        KeptRegion? kept = null, int keptMargin = 0)
     {
         var footprints = new ErosionFootprints(world, library, world.Prefabs, storedPrefabs, cancel, groupSites);
         return Apply(world, footprints, new(), settings, session, region ?? new GridRect(0, 0, world.Size, world.Size),
-            feather, null, progress, cancel, maxWorkers);
+            feather, null, progress, cancel, maxWorkers, kept, keptMargin);
     }
 
     /// <summary>Wears the terrain inside one brush tip as part of an open stroke.</summary>
@@ -106,7 +113,7 @@ public static class Erosion
 
     private static GridRect Apply(World world, ErosionFootprints footprints, Workspace buffers, ErosionSettings settings,
         EditSession session, GridRect region, int feather, Brush? brush, IProgress<double>? progress,
-        CancellationToken cancel, int maxWorkers)
+        CancellationToken cancel, int maxWorkers, KeptRegion? kept = null, int keptMargin = 0)
     {
         cancel.ThrowIfCancellationRequested();
         region = region.Clamp(world.Size, world.Size);
@@ -175,6 +182,8 @@ public static class Erosion
         var output = buffers.Output;
         var changed = new bool[tileCount];
         bool anyChanged = false;
+        // Worked out before the workers start.
+        _ = kept?.Distances;
         for (int z0 = region.Z0; z0 < region.Z1;)
         {
             cancel.ThrowIfCancellationRequested();
@@ -199,6 +208,8 @@ public static class Erosion
                             float weight = mask is null ? 1 : ErosionProtection.Weight(mask[maskStart + gx]);
                             if (brush is { } tip) weight *= tip.Weight(gx, gz);
                             if (feather > 0) weight *= RegionWeight(gx, gz, region, world.Size, feather);
+                            // Nothing in the Keep areas, nor in the margin round them, and little just outside.
+                            if (kept is not null) weight *= 1 - kept.ShareNear(gx, gz, TerrainStage.Feather, keptMargin);
                             raw = (ushort)Math.Clamp(MathF.Round(float.Lerp(raw, target, weight)), 0, ushort.MaxValue);
                         }
                         tileChanged |= raw != row[gx];

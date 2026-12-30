@@ -401,6 +401,8 @@ public static class WildernessStage
         public IReadOnlyList<GridRect> KeepClear { get; init; } = [];
         public required IReadOnlyList<GridRect> TunnelAreas { get; init; }
         public required IReadOnlyList<GridRect> TunnelGround { get; init; }
+        /// <summary>The Keep areas with what stands in them. Nothing is built there.</summary>
+        public KeptRegion? Kept { get; init; }
         public required GroundCaptures Captures { get; init; }
         public int NextOrder { get; set; }
         public required BuildCounter Orders { get; init; }
@@ -408,7 +410,7 @@ public static class WildernessStage
 
     private static Context MakeContext(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, WildernessOptions options,
         List<WildernessPoi> pois, EditSession session, GroundCaptures captures, BuildCounter orders, IReadOnlyList<GridRect>? keepClear,
-        IReadOnlyList<PlacedTunnel>? tunnels)
+        IReadOnlyList<PlacedTunnel>? tunnels, KeptRegion? region)
     {
         int across = (world.Size + Context.OccupiedBucket - 1) / Context.OccupiedBucket;
         var ctx = new Context
@@ -419,6 +421,7 @@ public static class WildernessStage
             Orders = orders,
             TunnelAreas = TunnelBuffer.AreasOf(tunnels),
             TunnelGround = TunnelBuffer.GroundOf(tunnels),
+            Kept = region,
             StreetTiles = new PrefabPlacer.StreetTileIndex(world, library),
             OccupiedAcross = across,
             OccupiedBuckets = new List<(GridRect, bool, int)>?[across * across],
@@ -447,12 +450,12 @@ public static class WildernessStage
 
     internal static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null) =>
-        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown, tunnels));
+        IReadOnlyList<GridRect>? keepClear, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels = null, KeptRegion? region = null) =>
+        GroundCaptures.Run(captures => Run(world, options, pois, library, mixer, biomes, sites, session, orders, progress, cancel, keepClear, captures, alreadyDown, tunnels, region));
 
     private static WildernessResult Run(World world, WildernessOptions options, List<WildernessPoi> pois, PrefabLibrary library, RwgMixer mixer,
         BiomeTable biomes, IEnumerable<TownSite> sites, EditSession session, BuildCounter orders, IProgress<double>? progress, CancellationToken cancel,
-        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels)
+        IReadOnlyList<GridRect>? keepClear, GroundCaptures captures, bool alreadyDown, IReadOnlyList<PlacedTunnel>? tunnels, KeptRegion? region)
     {
         var all = new GridRect(0, 0, world.Size, world.Size);
         session.TouchList(pois, p => p.Clone(), all);
@@ -460,7 +463,7 @@ public static class WildernessStage
         int removed = alreadyDown ? 0 : pois.Count(p => !p.ByHand && p.Drawn);
         if (!alreadyDown) TakeDown(world, pois, session, library, null);
         var notes = new List<string>();
-        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear, tunnels);
+        var ctx = MakeContext(world, library, mixer, biomes, options, pois, session, captures, orders, keepClear, tunnels, region);
         // Draw kept POIs even if no candidates remain for new placement.
         foreach (var p in pois.Where(p => !p.Drawn)) Redraw(ctx, p, notes);
 
@@ -474,7 +477,10 @@ public static class WildernessStage
         var towns = HighwayStage.ReadTowns(world, library, mixer, siteList).Select(t => t.Centre).ToList();
         var cells = new Cells(world, library, biomes, siteList, towns);
         // Cells holding a POI already (including ones just drawn again) are used.
-        foreach (var p in pois) MarkUsed(world, library, cells, p);
+        foreach (var p in pois.Where(p => !IsLeftover(p))) MarkUsed(world, library, cells, p);
+        if (region is not null)
+            for (int i = 0; i < cells.Used.Length; i++)
+                cells.Used[i] |= region.HoldsMostOf(new GridRect(i % cells.Width, i / cells.Width, i % cells.Width + 1, i / cells.Width + 1).Scale(Cell));
 
         var added = new List<WildernessPoi>();
         var rand = new Random(unchecked(options.Seed + 409651));
@@ -489,8 +495,9 @@ public static class WildernessStage
                 .Where(i => cells.Valid[i] && cells.Biome[i] == biome)
                 .OrderByDescending(i => cells.TownDistance[i]).ThenBy(i => i)
                 .ToList();
-            int placed = 0;
-            for (int n = 0; n < count; n++)
+            // Those of the last run in the Keep areas count.
+            int placed = region is null ? 0 : pois.Count(p => !p.ByHand && !IsLeftover(p) && region.Keeps(p) && BiomeOf(world, library, biomes, p) == biome);
+            for (int n = placed; n < count; n++)
             {
                 cancel.ThrowIfCancellationRequested();
                 list.RemoveAll(i => cells.Used[i]);
@@ -513,7 +520,8 @@ public static class WildernessStage
 
         if (options.Roads)
         {
-            var needRoad = pois.Where(p => p.Drawn && p.Road is null && p.Prefabs.Count > 0).ToList();
+            // A road from a POI in a Keep area would change the ground there.
+            var needRoad = pois.Where(p => p.Drawn && p.Road is null && p.Prefabs.Count > 0 && region?.Keeps(p) != true).ToList();
             LayRoads(ctx, needRoad, notes, progress, cancel);
         }
         return new WildernessResult(added, notes, removed);
@@ -528,6 +536,19 @@ public static class WildernessStage
         "wasteland" => "the wasteland",
         _ => biome,
     };
+
+    /// <summary>Whether this is only the ground and road that a Keep area left of a POI that went.</summary>
+    internal static bool IsLeftover(WildernessPoi poi) => poi.Drawn && poi.Prefabs.Count == 0;
+
+    private static string? BiomeOf(World world, PrefabLibrary library, BiomeTable biomes, WildernessPoi poi)
+    {
+        if (library.Find(poi.Name) is not { } info) return null;
+        var f = PrefabPlacer.Footprint(world, info, poi.X, poi.Z, poi.Rotation);
+        return TownGenerator.BiomeTagAt(world, biomes, (f.X0 + f.X1) / 2, (f.Z0 + f.Z1) / 2);
+    }
+
+    /// <summary>Whether a POI with this footprint, or its bank, would change ground in a Keep area.</summary>
+    private static bool InKeepArea(Context ctx, GridRect rect) => ctx.Kept?.Overlaps(TunnelBuffer.Expand(rect, PrefabPlacer.PoiBlend + 1)) == true;
 
     private static void MarkUsed(World world, PrefabLibrary library, Cells cells, WildernessPoi p)
     {
@@ -584,7 +605,7 @@ public static class WildernessStage
     private static bool Fits(Context ctx, GridRect rect, out int median)
     {
         median = 0;
-        if (ctx.GroupSites.Overlaps(rect) || TunnelBuffer.Overlaps(ctx.TunnelAreas, rect)
+        if (InKeepArea(ctx, rect) || ctx.GroupSites.Overlaps(rect) || TunnelBuffer.Overlaps(ctx.TunnelAreas, rect)
             || TunnelBuffer.MeetsBlend(ctx.TunnelGround, rect, PrefabPlacer.PoiBlend)) return false;
         var world = ctx.World;
         int gap = Math.Max(0, ctx.Options.Gap);
@@ -725,6 +746,11 @@ public static class WildernessStage
         if (TunnelBuffer.Overlaps(ctx.TunnelAreas, footprint) || TunnelBuffer.MeetsBlend(ctx.TunnelGround, footprint, PrefabPlacer.PoiBlend))
         {
             notes.Add(LocalizedText.Shared.Format("Tunnel_NearWildernessPoi", poi.Name));
+            return;
+        }
+        if (InKeepArea(ctx, footprint))
+        {
+            notes.Add($"Could not put {poi.Name} back because it is too close to a Keep area.");
             return;
         }
         if (ctx.GroupSites.Overlaps(footprint)) return;
@@ -930,6 +956,12 @@ public static class WildernessStage
         foreach (var area in ctx.KeepClear) grid.KeepClear(area);
         foreach (var area in ctx.TunnelAreas) grid.KeepClear(TunnelBuffer.Expand(area, HighwayStage.Step * 2));
         int w = grid.Width;
+        // The roads in the Keep areas are no goal, and no road or bank goes there.
+        const int bank = (int)HighwayStage.CountryRadius + 32 + 1;
+        if (ctx.Kept is not null)
+            for (int i = 0; i < grid.Flags.Length; i++)
+                if (ctx.Kept.Overlaps(TunnelBuffer.Expand(new GridRect(i % w, i / w, i % w + 1, i / w + 1).Scale(HighwayStage.Step), bank)))
+                    grid.Flags[i] = (byte)(grid.Flags[i] & ~HighwayStage.PathGrid.Road | HighwayStage.PathGrid.Blocked | HighwayStage.PathGrid.Prefab);
         const int roadBlock = 16;
         int blocksAcross = (w + roadBlock - 1) / roadBlock;
         var hasRoadBlock = new bool[blocksAcross * blocksAcross];
@@ -999,7 +1031,8 @@ public static class WildernessStage
                 var path = new RoadPath(points, RoadType.Gravel, radius);
                 var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
                 var profile = HighwayStage.RwgProfile(world, line, true, grid, HighwayStage.GravelGrade, out bool drivable);
-                if (drivable && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile);
+                bool clear = ctx.Kept is null || !line.Any(p => ctx.Kept.Overlaps(TunnelBuffer.Expand(new GridRect((int)p.X, (int)p.Y, (int)p.X + 1, (int)p.Y + 1), bank)));
+                if (drivable && clear && !TunnelBuffer.CrossesRoad(ctx.TunnelAreas, line, radius)) laid = (points, path, line, profile);
                 else
                 {
                     tooSteep = true;

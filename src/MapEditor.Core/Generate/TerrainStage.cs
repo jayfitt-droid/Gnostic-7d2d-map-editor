@@ -1,3 +1,4 @@
+using System.Collections;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
@@ -102,13 +103,14 @@ public sealed class BiomeMaskRecord
     /// Puts back the cells inside <paramref name="area"/> (biome cells; null for all) that still hold what the mask set,
     /// so paint added since is kept. Returns the cells put back.
     /// </summary>
-    internal List<int> Revert(Grid<byte> indices, GridRect? area)
+    /// <param name="kept">The cells of the Keep areas. They stay, and so do their entries, for a later run without the areas.</param>
+    internal List<int> Revert(Grid<byte> indices, GridRect? area, BitArray? kept = null)
     {
         var back = new List<int>();
         foreach (var (cell, (old, set)) in _cells)
         {
             int x = cell % indices.Width, z = cell / indices.Width;
-            if (area is { } a && !a.Contains(x, z)) continue;
+            if (area is { } a && !a.Contains(x, z) || kept?[cell] == true) continue;
             if (indices.Data[cell] == set) indices.Data[cell] = old;
             back.Add(cell);
         }
@@ -335,23 +337,24 @@ public static class TerrainStage
         // A copy, so a run that fails leaves the caller's record as it was.
         var mask = previousMask?.Clone() ?? new BiomeMaskRecord();
         mask.SetGridSize(biomeGrid.Width, biomeGrid.Height);
+        var keptBiomes = kept?.BiomeCells(biomeGrid);
         if (biomesByHeight)
         {
             // Height bands replace mountain biome paint. Put back an older run's mountain paint first, so cells the
             // bands skip (under the sea, under towns, or outside the bands that are on) don't keep a stale colour.
             session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
-            mask.Revert(biomeGrid, area is null ? null : BiomeHeightStage.CellsIn(biomeGrid, cell, region));
+            mask.Revert(biomeGrid, area is null ? null : BiomeHeightStage.CellsIn(biomeGrid, cell, region), keptBiomes);
         }
         else
         {
             // Put back the last layout-mode run's mountain biome so reruns don't spread it.
             session.Touch(biomeGrid, new GridRect(0, 0, biomeGrid.Width, biomeGrid.Height), cell);
-            mask.Revert(biomeGrid, biomeArea);
+            mask.Revert(biomeGrid, biomeArea, keptBiomes);
             if (area is null && (replanBiomes is not null || oneBiome.HasValue))
             {
                 var planToPaint = replanBiomes is null ? null : TerrainBiomeStage.PlanFor(replanBiomes, biomeMode, options.Shape.Kind);
                 TerrainBiomeStage.Paint(world, session, planToPaint, oneBiome, replanBiomes?.Seed ?? 0,
-                    stamps, land, cancel: cancel);
+                    stamps, land, keptBiomes, cancel: cancel);
                 biomesPlanned = true;
             }
         }
@@ -474,7 +477,7 @@ public static class TerrainStage
                 cancel.ThrowIfCancellationRequested();
                 var (stamp, at, rule, biomeIndex) = draws[i];
                 if (rule.UseBiomeMask)
-                    PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask);
+                    PaintBiomeMask(biomeGrid, cell, stamp, at, rule.BiomeMaskMin, biomeIndex, biomeArea, mask, keptBiomes);
             }
         }
 
@@ -515,7 +518,7 @@ public static class TerrainStage
             // it is the ground that comes back when the group is removed.
             Erosion.Run(world, prefabs ?? PrefabLibrary.Empty, erosion, session, -1, region,
                 area is null ? 0 : Feather, progress is null ? null : new TerrainProgress(progress), cancel, storedPrefabs,
-                groupSites: false);
+                groupSites: false, kept);
             progress?.Report(1);
         }
         cancel.ThrowIfCancellationRequested();
@@ -750,7 +753,7 @@ public static class TerrainStage
 
     /// <summary>Paints the stamp's tile biome where the stamp's alpha is above the cut-off (StampManager.DrawBiomeStamp).</summary>
     private static void PaintBiomeMask(Grid<byte> grid, int cell, StampImage stamp, StampPlacement p, float cutoff, byte index,
-        GridRect? area, BiomeMaskRecord mask)
+        GridRect? area, BiomeMaskRecord mask, BitArray? kept)
     {
         var reach = StampOp.Reach(p, grid.Width * cell, grid.Height * cell);
         var cells = new GridRect(reach.X0 / cell, reach.Z0 / cell, (reach.X1 + cell - 1) / cell, (reach.Z1 + cell - 1) / cell)
@@ -798,7 +801,7 @@ public static class TerrainStage
                     float top = a00 + (a10 - a00) * fx, bottom = a01 + (a11 - a01) * fx;
                     alpha = top + (bottom - top) * fy;
                 }
-                if (alpha <= cutoff) continue;
+                if (alpha <= cutoff || kept?[i] == true) continue;
                 mask.Note(i, grid.Data[i], index);
                 grid.Data[i] = index;
             }

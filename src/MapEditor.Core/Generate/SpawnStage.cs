@@ -159,7 +159,7 @@ public static class SpawnStage
                 for (int i = 2; i < points.Count - 2 && world.Spawns.Count < max; i++)
                 {
                     int gx = (int)points[i][0], gz = (int)points[i][1];
-                    if ((uint)gx >= (uint)world.Size || (uint)gz >= (uint)world.Size || WetGround.At(world, gx, gz)) continue;
+                    if ((uint)gx >= (uint)world.Size || (uint)gz >= (uint)world.Size || WetGround.At(world, gx, gz) || region?.Contains(gx, gz) == true) continue;
                     string? biome = TownGenerator.BiomeTagAt(world, biomes, gx, gz);
                     if (!BiomeOk(biome)) continue;
                     int cell = cells.IndexOf(gx, gz);
@@ -186,7 +186,7 @@ public static class SpawnStage
                     int i = cx + cz * cells.Width;
                     if (cells.Town[i] || cells.Used[i]) continue;
                     int gx = cx * Cell + Cell / 2, gz = cz * Cell + Cell / 2;
-                    if (WetGround.At(world, gx, gz) || Radiated(world, gx, gz) || !BiomeOk(TownGenerator.BiomeTagAt(world, biomes, gx, gz))) continue;
+                    if (region?.Contains(gx, gz) == true || WetGround.At(world, gx, gz) || Radiated(world, gx, gz) || !BiomeOk(TownGenerator.BiomeTagAt(world, biomes, gx, gz))) continue;
                     var at = new Vector2(gx, gz);
                     float d = traders.Count == 0 ? Vector2.DistanceSquared(at, middle) : traders.Min(t => Vector2.DistanceSquared(t.Centre, at));
                     if (starter is not null && d >= StarterTrader.FarSpawn * StarterTrader.FarSpawn) continue;

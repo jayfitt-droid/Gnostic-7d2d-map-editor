@@ -22,24 +22,27 @@ public sealed class TownsDraft
     private readonly IReadOnlyList<PlannedTown> _towns;
     private readonly IReadOnlyList<PrefabInstance> _groups;
     private readonly TunnelRoom? _tunnels;
+    private readonly Func<int, int, bool>? _usable;
     private readonly GroundCopy _ground;
 
     /// <param name="groups">The prefabs of the POI groups planned with the towns.</param>
+    /// <param name="usable">Which cells of a town's land it can still use, or null for all.</param>
     internal TownsDraft(World world, GeneratorData data, IReadOnlyList<PlannedTown> towns, IReadOnlyList<PrefabInstance> groups,
-        TunnelRoom? tunnels = null)
+        TunnelRoom? tunnels = null, Func<int, int, bool>? usable = null)
     {
         _data = data;
         _towns = towns;
         _groups = groups;
         _tunnels = tunnels;
+        _usable = usable;
         _ground = new GroundCopy(world, towns.Where(t => HasOutskirts(t)).Select(t => LandOf(t.Site).Aggregate(t.Plan.Bounds, (r, c) => r.Union(c))), OutskirtDraft.Margin);
     }
 
-    internal static bool HasOutskirts(PlannedTown town) => town.Site.Land is not null && town.Plan.Tiles.Count > 0;
+    internal static bool HasOutskirts(PlannedTown town) => town.Site.Land is { Count: > 0 } && town.Plan.Tiles.Count > 0;
 
     /// <summary>The cells an organic town's outskirts may use, in metres.</summary>
-    internal static List<GridRect> LandOf(TownSite site) =>
-        [.. (site.Land ?? []).Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1).Scale(TownSiteStage.Cell))];
+    internal static List<GridRect> LandOf(TownSite site, Func<int, int, bool>? usable = null) =>
+        [.. (site.Land ?? []).Where(c => usable?.Invoke(c[0], c[1]) != false).Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1).Scale(TownSiteStage.Cell))];
 
     /// <summary>Tells <paramref name="planned"/> the outskirts of each organic town as they are ready. The world and the plans aren't changed.</summary>
     /// <exception cref="OperationCanceledException"/>
@@ -62,8 +65,10 @@ public sealed class TownsDraft
         }
         foreach (var town in _towns.Where(HasOutskirts))
         {
+            // Without land, the outskirts would take all the ground round the town.
+            if (LandOf(town.Site, _usable) is not { Count: > 0 } land) continue;
             if (OutskirtStage.Plan(world, _data.Prefabs, _data.Mixer, _data.Biomes, town.Plan.Township, town.Site.Seed,
-                    [.. town.Plan.Tiles.Select(t => t.Cells)], LandOf(town.Site), [], session, cancel, tunnels: _tunnels) is not { } plan) continue;
+                    [.. town.Plan.Tiles.Select(t => t.Cells)], land, [], session, cancel, tunnels: _tunnels) is not { } plan) continue;
             planned.Report((town, plan));
             OutskirtBuilder.Apply(world, _data.Prefabs, plan, session);
         }

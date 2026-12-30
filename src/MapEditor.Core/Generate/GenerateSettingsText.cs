@@ -156,6 +156,13 @@ public static class GenerateSettingsText
 
     public static string GroupPiecesMissing(string name) => $"{name} was skipped: none of its prefabs are available.";
 
+    /// <summary>What became of the planned towns that a Keep area drawn later is too close to.</summary>
+    public static IEnumerable<string> TownsNearKeepAreas(int skipped, int smaller)
+    {
+        if (skipped > 0) yield return $"{(skipped == 1 ? "1 planned town was" : $"{skipped:N0} planned towns were")} skipped: a Keep area is now too close.";
+        if (smaller > 0) yield return $"{(smaller == 1 ? "1 planned town was" : $"{smaller:N0} planned towns were")} made smaller: a Keep area is now too close.";
+    }
+
     /// <summary>A planned group that Build left out. <paramref name="reason"/> ends the sentence.</summary>
     public static string GroupSkipped(string name, string reason) => $"{name} was skipped: {reason}";
 

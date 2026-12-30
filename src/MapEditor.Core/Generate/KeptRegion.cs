@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Numerics;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
@@ -110,10 +111,13 @@ internal sealed class KeptRegion
         {
             var cells = site.TileCells.ToHashSet();
             var own = tiles.Where(t => cells.Contains(((t.X0 + t.X1) / 2 / TownSiteStage.Cell, (t.Z0 + t.Z1) / 2 / TownSiteStage.Cell)));
-            yield return Item.Of(site, [.. own, .. site.Outskirts is { } outskirts ? AreaOf(outskirts) : []], site.Outskirts is { } built ? [built.Ground, built.Tail ?? []] : []);
+            // Its land and not the box round that, as another town or a Keep area can lie in a corner of the box.
+            var land = site.Outskirts is null ? [] : site.Land is { Count: > 0 } ? TownsDraft.LandOf(site) : [site.Outskirts.Area];
+            yield return Item.Of(site, [.. own, .. land, .. Footprints(site.Outskirts?.Prefabs ?? [])],
+                site.Outskirts is { } built ? [built.Ground, built.Tail ?? []] : []);
         }
         foreach (var town in OutskirtStage.Standing(world, library, settings.DrawnOutskirts))
-            yield return Item.Of(town, [.. tiles.Where(town.Owns), .. AreaOf(town)], town.Ground, town.Tail ?? []);
+            yield return Item.Of(town, [.. tiles.Where(town.Owns), town.Area, .. Footprints(town.Prefabs)], town.Ground, town.Tail ?? []);
 
         foreach (var group in world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!))
             yield return Item.Of(group.Key, [.. PlacedGroupSites.For(world, library, group).Rectangles()], group.Key.GroundRecord);
@@ -154,8 +158,6 @@ internal sealed class KeptRegion
             yield return Item.Of(poi, footprints, poi.Ground, poi.Tail ?? []) with { Touching = () => footprints };
         }
 
-        GridRect[] AreaOf(TownOutskirts outskirts) => [outskirts.Area, .. Footprints(outskirts.Prefabs)];
-
         GridRect[] Footprints(List<PlacedPrefab> prefabs) =>
             [.. PlacedPrefab.FindMatches(world.Prefabs, prefabs).Select(m => PrefabPlacer.Footprint(world, m.Prefab, library))];
     }
@@ -177,12 +179,61 @@ internal sealed class KeptRegion
     private KeptDistance? _distances;
 
     /// <summary>1 in the areas, easing to 0 at <paramref name="reach"/> metres outside them (at most <see cref="KeptDistance.Reach"/>).</summary>
-    internal float ShareNear(int x, int z, int reach)
+    /// <param name="from">The metres outside them that it stays 1.</param>
+    internal float ShareNear(int x, int z, int reach, int from = 0)
     {
         if (Contains(x, z)) return 1;
         if (Distances.Nearest(x, z) is not var (nx, nz)) return 0;
-        float t = 1 - MathF.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z)) / reach;
-        return t <= 0 ? 0 : t * t * (3 - 2 * t);
+        float t = 1 - (MathF.Sqrt((nx - x) * (nx - x) + (nz - z) * (nz - z)) - from) / (reach - from);
+        return t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t);
+    }
+
+    /// <summary>
+    /// The cells of the biome map that stay: every one with a metre in the areas. The one source for all that paints biomes.
+    /// </summary>
+    internal BitArray BiomeCells(Grid<byte> biomes)
+    {
+        if (_biomeCells is { } found && found.Length == biomes.Data.Length) return found;
+        var cells = new BitArray(biomes.Data.Length);
+        int cell = Math.Max(1, _size / biomes.Width);
+        for (int b = 0; b < _blocks.Length; b++)
+        {
+            if (_blocks[b] is not { } rows) continue;
+            for (int i = 0; i < Block; i++)
+            {
+                int row = (b / _across * Block + i) / cell * biomes.Width;
+                if (row >= cells.Length) break;
+                for (ulong bits = rows[i]; bits != 0;)
+                {
+                    int x = (b % _across * Block + BitOperations.TrailingZeroCount(bits)) / cell;
+                    if (x < biomes.Width) cells[x + row] = true;
+                    // On to the first metre of the next biome cell.
+                    int next = (x + 1) * cell - b % _across * Block;
+                    bits = next >= Block ? 0 : bits & ulong.MaxValue << next;
+                }
+            }
+        }
+        return _biomeCells = cells;
+    }
+    private BitArray? _biomeCells;
+
+    /// <summary><paramref name="cells"/> of the biome map, which the caller protects already, with <see cref="BiomeCells"/>.</summary>
+    internal BitArray WithBiomeCells(BitArray? cells, Grid<byte> biomes)
+    {
+        var all = new BitArray(BiomeCells(biomes));
+        return cells is null ? all : all.Or(cells);
+    }
+
+    /// <summary>Whether more than half of <paramref name="rect"/> lies in the areas.</summary>
+    internal bool HoldsMostOf(GridRect rect)
+    {
+        long inside = 0;
+        for (int bz = rect.Z0 / Block; bz <= (rect.Z1 - 1) / Block; bz++)
+            for (int bx = rect.X0 / Block; bx <= (rect.X1 - 1) / Block; bx++)
+                if (_blocks[bx + bz * _across] is { } rows)
+                    for (int z = Math.Max(rect.Z0, bz * Block); z < Math.Min(rect.Z1, (bz + 1) * Block); z++)
+                        inside += BitOperations.PopCount(rows[z % Block] & Bits(rect, bx));
+        return inside * 2 > (long)(rect.X1 - rect.X0) * (rect.Z1 - rect.Z0);
     }
 
     /// <summary>The 64 m blocks with cells in the areas or in reach of <see cref="Distances"/>.</summary>
@@ -231,6 +282,42 @@ internal sealed class KeptRegion
             }
             open.AddRange(runs.Select(r => new GridRect(r.X0, z, r.X1, z + 1)));
         }
+    }
+
+    /// <summary>
+    /// Rectangles that hold all of the region in <paramref name="area"/>, made of 16 m squares, so there are few of them. What only has
+    /// to stay well away uses these.
+    /// </summary>
+    internal List<GridRect> Squares(GridRect area)
+    {
+        const int square = 16, across = Block / square;
+        area = area.Clamp(_size, _size);
+        var done = new List<GridRect>();
+        if (area.IsEmpty) return done;
+        var above = new Dictionary<(int X0, int X1), int>();
+        for (int z = area.Z0 / square; z <= (area.Z1 - 1) / square; z++)
+        {
+            var row = new Dictionary<(int X0, int X1), int>();
+            int start = -1, end = (area.X1 - 1) / square + 1;
+            for (int x = area.X0 / square; x <= end; x++)
+            {
+                bool kept = x < end && _blocks[x / across + z / across * _across] is not null
+                    && Overlaps(new GridRect(x, z, x + 1, z + 1).Scale(square));
+                if (kept && start < 0) start = x;
+                if (kept || start < 0) continue;
+                // The same run in the row before makes one rectangle with this one.
+                if (above.Remove((start, x), out int at)) done[at] = done[at] with { Z1 = (z + 1) * square };
+                else
+                {
+                    at = done.Count;
+                    done.Add(new GridRect(start, z, x, z + 1).Scale(square));
+                }
+                row[(start, x)] = at;
+                start = -1;
+            }
+            above = row;
+        }
+        return done;
     }
 
     /// <summary>A row from <paramref name="x0"/> to <paramref name="x1"/> in runs that lie in the region or outside it.</summary>
