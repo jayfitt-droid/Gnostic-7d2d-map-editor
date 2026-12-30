@@ -66,5 +66,5 @@ The spawn points that were already in the world stay and count toward the minimu
 ## Good to know
 
 - **Existing saves keep old chunks:** A save keeps the chunks it already made, so a new game shows all your changes. A chunk is a square of 16 by 16 m that the game uses to make and save the world.
-- **Do not run stage 1 on the whole map:** Running [Stage 1: Terrain](stage-1-terrain.md) on the whole map removes everything on it. A stage is one step in the **Generate** panel.
+- **Do not run stage 1 on the whole map:** Running [Stage 1: Terrain](stage-1-terrain.md) on the whole map removes everything on it, except in a [Keep area](generate.md#keep-areas). A stage is one step in the **Generate** panel.
 - **Missing prefabs:** Prefabs that are missing in your game folder show in **Validate**.

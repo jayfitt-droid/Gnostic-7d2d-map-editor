@@ -43,9 +43,9 @@ The map shows the new route while you drag. Release to keep it, or press **Esc**
 | **Replan** | Plans again with the same seed and the current settings. Drops roads you added or changed. |
 | **Re-roll** | Plans again with a new seed. Keeps roads you added or changed, and the roads they end on. |
 | **More actions > Clear plan** | Discards the plan. Built roads stay. |
-| **More actions > Remove all roads** | Removes this stage's roads and bridges, puts back the ground, and removes generated wilderness POIs and spawn points. |
+| **More actions > Remove all roads** | Removes this stage's roads and bridges, puts back the ground, and removes generated wilderness POIs and spawn points. What is in a [Keep area](generate.md#keep-areas) stays. |
 
-If you plan again after a build, the editor removes the generated highways, wilderness POIs and spawn points. It asks you first. **Ctrl+Z** puts them back.
+If you plan again after a build, the editor removes the generated highways, wilderness POIs and spawn points. It asks you first. **Ctrl+Z** puts them back. What is in a [Keep area](generate.md#keep-areas) stays, and new roads join the kept roads at its edge.
 
 When highways are removed, a POI that you placed or moved beside one keeps its level ground. The ground around the POI slopes to the restored ground. Other roads and ground you shaped yourself do not change, so a step can stay there. You can smooth it by hand.
 

@@ -65,6 +65,8 @@ You can run erosion across the entire map at once instead of brushing by hand.
 4. Set **Seed**. A seed controls random choices, so the same seed gives the same result.
 5. Click **Erode**.
 
+The ground in a [Keep area](generate.md#keep-areas) stays as it is.
+
 The editor shows the progress while it runs. Click **Cancel** during the run to restore the old ground. After it finishes, press **Ctrl+Z** to undo it.
 
 The dialog keeps your choices until you close the editor.
@@ -201,4 +203,5 @@ Importing a heightmap into a world that already has things on it changes them in
 - **Road plans:** Any road plan from [Stage 4: Highways](stage-4-highways.md) is cleared.
 - **Spawn points:** Spawn points placed by [Stage 6: Spawn points](stage-6-spawn-points.md) are removed. All other spawn points stay, including ones you moved or turned, and they adjust to the height of the new ground.
 - **Highways, wilderness POIs and bridges:** Highways, wilderness POIs and bridges stay. If you remove them later, the imported ground stays.
+- **Keep areas:** An import also replaces the ground in a [Keep area](generate.md#keep-areas). If the project has one, the editor asks you first.
 - **Undo:** **Undo** brings everything back.

@@ -9,7 +9,7 @@ In each biome, the stage first uses free 150 m cells far from towns. Each cell g
 1. Set how many POIs you want and how hard they should be in **Settings**.
 2. Click **Generate POIs**.
 
-Click **Re-roll** to place POIs again with a new seed. Choose **More actions > Remove all** to take out the POIs and gravel roads and put back the ground.
+Click **Re-roll** to place POIs again with a new seed. Choose **More actions > Remove all** to take out the POIs and gravel roads and put back the ground. What is in a [Keep area](generate.md#keep-areas) stays.
 
 To put a POI at an exact spot, use the **Prefabs** tool (**I**).
 

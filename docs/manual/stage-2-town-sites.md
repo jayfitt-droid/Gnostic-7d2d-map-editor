@@ -82,7 +82,7 @@ If you click **Plan towns** or **Re-roll** after building towns, the editor asks
 - Generated lakes, rivers, canyons and craters.
 - Highways, wilderness POIs and spawn points (where players start) from [The Generate panel](generate.md).
 
-Features you placed by hand stay. Press **Ctrl+Z** to put everything back.
+Features you placed by hand stay, and so does everything in a [Keep area](generate.md#keep-areas). Press **Ctrl+Z** to put everything back.
 
 ### Good to know: Plan again after a build
 
