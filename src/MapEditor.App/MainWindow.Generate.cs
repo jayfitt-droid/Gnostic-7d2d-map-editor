@@ -182,6 +182,7 @@ public partial class MainWindow
 
         _townCells = null;
         Map.InvalidateRegion(bounds);
+        _townTools.Refresh();
         SetStageStatus(GeneratorStage.Terrain, result.Summary, result.TownSummary);
         ShowRunStatus(result.Summary);
         // Town types follow the biome, so planned sites are planned again on the new biomes.
@@ -210,6 +211,7 @@ public partial class MainWindow
                 _projectSettings.Bridges, _projectSettings.Tunnels));
         if (!CanResumeWorldWork(world) || changed is not { } bounds) return;
         Map.InvalidateRegion(bounds);
+        _townTools.Refresh();
         _vm.Status = bounds.IsEmpty ? "Erosion left the ground unchanged." : "Eroded the whole map.";
     }
 

@@ -270,6 +270,10 @@ public static class TownGenerator
         return inBiome.OrderBy(Miss).ThenBy(t => t.IsRoadside ? 1 : 0).FirstOrDefault();
     }
 
+    /// <summary>The same for a box on the map: by the biome in its middle now, and the whole cells in it.</summary>
+    public static TownshipType? DefaultTownshipIn(World world, BiomeTable biomes, RwgMixer mixer, GridRect box) =>
+        DefaultTownship(mixer, BiomeTagAt(world, biomes, (box.X0 + box.X1) / 2, (box.Z0 + box.Z1) / 2), CellsIn(world, box).Count);
+
     // ---- planning ------------------------------------------------------------
 
     /// <summary>Plans a town in <paramref name="selection"/> (grid metres). Nothing in the world changes until <see cref="Apply"/>.</summary>
