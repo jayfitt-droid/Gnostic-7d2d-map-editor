@@ -117,6 +117,7 @@ You can change the plan before building:
 
 ### Good to know: Towns
 
+- **Automatic town type:** Until you select a type in **Township**, the editor picks one that suits the biome and the size of the rectangle. If you change the world before you build, for example with **Repaint biomes** or **Erode Whole Map**, the editor plans the town again and can pick another type. A type that you select stays.
 - **Plan warnings:** A warning about the plan appears above **Build**. If no town fits the rectangle, **Build** is grey.
 - **Another town or an asphalt road in the way:** You cannot draw a town over another town or an asphalt road. **Build** is grey, and the warning says what is in the way. Resize the rectangle, or draw a new one, so that it is clear of them. Gravel roads do not block a town.
 - **Road warnings:** Both warnings mean that no link road joins the town to a road. "No road within 2 km of the town" means that there is no road near enough to join. "No town exit faces a road within 2 km" means that there is a road near the town, but no exit points toward it. Click **Re-roll** to try other exits. For both warnings, you can draw a new rectangle, or build the town and draw a road to it with the **Road** tool.
