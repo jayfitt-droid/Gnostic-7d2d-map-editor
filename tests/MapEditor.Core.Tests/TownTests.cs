@@ -1059,6 +1059,27 @@ public sealed class TownTests
         Assert.Equal("burntforest", TownGenerator.BiomeTag("burnt_forest"));
     }
 
+    [Fact]
+    public void The_default_township_of_a_box_follows_a_repaint_of_its_biome_and_its_undo()
+    {
+        var world = TestWorlds.Flat(2048);
+        world.Biomes = new IndexedLayer(new Grid<byte>(256, 256), [BiomeLayout.DesertColor]);
+        var settings = new GeneratorSettings { BiomeMode = TerrainBiomeMode.OneBiome, OneBiomeColor = BiomeLayout.SnowColor };
+        var stages = new GeneratorStages(world, settings, new GeneratorData(StampLibrary.Empty, Mixer, Library, Biomes));
+        var box = new GridRect(600, 600, 1200, 1200);
+        string Default() => TownGenerator.DefaultTownshipIn(world, Biomes, Mixer, box)!.Name;
+        Assert.Equal("town", Default());
+
+        var undo = new UndoStack();
+        Assert.True(new EditRunner(undo).Run(world, "Repaint biomes", s => stages.RepaintBiomes(s, cancel: TestContext.Current.CancellationToken)));
+        Assert.Equal("roadside", Default()); // only the desert has towns here
+
+        undo.Undo();
+        Assert.Equal("town", Default());
+        undo.Redo();
+        Assert.Equal("roadside", Default());
+    }
+
     [Theory]
     [InlineData(0, 0)]
     [InlineData(74, 0)]

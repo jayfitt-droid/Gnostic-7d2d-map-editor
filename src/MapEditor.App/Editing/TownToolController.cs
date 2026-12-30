@@ -138,7 +138,6 @@ public sealed class TownToolController
                 _resize = Edges.None;
                 if (!e.DragThresholdPassed) break;
                 _selection = Resized(_resizeFrom, resizedEdges, grid, world.Size);
-                ChooseDefaultTownship(world, _selection.Value, TownGenerator.CellsIn(world, _selection.Value).Count);
                 Replan();
                 break;
             case ToolPhase.Down:
@@ -162,8 +161,7 @@ public sealed class TownToolController
                 _dragStart = null;
                 _drag = Rect(start, grid);
                 _selection = Snapped(start, grid, world.Size);
-                var cells = TownGenerator.CellsIn(world, _selection.Value);
-                if (cells.Count == 0)
+                if (TownGenerator.CellsIn(world, _selection.Value).Count == 0)
                 {
                     // Keep the red rectangle up so it is clear what was too small.
                     _selection = null;
@@ -172,7 +170,6 @@ public sealed class TownToolController
                     return;
                 }
                 _drag = null;
-                ChooseDefaultTownship(world, _selection.Value, cells.Count);
                 Replan();
                 break;
         }
@@ -294,11 +291,10 @@ public sealed class TownToolController
     /// Offers the township RWG would put here: allowed in the biome at the centre, sized for the selection. Once the
     /// user has picked a township themselves, their pick is kept.
     /// </summary>
-    private void ChooseDefaultTownship(World world, GridRect selection, int cells)
+    private void ChooseDefaultTownship(World world, GridRect selection)
     {
         if (_vm.TownshipPicked) return;
-        string? biome = TownGenerator.BiomeTagAt(world, _vm.Biomes, (selection.X0 + selection.X1) / 2, (selection.Z0 + selection.Z1) / 2);
-        if (TownGenerator.DefaultTownship(_vm.Mixer, biome, cells) is not { } choice) return;
+        if (TownGenerator.DefaultTownshipIn(world, _vm.Biomes, _vm.Mixer, selection) is not { } choice) return;
         _choosingDefault = true;
         try
         {
@@ -334,6 +330,8 @@ public sealed class TownToolController
         DropPlan();
         _offRoads.Clear();
         if (World is not { } world || _selection is not { } selection) { ShowPreview(); return; }
+        // Each time, as the biome under the box can have changed since it was drawn (#999).
+        ChooseDefaultTownship(world, selection);
         if (_vm.SelectedTownship is not { } township || Organic && OrganicTown.TownshipIn(world, _vm.Biomes, _vm.Mixer, selection) is null)
         {
             ShowPreview();
