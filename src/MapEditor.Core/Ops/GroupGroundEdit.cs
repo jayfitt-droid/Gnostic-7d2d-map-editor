@@ -238,6 +238,14 @@ internal sealed class GroupGroundEdit
         (generator is null ? [] : RoadLayers(generator.PlacedRoads, world, library).Concat(WildernessLayers(generator.PlacedWilderness, world, library)))
             .Concat(bridges is null ? [] : BridgeLayers(bridges, world, library));
 
+    /// <summary>Every record of the stages' output, the organic towns and the Bridge tool bridges.</summary>
+    internal static IEnumerable<byte[]> AllRecords(GeneratorSettings? generator, List<PlacedBridge>? bridges)
+    {
+        IEnumerable<IOrderedGround?> pieces = generator is null ? [] : [.. generator.PlacedRoads, .. generator.PlacedWilderness.Where(p => p.Drawn).SelectMany(p => new IOrderedGround?[] { p, p.Road }),
+            .. generator.Sites.Select(s => s.Outskirts), .. generator.DrawnOutskirts];
+        return pieces.OfType<IOrderedGround>().SelectMany(Read).Concat((bridges ?? []).SelectMany(b => b.Grounds)).Where(g => g.Length > 0);
+    }
+
     internal static IEnumerable<Layer> RoadLayers(List<HighwayRoad> roads, World world, PrefabLibrary library) =>
         roads.Select(road => new Layer(road.GroundOrder,
         () => Read(road), (grounds, session) =>

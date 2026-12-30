@@ -453,7 +453,7 @@ public static class BridgeTool
 
     /// <summary>Removes the bridge pieces and restores the ground under its footings and ramps where it still matches the record.</summary>
     public static void TakeDown(World world, PlacedBridge bridge, EditSession session) =>
-        TakeDown(world, bridge, session, GroundUnder(world, PrefabLibrary.Empty, session, PlacedGroupSites.Read(world)));
+        TakeDown(world, bridge, session, new GroundTakeDown(world, PrefabLibrary.Empty, session, PlacedGroupSites.Read(world), standing: null, kept: null));
 
     internal static void TakeDown(World world, PlacedBridge bridge, EditSession session, GroundTakeDown ground)
     {
@@ -541,16 +541,24 @@ public static class BridgeTool
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         session.TouchList(bridges, b => b.Clone(), bridge.Where.Rect.Clamp(world.Size, world.Size));
         var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
-        TakeDown(world, bridge, session, GroundUnder(world, library, session, groups.StandingSites, bridges, bridge, tunnels));
+        var ground = GroundUnder(world, library, session, groups.StandingSites, [bridge], bridges, stages, bridges, bridge, tunnels);
+        TakeDown(world, bridge, session, ground);
+        ground.Level();
         bridges.Remove(bridge);
         fill();
         groups.LevelAgain(session);
     }
 
-    // Prefabs beside a ramp don't keep their level ground yet (#975).
-    private static GroundTakeDown GroundUnder(World world, PrefabLibrary library, EditSession session, PlacedGroupSites sites,
-        List<PlacedBridge>? standing = null, PlacedBridge? after = null, List<PlacedTunnel>? tunnels = null) =>
-        new(world, library, session, sites, standing, kept: null, after, tunnels: tunnels);
+    // Call Level once they are down. leaving: the prefabs that go in the same edit, besides the bridges' own.
+    internal static GroundTakeDown GroundUnder(World world, PrefabLibrary library, EditSession session, PlacedGroupSites sites, IReadOnlyList<PlacedBridge> going,
+        List<PlacedBridge> bridges, GeneratorSettings? stages, List<PlacedBridge>? standing = null, PlacedBridge? after = null, List<PlacedTunnel>? tunnels = null,
+        KeptRegion? region = null, IReadOnlySet<PrefabInstance>? leaving = null)
+    {
+        var grounds = going.SelectMany(b => b.Grounds).ToList();
+        var prefabs = PlacedPrefab.FindMatches(world.Prefabs, going.SelectMany(b => b.Prefabs)).Select(m => m.Prefab).Concat(leaving ?? new HashSet<PrefabInstance>()).ToHashSet();
+        var kept = KeptGround.Find(world, library, grounds, prefabs, region, others: GroupGroundEdit.AllRecords(stages, bridges).Except(grounds));
+        return new(world, library, session, sites, standing, kept, after, region: region, tunnels: tunnels);
+    }
 
     private static Action FillAfterTakeDown(World world, List<PlacedBridge> bridges, EditSession session, GeneratorSettings? stages,
         StampLibrary? stamps, GroupGroundEdit groups) => stages is null || stamps is null
@@ -580,7 +588,9 @@ public static class BridgeTool
         var groups = AffectedGroups(world, library, [old]);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, generator, bridges));
         var fill = FillAfterTakeDown(world, bridges, session, generator, stamps, groups);
-        TakeDown(world, old, session, GroundUnder(world, library, session, groups.StandingSites, bridges, old, tunnels));
+        var ground = GroundUnder(world, library, session, groups.StandingSites, [old], bridges, generator, bridges, old, tunnels);
+        TakeDown(world, old, session, ground);
+        ground.Level();
         bridges.Remove(old);
         fill();
         groups.LevelAgain(session);
@@ -644,7 +654,7 @@ public static class BridgeTool
         var groups = AffectedGroups(world, library, bridges);
         groups.Lift(session, GroupGroundEdit.AllLayers(world, library, stages, bridges));
         var fill = FillAfterTakeDown(world, bridges, session, stages, stamps, groups);
-        var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites, tunnels: tunnels);
+        var taken = TakeDownAll(world, bridges, session, library, groups.StandingSites, tunnels: tunnels, stages: stages);
         fill();
         groups.LevelAgain(session);
         return taken;
@@ -652,14 +662,15 @@ public static class BridgeTool
 
     // region: the Keep areas with what stands in them. Its bridges stay up as they are: built again, a deck can get another height.
     internal static List<PlacedBridge> TakeDownAll(World world, List<PlacedBridge> bridges, EditSession session, PrefabLibrary library,
-        PlacedGroupSites sites, KeptRegion? region = null, List<PlacedTunnel>? tunnels = null)
+        PlacedGroupSites sites, KeptRegion? region = null, List<PlacedTunnel>? tunnels = null, GeneratorSettings? stages = null, IReadOnlySet<PrefabInstance>? leaving = null)
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
         var taken = bridges.Where(b => region?.Keeps(b) != true).ToList();
-        var ground = GroundUnder(world, library, session, sites, tunnels: tunnels);
+        var ground = GroundUnder(world, library, session, sites, taken, bridges, stages, tunnels: tunnels, region: region, leaving: leaving);
         // Newest first, so each puts back the ground it found.
         for (int i = taken.Count - 1; i >= 0; i--) TakeDown(world, taken[i], session, ground);
+        ground.Level();
         return taken;
     }
 
