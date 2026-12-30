@@ -3,6 +3,7 @@ using MapEditor.Core.GameData;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Outskirts;
+using System.Numerics;
 using System.Text.Json.Serialization;
 
 namespace MapEditor.Core.Generate;
@@ -129,6 +130,7 @@ public sealed class TownSite
 public sealed class TownCells
 {
     private readonly bool[] _valid;
+    private readonly bool[] _open;
     private readonly string?[] _biome;
 
     /// <summary>
@@ -139,12 +141,16 @@ public sealed class TownCells
     {
         if (sites.Count == 0) return this;
         var valid = (bool[])_valid.Clone();
+        var open = (bool[])_open.Clone();
         foreach (var (areas, gap) in sites)
             foreach (var (cx, cz) in Touched(areas))
+            {
+                if (Inside(cx, cz)) open[cx + cz * Width] = false;
                 for (int z = Math.Max(0, cz - gap); z <= Math.Min(Width - 1, cz + gap); z++)
                     for (int x = Math.Max(0, cx - gap); x <= Math.Min(Width - 1, cx + gap); x++)
                         valid[x + z * Width] = false;
-        return new(Width, valid, _biome);
+            }
+        return new(Width, valid, open, _biome);
     }
 
     /// <summary>
@@ -162,8 +168,10 @@ public sealed class TownCells
     {
         if (kept is null) return this;
         var valid = (bool[])_valid.Clone();
-        for (int i = 0; i < valid.Length; i++) valid[i] = valid[i] && ClearOf(kept, i % Width, i / Width);
-        return new(Width, valid, _biome);
+        var open = (bool[])_open.Clone();
+        for (int i = 0; i < valid.Length; i++)
+            if (open[i] && !ClearOf(kept, i % Width, i / Width)) valid[i] = open[i] = false;
+        return new(Width, valid, open, _biome);
     }
 
     /// <summary>The cells the areas reach into.</summary>
@@ -179,15 +187,23 @@ public sealed class TownCells
 
     public int Width { get; }
 
-    private TownCells(int width, bool[] valid, string?[] biome)
+    private TownCells(int width, bool[] valid, bool[] open, string?[] biome)
     {
         Width = width;
         _valid = valid;
+        _open = open;
         _biome = biome;
     }
 
     public bool Inside(int cx, int cz) => (uint)cx < (uint)Width && (uint)cz < (uint)Width;
     public bool IsValid(int cx, int cz) => Inside(cx, cz) && _valid[cx + cz * Width];
+
+    /// <summary>
+    /// Whether a road can cross the cell. That is less strict than <see cref="IsValid"/>: a road can cross a biome border
+    /// and the gap round a town. Water is not looked at, as it can lie beside the road.
+    /// </summary>
+    internal bool IsOpen(int cx, int cz) => Inside(cx, cz) && _open[cx + cz * Width];
+
     public string? Biome(int cx, int cz) => Inside(cx, cz) ? _biome[cx + cz * Width] : null;
 
     /// <summary>
@@ -201,10 +217,13 @@ public sealed class TownCells
     {
         int width = world.Size / TownSiteStage.Cell;
         var valid = new bool[width * width];
+        var open = new bool[width * width];
         var biome = new string?[width * width];
         int terrainTiles = world.Size / TerrainStage.TileSize;
         if (terrainPlan is not null && terrainPlan.Length != terrainTiles * terrainTiles) terrainPlan = null;
 
+        // Cells with something on them, and those with the gap round street tiles.
+        var occupied = new bool[width * width];
         var taken = new bool[width * width];
         foreach (var p in world.Prefabs)
         {
@@ -214,6 +233,8 @@ public sealed class TownCells
             for (int cz = Math.Max(0, f.Z0 / TownSiteStage.Cell - gap); cz <= Math.Min(width - 1, (f.Z1 - 1) / TownSiteStage.Cell + gap); cz++)
                 for (int cx = Math.Max(0, f.X0 / TownSiteStage.Cell - gap); cx <= Math.Min(width - 1, (f.X1 - 1) / TownSiteStage.Cell + gap); cx++)
                     taken[cx + cz * width] = true;
+            foreach (var (cx, cz) in Touched([f]))
+                if (cx < width && cz < width) occupied[cx + cz * width] = true;
         }
         if (tunnels is { Count: > 0 })
             foreach (var area in TunnelBuffer.AreasOf(tunnels))
@@ -222,7 +243,7 @@ public sealed class TownCells
                 if (f.IsEmpty) continue;
                 for (int cz = f.Z0 / TownSiteStage.Cell; cz <= (f.Z1 - 1) / TownSiteStage.Cell; cz++)
                     for (int cx = f.X0 / TownSiteStage.Cell; cx <= (f.X1 - 1) / TownSiteStage.Cell; cx++)
-                        taken[cx + cz * width] = true;
+                        taken[cx + cz * width] = occupied[cx + cz * width] = true;
             }
 
         var groupSites = PlacedGroupSites.Read(world, library);
@@ -238,6 +259,7 @@ public sealed class TownCells
                 int x0 = cx * TownSiteStage.Cell, z0 = cz * TownSiteStage.Cell;
                 var rect = new GridRect(x0, z0, x0 + TownSiteStage.Cell, z0 + TownSiteStage.Cell);
                 if (groupSites.Overlaps(rect)) continue;
+                open[i] = !occupied[i] && !HasRadiation(world, rect) && !Mountain(x0 + 75, z0 + 75);
                 if (b is not null)
                 {
                     // One biome under the whole cell.
@@ -253,18 +275,17 @@ public sealed class TownCells
                     }
                     biome[i] = Tag(mixed ? b.Indices[Math.Min((x0 + 75) / bs, b.Indices.Width - 1), Math.Min((z0 + 75) / bs, b.Indices.Height - 1)] : first);
                 }
-                if (taken[i] || WetGround.InTile(world, rect) || HasRadiation(world, rect)) continue;
-                int cxm = x0 + 75, czm = z0 + 75;
-                if (terrainPlan is not null)
-                {
-                    int tx = Math.Min(cxm / TerrainStage.TileSize, terrainTiles - 1), tz = Math.Min(czm / TerrainStage.TileSize, terrainTiles - 1);
-                    if (terrainPlan[tx + tz * terrainTiles] == TerrainType.Mountains) continue;
-                }
-                else if (Steep(world, cxm, czm)) continue;
-                valid[i] = true;
+                valid[i] = open[i] && !taken[i] && !WetGround.InTile(world, rect);
             }
         });
-        return new TownCells(width, valid, biome);
+        return new TownCells(width, valid, open, biome);
+
+        bool Mountain(int x, int z)
+        {
+            if (terrainPlan is null) return Steep(world, x, z);
+            int tx = Math.Min(x / TerrainStage.TileSize, terrainTiles - 1), tz = Math.Min(z / TerrainStage.TileSize, terrainTiles - 1);
+            return terrainPlan[tx + tz * terrainTiles] == TerrainType.Mountains;
+        }
     }
 
     internal static bool HasRadiation(World world, GridRect rect)
@@ -291,7 +312,19 @@ public sealed class TownCells
 }
 
 /// <summary>A town site and the town planned on it.</summary>
-public sealed record PlannedTown(TownSite Site, TownPlan Plan);
+public sealed record PlannedTown(TownSite Site, TownPlan Plan)
+{
+    /// <summary>
+    /// Saves the plan's outskirts and gateways with the site. They are the cells the town really takes, so later towns keep off
+    /// them and taking the town down finds all of it. Not for a preview, whose sites are the saved ones.
+    /// </summary>
+    internal void SaveReserve()
+    {
+        if (Plan.Tiles.Count == 0) return;
+        var core = Site.Core.ToHashSet();
+        Site.Reserve = [.. Plan.Tiles.Where(t => !core.Contains((t.Cx, t.Cz))).Select(t => new[] { t.Cx, t.Cz })];
+    }
+}
 
 /// <summary>What a planning run made and what it couldn't fit.</summary>
 public sealed record TownSiteResult(List<TownSite> Sites, List<string> Shortfalls)
@@ -538,7 +571,8 @@ public static class TownSiteStage
     }
 
     /// <summary>
-    /// Plans the towns on the sites, one after another, so each counts the street tiles and POIs of those before it.
+    /// Plans the towns on the sites, one after another, so each counts the street tiles and POIs of those before it. The sites
+    /// are not changed.
     /// </summary>
     public static List<PlannedTown> PlanTowns(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownCells cells,
         IReadOnlyList<TownSite> sites, CancellationToken cancel = default, TraderMode traders = TraderMode.RwgCaps,
@@ -549,6 +583,12 @@ public static class TownSiteStage
         var planned = new List<PrefabInstance>(plannedGroups ?? []);
         var result = new List<PlannedTown>();
         var earlier = new HashSet<(int, int)>();
+        // The other towns, for one without an open street: those in the world and the sites. A preview gets only the sites that
+        // aren't built, and Build can have cut a site at a Keep area by now, so only cells that can be used count.
+        List<Vector2>? standing = null;
+        IEnumerable<Vector2> TownsBut(TownSite site) => (standing ??= [.. HighwayStage.ReadTowns(world, library, mixer, []).Select(t => t.Centre)])
+            .Concat(sites.Where(s => s != site && !s.Built).Select(s => s.Core.Where(c => cells.IsValid(c.Cx, c.Cz)).ToList()).Where(c => c.Count > 0)
+                .Select(c => new Vector2((float)c.Average(p => p.Cx) + 0.5f, (float)c.Average(p => p.Cz) + 0.5f) * Cell));
         for (int i = 0; i < sites.Count; i++)
         {
             cancel.ThrowIfCancellationRequested();
@@ -578,15 +618,11 @@ public static class TownSiteStage
                 NoOutskirts = site.Exact,
                 Organic = site.Organic,
             };
-            var plan = TownGenerator.PlanCells(world, library, mixer, biomes, core, valid, options);
+            var plan = TownGenerator.PlanCells(world, library, mixer, biomes, core, valid, options,
+                c => cells.IsOpen(c.Cx, c.Cz) && !earlier.Contains(c) && !later.Contains(c), () => TownsBut(site));
             planned.AddRange(plan.Prefabs);
             earlier.UnionWith(plan.Tiles.Select(t => (t.Cx, t.Cz)));
             if (site.Land is { } land) earlier.UnionWith(land.Select(c => (c[0], c[1])));
-            // The plan's outskirts and gateways are the cells the town really takes, so later towns keep off them
-            // and taking the town down finds all of it.
-            var coreSet = core.ToHashSet();
-            if (plan.Tiles.Count > 0)
-                site.Reserve = [.. plan.Tiles.Select(t => (t.Cx, t.Cz)).Where(c => !coreSet.Contains(c)).Select(c => new[] { c.Item1, c.Item2 })];
             result.Add(new PlannedTown(site, plan));
         }
         return result;
@@ -645,6 +681,7 @@ public static class TownSiteStage
         {
             cancel.ThrowIfCancellationRequested();
             changed = changed.Union(TownGenerator.Apply(world, library, town.Plan, session));
+            town.SaveReserve();
             // Take-down must leave prefabs on any cells the plan skipped.
             var used = town.Plan.Tiles.Select(t => (t.Cx, t.Cz)).ToHashSet();
             if (used.Count > 0) town.Site.Cells.RemoveAll(c => !used.Contains((c[0], c[1])));

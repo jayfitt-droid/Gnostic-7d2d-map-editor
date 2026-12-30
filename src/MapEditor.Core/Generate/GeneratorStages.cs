@@ -400,7 +400,10 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var groups = PlanGroups(options, keep, kept, cancel);
         var plan = TownSiteStage.Plan(KeepOffGroups(cells, groups.Sites).KeepClear(kept), data.Mixer, options, keep, cancel)
             with { GroupSites = groups.Sites, GroupNotes = groups.Notes };
-        return new(plan, PlanTowns(cells, plan.Sites, options.Traders, groups.Sites, kept, cancel));
+        var towns = PlanTowns(cells, plan.Sites, options.Traders, groups.Sites, kept, cancel);
+        // These sites are new, or copies.
+        towns.ForEach(t => t.SaveReserve());
+        return new(plan, towns);
     }
 
     /// <summary>The Keep areas for a plan that is made outside an edit. <see cref="_kept"/> is that of the last edit.</summary>
@@ -488,7 +491,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         settings.GroupSites = [];
     }
 
-    /// <summary>Plans a preview on the given sites, beside the saved group sites, against the current world.</summary>
+    /// <summary>Plans a preview on the given sites, beside the saved group sites, against the current world. The sites are not changed.</summary>
     public List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TraderMode traders,
         CancellationToken cancel = default) => PlanTowns(cells, sites, traders, settings.GroupSites, KeptNow(), cancel);
 
@@ -600,7 +603,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         bool highwaysRanEmpty = settings.RanEmpty.Contains(GeneratorStage.Highways);
         var groups = LiftForTakeDown(GeneratorStage.Highways, session, takeBridges: true);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session, groups.StandingSites);
-        // Planning updates the reserved cells, and building trims the core to the cells used.
+        // Building saves the reserved cells and trims the core to the cells used.
         if (sites.Count > 0) session.TouchList(settings.Sites, s => s.Clone(), GridRect.Empty);
         if (_kept is not null) townNotes.AddRange(TrimSites(sites, _kept));
         int featuresInTheWay = 0, featuresOut = 0;
@@ -610,9 +613,9 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             .Where(areas => !GroupSiteStage.NearKept(_kept, areas)).SelectMany(areas => areas));
         // Features in the way come out before planning, so each town is planned on the ground as it was before them
         // and gets flat ground at that level.
-        bool TakeOutFeatures()
+        bool TakeOutFeatures(IEnumerable<PlannedTown> towns)
         {
-            var townCells = sites.SelectMany(s => s.AllCells).Concat(groupCells).ToHashSet();
+            var townCells = sites.SelectMany(s => s.AllCells).Concat(towns.SelectMany(t => t.Plan.Tiles).Select(t => (t.Cx, t.Cz))).Concat(groupCells).ToHashSet();
             var gone = TakingDown(FeatureStage.WithChains(settings.PlacedFeatures, settings.PlacedFeatures.Where(f => f.Drawn && f.Holds(townCells))));
             var inTheWay = gone.Where(f => f.Drawn && f.Holds(townCells)).ToList();
             featuresInTheWay += inTheWay.Count;
@@ -620,17 +623,15 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
             featuresOut += RemoveFeatures(session, gone, groups.StandingSites);
             return inTheWay.Count > 0;
         }
-        if (!_addOnly) TakeOutFeatures();
-        var reserves = sites.Select(s => s.Reserve).ToList();
+        if (!_addOnly) TakeOutFeatures([]);
         // A group that no longer fits doesn't keep a trader or a place from the towns.
         List<string> skipped = [];
         var ready = CheckGroups(groupSites, skipped);
         var towns = PlanTowns(cells, sites, options.Traders, ready, _kept, cancel);
         // Outskirts and gateways can take cells past the saved ones. A feature there comes out too, and the towns are
-        // planned again from the saved cells on the ground without it.
-        while (!_addOnly && TakeOutFeatures())
+        // planned again on the ground without it.
+        while (!_addOnly && TakeOutFeatures(towns))
         {
-            for (int i = 0; i < sites.Count; i++) sites[i].Reserve = reserves[i];
             skipped.Clear();
             ready = CheckGroups(groupSites, skipped);
             towns = PlanTowns(cells, sites, options.Traders, ready, _kept, cancel);
