@@ -82,6 +82,7 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_Length" xml:space="preserve"><value>{0:0} m long</value></data>
   <data name="Tunnel_Near" xml:space="preserve"><value>too close to a tunnel</value></data>
   <data name="Tunnel_NearBridge" xml:space="preserve"><value>The bridge is too close to a tunnel.</value></data>
+  <data name="Tunnel_NearFeature" xml:space="preserve"><value>The feature would be too close to a tunnel. Place it somewhere else, or delete the tunnel first.</value></data>
   <data name="Tunnel_NearGroup" xml:space="preserve"><value>The group is too close to a tunnel.</value></data>
   <data name="Tunnel_NearGroupSite" xml:space="preserve"><value>a tunnel is now too close to its site.</value></data>
   <data name="Tunnel_NearPaste" xml:space="preserve"><value>The paste is too close to a tunnel.</value></data>

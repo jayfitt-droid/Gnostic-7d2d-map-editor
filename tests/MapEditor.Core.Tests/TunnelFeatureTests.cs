@@ -10,7 +10,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
-/// <summary>A feature stays while the approach of a tunnel is on its ground, and waits while a tunnel is in its place (#1087).</summary>
+/// <summary>A feature stays while the approach of a tunnel is on its ground, and waits while a tunnel is in its place (#1087). None is placed by hand at a tunnel (#1102).</summary>
 public sealed class TunnelFeatureTests : IDisposable
 {
     private const int Size = 1024, Middle = Size / 2;
@@ -186,6 +186,79 @@ public sealed class TunnelFeatureTests : IDisposable
         StageRun<FeatureResult> run = null!;
         RunBothWays(s => run = _stages.Features(s, cancel: TestContext.Current.CancellationToken));
         return run;
+    }
+
+    // ---- placing by hand ----
+
+    private List<Feature> PlaceAtTunnel(EditSession session, FeatureKind kind, int x, int z, int radius, List<PlacedTunnel>? tunnels, int riverSegments = 0)
+    {
+        float scale = 2 * radius / 128f / FeatureStage.ScaleFactor;
+        var options = new FeatureOptions { Rows = [new() { Kind = kind, Count = 1, ScaleMin = scale, ScaleMax = scale }], LongRivers = riverSegments > 0, RiverSegments = riverSegments };
+        return FeatureStage.PlaceByHand(_world, kind, x, z, options, _settings.PlacedFeatures, _stamps, Mixer, _library, [], null, 40, 1, session,
+            stages: _settings, tunnels: tunnels);
+    }
+
+    private void AssertRefusedAtTunnel(Action<EditSession> place)
+    {
+        var before = Take();
+        string? undo = _undo.UndoName;
+        Assert.False(_edits.Run(_world, "Place feature", place));
+        Assert.Equal("The feature would be too close to a tunnel. Place it somewhere else, or delete the tunnel first.", Assert.IsType<EditRefusedException>(_error).Message);
+        AssertSame(before, Take());
+        Assert.Equal(undo, _undo.UndoName);
+    }
+
+    /// <summary>Whether the feature, with the water it can get, comes into the buffer of the tunnel.</summary>
+    private bool MeetsBuffer(PlacedTunnel tunnel, Feature f) => TunnelHold.Meets(Size, f, _stamps, [TunnelBuffer.Of(tunnel)], anyWater: true);
+
+    [Theory]
+    [InlineData(FeatureKind.Crater, 435)]
+    [InlineData(FeatureKind.Crater, 525)]
+    [InlineData(FeatureKind.Lake, 435)]
+    [InlineData(FeatureKind.Lake, 525)]
+    public void Placing_by_hand_is_refused_at_the_entrance_and_over_the_middle(FeatureKind kind, int z)
+    {
+        Tunnel();
+        AssertRefusedAtTunnel(s => PlaceAtTunnel(s, kind, Middle, z, 40, _tunnels));
+    }
+
+    /// <summary>No river fits on the cells of a tunnel's pieces, but the message must still name the tunnel.</summary>
+    [Fact]
+    public void A_long_river_that_starts_on_the_tunnel_is_refused_for_the_tunnel()
+    {
+        Tunnel();
+        Run(s => Assert.Empty(PlaceAtTunnel(s, FeatureKind.River, Middle, 525, 80, null, riverSegments: 2)));
+        AssertRefusedAtTunnel(s => PlaceAtTunnel(s, FeatureKind.River, Middle, 525, 80, _tunnels, riverSegments: 2));
+    }
+
+    [Theory]
+    [InlineData(FeatureKind.River, 800, 80, 2)]
+    [InlineData(FeatureKind.Lake, 800, 100, 1)]
+    public void A_long_river_is_refused_when_only_a_later_stamp_or_its_end_lake_reaches_the_tunnel(FeatureKind reaches, int z, int radius, int segments)
+    {
+        // The ground falls towards the tunnel, and the river runs down it.
+        for (int gz = 0; gz < Size; gz++) _world.Height.Row(gz).Fill(TerrainBrush.ToRaw(Base - 10 + gz / 50f));
+        var tunnel = Tunnel();
+        List<Feature> made = [];
+        Run(s => made = PlaceAtTunnel(s, FeatureKind.River, Middle, z, radius, null, segments));
+        Assert.False(MeetsBuffer(tunnel, made[0]));
+        Assert.Equal(reaches, made.First(f => MeetsBuffer(tunnel, f)).Kind);
+        _undo.Undo();
+        AssertRefusedAtTunnel(s => PlaceAtTunnel(s, FeatureKind.River, Middle, z, radius, _tunnels, segments));
+    }
+
+    [Theory]
+    [InlineData(380, 290, 150, true)]
+    [InlineData(150, 850, 100, false)]
+    public void Placing_by_hand_is_allowed_where_the_ground_of_the_feature_is_clear_of_the_tunnel(int x, int z, int radius, bool boxMeets)
+    {
+        var tunnel = Tunnel();
+        List<Feature> made = [];
+        RunBothWays(s => made = PlaceAtTunnel(s, FeatureKind.Crater, x, z, radius, _tunnels));
+        var crater = Assert.Single(made);
+        Assert.Equal(boxMeets, TunnelBuffer.Overlaps(tunnel, crater.Reach(Size)));
+        Assert.True(TunnelBuffer.DistanceSquared(TunnelBuffer.Of(tunnel), new(x, z, x + 1, z + 1)) > radius * radius);
+        Assert.Single(_settings.PlacedFeatures);
     }
 
     // ---- which features stay ----
