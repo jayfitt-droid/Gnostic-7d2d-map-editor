@@ -112,6 +112,7 @@ You can change the plan before building:
 | --- | --- | --- |
 | **Replace prefabs in the way** | Removes single POIs and other prefabs that are in the way of the new town. It never removes another town. | On |
 | **Street furniture and props** | Places street furniture and props in the town. | On |
+| **Avoid repeat POIs** | When off, a POI can be in the town more than once, as in the game. When on, the town uses a POI again only when no other POI fits. The copy then goes as far as possible from the others. | Off |
 | **Traders** | Places from 0 to 5 traders, if enough lots are big enough. The first trader goes nearest the middle, and the rest spread out. | 1 |
 | **Join exits to the nearest road** | Connects town exits to the nearest road. | On |
 | **Match** | Sets whose surface and width the joining roads take: **The road they join** or **The town's streets**. | **The road they join** |
@@ -122,6 +123,7 @@ You can change the plan before building:
 - **Plan warnings:** A warning about the plan appears above **Build**. If no town fits the rectangle, **Build** is grey.
 - **Another town or an asphalt road in the way:** You cannot draw a town over another town or an asphalt road. **Build** is grey, and the warning says what is in the way. Resize the rectangle, or draw a new one, so that it is clear of them. Gravel roads do not block a town.
 - **Road warnings:** Both warnings mean that no link road joins the town to a road. "No road within 2 km of the town" means that there is no road near enough to join. "No town exit faces a road within 2 km" means that there is a road near the town, but no exit points toward it. Click **Re-roll** to try other exits. For both warnings, you can draw a new rectangle, or build the town and draw a road to it with the **Road** tool.
+- **Repeated POIs:** With **Avoid repeat POIs** selected, the map card and the status text say how many POIs repeat. For example, a POI that is in the town three times counts as 2. In an organic town, the centre and the POIs around it count together. Traders and POIs in other towns do not count.
 - **Aligning against a road:** Hold **Alt** at the start of the drag to start the grid at the pointer. Use this to place a town close against a road.
 - **Space around street tiles and bridges:** The tool leaves at least 150 m between the new town and street tiles outside the rectangle. It also leaves out cells under a bridge from the **Bridge** tool. Both rules still apply with **Replace prefabs in the way** selected. The ramps of a bridge are asphalt roads, so a ramp in the rectangle makes **Build** grey.
 - **Mod street tiles:** Some street tiles from mods have a street that does not meet the middle of the tile's edge, so they cannot join the next tile. The editor does not use them in towns it makes. You can place them by hand.
