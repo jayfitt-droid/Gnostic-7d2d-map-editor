@@ -74,7 +74,7 @@ An orange ramp in the preview is steeper than 6% or does not reach the ground. I
 - **Change height:** Change **Deck height** to rebuild the bridge at that height.
 - **Remove a bridge:** Press **Del** to remove the bridge, its footings and its ramps, and put back the ground.
 
-Click **Rebuild all** to build every bridge again with the current rules as one undo step. The editor asks first because it works out each deck height again, so heights you set are lost. It also removes any bridge that no longer fits.
+Click **Rebuild all** to build every bridge again with the current rules as one undo step. The editor asks first because it works out each deck height again, so heights you set are lost. A bridge beside a tunnel keeps its height and ramp lengths if the tunnel leaves no room for new ones. **Rebuild all** also removes any bridge that no longer fits.
 
 ### Good to know: Bridges
 
