@@ -45,7 +45,9 @@ The map shows the new route while you drag. Release to keep it, or press **Esc**
 | **More actions > Clear plan** | Discards the plan. Built roads stay. |
 | **More actions > Remove all roads** | Removes this stage's roads and bridges, puts back the ground, and removes generated wilderness POIs and spawn points. What is in a [Keep area](generate.md#keep-areas) stays. |
 
-If you plan again after a build, the editor removes the generated highways, wilderness POIs and spawn points. It asks you first. **Ctrl+Z** puts them back. What is in a [Keep area](generate.md#keep-areas) stays, and new roads join the kept roads at its edge.
+If you plan again after a build, the editor removes the generated highways, wilderness POIs and spawn points. It asks you first. **Ctrl+Z** puts them back. Existing roads inside a [Keep area](generate.md#keep-areas) stay. New roads join them at the edge of the area.
+
+If a town in a Keep area has no road out, **Plan roads** looks for a way through the area from each blocked street. **Build roads** uses the same ways through. If you run **Highways** without a plan, it looks for the same ways out. If a road cannot reach the town, check **Messages**. If **Build roads** says a town could get a road, make a new road plan.
 
 When highways are removed, a POI that you placed or moved beside one keeps its level ground. The ground around the POI slopes to the restored ground. Other roads and ground you shaped yourself do not change, so a step can stay there. You can smooth it by hand.
 
