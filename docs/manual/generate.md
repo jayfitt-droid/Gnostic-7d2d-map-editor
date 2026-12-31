@@ -110,6 +110,7 @@ You can't start a new area inside another one, because the drag moves that area.
 - **Numbers:** What stays counts towards the numbers of its stage. For example, if you ask for 10 towns and 2 stay, the stage adds 8.
 - **Around an area:** New roads can cross the part of a kept river that is outside the area. They can also cross the ground beside a kept town.
 - **Roads that are missing:** Now and then, a town or POI loses its road at the edge of an area. The status line of the stage and the **Messages** panel say so. Draw the missing piece with the [**Road**](tools-roads-bridges-towns.md) tool. New terrain removes that piece again.
+- **Older road plans:** If a road plan is older than an area, the build leaves out the roads and bridges that the area is in the way of. Make a new road plan to join the towns again. If you added or changed one of them yourself, the build stops and tells you what to do.
 - **What stayed:** After a run, the status line of the stage says how many towns, roads and other things stayed.
 - **Tools:** The map tools still work inside an area. **Erode Whole Map** and **Repaint biomes** leave the areas alone.
 - **Import Heightmap:** An import replaces the ground inside the areas too. The editor warns you first.
