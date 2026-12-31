@@ -191,6 +191,6 @@ Clear **Show tips at startup** to stop it showing at start. You can open it agai
 
 **What's new in Gnostic** shows once after the first installation or an update with new features. When it shows, the quick tip waits for the next start, and **Show tips at startup** does not change this.
 
-It has **Open Back Up World...**, **Full release notes** (which opens the browser) and **Continue**. Open it again with **Help > What's new**.
+It has **Full release notes** (which opens the browser) and **Continue**. Open it again with **Help > What's new**.
 
 Use **Help > User manual** to open this manual for your version of the editor. Use **Help > About** to see the version, and press **Ctrl+C** there to copy it.
