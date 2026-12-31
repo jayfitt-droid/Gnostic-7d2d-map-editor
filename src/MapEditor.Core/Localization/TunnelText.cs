@@ -1,3 +1,4 @@
+using MapEditor.Core.Messages;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -11,7 +12,42 @@ public static class TunnelText
     /// <summary>The name of the edit in the history.</summary>
     public static string Delete => LocalizedText.Shared.Get("Tunnel_Delete");
 
-    public static string Deleted => LocalizedText.Shared.Get("Tunnel_DeletedSolid");
+    public static string DeleteCaption => LocalizedText.Shared.Get("Tunnel_DeleteCaption");
+
+    public static string OpenCutting => LocalizedText.Shared.Get("Tunnel_OpenCutting");
+
+    public static string SolidGround => LocalizedText.Shared.Get("Tunnel_SolidGround");
+
+    /// <summary>The question before a tunnel is deleted. With a <paramref name="problem"/> it can only become solid ground.</summary>
+    public static MessageBoxContent DeleteQuestion(TunnelOpenProblem? problem)
+    {
+        var text = LocalizedText.Shared;
+        string solid = text.Get("Tunnel_SolidGroundHelp");
+        return new(text.Get("Tunnel_DeleteQuestion"), text.Get("Tunnel_DeleteUndo"))
+        {
+            Box = problem is null ? "" : Blocked(problem),
+            Body = problem is null ? text.Get("Tunnel_OpenCuttingHelp") + "\n" + solid : solid,
+        };
+    }
+
+    /// <summary>Why a tunnel can't become an open cutting.</summary>
+    public static string Blocked(TunnelOpenProblem problem)
+    {
+        var text = LocalizedText.Shared;
+        return text.Format("Tunnel_Blocked", problem.Reason switch
+        {
+            TunnelOpenRefusal.Prefab => text.Format("Tunnel_BlockedByPrefab", problem.Prefab),
+            TunnelOpenRefusal.PoiGroup => text.Get("Tunnel_BlockedByGroup"),
+            TunnelOpenRefusal.Town => text.Get("Tunnel_BlockedByTown"),
+            TunnelOpenRefusal.Bridge => text.Get("Tunnel_BlockedByBridge"),
+            TunnelOpenRefusal.Road => text.Get("Tunnel_BlockedByRoad"),
+            TunnelOpenRefusal.Tunnel => text.Get("Tunnel_BlockedByTunnel"),
+            _ => text.Get("Tunnel_BlockedByWater"),
+        });
+    }
+
+    /// <summary>The status note after a delete.</summary>
+    public static string Deleted(bool open) => LocalizedText.Shared.Get(open ? "Tunnel_DeletedOpen" : "Tunnel_DeletedSolid");
 
     /// <summary>The status note for the tunnels a stage or an import took down. Starts with a space; empty for none.</summary>
     public static string TakenDown(int count) => count == 0 ? "" : " " + LocalizedText.Shared.Plural("Tunnel_TakenDown", count);

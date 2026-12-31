@@ -188,6 +188,7 @@ public partial class MainWindow : Window
         _prefabTools.Bridges = CurrentBridges;
         _prefabTools.TownPois = Map.TownPois = CurrentTownPois;
         _prefabTools.TunnelProject = () => (_projectSettings.Tunnels, _projectSettings.Bridges, _projectSettings.Generator);
+        _prefabTools.AskDeleteTunnel = AskDeleteTunnel;
         _prefabTools.BridgeAt = _bridgeTools.BridgeAt;
         _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges, () => _projectSettings.Tunnels);
         Map.ToolInput += _multiSelect.OnToolInput;
@@ -1543,6 +1544,17 @@ public partial class MainWindow : Window
         // The dialog lets the window run on: the world may have changed, or work may have started.
         if (answer == MessageBoxResult.OK && ReferenceEquals(world, _world) && !RefuseWhileBusy()) _bridgeTools.RebuildAll();
         Map.Focus();
+    }
+
+    /// <summary>Cancel has the focus: a held Enter can't delete the tunnel.</summary>
+    private bool? AskDeleteTunnel(TunnelOpenProblem? problem)
+    {
+        var answer = ThemedMessageBox.Show(this, TunnelText.DeleteQuestion(problem), TunnelText.DeleteCaption,
+            problem is null ? MessageBoxButton.YesNoCancel : MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+            problem is null ? [TunnelText.OpenCutting, TunnelText.SolidGround, "Cancel"] : [TunnelText.SolidGround, "Cancel"],
+            defaultResult: MessageBoxResult.Cancel);
+        Map.Focus();
+        return answer == MessageBoxResult.Cancel || RefuseWhileBusy() ? null : answer == MessageBoxResult.Yes;
     }
 
     /// <summary>Screen readers read Town's warning when it changes.</summary>
