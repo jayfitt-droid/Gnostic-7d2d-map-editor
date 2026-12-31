@@ -26,7 +26,7 @@ With **Select** (**V**), you can inspect and edit a single POI, trader, street t
 - **Remove:** Press **Del**.
 - **Copy:** Press **Ctrl+C**.
 
-When you select a POI, its info card shows its picture, tier, footprint, facing (the icon points where the front faces), position, tags and zoning. The buttons on the card let you turn, raise, lower, replace and delete the POI.
+When you select a POI, its info card shows its picture, tier, footprint, facing (the icon points where the front faces), position, tags and zoning. The buttons on the card let you turn, raise, lower, replace and delete the POI. If the town has more than one of the POI, the card says how many, for example **This town has 3 of this POI.**
 
 When you select a spawn point, the status bar shows its position and direction.
 
@@ -160,6 +160,7 @@ The tool panel has two settings:
 - A POI placed in a street-tile lot faces the street. Press **Q** or **E** to turn it to another side, including while you drag. It stays in the lot and keeps its turn if you drag it to another lot.
 - If the POI does not fit after a turn, the status bar says so. If it does not fit a new lot with its current turn, it turns to face the street there.
 - A prefab placed next to a road takes the height of the road. The road does not change.
+- If the town already has the POI, the map marks its copies there in pink with a white ring, and a label below the POI and the map card say how many there are, for example **Already in this town: 2**. This also works while you drag a POI. It is only a warning, so you can still place the POI. Traders, street tiles and small parts do not count.
 
 ### Sections in the prefab list
 

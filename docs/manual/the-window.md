@@ -86,15 +86,18 @@ Use **View > Map Card** to turn the map card on or off in both themes. It is on 
 | **Dead ends** | Unconnected street tile exits. | Off |
 | **Town districts** | Street tiles of built towns coloured by district. | Off |
 | **POI tiers** | POIs coloured by difficulty tier (0 to 5). | Off |
+| **Repeat POIs** | POIs that are in the same town more than once, marked in pink. | Off |
 | **Dim the map (prefabs stand out)** | Dims the map so prefabs stand out. | Off |
 
-The editor remembers **Dead ends**, **Town districts** and **POI tiers**.
+The editor remembers **Dead ends**, **Town districts**, **POI tiers** and **Repeat POIs**.
 
 **Dead ends** marks exits of street tiles with no road or street tile in front of them, and exits that face the closed side of the next street tile. It does not mark airport tiles, runways, taxiways, or exits inside their own placed POI group (a set of prefabs placed as one piece). It updates after each edit, so you see dead ends before you validate.
 
 **Town districts** uses grey for no known district. The **Districts** legend lists the districts on the map, and districts with the same colour share a row.
 
 **POI tiers** runs from 0 (easiest) to 5 (hardest), with grey for no known tier. The legend shows a bar and a count for each tier, where the longest bar is the most common tier. Its header shows the total.
+
+**Repeat POIs** marks every copy of a POI that its town has more than once. In an organic town, the centre and the POIs around it count together. Traders, street tiles, small parts and pieces of bridges and tunnels do not count. Copies in other towns or outside towns do not count either. The marks also show when **Prefabs (POIs)** is off.
 
 ## Read the messages
 
