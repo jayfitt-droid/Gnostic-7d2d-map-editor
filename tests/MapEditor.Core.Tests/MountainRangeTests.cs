@@ -178,8 +178,8 @@ public sealed class MountainRangeTests
         for (int i = 0; i < outline.Tiles.Length; i++)
         {
             var (area, interior) = outline.Tiles[i];
-            var distances = Assert.IsType<float[]>(protection.Distances[i].Roads);
-            Assert.Null(protection.Distances[i].Other);
+            var distances = Assert.IsType<float[]>(protection.Distances(i).Roads);
+            Assert.Null(protection.Distances(i).Other);
             for (int z = area.Z0; z < area.Z1; z += 5)
                 for (int x = area.X0; x < area.X1; x += 5)
                 {

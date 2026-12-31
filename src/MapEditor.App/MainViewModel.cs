@@ -373,14 +373,22 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMountainRangeRoadWarning))] private string _mountainRangeRoadWarning = "";
     public bool HasMountainRangeRoadWarning => MountainRangeRoadWarning.Length > 0;
 
+    /// <summary>Whether a painted road goes right through the traced area. Only then there is a choice for it, and a basin has none.</summary>
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMountainRangeRoadChoice), nameof(HasMountainRangeTunnelNote))] private bool _mountainRangeCrossesRoad;
+    public bool HasMountainRangeRoadChoice => MountainRangeCrossesRoad && MountainRangeHeight > 0;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMountainRangeTunnelNote))] private string _mountainRangeTunnelNote = "";
+    public bool HasMountainRangeTunnelNote => HasMountainRangeRoadChoice && MountainRangeTunnelNote.Length > 0;
+
     private static readonly MountainRangeSettings DefaultMountainRange = new();
     [ObservableProperty] private MountainRangeType _mountainRangeType = DefaultMountainRange.Type;
     [ObservableProperty] private MountainRangeFoothills _mountainRangeFoothills = DefaultMountainRange.Foothills;
-    [ObservableProperty] private int _mountainRangeHeight = DefaultMountainRange.Height;
+    [ObservableProperty, NotifyPropertyChangedFor(nameof(HasMountainRangeRoadChoice), nameof(HasMountainRangeTunnelNote))]
+    private int _mountainRangeHeight = DefaultMountainRange.Height;
     [ObservableProperty] private int _mountainRangeSlopeWidth = DefaultMountainRange.SlopeWidth;
     [ObservableProperty] private int _mountainRangeRidgeSpacing = DefaultMountainRange.RidgeSpacing;
     [ObservableProperty] private int _mountainRangeRoughness = DefaultMountainRange.Roughness;
     [ObservableProperty] private int _mountainRangeCraggyPeaks = DefaultMountainRange.CraggyPeaks;
+    [ObservableProperty] private MountainRangeRoads _mountainRangeRoads;
     [ObservableProperty] private int _mountainRangeRoadSideSlope = DefaultMountainRange.RoadSideSlope;
     [ObservableProperty] private int _mountainRangeSeed = DefaultMountainRange.Seed;
     [ObservableProperty] private double _flattenHeight = 40;

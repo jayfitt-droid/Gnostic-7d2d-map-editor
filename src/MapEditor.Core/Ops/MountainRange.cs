@@ -8,6 +8,8 @@ namespace MapEditor.Core.Ops;
 
 public enum MountainRangeType { Mountains, Hills, Highland }
 public enum MountainRangeFoothills { Gentle, Steep, RockSteps, Mixed }
+/// <summary>What happens to a painted road that goes through the range.</summary>
+public enum MountainRangeRoads { KeepGap, MakeTunnels }
 
 public sealed record MountainRangeSettings(MountainRangeType Type = MountainRangeType.Mountains,
     MountainRangeFoothills Foothills = MountainRangeFoothills.Gentle, int Height = 150, int SlopeWidth = 250,
@@ -41,15 +43,31 @@ public static partial class MountainRange
         internal GridRect Bounds { get; }
         internal DistanceTile[] Tiles { get; }
         internal Dictionary<(int X, int Z), int> TileIndices { get; }
+
+        /// <summary>The distance from a cell inside the outline to the nearest one outside, in metres. 0 outside.</summary>
+        internal float DistanceAt(int x, int z) =>
+            Bounds.Contains(x, z) && TileIndices.TryGetValue(TileKey(x, z), out int tile) ? Tiles[tile].Cells[TileIndex(x, z)] : 0;
     }
 
     public sealed class ProtectedOutline
     {
-        internal ProtectedOutline(Outline outline, (float[]? Roads, float[]? Other)[] distances) =>
-            (Outline, Distances) = (outline, distances);
+        private readonly float[]?[] _roads, _other;
+        private readonly float[]?[]? _tunnels;
+
+        internal ProtectedOutline(Outline outline, float[]?[] roads, float[]?[] other, float[]?[]? tunnels) =>
+            (Outline, _roads, _other, _tunnels) = (outline, roads, other, tunnels);
 
         public Outline Outline { get; }
-        internal (float[]? Roads, float[]? Other)[] Distances { get; }
+
+        /// <summary>
+        /// The distances of a tile's cells to protected ground. Those to standing tunnels only count for a basin, which would uncover
+        /// them. A mountain may rise over a tunnel, and the road paint in front of its openings keeps them open.
+        /// </summary>
+        internal (float[]? Roads, float[]? Other, float[]? Tunnels) Distances(int tile) => (_roads[tile], _other[tile], _tunnels?[tile]);
+
+        /// <summary>The same with the distances to other road paint.</summary>
+        internal ProtectedOutline WithRoads(World world, Grid<byte> roads, CancellationToken cancel) =>
+            new(Outline, MeasureDistances(world, roads, null, null, Outline, cancel), _other, _tunnels);
     }
 
     public sealed class Delta
@@ -70,9 +88,10 @@ public static partial class MountainRange
     public sealed class HeightPatch
     {
         private readonly Dictionary<(int X, int Z), ushort[]> _heights;
+        private readonly IReadOnlySet<(int X, int Z)>? _hiddenRoads;
 
-        internal HeightPatch(GridRect bounds, Dictionary<(int, int), ushort[]> heights, GridRect[] changedTiles) =>
-            (Bounds, _heights, ChangedTiles) = (bounds, heights, changedTiles);
+        internal HeightPatch(GridRect bounds, Dictionary<(int, int), ushort[]> heights, GridRect[] changedTiles, IReadOnlySet<(int X, int Z)>? hiddenRoads = null) =>
+            (Bounds, _heights, ChangedTiles, _hiddenRoads) = (bounds, heights, changedTiles, hiddenRoads);
 
         public GridRect Bounds { get; }
         public IReadOnlyList<GridRect> ChangedTiles { get; }
@@ -80,6 +99,36 @@ public static partial class MountainRange
 
         public ushort ReadHeight(Grid<ushort> height, int x, int z) =>
             Bounds.Contains(x, z) && _heights.TryGetValue(TileKey(x, z), out var tile) ? tile[TileIndex(x, z)] : height[x, z];
+
+        internal bool HidesRoads => _hiddenRoads is { Count: > 0 };
+
+        /// <summary>Whether a cell loses its road paint, because the road runs through a tunnel there.</summary>
+        internal bool HidesRoad(int x, int z) => _hiddenRoads?.Contains((x, z)) == true;
+
+        /// <summary>The same patch, changed to what a copy of the world has now.</summary>
+        /// <param name="session">The edit that changed the copy.</param>
+        internal HeightPatch With(World changed, EditSession session, IReadOnlySet<(int X, int Z)> hiddenRoads)
+        {
+            var heights = new Dictionary<(int X, int Z), ushort[]>(_heights);
+            var tiles = ChangedTiles.ToDictionary(t => TileKey(t.X0, t.Z0));
+            foreach (var tile in session.Touched.Where(t => ReferenceEquals(t.Source, changed.Height)))
+            {
+                var area = tile.Cells;
+                var key = TileKey(area.X0, area.Z0);
+                if (!tile.Differs)
+                {
+                    // A way in took off all that the range had put there.
+                    heights.Remove(key);
+                    tiles.Remove(key);
+                    continue;
+                }
+                var cells = heights[key] = new ushort[TileCells];
+                for (int z = area.Z0; z < area.Z1; z++)
+                    changed.Height.Row(z)[area.X0..area.X1].CopyTo(cells.AsSpan(TileIndex(area.X0, z)));
+                tiles[key] = area;
+            }
+            return new(tiles.Values.Aggregate(Bounds, (all, t) => all.Union(t)), heights, [.. tiles.Values], hiddenRoads);
+        }
 
         /// <summary>Counts active planned routes whose line crosses ground changed by at least one metre.</summary>
         public int CountCoveredRoads(Grid<ushort> height, RoadPlan? plan, CancellationToken cancel = default)
@@ -291,8 +340,14 @@ public static partial class MountainRange
         IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null, IReadOnlyList<PrefabInstance>? prefabs = null,
         CancellationToken cancel = default)
     {
-        var footprints = new ErosionFootprints(world, library, prefabs ?? world.ShownPrefabs, storedPrefabs, cancel);
-        return new ProtectedOutline(outline, MeasureProtection(world, footprints, outline, cancel));
+        prefabs ??= world.ShownPrefabs;
+        PrefabInstance[] pieces = [.. prefabs.Where(p => TunnelPrefabs.IsPiece(p.Name))];
+        if (pieces.Length > 0) prefabs = [.. prefabs.Where(p => !TunnelPrefabs.IsPiece(p.Name))];
+        var footprints = new ErosionFootprints(world, library, prefabs, storedPrefabs, cancel);
+        return new ProtectedOutline(outline, MeasureDistances(world, world.Roads, null, null, outline, cancel),
+            MeasureDistances(world, null, world.Water, footprints, outline, cancel),
+            pieces.Length == 0 ? null : MeasureDistances(world, null, null,
+                new ErosionFootprints(world, library, pieces, storedPrefabs, cancel, groupSites: false), outline, cancel));
     }
 
     public static HeightPatch Prepare(World world, PrefabLibrary library, Delta delta,
@@ -328,7 +383,7 @@ public static partial class MountainRange
         {
             var area = delta.Outline.Tiles[i].Area;
             var metres = delta.Tiles[i];
-            var (roads, other) = protection.Distances[i];
+            var (roads, other, tunnels) = protection.Distances(i);
             Span<ushort> heights = stackalloc ushort[TileCells];
             bool changed = false;
             for (int z = area.Z0; z < area.Z1; z++)
@@ -340,9 +395,12 @@ public static partial class MountainRange
                     int cell = start + x;
                     ushort current = source[x];
                     float change = metres[cell];
-                    if (change != 0 && (roads is not null || other is not null))
-                        change = LimitProtectedDelta(change, roads?[cell] ?? float.PositiveInfinity,
-                            other?[cell] ?? float.PositiveInfinity, delta.RoadGrade, x, z);
+                    if (change != 0 && (roads is not null || other is not null || tunnels is not null))
+                    {
+                        float distance = other?[cell] ?? float.PositiveInfinity;
+                        if (change < 0 && tunnels is not null) distance = Math.Min(distance, tunnels[cell]);
+                        change = LimitProtectedDelta(change, roads?[cell] ?? float.PositiveInfinity, distance, delta.RoadGrade, x, z);
+                    }
                     int adjustment = (int)MathF.Round(change * 257);
                     // A positive adjustment can only raise the ground, including dry ground at sea level.
                     ushort target = adjustment < 0

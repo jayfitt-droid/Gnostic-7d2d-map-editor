@@ -18,10 +18,11 @@ public static partial class MountainRange
     private const int ProtectionReach = MaximumShoulder + (int)((MountainRangeSettings.MaxHeight + ProtectionBlend) / ProtectionSlope) + 1;
     private const int ProtectionBlockSize = 8 * TileSize;
 
-    private static (float[]? Roads, float[]? Other)[] MeasureProtection(World world, ErosionFootprints footprints, Outline outline,
+    /// <summary>For each outline tile, how far its cells are from the nearest cell of the given roads, water and footprints. Null where none is near.</summary>
+    private static float[]?[] MeasureDistances(World world, Grid<byte>? roads, Grid<byte>? water, ErosionFootprints? footprints, Outline outline,
         CancellationToken cancel)
     {
-        var distances = new (float[]? Roads, float[]? Other)[outline.Tiles.Length];
+        var distances = new float[]?[outline.Tiles.Length];
         // Only visit blocks that contain outline tiles. Read a halo large enough to include every seed that
         // can affect the output, then discard the scratch grids and retain only distances in outline tiles.
         var blocks = Enumerable.Range(0, outline.Tiles.Length).GroupBy(i =>
@@ -37,8 +38,8 @@ public static partial class MountainRange
             var source = new GridRect(target.X0 - ProtectionReach, target.Z0 - ProtectionReach,
                 target.X1 + ProtectionReach, target.Z1 + ProtectionReach).Clamp(world.Size, world.Size);
             // Resolve prefab footprints on one thread before reading the grids in parallel.
-            var nearby = footprints.In(source).ToArray();
-            if (nearby.Length != 0 || world.Roads is not null || world.Water is not null)
+            var nearby = footprints?.In(source).ToArray() ?? [];
+            if (nearby.Length != 0 || roads is not null || water is not null)
                 work.Add((block, target, source, nearby));
         }
 
@@ -49,18 +50,16 @@ public static partial class MountainRange
             try
             {
                 var seeds = buffer.AsSpan(0, width * rows);
-                if (ErosionProtection.MarkProtectedCells(world.Height, world.Roads, null, block.Source, null, seeds))
-                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, true, cancel);
-                if (ErosionProtection.MarkProtectedCells(world.Height, null, world.Water, block.Source, block.Footprints, seeds))
-                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, false, cancel);
+                if (ErosionProtection.MarkProtectedCells(world.Height, roads, water, block.Source, block.Footprints, seeds))
+                    MeasureProtectionBlock(outline, distances, block.Tiles, block.Target, block.Source, seeds, cancel);
             }
             finally { ArrayPool<byte>.Shared.Return(buffer); }
         });
         return distances;
     }
 
-    private static void MeasureProtectionBlock(Outline outline, (float[]? Roads, float[]? Other)[] distances, IEnumerable<int> tiles,
-        GridRect target, GridRect source, ReadOnlySpan<byte> seeds, bool roads, CancellationToken cancel)
+    private static void MeasureProtectionBlock(Outline outline, float[]?[] distances, IEnumerable<int> tiles,
+        GridRect target, GridRect source, ReadOnlySpan<byte> seeds, CancellationToken cancel)
     {
         int width = source.X1 - source.X0, rows = source.Z1 - source.Z0;
         int left = target.X0 - source.X0, right = target.X1 - source.X0, columns = right - left;
@@ -118,7 +117,7 @@ public static partial class MountainRange
                     foreach (int index in indices)
                     {
                         var (tile, interior) = outline.Tiles[index];
-                        ref var output = ref (roads ? ref distances[index].Roads : ref distances[index].Other);
+                        ref var output = ref distances[index];
                         cell = TileIndex(x, tile.Z0);
                         for (int z = tile.Z0; z < tile.Z1; z++, cell += TileSize)
                         {

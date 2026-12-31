@@ -163,7 +163,7 @@ public sealed class MapRenderer
                     r *= light; g *= light; b *= light;
                 }
 
-                if (roads is not null && RoadAt(roads, frozenRoads, roadSamples, x, z, step, size) is var road and not RoadType.None)
+                if (roads is not null && RoadAt(roads, frozenRoads, heightPreview, roadSamples, x, z, step, size) is var road and not RoadType.None)
                 {
                     Blend(ref r, ref g, ref b, RoadColour(road), 0.9f);
                 }
@@ -209,9 +209,10 @@ public sealed class MapRenderer
     }
 
     /// <summary>Road under a pixel; at coarse levels any road in the pixel's block counts, so roads stay visible.</summary>
-    private static RoadType RoadAt(Grid<byte> roads, FrozenGrid<byte>? frozen, Span<byte> samples, int x, int z, int step, int size)
+    private static RoadType RoadAt(Grid<byte> roads, FrozenGrid<byte>? frozen, MountainRange.HeightPatch? preview, Span<byte> samples,
+        int x, int z, int step, int size)
     {
-        if (step == 1) return (RoadType)ReadCell(roads, frozen, x, z);
+        if (step == 1) return preview?.HidesRoad(x, z) == true ? RoadType.None : (RoadType)ReadCell(roads, frozen, x, z);
         int zEnd = Math.Max(z - step + 1, 0);
         int xEnd = Math.Min(x + step, size);
         var best = RoadType.None;
@@ -220,7 +221,9 @@ public sealed class MapRenderer
             var row = frozen is null ? roads.Row(zz)[x..xEnd] : samples[..(xEnd - x)];
             frozen?.CopyRowSegment(x, zz, row);
             int i = row.IndexOfAnyExcept((byte)0);
-            if (i < 0) continue;
+            if (preview?.HidesRoads == true)
+                while (i >= 0 && i < row.Length && (row[i] == 0 || preview.HidesRoad(x + i, zz))) i++;
+            if (i < 0 || i >= row.Length) continue;
             var found = (RoadType)row[i];
             if (found == RoadType.Asphalt) return found;
             if (best == RoadType.None) best = found;

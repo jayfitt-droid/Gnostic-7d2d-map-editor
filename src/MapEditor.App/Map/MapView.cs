@@ -38,6 +38,7 @@ public sealed partial class MapView : FrameworkElement
 
     private MapRenderer? _renderer;
     private volatile MountainRange.HeightPatch? _mountainRangePreview;
+    private IReadOnlyList<TunnelOutline> _mountainRangeTunnels = [];
     private IReadOnlyList<Point>? _mountainRangeTrace;
     private bool _mountainRangeTraceClosed;
     private double _scale = 1;
@@ -915,6 +916,7 @@ public sealed partial class MapView : FrameworkElement
         DrawTownPreview(dc);
         DrawPrefabLegends(dc);
         DrawRoadPlan(dc);
+        DrawTunnels(dc, visible, _mountainRangeTunnels, null);
         if (_mountainRangeTrace is { Count: > 1 } trace)
         {
             var path = TraceGeometry(trace, _mountainRangeTraceClosed);
@@ -1629,8 +1631,10 @@ public sealed partial class MapView : FrameworkElement
         InvalidateVisual();
     }
 
-    internal void ShowMountainRangePreview(MountainRange.HeightPatch? preview)
+    /// <param name="tunnels">The tunnels that Build makes too.</param>
+    internal void ShowMountainRangePreview(MountainRange.HeightPatch? preview, IReadOnlyList<TunnelOutline>? tunnels = null)
     {
+        _mountainRangeTunnels = tunnels ?? [];
         if (ReferenceEquals(preview, _mountainRangePreview)) return;
         var previous = _mountainRangePreview;
         _mountainRangePreview = preview;
@@ -1843,7 +1847,7 @@ public sealed partial class MapView : FrameworkElement
             else _overlay.Outline(Rect.Inflate(s, 3, 3), TraderColour, HaloColour); // keep them findable when zoomed out
         }
         _overlay.End(dc, RenderSize);
-        DrawTunnels(dc, visible);
+        DrawTunnels(dc, visible, _tunnels.Outlines, _selectedTunnel);
 
         if (_hoverPrefab is { } hover && !ReferenceEquals(hover, _selectedPrefab) && !Hidden(hover))
         {
@@ -1859,20 +1863,20 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
-    private void DrawTunnels(DrawingContext dc, Rect visible)
+    private void DrawTunnels(DrawingContext dc, Rect visible, IReadOnlyList<TunnelOutline> tunnels, PlacedTunnel? selectedTunnel)
     {
-        if (_tunnels.Outlines.Count == 0) return;
+        if (tunnels.Count == 0) return;
         int size = _renderer!.World.Size;
         Point Screen(System.Numerics.Vector2 p) => MapToScreen(new Point(p.X, size - p.Y));
         // A portal's bar is wider than the road, and never very short on screen.
         double reach = TunnelLook.MinBar / _scale;
         var shown = Rect.Inflate(visible, reach, reach);
         TunnelOutline? selected = null;
-        foreach (var tunnel in _tunnels.Outlines)
+        foreach (var tunnel in tunnels)
         {
             var b = tunnel.Bounds;
             if (!shown.IntersectsWith(new Rect(b.X0, size - b.Z1, b.X1 - b.X0, b.Z1 - b.Z0))) continue;
-            if (ReferenceEquals(tunnel.Tunnel, _selectedTunnel)) selected = tunnel;
+            if (ReferenceEquals(tunnel.Tunnel, selectedTunnel)) selected = tunnel;
             else TunnelDrawing.Draw(dc, tunnel, selected: false, Screen);
         }
         if (selected is null) return;

@@ -74,6 +74,8 @@ public static class TunnelTakeDown
             var buried = road.Where(c => World.HeightToMetres(world.Height[c.X, c.Z]) - World.HeightToMetres(c.Was) > RisenOver)
                 .Select(c => (c.X, c.Z)).ToList();
             RemovePaint(world, buried, session);
+            // A generated road couldn't take its paint away later where the ground is higher than it left it, even by a little.
+            if (!goes) RemovePaint(world, UnderNewerGround(world, generator, [record]), session);
         }
         ground.Level();
     }
@@ -107,7 +109,7 @@ public static class TunnelTakeDown
 
     /// <summary>
     /// The painted cells of <paramref name="records"/> where a mountain was raised over the generated road later. The road's own record
-    /// leaves ground alone that has changed since, with its paint, so the paint would stay on top of the mountain.
+    /// leaves ground alone that has changed since, with its paint, so the paint would stay on the mountain, even at its foot.
     /// </summary>
     private static List<(int X, int Z)> UnderNewerGround(World world, GeneratorSettings? generator, IReadOnlyList<byte[]> records)
     {
@@ -120,7 +122,7 @@ public static class TunnelTakeDown
                     levels[key] = Math.Max(height.After, levels.GetValueOrDefault(key));
         return [.. records.SelectMany(GroundRecord.ReadRuns).SelectMany(run => Enumerable.Range(run.X0, run.Count).Select(x => (X: x, run.Z))).Distinct()
             .Where(c => RoadPaint.IsRoad(roads[c.X, c.Z]) && levels.TryGetValue(c.X + c.Z * world.Size, out int level)
-                && World.HeightToMetres(world.Height[c.X, c.Z]) - World.HeightToMetres((ushort)level) > RisenOver)];
+                && world.Height[c.X, c.Z] > level)];
     }
 
     /// <summary>

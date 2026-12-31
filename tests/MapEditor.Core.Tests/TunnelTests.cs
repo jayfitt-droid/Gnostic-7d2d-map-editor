@@ -716,13 +716,24 @@ public sealed class TunnelTests : IDisposable
     }
 
     [Fact]
-    public void Another_road_beside_the_cutting_refuses_the_tunnel()
+    public void Another_road_beside_the_cutting_keeps_its_ground()
     {
         var (world, road) = Blocks((40, 100, 8), (100, 200, 40));
         for (int z = 40; z < 100; z++)
             for (int x = 264; x < Size; x++) world.Height[x, z] = TerrainBrush.ToRaw(Base + Math.Min(20, 8 + 1.5f * (x - 263)));
         for (int z = 0; z < Size; z++)
             for (int x = 276; x < 282; x++) world.Roads![x, z] = (byte)RoadType.Gravel;
+        var before = world.Height.Clone();
+        var tunnel = TunnelTool.Add(world, PrefabLibrary.Empty, [], PlanOne(world, road), new EditSession("T", world));
+        Assert.True(TunnelBuffer.Overlaps(tunnel, new(276, 40, 282, 100)));
+        for (int z = 0; z < Size; z++)
+        {
+            Assert.True(before.Row(z)[276..282].SequenceEqual(world.Height.Row(z)[276..282]));
+            Assert.All(world.Roads!.Row(z)[276..282].ToArray(), p => Assert.Equal((byte)RoadType.Gravel, p));
+        }
+        // 10 m from the pieces is too close.
+        for (int z = 140; z < 150; z++) world.Roads![272, z] = (byte)RoadType.Gravel;
+        before.Data.CopyTo(world.Height.Data, 0);
         Assert.Equal(TunnelRefusal.OverlapsRoad, PlanOne(world, road).Refusal);
     }
 

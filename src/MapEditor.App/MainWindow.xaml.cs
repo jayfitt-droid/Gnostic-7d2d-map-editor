@@ -173,6 +173,7 @@ public partial class MainWindow : Window
         {
             StoredPrefabs = () => _projectSettings.PrefabFacts,
             CurrentRoadPlan = () => _projectSettings.Generator?.RoadPlan,
+            TunnelProject = () => (_projectSettings.Tunnels, _projectSettings.Bridges, _projectSettings.Generator),
         };
         InitializeTours();
         _genTools = new GenerateToolController(Map, _vm);
@@ -1231,6 +1232,9 @@ public partial class MainWindow : Window
             case nameof(MainViewModel.MountainRangeRoadWarning):
                 AnnounceMountainRangeRoadWarning();
                 break;
+            case nameof(MainViewModel.MountainRangeTunnelNote):
+                AnnounceMountainRangeTunnelNote();
+                break;
             case nameof(MainViewModel.SelectedTool):
                 _mountainRangeTools.Cancel(showStatus: true);
                 _tools.EndStroke();
@@ -1549,6 +1553,12 @@ public partial class MainWindow : Window
     {
         if (_vm.HasMountainRangeRoadWarning)
             UIElementAutomationPeer.CreatePeerForElement(MountainRangeRoadWarningText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+    });
+
+    private void AnnounceMountainRangeTunnelNote() => Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+    {
+        if (_vm.HasMountainRangeTunnelNote)
+            UIElementAutomationPeer.CreatePeerForElement(MountainRangeTunnelNoteText)?.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
     });
 
     /// <summary>Enter in the deck height box applies it and hands the keyboard back to the map.</summary>
