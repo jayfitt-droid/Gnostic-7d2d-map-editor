@@ -123,7 +123,7 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 | **Ridge spacing** | Distance between ridges in a mountain range, from 100 to 2000 m. | 400 m |
 | **Roughness** | Amount of small detail, from 0 to 100. | 35 |
 | **Craggy peaks** | How sharp the peaks are, from 0 to 100. | 35 |
-| **Where a road goes through** | Shows only when a road on the map crosses the traced area and **Height** is above 0. **Keep a gap** leaves the road open to the sky. **Make a tunnel** puts the mountain over the road, with a tunnel through it. | **Keep a gap** |
+| **Where a road goes through** | Shows only when a road on the map crosses the traced area and **Height** is above 0. **Keep a gap** leaves the road open to the sky. **Make a tunnel** puts the mountain over the road, with a tunnel through it. See [Mountain tunnels](#mountain-tunnels). | **Keep a gap** |
 | **Side slope** | How steep the ground can be beside built roads, from 33° to 75°. Choose a higher value for a narrower pass. | 33° |
 | **Seed** and **Re-roll** | Controls random variation. Click **Re-roll** for a new seed. | 1 |
 
@@ -131,14 +131,32 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 
 - **Outline:** The range adds to the existing ground and leaves the traced outline at its old height.
 - **Protected ground:** Ground under roads, bridges, prefabs and water keeps its height, and so does the whole site of a placed POI group. Only a road with a tunnel goes under the range. A range slopes down to that ground, while a basin slopes up to it.
-- **Planned roads:** The preview warns you if the range raises or lowers the ground under a planned road by at least 1 m. Your plan stays as it is, and **Build roads** lays the routes over the new ground. To leave a gap for the roads, use **Build roads** before you build the range. The same applies to tunnels.
+- **Planned roads:** The preview warns you if the range raises or lowers the ground under a planned road by at least 1 m. Your plan stays as it is, and **Build roads** lays the routes over the new ground. To get a gap or a tunnel for the roads, use **Build roads** before you build the range.
 - **Side slope:** This setting applies only beside roads that are already built. Ground beside bridges, prefabs, group sites and water always has a gentle slope, also when a road is near.
-- **Tunnels:** With **Make a tunnel**, the preview shows each tunnel as a dashed line, and the panel shows how many there are. A tunnel has rock walls, a concrete frame at each end and 6 m of room above the road. It has no lights. **Build** makes the range and its tunnels as one undo step.
-- **Places that keep a gap:** A tunnel needs at least 9 m of mountain above the road. The panel shows how many places keep a gap, and why. For example, the tunnel would be too short, a road ends, joins another road or changes its surface inside the area, or something else is too close. Roads wider than 24 m can't get a tunnel. Other roads, POIs and street tiles must be at least 10 m from the tunnel.
-- **Long tunnels:** In a straight tunnel of about 100 m or more, the game shows a wall of rock ahead. It moves back as you get closer, so you can drive on.
-- **Remove a tunnel:** Click it with **Select** and press **Delete**. The mountain closes, and the road ends there.
-- **Share a map with tunnels:** An export puts the tunnel files in `LocalPrefabs`, outside the world folder. Use [Package maps](backups-and-sharing.md#package-maps-as-a-mod) to share the map, so that players get these files too.
 - **Basin depth limit:** A basin does not go below 5 m. Its bottom rounds off near that height.
+
+## Mountain tunnels
+
+The **Mountain range** tool can put a mountain over a road and make a tunnel for the road. The tunnel has rock walls, a concrete frame at each end and 6 m of room above the road. It has no lights.
+
+<img src="../images/manual/mountain-tunnel.png" alt="A finished tunnel under a mountain, selected on the map, with its size on the map card" width="1000">
+
+**A:** The size, surface and steepest slope of the selected tunnel. **B:** One end of the tunnel. **C:** The label of the selected tunnel. A tunnel that isn't selected has white lines.
+
+1. Make sure that the road is already built. A planned road can't get a tunnel.
+2. Click **Mountain range** or press **X**.
+3. Trace an area that the road crosses from one side to the other. The preview appears.
+4. Under **Where a road goes through**, choose **Make a tunnel**. Dashed lines show each tunnel, and the panel shows how many there are.
+5. Click **Build** or press **Enter**. The editor makes the range and its tunnels as one undo step.
+
+To see the size of a finished tunnel, click it with **Select** (**V**). To remove it, press **Del**. The mountain closes, and the road ends there.
+
+### Good to know: Mountain tunnels
+
+- **Places that keep a gap:** The panel shows how many places keep a gap, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
+- **Room for a tunnel:** A tunnel needs at least 9 m of mountain above the road. Other roads, POIs and street tiles must be at least 10 m from it. Roads wider than 24 m can't get a tunnel.
+- **Long tunnels:** In a straight tunnel of about 100 m or more, the game shows a wall of rock ahead. It moves back as you get closer, so you can drive on.
+- **Share a map with tunnels:** An export puts the tunnel files in `LocalPrefabs`, outside the world folder. Use [Package maps](backups-and-sharing.md#package-maps-as-a-mod) to share the map, so that players get these files too.
 
 ## Paint biome
 
