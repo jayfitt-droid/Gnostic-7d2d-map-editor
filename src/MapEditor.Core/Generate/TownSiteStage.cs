@@ -248,8 +248,8 @@ public sealed class TownCells
             {
                 var f = area.Clamp(world.Size, world.Size);
                 if (f.IsEmpty) continue;
-                for (int cz = f.Z0 / TownSiteStage.Cell; cz <= (f.Z1 - 1) / TownSiteStage.Cell; cz++)
-                    for (int cx = f.X0 / TownSiteStage.Cell; cx <= (f.X1 - 1) / TownSiteStage.Cell; cx++)
+                for (int cz = f.Z0 / TownSiteStage.Cell; cz <= Math.Min(width - 1, (f.Z1 - 1) / TownSiteStage.Cell); cz++)
+                    for (int cx = f.X0 / TownSiteStage.Cell; cx <= Math.Min(width - 1, (f.X1 - 1) / TownSiteStage.Cell); cx++)
                         taken[cx + cz * width] = occupied[cx + cz * width] = true;
             }
 

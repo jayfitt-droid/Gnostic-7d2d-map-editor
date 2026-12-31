@@ -752,6 +752,22 @@ public sealed partial class TunnelBufferTests
         Assert.Equal((byte)RoadType.None, world.Roads[500, 525]);
     }
 
+    /// <summary>The cells are whole, so a strip at the north and the east edge of the map has none.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_tunnel_at_the_strip_without_town_cells_blocks_only_the_cells_beside_it(bool east)
+    {
+        const int cells = Size / TownSiteStage.Cell, edge = cells * TownSiteStage.Cell;
+        TunnelPoint At(int along) => east ? new(edge, along, Base) : new(along, edge, Base);
+        var tunnel = new PlacedTunnel { Line = [At(470), At(580)], Width = 6, InsideHeight = 6, Surface = RoadType.Gravel,
+            Start = new(east, 480, 1, 10), End = new(east, 570, -1, 100) };
+        Assert.Contains(TunnelBuffer.AreasOf([tunnel]), a => (east ? a.X1 : a.Z1) > edge + 1);
+        var built = TownCells.Build(TestWorlds.Flat(Size, Base), BiomeTable.Vanilla, Library, null, tunnels: [tunnel]);
+        Assert.False(east ? built.IsValid(cells - 1, 3) : built.IsValid(3, cells - 1));
+        for (int i = 0; i < cells; i++) Assert.True(east ? built.IsValid(0, i) : built.IsValid(i, 0));
+    }
+
     [Fact]
     public void BuildingLater_TownCells_and_TownObstacles_use_buffer_margin()
     {
