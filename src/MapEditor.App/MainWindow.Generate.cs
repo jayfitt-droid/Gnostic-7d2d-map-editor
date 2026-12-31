@@ -371,7 +371,8 @@ public partial class MainWindow
             {
                 NoteGeneratorState(session);
                 made = FeatureStage.PlaceByHand(world, kind, x, z, gen.Features, gen.PlacedFeatures, stamps, mixer, library, StagesFor(world, gen).AllSites(),
-                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset, gen, _projectSettings.Bridges);
+                    gen.TerrainPlan, gen.Terrain.BaseHeight, Random.Shared.Next(1, 1_000_000), session, gen.GroundOffset, gen, _projectSettings.Bridges,
+                    _projectSettings.Tunnels);
                 if (made.Any(f => f.Drawn)) GeneratorStages.ClearRoadPlan(gen, session);
             }))
             return;

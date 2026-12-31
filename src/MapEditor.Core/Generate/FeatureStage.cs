@@ -2,6 +2,7 @@ using System.Runtime.CompilerServices;
 using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -408,13 +409,15 @@ public static class FeatureStage
 
     /// <summary>
     /// Places one feature by hand at (<paramref name="x"/>, <paramref name="z"/>) and presses it in. With long
-    /// rivers on, a river runs downhill from there. Nothing is checked: hand placement may go anywhere.
+    /// rivers on, a river runs downhill from there. It is refused on a placed POI group and at one of the
+    /// <paramref name="tunnels"/> (#1102); apart from that, hand placement may go anywhere.
     /// <paramref name="stages"/> and <paramref name="bridges"/> hold what may stand on the feature's ground or on the
     /// ground of a placed POI group: their ground records follow the ground.
     /// </summary>
     public static List<Feature> PlaceByHand(World world, FeatureKind kind, float x, float z, FeatureOptions options, List<Feature> features,
         StampLibrary stamps, RwgMixer mixer, PrefabLibrary library, IEnumerable<TownSite> sites, TerrainType[]? terrainPlan, float baseHeight,
-        int seed, EditSession session, int groundOffset = 0, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null)
+        int seed, EditSession session, int groundOffset = 0, GeneratorSettings? stages = null, List<PlacedBridge>? bridges = null,
+        IReadOnlyList<PlacedTunnel>? tunnels = null)
     {
         var names = stamps.WithPrefix(StampPrefix(kind));
         if (names.Count == 0) throw new EditRefusedException($"No {StampPrefix(kind)} stamps in the game's Data/Stamps. Check the game folder.");
@@ -436,6 +439,10 @@ public static class FeatureStage
             f.WaterLevel = WaterLevelFor(world, f, stamp, options, baseHeight, [], LakeLevel(groundOffset));
             made = [f];
         }
+        // A tunnel's pieces take their cells, so a long river that starts on one comes back empty.
+        if (made.Any(f => ReachesTunnel(tunnels, world.Size, f, stamps))
+            || made.Count == 0 && TunnelBuffer.Contains(TunnelBuffer.AreasOf(tunnels), (int)x, (int)z))
+            throw new EditRefusedException(LocalizedText.Shared.Get("Tunnel_NearFeature"));
         var groupSites = PlacedGroupSites.Read(world, library);
         if (made.Count == 0) return made;
         if (made.Any(f => groupSites.Overlaps(f.Reach(world.Size))))
