@@ -3,6 +3,7 @@ using System.Numerics;
 using System.Text.Json.Serialization;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 using MapEditor.Core.Outskirts;
@@ -144,6 +145,15 @@ public static partial class HighwayStage
 
     /// <summary>Straight run out of a town exit before the route may turn, so the road meets the street square.</summary>
     private const float Lead = 30;
+    private const int EdgeCells = 3;
+
+    private static bool InsideRoadGrid(int x, int z, int width) =>
+        x >= EdgeCells && z >= EdgeCells && x < width - EdgeCells && z < width - EdgeCells;
+
+    private static float MaxRoadStep(bool country) => country ? 12 : 11;
+
+    private static float RoadHeightCost(float rise, bool country) =>
+        (country ? rise : MathF.Max(0, rise - 0.5f) * 3) * 0.2f;
 
     // ---- the towns, read from the street tiles in the world ----
 
@@ -213,6 +223,8 @@ public static partial class HighwayStage
 
         /// <summary>No road can leave here: there is no room for a straight lead beside a Keep area.</summary>
         internal bool IsClosed { get; set; }
+
+        internal bool CountryOnly { get; set; }
 
         /// <summary>How far ahead a road from here has its paint. An organic town's own street ends at the exit.</summary>
         internal float RoadAhead => End is null ? 1 : Lead / 2;
@@ -595,7 +607,7 @@ public static partial class HighwayStage
                         Height[i] = wl + 1;
                     }
                     // Keep clear of the map's very edge, as RWG does.
-                    if (cx < 3 || cz < 3 || cx >= w - 3 || cz >= w - 3) Flags[i] |= Blocked;
+                    if (!InsideRoadGrid(cx, cz, w)) Flags[i] |= Blocked;
                     // Low-frequency noise, so a re-roll bends whole stretches of road rather than making them weave.
                     float n = noise.Fbm(x / 900f, z / 900f, 3);
                     Wiggle[i] = 1 + wiggle * (n + 1) / 2;
@@ -738,7 +750,7 @@ public static partial class HighwayStage
             if (_kept is null || !exit.EndsKeptRoad && _kept.DistanceTo((int)exit.LeadPoint.X, (int)exit.LeadPoint.Y) > RoadReach(false) + Step) return;
             float[] lengths = !exit.EndsKeptRoad ? [Lead, 40, 50, 60] : exit.IsBridge ? [ApproachRun, 70, 50]
                 : exit.Tile.Gateway ? [60, 50, 40, 30, 70, 80, LongestLead] : [30, 40, 20, 50, 60, 80];
-            byte taken = (byte)(Blocked | (exit.EndsKeptRoad && !exit.Tile.Gateway ? CountryClearance : HighwayClearance));
+            byte taken = (byte)(Blocked | (exit.CountryOnly || exit.EndsKeptRoad && !exit.Tile.Gateway ? CountryClearance : HighwayClearance));
             if (Fits()) return;
             // A highway that leads nowhere else can start closer to a street or an area than new ones do.
             if (exit.Tile is { Gateway: true, Town: { KeptRoads.GoesOn: false, Touching.Count: 0 } })
@@ -1101,7 +1113,7 @@ public static partial class HighwayStage
         minX = Math.Max(0, minX - 200); minZ = Math.Max(0, minZ - 200);
         maxX = Math.Min(w - 1, maxX + 200); maxZ = Math.Min(w - 1, maxZ + 200);
 
-        float maxStep = country ? 12 : 11;
+        float maxStep = MaxRoadStep(country);
         float hWeight = shareRoads ? SharingHeuristic : 1.4f;
         byte blockMask = (byte)(PathGrid.Blocked | clearance);
         var height = grid.Height;
@@ -1197,7 +1209,7 @@ public static partial class HighwayStage
                 else
                 {
                     if (dh > maxStep) continue;
-                    heightCost = (country ? dh : MathF.Max(0, dh - 0.5f) * 3) * 0.2f;
+                    heightCost = RoadHeightCost(dh, country);
                 }
                 float move = run * wiggle[nb];
                 if (shareRoads) move *= grid.RoadCost(node, nb, k);
@@ -1241,9 +1253,33 @@ public static partial class HighwayStage
 
     private sealed record RoadRoute(List<Vector2> Points, List<Vector2> Line, List<int> Cells, float Length, Exit From, Exit? To);
 
+    private static (RoadRoute Road, Exit From, Exit To, bool Country)? FindTownJoin(PathGrid grid, Town a, Town b,
+        bool unusedExitsOnly, CancellationToken cancel)
+    {
+        var fromExits = WaysOut(a).Where(e => !unusedExitsOnly || !e.Used)
+            .OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, b.Centre)).Take(2).ToList();
+        return Join(country: false) ?? Join(country: true);
+
+        (RoadRoute Road, Exit From, Exit To, bool Country)? Join(bool country)
+        {
+            (RoadRoute Road, Exit From, Exit To, bool Country)? best = null;
+            foreach (var from in fromExits)
+            {
+                cancel.ThrowIfCancellationRequested();
+                var targets = WaysOut(b).Where(e => (!unusedExitsOnly || !e.Used) && (!country || from.CountryOnly || e.CountryOnly))
+                    .OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, from.Point)).Take(3).ToList();
+                if (Route(grid, from, targets, country, out var reached) is { } route && reached is not null
+                    && (best is null || route.Length < best.Value.Road.Length))
+                    best = (route, from, reached, country);
+            }
+            return best;
+        }
+    }
+
     /// <summary>A route between two town exits.</summary>
     private static RoadRoute? Route(PathGrid grid, Exit from, IReadOnlyList<Exit> to, bool country, out Exit? reached)
     {
+        if (!country && to.Any(e => e.CountryOnly)) to = to.Where(e => !e.CountryOnly).ToList();
         var goals = to.Select(e => grid.CellOf(e.LeadPoint)).ToList();
         var route = FindRoad(grid, from, goals, country, cell =>
         {
@@ -1262,6 +1298,7 @@ public static partial class HighwayStage
         Func<int, (Vector2 Lead, Vector2 End, Exit? Exit)> finish, Climb? climb = null)
     {
         int start = grid.CellOf(from.LeadPoint);
+        if (!country && from.CountryOnly) return null;
         if (FindPath(grid, start, goals, country, climb: climb) is not { } cells) return null;
         if (BuildRoute(cells, round: true) is { } usual) return usual;
 
@@ -1331,12 +1368,12 @@ public static partial class HighwayStage
         var highwayCells = new Dictionary<int, Town?>();
         // By kept roads, the cells of the highways from their ends.
         var cellsFromKept = new Dictionary<Town, HashSet<int>>();
-        void Commit(Planned p, bool fixedRoute = false)
+        void Commit(Planned p, bool fixedRoute = false, bool countryTrunk = false)
         {
             var pieces = fixedRoute ? [p] : JoinExistingRoads(grid, p);
             planned.AddRange(pieces);
             foreach (int cell in p.Cells) grid.LegacyRoad[cell] = true;
-            if (!p.Country && p.Bridge is null)
+            if ((!p.Country || countryTrunk) && p.Bridge is null)
                 foreach (var piece in pieces)
                     foreach (int cell in grid.IndexRoad(piece.Line))
                     {
@@ -1462,72 +1499,10 @@ public static partial class HighwayStage
                 .Select(g => t.Exits.FirstOrDefault(e => e.Tile == g && !e.IsClosed)).OfType<Exit>()))
             .ToList();
         dirt.AddRange(keptRoads.Where(k => !joinedToRoad.Contains(k)).SelectMany(k => k.Exits));
-        int unjoined = 0, overHills = 0, keptUnjoined = 0;
-        foreach (var exit in dirt)
-        {
-            cancel.ThrowIfCancellationRequested();
-            // A town in the area can have no other way out than along the road to a POI. Else that end is a stub.
-            if (exit.EndsPoiRoad && HasOtherWay(exit)) continue;
-            // One that a road came to since.
-            if (exit.EndsKeptRoad && exit.Used)
-            {
-                if (exit.IsClosed && exit.Tile.Town.KeptRoads is { GoesOn: false, IsPoiRoad: false }) keptUnjoined++;
-                continue;
-            }
-            var keptEnds = keptRoads.Where(k => k != exit.Tile.Town).SelectMany(k => k.Exits).Where(e => e.Tile.Gateway && IsOpen(e)).ToList();
-            if (highwayCells.Count == 0 && keptEnds.Count == 0)
-            {
-                if (keptRoads.Count == 0) break;
-                if (exit.EndsKeptRoad) keptUnjoined++;
-                continue;
-            }
-            var start = exit.LeadPoint;
-            // Not a road along the area to the highway from another end of the same kept roads.
-            var own = cellsFromKept.GetValueOrDefault(exit.Tile.Town);
-            // The nearest highway points, a few spread out, as targets.
-            var goals = new List<int>();
-            foreach (int c in highwayCells.Keys.OrderBy(c => Vector2.DistanceSquared(grid.RoadPoint(c), start)))
-            {
-                if (own?.Contains(c) == true) continue;
-                if ((grid.Flags[c] & (PathGrid.NoJoin | PathGrid.Blocked | PathGrid.CountryClearance)) != 0) continue;
-                if (goals.Any(g => Vector2.Distance(grid.Centre(g), grid.Centre(c)) < 60)) continue;
-                goals.Add(c);
-                if (goals.Count >= 6) break;
-            }
-            var endAt = new Dictionary<int, Exit>();
-            foreach (var end in keptEnds.OrderBy(e => Vector2.DistanceSquared(e.LeadPoint, start)).Take(3)) endAt.TryAdd(grid.CellOf(end.LeadPoint), end);
-            goals.AddRange(endAt.Keys.Except(goals).ToList());
-            if (goals.Count == 0 && own is not null) continue;
-            (Vector2, Vector2, Exit?) OnHighway(int cell)
-            {
-                if (endAt.TryGetValue(cell, out var end)) return (end.LeadPoint, end.Point, end);
-                var point = grid.RoadPoint(cell);
-                return (point, point, null);
-            }
-            // A gravel road goes round steep hills (#336). With no such way, it takes RWG's route, so the town keeps its
-            // link, and its profile is still capped where the cap can grade it.
-            bool steep = false;
-            var route = FindRoad(grid, exit, goals, true, OnHighway, GravelClimb);
-            if (route is null && (route = FindRoad(grid, exit, goals, true, OnHighway)) is not null) steep = true;
-            if (route is null)
-            {
-                if (exit.EndsKeptRoad) keptUnjoined++;
-                else unjoined++;
-                continue;
-            }
-            exit.Used = true;
-            if (route.To is { } joined) joined.Used = true;
-            var p = new Planned(HighwayKind.Country, route, exit.Tile.Town, route.To is null ? highwayCells[route.Cells[^1]] : route.To.Tile.Town);
-            int laid = planned.Count;
-            Commit(p);
-            // A road dropped because its town already meets connected pavement nearby lays nothing.
-            if (steep && planned.Count > laid) overHills++;
-        }
-        if (unjoined > 0) notes.Add($"{unjoined} town exit{(unjoined == 1 ? "" : "s")} found no way to a highway.");
-        if (keptUnjoined > 0) notes.Add(GenerateSettingsText.KeptRoadsNotJoined(keptUnjoined));
-        if (overHills > 0)
-            notes.Add($"{overHills} country road{(overHills == 1 ? "" : "s")} found no way round steep hills, so "
-                      + $"{(overHills == 1 ? "it goes" : "they go")} over them, cut and filled to 1 in 4 where the ground allows.");
+        int unjoined = 0, overHills = 0, keptUnjoined = 0, shortcuts = 0;
+        var throughArea = region?.HasStrips == true ? towns.SelectMany(t => t.Exits)
+            .Where(e => !e.IsClosed && region.OpenedExit(e.Point)).ToList() : null;
+        AddCountryRoads(throughArea is null ? dirt : dirt.Except(throughArea));
         progress?.Report(0.75);
 
         // Extra: join every group of towns to the rest, closest towns first.
@@ -1540,17 +1515,12 @@ public static partial class HighwayStage
                 var pairs = (from a in towns
                              from b in towns
                              where a.Id < b.Id && groups.Find(a.Id) != groups.Find(b.Id) && !failed.Contains((a.Id, b.Id))
+                                 && region?.TownBlocked(a.Centre) != true && region?.TownBlocked(b.Centre) != true
                              orderby Vector2.DistanceSquared(a.Centre, b.Centre)
                              select (a, b)).Take(1).ToList();
                 if (pairs.Count == 0) break;
                 var (ta, tb) = pairs[0];
-                (RoadRoute Road, Exit From, Exit To)? bestJoin = null;
-                foreach (var from in WaysOut(ta).OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, tb.Centre)).Take(2))
-                {
-                    var targets = WaysOut(tb).OrderBy(e => e.Used).ThenBy(e => Vector2.DistanceSquared(e.Point, from.Point)).Take(3).ToList();
-                    if (Route(grid, from, targets, false, out var reached) is { } r && reached is not null && (bestJoin is null || r.Length < bestJoin.Value.Road.Length))
-                        bestJoin = (r, from, reached);
-                }
+                var bestJoin = FindTownJoin(grid, ta, tb, unusedExitsOnly: false, cancel);
                 if (bestJoin is not { } j)
                 {
                     // Towns on separate islands: a bridge, and a road from each town to its end.
@@ -1564,21 +1534,99 @@ public static partial class HighwayStage
                 }
                 j.From.Used = true;
                 j.To.Used = true;
-                Commit(new Planned(HighwayKind.JoinUp, j.Road, ta, tb));
+                Commit(new Planned(j.Country ? HighwayKind.Country : HighwayKind.JoinUp, j.Road, ta, tb), countryTrunk: j.Country);
             }
             if (kit is not null && options.BridgeShortcuts)
             {
-                int shortcuts = AddShortcuts(grid, kit, towns, planned, options, road => Commit(road), cancel, seaLevel);
-                if (shortcuts > 0)
-                    notes.Add($"Added {shortcuts} shortcut bridge{(shortcuts == 1 ? "" : "s")} where the way round took {ShortcutHops} or more bridges.");
+                shortcuts = AddShortcuts(grid, kit, towns, planned, options, road => Commit(road), cancel, seaLevel);
             }
-            int cut = towns.Select(t => groups.Find(t.Id)).Distinct().Count();
+        }
+        // The join-up can lay the first highway. Use it from the other exits opened through a Keep area.
+        if (throughArea is not null) AddCountryRoads(throughArea.Where(e => !e.Used));
+        if (unjoined > 0) notes.Add($"{unjoined} town exit{(unjoined == 1 ? "" : "s")} found no way to a highway.");
+        if (keptUnjoined > 0) notes.Add(GenerateSettingsText.KeptRoadsNotJoined(keptUnjoined));
+        if (overHills > 0)
+            notes.Add($"{overHills} country road{(overHills == 1 ? "" : "s")} found no way round steep hills, so "
+                      + $"{(overHills == 1 ? "it goes" : "they go")} over them, cut and filled to 1 in 4 where the ground allows.");
+        if (shortcuts > 0)
+            notes.Add($"Added {shortcuts} shortcut bridge{(shortcuts == 1 ? "" : "s")} where the way round took {ShortcutHops} or more bridges.");
+        if (options.JoinUp)
+        {
+            int cut = towns.Where(t => region?.TownBlocked(t.Centre) != true).Select(t => groups.Find(t.Id)).Distinct().Count();
             if (cut > 1)
-                notes.Add($"The towns are still in {cut} groups no road could join (water, mountains or the edge in the way)."
-                          + (kit is not null ? $" Bridges run straight north-south or east-west, up to {options.BridgeMax} m over water." : ""));
+            {
+                string reason = throughArea?.Any(e => e.Tile.Town.Links.Count == 0) == true
+                    ? LocalizedText.Shared.Format("KeepArea_TownGroups", cut)
+                    : $"The towns are still in {cut} groups no road could join (water, mountains or the edge in the way).";
+                notes.Add(reason + (kit is not null ? $" Bridges run straight north-south or east-west, up to {options.BridgeMax} m over water." : ""));
+            }
         }
         progress?.Report(0.8);
         return planned;
+
+        void AddCountryRoads(IEnumerable<Exit> exits)
+        {
+            foreach (var exit in exits)
+            {
+                cancel.ThrowIfCancellationRequested();
+                // A town in the area can have no other way out than along the road to a POI. Else that end is a stub.
+                if (exit.EndsPoiRoad && HasOtherWay(exit)) continue;
+                // One that a road came to since.
+                if (exit.EndsKeptRoad && exit.Used)
+                {
+                    if (exit.IsClosed && exit.Tile.Town.KeptRoads is { GoesOn: false, IsPoiRoad: false }) keptUnjoined++;
+                    continue;
+                }
+                var keptEnds = keptRoads.Where(k => k != exit.Tile.Town).SelectMany(k => k.Exits).Where(e => e.Tile.Gateway && IsOpen(e)).ToList();
+                if (highwayCells.Count == 0 && keptEnds.Count == 0)
+                {
+                    if (keptRoads.Count == 0) break;
+                    if (exit.EndsKeptRoad) keptUnjoined++;
+                    continue;
+                }
+                var start = exit.LeadPoint;
+                // Not a road along the area to the highway from another end of the same kept roads.
+                var own = cellsFromKept.GetValueOrDefault(exit.Tile.Town);
+                // The nearest highway points, a few spread out, as targets.
+                var goals = new List<int>();
+                foreach (int c in highwayCells.Keys.OrderBy(c => Vector2.DistanceSquared(grid.RoadPoint(c), start)))
+                {
+                    if (own?.Contains(c) == true) continue;
+                    if ((grid.Flags[c] & (PathGrid.NoJoin | PathGrid.Blocked | PathGrid.CountryClearance)) != 0) continue;
+                    if (goals.Any(g => Vector2.Distance(grid.Centre(g), grid.Centre(c)) < 60)) continue;
+                    goals.Add(c);
+                    if (goals.Count >= 6) break;
+                }
+                var endAt = new Dictionary<int, Exit>();
+                foreach (var end in keptEnds.OrderBy(e => Vector2.DistanceSquared(e.LeadPoint, start)).Take(3)) endAt.TryAdd(grid.CellOf(end.LeadPoint), end);
+                goals.AddRange(endAt.Keys.Except(goals).ToList());
+                if (goals.Count == 0 && own is not null) continue;
+                (Vector2, Vector2, Exit?) OnHighway(int cell)
+                {
+                    if (endAt.TryGetValue(cell, out var end)) return (end.LeadPoint, end.Point, end);
+                    var point = grid.RoadPoint(cell);
+                    return (point, point, null);
+                }
+                // A gravel road goes round steep hills (#336). With no such way, it takes RWG's route, so the town keeps its
+                // link, and its profile is still capped where the cap can grade it.
+                bool steep = false;
+                var route = FindRoad(grid, exit, goals, true, OnHighway, GravelClimb);
+                if (route is null && (route = FindRoad(grid, exit, goals, true, OnHighway)) is not null) steep = true;
+                if (route is null)
+                {
+                    if (exit.EndsKeptRoad) keptUnjoined++;
+                    else unjoined++;
+                    continue;
+                }
+                exit.Used = true;
+                if (route.To is { } joined) joined.Used = true;
+                var p = new Planned(HighwayKind.Country, route, exit.Tile.Town, route.To is null ? highwayCells[route.Cells[^1]] : route.To.Tile.Town);
+                int laid = planned.Count;
+                Commit(p);
+                // A road dropped because its town already meets connected pavement nearby lays nothing.
+                if (steep && planned.Count > laid) overHills++;
+            }
+        }
 
         static bool IsOpen(Exit exit) => !exit.Used;
 
@@ -1842,10 +1890,14 @@ public static partial class HighwayStage
         // A plan made just now fits already.
         if (plannedGrid is null)
             plan = KeepRoadsOffAreas(world, plan, () => WithKeptRoads(world, library, ReadTowns(world, library, mixer, sites), kept), kept?.Region);
+        var towns = ReadTowns(world, library, mixer, sites);
+        if (kept is not null)
+            plan = UpdateRoadWarnings(world, plan, WithKeptRoads(world, library, ReadTowns(world, library, mixer, sites), kept), kept.Region, building: plannedGrid is null);
+        else if (plannedGrid is null && plan.Notes.Any(IsWayOutNote))
+            plan = plan with { Notes = [.. plan.Notes.Where(n => !IsWayOutNote(n))] };
         var planned = plan.Roads.Where(p => !p.Removed).ToList();
         if (planned.Count == 0) return new([], [.. plan.Notes], 0);
         session.TouchList(roads, r => r.Clone(), new GridRect(0, 0, world.Size, world.Size));
-        var towns = ReadTowns(world, library, mixer, sites);
         var grid = plannedGrid ?? new PathGrid(world, library, new HighwayOptions { Seed = plan.Seed });
         int size = world.Size;
         var streetCells = new BitArray(world.Height.Data.Length);

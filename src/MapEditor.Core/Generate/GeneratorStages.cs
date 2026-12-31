@@ -107,6 +107,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (session is not null) StandingGround.EnsureOrder(world, settings, bridges, tunnels, session);
     }
 
+    private void OpenWaysOut(CancellationToken cancel = default)
+    {
+        if (PlacesIn(_kept?.ForStrips()) is not { } places) return;
+        HighwayStage.OpenWaysOut(world, data.Prefabs, ReadRoadTowns(), places, cancel);
+        _kept = places.Region;
+    }
+
     // Call it after Begin, and Check at the end of the edit.
     private KeptGuard? Guard(EditSession session) => KeptGuard.Start(world, _kept, session, data.Prefabs);
 
@@ -441,10 +448,6 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return TunnelHold.Find(world, settings.PlacedFeatures, data.Stamps,
             tunnels.FindAll(t => kept?.Keeps(t) == true || !TunnelTakeDown.RunsThrough(t, roads, world.Size)));
     }
-
-    /// <summary>The Keep areas for roads, which can go on from the streets of a town that stays and over a river.</summary>
-    private KeptRegion? KeptForRoads() => KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, tunnels: tunnels, forRoads: true,
-        storedPrefabs: data.StoredPrefabs);
 
     private KeptPlaces? PlacesIn(KeptRegion? kept, KeptRegion? forPois = null) =>
         kept is null ? null : new(kept, settings.PlacedRoads, settings.PlacedWilderness, forPois);
@@ -839,8 +842,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         GeneratorEditState.Touch(session, settings);
         Begin(session, roads: true);
-        var guard = Guard(session);
+        var takeDownGuard = Guard(session);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
+        takeDownGuard?.Check();
+        OpenWaysOut(cancel);
+        var guard = Guard(session);
         var options = settings.Highways.Clone();
         var result = HighwayStage.Run(world, options, settings.PlacedRoads, data.Prefabs, data.Mixer,
             AllSites(), session, StandingGround.CountFrom(settings, session), progress, cancel, AreasToKeepClear(taken, roads: true), settings.SeaLevel,
@@ -894,10 +900,14 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
 
         RoadPlan PlanOnBareGround(List<PlacedBridge> taken)
         {
+            OpenWaysOut(cancel);
             var result = HighwayStage.Plan(world, options, data.Prefabs, data.Mixer, AllSites(), progress, cancel,
                 AreasToKeepClear(taken, roads: true), settings.SeaLevel, newSeed is null ? null : settings.RoadPlan, PlacesIn(_kept), out _);
-            result = HighwayStage.KeepRoadsOffAreas(world, result, () => TownsAndKeptRoads(_kept), _kept);
-            return HighwayStage.KeepRoadsOffTunnels(result, tunnels);
+            var keptRoads = HighwayStage.KeepRoadsOffAreas(world, result, () => TownsAndKeptRoads(_kept), _kept);
+            var usable = HighwayStage.KeepRoadsOffTunnels(keptRoads, tunnels);
+            return _kept is not null || !ReferenceEquals(keptRoads, result)
+                ? HighwayStage.UpdateRoadWarnings(world, usable, TownsAndKeptRoads(_kept), _kept)
+                : usable;
         }
     }
 
@@ -907,8 +917,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         GeneratorEditState.Touch(session, settings);
         Begin(session, roads: true);
-        var guard = Guard(session);
+        var takeDownGuard = Guard(session);
         var (taken, changes) = TakeDownForRun(GeneratorStage.Highways, session);
+        takeDownGuard?.Check();
+        OpenWaysOut(cancel);
+        var guard = Guard(session);
         var buildPlan = plan with { DeckWrecks = settings.Highways.DeckWrecks };
         var result = HighwayStage.Build(world, buildPlan, settings.PlacedRoads, data.Prefabs, data.Mixer, AllSites(),
             session, StandingGround.CountFrom(settings, session), progress, cancel, tunnels: tunnels, kept: PlacesIn(_kept)) with { Removed = changes.Highways };
@@ -932,7 +945,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var roads = plan.Roads[index].Crossing is int crossing
             ? plan.Roads.RemoveAll(road => road.Crossing == crossing)
             : plan.Roads.RemoveAt(index);
-        return ApplyRoadPlan(session, HighwayStage.UpdateRoadWarnings(world, plan with { Roads = roads }, TownsAndKeptRoads(KeptForRoads())));
+        return ApplyRoadPlan(session, UpdateRoadWarnings(plan with { Roads = roads }));
     }
 
     public bool JoinPlannedTowns(EditSession session, int from, int to, CancellationToken cancel = default,
@@ -954,13 +967,16 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     {
         if (settings.RoadPlan is not { } plan || index is int i && ((uint)i >= plan.Roads.Length || plan.Roads[i].Removed))
             return null;
-        Begin(null, roads: true);
-        var towns = TownsAndKeptRoads(_kept);
         HighwayStage.RoadEditContext? context = null;
         try
         {
-            return OnGroundWithoutToolBridges(taken => context = new HighwayStage.RoadEditContext(world, data.Prefabs,
-                settings.Highways.Clone(), settings.SeaLevel, plan, towns, index, AreasToKeepClear(taken, roads: true), _kept), bridgePreviewRestored);
+            Begin(null, roads: true);
+            return OnGroundWithoutToolBridges(taken =>
+            {
+                OpenWaysOut();
+                return context = new HighwayStage.RoadEditContext(world, data.Prefabs, settings.Highways.Clone(), settings.SeaLevel,
+                    plan, TownsAndKeptRoads(_kept), index, AreasToKeepClear(taken, roads: true), _kept);
+            }, bridgePreviewRestored);
         }
         catch
         {
@@ -975,6 +991,14 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         context.RefuseRoadsInAreas(result);
         if (tunnels is { Count: > 0 }) HighwayStage.RefuseRoadsInTunnelBuffer(result.Roads.Except(context.Source.Roads).Where(r => !r.Removed), tunnels);
         return ApplyRoadPlan(session, context.UpdateWarnings(world, result));
+    }
+
+    private RoadPlan UpdateRoadWarnings(RoadPlan plan)
+    {
+        if (settings.KeepAreas.Count == 0) return HighwayStage.UpdateRoadWarnings(world, plan, ReadRoadTowns());
+        Begin(null, roads: true);
+        OpenWaysOut();
+        return HighwayStage.UpdateRoadWarnings(world, plan, TownsAndKeptRoads(_kept));
     }
 
     internal T OnGroundWithoutToolBridges<T>(Func<List<PlacedBridge>, T> work, Action<GridRect>? bridgePreviewRestored)
@@ -1072,7 +1096,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         StandingGround.ForgetOrder(settings, session);
         ClearCompletion(stage);
         if (changes.Highways > 0 && settings.RoadPlan is { } roadPlan)
-            settings.RoadPlan = HighwayStage.UpdateRoadWarnings(world, roadPlan, TownsAndKeptRoads(KeptForRoads()));
+        {
+            var kept = _kept;
+            try { settings.RoadPlan = UpdateRoadWarnings(roadPlan); }
+            finally { _kept = kept; }
+        }
         guard?.Check();
         return WithKept(changes);
 

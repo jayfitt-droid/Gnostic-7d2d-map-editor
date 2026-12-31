@@ -16,6 +16,7 @@ public sealed partial class KeepAreaRoadTests
 
     private static readonly PrefabLibrary Library = PrefabLibrary.Of(TownGenerator.ShapeNames.Select(shape =>
         new PrefabInfo($"rwg_tile_downtown_{shape}", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null))
+        .Append(new PrefabInfo("cabin_ways_out", "POIs", new Int3(32, 10, 32), 0, 0, 0, [], null))
         .Append(new PrefabInfo("rwg_tile_gateway_straight", "RWGTiles", new Int3(150, 22, 150), -12, 0, 0, ["streettile"], null))
         .Concat(new[] { HighwayStage.BridgeTile, HighwayStage.BridgeEnd }.Select(name =>
             new PrefabInfo(name, "POIs", new Int3(14, 14, 9), -1, 0, 0, ["rwgonly"], null))));
@@ -481,7 +482,7 @@ public sealed partial class KeepAreaRoadTests
     [Theory]
     [InlineData(true)]
     [InlineData(false)]
-    public void A_town_deep_in_an_area_is_reached_over_its_kept_road_only(bool hasRoad)
+    public void A_town_deep_in_an_area_gets_roads_only_if_it_needs_them(bool hasRoad)
     {
         Town(1, 6);
         Town(6, 6);
@@ -491,18 +492,11 @@ public sealed partial class KeepAreaRoadTests
         var region = Region();
         var before = Take();
         var plan = Plan(seed: 40);
-        Assert.Equal(hasRoad ? 0 : 1, plan.Unconnected.Length);
-        if (!hasRoad)
-        {
-            Assert.True(region.Contains((int)plan.Unconnected[0].X, (int)plan.Unconnected[0].Z));
-            Assert.Contains(plan.Notes, n => n.StartsWith("The towns are still in 2 groups", StringComparison.Ordinal));
-        }
+        Assert.Empty(plan.Unconnected);
+        Assert.Equal(!hasRoad, plan.Notes.Any(IsWaysOpenedNote));
         Run(s => _stages.Highways(s, cancel: Cancel));
-        Assert.Equal(0, ChangedIn(region, before));
-        // The road from one side to the other goes over the street of the town.
-        if (hasRoad) Assert.True(TownsJoined((1, 6), (6, 6)) && TownsJoined((6, 6), (11, 6)));
-        else Assert.True(TownsJoined((1, 6), (11, 6)));
-        if (!hasRoad) Assert.DoesNotContain(Enumerable.Range(0, 4), d => Paved(ExitOf(6, 6, d)));
+        Assert.Equal(hasRoad, ChangedIn(region, before) == 0);
+        Assert.True(TownsJoined((1, 6), (6, 6)) && TownsJoined((6, 6), (11, 6)));
     }
 
     /// <summary>Areas are drawn in cells of 8 m, so there can be a strip of one before a street. That can have a piece of the old road.</summary>
@@ -601,8 +595,14 @@ public sealed partial class KeepAreaRoadTests
         Keep(new GridRect(700, 700, 1250, 1250));
         DrawnRoad(Region(), RoadType.Gravel, 4.5f, new(600, 1066), new(1350, 1066));
         Assert.False(Paved(ExitOf(6, 6, 0)));
+        var before = Take();
         var plan = Plan();
-        Assert.Equal(new(975, 975), Assert.Single(plan.Unconnected).ToVector());
+        Assert.Empty(plan.Unconnected);
+        Run(s => _stages.Highways(s, cancel: Cancel));
+        Assert.True(TownsJoined((1, 6), (6, 6)));
+        Assert.All(Enumerable.Range(0, 4).Select(d => ExitOf(6, 6, d)).Where(Paved),
+            end => Assert.False(Joined(end, new(975, 1066))));
+        AssertAreaUnchanged(new(700, 1060, 1250, 1072), before);
     }
 
     /// <summary>The paint of a kept road before the street tells only that it leads to the edge of the area.</summary>
