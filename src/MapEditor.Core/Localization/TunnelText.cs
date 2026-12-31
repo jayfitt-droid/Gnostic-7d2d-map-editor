@@ -78,7 +78,8 @@ public static class TunnelText
         [
             [
                 new(text.Format("Tunnel_Length", tunnel.Length), Strong: true), separator, new(text.Format("Tunnel_Width", tunnel.Width)), separator,
-                new(text.Format("Tunnel_InsideHeight", tunnel.InsideHeight)),
+                // The road's surface is a block above its height, so the room is a metre less.
+                new(text.Format("Tunnel_InsideHeight", tunnel.InsideHeight - 1)),
             ],
             [new(text.Get(tunnel.Surface == RoadType.Gravel ? "Tunnel_Gravel" : "Tunnel_Asphalt")), separator, new(text.Format("Tunnel_Slope", outline.MaxSlope * 100))],
         ];

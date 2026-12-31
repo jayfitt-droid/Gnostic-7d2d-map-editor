@@ -137,7 +137,7 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 
 ## Mountain tunnels
 
-The **Mountain range** tool can put a mountain over a road and make a tunnel for the road. The tunnel has rock walls, a concrete frame at each end and 6 m of room above the road. It has no lights.
+The **Mountain range** tool can put a mountain over a road and make a tunnel for the road. The tunnel has rock walls, a concrete frame at each end and 5 m of room above the road. It has no lights.
 
 <img src="../images/manual/mountain-tunnel.png" alt="A finished tunnel under a mountain, selected on the map, with its size on the map card" width="1000">
 
