@@ -27,7 +27,8 @@ public sealed record TunnelOpenProblem(TunnelOpenRefusal Reason, string? Prefab 
 /// <summary>
 /// The valley that a tunnel's road runs through once the mountain over it is gone (#1049). The road's bed lies as deep as the tunnel's
 /// saved line, and the banks rise from its edges at <see cref="Slope"/> until they meet the ground. The banks go round
-/// nothing: when something is in the way, there is no cutting. The ground only ever gets lower.
+/// nothing: when something is in the way, there is no cutting. The ground of the valley only ever gets lower. The road in front of the
+/// openings goes up or down some centimetres, to the height that it had before the tunnel (<see cref="RoadHeights"/>).
 /// </summary>
 internal sealed class OpenCutting
 {
@@ -55,6 +56,9 @@ internal sealed class OpenCutting
     private readonly TunnelLayout _layout;
     private readonly double _flat;
 
+    /// <summary>The heights that the generated roads left near the tunnel's line, those of the newest road first.</summary>
+    private readonly Dictionary<int, int> _left;
+
     /// <summary>The new heights of the cells that get lower, by x + z * the world's size.</summary>
     internal Dictionary<int, ushort> Heights { get; } = [];
 
@@ -70,7 +74,8 @@ internal sealed class OpenCutting
         var bed = new TunnelField(layout.Field.Line.Part(from, to), _flat + 2);
         Spread(bed, from);
         MeetApproaches();
-        FollowRoads(bed, roads);
+        _left = LeftBy(roads);
+        FollowRoads(bed);
         Rows = [.. RowsOf(Heights.Keys)];
     }
 
@@ -208,21 +213,49 @@ internal sealed class OpenCutting
     /// Gives the bed the height that the generated road left there. Its record then still knows the ground, and takes the road's paint
     /// away when the road goes.
     /// </summary>
-    private void FollowRoads(TunnelField bed, IEnumerable<HighwayRoad> roads)
+    private void FollowRoads(TunnelField bed)
     {
-        var cells = bed.Cells().Where(c => IsBed(c.Cell) && InWorld(c.X, c.Z) && Heights.ContainsKey(c.X + c.Z * _world.Size)).ToList();
-        if (cells.Count == 0) return;
-        GridRect area = new(cells.Min(c => c.X), cells.Min(c => c.Z), cells.Max(c => c.X) + 1, cells.Max(c => c.Z) + 1);
+        foreach (var (x, z, cell) in bed.Cells())
+        {
+            int key = x + z * _world.Size;
+            if (IsBed(cell) && InWorld(x, z) && Heights.ContainsKey(key) && _left.TryGetValue(key, out int height) && height < _world.Height.Data[key]
+                && Math.Abs(World.HeightToMetres((ushort)height) - cell.Floor) <= NearFloor) Heights[key] = (ushort)height;
+        }
+    }
+
+    private Dictionary<int, int> LeftBy(IEnumerable<HighwayRoad> roads)
+    {
+        var area = _layout.Field.Cells().Where(c => IsBed(c.Cell)).Aggregate(GridRect.Empty, (all, c) => all.Union(new(c.X, c.Z, c.X + 1, c.Z + 1)));
         var left = new Dictionary<int, int>();
         foreach (var road in roads)
             if (road.Kind != HighwayKind.Bridge && road.Ground.Length > 0 && GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(road.Ground), area))
                 foreach (var (key, height) in GroundRecord.HeightsIn(road.Ground, [area], _world.Size)) left.TryAdd(key, height.After);
-        foreach (var (x, z, cell) in cells)
-        {
-            int key = x + z * _world.Size;
-            if (left.TryGetValue(key, out int height) && height < _world.Height.Data[key]
-                && Math.Abs(World.HeightToMetres((ushort)height) - cell.Floor) <= NearFloor) Heights[key] = (ushort)height;
-        }
+        return left;
+    }
+
+    /// <summary>
+    /// The heights that the generated road left under its paint on the approaches and at their foot, where the tunnel's line lies a little
+    /// higher or lower. As in the valley, the road's record then takes its paint away later. They are not in <see cref="Heights"/>, because
+    /// these cells are open already: what is built beside the road there stops no cutting. Cells that changed after the tunnel was built stay,
+    /// and so does the level strip beside the paint, where the road can have left a slope.
+    /// </summary>
+    /// <param name="others">The other tunnels, which keep their approaches.</param>
+    internal Dictionary<int, ushort> RoadHeights(IReadOnlyList<PlacedTunnel> others)
+    {
+        var heights = new Dictionary<int, ushort>();
+        var approaches = new HashSet<int>();
+        foreach (var record in _layout.Tunnel.Grounds.Take(2).Where(g => g.Length > 0))
+            foreach (var (key, height) in GroundRecord.HeightsIn(record, [GroundRecord.BoundsOf(record)], _world.Size))
+            {
+                approaches.Add(key);
+                if (_world.Roads is { } roads && RoadPaint.IsRoad(roads.Data[key]) && _world.Height.Data[key] == height.After
+                    && !Heights.ContainsKey(key) && _left.TryGetValue(key, out int road)
+                    && _layout.Field.TryGet(key % _world.Size, key / _world.Size, out var cell) && IsBed(cell)
+                    && Math.Abs(road - height.After) <= NearFloor * 257) heights[key] = (ushort)road;
+            }
+        foreach (int key in TunnelTakeDown.FootOf(_world, _layout, approaches, _left, others))
+            if (!Heights.ContainsKey(key)) heights[key] = (ushort)_left[key];
+        return heights;
     }
 
     private IEnumerable<GridRect> RowsOf(IEnumerable<int> keys)

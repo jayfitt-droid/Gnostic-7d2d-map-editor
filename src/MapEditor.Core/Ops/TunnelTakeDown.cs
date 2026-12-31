@@ -18,6 +18,15 @@ public static class TunnelTakeDown
     /// <summary>The part of a tunnel's middle that a road must have painted to be the road through it.</summary>
     private const double RoadShare = 0.9;
 
+    /// <summary>How far from a tunnel's records the foot of its approaches is looked for, in metres.</summary>
+    private const int FootReach = 16;
+
+    /// <summary>
+    /// A mountain raises the foot of an approach by less than this, in metres. Where the ground lies higher over the road, someone had raised
+    /// it before the tunnel was built.
+    /// </summary>
+    private const double FootRise = 0.1;
+
     // ---- solid ground ----
 
     /// <summary>
@@ -69,14 +78,14 @@ public static class TunnelTakeDown
             if (goes && tunnel.Grounds.Count > 2)
             {
                 ground.Restore(record, tunnel.Grounds[2]);
-                RemovePaint(world, UnderNewerGround(world, generator, [record, tunnel.Grounds[2]]), session);
+                RemovePaint(world, UnderNewerGround(world, generator, tunnels, tunnel, [record, tunnel.Grounds[2]], region), session);
             }
             else ground.Restore(record);
             var buried = road.Where(c => World.HeightToMetres(world.Height[c.X, c.Z]) - World.HeightToMetres(c.Was) > RisenOver)
                 .Select(c => (c.X, c.Z)).ToList();
             RemovePaint(world, buried, session);
             // A generated road couldn't take its paint away later where the ground is higher than it left it, even by a little.
-            if (!goes) RemovePaint(world, UnderNewerGround(world, generator, [record]), session);
+            if (!goes) RemovePaint(world, UnderNewerGround(world, generator, tunnels, tunnel, [record], region), session);
         }
         ground.Level();
     }
@@ -110,20 +119,56 @@ public static class TunnelTakeDown
 
     /// <summary>
     /// The painted cells of <paramref name="records"/> where a mountain was raised over the generated road later. The road's own record
-    /// leaves ground alone that has changed since, with its paint, so the paint would stay on the mountain, even at its foot.
+    /// leaves ground alone that has changed since, with its paint, so the paint would stay on the mountain, even at its foot
+    /// (<see cref="FootOf"/>).
     /// </summary>
-    private static List<(int X, int Z)> UnderNewerGround(World world, GeneratorSettings? generator, IReadOnlyList<byte[]> records)
+    /// <param name="others">The tunnels that still stand.</param>
+    private static List<(int X, int Z)> UnderNewerGround(World world, GeneratorSettings? generator, IReadOnlyList<PlacedTunnel> others, PlacedTunnel tunnel,
+        IReadOnlyList<byte[]> records, KeptRegion? region)
     {
         if (generator is null || world.Roads is not { } roads) return [];
-        var bounds = records.Aggregate(GridRect.Empty, (all, g) => all.Union(GroundRecord.BoundsOf(g)));
+        var bounds = TunnelBuffer.Expand(records.Aggregate(GridRect.Empty, (all, g) => all.Union(GroundRecord.BoundsOf(g))), FootReach);
         var levels = new Dictionary<int, int>();
         foreach (var road in GeneratorStages.RoadsOf(generator, highways: true))
             if (road.Ground.Length > 0 && GroupGroundEdit.Overlaps(GroundRecord.BoundsOf(road.Ground), bounds))
                 foreach (var (key, height) in GroundRecord.HeightsIn(road.Ground, [bounds], world.Size))
                     levels[key] = Math.Max(height.After, levels.GetValueOrDefault(key));
-        return [.. records.SelectMany(GroundRecord.ReadRuns).SelectMany(run => Enumerable.Range(run.X0, run.Count).Select(x => (X: x, run.Z))).Distinct()
-            .Where(c => RoadPaint.IsRoad(roads[c.X, c.Z]) && levels.TryGetValue(c.X + c.Z * world.Size, out int level)
-                && world.Height[c.X, c.Z] > level)];
+        var cells = records.SelectMany(GroundRecord.ReadRuns).SelectMany(run => Enumerable.Range(run.X0, run.Count).Select(x => (X: x, run.Z))).ToHashSet();
+        var foot = FootOf(world, new(tunnel), cells.Select(c => c.X + c.Z * world.Size), levels, others).Select(key => (X: key % world.Size, Z: key / world.Size))
+            .Where(c => region?.Contains(c.X, c.Z) != true);
+        return [.. cells.Where(c => RoadPaint.IsRoad(roads[c.X, c.Z]) && levels.TryGetValue(c.X + c.Z * world.Size, out int level)
+            && world.Height[c.X, c.Z] > level), .. foot];
+    }
+
+    /// <summary>
+    /// The painted cells (x + z * the world's size) at the foot of a tunnel's approaches that a mountain raised a little, but not above the
+    /// tunnel's line. There was nothing to cut, so no record of the tunnel has them. They hang together with its <paramref name="approaches"/>.
+    /// </summary>
+    /// <param name="levels">The heights that the generated roads left.</param>
+    /// <param name="others">The other tunnels, whose approaches don't count.</param>
+    internal static List<int> FootOf(World world, TunnelLayout layout, IEnumerable<int> approaches, IReadOnlyDictionary<int, int> levels,
+        IReadOnlyList<PlacedTunnel> others)
+    {
+        var foot = new List<int>();
+        if (world.Roads is not { } roads) return foot;
+        var ground = TunnelBuffer.GroundOf(others);
+        var seen = approaches.ToHashSet();
+        var queue = new Queue<int>(seen);
+        while (queue.TryDequeue(out int from))
+            for (int dz = -1; dz <= 1; dz++)
+                for (int dx = -1; dx <= 1; dx++)
+                {
+                    int x = from % world.Size + dx, z = from / world.Size + dz, key = x + z * world.Size;
+                    if (!roads.Contains(x, z) || !seen.Add(key) || !IsFoot(x, z, key)) continue;
+                    foot.Add(key);
+                    queue.Enqueue(key);
+                }
+        return foot;
+
+        bool IsFoot(int x, int z, int key) => RoadPaint.IsRoad(roads[x, z]) && levels.TryGetValue(key, out int level)
+            && world.Height[x, z] > level && world.Height[x, z] - level < FootRise * 257
+            && layout.Field.TryGet(x, z, out var cell) && cell.Offset <= layout.Half + TunnelCutting.Verge && cell.Beyond <= 0
+            && world.Height[x, z] <= TerrainBrush.ToRaw((float)cell.Floor) && !TunnelBuffer.Contains(ground, x, z);
     }
 
     /// <summary>
@@ -204,9 +249,9 @@ public static class TunnelTakeDown
     }
 
     /// <summary>
-    /// Deletes a tunnel and leaves its whole road in a valley: the rock over it goes, and the road's paint comes back. No record gets the
-    /// cut, so from then on the valley is ground like any other. Throws and changes nothing when something is in the way
-    /// (<see cref="WhyNotOpen"/>).
+    /// Deletes a tunnel and leaves its whole road in a valley: the rock over it goes, and the road's paint comes back. The approaches get the
+    /// height of the generated road again, which the tunnel had moved by some centimetres. No record gets the cut, so from then on the valley
+    /// is ground like any other. Throws and changes nothing when something is in the way (<see cref="WhyNotOpen"/>).
     /// </summary>
     public static void RemoveToOpenCutting(World world, PrefabLibrary library, List<PlacedTunnel> tunnels, PlacedTunnel tunnel, EditSession session,
         IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null)
@@ -216,8 +261,9 @@ public static class TunnelTakeDown
         if (problem is not null) throw new EditRefusedException(TunnelText.Blocked(problem));
         TakePieces(world, tunnels, [tunnel], session);
         tunnels.Remove(tunnel);
-        foreach (var area in TunnelTool.Blocks(cutting.Heights.Keys.Select(key => (key % world.Size, key / world.Size)))) session.Touch(world.Height, area);
-        foreach (var (key, height) in cutting.Heights) world.Height[key % world.Size, key / world.Size] = height;
+        var heights = cutting.RoadHeights(tunnels).Concat(cutting.Heights).ToList();
+        foreach (var area in TunnelTool.Blocks(heights.Select(h => (h.Key % world.Size, h.Key / world.Size)))) session.Touch(world.Height, area);
+        foreach (var (key, height) in heights) world.Height[key % world.Size, key / world.Size] = height;
         PutPaintBack(world, tunnel, session);
     }
 
