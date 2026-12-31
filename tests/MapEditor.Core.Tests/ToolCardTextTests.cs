@@ -72,9 +72,9 @@ public class ToolCardTextTests
     [Fact]
     public void Mountain_range_warning_describes_what_happens_to_planned_roads()
     {
-        Assert.Equal("This range covers a planned road. The road plan stays as it is, and Build roads will lay the road over the new ground. To keep a gap, build the roads first.",
+        Assert.Equal("This range covers a planned road. The road plan stays as it is, and Build roads will lay the road over the new ground. To get a road cut, build the roads first.",
             ToolCardText.MountainRangeRoadWarning(1));
-        Assert.Equal("This range covers 2 planned roads. The road plan stays as it is, and Build roads will lay them over the new ground. To keep a gap, build the roads first.",
+        Assert.Equal("This range covers 2 planned roads. The road plan stays as it is, and Build roads will lay them over the new ground. To get a road cut, build the roads first.",
             ToolCardText.MountainRangeRoadWarning(2));
     }
 
