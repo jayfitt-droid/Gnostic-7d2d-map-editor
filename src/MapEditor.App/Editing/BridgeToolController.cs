@@ -308,7 +308,7 @@ public sealed class BridgeToolController
         if (RunEdit(world, "Rebuild bridges", s => done = BridgeTool.RebuildEvery(world, kit, List, s, _vm.BridgeWrecks, _vm.Generate.Settings, _vm.Stamps, Tunnels?.Invoke())))
         {
             _selected = null;
-            _vm.Status = $"Rebuilt {done.Rebuilt} bridge{(done.Rebuilt == 1 ? "" : "s")} with new ramps and deck heights"
+            _vm.Status = $"Rebuilt {done.Rebuilt} bridge{(done.Rebuilt == 1 ? "" : "s")}"
                          + (done.Dropped > 0 ? $"; {done.Dropped} no longer fit and {(done.Dropped == 1 ? "was" : "were")} dropped." : ". Ctrl+Z puts them back as they were.");
         }
         Refresh();

@@ -242,10 +242,11 @@ public static class BridgeTool
 
     /// <summary>
     /// Builds a bridge at <paramref name="line"/> with its sections' bottom at <paramref name="y"/>, plus a ramp road from
-    /// each deck end down to the ground, and returns its record. The caller adds it to its list.
+    /// each deck end down to the ground, and returns its record. The caller adds it to its list. With <paramref name="asBefore"/>,
+    /// the record of the bridge that stood here, the ramps get its lengths and their banks leave the ground of the tunnels as it is.
     /// </summary>
     public static PlacedBridge Place(World world, BridgeKit kit, BridgeLine line, int y, EditSession session, bool ramps = true,
-        bool wrecks = true, IReadOnlyList<PlacedTunnel>? tunnels = null)
+        bool wrecks = true, IReadOnlyList<PlacedTunnel>? tunnels = null, PlacedBridge? asBefore = null)
     {
         // The wrecks come from the bridge's axis, line, start and length alone (salt 0), so Move, Resize, Rebuild all and a
         // height change each give the same result for the same place, and the height never reshuffles them.
@@ -261,11 +262,12 @@ public static class BridgeTool
         };
         if (ramps)
         {
-            if (Blocked(world, kit, line, y, tunnels) is { } reason) throw new EditRefusedException(reason);
+            if (Blocked(world, kit, line, y, tunnels, asBefore) is { } reason) throw new EditRefusedException(reason);
+            var keepGround = asBefore is null ? [] : TunnelBuffer.GroundOf(tunnels);
             foreach (bool atStart in new[] { true, false })
-                if (PlanRamp(world, plan, atStart) is { } ramp)
+                if (PlanRamp(world, plan, atStart, asBefore) is { } ramp)
                 {
-                    bridge.Grounds.Add(DrawRamp(world, plan, atStart, ramp, session));
+                    bridge.Grounds.Add(DrawRamp(world, plan, atStart, ramp, session, keepGround));
                     if (atStart) bridge.StartRampLength = ramp.Length;
                     else bridge.EndRampLength = ramp.Length;
                 }
@@ -275,9 +277,11 @@ public static class BridgeTool
 
     /// <summary>
     /// A short asphalt road from a deck end out along the bridge's line, drawn by the ordinary road code, with its height
-    /// held at the deck's at the end and easing down (or up) to the ground. Returns what it changed.
+    /// held at the deck's at the end and easing down (or up) to the ground. It leaves the heights in <paramref name="keepGround"/>
+    /// as they are. Returns what it changed.
     /// </summary>
-    private static byte[] DrawRamp(World world, BridgePlan plan, bool atStart, RampPlan ramp, EditSession session)
+    private static byte[] DrawRamp(World world, BridgePlan plan, bool atStart, RampPlan ramp, EditSession session,
+        IReadOnlyList<GridRect> keepGround)
     {
         var path = RampPath(ramp.From, ramp.To);
         var line = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
@@ -289,10 +293,11 @@ public static class BridgeTool
         (bool Paint, bool Grade) CellEdits(int key)
         {
             // The round cap can overlap a road beyond the ramp. Keep the road's grade there.
-            var centre = new Vector2(key % world.Size + 0.5f, key / world.Size + 0.5f);
+            int x = key % world.Size, z = key / world.Size;
+            var centre = new Vector2(x + 0.5f, z + 0.5f);
             bool keepGrade = Vector2.Dot(centre - ramp.To, direction) > 0
                 && (RoadType)world.Roads!.Data[key] is RoadType.Gravel or RoadType.Asphalt;
-            return (true, !keepGrade);
+            return (true, !keepGrade && !TunnelBuffer.Contains(keepGround, x, z));
         }
     }
 
@@ -314,7 +319,10 @@ public static class BridgeTool
     /// Where the ramp at one end of <paramref name="plan"/> would run, as <see cref="Place"/> builds it, without changing
     /// anything (the Bridge tool's preview shows it). Null when the bridge ends at the edge of the world.
     /// </summary>
-    public static RampPlan? PlanRamp(World world, BridgePlan plan, bool atStart)
+    public static RampPlan? PlanRamp(World world, BridgePlan plan, bool atStart) => PlanRamp(world, plan, atStart, asBefore: null);
+
+    // asBefore: the ramp gets the length it had on this bridge, but still stops at a prefab.
+    private static RampPlan? PlanRamp(World world, BridgePlan plan, bool atStart, PlacedBridge? asBefore)
     {
         var from = plan.At(atStart ? plan.Start : plan.End);
         var dir = Direction(plan, atStart);
@@ -323,7 +331,9 @@ public static class BridgeTool
         if (room < 8) return null;
 
         float deck = plan.DeckTop;
-        float length = RampLength(world, from, dir, deck, room);
+        float length = asBefore is null ? RampLength(world, from, dir, deck, room)
+            : Math.Min(RampLength(world, plan.Kit.Library ?? PrefabLibrary.Empty, asBefore, atStart), Math.Min(room, MaxRamp));
+        if (length <= 0) return null;
         if (PrefabAhead(world, plan, from, dir, length) is var (edge, ground, name))
         {
             float stop = Math.Min(edge, Math.Min(room, MaxRamp));
@@ -464,7 +474,11 @@ public static class BridgeTool
     }
 
     /// <summary>Why a bridge at <paramref name="line"/> and <paramref name="y"/> can't be built, or null.</summary>
-    public static string? Blocked(World world, BridgeKit? kit, BridgeLine line, int y, IReadOnlyList<PlacedTunnel>? tunnels)
+    public static string? Blocked(World world, BridgeKit? kit, BridgeLine line, int y, IReadOnlyList<PlacedTunnel>? tunnels) =>
+        Blocked(world, kit, line, y, tunnels, asBefore: null);
+
+    // asBefore: as for Place. The banks leave the tunnels' ground alone, so only the deck and the ramps themselves count.
+    private static string? Blocked(World world, BridgeKit? kit, BridgeLine line, int y, IReadOnlyList<PlacedTunnel>? tunnels, PlacedBridge? asBefore)
     {
         if (tunnels is not { Count: > 0 }) return null;
         if (TunnelBuffer.Overlaps(tunnels, line.Rect)) return LocalizedText.Shared.Get("Tunnel_NearBridge");
@@ -474,7 +488,7 @@ public static class BridgeTool
         int half = BridgeOp.Width / 2;
         foreach (bool atStart in new[] { true, false })
         {
-            if (PlanRamp(world, plan, atStart) is not { Length: > 0 } ramp) continue;
+            if (PlanRamp(world, plan, atStart, asBefore) is not { Length: > 0 } ramp) continue;
             float a = line.AlongZ ? ramp.From.Y : ramp.From.X, b = line.AlongZ ? ramp.To.Y : ramp.To.X;
             int low = (int)MathF.Floor(Math.Min(a, b) - half), high = (int)MathF.Ceiling(Math.Max(a, b) + half);
             var rect = line.AlongZ
@@ -483,7 +497,7 @@ public static class BridgeTool
             var path = RampPath(ramp.From, ramp.To);
             var centre = RoadOp.Centreline(path.Points, RoadOp.CornerRounding(path.Type));
             if (TunnelBuffer.Overlaps(tunnels, rect.Clamp(world.Size, world.Size))
-                || RoadOp.GradesAny(world, path, centre, RampProfile(world, plan, ramp, centre, Direction(plan, atStart)), ground))
+                || asBefore is null && RoadOp.GradesAny(world, path, centre, RampProfile(world, plan, ramp, centre, Direction(plan, atStart)), ground))
                 return LocalizedText.Shared.Get("Tunnel_NearRamp");
         }
         return null;
@@ -505,7 +519,7 @@ public static class BridgeTool
 
     /// <summary>
     /// Whether a ramp of a standing bridge, built again beside a planned tunnel, would have a bank on that tunnel's ground:
-    /// <see cref="Blocked"/> would then drop the bridge. <paramref name="heights"/> are those of the planned cuttings, by x + z * the
+    /// <see cref="RebuildAll"/> could then leave part of the bank out. <paramref name="heights"/> are those of the planned cuttings, by x + z * the
     /// world's size.
     /// </summary>
     internal static bool BanksReach(World world, PrefabLibrary library, PlacedBridge bridge, IReadOnlyList<GridRect> ground,
@@ -603,7 +617,8 @@ public static class BridgeTool
 
     /// <summary>
     /// Takes every bridge down and builds it again where it is, with today's deck height and ramp rules: for bridges built
-    /// before a rule changed, or after the ground under their ramps was edited. Returns how many were rebuilt and dropped.
+    /// before a rule changed, or after the ground under their ramps was edited. Beside a tunnel, one can keep its old height and
+    /// ramp lengths (<see cref="RebuildAll"/>). Returns how many were rebuilt and dropped.
     /// Clears the road plan if generator settings are supplied.
     /// </summary>
     public static (int Rebuilt, int Dropped) RebuildEvery(World world, BridgeKit? kit, List<PlacedBridge> bridges,
@@ -666,6 +681,8 @@ public static class BridgeTool
     {
         if (bridges.Count == 0) return [];
         session.TouchList(bridges, b => b.Clone(), new GridRect(0, 0, world.Size, world.Size));
+        // RebuildAll can need them beside a tunnel, when the ground no longer shows them.
+        if (tunnels is { Count: > 0 }) RememberRampLengths(world, library, bridges, session);
         var taken = bridges.Where(b => region?.Keeps(b) != true).ToList();
         var ground = GroundUnder(world, library, session, sites, taken, bridges, stages, tunnels: tunnels, region: region, leaving: leaving);
         // Newest first, so each puts back the ground it found.
@@ -676,9 +693,10 @@ public static class BridgeTool
 
     /// <summary>
     /// Builds again each bridge <see cref="TakeDownAll"/> took down, on the same line, start and pieces, with the deck
-    /// height worked out again from the ground as it is now (<see cref="AutoY"/>), in the same slot of the list. A bridge that
-    /// can't be built any more (it no longer fits the world, or there is no <paramref name="kit"/>) is dropped from the list.
-    /// Returns how many were dropped.
+    /// height worked out again from the ground as it is now (<see cref="AutoY"/>), in the same slot of the list. Where a tunnel is
+    /// in the way of that, it gets its old height and ramp lengths, and its banks leave the tunnel's ground as it is (#1050). A bridge
+    /// that can't be built any more (it no longer fits the world, a placed group or a tunnel's buffer is where its deck or a ramp goes,
+    /// or there is no <paramref name="kit"/>) is dropped from the list. Returns how many were dropped.
     /// </summary>
     public static int RebuildAll(World world, BridgeKit? kit, List<PlacedBridge> bridges, List<PlacedBridge> taken, EditSession session,
         bool wrecks = true, IReadOnlyList<PlacedTunnel>? tunnels = null)
@@ -692,14 +710,20 @@ public static class BridgeTool
             if (index < 0) continue;
             var line = old.Where;
             int y = Fits(line, world.Size) ? AutoY(world, line) : 0;
-            if (kit is null || !Fits(line, world.Size) || PlacedGroupSites.Read(world, kit.Library).Overlaps(line.Rect)
-                || Blocked(world, kit, line, y, tunnels) is not null)
+            bool fits = kit is not null && Fits(line, world.Size) && !PlacedGroupSites.Read(world, kit.Library).Overlaps(line.Rect);
+            PlacedBridge? asBefore = null;
+            if (fits && Blocked(world, kit, line, y, tunnels) is not null)
+            {
+                (asBefore, y) = (old, old.Y);
+                fits = Blocked(world, kit, line, y, tunnels, asBefore) is null;
+            }
+            if (!fits)
             {
                 bridges.RemoveAt(index);
                 dropped++;
                 continue;
             }
-            bridges[index] = Place(world, kit, line, y, session, wrecks: wrecks, tunnels: tunnels);
+            bridges[index] = Place(world, kit!, line, y, session, wrecks: wrecks, tunnels: tunnels, asBefore: asBefore);
         }
         return dropped;
     }
