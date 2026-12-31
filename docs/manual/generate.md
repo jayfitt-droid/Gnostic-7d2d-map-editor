@@ -74,7 +74,7 @@ Settings and buttons are unavailable while the editor is busy running a stage, s
 
 ## Keep areas
 
-A Keep area is a part of the map that no **Generate** stage changes. Use one when you like a town or a valley, and want new terrain, towns or roads around it.
+A Keep area protects part of the map from **Generate** stages. Use one when you like a town or a valley and want new terrain, towns or roads around it. **Plan roads** and **Highways** can make a way through the area for a town that has no road out.
 
 <img src="../images/manual/keep-areas.png" alt="Two numbered Keep areas with stripes on the map, and the Keep areas list in the Generate panel with the second area selected" width="1000">
 
@@ -86,7 +86,7 @@ A Keep area is a part of the map that no **Generate** stage changes. Use one whe
 4. Release the mouse button. The area appears on the map with stripes and a number, and in the list in the panel.
 5. Click the button that is on to go back to **Select**.
 
-The edge follows small squares, so an outline has small steps. Everything inside the edge you see on the map stays.
+The edge follows small squares, so an outline has small steps. The edge you see is the edge of the protected area.
 
 ### Change or delete a Keep area
 
@@ -109,6 +109,7 @@ You can't start a new area inside another one, because the drag moves that area.
 - **Things partly inside:** A town, POI group, bridge, lake or river that is partly inside an area stays whole. A road is cut at the edge, and new roads join it there.
 - **Numbers:** What stays counts towards the numbers of its stage. For example, if you ask for 10 towns and 2 stay, the stage adds 8.
 - **Around an area:** New roads can cross the part of a kept river that is outside the area. They can also cross the ground beside a kept town.
+- **Towns with no road out:** **Plan roads** and **Highways** look for a way through the area from each blocked street. New roads go around buildings, towns, water, landforms, spawn points and existing roads. If every way out is blocked, one new road can cross a gravel road to a wilderness POI. The ground changes only in narrow strips along the new roads. If a town still gets no road, **Messages** says whether something in the area or outside it is in the way.
 - **Roads that are missing:** Now and then, a town or POI loses its road at the edge of an area. The status line of the stage and the **Messages** panel say so. Draw the missing piece with the [**Road**](tools-roads-bridges-towns.md) tool. New terrain removes that piece again.
 - **Older road plans:** If a road plan is older than an area, the build leaves out the roads and bridges that the area is in the way of. Make a new road plan to join the towns again. If you added or changed one of them yourself, the build stops and tells you what to do.
 - **What stayed:** After a run, the status line of the stage says how many towns, roads and other things stayed.
