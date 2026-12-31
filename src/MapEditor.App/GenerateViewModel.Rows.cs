@@ -104,7 +104,7 @@ public sealed class TownRowViewModel(TownRow row) : ObservableObject
     /// <summary>What the game's own town types are, in plain words (from rwgmixer's biomes and flags); empty for others.</summary>
     public string Description => Row.Township switch
     {
-        "oldwest" => "Desert ghost town. No trader, no roads out",
+        "oldwest" => "Desert ghost town. No trader, one street out",
         "forest_countrytown" => "Small village in the forest",
         "bforest_countrytown" => "Small village in the burnt forest",
         "bforest_town" => "Town in the burnt forest",
