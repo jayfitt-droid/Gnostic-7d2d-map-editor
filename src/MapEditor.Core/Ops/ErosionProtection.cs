@@ -74,10 +74,7 @@ internal sealed class ErosionFootprints
     private GridRect Resolve(Anchor anchor)
     {
         var prefab = anchor.Prefab;
-        var dimensions = _library.Find(prefab.Name)?.Footprint(prefab.Rotation);
-        if (dimensions is null && _stored?.TryGetValue(prefab.Name, out var saved) == true)
-            dimensions = saved.Footprint(prefab.Rotation);
-        var (width, height) = dimensions ?? (1, 1);
+        var (width, height) = PoiCompatibility.SizeOf(prefab, _library, _stored) ?? (1, 1);
         if (prefab.Name.Equals(BridgeOp.Tile, StringComparison.OrdinalIgnoreCase)
             || prefab.Name.Equals(BridgeOp.End, StringComparison.OrdinalIgnoreCase))
         {

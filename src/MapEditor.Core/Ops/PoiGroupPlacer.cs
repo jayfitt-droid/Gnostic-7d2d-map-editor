@@ -365,8 +365,7 @@ public sealed class PoiGroupPlacer(World world, PrefabLibrary library, IReadOnly
     private GridRect Footprint(PrefabInstance p)
     {
         const int missing = WorldQuery.MissingPrefabSize;
-        var (sx, sz) = library.Find(p.Name)?.Footprint(p.Rotation) ??
-            _stored?.GetValueOrDefault(p.Name)?.Footprint(p.Rotation) ??
+        var (sx, sz) = PoiCompatibility.SizeOf(p, library, _stored) ??
             p.Group?.Facts?.GetValueOrDefault(p.Name)?.Footprint(p.Rotation) ?? (missing, missing);
         int x = world.WorldToGrid(p.Position.X), z = world.WorldToGrid(p.Position.Z);
         return new(x, z, x + sx, z + sz);

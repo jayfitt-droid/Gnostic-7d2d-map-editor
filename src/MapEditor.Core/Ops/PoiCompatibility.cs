@@ -88,6 +88,21 @@ public static class PoiCompatibility
         return byName;
     }
 
+    /// <summary>The footprint size of a prefab, from <paramref name="stored"/> if the library doesn't have it. Null if nothing tells.</summary>
+    internal static (int X, int Z)? SizeOf(PrefabInstance prefab, PrefabLibrary library, IReadOnlyDictionary<string, StoredPrefabInfo>? stored) =>
+        library.Find(prefab.Name)?.Footprint(prefab.Rotation) ?? stored?.GetValueOrDefault(prefab.Name)?.Footprint(prefab.Rotation);
+
+    /// <summary>
+    /// <see cref="PrefabPlacer.Footprint(World, PrefabInstance, PrefabLibrary)"/> with the saved size of a prefab the library doesn't have.
+    /// Without a saved size it is one cell there too.
+    /// </summary>
+    internal static GridRect Footprint(World world, PrefabInstance prefab, PrefabLibrary library, IReadOnlyDictionary<string, StoredPrefabInfo>? stored)
+    {
+        var (width, depth) = SizeOf(prefab, library, stored) ?? (1, 1);
+        int x = world.WorldToGrid(prefab.Position.X), z = world.WorldToGrid(prefab.Position.Z);
+        return new(x, z, x + width, z + depth);
+    }
+
     private static PrefabInfo? Closest(StoredPrefabInfo original, IEnumerable<PrefabInfo> candidates)
     {
         var zoning = new HashSet<string>(original.Zoning, StringComparer.OrdinalIgnoreCase);

@@ -30,6 +30,7 @@ public sealed class OpenCuttingTests
     private readonly List<PlacedTunnel> _tunnels = [];
     private readonly List<PlacedBridge> _bridges = [];
     private readonly GeneratorSettings _settings = new();
+    private readonly List<StoredPrefabInfo> _stored = [];
     private readonly UndoStack _undo = new();
     private readonly EditRunner _edits;
     private Exception? _error;
@@ -113,12 +114,12 @@ public sealed class OpenCuttingTests
         return _tunnels[^1];
     }
 
-    private TunnelOpenProblem? WhyNot(PlacedTunnel tunnel) => TunnelTakeDown.WhyNotOpen(_world, _library, _tunnels, tunnel, _bridges, _settings);
+    private TunnelOpenProblem? WhyNot(PlacedTunnel tunnel) => TunnelTakeDown.WhyNotOpen(_world, _library, _tunnels, tunnel, _bridges, _settings, _stored);
 
     private void Open(PlacedTunnel tunnel)
     {
         Assert.Null(WhyNot(tunnel));
-        Run(s => TunnelTakeDown.RemoveToOpenCutting(_world, _library, _tunnels, tunnel, s, _bridges, _settings));
+        Run(s => TunnelTakeDown.RemoveToOpenCutting(_world, _library, _tunnels, tunnel, s, _bridges, _settings, _stored));
     }
 
     private static string StateOf(World world, GeneratorSettings settings, List<PlacedTunnel> tunnels, List<PlacedBridge> bridges) =>
@@ -137,7 +138,7 @@ public sealed class OpenCuttingTests
     {
         Assert.Equal(new TunnelOpenProblem(reason, prefab), WhyNot(tunnel));
         string before = State();
-        Assert.False(_edits.Run(_world, "Open", s => TunnelTakeDown.RemoveToOpenCutting(_world, _library, _tunnels, tunnel, s, _bridges, _settings)));
+        Assert.False(_edits.Run(_world, "Open", s => TunnelTakeDown.RemoveToOpenCutting(_world, _library, _tunnels, tunnel, s, _bridges, _settings, _stored)));
         Assert.IsType<EditRefusedException>(_error);
         Assert.Equal(before, State());
         Assert.Contains(tunnel, _tunnels);
@@ -358,6 +359,20 @@ public sealed class OpenCuttingTests
         var tunnel = Scene();
         Put(name, x, 510);
         if (blocks) AssertRefuses(tunnel, TunnelOpenRefusal.Prefab, name);
+        else Open(tunnel);
+    }
+
+    /// <summary>The game folder no longer has it. Its south-west corner is west of the ground that goes.</summary>
+    [Theory]
+    [InlineData(30, false, TunnelOpenRefusal.Prefab)]
+    [InlineData(150, true, TunnelOpenRefusal.Town)]
+    [InlineData(null, false, null)]
+    public void A_missing_prefab_is_in_the_way_with_its_saved_size(int? size, bool tile, TunnelOpenRefusal? reason)
+    {
+        var tunnel = Scene();
+        Put("mod_shop", 455, 510);
+        if (size is int side) _stored.Add(new("mod_shop", new(side, 12, side), -1, 0, [], 0, false, false, tile));
+        if (reason is { } blocked) AssertRefuses(tunnel, blocked, tile ? null : "mod_shop");
         else Open(tunnel);
     }
 

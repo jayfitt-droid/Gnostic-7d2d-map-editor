@@ -90,7 +90,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     private void Begin(EditSession? session, bool rebuilds = true, GridRect? newGround = null, bool roads = false)
     {
         _newGround = newGround;
-        _kept = KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds, newGround, tunnels, forRoads: roads);
+        _kept = KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds, newGround, tunnels, forRoads: roads, storedPrefabs: data.StoredPrefabs);
         if (session is not null) StandingGround.EnsureOrder(world, settings, bridges, tunnels, session);
     }
 
@@ -289,7 +289,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // Nothing built stays on new ground: POIs and towns from other tools, roads and spawn points come down too (#302).
         var region = TerrainStage.RunRegion(area, world.Size);
         // As the run finds it.
-        var kept = KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, region, tunnels);
+        var kept = KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, region, tunnels, storedPrefabs: data.StoredPrefabs);
         bool Goes(object item) => kept?.Keeps(item) != true;
         // The same sites as the run takes down or drops (#321).
         var areaSites = area is null ? null : TownSiteStage.UnderNewGround(settings.Sites, region).FindAll(Goes);
@@ -410,10 +410,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>The Keep areas for a plan that is made outside an edit. <see cref="_kept"/> is that of the last edit.</summary>
-    private KeptRegion? KeptNow() => KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, tunnels: tunnels);
+    private KeptRegion? KeptNow() => KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, tunnels: tunnels, storedPrefabs: data.StoredPrefabs);
 
     /// <summary>The Keep areas for roads, which can go on from the streets of a town that stays and over a river.</summary>
-    private KeptRegion? KeptForRoads() => KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, tunnels: tunnels, forRoads: true);
+    private KeptRegion? KeptForRoads() => KeptRegion.Find(world, settings, bridges, data.Prefabs, data.Stamps, rebuilds: true, tunnels: tunnels, forRoads: true,
+        storedPrefabs: data.StoredPrefabs);
 
     private KeptPlaces? PlacesIn(KeptRegion? kept, KeptRegion? forPois = null) =>
         kept is null ? null : new(kept, settings.PlacedRoads, settings.PlacedWilderness, forPois);

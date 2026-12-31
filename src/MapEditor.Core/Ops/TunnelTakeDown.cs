@@ -233,19 +233,20 @@ public static class TunnelTakeDown
     /// Why <paramref name="tunnel"/> can't become an open cutting, or null if it can: something stands on the ground that would get lower.
     /// </summary>
     /// <param name="generator">The generated roads, POIs and towns.</param>
+    /// <param name="storedPrefabs">The facts saved with the project, for the size of prefabs that the library doesn't have.</param>
     public static TunnelOpenProblem? WhyNotOpen(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> tunnels, PlacedTunnel tunnel,
-        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null) =>
-        PlanOpen(world, library, tunnels, tunnel, bridges, generator).Problem;
+        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null) =>
+        PlanOpen(world, library, tunnels, tunnel, bridges, generator, storedPrefabs).Problem;
 
     private static (OpenCutting Cutting, TunnelOpenProblem? Problem) PlanOpen(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> tunnels,
-        PlacedTunnel tunnel, IReadOnlyList<PlacedBridge>? bridges, GeneratorSettings? generator)
+        PlacedTunnel tunnel, IReadOnlyList<PlacedBridge>? bridges, GeneratorSettings? generator, IReadOnlyList<StoredPrefabInfo>? storedPrefabs)
     {
         // The check runs before a question box opens. In a large project just loaded, reading where the records lie one by one takes most of a second.
         Parallel.ForEach(GroupGroundEdit.AllRecords(generator, bridges as List<PlacedBridge>), record => GroundRecord.BoundsOf(record));
         PlacedTunnel[] others = [.. tunnels.Where(t => t != tunnel)];
         var roads = generator is null ? [] : StandingGround.NewestFirst(generator).OfType<HighwayRoad>();
         var cutting = new OpenCutting(world, new TunnelLayout(tunnel), others, roads);
-        return (cutting, cutting.Problem(library, others, bridges, generator));
+        return (cutting, cutting.Problem(library, others, bridges, generator, storedPrefabs));
     }
 
     /// <summary>
@@ -254,10 +255,10 @@ public static class TunnelTakeDown
     /// is ground like any other. Throws and changes nothing when something is in the way (<see cref="WhyNotOpen"/>).
     /// </summary>
     public static void RemoveToOpenCutting(World world, PrefabLibrary library, List<PlacedTunnel> tunnels, PlacedTunnel tunnel, EditSession session,
-        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null)
+        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
     {
         if (!tunnels.Contains(tunnel)) throw new ArgumentException("The tunnel isn't in the list.", nameof(tunnel));
-        var (cutting, problem) = PlanOpen(world, library, tunnels, tunnel, bridges, generator);
+        var (cutting, problem) = PlanOpen(world, library, tunnels, tunnel, bridges, generator, storedPrefabs);
         if (problem is not null) throw new EditRefusedException(TunnelText.Blocked(problem));
         TakePieces(world, tunnels, [tunnel], session);
         tunnels.Remove(tunnel);

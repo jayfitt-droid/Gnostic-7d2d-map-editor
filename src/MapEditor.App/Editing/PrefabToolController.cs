@@ -633,13 +633,14 @@ public sealed class PrefabToolController
         if (_vm.IsBusy || TunnelProject is null) return;
         var (tunnels, bridges, generator) = TunnelProject();
         if (_selectedTunnel is not { } tunnel || !tunnels.Contains(tunnel)) return;
-        var problem = TunnelTakeDown.WhyNotOpen(world, Library, tunnels, tunnel, bridges, generator);
+        var stored = StoredPrefabs?.Invoke();
+        var problem = TunnelTakeDown.WhyNotOpen(world, Library, tunnels, tunnel, bridges, generator, stored);
         if (AskDeleteTunnel?.Invoke(problem) is not { } open) return;
         // The window ran on behind the question.
         if (_vm.IsBusy || !ReferenceEquals(world, World) || !ReferenceEquals(tunnel, _selectedTunnel) || !tunnels.Contains(tunnel)) return;
         if (!Run(world, TunnelText.Delete, session =>
             {
-                if (open) TunnelTakeDown.RemoveToOpenCutting(world, Library, tunnels, tunnel, session, bridges, generator);
+                if (open) TunnelTakeDown.RemoveToOpenCutting(world, Library, tunnels, tunnel, session, bridges, generator, stored);
                 else TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, tunnel, session, bridges, generator);
             })) return;
         SelectTunnel(null);
