@@ -38,6 +38,8 @@ The water settings are under **Lakes & rivers**:
 2. Choose a feature in **Place**.
 3. Click empty ground on the map to place it.
 
+You can't place a feature on a tunnel, its entrance or a placed POI group. The editor shows a message instead.
+
 To remove a feature, click it and then click **Drop**. Removing a long river removes all of it.
 
 Features you placed by hand stay when you click **Generate features** or **Re-roll**. To remove them too, click **More actions > Remove all, including placed by hand**. Features in a [Keep area](generate.md#keep-areas) stay.
