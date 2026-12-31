@@ -11,7 +11,9 @@ namespace MapEditor.Core.Ops;
 /// <param name="Through">Each road once, well past the area on both sides, with its width, its surface and its heights.</param>
 /// <param name="EndsInside">Roads that end or join another road inside the area.</param>
 /// <param name="TooWide">Roads that go right through but are too wide for a tunnel.</param>
-public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyList<TunnelRoad> EndsInside, IReadOnlyList<TunnelRoad> TooWide)
+/// <param name="ChangesSurface">Whether a road goes right through but changes its surface inside. Its parts are in <paramref name="EndsInside"/>.</param>
+public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyList<TunnelRoad> EndsInside, IReadOnlyList<TunnelRoad> TooWide,
+    bool ChangesSurface = false)
 {
     public static CrossingRoads None { get; } = new([], [], []);
 
@@ -45,15 +47,20 @@ public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyL
             // The gravel shoulder of an asphalt road.
             if (!isAsphalt && RoadMiddle.At(paint, start) == (byte)RoadType.Asphalt) continue;
             var way = middle.Direction(start);
-            if (lines.Any(l => l.IsAlong(start, way))) continue;
+            // A gravel line can go on along asphalt, which is a road of its own.
+            if (lines.Any(l => (!isAsphalt || l.Surface == RoadType.Asphalt) && l.IsAlong(start, way))) continue;
             if (Follow(paint, middle, start, way, outline, cancel) is { } line) lines.Add(line);
         }
 
         // Where roads run on together, that part belongs to the main road.
         List<TunnelRoad> through = [], ends = [], wide = [];
         var taken = new List<Line>();
+        bool changes = false;
         foreach (var line in lines.OrderByDescending(l => l.Surface == RoadType.Asphalt).ThenByDescending(l => MathF.Round(l.Half)).ThenByDescending(l => l.Points.Count))
-            foreach (var part in line.Without(taken, outline).ToList())
+        {
+            var paved = line.Surface == RoadType.Gravel ? PavedStretches(paint, asphalt, line, outline, cancel) : [];
+            changes = changes || (line.Surface == RoadType.Gravel ? paved.Count > 0 && GoesThrough(line) : GoesOnAsGravel(line));
+            foreach (var part in line.Without(taken, paved, outline).ToList())
             {
                 cancel.ThrowIfCancellationRequested();
                 if (!part.Any(p => IsInside(outline, p))) continue;
@@ -61,7 +68,19 @@ public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyL
                 (!goesThrough ? ends : line.Half > WidestHalf ? wide : through).Add(RoadOf(world, line, part));
                 taken.Add(new(part, line.Half, line.Surface));
             }
-        return new(through, ends, wide);
+        }
+        return new(through, ends, wide, changes);
+
+        bool GoesThrough(Line line) => !IsInside(outline, line.Points[0]) && !IsInside(outline, line.Points[^1]);
+
+        // Between two stretches of asphalt no gravel is found at the edge of the area.
+        bool GoesOnAsGravel(Line line)
+        {
+            if (GoesThrough(line)) return false;
+            // A little before the end, where the road's width can still be measured.
+            int at = IsInside(outline, line.Points[^1]) ? Math.Max(0, line.Points.Count - 4) : Math.Min(3, line.Points.Count - 1);
+            return Follow(paint, any, line.Points[at], line.WayAt(at), outline, cancel) is { } whole && GoesThrough(whole);
+        }
     }
 
     private static TunnelRoad RoadOf(World world, Line line, List<Vector2> points)
@@ -70,6 +89,50 @@ public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyL
         return new([.. centre.Select(p => new TunnelPoint(p.X, p.Y, World.HeightToMetres(
                 world.Height[Math.Clamp((int)p.X, 0, world.Size - 1), Math.Clamp((int)p.Y, 0, world.Size - 1)])))],
             Math.Clamp(2 * line.Half, TunnelTool.MinWidth, TunnelTool.MaxWidth), InsideHeight, line.Surface);
+    }
+
+    /// <summary>The points of a gravel line where the road itself is asphalt for a while, and not only crosses an asphalt road.</summary>
+    private static HashSet<int> PavedStretches(Grid<byte> paint, RoadMiddle asphalt, Line line, MountainRange.Outline outline, CancellationToken cancel)
+    {
+        var paved = new HashSet<int>();
+        for (int from = 0, to; from < line.Points.Count; from = to + 1)
+        {
+            for (to = from; to < line.Points.Count && RoadMiddle.At(paint, line.Points[to]) == (byte)RoadType.Asphalt;) to++;
+            cancel.ThrowIfCancellationRequested();
+            // Another road can cross the stretch, and the ends of a crossing are measured less well, so most of the places decide.
+            var stretch = Enumerable.Range(from, to - from).Where(i => IsInside(outline, line.Points[i])).ToList();
+            if (2 * stretch.Count(i => !IsAnotherRoad(asphalt, line, i)) > stretch.Count) paved.UnionWith(stretch);
+        }
+        return paved;
+    }
+
+    /// <summary>
+    /// Whether the asphalt at a point of a gravel line is a road that crosses it or ends at it. Such a road goes another way and
+    /// leaves the line. Where the gravel road changes its surface, the asphalt goes the same way or ends on the line.
+    /// </summary>
+    private static bool IsAnotherRoad(RoadMiddle asphalt, Line line, int at)
+    {
+        if (asphalt.Climb(line.Points[at]) is not { } start) return false;
+        var way = asphalt.Direction(start);
+        // A road that joins or crosses at a slant isn't quite in line: 15 degrees or more.
+        if (MathF.Abs(Vector2.Dot(way, line.WayAt(at))) >= 0.966f) return false;
+        float half = asphalt.Room(start);
+        return Leaves(way) || Leaves(-way);
+
+        bool Leaves(Vector2 on)
+        {
+            const float step = 2;
+            float clear = line.Half + half + 2;
+            var q = start;
+            for (float gone = 0; gone < 2 * Outside; gone += step)
+            {
+                if (line.Points.All(o => Vector2.Distance(o, q) > clear)) return true;
+                if (asphalt.Next(q, on, half, 54) is not { } next) return false;
+                q = asphalt.Recentre(q + next * step, next, half);
+                on = Vector2.Normalize(on * 0.4f + next * 0.6f);
+            }
+            return false;
+        }
     }
 
     internal static bool IsInside(MountainRange.Outline outline, Vector2 p) =>
@@ -121,29 +184,37 @@ public sealed record CrossingRoads(IReadOnlyList<TunnelRoad> Through, IReadOnlyL
             return false;
         }
 
-        /// <summary>The parts of the road that don't run along one of <paramref name="others"/> inside the area.</summary>
-        internal IEnumerable<List<Vector2>> Without(List<Line> others, MountainRange.Outline outline)
+        /// <summary>The way the road goes at one of its points.</summary>
+        internal Vector2 WayAt(int i) => Vector2.Normalize(Points[Math.Min(i + 1, Points.Count - 1)] - Points[Math.Max(i - 1, 0)]);
+
+        /// <summary>
+        /// The parts of the road that don't run along one of <paramref name="others"/> inside the area, and aren't one of its
+        /// <paramref name="paved"/> points there.
+        /// </summary>
+        internal IEnumerable<List<Vector2>> Without(List<Line> others, HashSet<int> paved, MountainRange.Outline outline)
         {
             var part = new List<Vector2>();
             var shared = new List<Vector2>();
+            bool isPaved = false;
             for (int i = 0; i < Points.Count; i++)
             {
-                var way = Vector2.Normalize(Points[Math.Min(i + 1, Points.Count - 1)] - Points[Math.Max(i - 1, 0)]);
-                if (IsInside(outline, Points[i]) && others.Any(o => o.IsAlong(Points[i], way)))
+                if (IsInside(outline, Points[i]) && (paved.Contains(i) || others.Any(o => o.IsAlong(Points[i], WayAt(i)))))
                 {
+                    isPaved |= paved.Contains(i);
                     shared.Add(Points[i]);
                     continue;
                 }
                 if (shared.Count > 0)
                 {
                     // A crossing at a slant is shared for a few metres only.
-                    if (4 * shared.Count <= 4 * Half + 8) part.AddRange(shared);
+                    if (!isPaved && 4 * shared.Count <= 4 * Half + 8) part.AddRange(shared);
                     else
                     {
                         if (part.Count >= 3) yield return part;
                         part = [];
                     }
                     shared = [];
+                    isPaved = false;
                 }
                 part.Add(Points[i]);
             }

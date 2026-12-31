@@ -88,7 +88,8 @@ public sealed class MountainRangeTunnels(World world, PrefabLibrary library, Mou
     // Kept between previews of the same area. Each one puts back what it changed.
     private World? _copy;
 
-    public bool HasRoads => _roads.Length > 0 || roads.TooWide.Count > 0;
+    /// <summary>Whether a road goes right through. One that changes its surface counts too, so that the panel can say why it gets no tunnel.</summary>
+    public bool HasRoads => _roads.Length > 0 || roads.TooWide.Count > 0 || roads.ChangesSurface;
 
     /// <summary>The range with as many tunnels as fit, or only the range where none does. A basin gets none.</summary>
     /// <remarks>It reads the world, and writes only to its own copy. One call at a time.</remarks>

@@ -162,6 +162,176 @@ public sealed class MountainRangeTunnelTests
         Assert.InRange(new TunnelLine(road.Points).Length, 600, 1000);
     }
 
+    // ---- a road that changes its surface ----
+
+    private static readonly Vector2 Middle = new(512.5f, 512.5f);
+
+    /// <summary>No tunnel lies over the change, and the range takes no asphalt away.</summary>
+    private void AssertKeepsItsGap()
+    {
+        Assert.Empty(Roads().Through);
+        int asphalt = Asphalt();
+        var planner = Planner(out _, 60, null);
+        // The panel offers the tunnel, and says why there is none.
+        Assert.True(planner.HasRoads);
+        var range = planner.Plan(_delta, Cancel);
+        Assert.Contains("changes its surface", TunnelText.Range(range));
+        Assert.Empty(range.Tunnels);
+        Assert.Contains(TunnelRefusal.NoOpening, range.Gaps);
+        Build(range);
+        Assert.Equal(asphalt, Asphalt());
+
+        int Asphalt() => _world.Roads!.Data.Count(p => p == (byte)RoadType.Asphalt);
+    }
+
+    /// <summary>The end that is found first must not matter.</summary>
+    [Theory]
+    [InlineData(0, 1, 4.5, 4.5)]
+    [InlineData(0, -1, 4.5, 4.5)]
+    [InlineData(1, 0, 4.5, 4.5)]
+    [InlineData(-1, 0, 4.5, 4.5)]
+    [InlineData(0, 1, 3, 9)]
+    [InlineData(0, -1, 3, 9)]
+    [InlineData(1, 0, 3, 9)]
+    [InlineData(-1, 0, 3, 9)]
+    [InlineData(0, 1, 9, 4.5)]
+    [InlineData(0, -1, 9, 4.5)]
+    public void Gravel_that_goes_on_as_asphalt_keeps_its_gap(int x, int z, double gravel, double asphalt)
+    {
+        var way = new Vector2(x, z);
+        Paint([Middle - way * 450, Middle], gravel, RoadType.Gravel);
+        Paint([Middle, Middle + way * 450], asphalt);
+        AssertKeepsItsGap();
+    }
+
+    /// <summary>Only the last metres in the range are asphalt.</summary>
+    [Theory]
+    [InlineData(1, 160)]
+    [InlineData(-1, 160)]
+    [InlineData(1, 168)]
+    [InlineData(-1, 168)]
+    public void A_change_of_surface_near_the_side_of_the_range_keeps_its_gap(int side, int from)
+    {
+        var way = new Vector2(0, side);
+        Paint([Middle - way * 450, Middle + way * from], 4.5, RoadType.Gravel);
+        Paint([Middle + way * from, Middle + way * 450]);
+        AssertKeepsItsGap();
+    }
+
+    [Theory]
+    [InlineData(4.5, 12)]
+    [InlineData(4.5, 150)]
+    [InlineData(9, 12)]
+    [InlineData(9, 150)]
+    public void Gravel_with_a_stretch_of_asphalt_in_the_range_keeps_its_gap(double half, int length)
+    {
+        Paint(East, 4.5, RoadType.Gravel);
+        Paint([Middle - new Vector2(length / 2, 0), Middle + new Vector2(length / 2, 0)], half);
+        AssertKeepsItsGap();
+    }
+
+    [Fact]
+    public void Asphalt_with_a_stretch_of_gravel_in_the_range_keeps_its_gap()
+    {
+        Paint(North);
+        Paint([new(512.5f, 440), new(512.5f, 580)], 4.5, RoadType.Gravel);
+        AssertKeepsItsGap();
+    }
+
+    /// <summary>Roads that only end inside the range give no choice.</summary>
+    [Theory]
+    [InlineData(RoadType.Asphalt, false)]
+    [InlineData(RoadType.Gravel, false)]
+    [InlineData(RoadType.Asphalt, true)]
+    public void A_road_that_ends_inside_is_no_change_of_surface(RoadType type, bool atAnotherRoad)
+    {
+        Paint([new(512.5f, 60), new(512.5f, 512)], 4.5, type);
+        // This one ends inside too.
+        if (atAnotherRoad) Paint([new(400, 512.5f), new(960, 512.5f)], 4.5, RoadType.Gravel);
+        var roads = Roads();
+        Assert.False(roads.ChangesSurface);
+        Assert.False(Planner(out _, 60, null).HasRoads);
+    }
+
+    /// <summary>The road that crosses the asphalt stretch goes through, but the gravel road still changes its surface.</summary>
+    [Theory]
+    [InlineData(4.5)]
+    [InlineData(9)]
+    public void A_road_across_the_stretch_of_asphalt_does_not_hide_the_change(double half)
+    {
+        Paint(North, 4.5, RoadType.Gravel);
+        Paint([Middle - new Vector2(0, 72), Middle + new Vector2(0, 72)]);
+        Paint(East, half);
+        var through = Assert.Single(Roads().Through);
+        Assert.All(through.Points, p => Assert.InRange(p.Z, 511, 514));
+        Assert.DoesNotContain(Plan().Tunnels, t => t.Surface == RoadType.Gravel);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Asphalt_that_joins_the_gravel_and_leaves_it_on_the_other_side_keeps_its_gap(bool east)
+    {
+        Vector2 At(float along, float aside) => Middle + (east ? new(along, aside) : new Vector2(aside, along));
+        Paint(east ? East : North, 4.5, RoadType.Gravel);
+        Paint([At(-100, -100), At(-100, 0), At(100, 0), At(100, 100)]);
+        Assert.DoesNotContain(Plan().Tunnels, t => t.Line.Any(p => _world.Roads![(int)p.X, (int)p.Z] == (byte)RoadType.Asphalt));
+    }
+
+    /// <summary>The road across the asphalt is outside the range, where the change of surface isn't.</summary>
+    [Fact]
+    public void A_road_across_the_asphalt_outside_the_range_does_not_hide_the_change()
+    {
+        Paint([new(512.5f, 60), new(512.5f, 670)], 4.5, RoadType.Gravel);
+        Paint([new(512.5f, 670), new(512.5f, 960)]);
+        Paint([new(60, 780), new(960, 780)], 9);
+        AssertKeepsItsGap();
+    }
+
+    /// <summary>The asphalt ends past the gravel road, so the crossing isn't kept open by a second tunnel road.</summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(45)]
+    [InlineData(30)]
+    [InlineData(25)]
+    public void Gravel_that_crosses_asphalt_keeps_its_line_and_its_tunnels(int degrees)
+    {
+        var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180);
+        Paint(North, 4.5, RoadType.Gravel);
+        Paint([Middle - new Vector2(sin, cos) * 440, Middle + new Vector2(sin, cos) * 60]);
+        Assert.Equal(RoadType.Gravel, Assert.Single(Roads().Through).Surface);
+        var range = Plan();
+        Assert.Equal(2, range.Tunnels.Count);
+        Assert.All(range.Tunnels, t => Assert.Equal(RoadType.Gravel, t.Surface));
+    }
+
+    [Theory]
+    [InlineData(90)]
+    [InlineData(45)]
+    public void Gravel_and_asphalt_that_cross_both_go_through(int degrees)
+    {
+        var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180);
+        Paint(North, 4.5, RoadType.Gravel);
+        Paint([Middle - new Vector2(sin, cos) * 440, Middle + new Vector2(sin, cos) * 440]);
+        var roads = Roads();
+        Assert.Empty(roads.EndsInside);
+        Assert.Single(roads.Through, r => r.Surface == RoadType.Asphalt);
+        Assert.Single(roads.Through, r => r.Surface == RoadType.Gravel);
+    }
+
+    /// <summary>An asphalt road that ends on a gravel road is a junction, not a change of surface.</summary>
+    [Theory]
+    [InlineData(90)]
+    [InlineData(30)]
+    public void Asphalt_that_ends_on_a_gravel_road_leaves_it_its_tunnels(int degrees)
+    {
+        var (sin, cos) = MathF.SinCos(degrees * MathF.PI / 180);
+        Paint(North, 4.5, RoadType.Gravel);
+        Paint([Middle - new Vector2(sin, cos) * 440, Middle]);
+        Assert.Equal(RoadType.Gravel, Assert.Single(Roads().Through).Surface);
+        Assert.Equal(2, Plan().Tunnels.Count);
+    }
+
     // ---- the range ----
 
     [Fact]
@@ -605,6 +775,9 @@ public sealed class MountainRangeTunnelTests
         Assert.Equal("No tunnels. The range must rise at least 9 m above the road.", TunnelText.Range(RangeWithTunnels.WithGaps(patch)));
         Assert.Equal("0 tunnels\n3 places keep a gap:\n• too short for a tunnel (2)\n• a POI is too close (1)",
             TunnelText.Range(RangeWithTunnels.WithGaps(patch, [TunnelRefusal.TooShort, TunnelRefusal.OverlapsPrefab, TunnelRefusal.TooShort])));
+        Assert.Equal("Mountain range: 0 tunnels. 3 places keep a gap: too short for a tunnel (2); a POI is too close (1).",
+            TunnelText.RangeMessage(RangeWithTunnels.WithGaps(patch, [TunnelRefusal.TooShort, TunnelRefusal.OverlapsPrefab, TunnelRefusal.TooShort])));
+        Assert.Equal("Mountain range: No tunnels. The range must rise at least 9 m above the road.", TunnelText.RangeMessage(RangeWithTunnels.WithGaps(patch)));
         foreach (var reason in Enum.GetValues<TunnelRefusal>())
             Assert.DoesNotContain("Tunnel_", TunnelText.Range(RangeWithTunnels.WithGaps(patch, [reason])));
         Paint(North);

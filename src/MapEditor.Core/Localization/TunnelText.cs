@@ -61,11 +61,23 @@ public static class TunnelText
         if (range.Gaps.Count > 0)
         {
             lines.Add(text.Plural("Tunnel_RangeGaps", range.Gaps.Count));
-            lines.AddRange(range.Gaps.GroupBy(g => g).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
-                .Select(g => text.Format("Tunnel_RangeGap", text.Get("Tunnel_Gap" + g.Key), g.Count())));
+            lines.AddRange(Reasons(range, "Tunnel_RangeGap"));
         }
         return string.Join('\n', lines);
     }
+
+    /// <summary>The same on one line, for the Messages panel.</summary>
+    public static string RangeMessage(RangeWithTunnels range)
+    {
+        var text = LocalizedText.Shared;
+        return range.Gaps.Count == 0 ? text.Format("Tunnel_RangeMessage", Range(range))
+            : text.Format("Tunnel_RangeMessageGaps", text.Plural("Tunnel_RangeCount", range.Tunnels.Count), text.Plural("Tunnel_RangeGaps", range.Gaps.Count),
+                string.Join("; ", Reasons(range, "Tunnel_RangeMessageGap")));
+    }
+
+    private static IEnumerable<string> Reasons(RangeWithTunnels range, string format) =>
+        range.Gaps.GroupBy(g => g).OrderByDescending(g => g.Count()).ThenBy(g => g.Key)
+            .Select(g => LocalizedText.Shared.Format(format, LocalizedText.Shared.Get("Tunnel_Gap" + g.Key), g.Count()));
 
     /// <summary>The status note after Build.</summary>
     public static string RangeBuilt(int tunnels) => LocalizedText.Shared.Plural("Tunnel_RangeBuilt", tunnels);
