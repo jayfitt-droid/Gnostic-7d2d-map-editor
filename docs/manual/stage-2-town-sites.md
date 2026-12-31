@@ -35,6 +35,7 @@ The town table has one row for each town type, such as **Big city** or **Roadsid
 | **One trader per town** | When off, follows the game's rule: each biome has its own trader, with 2 to 4 of each placed in the biggest towns of that biome. When on, every town gets a trader. | Off |
 | **Let towns cross biome borders** | When off, all tiles of a town stay in one biome, as in the game. When on, a town can sit on two biomes, and each lot gets POIs and traders for the biome under it. | Off |
 | **Organic towns** | When off, towns use only street tiles, as in the game. When on, each town has an even chance to be an organic town, with a smaller centre and curved streets with POIs around it. | Off |
+| **Avoid repeat POIs** | When off, a POI can be in a town more than once, as in the game. When on, a town uses a POI again only when no other POI fits. The copy then goes as far as possible from the others. | Off |
 
 With **Organic towns**, Old West towns and roadside stops do not change. If there is not enough free land, the editor makes a normal town instead. See [Roads, bridges and towns](tools-roads-bridges-towns.md) for more on organic towns.
 
@@ -45,12 +46,13 @@ Click **Reset to game values** to restore the game's values for your world size.
 ### Good to know: Settings
 
 - **Organic towns preview:** With **Organic towns** on, the plan first shows white squares for the curved streets. The streets and POIs replace them when ready, which takes a few seconds on a large map.
+- **Repeated POIs:** With **Avoid repeat POIs** on, the plan and the result say how many POIs repeat. For example, a POI that is in a town three times counts as 2. Each town counts by itself, so the same POI can be in two towns. Traders do not count. A large town has more repeats, because there are not enough different POIs for all its lots.
 - **150 m grid:** All towns use the world's 150 m grid, with at least one free 150 m cell between towns. Turn on **Layers > World grid** and zoom in to see the grid.
 - **Streets out of town:** Every planned town has at least one street that leads out of it, so that a road can join the town there.
 
 ## Town presets
 
-Select a preset from the **Town preset** list and click **Use**. A preset sets the town table, trader and biome border settings, edge margin, spacing and biomes. The town seed, **POI groups** and other stages stay unchanged.
+Select a preset from the **Town preset** list and click **Use**. A preset sets the town table, the four check boxes below it, edge margin, spacing and biomes. The town seed, **POI groups** and other stages stay unchanged.
 
 The box shows **Choose a preset** when you make or open a world, and **Use** is off until you select a preset. The box also goes back to **Choose a preset** when you click **Reset to game values**, or when you use a world preset, because the town table then no longer comes from a town preset.
 
