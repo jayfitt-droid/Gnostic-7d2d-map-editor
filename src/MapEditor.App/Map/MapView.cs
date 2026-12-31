@@ -68,6 +68,13 @@ public sealed partial class MapView : FrameworkElement
     private readonly OverlayRaster _searchOverlay = new();
     private static readonly uint SearchColour = OverlayRaster.Premultiply(Color.FromArgb(255, 170, 255, 40));
     private const double SearchMarkMinDips = 10;
+    private readonly OverlayRaster _repeatOverlay = new();
+    private static readonly uint RepeatColour = OverlayRaster.Premultiply(Color.FromRgb(255, 20, 147));
+    private static readonly uint RepeatTint = OverlayRaster.Premultiply(Color.FromArgb(100, 255, 20, 147));
+    private static readonly uint PlacingCopyTint = OverlayRaster.Premultiply(Color.FromArgb(190, 255, 20, 147));
+    private static readonly uint PlacingCopyRing = OverlayRaster.Premultiply(Colors.White);
+    // Small, as a zoomed-out town can have many; the few copies of the POI being placed are larger.
+    private const double RepeatMarkMinDips = 6, PlacingCopyMinDips = 14;
     private static readonly uint LotColour = OverlayRaster.Premultiply(Color.FromArgb(150, 120, 200, 255));
     private static readonly Pen HoverPen = Frozen(new Pen(Brushes.White, 2));
     private static readonly Pen SelectedPen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(80, 220, 255)), 2.5));
@@ -178,7 +185,7 @@ public sealed partial class MapView : FrameworkElement
         _builtTierPois = null;
         _builtTierRows = [];
         _legendDrawing = null;
-        if (ShowPoiTiers) InvalidateVisual();
+        if (ShowPoiTiers || ShowRepeatPois) InvalidateVisual();
     }
 
     private void InvalidateBuiltTownDistricts()
@@ -433,6 +440,20 @@ public sealed partial class MapView : FrameworkElement
     public static readonly DependencyProperty ShowPoiTiersProperty = DependencyProperty.Register(
         nameof(ShowPoiTiers), typeof(bool), typeof(MapView),
         new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>Marks every POI that is in the same town more than once (#1055).</summary>
+    public bool ShowRepeatPois
+    {
+        get => (bool)GetValue(ShowRepeatPoisProperty);
+        set => SetValue(ShowRepeatPoisProperty, value);
+    }
+
+    public static readonly DependencyProperty ShowRepeatPoisProperty = DependencyProperty.Register(
+        nameof(ShowRepeatPois), typeof(bool), typeof(MapView),
+        new FrameworkPropertyMetadata(false, FrameworkPropertyMetadataOptions.AffectsRender));
+
+    /// <summary>The POIs of the world's towns now.</summary>
+    public Func<TownPois>? TownPois { get; set; }
 
     private PrefabGhost? _prefabGhost;
 
@@ -910,6 +931,7 @@ public sealed partial class MapView : FrameworkElement
         else if (ShowTownDistricts || ShowPoiTiers) DrawPrefabLayers(dc, visible);
         if (ShowSpawns) DrawSpawns(dc, visible);
         if (ShowDeadEnds) DrawDeadEnds(dc, visible);
+        DrawRepeatPois(dc, visible);
         DrawSearchMatches(dc, visible);
         DrawKeepAreas(dc, visible);
         DrawTerrainTiles(dc);
@@ -924,6 +946,7 @@ public sealed partial class MapView : FrameworkElement
             dc.DrawGeometry(null, MountainTracePen, path);
         }
         DrawPrefabGhost(dc);
+        DrawCopiesLabel(dc);
         DrawSpawnGhost(dc);
         DrawRoadPreview(dc);
         DrawBridgePreviews(dc);
@@ -1167,7 +1190,7 @@ public sealed partial class MapView : FrameworkElement
 
         var viewport = new Rect(RenderSize);
         var used = new List<Rect>();
-        DrawRulerLabel(dc, $"Total {ruler.Measurement.TotalLengthMetres:0.0} m", points[^1] + new Vector(0, 10), viewport, used);
+        DrawPointerLabel(dc, $"Total {ruler.Measurement.TotalLengthMetres:0.0} m", points[^1] + new Vector(0, 10), viewport, used);
         for (int i = 0; i < ruler.Measurement.Legs.Count; i++)
         {
             var from = points[i];
@@ -1178,12 +1201,12 @@ public sealed partial class MapView : FrameworkElement
             // Centre on the visible bounds so the label stays close when an end is off screen.
             var at = new Point(bounds.X + bounds.Width / 2, bounds.Y + bounds.Height / 2 - 26);
             var leg = ruler.Measurement.Legs[i];
-            DrawRulerLabel(dc, $"{leg.LengthMetres:0.0} m  /  {leg.HeightDifferenceMetres:+0.0;-0.0;0.0} m  /  {leg.SlopePercent:+0.0;-0.0;0.0}%",
+            DrawPointerLabel(dc, $"{leg.LengthMetres:0.0} m  /  {leg.HeightDifferenceMetres:+0.0;-0.0;0.0} m  /  {leg.SlopePercent:+0.0;-0.0;0.0}%",
                 at, viewport, used);
         }
     }
 
-    private void DrawRulerLabel(DrawingContext dc, string label, Point at, Rect viewport, List<Rect> used)
+    private void DrawPointerLabel(DrawingContext dc, string label, Point at, Rect viewport, List<Rect> used)
     {
         var text = new FormattedText(label, System.Globalization.CultureInfo.CurrentUICulture, FlowDirection.LeftToRight,
             new Typeface("Segoe UI"), 12, Brushes.White, PixelsPerDip);
@@ -1894,24 +1917,63 @@ public sealed partial class MapView : FrameworkElement
         if (_searchMatches.Count == 0) return;
         int half = _renderer!.World.Size / 2;
         double px = 1 / PixelsPerDip;
-        // Rings reach a few DIPs past the footprint, so a prefab just off screen can still show one.
-        var reach = Rect.Inflate(visible, (SearchMarkMinDips + 4) / _scale, (SearchMarkMinDips + 4) / _scale);
         _searchOverlay.Begin(ActualWidth, ActualHeight, PixelsPerDip);
         foreach (var p in _searchMatches)
         {
-            var rect = PrefabMapRect(p, half);
-            if (!rect.IntersectsWith(reach)) continue;
-            var s = new Rect(MapToScreen(rect.TopLeft), MapToScreen(rect.BottomRight));
-            if (s.Width < SearchMarkMinDips || s.Height < SearchMarkMinDips)
-            {
-                double w = Math.Max(s.Width, SearchMarkMinDips), h = Math.Max(s.Height, SearchMarkMinDips);
-                s = new Rect(s.X + s.Width / 2 - w / 2, s.Y + s.Height / 2 - h / 2, w, h);
-            }
-            s = Rect.Inflate(s, 3, 3);
+            if (MarkRect(p, half, visible, SearchMarkMinDips) is not { } mark) continue;
+            var s = Rect.Inflate(mark, 3, 3);
             _searchOverlay.Outline(s, SearchColour, HaloColour);
             _searchOverlay.Outline(Rect.Inflate(s, -px, -px), SearchColour);
         }
         _searchOverlay.End(dc, RenderSize);
+    }
+
+    /// <summary>A prefab's footprint on screen, at least <paramref name="min"/> DIPs each way. Null when it is out of view.</summary>
+    private Rect? MarkRect(PrefabInstance p, int half, Rect visible, double min)
+    {
+        var rect = PrefabMapRect(p, half);
+        // Rings reach a few DIPs past the footprint, so a prefab just off screen can still show one.
+        if (!rect.IntersectsWith(Rect.Inflate(visible, (min + 4) / _scale, (min + 4) / _scale))) return null;
+        var s = new Rect(MapToScreen(rect.TopLeft), MapToScreen(rect.BottomRight));
+        double w = Math.Max(s.Width, min), h = Math.Max(s.Height, min);
+        return new Rect(s.X + s.Width / 2 - w / 2, s.Y + s.Height / 2 - h / 2, w, h);
+    }
+
+    /// <summary>
+    /// The Repeat POIs layer, and on top of it the copies of the POI being placed or dragged, which are stronger and have a
+    /// white ring. Both show whether or not the prefab layer does.
+    /// </summary>
+    private void DrawRepeatPois(DrawingContext dc, Rect visible)
+    {
+        var repeated = ShowRepeatPois ? TownPois?.Invoke().Repeated ?? [] : [];
+        var copies = _prefabGhost?.Copies ?? [];
+        if (repeated.Count == 0 && copies.Count == 0) return;
+        int half = _renderer!.World.Size / 2;
+        double px = 1 / PixelsPerDip;
+        _repeatOverlay.Begin(ActualWidth, ActualHeight, PixelsPerDip);
+        foreach (var p in repeated)
+        {
+            if (Hidden(p) || MarkRect(p, half, visible, RepeatMarkMinDips) is not { } s) continue;
+            _repeatOverlay.Fill(s, RepeatTint);
+            _repeatOverlay.Outline(s, RepeatColour, HaloColour);
+            _repeatOverlay.Outline(Rect.Inflate(s, -px, -px), RepeatColour);
+        }
+        foreach (var p in copies)
+        {
+            if (Hidden(p) || MarkRect(p, half, visible, PlacingCopyMinDips) is not { } s) continue;
+            _repeatOverlay.Fill(s, PlacingCopyTint);
+            _repeatOverlay.Outline(Rect.Inflate(s, 2, 2), PlacingCopyRing, HaloColour);
+            _repeatOverlay.Outline(Rect.Inflate(s, 2 - px, 2 - px), PlacingCopyRing);
+        }
+        _repeatOverlay.End(dc, RenderSize);
+    }
+
+    /// <summary>Under the prefab being placed or dragged: how many copies of it the town there has. The map card can be hidden.</summary>
+    private void DrawCopiesLabel(DrawingContext dc)
+    {
+        if (_groupGhost is not null || _prefabGhost is not { Copies.Count: > 0 } ghost) return;
+        var bottom = MapToScreen(new Point(ghost.MapRect.X + ghost.MapRect.Width / 2, ghost.MapRect.Bottom));
+        DrawPointerLabel(dc, PrefabCardText.AlreadyInTown(ghost.Copies.Count), bottom + new Vector(0, 8), new Rect(RenderSize), []);
     }
 
     private void DrawPrefabGhost(DrawingContext dc)

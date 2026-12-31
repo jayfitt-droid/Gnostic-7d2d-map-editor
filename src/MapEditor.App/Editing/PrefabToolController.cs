@@ -78,6 +78,9 @@ public sealed class PrefabToolController
     /// <summary>The project's bridges now. The Bridge tool's are picked whole; the Highways stage's can't be changed by hand.</summary>
     public Func<BridgeOwners>? Bridges { get; set; }
 
+    /// <summary>The POIs of the world's towns now, to tell which are there more than once.</summary>
+    public Func<TownPois>? TownPois { get; set; }
+
     internal List<WildernessPoi>? Wilderness => _vm.Generate.Settings.PlacedWilderness;
 
     /// <summary>The Bridge tool's bridge at a map point, including its ramps, for Select when there is no prefab there.</summary>
@@ -415,8 +418,7 @@ public sealed class PrefabToolController
         _dropCovered = PrefabPlacer.Covered(world, Library, info, spot, ignore);
         var problems = PrefabPlacer.Check(world, Library, info, spot, [.. ignore, .. _dropCovered], _dropInLot, TunnelProject?.Invoke().Tunnels,
             _vm.PrefabFlatten, PrefabPlacer.Footprint(world, p, Library));
-        _map.PrefabGhost = Ghost(info, spot, problems.Count > 0, lot, _dropCovered);
-        _vm.PlacementText = Describe(info, spot, problems, lot) + Replacing(_dropCovered, "\n");
+        ShowGhost(info, spot, problems, lot, _dropCovered, [.. ignore, .. _dropCovered]);
     }
 
     private void EndDrag(World world)
@@ -445,7 +447,7 @@ public sealed class PrefabToolController
         }
         _dragging = null;
         _dragTurns = 0;
-        _map.PrefabGhost = null;
+        ClearGhost();
         _map.HiddenPrefabs = null;
         if (_dropSpot is not { } spot || spot.Position == p.Position && spot.Rotation == p.Rotation)
         {
@@ -529,12 +531,15 @@ public sealed class PrefabToolController
         if (p.Group is { } group)
         {
             EditGroup(world, p, "Delete " + group.Name, (selection, session) => selection.Delete(session), $"Deleted {group.Name}.");
+            UpdateGhost();
             return;
         }
         int removed = 0;
         if (!Run(world, "Delete " + p.Name, session => removed = PrefabPlacer.Delete(world, Library, p, session, StoredFor(p)))) return;
         if (ReferenceEquals(_selected, p) || !world.ShownPrefabs.Contains(_selected!)) Select(null);
+        else Select(_selected); // Its card can have counted this one.
         _vm.Status = removed > 1 ? $"Deleted {p.Name} and the {removed - 1} prefabs on it." : $"Deleted {p.Name}.";
+        UpdateGhost(); // The POI to place can have been told of this one.
     }
 
     /// <summary>Q and E: turn the prefab being placed, or the selected one, a quarter turn (Q counter-clockwise).</summary>
@@ -681,7 +686,7 @@ public sealed class PrefabToolController
         _dragTurns = 0;
         _dropSpot = null;
         _dropCovered = [];
-        _map.PrefabGhost = null;
+        ClearGhost();
         _map.HiddenPrefabs = null;
     }
 
@@ -933,7 +938,7 @@ public sealed class PrefabToolController
         ignore.Add(p);
         // Ground under a placed prefab was flattened (or is a lot), so only overlaps and water matter now.
         var problems = PrefabPlacer.Check(world, Library, info, spot, ignore, snappedToLot: true, TunnelProject?.Invoke().Tunnels);
-        _vm.SelectedMapFacts = PrefabCardText.Placed(info, spot, problems, ignore.Count - 1);
+        _vm.SelectedMapFacts = PrefabCardText.Placed(info, spot, problems, ignore.Count - 1, TownPois?.Invoke().CountInTown(p) ?? 0);
     }
 
     /// <summary>Selects a tunnel. Only one thing is selected at a time, so clear the prefab and the spawn point first.</summary>
@@ -988,9 +993,7 @@ public sealed class PrefabToolController
     {
         if (World is not { } world || !_vm.IsPrefabTool || _vm.PlacingPrefab is not { } info || _hover is not { } at)
         {
-            _map.PrefabGhost = null;
-            // No ghost, no facts: what to do is the card's instruction (MainViewModel.PlacementInstruction).
-            _vm.PlacementText = "";
+            ClearGhost();
             return;
         }
         var spot = PrefabPlacer.SpotAt(world, Library, info, (float)at.X, (float)at.Y, _vm.PrefabRotation, out var lot,
@@ -999,8 +1002,24 @@ public sealed class PrefabToolController
         var covered = PrefabPlacer.Covered(world, Library, info, spot);
         var problems = PrefabPlacer.Check(world, Library, info, spot, covered, snappedToLot: lot is { Fits: true }, TunnelProject?.Invoke().Tunnels,
             _vm.PrefabFlatten);
-        _map.PrefabGhost = Ghost(info, spot, problems.Count > 0, lot, covered);
-        _vm.PlacementText = Describe(info, spot, problems, lot) + Replacing(covered, "\n");
+        ShowGhost(info, spot, problems, lot, covered, covered);
+    }
+
+    /// <summary>Shows the prefab where it would land, with its facts. The prefabs in <paramref name="gone"/> won't be where they are now.</summary>
+    private void ShowGhost(PrefabInfo info, PrefabSpot spot, List<string> problems, LotSnap? lot, List<PrefabInstance> covered,
+        IReadOnlyCollection<PrefabInstance> gone)
+    {
+        var copies = World is { } world ? TownPois?.Invoke().CopiesAt(world, info, spot, gone) ?? [] : [];
+        _map.PrefabGhost = Ghost(info, spot, problems.Count > 0, lot, covered) with { Copies = copies };
+        string repeats = PrefabCardText.AlreadyInTown(copies.Count);
+        _vm.PlacementText = Describe(info, spot, problems, lot) + (repeats.Length > 0 ? "\n" + repeats : "") + Replacing(covered, "\n");
+    }
+
+    private void ClearGhost()
+    {
+        _map.PrefabGhost = null;
+        // No ghost, no facts: what to do is the card's instruction (MainViewModel.PlacementInstruction).
+        _vm.PlacementText = "";
     }
 
     private PrefabGhost Ghost(PrefabInfo info, PrefabSpot spot, bool warning, LotSnap? lot, List<PrefabInstance> covered)

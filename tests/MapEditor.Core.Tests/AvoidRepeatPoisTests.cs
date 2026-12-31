@@ -327,6 +327,9 @@ public sealed class AvoidRepeatPoisTests : IDisposable
         int standing = settings.Sites.Sum(site => Repeats(world.Prefabs.Where(p => InTown(world, site, p)).Select(p => p.Name)));
         Assert.Equal(world.Prefabs.Count(p => IsPoi(p.Name)), settings.Sites.Sum(site => world.Prefabs.Count(p => IsPoi(p.Name) && InTown(world, site, p))));
         Assert.Equal(standing, built!.Repeats);
+        // The map marks the same ones, with the first copy of each.
+        var marked = TownPois.Of(world, library, settings).Repeated;
+        Assert.Equal(standing, settings.Sites.Sum(site => Repeats(marked.Where(p => InTown(world, site, p)).Select(p => p.Name))));
         Assert.Equal(standing, plan.Sum(t => t.Plan.CountRepeats(library, shown.Outskirts.GetValueOrDefault(t))));
         Assert.Contains(world.Prefabs, p => p.Name == "trader_test");
         // Several towns have the same POIs.

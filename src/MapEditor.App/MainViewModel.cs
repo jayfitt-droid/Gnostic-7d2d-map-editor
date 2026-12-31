@@ -29,6 +29,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _showDeadEnds;
     [ObservableProperty] private bool _showTownDistricts;
     [ObservableProperty] private bool _showPoiTiers;
+    [ObservableProperty] private bool _showRepeatPois;
     [ObservableProperty] private bool _dimMap;
     [ObservableProperty] private bool _showPlayer;
     [ObservableProperty] private bool _followPlayer;
@@ -1183,7 +1184,8 @@ public sealed partial class MainViewModel : ObservableObject
             if (IsBridgeTool) return BridgeFacts;
             if (IsTownTool) return TownFacts;
             if (IsSelectTool && TunnelFacts.Count > 0) return TunnelFacts;
-            string text = IsPrefabTool ? PlacementText : IsCameraPathTool ? CameraPathFacts : ShowSelectionText ? SelectionText : "";
+            // With Select, it has text only while a prefab is dragged.
+            string text = IsPrefabTool || IsSelectTool && PlacementText.Length > 0 ? PlacementText : IsCameraPathTool ? CameraPathFacts : ShowSelectionText ? SelectionText : "";
             return text.Length == 0 ? [] : [[new(text)]];
         }
     }

@@ -103,13 +103,29 @@ public partial class MainWindow : IDocumentHost
     }
 
     /// <summary>
-    /// Matches the project's tunnels to the world again, for the map, the tools and the Placed list. Call it whenever the prefabs
-    /// or the list of tunnels can have changed, before anything else reads them.
+    /// Matches the project's tunnels to the world again, for the map, the tools and the Placed list, and drops the index of the
+    /// towns' POIs. Call it whenever the prefabs or the list of tunnels can have changed, before anything else reads them.
     /// </summary>
     private void UpdateTunnels()
     {
+        _townPois = null;
         _vm.Tunnels = Map.Tunnels = TunnelOwners.Of(_world, _projectSettings.Tunnels);
         _prefabTools.RefreshTunnel();
+    }
+
+    private (PrefabLibrary Library, TownPois Index)? _townPois;
+
+    /// <summary>
+    /// The POIs of the world's towns, found again when they are first asked for after a change. While a background edit runs it
+    /// can be changing the generator's records, so only what was found before it is used.
+    /// </summary>
+    private TownPois CurrentTownPois()
+    {
+        if (_townPois is { } known && ReferenceEquals(known.Library, _vm.Prefabs)) return known.Index;
+        if (_world is not { IsHeld: false } world) return TownPois.None;
+        var index = TownPois.Of(world, _vm.Prefabs, _projectSettings.Generator);
+        _townPois = (_vm.Prefabs, index);
+        return index;
     }
 
     void IDocumentHost.ProjectSaved() => _newLandWorld = false;

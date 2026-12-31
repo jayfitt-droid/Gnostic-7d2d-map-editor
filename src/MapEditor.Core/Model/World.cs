@@ -142,6 +142,9 @@ public sealed class World
     /// </summary>
     public IReadOnlyList<PrefabInstance> ShownPrefabs => _shownPrefabs ?? (IReadOnlyList<PrefabInstance>)Prefabs;
 
+    /// <summary>Whether a background edit can be changing the world and the generator's records now.</summary>
+    public bool IsHeld => _shownPrefabs is not null;
+
     /// <summary>Holds the prefabs, spawns and biome palette as they are now, until <see cref="ShowLivePrefabs"/>.</summary>
     public void HoldShownPrefabs()
     {

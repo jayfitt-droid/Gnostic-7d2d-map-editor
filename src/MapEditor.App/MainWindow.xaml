@@ -1101,6 +1101,8 @@
                                                   ToolTip="Tints each built town's street tiles by district" />
                                         <CheckBox Content="PO_I tiers" IsChecked="{Binding ShowPoiTiers}" Margin="0,3"
                                                   ToolTip="Colours each POI by its difficulty tier" />
+                                        <CheckBox Content="Repeat POIs" IsChecked="{Binding ShowRepeatPois}" Margin="0,3"
+                                                  ToolTip="Marks each POI that is in the same town more than once" />
                                         <Separator Margin="0,6" />
                                         <CheckBox Content="_Dim the map (prefabs stand out)" IsChecked="{Binding DimMap}" Margin="0,3" />
                                     </StackPanel>
@@ -5903,6 +5905,7 @@
                          ShowDeadEnds="{Binding ShowDeadEnds}"
                          ShowTownDistricts="{Binding ShowTownDistricts}"
                          ShowPoiTiers="{Binding ShowPoiTiers}"
+                         ShowRepeatPois="{Binding ShowRepeatPois}"
                          ShowLandGrid="{Binding IsChecked, ElementName=LandGridLayer}"
                          DimMap="{Binding DimMap}"
                          AutomationProperties.Name="Map" />

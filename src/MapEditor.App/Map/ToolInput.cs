@@ -2,6 +2,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using MapEditor.Core.GameData;
+using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
 namespace MapEditor.App.Map;
@@ -105,13 +106,14 @@ public sealed record BrushCursor(double SizeMetres, bool Square = false, double 
 /// A prefab about to be placed or moved: its footprint in map coordinates, the way its front faces
 /// (0 north, 1 west, 2 south, 3 east; -1 unknown), whether it has warnings, the lot it snaps into, and the prefab
 /// and its turn, so the ghost can show the prefab from above. <see cref="Replaces"/> are the POIs it covers, which
-/// placing it there replaces.
+/// placing it there replaces, and <see cref="Copies"/> the same POI elsewhere in the town.
 /// </summary>
 public sealed record PrefabGhost(Rect MapRect, int Front, bool Warning, Rect? Lot = null, bool LotFits = true,
     PrefabInfo? Info = null, int Rotation = 0)
 {
     public ImageSource? Picture { get; init; }
     public IReadOnlyList<Rect> Replaces { get; init; } = [];
+    public IReadOnlyList<PrefabInstance> Copies { get; init; } = [];
 }
 
 /// <summary>A planned town tile: its cell in map coordinates, its district's preview colour and its street exits (bit 0 north, then clockwise).</summary>

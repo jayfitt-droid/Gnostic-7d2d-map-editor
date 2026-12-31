@@ -49,7 +49,7 @@ public partial class MainWindow : Window
 
     private readonly MainViewModel _vm = new();
     private readonly AppSettings _settings;
-    private (bool Autosave, bool ShowMiniMap, bool ShowMapCard, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers,
+    private (bool Autosave, bool ShowMiniMap, bool ShowMapCard, bool ShowDeadEnds, bool ShowTownDistricts, bool ShowPoiTiers, bool ShowRepeatPois,
         double SidePanelWidth, bool ShowSidePanel, bool SideBarOnRight, bool ToolPanelOnRight, bool MapCardCollapsed, bool ShowMessages, double MessagesHeight) _initialViewSettings;
     private readonly UndoStack _undo = new();
     /// <summary>Every edit goes through this: it commits as one undo step or rolls back if it fails.</summary>
@@ -186,6 +186,7 @@ public partial class MainWindow : Window
         _tools.BridgeEnds = () => _bridgeTools.Ends(_projectSettings.Generator?.PlacedRoads);
         // A click on a piece or ramp of one of the tool's bridges picks the whole bridge, in the Bridge tool.
         _prefabTools.Bridges = CurrentBridges;
+        _prefabTools.TownPois = Map.TownPois = CurrentTownPois;
         _prefabTools.TunnelProject = () => (_projectSettings.Tunnels, _projectSettings.Bridges, _projectSettings.Generator);
         _prefabTools.BridgeAt = _bridgeTools.BridgeAt;
         _multiSelect = new MultiSelectToolController(Map, _vm, _edits, CurrentBridges, () => _projectSettings.Tunnels);
@@ -287,6 +288,7 @@ public partial class MainWindow : Window
             _vm.ShowDeadEnds = _settings.ShowDeadEnds;
             _vm.ShowTownDistricts = _settings.ShowTownDistricts;
             _vm.ShowPoiTiers = _settings.ShowPoiTiers;
+            _vm.ShowRepeatPois = _settings.ShowRepeatPois;
             _vm.ShowSidePanel = _settings.ShowSidePanel;
             _vm.ToolPanelOnRight = _settings.ToolPanelOnRight;
             _vm.MapCardCollapsed = _settings.MapCardCollapsed;
@@ -296,7 +298,7 @@ public partial class MainWindow : Window
             if (_settings.MessagesHeight > 0)
                 _vm.MessagesHeight = Math.Clamp(_settings.MessagesHeight, MessagesPanelHeight.Min, MessagesPanelHeight.Max);
             _vm.Favourites = new HashSet<string>(_settings.FavouritePrefabs, StringComparer.OrdinalIgnoreCase);
-            _initialViewSettings = (_vm.Autosave, _vm.ShowMiniMap, _vm.ShowMapCard, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.ShowPoiTiers,
+            _initialViewSettings = (_vm.Autosave, _vm.ShowMiniMap, _vm.ShowMapCard, _vm.ShowDeadEnds, _vm.ShowTownDistricts, _vm.ShowPoiTiers, _vm.ShowRepeatPois,
                 _vm.PreferredSidePanelWidth, _vm.ShowSidePanel, _vm.SideBarOnRight, _vm.ToolPanelOnRight,
                 _vm.MapCardCollapsed, _vm.ShowMessages, _vm.MessagesHeight);
             _initialPlacement = ReadWindowPlacement();
@@ -909,6 +911,7 @@ public partial class MainWindow : Window
         if (_vm.ShowDeadEnds != _initialViewSettings.ShowDeadEnds) _settings.ShowDeadEnds = _vm.ShowDeadEnds;
         if (_vm.ShowTownDistricts != _initialViewSettings.ShowTownDistricts) _settings.ShowTownDistricts = _vm.ShowTownDistricts;
         if (_vm.ShowPoiTiers != _initialViewSettings.ShowPoiTiers) _settings.ShowPoiTiers = _vm.ShowPoiTiers;
+        if (_vm.ShowRepeatPois != _initialViewSettings.ShowRepeatPois) _settings.ShowRepeatPois = _vm.ShowRepeatPois;
         if (_vm.PreferredSidePanelWidth != _initialViewSettings.SidePanelWidth)
             _settings.SidePanelWidth = _vm.PreferredSidePanelWidth;
         if (_vm.ShowSidePanel != _initialViewSettings.ShowSidePanel) _settings.ShowSidePanel = _vm.ShowSidePanel;
