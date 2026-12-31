@@ -173,9 +173,38 @@ public static class GenerateSettingsText
         if (smaller > 0) yield return $"{(smaller == 1 ? "1 planned town was" : $"{smaller:N0} planned towns were")} made smaller: a Keep area is now too close.";
     }
 
+    /// <summary>The same for those on a feature that stays for a tunnel.</summary>
+    public static IEnumerable<string> TownsOnFeaturesThatStay(int skipped, int smaller)
+    {
+        if (skipped > 0) yield return $"{(skipped == 1 ? "1 planned town was" : $"{skipped:N0} planned towns were")} skipped: {SiteOnFeatureThatStays}";
+        if (smaller > 0) yield return $"{(smaller == 1 ? "1 planned town was" : $"{smaller:N0} planned towns were")} made smaller: {SiteOnFeatureThatStays}";
+    }
+
+    /// <summary>Why nothing is built on a feature, to end a sentence.</summary>
+    internal const string SiteOnFeatureThatStays = "a feature there stays, as the approach of a tunnel is on its ground.";
+
     /// <summary>What the short line on the stage card says about the notes of a town build, after a comma-separated list. Empty for none.</summary>
     public static string BuildNotesShort(TownBuildResult result) =>
-        (result.GroupNotes.Count > 0 ? "; some groups were skipped" : "") + (result.TownNotes.Count > 0 ? "; a Keep area was too close to some towns" : "");
+        (result.GroupNotes.Count > 0 ? "; some groups were skipped" : "") + (result.TownNotes.Count > 0 ? "; a Keep area was too close to some towns" : "")
+        + (result.FeatureNotes.Count > 0 ? "; a feature that stays was in the way of some towns" : "");
+
+    /// <summary>
+    /// The features that a stage left, and those that still wait to be drawn, because of the tunnels. Starts with a space; empty for none.
+    /// </summary>
+    public static string FeaturesAtTunnels(StageChanges changes)
+    {
+        int stayed = changes.FeaturesStayed, waiting = changes.FeaturesWaiting;
+        return (stayed == 0 ? "" : stayed == 1 ? " 1 feature stayed, as the approach of a tunnel is on its ground."
+                : $" {stayed:N0} features stayed, as the approach of a tunnel is on their ground.")
+            + (waiting == 0 ? "" : waiting == 1 ? " 1 feature you placed by hand still waits, as a tunnel is in its place."
+                : $" {waiting:N0} features you placed by hand still wait, as a tunnel is in their place.");
+    }
+
+    /// <summary>Why Drop feature is refused. <paramref name="held"/> has one stamp of each long river.</summary>
+    internal static string CannotDrop(IReadOnlyList<Feature> held) =>
+        (held.Count > 1 ? $"{held.Count:N0} features stay: the approach of a tunnel is on their ground."
+            : $"The {FeatureStage.StampPrefix(held[0].Chain != 0 ? FeatureKind.River : held[0].Kind)} stays: the approach of a tunnel is on its ground.")
+        + " Delete the tunnel first.";
 
     public const string KeepAreasStay = "The Keep areas and what stands in them will stay.";
 
@@ -209,6 +238,15 @@ public static class GenerateSettingsText
                 : "The POIs and gravel roads this stage placed outside the Keep areas were taken out.",
             _ => throw new ArgumentOutOfRangeException(nameof(stage), stage, null),
         } + Kept(kept);
+    }
+
+    /// <summary>The same for the features, with those that stayed for a tunnel.</summary>
+    public static string FeaturesRemoved(StageChanges changes)
+    {
+        if (changes.FeaturesStayed == 0) return Removed(GeneratorStage.Features, changes.Kept);
+        string others = changes.Features == 0 ? ""
+            : changes.Kept.Total == 0 ? " The others were taken out." : " The others outside the Keep areas were taken out.";
+        return FeaturesAtTunnels(changes).TrimStart() + others + Kept(changes.Kept);
     }
 
     /// <summary>The question before Import Heightmap in a project with Keep areas, which it doesn't leave alone.</summary>

@@ -86,7 +86,14 @@ internal sealed class TunnelCutting
     internal static IEnumerable<GridRect> WithRoadsOut(PlacedTunnel placed)
     {
         var tunnel = new TunnelLayout(placed);
-        foreach (var box in tunnel.Boxes) yield return box.Cells;
+        return tunnel.Boxes.Select(b => b.Cells).Concat(RoadsOut(placed, tunnel));
+    }
+
+    /// <summary>The same without the boxes.</summary>
+    internal static IEnumerable<GridRect> RoadsOut(PlacedTunnel placed) => RoadsOut(placed, new(placed));
+
+    private static IEnumerable<GridRect> RoadsOut(PlacedTunnel placed, TunnelLayout tunnel)
+    {
         TunnelOpening[] openings = [placed.Start, placed.End];
         double[] lengths = [.. openings.Select(_ => RunOut(tunnel))];
         foreach (var (i, record) in placed.Grounds.Take(2).Index())

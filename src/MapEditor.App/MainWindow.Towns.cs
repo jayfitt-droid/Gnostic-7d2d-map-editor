@@ -224,7 +224,8 @@ public partial class MainWindow
             : $"Planned {planned}";
         SetStageStatus(GeneratorStage.TownSites,
             $"{planStatus} with seed {townSeed} in {sw.Elapsed.TotalSeconds:0.0} s." + PlanNotes(result),
-            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""), run.Changes.Kept);
+            $"Planned {planned}, not built yet" + (HasPlanNotes(result) ? "; some didn't fit" : ""), run.Changes.Kept,
+            GenerateSettingsText.FeaturesAtTunnels(run.Changes));
         g.RefreshDone();
         ShowRunStatus("Towns planned. Check them on the map, then Build. Undo (Ctrl+Z) puts everything back." + BridgeNote(run.Changes));
         return true;
@@ -303,8 +304,9 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.TownSites,
             $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}{GenerateSettingsText.Repeats(run.Result.Repeats)}, in {sw.Elapsed.TotalSeconds:0.0} s."
             + GenerateSettingsText.FeaturesInTheWay(featuresOut)
-            + string.Concat(run.Result.TownNotes.Concat(run.Result.GroupNotes).Select(note => " " + note)),
-            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + GenerateSettingsText.Repeats(run.Result.Repeats) + GenerateSettingsText.BuildNotesShort(run.Result), run.Changes.Kept);
+            + string.Concat(run.Result.TownNotes.Concat(run.Result.FeatureNotes).Concat(run.Result.GroupNotes).Select(note => " " + note)),
+            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + GenerateSettingsText.Repeats(run.Result.Repeats) + GenerateSettingsText.BuildNotesShort(run.Result), run.Changes.Kept,
+            GenerateSettingsText.FeaturesAtTunnels(run.Changes));
         g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
         ShowRunStatus($"Built {builtText} in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));

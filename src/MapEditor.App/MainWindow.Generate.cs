@@ -88,14 +88,14 @@ public partial class MainWindow
     /// <summary>
     /// Sets a stage card's text after a user action, and keeps it for the Messages panel (#360). The card shows
     /// <paramref name="shortLine"/>, or the text's first sentence when it is null, and after it what <paramref name="kept"/> says
-    /// stayed because of the Keep areas. Call <see cref="ShowRunStatus"/> or
+    /// stayed because of the Keep areas, and then <paramref name="more"/>, which starts with a space. Call <see cref="ShowRunStatus"/> or
     /// <see cref="PostStageNotes"/> after it. Undo, redo and loading a world set the card texts directly, so they post nothing.
     /// </summary>
-    private void SetStageStatus(GeneratorStage stage, string text, string? shortLine = null, KeptItems? kept = null)
+    private void SetStageStatus(GeneratorStage stage, string text, string? shortLine = null, KeptItems? kept = null, string more = "")
     {
-        if (kept is { Total: > 0 })
+        string stayed = GenerateSettingsText.Kept(kept ?? KeptItems.None) + more;
+        if (stayed.Length > 0)
         {
-            string stayed = GenerateSettingsText.Kept(kept);
             text += stayed;
             if (shortLine is not null) shortLine += "." + stayed;
         }
@@ -271,7 +271,7 @@ public partial class MainWindow
         SetStageStatus(GeneratorStage.Features,
             (counts.Length == 0 ? "Nothing placed" : "Placed " + counts) + $" with seed {seed} in {sw.Elapsed.TotalSeconds:0.0} s."
             + (result.Shortfalls.Count > 0 ? " " + string.Join(" ", result.Shortfalls) : ""),
-            counts.Length == 0 ? "Nothing placed" : "Placed " + counts, run.Changes.Kept);
+            counts.Length == 0 ? "Nothing placed" : "Placed " + counts, run.Changes.Kept, GenerateSettingsText.FeaturesAtTunnels(run.Changes));
         Map.InvalidateRegion(ran.Bounds);
         Map.InvalidateVisual();
         _genTools.Refresh();
@@ -293,7 +293,7 @@ public partial class MainWindow
     {
         if (_world is not { } world || RefuseWhileBusy() || _projectSettings.Generator is not { } gen || gen.PlacedFeatures.Count == 0) return;
         if (RemoveFeatures(world, gen, gen.PlacedFeatures, "Remove features", all: true) is not { } changes) return;
-        SetStageStatus(GeneratorStage.Features, GenerateSettingsText.Removed(GeneratorStage.Features, changes.Kept));
+        SetStageStatus(GeneratorStage.Features, GenerateSettingsText.FeaturesRemoved(changes));
         PostStageNotes();
     }
 
@@ -316,7 +316,7 @@ public partial class MainWindow
         RemoveFeatures(world, gen, [f], "Drop feature");
     }
 
-    /// <summary>Takes these features out, or with <paramref name="all"/> all but those in the Keep areas. Null if the edit failed.</summary>
+    /// <summary>Takes these features out, or with <paramref name="all"/> all but those that stay. Null if the edit failed.</summary>
     private StageChanges? RemoveFeatures(World world, GeneratorSettings gen, IReadOnlyList<Feature> which, string name, bool all = false)
     {
         var stages = StagesFor(world, gen);
@@ -325,6 +325,7 @@ public partial class MainWindow
         var reach = gen.PlacedFeatures.Where(f => which.Contains(f) || f.Chain != 0 && chains.Contains(f.Chain))
             .Aggregate(GridRect.Empty, (r, f) => r.Union(f.Reach(world.Size)));
         StageChanges changes = new();
+        int before = gen.PlacedFeatures.Count;
         if (!_edits.Run(world, name, session =>
             {
                 NoteGeneratorState(session);
@@ -336,7 +337,7 @@ public partial class MainWindow
         Map.InvalidateVisual();
         _genTools.Refresh();
         _townTools.Refresh();
-        _vm.Status = $"{name}: done. Undo (Ctrl+Z) puts it back.";
+        _vm.Status = gen.PlacedFeatures.Count == before ? $"{name}: nothing was taken out." : $"{name}: done. Undo (Ctrl+Z) puts it back.";
         return changes;
     }
 

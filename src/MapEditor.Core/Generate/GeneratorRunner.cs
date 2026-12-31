@@ -112,7 +112,8 @@ public static class GeneratorRunner
             string Summarize<T>(StageRun<T> run, Func<StageRun<T>, string> summarize)
             {
                 changes = run.Changes;
-                return summarize(run);
+                string summary = summarize(run), features = GenerateSettingsText.FeaturesAtTunnels(run.Changes);
+                return features.Length == 0 ? summary : summary + (summary.EndsWith('.') ? "" : ".") + features;
             }
             string RunHighways(EditSession session)
             {
@@ -195,6 +196,7 @@ public static class GeneratorRunner
             Wilderness = plan.Changes.Wilderness + build.Changes.Wilderness,
             Spawns = plan.Changes.Spawns + build.Changes.Spawns,
             Tunnels = plan.Changes.Tunnels + build.Changes.Tunnels,
+            FeaturesStayed = Math.Max(plan.Changes.FeaturesStayed, build.Changes.FeaturesStayed),
             // Build tries the surviving bridges again. Count each bridge by its final outcome.
             BridgesDropped = plan.Changes.BridgesDropped + build.Changes.BridgesDropped,
         };
@@ -224,9 +226,10 @@ public static class GeneratorRunner
         var towns = run.Result.Towns;
         int pois = towns.Sum(t => t.Plan.PoiCount), traders = towns.Sum(t => t.Plan.TraderCount);
         int groups = run.Result.Groups;
+        string[] siteNotes = [.. run.Result.TownNotes, .. run.Result.FeatureNotes, .. run.Result.GroupNotes];
         return $"{towns.Count} towns, {(groups > 0 ? GenerateSettingsText.PoiGroups(groups) + ", " : "")}{pois:N0} POIs, {traders} traders{GenerateSettingsText.Repeats(run.Result.Repeats)} (seed {seed})"
                + (run.Notes.Count > 0 ? ". No room for all of: " + string.Join("; ", run.Notes) : "")
-               + (run.Result.TownNotes.Count + run.Result.GroupNotes.Count > 0 ? ". " + string.Join(" ", run.Result.TownNotes.Concat(run.Result.GroupNotes)) : "");
+               + (siteNotes.Length > 0 ? ". " + string.Join(" ", siteNotes) : "");
     }
 
     private static string Features(FeatureResult result, int seed)

@@ -43,7 +43,7 @@ public static class GroupSiteStage
     public static Result Plan(World world, GeneratorData data, TownSiteOptions options, TerrainType[]? terrainPlan,
         IEnumerable<TownSite> towns, IReadOnlyList<PlacedBridge>? bridges = null, IReadOnlyList<HighwayRoad>? roads = null,
         IEnumerable<Feature>? features = null, CancellationToken cancel = default, IReadOnlyList<PlacedTunnel>? tunnels = null) =>
-        Plan(world, data, options, terrainPlan, towns, bridges, roads, features, tunnels, null, cancel);
+        Plan(world, data, options, terrainPlan, towns, bridges, roads, features?.Where(f => f.Drawn && f.ByHand), tunnels, null, cancel);
 
     internal static Result Plan(World world, GeneratorData data, TownSiteOptions options, TerrainType[]? terrainPlan,
         IEnumerable<TownSite> towns, IReadOnlyList<PlacedBridge>? bridges, IReadOnlyList<HighwayRoad>? roads,
@@ -197,7 +197,7 @@ public static class GroupSiteStage
             // With the tails of the roads that are cut at the edge.
             if (kept is not null)
                 result._loose.AddRange(kept.Squares(new GridRect(0, 0, world.Size, world.Size)).Select(r => TunnelBuffer.Expand(r, StandingGround.TailLength)));
-            result._loose.AddRange((features ?? []).Where(f => f.Drawn && f.ByHand).SelectMany(f => f.Cells)
+            result._loose.AddRange((features ?? []).SelectMany(f => f.Cells)
                 .Select(c => new GridRect(c[0], c[1], c[0] + 1, c[1] + 1).Scale(TownSiteStage.Cell)));
             return result;
         }
