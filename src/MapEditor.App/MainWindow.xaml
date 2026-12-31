@@ -46,6 +46,13 @@
             <!-- Scroll bars are drawn over the content: keep the right-hand column clear of them (Modern sets the same room). -->
             <Setter Property="Padding" Value="0,0,14,0" />
         </Style>
+        <!-- A list with groups. Without these two, WPF can go wrong while it scrolls (#1115). It can lay out the rows it prepares outside
+             the view again and again, and then the list no longer scrolls. And it can fail to draw the focus ring round the whole
+             list, which gets the focus when its focused row scrolls away. The rows keep their own ring. -->
+        <Style x:Key="SidebarGroupedList" TargetType="ListBox" BasedOn="{StaticResource SidebarList}">
+            <Setter Property="VirtualizingPanel.CacheLength" Value="0" />
+            <Setter Property="FocusVisualStyle" Value="{x:Null}" />
+        </Style>
         <!-- A row of a side panel list. Modern keeps Fluent's template, with its own selected colour. -->
         <Style x:Key="SidebarRow" TargetType="ListBoxItem" BasedOn="{StaticResource {x:Type ListBoxItem}}">
             <Style.Triggers>
@@ -1768,7 +1775,7 @@
                                     <TextBlock DockPanel.Dock="Right" Text="Footprint (m)" Style="{StaticResource SidebarSecondary}" />
                                     <TextBlock Text="Prefabs" FontWeight="SemiBold" />
                                 </DockPanel>
-                                    <ListBox Style="{StaticResource SidebarList}" ItemsSource="{Binding PrefabResults}" SelectedItem="{Binding SelectedPrefabInfo}" AutomationProperties.Name="Prefabs"
+                                    <ListBox Style="{StaticResource SidebarGroupedList}" ItemsSource="{Binding PrefabResults}" SelectedItem="{Binding SelectedPrefabInfo}" AutomationProperties.Name="Prefabs"
                                              IsSynchronizedWithCurrentItem="False" KeyboardNavigation.TabNavigation="Continue" ScrollViewer.CanContentScroll="True"
                                              PreviewMouseLeftButtonUp="PrefabRow_Click" ScrollViewer.HorizontalScrollBarVisibility="Disabled"
                                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.IsVirtualizingWhenGrouping="True"
@@ -1994,7 +2001,7 @@
                                 </StackPanel>
                             </WrapPanel>
                             <Border Style="{StaticResource SidebarFrame}">
-                                <ListBox x:Name="PlacedList" Style="{StaticResource SidebarList}" SelectedItem="{Binding SelectedPlaced}"
+                                <ListBox x:Name="PlacedList" Style="{StaticResource SidebarGroupedList}" SelectedItem="{Binding SelectedPlaced}"
                                          ItemsSource="{Binding PlacedResults}" ItemTemplate="{StaticResource PlacedRow}"
                                          MouseDoubleClick="Placed_DoubleClick" KeyDown="Placed_KeyDown" AutomationProperties.Name="Placed prefabs"
                                          PreviewMouseLeftButtonUp="Placed_Click"
@@ -4515,7 +4522,7 @@
                             </Border>
                             <Border Style="{StaticResource SidebarFrame}">
                                 <DockPanel>
-                                    <ListBox Style="{StaticResource SidebarList}" x:Name="HistoryList" ItemsSource="{Binding Source={StaticResource SidebarHistory}}" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="Project history"
+                                    <ListBox Style="{StaticResource SidebarGroupedList}" x:Name="HistoryList" ItemsSource="{Binding Source={StaticResource SidebarHistory}}" VirtualizingPanel.IsVirtualizingWhenGrouping="True" AutomationProperties.Name="Project history"
                                              MouseLeftButtonUp="History_Click" KeyDown="History_KeyDown"
                                              ScrollViewer.HorizontalScrollBarVisibility="Disabled" ScrollViewer.CanContentScroll="True"
                                              VirtualizingPanel.IsVirtualizing="True" VirtualizingPanel.VirtualizationMode="Recycling">
