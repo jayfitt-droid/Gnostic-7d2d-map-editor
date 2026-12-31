@@ -12,6 +12,9 @@ public readonly record struct TownFactValues(string Township, int MinTiles, int 
     /// <summary>The length of the streets round an organic town's street tiles, in metres. Null for a town of street tiles alone.</summary>
     public float? OutskirtStreets { get; init; }
 
+    /// <summary>How many POIs repeat in the town. Null when the option to avoid that is off.</summary>
+    public int? Repeats { get; init; }
+
     /// <summary>The streets round an organic town's street tiles are still being planned.</summary>
     public bool PlanningStreets { get; init; }
 }
@@ -66,6 +69,7 @@ public static class ToolCardText
                 new(Count(town.Parts, "part"), Strong: true),
             },
         };
+        if (town.Repeats is { } repeats) lines.Add([new(Repeats(repeats))]);
         var ground = new List<FactRun> { new($"Ground {town.Ground} m") };
         if (town.Replaced > 0) ground.AddRange([new(Separator), new($"Replaces {Count(town.Replaced, "prefab")} (red)")]);
         lines.Add(ground);
@@ -81,6 +85,14 @@ public static class ToolCardText
             lines.Add([new($"RWG makes a {town.Township} {(town.MinTiles == town.MaxTiles ? $"{town.MinTiles}" : $"{town.MinTiles}–{town.MaxTiles}")} tiles on a world this size.")]);
         return lines;
     }
+
+    /// <summary>"12 POIs repeat": how many POIs are copies of another in the same town.</summary>
+    public static string Repeats(int repeats) => repeats switch
+    {
+        0 => "no POIs repeat",
+        1 => "1 POI repeats",
+        _ => $"{repeats:N0} POIs repeat",
+    };
 
     /// <summary>What goes over the Build button. Critical when no town can be built; empty when there is nothing to say.</summary>
     public static (string Text, bool Critical) TownWarning(int tiles, IReadOnlyList<string> warnings)

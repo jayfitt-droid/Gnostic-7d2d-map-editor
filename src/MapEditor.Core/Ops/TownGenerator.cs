@@ -52,6 +52,12 @@ public sealed record TownOptions(TownshipType Township, int Seed)
     public bool Organic { get; init; }
 
     /// <summary>
+    /// Use a POI again in the same town only when no other fits a lot, and then as far as possible from its other copies
+    /// (#1061). The outskirts of an organic town are part of the town. RWG goes by distance alone.
+    /// </summary>
+    public bool AvoidRepeats { get; init; }
+
+    /// <summary>
     /// Multiplies rwgmixer's caps on street tiles (maxtiles) and POIs (max_count), for cities bigger than RWG makes,
     /// so they don't run out of tiles and lots. 1 keeps RWG's caps.
     /// </summary>
@@ -111,6 +117,9 @@ public sealed class TownPlan
     /// <summary>The town gets street furniture and props, its outskirts too (<see cref="TownOptions.AddParts"/>).</summary>
     public bool AddParts { get; init; } = true;
 
+    /// <summary>The town was planned with few repeated POIs, and its outskirts are too (<see cref="TownOptions.AvoidRepeats"/>).</summary>
+    public bool AvoidRepeats { get; init; }
+
     /// <summary>Grid metres of the south-west corner of cell (0, 0): the selection's corner.</summary>
     public int OriginX { get; init; }
     public int OriginZ { get; init; }
@@ -145,6 +154,13 @@ public sealed class TownPlan
     public int PartCount { get; set; }
     public int TraderCount { get; set; }
 
+    /// <summary>
+    /// How many POIs of the town repeat, those of the <paramref name="outskirts"/> included, or null when
+    /// <see cref="AvoidRepeats"/> is off.
+    /// </summary>
+    public int? CountRepeats(PrefabLibrary library, Outskirts.OutskirtPlan? outskirts) =>
+        AvoidRepeats ? RepeatedPois.Count(Prefabs.Concat(outskirts?.Lots.Select(l => l.Poi) ?? []), library) : null;
+
     /// <summary>How far the ground is blended back around each tile (StreetTile.SmoothTownshipTerrain).</summary>
     public int Blend => Tiles.Count <= 2 ? PrefabPlacer.StreetTileBlend : 110;
 
@@ -156,7 +172,7 @@ public sealed class TownPlan
         var copy = new TownPlan
         {
             Township = Township, Seed = Seed, OriginX = OriginX, OriginZ = OriginZ, Ground = Ground, BridgeAreas = BridgeAreas, Tunnels = Tunnels, Ramps = Ramps,
-            AddParts = AddParts, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
+            AddParts = AddParts, AvoidRepeats = AvoidRepeats, PoiCount = PoiCount, PartCount = PartCount, TraderCount = TraderCount,
         };
         copy.Tiles.AddRange(Tiles);
         copy.Prefabs.AddRange(Prefabs);
@@ -320,7 +336,7 @@ public static class TownGenerator
             plan = new TownPlan
             {
                 Township = township, Seed = options.Seed, OriginX = clamped.X0, OriginZ = clamped.Z0, BridgeAreas = bridgeAreas, Tunnels = tunnelRoom, Ramps = options.Bridges?.Ramps(world, library).ToList() ?? [],
-                AddParts = options.AddParts,
+                AddParts = options.AddParts, AvoidRepeats = options.AvoidRepeats,
             };
             var core = options.Organic ? Outskirts.OrganicTown.CoreIn(clamped).Where(valid.Contains).ToList() : null;
             town = valid.Count == 0 || core is { Count: 0 } ? []
@@ -388,7 +404,7 @@ public static class TownGenerator
     {
         var plan = new TownPlan
         {
-            Township = options.Township, Seed = options.Seed, AddParts = options.AddParts,
+            Township = options.Township, Seed = options.Seed, AddParts = options.AddParts, AvoidRepeats = options.AvoidRepeats,
             Tunnels = TunnelRoom.Of(options.Tunnels),
         };
         var usable = new HashSet<(int, int)>(valid);
@@ -1283,6 +1299,7 @@ public static class TownGenerator
         private readonly List<PoiScoring.Candidate> _candidates;
         private readonly PoiScoring _scoring;
         private readonly List<(Vector2 Centre, float Density)> _dense = [];
+        private readonly TownCopies? _copies; // null when a POI may repeat
         private readonly int _distDiv;
         private int _unfilled;
 
@@ -1295,12 +1312,13 @@ public static class TownGenerator
             _plan = plan;
             _options = options;
             _scoring = new PoiScoring(world, library, mixer, static tier => tier / 5f, Scaled);
+            _copies = options.AvoidRepeats ? new TownCopies() : null;
             _distDiv = world.Size > 4500 ? 1 : world.Size > 3500 ? 2 : world.Size > 2500 ? 3 : 4;
 
             var removed = plan.Removed.ToHashSet();
             foreach (var p in world.Prefabs)
-                if (!removed.Contains(p)) Register(p, countDensity: false);
-            foreach (var p in options.Planned) Register(p, countDensity: false);
+                if (!removed.Contains(p)) Register(p, own: false);
+            foreach (var p in options.Planned) Register(p, own: false);
 
             // PrefabManagerData: tagged prefabs that are not tiles, parts or test pieces, in a seeded shuffle.
             string[] skip = ["streettile", "part", "navonly", "devonly", "testonly", "biomeonly"];
@@ -1529,7 +1547,11 @@ public static class TownGenerator
                         var pick = (IsTraderLot(spot, lot, depth) ? ChooseTrader(maxX, maxZ, centre) : null)
                                    ?? Choose(district, tags, minX, minZ, maxX, maxZ, centre, densityLeft, 1)
                                    ?? Choose(district, tags, minX, minZ, maxX, maxZ, centre, densityLeft + 8, 0.3f)
-                                   ?? Choose(district, tags, minX, minZ, maxX, maxZ, centre, 18, 0);
+                                   ?? Choose(district, tags, minX, minZ, maxX, maxZ, centre, 18, 0)
+                                   // The loosest limits of those three together: a POI the town doesn't have yet, and only then one it has.
+                                   ?? (_copies is null ? null
+                                       : Choose(district, tags, minX, minZ, maxX, maxZ, centre, Math.Max(densityLeft + 8, 18), 0)
+                                         ?? Choose(district, tags, minX, minZ, maxX, maxZ, centre, Math.Max(densityLeft + 8, 18), 0, repeats: true));
                         if (pick is null)
                         {
                             if (depth == 0) _unfilled++;
@@ -1553,7 +1575,7 @@ public static class TownGenerator
             foreach (var part in PrefabPlacer.MarkerParts(_library, parent, spot, SeedHash.Mix(_options.Seed, spot.X, spot.Z, depth + 9), partDistrict, taken))
             {
                 if (part.Name.Contains("highway_transition", StringComparison.OrdinalIgnoreCase)) continue;
-                Register(part, countDensity: true);
+                Register(part, own: true);
                 _plan.Prefabs.Add(part);
                 _plan.PartCount++;
             }
@@ -1573,7 +1595,7 @@ public static class TownGenerator
                 int turns = m.Rotations switch { 1 => 3, 3 => 1, var r => r };
                 int rotation = (spot.Rotation + part.RotationToFaceNorth + turns) & 3;
                 var instance = new PrefabInstance { Name = part.Name, Position = new Int3(spot.X + m.Start.X, spot.Y + m.Start.Y, spot.Z + m.Start.Z), Rotation = rotation };
-                Register(instance, countDensity: true);
+                Register(instance, own: true);
                 _plan.Prefabs.Add(instance);
                 _plan.PartCount++;
             }
@@ -1597,9 +1619,12 @@ public static class TownGenerator
             return _districtCandidates[district.Name] = filtered;
         }
 
-        /// <summary>PrefabManager.GetPrefabWithDistrict: the best scoring POI for a lot.</summary>
+        /// <summary>
+        /// PrefabManager.GetPrefabWithDistrict: the best scoring POI for a lot. To avoid repeats, only POIs that the town doesn't
+        /// have yet, or with <paramref name="repeats"/> the one of its own whose nearest copy is farthest away.
+        /// </summary>
         private PrefabInfo? Choose(DistrictType district, string[] markerTags, int minX, int minZ, int maxX, int maxZ,
-            Vector2 centre, float densityLeft, float distanceScale)
+            Vector2 centre, float densityLeft, float distanceScale, bool repeats = false)
         {
             string? biome = BiomeTagAt(_world, _biomes, (int)centre.X, (int)centre.Y);
             var list = CandidatesFor(district);
@@ -1620,6 +1645,9 @@ public static class TownGenerator
                 }
                 else if (c.Tags.Contains("has")) continue;
                 float score = _scoring.Score(c, biome);
+                if (_copies is not null && _copies.Has(p) != repeats) continue;
+                // First those that the world may have more of. The biome rule holds for all.
+                if (repeats && score > float.MinValue) score = _copies!.Nearest(p, centre) + (score > 0 ? _world.Size * 2 : 0);
                 if (score <= bestScore) continue;
                 int themeDistance = c.HasTraderTheme ? p.ThemeRepeatDistance / _distDiv : p.ThemeRepeatDistance;
                 if (!_scoring.ThemeValid(c, centre, themeDistance)) continue;
@@ -1636,16 +1664,17 @@ public static class TownGenerator
         private PrefabInstance Add(PrefabInfo info, PrefabSpot spot)
         {
             var instance = new PrefabInstance { Name = info.Name, Position = spot.Position, Rotation = spot.Rotation };
-            Register(instance, countDensity: true);
+            Register(instance, own: true);
             _plan.Prefabs.Add(instance);
             return instance;
         }
 
-        /// <summary>Notes a prefab for the repeat, theme and density checks of later picks.</summary>
-        private void Register(PrefabInstance p, bool countDensity)
+        /// <summary>Notes a prefab for the repeat and theme checks of later picks, and for the density checks one of the town's own.</summary>
+        private void Register(PrefabInstance p, bool own)
         {
-            if (_scoring.Register(p) is { } placed && countDensity && placed.Info.DensityScore > 6)
-                _dense.Add((placed.Centre, placed.Info.DensityScore));
+            if (_scoring.Register(p) is not { } placed || !own) return;
+            _copies?.Add(placed.Info, placed.Centre);
+            if (placed.Info.DensityScore > 6) _dense.Add((placed.Centre, placed.Info.DensityScore));
         }
     }
 

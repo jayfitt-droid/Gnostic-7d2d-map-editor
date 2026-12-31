@@ -63,6 +63,11 @@ public static class OutskirtPlanner
                 for (int i = 1; i < road.Line.Count; i++) lots.MarkStreet(road.Line[i - 1], road.Line[i], road.Radius);
             plan.Streets.Clear();
             FillStreets(site, lots, all, options.MaxPois);
+            if (options.AvoidRepeats)
+            {
+                lots.AllowRepeats = true;
+                FillStreets(site, lots, all, options.MaxPois);
+            }
         }
         cancel.ThrowIfCancellationRequested();
         List<Vector2> meets = [.. lots.Lots.SelectMany(l => l.Drives).Select(d => d.Street)];

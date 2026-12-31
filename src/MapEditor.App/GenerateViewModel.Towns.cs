@@ -56,6 +56,17 @@ public sealed partial class GenerateViewModel
         }
     }
 
+    /// <summary>A POI is used again in the same town only when no other fits (#1061).</summary>
+    public bool TownsAvoidRepeats
+    {
+        get => _settings.Towns.AvoidRepeats;
+        set
+        {
+            _settings.Towns.AvoidRepeats = value;
+            Changed();
+        }
+    }
+
     /// <summary>One row per township in the settings, for the panel's table.</summary>
     public ObservableCollection<TownRowViewModel> TownRows { get; } = [];
 
@@ -99,6 +110,7 @@ public sealed partial class GenerateViewModel
         OnPropertyChanged(nameof(OneTraderPerTown));
         OnPropertyChanged(nameof(TownsCrossBorders));
         OnPropertyChanged(nameof(OrganicTowns));
+        OnPropertyChanged(nameof(TownsAvoidRepeats));
     }
 
     [ObservableProperty] private string _townRequestCount = "";
@@ -194,7 +206,13 @@ public sealed partial class GenerateViewModel
     public bool CanEditTownPlan => CanEdit && HasPlan;
 
     public string PlanText => GenerateSettingsText.TownPlan(Planned.Count, Planned.Sum(t => t.Plan.Tiles.Count),
-        Planned.Sum(t => t.Plan.PoiCount + (t.Plan.Outskirts?.Lots.Count ?? 0)), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups);
+        Planned.Sum(t => t.Plan.PoiCount + (t.Plan.Outskirts?.Lots.Count ?? 0)), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups, Repeats);
+
+    /// <summary>How many POIs repeat in the planned towns, or null when they were planned without that option.</summary>
+    private int? Repeats => Planned.Any(t => t.Plan.AvoidRepeats) ? Planned.Sum(t => t.Plan.CountRepeats(Prefabs, t.Plan.Outskirts)) : null;
+
+    /// <summary>The game's prefabs, to tell the POIs of a planned town from its tiles and parts.</summary>
+    internal PrefabLibrary Prefabs { get; set; } = PrefabLibrary.Empty;
 
     /// <summary>What the town sites stage did last.</summary>
     public string TownStatus

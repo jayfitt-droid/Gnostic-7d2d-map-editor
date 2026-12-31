@@ -46,6 +46,9 @@ public sealed record OutskirtOptions(OutskirtMethod Method, TownshipType Townshi
 
     /// <summary>Add the cars, props and other pieces the POIs' part markers call for.</summary>
     public bool AddParts { get; init; } = true;
+
+    /// <summary>Use a POI that the town has already only where no other fits (<see cref="TownOptions.AvoidRepeats"/>).</summary>
+    public bool AvoidRepeats { get; init; }
 }
 
 /// <summary>A piece of road to draw, with the height of its surface at each point of its line.</summary>

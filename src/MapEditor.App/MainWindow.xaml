@@ -3829,6 +3829,8 @@
                                                 </CheckBox>
                                                 <CheckBox Content="Organic towns" Margin="0,8,0,0" IsChecked="{Binding Generate.OrganicTowns}"
                                                           ToolTip="Off: the game's way, every town is made of street tiles. On: each town has an even chance of a smaller core of street tiles, with winding streets and more POIs round it. A town without enough free land stays a normal one, and so do Old West towns and roadside stops." />
+                                                <CheckBox Content="Avoid repeat POIs" Margin="0,8,0,0" IsChecked="{Binding Generate.TownsAvoidRepeats}"
+                                                          ToolTip="Off: the game's way, a POI can stand in a town more than once. On: a town uses a POI again only when no other fits, and then as far as possible from its other copies. Traders don't count." />
                                             </StackPanel>
                                             <Expander Style="{StaticResource SettingsGroupExpander}" Header="POI groups"
                                                       Tag="{Binding Generate.PoiGroupsSummary}" Margin="0,16,0,0">
@@ -5169,6 +5171,8 @@
                                     </StackPanel>
                                     <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Replace prefabs in the way" IsChecked="{Binding TownReplace}" />
                                     <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Street furniture and props" IsChecked="{Binding TownParts}" />
+                                    <CheckBox Style="{StaticResource ToolPanelCheck}" Content="Avoid repeat POIs" IsChecked="{Binding TownAvoidRepeats}"
+                                              ToolTip="Off: the game's way, a POI can stand in the town more than once. On: the town uses a POI again only when no other fits, and then as far as possible from its other copies. Traders don't count." />
                                     <DockPanel Margin="0,8,0,0">
                                         <ComboBox DockPanel.Dock="Right" Style="{StaticResource ToolPanelPicker}" Width="70" ItemsSource="{Binding TraderCounts}"
                                                   ItemTemplate="{StaticResource ToolPanelPickerItem}" SelectedItem="{Binding TownTraders}" AutomationProperties.Name="Traders"

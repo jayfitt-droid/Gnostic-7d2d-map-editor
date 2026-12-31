@@ -96,6 +96,7 @@ public sealed class TownToolController
             case nameof(MainViewModel.TownRoads):
             case nameof(MainViewModel.TownLinkStyle):
             case nameof(MainViewModel.TownParts):
+            case nameof(MainViewModel.TownAvoidRepeats):
             case nameof(MainViewModel.TownTraders):
             case nameof(MainViewModel.GeneratorPrefabs):
                 ReplanWhenIdle();
@@ -353,6 +354,7 @@ public sealed class TownToolController
             ConnectRoads = _vm.TownRoads,
             LinkStyle = _vm.TownLinkStyle,
             AddParts = _vm.TownParts,
+            AvoidRepeats = _vm.TownAvoidRepeats,
             Traders = _vm.TownTraders,
         };
         _plan = TownGenerator.Plan(world, _vm.GeneratorPrefabs, _vm.Mixer, _vm.Biomes, selection, options);
@@ -454,6 +456,7 @@ public sealed class TownToolController
         if (_edits.Commit(session)) TownBuilt?.Invoke(this, EventArgs.Empty);
         _vm.Status = $"Built {(Organic ? "an" : "a")} {name}: {plan.Tiles.Count} tiles, {plan.PoiCount + (plan.Outskirts?.Lots.Count ?? 0)} POIs"
                      + (plan.TraderCount > 0 ? $" ({plan.TraderCount} trader{(plan.TraderCount == 1 ? "" : "s")})" : "")
+                     + GenerateSettingsText.Repeats(Repeats(plan))
                      + (plan.Roads.Count > 0 ? $", {plan.Roads.Count} link road{(plan.Roads.Count == 1 ? "" : "s")}" : "")
                      + (plan.Removed.Count > 0 ? $"; replaced {plan.Removed.Count} prefabs." : ".")
                      + GenerateSettingsText.FeaturesInTheWay(featuresOut);
@@ -540,6 +543,8 @@ public sealed class TownToolController
             with { Removed = removed, Roads = roads, OffRoads = off, Handles = true };
     }
 
+    private int? Repeats(TownPlan plan) => plan.CountRepeats(_vm.GeneratorPrefabs, plan.Outskirts);
+
     /// <summary>A finished box that has no township to plan it with.</summary>
     private bool NoTownship => _selection is not null && !IsDragging && _vm.SelectedTownship is null;
 
@@ -577,7 +582,7 @@ public sealed class TownToolController
             plan.PoiCount + (outskirts?.Lots.Count ?? 0), plan.TraderCount, plan.PartCount + (outskirts?.Parts.Count ?? 0), plan.Ground,
             plan.Removed.Count, plan.Roads.Count, _offRoads.Count)
         {
-            OutskirtStreets = outskirts?.StreetLength, PlanningStreets = _planningStreets is not null,
+            Repeats = Repeats(plan), OutskirtStreets = outskirts?.StreetLength, PlanningStreets = _planningStreets is not null,
         });
     }
 }

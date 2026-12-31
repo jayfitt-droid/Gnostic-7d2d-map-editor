@@ -68,7 +68,7 @@ public sealed class TownsDraft
             // Without land, the outskirts would take all the ground round the town.
             if (LandOf(town.Site, _usable) is not { Count: > 0 } land) continue;
             if (OutskirtStage.Plan(world, _data.Prefabs, _data.Mixer, _data.Biomes, town.Plan.Township, town.Site.Seed,
-                    [.. town.Plan.Tiles.Select(t => t.Cells)], land, [], session, cancel, tunnels: _tunnels) is not { } plan) continue;
+                    [.. town.Plan.Tiles.Select(t => t.Cells)], land, [], session, cancel, tunnels: _tunnels, avoidRepeats: town.Plan.AvoidRepeats) is not { } plan) continue;
             planned.Report((town, plan));
             OutskirtBuilder.Apply(world, _data.Prefabs, plan, session);
         }

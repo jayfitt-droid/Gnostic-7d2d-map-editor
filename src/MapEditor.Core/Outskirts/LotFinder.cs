@@ -53,7 +53,16 @@ internal sealed class LotFinder
     /// <summary>The score of each POI of a district in a biome, 0 for one that has all its copies. Every POI placed changes them.</summary>
     private readonly Dictionary<(DistrictType District, string? Biome), float[]> _scores = [];
 
+    /// <summary>The town's POIs, those of its core too, to avoid repeats; null when a POI may repeat.</summary>
+    private readonly TownCopies? _town;
+
     public List<PlacedLot> Lots { get; } = [];
+
+    /// <summary>
+    /// Where no POI fits that the town doesn't have yet, one it has may stand again. A place where nothing fits only means a try
+    /// elsewhere, so this comes after a round over all places without it.
+    /// </summary>
+    public bool AllowRepeats { get; set; }
 
     public LotFinder(OutskirtSite site, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, Random rand)
     {
@@ -66,10 +75,15 @@ internal sealed class LotFinder
         _taken = new byte[_width * (site.Area.Z1 - site.Area.Z0)];
         _factories = rand.NextSingle() * MathF.Tau;
         _scoring = new PoiScoring(_world, library, mixer, static tier => tier / 5f, static cap => cap);
+        _town = site.Options.AvoidRepeats ? new TownCopies() : null;
         // The core counts too: caps, repeats and themes hold for the town and the world as a whole.
         foreach (var p in _world.Prefabs)
         {
-            if (_scoring.Register(p) is { } placed && placed.Info.DensityScore > 6) _dense.Add((placed.Centre, placed.Info.DensityScore));
+            if (_scoring.Register(p) is { } placed)
+            {
+                if (placed.Info.DensityScore > 6) _dense.Add((placed.Centre, placed.Info.DensityScore));
+                if (site.Tiles.Any(t => t.Contains((int)placed.Centre.X, (int)placed.Centre.Y))) _town?.Add(placed.Info, placed.Centre);
+            }
             if (library.Find(p.Name) is { IsPart: false }) Mark(PrefabPlacer.Footprint(_world, p, library), LotCell);
         }
         // POIs stay off closed ground, and off the roads that are painted there already.
@@ -203,7 +217,8 @@ internal sealed class LotFinder
 
     /// <summary>
     /// The best POI of a district no longer than <paramref name="longest"/>, by RWG's score, repeat and theme rules, with
-    /// the budget that the POIs already near leave. <paramref name="passed"/> are ones that didn't fit here.
+    /// the budget that the POIs already near leave. <paramref name="passed"/> are ones that didn't fit here. To avoid repeats,
+    /// a POI that the town has already comes only after all others, the one whose nearest copy is farthest away first.
     /// </summary>
     private PoiScoring.Candidate? Choose(DistrictType district, int longest, Vector2 at, HashSet<string> passed)
     {
@@ -214,23 +229,31 @@ internal sealed class LotFinder
         string? biome = TownGenerator.BiomeTagAt(_world, _biomes, (int)at.X, (int)at.Y);
         var pois = _districts.First(d => ReferenceEquals(d.District, district)).Pois;
         if (!_scores.TryGetValue((district, biome), out var scores)) _scores[(district, biome)] = scores = [.. pois.Select(c => ScoreOf(c, biome))];
-        foreach (float repeat in new[] { 1, 0.5f, 0.3f })
+        return Best(repeats: false) ?? (_town is not null && AllowRepeats ? Best(repeats: true) : null);
+
+        PoiScoring.Candidate? Best(bool repeats)
         {
-            PoiScoring.Candidate? best = null;
-            float bestScore = 0;
-            for (int i = 0; i < scores.Length; i++)
+            foreach (float repeat in new[] { 1, 0.5f, 0.3f })
             {
-                if (scores[i] <= bestScore) continue;
-                var c = pois[i];
-                var p = c.Info;
-                if (Math.Max(p.Size.X, p.Size.Z) > longest || p.DensityScore > budget || passed.Contains(p.Name)) continue;
-                if (!_scoring.ThemeValid(c, at, p.ThemeRepeatDistance)
-                    || !_scoring.NameValid(p, at, (int)Math.Max(CopyDistance, p.DuplicateRepeatDistance * repeat))) continue;
-                (best, bestScore) = (c, scores[i]);
+                PoiScoring.Candidate? best = null;
+                float bestScore = 0;
+                for (int i = 0; i < scores.Length; i++)
+                {
+                    if (scores[i] <= (repeats ? 0 : bestScore)) continue;
+                    var c = pois[i];
+                    var p = c.Info;
+                    if (_town is not null && _town.Has(p) != repeats) continue;
+                    float score = repeats ? _town!.Nearest(p, at) : scores[i];
+                    if (score <= bestScore) continue;
+                    if (Math.Max(p.Size.X, p.Size.Z) > longest || p.DensityScore > budget || passed.Contains(p.Name)) continue;
+                    if (!_scoring.ThemeValid(c, at, p.ThemeRepeatDistance)
+                        || !_scoring.NameValid(p, at, (int)Math.Max(CopyDistance, p.DuplicateRepeatDistance * repeat))) continue;
+                    (best, bestScore) = (c, score);
+                }
+                if (best is not null) return best;
             }
-            if (best is not null) return best;
+            return null;
         }
-        return null;
     }
 
     private float ScoreOf(PoiScoring.Candidate c, string? biome)
@@ -347,7 +370,9 @@ internal sealed class LotFinder
             Name = lot.Info.Name, Rotation = lot.Rotation,
             Position = new Int3(_world.GridToWorld(lot.Rect.X0), 0, _world.GridToWorld(lot.Rect.Z0)),
         };
-        if (_scoring.Register(instance) is { } placed && placed.Info.DensityScore > 6) _dense.Add((placed.Centre, placed.Info.DensityScore));
+        if (_scoring.Register(instance) is not { } placed) return;
+        _town?.Add(placed.Info, placed.Centre);
+        if (placed.Info.DensityScore > 6) _dense.Add((placed.Centre, placed.Info.DensityScore));
     }
 
     /// <summary>A car park with another entrance well along its front gets a road there too, where a street runs past it.</summary>

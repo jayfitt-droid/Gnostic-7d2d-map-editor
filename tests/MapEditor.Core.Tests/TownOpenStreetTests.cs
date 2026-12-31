@@ -162,7 +162,7 @@ public sealed class TownOpenStreetTests
 
         var (keptWorld, settings, stages) = Stages(sites);
         settings.KeepAreas = [KeepArea.Box(new GridRect(1400, 1230, 1480, 1300))];
-        Assert.NotEqual(East, Assert.Single(Open(stages.PlanTowns(Cells(keptWorld), sites, settings.Towns.Traders, Cancel)[0])).Dir);
+        Assert.NotEqual(East, Assert.Single(Open(stages.PlanTowns(Cells(keptWorld), sites, settings.Towns, Cancel)[0])).Dir);
 
         (int, int, int) With(TownCells cells) => Assert.Single(Open(
             TownSiteStage.PlanTowns(world, Library, Mixer, BiomeTable.Vanilla, cells, sites, Cancel)[0]));
@@ -255,7 +255,7 @@ public sealed class TownOpenStreetTests
         string Saved() => JsonSerializer.Serialize(settings.Sites);
         string before = Saved();
 
-        var preview = stages.PlanTowns(Cells(world), settings.Sites, settings.Towns.Traders, Cancel);
+        var preview = stages.PlanTowns(Cells(world), settings.Sites, settings.Towns, Cancel);
         Assert.Equal(before, Saved());
         Assert.Contains(preview[0].Plan.Tiles, t => t.IsGateway && (t.Cx, t.Cz) != (5, 8));
 

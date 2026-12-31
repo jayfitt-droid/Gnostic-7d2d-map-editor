@@ -137,6 +137,7 @@ public sealed partial class MainViewModel : ObservableObject
         set
         {
             _prefabs = value;
+            Generate.Prefabs = value;
             // Until MainWindow applies this folder's prefab sources, nothing from the old folder may show.
             _generatorPrefabs = value;
             OnPropertyChanged(nameof(GeneratorPrefabs));
@@ -957,6 +958,7 @@ public sealed partial class MainViewModel : ObservableObject
     [ObservableProperty] private bool _townRoads = true;
     [ObservableProperty] private LinkRoadStyle _townLinkStyle = LinkRoadStyle.JoinedRoad;
     [ObservableProperty] private bool _townParts = true;
+    [ObservableProperty] private bool _townAvoidRepeats;
     [ObservableProperty] private int _townTraders = 1;
     public IReadOnlyList<int> TraderCounts { get; } = [0, 1, 2, 3, 4, 5];
 

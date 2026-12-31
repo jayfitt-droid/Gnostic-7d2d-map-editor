@@ -455,7 +455,7 @@ public sealed partial class KeepAreaBuildTests : IDisposable
         Assert.NotEmpty(kept.Towns);
         Assert.False(In(kept, region));
         // The saved sites from before, with the same cells the panel has kept.
-        Assert.False(In(new(new([], []), _stages.PlanTowns(cells, free.SitePlan.Sites, TraderMode.RwgCaps, Cancel)), region));
+        Assert.False(In(new(new([], []), _stages.PlanTowns(cells, free.SitePlan.Sites, _settings.Towns, Cancel)), region));
         // Not those of an edit that is over.
         Run(s => _stages.Spawns(s));
         Keep();
@@ -471,7 +471,7 @@ public sealed partial class KeepAreaBuildTests : IDisposable
         var organic = _settings.Sites.First(s => s.Organic);
         OutskirtPlan Draft()
         {
-            var towns = _stages.PlanTowns(TownCells.Build(_world, BiomeTable.Vanilla, _library, _settings.TerrainPlan), _settings.Sites, _settings.Towns.Traders, Cancel);
+            var towns = _stages.PlanTowns(TownCells.Build(_world, BiomeTable.Vanilla, _library, _settings.TerrainPlan), _settings.Sites, _settings.Towns, Cancel);
             var drafts = new List<(PlannedTown Town, OutskirtPlan Outskirts)>();
             _stages.DraftOutskirts(towns)!.Plan(new Collect(drafts), Cancel);
             return drafts.Single(d => d.Town.Site.Seed == organic.Seed).Outskirts;
@@ -607,7 +607,7 @@ public sealed partial class KeepAreaBuildTests : IDisposable
         _settings.Sites.Add(new() { Township = "town", Seed = 1, Cells = [[10, 10]], Land = [[8, 10]] });
         Keep(new GridRect(1050, 1500, 1190, 1650));
         var cells = TownCells.Build(_world, BiomeTable.Vanilla, _library, null);
-        var towns = _stages.PlanTowns(cells, _settings.Sites, TraderMode.RwgCaps, Cancel);
+        var towns = _stages.PlanTowns(cells, _settings.Sites, _settings.Towns, Cancel);
         var drafts = new List<(PlannedTown Town, OutskirtPlan Outskirts)>();
         _stages.DraftOutskirts(towns)?.Plan(new Collect(drafts), Cancel);
         Assert.Empty(drafts);

@@ -306,7 +306,7 @@ public sealed class TownSiteTests
         Assert.False(cells.IsValid(7, 5));
         var stages = new GeneratorStages(world, settings, new GeneratorData(StampLibrary.Empty, Mixer, Library, BiomeTable.Vanilla));
         var cancel = TestContext.Current.CancellationToken;
-        var preview = Assert.Single(stages.PlanTowns(cells, settings.Sites, settings.Towns.Traders, cancel));
+        var preview = Assert.Single(stages.PlanTowns(cells, settings.Sites, settings.Towns, cancel));
         Assert.DoesNotContain(preview.Plan.Tiles, tile => (tile.Cx, tile.Cz) == (7, 5));
         Assert.Equal(originalCore, site.Core);
 

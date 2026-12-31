@@ -425,7 +425,7 @@ public sealed class GroupSiteTests
         var cells = TownCells.Build(world, BiomeTable.Vanilla, Library, null);
         var plan = stages.PlanTownSites(cells, settings.Towns, [], Cancel);
         Run(world, new(), s => stages.ApplyTownPlan(s, plan.SitePlan, 5));
-        var again = stages.PlanTowns(cells, settings.Sites, TraderMode.RwgCaps, Cancel);
+        var again = stages.PlanTowns(cells, settings.Sites, settings.Towns, Cancel);
         StageRun<TownBuildResult> run = null!;
         Run(world, new(), s => run = stages.Towns(s, cells, Cancel));
 

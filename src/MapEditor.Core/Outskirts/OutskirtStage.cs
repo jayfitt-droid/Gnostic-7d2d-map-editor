@@ -49,15 +49,16 @@ public static class OutskirtStage
     /// Null when no town stands there.
     /// </summary>
     /// <param name="roads">Known roads near the town, such as its link roads: streets branch off them.</param>
+    /// <param name="avoidRepeats">As <see cref="TownOptions.AvoidRepeats"/>, for the core and the outskirts together.</param>
     public static Result? Build(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownshipType township, int seed,
         IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads, EditSession session,
-        TunnelRoom? tunnels = null)
+        TunnelRoom? tunnels = null, bool avoidRepeats = false)
     {
         Result? result = null;
         var area = land.Concat(tiles).Aggregate(GridRect.Empty, (r, c) => r.Union(c)).Clamp(world.Size, world.Size);
         var ground = GroundRecord.Capture(world, [Reach(area)], () =>
         {
-            if (Plan(world, library, mixer, biomes, township, seed, tiles, land, roads, session, tunnels: tunnels) is not { } plan) return;
+            if (Plan(world, library, mixer, biomes, township, seed, tiles, land, roads, session, tunnels: tunnels, avoidRepeats: avoidRepeats) is not { } plan) return;
             OutskirtBuilder.Apply(world, library, plan, session);
             result = new(new TownOutskirts
             {
@@ -181,10 +182,11 @@ public static class OutskirtStage
     /// <param name="addParts">Add the props the POIs' part markers call for.</param>
     /// <param name="bridges">The bridges that stand near the town, with their ramps.</param>
     /// <param name="ramps">Those ramps, which a main street can join at the foot.</param>
+    /// <param name="avoidRepeats">As <see cref="TownOptions.AvoidRepeats"/>, for the core and the outskirts together.</param>
     internal static OutskirtPlan? Plan(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes,
         TownshipType township, int seed, IReadOnlyCollection<GridRect> tiles, IReadOnlyCollection<GridRect> land, IReadOnlyList<RoadPath> roads,
         EditSession session, CancellationToken cancel = default, bool addParts = true, IReadOnlyList<GridRect>? bridges = null, IReadOnlyList<BridgeRamp>? ramps = null,
-        TunnelRoom? tunnels = null)
+        TunnelRoom? tunnels = null, bool avoidRepeats = false)
     {
         var town = HighwayStage.ReadTowns(world, library, mixer, []).FirstOrDefault(t => t.Tiles.Any(x => tiles.Contains(x.Rect)));
         if (town is null) return null;
@@ -198,7 +200,7 @@ public static class OutskirtStage
             Land = [.. land],
             Reach = Math.Max(60, (room - 30) / RaggedEdge),
             MaxPois = Math.Min(OrganicTown.MostPois(town.Tiles.Count(t => !t.Gateway)), (int)(free / LandPerPoi)),
-            AddParts = addParts, BridgeAreas = bridges ?? [], Tunnels = tunnels ?? TunnelRoom.None, Ramps = ramps ?? [],
+            AddParts = addParts, AvoidRepeats = avoidRepeats, BridgeAreas = bridges ?? [], Tunnels = tunnels ?? TunnelRoom.None, Ramps = ramps ?? [],
         };
         var gates = new List<OutskirtGate>();
         var all = roads.ToList();
