@@ -50,6 +50,13 @@ Click **Reset to game values** to restore the game's values for your world size.
 - **150 m grid:** All towns use the world's 150 m grid, with at least one free 150 m cell between towns. Turn on **Layers > World grid** and zoom in to see the grid.
 - **Streets out of town:** Every planned town has at least one street that leads out of it, so that a road can join the town there.
 
+### Good to know: POIs beside a planned town
+
+- **Ground:** A POI that you placed keeps its own ground when a town is built beside it. The slope around the town ends at the POI.
+- **Steep bank warning:** If a POI is close to a planned town and its ground is much higher or lower, the slope between them is a steep bank. A warning below the plan's totals then names the POI, with its distance and height difference. The map shows the POI with a red outline. You can still build the towns.
+- **To avoid a steep bank:** Move or delete the POI before you click **Build towns**. The plan stays on the map, and the warning changes when you move the POI. You can also click **Re-roll** to plan the towns in other places.
+- **After the build:** Press **Ctrl+Z**, move the POI, then click **Build towns** again. If you move the POI while the town stands, its old ground stays as a hollow or a mound in the slope.
+
 ## Town presets
 
 Select a preset from the **Town preset** list and click **Use**. A preset sets the town table, the four check boxes below it, edge margin, spacing and biomes. The town seed, **POI groups** and other stages stay unchanged.
