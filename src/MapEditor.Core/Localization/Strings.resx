@@ -49,7 +49,19 @@
 Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Spawn_Status" xml:space="preserve"><value>Spawn at {0:0} E, {1:0} N, y {2:0}, facing {3:0}°</value></data>
   <data name="Tunnel_Asphalt" xml:space="preserve"><value>asphalt</value></data>
+  <data name="Tunnel_Blocked" xml:space="preserve"><value>Open Cutting is not possible: {0}</value></data>
+  <data name="Tunnel_BlockedByBridge" xml:space="preserve"><value>a bridge stands on the ground that would go, or its ramp needs that ground.</value></data>
+  <data name="Tunnel_BlockedByGroup" xml:space="preserve"><value>a placed POI group stands on the ground that would go.</value></data>
+  <data name="Tunnel_BlockedByPrefab" xml:space="preserve"><value>{0} stands on the ground that would go.</value></data>
+  <data name="Tunnel_BlockedByRoad" xml:space="preserve"><value>another road runs over the ground that would go.</value></data>
+  <data name="Tunnel_BlockedByTown" xml:space="preserve"><value>a town stands on the ground that would go.</value></data>
+  <data name="Tunnel_BlockedByTunnel" xml:space="preserve"><value>another tunnel is too close. Delete that tunnel first.</value></data>
+  <data name="Tunnel_BlockedByWater" xml:space="preserve"><value>water would run into the valley.</value></data>
   <data name="Tunnel_Delete" xml:space="preserve"><value>Delete tunnel</value></data>
+  <data name="Tunnel_DeleteCaption" xml:space="preserve"><value>Delete Tunnel</value></data>
+  <data name="Tunnel_DeleteQuestion" xml:space="preserve"><value>Delete the tunnel?</value></data>
+  <data name="Tunnel_DeleteUndo" xml:space="preserve"><value>Undo (Ctrl+Z) puts it back.</value></data>
+  <data name="Tunnel_DeletedOpen" xml:space="preserve"><value>Deleted the tunnel. The road runs through an open valley now.</value></data>
   <data name="Tunnel_DeletedSolid" xml:space="preserve"><value>Deleted the tunnel. The road ends at the mountain now.</value></data>
   <data name="Tunnel_GapBendTooTight" xml:space="preserve"><value>the road bends too sharply</value></data>
   <data name="Tunnel_GapBlockedApproach" xml:space="preserve"><value>ground would stay on the road in front of the tunnel</value></data>
@@ -80,6 +92,8 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_NearReplacement" xml:space="preserve"><value>The new {0} would be too close to a tunnel. Pick a smaller one, or delete the tunnel first.</value></data>
   <data name="Tunnel_NearSelection" xml:space="preserve"><value>The selection is too close to a tunnel.</value></data>
   <data name="Tunnel_NearWildernessPoi" xml:space="preserve"><value>Could not put {0} back because it is too close to a tunnel.</value></data>
+  <data name="Tunnel_OpenCutting" xml:space="preserve"><value>Open Cutting</value></data>
+  <data name="Tunnel_OpenCuttingHelp" xml:space="preserve"><value>Open Cutting: the rock above the road goes and leaves a valley with sloping sides. The road stays whole.</value></data>
   <data name="Tunnel_RangeBuilt_one" xml:space="preserve"><value>Built the mountain range with {0} tunnel.</value></data>
   <data name="Tunnel_RangeBuilt_other" xml:space="preserve"><value>Built the mountain range with {0} tunnels.</value></data>
   <data name="Tunnel_RangeCount_one" xml:space="preserve"><value>{0} tunnel</value></data>
@@ -90,6 +104,8 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_RangeTooLow" xml:space="preserve"><value>No tunnels. The range must rise at least 9 m above the road.</value></data>
   <data name="Tunnel_SkippedRoads" xml:space="preserve"><value>Skipped roads or crossings that were too close to a tunnel.</value></data>
   <data name="Tunnel_Slope" xml:space="preserve"><value>steepest slope {0:0.#}%</value></data>
+  <data name="Tunnel_SolidGround" xml:space="preserve"><value>Solid Ground</value></data>
+  <data name="Tunnel_SolidGroundHelp" xml:space="preserve"><value>Solid Ground: the mountain closes again, and the road ends there.</value></data>
   <data name="Tunnel_TakenDown_one" xml:space="preserve"><value>{0} tunnel was taken down.</value></data>
   <data name="Tunnel_TakenDown_other" xml:space="preserve"><value>{0} tunnels were taken down.</value></data>
   <data name="Tunnel_TownPlanChanged" xml:space="preserve"><value>The tunnels changed since the town was planned. Plan the town again.</value></data>

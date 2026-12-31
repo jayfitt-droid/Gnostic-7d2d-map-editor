@@ -673,7 +673,7 @@ public sealed class TunnelStageTests
     [Fact]
     public void The_texts_name_what_happens_to_the_tunnels()
     {
-        Assert.Equal("Deleted the tunnel. The road ends at the mountain now.", TunnelText.Deleted);
+        Assert.Equal("Deleted the tunnel. The road ends at the mountain now.", TunnelText.Deleted(open: false));
         Assert.Equal("", TunnelText.TakenDown(0));
         Assert.Equal(" 1 tunnel was taken down.", TunnelText.TakenDown(1));
         Assert.Equal(" 2 tunnels were taken down.", TunnelText.TakenDown(2));

@@ -625,15 +625,25 @@ public sealed class PrefabToolController
     /// <summary>The project's tunnels, with what can stand on their ground.</summary>
     public Func<(List<PlacedTunnel> Tunnels, List<PlacedBridge> Bridges, GeneratorSettings? Generator)>? TunnelProject { get; set; }
 
+    /// <summary>Asks what a deleted tunnel becomes: true for an open cutting, false for solid ground, null to keep it.</summary>
+    public Func<TunnelOpenProblem?, bool?>? AskDeleteTunnel { get; set; }
+
     private void DeleteTunnel(World world)
     {
         if (_vm.IsBusy || TunnelProject is null) return;
         var (tunnels, bridges, generator) = TunnelProject();
         if (_selectedTunnel is not { } tunnel || !tunnels.Contains(tunnel)) return;
+        var problem = TunnelTakeDown.WhyNotOpen(world, Library, tunnels, tunnel, bridges, generator);
+        if (AskDeleteTunnel?.Invoke(problem) is not { } open) return;
+        // The window ran on behind the question.
+        if (_vm.IsBusy || !ReferenceEquals(world, World) || !ReferenceEquals(tunnel, _selectedTunnel) || !tunnels.Contains(tunnel)) return;
         if (!Run(world, TunnelText.Delete, session =>
-            TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, tunnel, session, bridges, generator))) return;
+            {
+                if (open) TunnelTakeDown.RemoveToOpenCutting(world, Library, tunnels, tunnel, session, bridges, generator);
+                else TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, tunnel, session, bridges, generator);
+            })) return;
         SelectTunnel(null);
-        _vm.Status = TunnelText.Deleted;
+        _vm.Status = TunnelText.Deleted(open);
     }
 
     /// <summary>Selects a prefab picked in the Placed list.</summary>

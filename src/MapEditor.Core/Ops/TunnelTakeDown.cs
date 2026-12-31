@@ -1,6 +1,7 @@
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 
 namespace MapEditor.Core.Ops;
@@ -179,6 +180,56 @@ public static class TunnelTakeDown
             else if (item.Before != tAfter && now == tAfter) older++;
         }
         return newer > older;
+    }
+
+    // ---- open cutting ----
+
+    /// <summary>
+    /// Why <paramref name="tunnel"/> can't become an open cutting, or null if it can: something stands on the ground that would get lower.
+    /// </summary>
+    /// <param name="generator">The generated roads, POIs and towns.</param>
+    public static TunnelOpenProblem? WhyNotOpen(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> tunnels, PlacedTunnel tunnel,
+        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null) =>
+        PlanOpen(world, library, tunnels, tunnel, bridges, generator).Problem;
+
+    private static (OpenCutting Cutting, TunnelOpenProblem? Problem) PlanOpen(World world, PrefabLibrary library, IReadOnlyList<PlacedTunnel> tunnels,
+        PlacedTunnel tunnel, IReadOnlyList<PlacedBridge>? bridges, GeneratorSettings? generator)
+    {
+        // The check runs before a question box opens. In a large project just loaded, reading where the records lie one by one takes most of a second.
+        Parallel.ForEach(GroupGroundEdit.AllRecords(generator, bridges as List<PlacedBridge>), record => GroundRecord.BoundsOf(record));
+        PlacedTunnel[] others = [.. tunnels.Where(t => t != tunnel)];
+        var roads = generator is null ? [] : StandingGround.NewestFirst(generator).OfType<HighwayRoad>();
+        var cutting = new OpenCutting(world, new TunnelLayout(tunnel), others, roads);
+        return (cutting, cutting.Problem(library, others, bridges, generator));
+    }
+
+    /// <summary>
+    /// Deletes a tunnel and leaves its whole road in a valley: the rock over it goes, and the road's paint comes back. No record gets the
+    /// cut, so from then on the valley is ground like any other. Throws and changes nothing when something is in the way
+    /// (<see cref="WhyNotOpen"/>).
+    /// </summary>
+    public static void RemoveToOpenCutting(World world, PrefabLibrary library, List<PlacedTunnel> tunnels, PlacedTunnel tunnel, EditSession session,
+        IReadOnlyList<PlacedBridge>? bridges = null, GeneratorSettings? generator = null)
+    {
+        if (!tunnels.Contains(tunnel)) throw new ArgumentException("The tunnel isn't in the list.", nameof(tunnel));
+        var (cutting, problem) = PlanOpen(world, library, tunnels, tunnel, bridges, generator);
+        if (problem is not null) throw new EditRefusedException(TunnelText.Blocked(problem));
+        TakePieces(world, tunnels, [tunnel], session);
+        tunnels.Remove(tunnel);
+        foreach (var area in TunnelTool.Blocks(cutting.Heights.Keys.Select(key => (key % world.Size, key / world.Size)))) session.Touch(world.Height, area);
+        foreach (var (key, height) in cutting.Heights) world.Height[key % world.Size, key / world.Size] = height;
+        PutPaintBack(world, tunnel, session);
+    }
+
+    private static void PutPaintBack(World world, PlacedTunnel tunnel, EditSession session)
+    {
+        if (tunnel.Grounds.Count <= 2 || world.Roads is not { } roads) return;
+        var paint = new List<(int X, int Z, byte Was)>();
+        foreach (var run in GroundRecord.ReadRuns(tunnel.Grounds[2]).Where(r => r.Kind == 5))
+            for (int i = 0; i < run.Count; i++)
+                if (RoadPaint.IsRoad((byte)run.Values[2 * i]) && !RoadPaint.IsRoad(roads[run.X0 + i, run.Z])) paint.Add((run.X0 + i, run.Z, (byte)run.Values[2 * i]));
+        foreach (var area in TunnelTool.Blocks(paint.Select(c => (c.X, c.Z)))) session.Touch(roads, area);
+        foreach (var (x, z, was) in paint) roads[x, z] = was;
     }
 
     // ---- the cells of several tunnels ----

@@ -430,7 +430,7 @@ public static class TunnelTool
         return false;
     }
 
-    private static List<(PlacedGroupSites.Site Site, int Blend, string Prefab)> ReadGroupBlends(World world, PrefabLibrary library) =>
+    internal static List<(PlacedGroupSites.Site Site, int Blend, string Prefab)> ReadGroupBlends(World world, PrefabLibrary library) =>
         [.. world.Prefabs.Where(p => p.Group is not null).GroupBy(p => p.Group!)
             .Select(g => (PlacedGroupSites.For(world, library, g), Math.Max(g.Key.Blend, PrefabPlacer.StreetTileBlend), g.First().Name))];
 
