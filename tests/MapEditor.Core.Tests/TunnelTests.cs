@@ -587,32 +587,103 @@ public sealed class TunnelTests : IDisposable
                     if (nx >= world.Size || nz >= world.Size) continue;
                     double step = Math.Abs(world.Height[x, z] - world.Height[nx, nz]) / 257.0, old = Math.Abs(before[x, z] - before[nx, nz]) / 257.0;
                     double over = step - Math.Max(old, slope);
-                    if (over <= worst || faces.Any(f => f.Opening.AlongZ ? k == 1 && nz == f.Opening.At && x >= f.From && x <= f.To
-                        : k == 0 && nx == f.Opening.At && z >= f.From && z <= f.To)) continue;
+                    if (over <= worst || faces.Any(f => f(x, z, nx, nz))) continue;
                     worst = over;
                     where = FormattableString.Invariant($"A step of {step:0.00} m at {x}, {z}; it was {old:0.00}.");
                 }
         Assert.True(worst <= 0.05, where);
     }
 
-    /// <summary>The cells of a portal's row, on x or z, between which the mountain can end in a face.</summary>
-    private static (TunnelOpening Opening, int From, int To) FaceOf(Grid<ushort> before, PlacedTunnel tunnel, TunnelOpening opening)
+    /// <summary>
+    /// Tells whether the mountain can end in a face between two neighbours: on the portal's row beside the road, and farther out on the
+    /// line square to the road or along the row, up to where the mountain is as low as the banks. It is the shorter of the two.
+    /// </summary>
+    private static Func<int, int, int, int, bool> FaceOf(Grid<ushort> before, PlacedTunnel tunnel, TunnelOpening opening)
     {
         var line = new TunnelLine(tunnel.Line);
         var (x, z, floor) = line.At(opening.Along);
         var (dx, dz) = line.Direction(line.SegmentAt(opening.Along));
-        double middle = opening.AlongZ ? x : z, across = Math.Abs(opening.AlongZ ? dz : dx), flat = tunnel.Width / 2 + 3;
-        return (opening, (int)Math.Floor(middle - Reach(-1)), (int)Math.Floor(middle + Reach(1)));
-
-        double Reach(int sign)
+        double flat = tunnel.Width / 2 + 3, straight = Math.Ceiling(flat / Math.Abs(opening.AlongZ ? dz : dx)) + 1;
+        double inward = Math.Sign(opening.AlongZ ? dz : dx) * opening.Inward;
+        var sides = new[] { Side(-1), Side(1) };
+        return (ax, az, bx, bz) =>
         {
-            for (double reach = Math.Ceiling(flat / across) + 1; ; reach++)
+            double cx = (ax + bx + 1) / 2.0, cz = (az + bz + 1) / 2.0, beside = opening.AlongZ ? cx - x : cz - z;
+            if (Math.Abs(beside) <= straight + 0.01 && (opening.AlongZ ? bz == opening.At && ax == bx : bx == opening.At && az == bz)) return true;
+            return sides.Any(side =>
             {
-                int c = (int)Math.Floor(middle + sign * reach);
-                if (c < 0 || c >= before.Width) return reach;
-                if ((opening.AlongZ ? before[c, opening.InnerRow] : before[opening.InnerRow, c]) / 257.0 <= floor + 0.6 * (reach * across - flat)) return reach;
+                double from = Off(ax + 0.5, az + 0.5), to = Off(bx + 0.5, bz + 0.5), along = (cx - side.X) * side.WayX + (cz - side.Z) * side.WayZ;
+                // At 45 degrees the line can go through the cells' middles, which then belong to either side.
+                return Math.Min(from, to) < 1e-3 && Math.Max(from, to) > -1e-3 && along >= -1 && along <= side.Reach + 1;
+
+                double Off(double px, double pz) => (px - side.X) * side.WayZ - (pz - side.Z) * side.WayX;
+            });
+        };
+
+        // Where the face turns, which way it goes on from there, and how far.
+        (double X, double Z, double WayX, double WayZ, double Reach) Side(int sign)
+        {
+            var (px, pz) = opening.AlongZ ? (x + sign * straight, (double)opening.At) : (opening.At, z + sign * straight);
+            double aside = (px - x) * dz - (pz - z) * dx, away = Math.Sign(aside);
+            var (alongX, alongZ) = opening.AlongZ ? ((double)sign, 0.0) : (0.0, (double)sign);
+            double square = Reach(dz * away, -dx * away), row = Reach(alongX, alongZ);
+            return row < square ? (px, pz, alongX, alongZ, row) : (px, pz, dz * away, -dx * away, square);
+
+            double Reach(double wx, double wz)
+            {
+                for (double reach = 0; ; reach++)
+                {
+                    int cx = (int)Math.Floor(px + wx * reach + dx * inward * 0.75), cz = (int)Math.Floor(pz + wz * reach + dz * inward * 0.75);
+                    if (!before.Contains(cx, cz)) return 4 * before.Width;
+                    if (before[cx, cz] / 257.0 <= floor + 0.6 * (Math.Abs(aside) + reach * Math.Abs(wx * dz - wz * dx) - flat)) return reach;
+                }
             }
         }
+    }
+
+    /// <summary>
+    /// A straight way can go through two parts of a face and end on the side it started on. A bank there doesn't go round the face:
+    /// otherwise ground stays on the road before the opening.
+    /// </summary>
+    [Theory]
+    [InlineData(5, 18, 15, 19, true)]
+    [InlineData(5, 18, 17, 21, false)]
+    [InlineData(15, 19, 29, 28, false)]
+    [InlineData(5, 18, 29, 28, true)]
+    public void A_way_through_two_parts_of_a_face_is_not_through_it(double ax, double az, double bx, double bz, bool through) =>
+        Assert.Equal(through, SlantedFace.IsBetween((ax, az), (bx, bz)));
+
+    /// <summary>The way round goes along the corner that is on its side, and not through the other side of the face.</summary>
+    [Fact]
+    public void The_way_round_a_face_does_not_go_through_it()
+    {
+        // Past the near end, in sight of both places.
+        Assert.Equal(Way((5, 18), (0, 10), (15, 19)), SlantedFace.Round((5, 18), (15, 19)), 6);
+        // From behind the far side, round the corner before it.
+        Assert.Equal(Way((1, 12), (0, 10), (20, 20), (24, 22)), SlantedFace.Round((1, 12), (24, 22)), 6);
+        // One side along the grid and one square to the road: round the only corner.
+        var half = new TunnelCutting.Wall(alongZ: true, [(-58, 0), (-18, 0), (18, 0), (36, 18)]);
+        foreach (double x in new[] { -30, -21.1, -21, -10 })
+            Assert.Equal(Way((x, -1), (18, 0), (36, 18), (34, 18)), half.Round((x, -1), (34, 18)), 6);
+
+        static double Way(params (double X, double Z)[] points) => points.Zip(points.Skip(1), (a, b) => Math.Sqrt((a.X - b.X) * (a.X - b.X) + (a.Z - b.Z) * (a.Z - b.Z))).Sum();
+    }
+
+    private static readonly TunnelCutting.Wall SlantedFace = new(alongZ: true, [(0, 10), (10, 20), (20, 20), (30, 30)]);
+
+    /// <summary>Where the mountainside follows the map grid, a face square to a slanted road would run far into the mountain.</summary>
+    [Theory]
+    [InlineData(25, 0)]
+    [InlineData(-25, 0)]
+    [InlineData(65, 90)]
+    [InlineData(115, 90)]
+    public void The_face_follows_the_grid_where_that_is_shorter(double angle, double foot)
+    {
+        var (world, road) = Build(new("slanted", angle, Foot: foot));
+        var before = world.Height.Clone();
+        TunnelTool.Place(world, PrefabLibrary.Empty, PlanOne(world, road), new EditSession("Tunnel", world));
+        long cut = before.Data.Zip(world.Height.Data, (old, now) => (long)(old - now)).Sum() / 257;
+        Assert.True(cut < 2300, $"{cut} m³ cut away");
     }
 
     /// <summary>A road along the foot of a mountain that bends 90 degrees into it.</summary>
@@ -812,9 +883,15 @@ public sealed class TunnelTests : IDisposable
         Assert.All(world.Prefabs.Skip(1), p => Assert.Equal((p.Position.Y + 1, true), GroundLevel.ForFile(p, null)));
 
         // The record holds the ground from before: heights of each approach, then the paint over the tunnel.
+        // Beside the road the faces turn square to it, by the road's 20 degrees.
+        double Turned(GridRect row, TunnelOpening opening)
+        {
+            double aside = Math.Max(Math.Abs(row.X0 - new TunnelLine(tunnel.Line).At(opening.Along).X), Math.Abs(row.X1 - new TunnelLine(tunnel.Line).At(opening.Along).X));
+            return aside <= tunnel.Width / 2 + TunnelCutting.Verge ? 0 : aside * Math.Tan(20 * Math.PI / 180);
+        }
         Assert.Equal(3, tunnel.Grounds.Count);
-        Assert.All(GroundRecord.ChangedCells(tunnel.Grounds[0]), r => Assert.True(r.Z1 <= tunnel.Start.At));
-        Assert.All(GroundRecord.ChangedCells(tunnel.Grounds[1]), r => Assert.True(r.Z0 >= tunnel.End.At));
+        Assert.All(GroundRecord.ChangedCells(tunnel.Grounds[0]), r => Assert.True(r.Z1 <= tunnel.Start.At + Turned(r, tunnel.Start)));
+        Assert.All(GroundRecord.ChangedCells(tunnel.Grounds[1]), r => Assert.True(r.Z0 >= tunnel.End.At - Turned(r, tunnel.End)));
         Assert.NotEmpty(GroundRecord.RoadRuns(tunnel.Grounds[2]));
         Assert.Empty(GroundRecord.ChangedHeights(tunnel.Grounds[2]));
         var copy = new World { Name = "T", Size = Size, Height = world.Height.Clone(), Roads = world.Roads.Clone() };
