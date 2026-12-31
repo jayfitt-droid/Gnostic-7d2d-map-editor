@@ -9,7 +9,7 @@ using MapEditor.Core.Ops;
 namespace MapEditor.Core.Tests;
 
 /// <summary>Tunnels that reach into a Keep area, and those beside something that stays (#1006).</summary>
-public sealed partial class KeepAreaBuildTests
+public sealed class KeepAreaTunnelTests : KeepAreaBuildBase
 {
     /// <summary>The road through the mountain, from south to north.</summary>
     private const float RoadX = 1512.5f;
