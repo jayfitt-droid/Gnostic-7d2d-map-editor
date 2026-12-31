@@ -123,7 +123,7 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 | **Ridge spacing** | Distance between ridges in a mountain range, from 100 to 2000 m. | 400 m |
 | **Roughness** | Amount of small detail, from 0 to 100. | 35 |
 | **Craggy peaks** | How sharp the peaks are, from 0 to 100. | 35 |
-| **Where a road goes through** | Shows only when a road on the map crosses the traced area and **Height** is above 0. **Keep a gap** leaves the road open to the sky. **Make a tunnel** puts the mountain over the road, with a tunnel through it. See [Mountain tunnels](#mountain-tunnels). | **Keep a gap** |
+| **Where a road goes through** | Shows only when a road on the map crosses the traced area and **Height** is above 0. **Road cut** leaves an open pass through the mountain, with the road open to the sky. **Tunnel** puts the mountain over the road, with a tunnel through it. See [Mountain tunnels](#mountain-tunnels). | **Road cut** |
 | **Side slope** | How steep the ground can be beside built roads, from 33° to 75°. Choose a higher value for a narrower pass. | 33° |
 | **Seed** and **Re-roll** | Controls random variation. Click **Re-roll** for a new seed. | 1 |
 
@@ -131,7 +131,7 @@ Click **Cancel** or press **Esc** to drop the preview. To change the outline, ca
 
 - **Outline:** The range adds to the existing ground and leaves the traced outline at its old height.
 - **Protected ground:** Ground under roads, bridges, prefabs and water keeps its height, and so does the whole site of a placed POI group. Only a road with a tunnel goes under the range. A range slopes down to that ground, while a basin slopes up to it.
-- **Planned roads:** The preview warns you if the range raises or lowers the ground under a planned road by at least 1 m. Your plan stays as it is, and **Build roads** lays the routes over the new ground. To get a gap or a tunnel for the roads, use **Build roads** before you build the range.
+- **Planned roads:** The preview warns you if the range raises or lowers the ground under a planned road by at least 1 m. Your plan stays as it is, and **Build roads** lays the routes over the new ground. To get a road cut or a tunnel for the roads, use **Build roads** before you build the range.
 - **Side slope:** This setting applies only beside roads that are already built. Ground beside bridges, prefabs, group sites and water always has a gentle slope, also when a road is near.
 - **Basin depth limit:** A basin does not go below 5 m. Its bottom rounds off near that height.
 
@@ -146,7 +146,7 @@ The **Mountain range** tool can put a mountain over a road and make a tunnel for
 1. Make sure that the road is already built. A planned road can't get a tunnel.
 2. Click **Mountain range** or press **X**.
 3. Trace an area that the road crosses from one side to the other. The preview appears.
-4. Under **Where a road goes through**, choose **Make a tunnel**. Dashed lines show each tunnel, and the panel shows how many there are.
+4. Under **Where a road goes through**, choose **Tunnel**. Dashed lines show each tunnel, and the panel shows how many there are.
 5. Click **Build** or press **Enter**. The editor makes the range and its tunnels as one undo step.
 
 To see the size of a finished tunnel, click it with **Select** (**V**).
@@ -164,7 +164,7 @@ To delete a tunnel:
 
 ### Good to know: Mountain tunnels
 
-- **Places that keep a gap:** The panel and **Messages** show how many places keep a gap, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
+- **Places that get a road cut:** The panel and **Messages** show how many places get a road cut and not a tunnel, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
 - **One surface:** A tunnel is all asphalt or all gravel. If the road changes from one to the other inside the area, draw it again with one surface using the **Road** tool. You can also trace an area that leaves out the place where it changes.
 - **Room for a tunnel:** A tunnel needs at least 9 m of mountain above the road. Other roads, POIs and street tiles must be at least 10 m from it. Roads wider than 24 m can't get a tunnel.
 - **After Open Cutting:** The valley is normal ground. If you remove the road later, the valley stays.
