@@ -25,9 +25,18 @@
   <data name="Erode_Title" xml:space="preserve"><value>Erode Whole Map</value></data>
   <data name="Erode_Water" xml:space="preserve"><value>Water</value></data>
   <data name="Erode_Weather" xml:space="preserve"><value>Weather</value></data>
+  <data name="KeepArea_NoWayOutside_one" xml:space="preserve"><value>{0} town in a Keep area got no road, because water, mountains or the edge of the map is in the way outside the area.</value></data>
+  <data name="KeepArea_NoWayOutside_other" xml:space="preserve"><value>{0} towns in Keep areas got no road, because water, mountains or the edge of the map is in the way outside the areas.</value></data>
   <data name="KeepArea_PinnedBridge" xml:space="preserve"><value>A bridge that you added or changed can't be built because of a Keep area. Select the bridge and move or remove it, or change the area.</value></data>
   <data name="KeepArea_PinnedRoad" xml:space="preserve"><value>A road that you added or changed can't be built because of a Keep area. Select the road and move or remove it, or change the area.</value></data>
+  <data name="KeepArea_PlanWaysOut_one" xml:space="preserve"><value>{0} town in a Keep area could get a road. Make a new road plan to reach it.</value></data>
+  <data name="KeepArea_PlanWaysOut_other" xml:space="preserve"><value>{0} towns in Keep areas could get roads. Make a new road plan to reach them.</value></data>
   <data name="KeepArea_SkippedRoads" xml:space="preserve"><value>Skipped roads or crossings that a Keep area is in the way of. Make a new road plan to join the towns again.</value></data>
+  <data name="KeepArea_TownGroups" xml:space="preserve"><value>The towns are still in {0} groups. Keep areas, water, mountains or the edge can limit where roads go.</value></data>
+  <data name="KeepArea_TownsCutOff_one" xml:space="preserve"><value>{0} town in a Keep area got no road, because something in the area is in the way. Draw a road to it with the Road tool, or end the area at the edge of the town.</value></data>
+  <data name="KeepArea_TownsCutOff_other" xml:space="preserve"><value>{0} towns in Keep areas got no road, because something in the areas is in the way. Draw roads to them with the Road tool, or end the areas at the edge of the towns.</value></data>
+  <data name="KeepArea_WaysOpened_one" xml:space="preserve"><value>{0} town in a Keep area had no road. Roads can now reach it through the area.</value></data>
+  <data name="KeepArea_WaysOpened_other" xml:space="preserve"><value>{0} towns in Keep areas had no road. Roads can now reach them through the areas.</value></data>
   <data name="MapEdge_East" xml:space="preserve"><value>East</value></data>
   <data name="MapEdge_North" xml:space="preserve"><value>North</value></data>
   <data name="MapEdge_South" xml:space="preserve"><value>South</value></data>

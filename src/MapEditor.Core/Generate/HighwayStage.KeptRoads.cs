@@ -211,6 +211,21 @@ public static partial class HighwayStage
         return best;
     }
 
+    /// <summary>Whether the straight lead from a town's exit is clear of the areas, apart from the street it starts on.</summary>
+    private static bool HasWayOut(Exit exit, KeptRegion region)
+    {
+        var across = new Vector2(-exit.Direction.Y, exit.Direction.X);
+        float radius = exit.Tile.Gateway && !region.CountryExit(exit.Point) ? HighwayRadius : CountryRadius;
+        ReadOnlySpan<float> sides = [0, -radius, radius];
+        for (int ahead = 2; ahead <= Lead; ahead++)
+            foreach (float side in sides)
+            {
+                var p = exit.Point + exit.Direction * ahead + across * side;
+                if (region.Contains((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y))) return false;
+            }
+        return true;
+    }
+
     private sealed class KeptRoadFinder(World world, PrefabLibrary library, List<Town> towns, KeptPlaces kept)
     {
         private const int Block = GroundRecord.Block;
@@ -247,7 +262,8 @@ public static partial class HighwayStage
                 for (int i = 0; i < town.Exits.Count; i++)
                 {
                     var exit = town.Exits[i];
-                    if (HasWayOut(exit)) continue;
+                    exit.CountryOnly = _region.CountryExit(exit.Point);
+                    if (HasWayOut(exit, _region)) continue;
                     if (BehindStrip(exit) is { } moved) town.Exits[i] = moved;
                     else exit.IsClosed = exit.Used = true;
                 }
@@ -291,17 +307,6 @@ public static partial class HighwayStage
             return found;
         }
 
-        /// <summary>Whether the straight lead from a town's exit is clear of the areas, apart from the street it starts on.</summary>
-        private bool HasWayOut(Exit exit)
-        {
-            var across = new Vector2(-exit.Direction.Y, exit.Direction.X);
-            float radius = exit.Tile.Gateway ? HighwayRadius : CountryRadius;
-            for (int ahead = 2; ahead <= Lead; ahead++)
-                foreach (float side in new[] { 0, -radius, radius })
-                    if (In(exit.Point + exit.Direction * ahead + across * side)) return false;
-            return true;
-        }
-
         /// <summary>
         /// The exit moved to the edge if only a strip of an area lies before the street, as areas are drawn in whole cells of the biome map.
         /// Else null. A road to the town starts there, on what the strip has of an earlier one.
@@ -309,7 +314,7 @@ public static partial class HighwayStage
         private Exit? BehindStrip(Exit exit)
         {
             for (int ahead = 1; ahead <= KeepArea.CellOf(world); ahead++)
-                if (new Exit(exit.Tile, exit.Dir) { End = exit.Point + exit.Direction * ahead, Heading = exit.Heading } is var moved && HasWayOut(moved)) return moved;
+                if (new Exit(exit.Tile, exit.Dir) { End = exit.Point + exit.Direction * ahead, Heading = exit.Heading } is var moved && HasWayOut(moved, _region)) return moved;
             return null;
         }
 

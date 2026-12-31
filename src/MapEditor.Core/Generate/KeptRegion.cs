@@ -20,7 +20,7 @@ internal sealed class KeptRegion
 
     private readonly int _size, _across;
     /// <summary>One bit per metre: 64 rows of 64 cells for each block.</summary>
-    private readonly ulong[]?[] _blocks;
+    private ulong[]?[] _blocks;
     private readonly HashSet<object> _items = new(ReferenceEqualityComparer.Instance);
     /// <summary>The prefabs of the towns of the stage, POIs and bridges that stay.</summary>
     private readonly HashSet<PrefabInstance> _owned = new(ReferenceEqualityComparer.Instance);
@@ -62,7 +62,10 @@ internal sealed class KeptRegion
         // The cells that also stay for an edit that lays roads.
         var forAll = forRoads ? new KeptRegion(world.Size) : region;
         if (forRoads)
+        {
             foreach (var rect in drawn) forAll.Add(rect);
+            region._standing = new(world.Size);
+        }
         var open = ItemsIn(world, settings, bridges, tunnels ?? [], library, stamps, rebuilds, newGround, PoiCompatibility.Index(storedPrefabs ?? [])).ToList();
         for (bool grown = true; grown;)
         {
@@ -75,12 +78,24 @@ internal sealed class KeptRegion
                 region._items.UnionWith(item.Keys);
                 foreach (var rect in item.Area()) region.Add(rect);
                 if (forRoads)
+                {
                     foreach (var rect in item.Built ?? item.Area()) forAll.Add(rect);
+                    // Of a town only the bank round it can have a road, but nothing goes over a river in an area.
+                    foreach (var rect in item.Built is { Count: > 0 } built ? built : item.Area()) region._standing!.Add(rect);
+                }
                 open.RemoveAt(i);
                 grown = true;
             }
         }
-        if (forRoads) forAll._blocks.CopyTo(region._blocks, 0);
+        if (forRoads)
+        {
+            forAll._blocks.CopyTo(region._blocks, 0);
+            foreach (var spawn in world.Spawns.Where(p => region.Contains(world, p)))
+            {
+                int x = world.WorldToGrid((int)MathF.Floor(spawn.X)), z = world.WorldToGrid((int)MathF.Floor(spawn.Z));
+                region._standing!.Add(new(x - 2, z - 2, x + 3, z + 3));
+            }
+        }
         region._owned.UnionWith(TownSiteStage.PrefabsOf(world, library, [.. settings.Sites.Where(s => s.Built && region.Keeps(s))]));
         var placed = settings.PlacedWilderness.Where(region.Keeps).SelectMany(p => p.Prefabs)
             .Concat(settings.PlacedRoads.Where(region.Keeps).SelectMany(r => r.Prefabs))
@@ -404,6 +419,81 @@ internal sealed class KeptRegion
             yield return (start, x, kept);
         }
     }
+
+    /// <summary>What stands in the areas, whole. Only for an edit that lays roads.</summary>
+    private KeptRegion? _standing;
+
+    /// <summary>What stands in the areas, and their cells where <paramref name="also"/> is true: all that no new road may go through.</summary>
+    internal KeptRegion Barred(Func<int, int, bool> also)
+    {
+        var barred = new KeptRegion(_size);
+        Parallel.For(0, _blocks.Length, b =>
+        {
+            var rows = _standing?._blocks[b]?.ToArray();
+            if (_blocks[b] is { } own)
+                for (int i = 0; i < Block; i++)
+                    for (ulong bits = own[i]; bits != 0; bits &= bits - 1)
+                    {
+                        int x = BitOperations.TrailingZeroCount(bits);
+                        if (also(b % _across * Block + x, b / _across * Block + i)) (rows ??= new ulong[Block])[i] |= 1UL << x;
+                    }
+            barred._blocks[b] = rows;
+        });
+        return barred;
+    }
+
+    /// <summary>A region of only these cells, to measure how far they are.</summary>
+    internal KeptRegion Only(IEnumerable<(int X, int Z)> cells)
+    {
+        var only = new KeptRegion(_size);
+        foreach (var (x, z) in cells) only.Add(new(x, z, x + 1, z + 1));
+        return only;
+    }
+
+    /// <summary>A road mask that can open strips without changing the take-down mask.</summary>
+    internal KeptRegion ForStrips()
+    {
+        var opened = (KeptRegion)MemberwiseClone();
+        opened.TownsWithStrips = [];
+        opened.TownsWithoutStrips = [];
+        return opened;
+    }
+
+    /// <summary>Takes the cells up to <paramref name="half"/> metres from these points out of the region, but not the <paramref name="barred"/> ones.</summary>
+    internal void OpenStrip(Vector2 exit, IEnumerable<Vector2> points, float half, KeptRegion barred, bool country)
+    {
+        if (_beforeStrips is null)
+        {
+            _beforeStrips = (KeptRegion)MemberwiseClone();
+            _blocks = (ulong[]?[])_blocks.Clone();
+        }
+        (_openedExits ??= [])[exit] = country;
+        foreach (var p in points)
+            for (int z = Math.Max(0, (int)(p.Y - half)); z <= Math.Min(_size - 1, (int)(p.Y + half)); z++)
+                for (int x = Math.Max(0, (int)(p.X - half)); x <= Math.Min(_size - 1, (int)(p.X + half)); x++)
+                {
+                    int block = x / Block + z / Block * _across;
+                    ulong bit = 1UL << x % Block;
+                    if (_blocks[block] is not { } rows || (rows[z % Block] & bit) == 0
+                        || Vector2.DistanceSquared(new(x + 0.5f, z + 0.5f), p) > half * half || barred.Contains(x, z)) continue;
+                    if (ReferenceEquals(rows, _beforeStrips._blocks[block])) _blocks[block] = rows = (ulong[])rows.Clone();
+                    rows[z % Block] &= ~bit;
+                }
+        (_distances, _biomeCells) = (null, null);
+    }
+
+    // Take-downs keep the original area. Only the new roads can change the ground in the strips.
+    private KeptRegion? _beforeStrips;
+    internal KeptRegion BeforeStrips => _beforeStrips ?? this;
+    internal bool HasStrips => _beforeStrips is not null;
+
+    private Dictionary<Vector2, bool>? _openedExits;
+    internal bool OpenedExit(Vector2 point) => _openedExits?.ContainsKey(point) == true;
+    internal bool CountryExit(Vector2 point) => _openedExits?.GetValueOrDefault(point) == true;
+
+    internal HashSet<Vector2> TownsWithStrips { get; private set; } = [];
+    internal HashSet<Vector2> TownsWithoutStrips { get; private set; } = [];
+    internal bool TownBlocked(Vector2 centre) => TownsWithoutStrips.Contains(centre);
 
     private void Add(GridRect rect)
     {
