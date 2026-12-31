@@ -1096,7 +1096,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return tunnels.Count(t => TunnelTakeDown.RunsThrough(t, roads, world.Size));
     }
 
-    internal static List<HighwayRoad> RoadsOf(GeneratorSettings settings, bool highways) => [.. highways ? settings.PlacedRoads : [],
+    public static List<HighwayRoad> RoadsOf(GeneratorSettings settings, bool highways) => [.. highways ? settings.PlacedRoads : [],
         .. settings.PlacedWilderness.Where(p => p.Drawn).Select(p => p.Road).OfType<HighwayRoad>()];
 
     /// <summary>

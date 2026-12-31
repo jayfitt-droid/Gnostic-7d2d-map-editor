@@ -694,16 +694,15 @@ public sealed partial class TunnelBufferTests
         var plan = Assert.Single(TunnelTool.Plan(world, Library, tunnels, road));
         Assert.Null(plan.Refusal);
 
-        // A taller bank beside the approach makes the cutting reach this shop.
-        var shop = new PrefabInstance { Name = Shop.Name, Position = new(world.GridToWorld(555), 120, world.GridToWorld(426)) };
-        var footprint = PrefabPlacer.Footprint(world, shop, Library);
-        Assert.False(TunnelBuffer.Overlaps(plan.Tunnel!, footprint));
+        // A taller bank beside the approach makes the cutting reach this bridge.
+        List<PlacedBridge> bridges = [];
+        BridgeTool.Add(world, BridgeKit.From(Library)!, bridges, new BridgeLine(AlongZ: true, Line: 575, Start: 426, Pieces: 3), 45, new EditSession("B", world));
+        Assert.Null(Assert.Single(TunnelTool.Plan(world, Library, tunnels, road, bridges)).Refusal);
         for (int z = 420; z < 456; z++)
             for (int x = 520; x < 650; x++) world.Height[x, z] = TerrainBrush.ToRaw(120);
-        world.Prefabs.Add(shop);
-        Assert.Equal(TunnelRefusal.OverlapsPrefab, Assert.Single(TunnelTool.Plan(world, Library, tunnels, road)).Refusal);
+        Assert.Equal(TunnelRefusal.OverlapsBridge, Assert.Single(TunnelTool.Plan(world, Library, tunnels, road, bridges)).Refusal);
 
-        Assert.Throws<ArgumentException>(() => TunnelTool.Add(world, Library, tunnels, plan, new EditSession("Add", world), settings));
+        Assert.Throws<ArgumentException>(() => TunnelTool.Add(world, Library, tunnels, plan, new EditSession("Add", world), settings, bridges));
         Assert.Empty(tunnels);
     }
 

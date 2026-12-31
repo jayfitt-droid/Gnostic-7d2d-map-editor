@@ -39,6 +39,19 @@ public sealed class PanelLayoutTests
         Assert.Equal("Polite", (string?)text.Attribute("AutomationProperties.LiveSetting"));
     }
 
+    /// <summary>The choice between a gap and a tunnel is with the other road setting, and only there when a road goes through (#584).</summary>
+    [Fact]
+    public void Mountain_range_offers_a_gap_or_a_tunnel_for_roads()
+    {
+        var choice = Assert.Single(Window.Descendants(), e => (string?)e.Attribute("AutomationProperties.Name") == "Where a road goes through");
+        Assert.Equal(["Keep a gap", "Make a tunnel"], choice.Elements().Select(e => (string?)e.Attribute("Content")));
+        Assert.Contains(choice.Ancestors(), e => ((string?)e.Attribute("Visibility"))?.Contains("HasMountainRangeRoadChoice") == true);
+        var section = choice.Ancestors().First(e => (string?)e.Attribute("Style") == "{StaticResource ToolPanelSection}");
+        Assert.Contains(section.Descendants(), e => ((string?)e.Attribute("Value"))?.Contains("MountainRangeRoadSideSlope") == true);
+        var note = Assert.Single(section.Descendants(), e => (string?)e.Attribute(Xaml + "Name") == "MountainRangeTunnelNoteText");
+        Assert.Equal("Polite", (string?)note.Attribute("AutomationProperties.LiveSetting"));
+    }
+
     [Fact]
     public void Brush_settings_are_one_section_in_a_fixed_order()
     {

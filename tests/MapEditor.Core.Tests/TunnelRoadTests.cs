@@ -145,8 +145,8 @@ public sealed class TunnelRoadTests
                 if (aside <= 4.5) world.Roads![x, z] = (byte)RoadType.Gravel;
             }
         var other = road with { Points = [.. road.Points.Select(p => p with { X = (float)(p.X + apart) })] };
-        Assert.All(TunnelTool.Plan(world, PrefabLibrary.Empty, [], other), p => Assert.Equal(TunnelRefusal.OverlapsRoad, p.Refusal));
-        // Even without the other road painted, a standing tunnel of another road in the buffer refuses this road's tunnels.
+        Assert.DoesNotContain(TunnelTool.Plan(world, PrefabLibrary.Empty, [], other), p => p.Refusal == TunnelRefusal.OverlapsRoad);
+        // The other road's paint is far enough from the pieces, but a standing tunnel of another road in the buffer refuses this road's tunnels.
         Array.Clear(world.Roads!.Data);
         var plan = TunnelTool.Plan(world, PrefabLibrary.Empty, [], other).Where(p => p.Refusal is null).MinBy(p => Math.Abs(p.From + p.To - 480))!;
         var standing = TunnelTool.Place(world, PrefabLibrary.Empty, plan, new EditSession("T", world));
@@ -158,7 +158,7 @@ public sealed class TunnelRoadTests
     [InlineData(5, 0)]
     [InlineData(7, 0.08)]
     [InlineData(10, 0)]
-    public void A_prefab_near_the_verge_refuses_a_tunnel_whose_buffer_reaches_it(int distance, double grade)
+    public void A_prefab_near_the_verge_keeps_its_ground_beside_the_approach(int distance, double grade)
     {
         var library = PrefabLibrary.Of([new PrefabInfo("cabin", "POIs", new Int3(20, 10, 20), 0, 0, 0, [], null)]);
         var (world, road) = Valley(0, grade, (-110, -40), (40, 110));
@@ -170,8 +170,12 @@ public sealed class TunnelRoadTests
         var cabin = new GridRect(verge + distance, 246, verge + distance + 20, 266);
         world.Prefabs.Add(new() { Name = "cabin", Position = new Int3(world.GridToWorld(cabin.X0), 72, world.GridToWorld(cabin.Z0)) });
         var plans = TunnelTool.Plan(world, library, [], road);
-        Assert.NotEmpty(plans);
-        Assert.All(plans, p => Assert.Equal(TunnelRefusal.OverlapsPrefab, p.Refusal));
+        Assert.Equal(2, plans.Count);
+        var (before, tunnels) = (world.Height.Clone(), new List<PlacedTunnel>());
+        foreach (var plan in plans) TunnelTool.Add(world, library, tunnels, plan, new EditSession("T", world));
+        Assert.Contains(tunnels, t => TunnelBuffer.Overlaps(t, cabin));
+        for (int z = cabin.Z0; z < cabin.Z1; z++)
+            Assert.True(before.Row(z)[cabin.X0..cabin.X1].SequenceEqual(world.Height.Row(z)[cabin.X0..cabin.X1]));
     }
 
     /// <summary>A road north at x 200, round a half circle at z 350 and back beside itself. It climbs all the way.</summary>

@@ -51,6 +51,19 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_Asphalt" xml:space="preserve"><value>asphalt</value></data>
   <data name="Tunnel_Delete" xml:space="preserve"><value>Delete tunnel</value></data>
   <data name="Tunnel_DeletedSolid" xml:space="preserve"><value>Deleted the tunnel. The road ends at the mountain now.</value></data>
+  <data name="Tunnel_GapBendTooTight" xml:space="preserve"><value>the road bends too sharply</value></data>
+  <data name="Tunnel_GapBlockedApproach" xml:space="preserve"><value>ground would stay on the road in front of the tunnel</value></data>
+  <data name="Tunnel_GapLowGroundBeside" xml:space="preserve"><value>the ground beside the road is too low</value></data>
+  <data name="Tunnel_GapNoOpening" xml:space="preserve"><value>the road ends or joins another road inside the range</value></data>
+  <data name="Tunnel_GapOutsideHeights" xml:space="preserve"><value>the road is too low or too high</value></data>
+  <data name="Tunnel_GapOutsideMap" xml:space="preserve"><value>the edge of the map is too close</value></data>
+  <data name="Tunnel_GapOverlapsBridge" xml:space="preserve"><value>a bridge is too close</value></data>
+  <data name="Tunnel_GapOverlapsPrefab" xml:space="preserve"><value>a POI is too close</value></data>
+  <data name="Tunnel_GapOverlapsRoad" xml:space="preserve"><value>another road or a sharp turn is too close</value></data>
+  <data name="Tunnel_GapOverlapsTunnel" xml:space="preserve"><value>another tunnel is too close</value></data>
+  <data name="Tunnel_GapTooShort" xml:space="preserve"><value>too short for a tunnel</value></data>
+  <data name="Tunnel_GapTooWide" xml:space="preserve"><value>the road is too wide</value></data>
+  <data name="Tunnel_GapUnderWater" xml:space="preserve"><value>water is in the way</value></data>
   <data name="Tunnel_Gravel" xml:space="preserve"><value>gravel</value></data>
   <data name="Tunnel_InsideHeight" xml:space="preserve"><value>{0:0.#} m high inside</value></data>
   <data name="Tunnel_Label" xml:space="preserve"><value>Tunnel, {0:0} m long, {1:0.#} m wide</value></data>
@@ -67,6 +80,14 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_NearReplacement" xml:space="preserve"><value>The new {0} would be too close to a tunnel. Pick a smaller one, or delete the tunnel first.</value></data>
   <data name="Tunnel_NearSelection" xml:space="preserve"><value>The selection is too close to a tunnel.</value></data>
   <data name="Tunnel_NearWildernessPoi" xml:space="preserve"><value>Could not put {0} back because it is too close to a tunnel.</value></data>
+  <data name="Tunnel_RangeBuilt_one" xml:space="preserve"><value>Built the mountain range with {0} tunnel.</value></data>
+  <data name="Tunnel_RangeBuilt_other" xml:space="preserve"><value>Built the mountain range with {0} tunnels.</value></data>
+  <data name="Tunnel_RangeCount_one" xml:space="preserve"><value>{0} tunnel</value></data>
+  <data name="Tunnel_RangeCount_other" xml:space="preserve"><value>{0} tunnels</value></data>
+  <data name="Tunnel_RangeGap" xml:space="preserve"><value>• {0} ({1})</value></data>
+  <data name="Tunnel_RangeGaps_one" xml:space="preserve"><value>{0} place keeps a gap:</value></data>
+  <data name="Tunnel_RangeGaps_other" xml:space="preserve"><value>{0} places keep a gap:</value></data>
+  <data name="Tunnel_RangeTooLow" xml:space="preserve"><value>No tunnels. The range must rise at least 9 m above the road.</value></data>
   <data name="Tunnel_SkippedRoads" xml:space="preserve"><value>Skipped roads or crossings that were too close to a tunnel.</value></data>
   <data name="Tunnel_Slope" xml:space="preserve"><value>steepest slope {0:0.#}%</value></data>
   <data name="Tunnel_TakenDown_one" xml:space="preserve"><value>{0} tunnel was taken down.</value></data>

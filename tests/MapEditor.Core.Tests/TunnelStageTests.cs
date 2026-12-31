@@ -747,7 +747,71 @@ public sealed class TunnelStageTests
     internal static HashSet<int> Buried(World reference, Grid<ushort> low, IEnumerable<PlacedTunnel> tunnels) =>
         [.. tunnels.SelectMany(t => t.Grounds).SelectMany(GroundRecord.ReadRuns)
             .SelectMany(r => Enumerable.Range(r.X0 + r.Z * reference.Size, r.Count))
-            .Where(k => World.HeightToMetres(reference.Height.Data[k]) - World.HeightToMetres(low.Data[k]) > 0.5f)];
+            .Where(k => reference.Height.Data[k] > low.Data[k])];
+
+    /// <summary>
+    /// A gravel road and a shop beside the cutting don't refuse the tunnel (#584). They stay as they are, and in whatever order all of
+    /// it goes, the ground is as without the tunnel.
+    /// </summary>
+    [Theory]
+    [InlineData("THW")]
+    [InlineData("TWH")]
+    [InlineData("HW")]
+    [InlineData("WH")]
+    [InlineData("WTH")]
+    [InlineData("HWP")]
+    [InlineData("PTW")]
+    [InlineData("TPH")]
+    public void A_side_road_and_a_shop_beside_the_cutting_stay_as_they_are(string order)
+    {
+        // The roads are older than the mountain. Its foot lies over the highway, so the cutting is long.
+        var mountain = _world.Height.Clone();
+        for (int z = 400; z < 440; z++)
+            for (int x = 506; x < 526; x++) mountain[x, z] = TerrainBrush.ToRaw(Base + Math.Min(z - 400, 6));
+        _world.Height.Data.AsSpan().Fill(TerrainBrush.ToRaw(Base));
+        Highway(Route("straight"));
+        Wild([new(505, 428), new(300, 428)]);
+        Run(s =>
+        {
+            s.Touch(_world.Height, new(0, 0, Size, Size));
+            mountain.Data.AsSpan().CopyTo(_world.Height.Data);
+        });
+        Run(s =>
+        {
+            s.TouchList(_settings.PlacedWilderness, p => p.Clone(), GridRect.Empty);
+            s.TouchList(_world.Prefabs, p => p.Clone(), GridRect.Empty);
+            _world.Prefabs.Add(new() { Name = "shop", Position = new(_world.GridToWorld(528), 39, _world.GridToWorld(390)) });
+        });
+        GridRect shop = new(528, 390, 558, 420), side = new(300, 420, 500, 437);
+        var (before, paint) = (_world.Height.Clone(), _world.Roads!.Clone());
+        var reference = TunnelRoadTests.Copy(_world);
+        var plain = _settings.Clone();
+
+        var tunnel = Tunnel(Route("straight"));
+        Assert.True(TunnelBuffer.Overlaps(tunnel, shop) && TunnelBuffer.Overlaps(tunnel, new(490, 425, 500, 431)));
+        foreach (var area in new[] { shop, side })
+            for (int z = area.Z0; z < area.Z1; z++)
+                for (int x = area.X0; x < area.X1; x++) Assert.Equal((before[x, z], paint[x, z]), (_world.Height[x, z], _world.Roads![x, z]));
+
+        var without = new GeneratorStages(reference, plain, new(StampLibrary.Empty, Mixer, _library, BiomeTable.Vanilla), []);
+        foreach (char step in order)
+            switch (step)
+            {
+                case 'T': Run(s => TunnelTakeDown.RemoveToSolidGround(_world, _library, _tunnels, tunnel, s, _bridges, _settings)); break;
+                case 'P':
+                    Run(s => WildernessStage.Remove(_world, _settings.PlacedWilderness, [.. _settings.PlacedWilderness], s, _library, PlacedGroupSites.Read(_world, _library), _bridges, tunnels: _tunnels));
+                    WildernessStage.Remove(reference, plain.PlacedWilderness, [.. plain.PlacedWilderness], new EditSession("P", reference), _library, PlacedGroupSites.Read(reference, _library), []);
+                    break;
+                default:
+                    var stage = step == 'H' ? GeneratorStage.Highways : GeneratorStage.Wilderness;
+                    Run(s => _stages.Remove(stage, s));
+                    without.Remove(stage, new EditSession("Remove", reference));
+                    break;
+            }
+        Assert.Empty(_tunnels);
+        AssertSame(reference.Height, _world.Height);
+        TunnelTests.AssertNoNewSteps(_world, reference.Height, []);
+    }
 
     /// <summary>The highway's record leaves ground alone that changed later, so its paint must not come back with it.</summary>
     [Theory]

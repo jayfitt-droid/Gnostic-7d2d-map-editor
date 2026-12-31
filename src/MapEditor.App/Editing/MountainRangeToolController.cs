@@ -4,6 +4,7 @@ using MapEditor.App.Map;
 using MapEditor.Core.Edit;
 using MapEditor.Core.GameData;
 using MapEditor.Core.Generate;
+using MapEditor.Core.Localization;
 using MapEditor.Core.Model;
 using MapEditor.Core.Ops;
 
@@ -19,10 +20,13 @@ public sealed class MountainRangeToolController
     private readonly object _worldReadLock = new();
     private World? _world;
     private CancellationTokenSource? _outlineCancellation;
-    private Task<MountainRange.ProtectedOutline?>? _preparedOutline;
+    private Task<PreparedOutline?>? _preparedOutline;
     private CancellationTokenSource? _planning;
-    private MountainRange.HeightPatch? _preview;
+    private RangeWithTunnels? _preview;
     private bool _buildWhenReady;
+
+    /// <summary>What stays the same while the options change.</summary>
+    private sealed record PreparedOutline(MountainRange.ProtectedOutline Protection, MountainRangeTunnels Tunnels);
 
     public MountainRangeToolController(MapView map, MainViewModel vm, EditRunner edits)
     {
@@ -35,6 +39,9 @@ public sealed class MountainRangeToolController
 
     public Func<IReadOnlyList<StoredPrefabInfo>>? StoredPrefabs { get; init; }
     public Func<RoadPlan?>? CurrentRoadPlan { get; init; }
+
+    /// <summary>The project's tunnels, and the bridges and generated roads that a new one must keep off.</summary>
+    public required Func<(List<PlacedTunnel> Tunnels, List<PlacedBridge> Bridges, GeneratorSettings? Generator)> TunnelProject { get; init; }
 
     public World? World
     {
@@ -102,7 +109,8 @@ public sealed class MountainRangeToolController
             or nameof(MainViewModel.MountainRangeHeight) or nameof(MainViewModel.MountainRangeSlopeWidth)
             or nameof(MainViewModel.MountainRangeRidgeSpacing) or nameof(MainViewModel.MountainRangeRoughness)
             or nameof(MainViewModel.MountainRangeCraggyPeaks) or nameof(MainViewModel.MountainRangeRoadSideSlope)
-            or nameof(MainViewModel.MountainRangeSeed))
+            or nameof(MainViewModel.MountainRangeSeed)
+            || e.PropertyName == nameof(MainViewModel.MountainRangeRoads) && _vm.HasMountainRangeRoadChoice)
         {
             if (_buildWhenReady) _vm.Status = "Queued range build cancelled because the options changed.";
             _buildWhenReady = false;
@@ -134,22 +142,27 @@ public sealed class MountainRangeToolController
             var settings = new MountainRangeSettings(_vm.MountainRangeType, _vm.MountainRangeFoothills, _vm.MountainRangeHeight,
                 _vm.MountainRangeSlopeWidth, _vm.MountainRangeRidgeSpacing, _vm.MountainRangeRoughness, _vm.MountainRangeCraggyPeaks,
                 _vm.MountainRangeSeed, _vm.MountainRangeRoadSideSlope);
+            _vm.MountainRangeCrossesRoad = prepared.Tunnels.HasRoads;
+            bool makeTunnels = _vm.HasMountainRangeRoadChoice && _vm.MountainRangeRoads == MountainRangeRoads.MakeTunnels;
+            if (!makeTunnels) _vm.MountainRangeTunnelNote = "";
             var plan = CurrentRoadPlan?.Invoke();
-            var (preview, coveredRoads) = await Task.Run(() =>
+            var (preview, outlines, coveredRoads) = await Task.Run(() =>
             {
-                var delta = MountainRange.Plan(prepared.Outline, settings, cancel);
+                var delta = MountainRange.Plan(prepared.Protection.Outline, settings, cancel);
                 lock (_worldReadLock)
                 {
                     cancel.ThrowIfCancellationRequested();
-                    var patch = MountainRange.Prepare(world, prepared, delta, cancel);
-                    return (patch, patch.CountCoveredRoads(world.Height, plan, cancel));
+                    var range = makeTunnels ? prepared.Tunnels.Plan(delta, cancel)
+                        : RangeWithTunnels.WithGaps(MountainRange.Prepare(world, prepared.Protection, delta, cancel));
+                    return (range, range.Tunnels.Select(t => new TunnelOutline(t)).ToArray(), range.Patch.CountCoveredRoads(world.Height, plan, cancel));
                 }
             }, cancel);
             if (cancel.IsCancellationRequested || _vm.IsBusy) return;
 
             _planning = null;
             _preview = preview;
-            _map.ShowMountainRangePreview(preview.HasChanges ? preview : null);
+            _map.ShowMountainRangePreview(preview.Patch.HasChanges ? preview.Patch : null, outlines);
+            if (makeTunnels) _vm.MountainRangeTunnelNote = TunnelText.Range(preview);
             _vm.MountainRangeRoadWarning = ToolCardText.MountainRangeRoadWarning(coveredRoads);
             if (_buildWhenReady) Accept();
             else _vm.Status = "Press Enter to build the range or Esc to cancel.";
@@ -169,7 +182,7 @@ public sealed class MountainRangeToolController
         }
     }
 
-    private Task<MountainRange.ProtectedOutline?> PrepareOutlineAsync(World world)
+    private Task<PreparedOutline?> PrepareOutlineAsync(World world)
     {
         _outlineCancellation = new CancellationTokenSource();
         CancellationToken cancel = _outlineCancellation.Token;
@@ -177,6 +190,10 @@ public sealed class MountainRangeToolController
         var library = _vm.Prefabs;
         var stored = StoredPrefabs?.Invoke()?.ToArray();
         var prefabs = world.ShownPrefabs.Select(p => p.Clone()).ToArray();
+        var (tunnels, bridges, generator) = TunnelProject();
+        PlacedTunnel[] standing = [.. tunnels.Select(t => t.Clone())];
+        PlacedBridge[] stood = [.. bridges.Select(b => b.Clone())];
+        var generated = generator is null ? null : GeneratorStages.RoadsOf(generator, highways: true);
         // The outline and protection have the lifetime of the trace, independent of option changes.
         return Task.Run(() =>
         {
@@ -185,7 +202,9 @@ public sealed class MountainRangeToolController
             lock (_worldReadLock)
             {
                 cancel.ThrowIfCancellationRequested();
-                return MountainRange.Protect(world, library, measured, stored, prefabs, cancel);
+                var protection = MountainRange.Protect(world, library, measured, stored, prefabs, cancel);
+                var roads = CrossingRoads.Find(world, measured, cancel);
+                return new PreparedOutline(protection, new(world, library, protection, roads, standing, stood, generated, prefabs));
             }
         }, cancel);
     }
@@ -203,10 +222,10 @@ public sealed class MountainRangeToolController
         if (_world is not { } world || _preview is not { } preview) return false;
         _buildWhenReady = false;
         Cancel();
-        if (!preview.HasChanges)
+        if (!preview.Patch.HasChanges)
             _vm.Status = "The range did not change the ground.";
-        else if (_edits.Run(world, "Mountain range", session => preview.Apply(world, session)))
-            _vm.Status = "Built the mountain range.";
+        else if (_edits.Run(world, "Mountain range", session => preview.Apply(world, TunnelProject().Tunnels, session)))
+            _vm.Status = preview.Tunnels.Count == 0 ? "Built the mountain range." : TunnelText.RangeBuilt(preview.Tunnels.Count);
         return true;
     }
 
@@ -231,6 +250,8 @@ public sealed class MountainRangeToolController
         _outline.Clear();
         _trace.Clear();
         _vm.MountainRangeRoadWarning = "";
+        _vm.MountainRangeTunnelNote = "";
+        _vm.MountainRangeCrossesRoad = false;
         UpdateButtons();
         _map.ShowMountainRangeTrace(null);
         _map.ShowMountainRangePreview(null);

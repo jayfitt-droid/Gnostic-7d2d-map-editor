@@ -5105,6 +5105,18 @@
                                         <Path Data="{x:Static local:Icons.Road}" Style="{StaticResource ToolPanelIcon}" />
                                         <TextBlock Text="Roads" Style="{StaticResource ToolPanelHeading}" />
                                     </StackPanel>
+                                    <!-- Only when a painted road goes through the traced area (#584). -->
+                                    <StackPanel Margin="0,5,0,0" Visibility="{Binding HasMountainRangeRoadChoice, Converter={StaticResource BoolToVisibility}}">
+                                        <TextBlock Text="Where a road goes through" TextWrapping="Wrap" Style="{StaticResource ToolPanelPickerLabel}" />
+                                        <ComboBox Style="{StaticResource ToolPanelPicker}" SelectedValue="{Binding MountainRangeRoads}"
+                                                  SelectedValuePath="Tag" AutomationProperties.Name="Where a road goes through">
+                                            <ComboBoxItem Content="Keep a gap" Tag="{x:Static ops:MountainRangeRoads.KeepGap}" />
+                                            <ComboBoxItem Content="Make a tunnel" Tag="{x:Static ops:MountainRangeRoads.MakeTunnels}" />
+                                        </ComboBox>
+                                        <TextBlock x:Name="MountainRangeTunnelNoteText" Text="{Binding MountainRangeTunnelNote}" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,0"
+                                                   Visibility="{Binding HasMountainRangeTunnelNote, Converter={StaticResource BoolToVisibility}}"
+                                                   Foreground="{DynamicResource TextFillColorSecondaryBrush}" AutomationProperties.LiveSetting="Polite" />
+                                    </StackPanel>
                                     <DockPanel Style="{StaticResource ToolPanelSliderRow}">
                                         <ContentControl DockPanel.Dock="Right" Style="{StaticResource ToolPanelValue}"
                                                     Content="{Binding MountainRangeRoadSideSlope}" ContentStringFormat="{}{0}°" />
