@@ -6,7 +6,7 @@ on:
   pull_request:
 
 jobs:
-  build:
+  app:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v7
@@ -14,10 +14,40 @@ jobs:
         with:
           global-json-file: global.json
       - run: dotnet build MapEditor.slnx -c Release
-      - run: dotnet test MapEditor.slnx -c Release --no-build
-        env:
-          # Compile the tests fully optimized from the start: they are heavy on calculations, so this is faster.
-          DOTNET_TieredCompilation: 0
       - name: Start the editor (smoke test)
         shell: pwsh
         run: ./build/smoke-test.ps1
+
+  # The tests run in three parts side by side. build/test-part.ps1 says which classes are in each part (#1079).
+  tests:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - run: dotnet build tests/MapEditor.Core.Tests -c Release
+      - name: Run the tests of this part
+        shell: pwsh
+        run: ./build/test-part.ps1 -Part ${{ matrix.part }}
+        env:
+          # Compile the tests fully optimized from the start: they are heavy on calculations, so this is faster.
+          DOTNET_TieredCompilation: 0
+
+  # Branch protection requires a check named exactly "build", so keep this name. GitHub can count a skipped required
+  # check as passed, so this job always runs, and fails unless every job it needs succeeded (#1079).
+  build:
+    needs: [app, tests]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check that every job succeeded
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          jq -r 'to_entries[] | "\(.key): \(.value.result)"' <<< "$NEEDS"
+          jq -e 'length > 0 and all(.[]; .result == "success")' <<< "$NEEDS"
