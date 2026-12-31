@@ -4,9 +4,6 @@
         xmlns:local="clr-namespace:MapEditor.App"
         Title="What's new in Gnostic" AutomationProperties.Name="What's new in Gnostic" Width="560" SizeToContent="Height"
         WindowStartupLocation="CenterOwner" Style="{StaticResource DialogWindow}">
-    <Window.CommandBindings>
-        <CommandBinding Command="{x:Static local:MainWindow.BackupCommand}" Executed="BackUp_Executed" CanExecute="BackUp_CanExecute" />
-    </Window.CommandBindings>
     <Grid Background="{Binding Background, RelativeSource={RelativeSource AncestorType=Window}}">
         <Grid.RowDefinitions>
             <RowDefinition Height="Auto" />

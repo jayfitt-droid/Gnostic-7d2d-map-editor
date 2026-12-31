@@ -1,4 +1,3 @@
-using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
 using MapEditor.Core.Tips;
@@ -15,6 +14,5 @@ public partial class WhatsNewCardView : UserControl
         CardBody.Inlines.AddRange(parts.Select(DialogAppearance.TextRun).ToArray());
         AutomationProperties.SetName(CardBody, StartupTips.PlainText(parts));
         Picture.Fill = WhatsNewCardArtwork.For(card.Picture);
-        if (card.Link == WhatsNewLink.BackUpWorld) BackUpLink.Visibility = Visibility.Visible;
     }
 }
