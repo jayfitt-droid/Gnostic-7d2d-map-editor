@@ -162,7 +162,13 @@ public sealed class MountainRangeToolController
             _planning = null;
             _preview = preview;
             _map.ShowMountainRangePreview(preview.Patch.HasChanges ? preview.Patch : null, outlines);
-            if (makeTunnels) _vm.MountainRangeTunnelNote = TunnelText.Range(preview);
+            if (makeTunnels)
+            {
+                string note = TunnelText.Range(preview);
+                // Only when it changes: each step of a slider plans again.
+                if (note != _vm.MountainRangeTunnelNote) _vm.Messages.Add(TunnelText.RangeMessage(preview));
+                _vm.MountainRangeTunnelNote = note;
+            }
             _vm.MountainRangeRoadWarning = ToolCardText.MountainRangeRoadWarning(coveredRoads);
             if (_buildWhenReady) Accept();
             else _vm.Status = "Press Enter to build the range or Esc to cancel.";

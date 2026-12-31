@@ -66,7 +66,7 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_GapBendTooTight" xml:space="preserve"><value>the road bends too sharply</value></data>
   <data name="Tunnel_GapBlockedApproach" xml:space="preserve"><value>ground would stay on the road in front of the tunnel</value></data>
   <data name="Tunnel_GapLowGroundBeside" xml:space="preserve"><value>the ground beside the road is too low</value></data>
-  <data name="Tunnel_GapNoOpening" xml:space="preserve"><value>the road ends or joins another road inside the range</value></data>
+  <data name="Tunnel_GapNoOpening" xml:space="preserve"><value>the road ends, joins another road or changes its surface inside the range</value></data>
   <data name="Tunnel_GapOutsideHeights" xml:space="preserve"><value>the road is too low or too high</value></data>
   <data name="Tunnel_GapOutsideMap" xml:space="preserve"><value>the edge of the map is too close</value></data>
   <data name="Tunnel_GapOverlapsBridge" xml:space="preserve"><value>a bridge is too close</value></data>
@@ -101,6 +101,9 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_RangeGap" xml:space="preserve"><value>• {0} ({1})</value></data>
   <data name="Tunnel_RangeGaps_one" xml:space="preserve"><value>{0} place keeps a gap:</value></data>
   <data name="Tunnel_RangeGaps_other" xml:space="preserve"><value>{0} places keep a gap:</value></data>
+  <data name="Tunnel_RangeMessage" xml:space="preserve"><value>Mountain range: {0}</value></data>
+  <data name="Tunnel_RangeMessageGap" xml:space="preserve"><value>{0} ({1:N0})</value></data>
+  <data name="Tunnel_RangeMessageGaps" xml:space="preserve"><value>Mountain range: {0}. {1} {2}.</value></data>
   <data name="Tunnel_RangeTooLow" xml:space="preserve"><value>No tunnels. The range must rise at least 9 m above the road.</value></data>
   <data name="Tunnel_SkippedRoads" xml:space="preserve"><value>Skipped roads or crossings that were too close to a tunnel.</value></data>
   <data name="Tunnel_Slope" xml:space="preserve"><value>steepest slope {0:0.#}%</value></data>

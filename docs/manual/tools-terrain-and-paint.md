@@ -164,7 +164,8 @@ To delete a tunnel:
 
 ### Good to know: Mountain tunnels
 
-- **Places that keep a gap:** The panel shows how many places keep a gap, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
+- **Places that keep a gap:** The panel and **Messages** show how many places keep a gap, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
+- **One surface:** A tunnel is all asphalt or all gravel. If the road changes from one to the other inside the area, draw it again with one surface using the **Road** tool. You can also trace an area that leaves out the place where it changes.
 - **Room for a tunnel:** A tunnel needs at least 9 m of mountain above the road. Other roads, POIs and street tiles must be at least 10 m from it. Roads wider than 24 m can't get a tunnel.
 - **After Open Cutting:** The valley is normal ground. If you remove the road later, the valley stays.
 - **When Open Cutting isn't possible:** The valley is much wider than the tunnel under a high mountain. If a POI, a bridge, a town, another road or another tunnel is in the way, or water would run in, the editor tells you what it is. You can still click **Solid Ground**.
