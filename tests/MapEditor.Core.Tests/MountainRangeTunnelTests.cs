@@ -76,6 +76,36 @@ public sealed class MountainRangeTunnelTests
     private static int Buried(RangeWithTunnels range, World world, Func<int, (int X, int Z)> at, int from, int to) =>
         Enumerable.Range(from, to - from).Count(i => at(i) is var (x, z) && World.HeightToMetres(range.Patch.ReadHeight(world.Height, x, z)) > Base + 1);
 
+    // ---- the face beside a portal ----
+
+    /// <summary>A portal follows the map grid. The face beside it turns away from that line where it is long there, so it doesn't run on into the mountain.</summary>
+    [Theory]
+    [InlineData(RoadType.Asphalt, 4.5)]
+    [InlineData(RoadType.Asphalt, 9)]
+    [InlineData(RoadType.Gravel, 3)]
+    public void The_face_beside_a_slanted_road_does_not_run_on_along_the_grid(RoadType type, double half)
+    {
+        Paint([new(200.5f, 200.5f), new(824.5f, 824.5f)], half, type);
+        var trace = Enumerable.Range(0, 72).Select(i => ((int)(512 + 260 * Math.Cos(i * Math.PI / 36)), (int)(512 + 260 * Math.Sin(i * Math.PI / 36)))).ToArray();
+        var range = Plan(100, trace);
+        var tunnel = Assert.Single(range.Tunnels);
+        double Height(int x, int z) => World.HeightToMetres(range.Patch.ReadHeight(_world.Height, x, z));
+        foreach (var opening in new[] { tunnel.Start, tunnel.End })
+        {
+            var (px, pz, _) = new TunnelLine(tunnel.Line).At(opening.Along);
+            int middle = (int)(opening.AlongZ ? px : pz), reach = (int)Math.Ceiling((half + TunnelCutting.Verge) * Math.Sqrt(2)) + 16;
+            for (int c = 0; c < Size; c++)
+            {
+                if (Math.Abs(c - middle) <= reach) continue;
+                var (ix, iz) = TunnelPortal.Cell(opening, opening.InnerRow, c);
+                var (ox, oz) = TunnelPortal.Cell(opening, opening.OuterRow, c);
+                // The mountain itself is steep in places.
+                double own = Math.Abs(_delta.At(ix, iz) - _delta.At(ox, oz));
+                Assert.True(Math.Abs(Height(ix, iz) - Height(ox, oz)) < own + 1.5, $"A step of {Height(ix, iz) - Height(ox, oz):0.0} m, {c - middle} m beside the road");
+            }
+        }
+    }
+
     // ---- finding the roads ----
 
     [Theory]

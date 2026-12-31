@@ -483,13 +483,59 @@ internal sealed class TunnelCutting
     // ---- the portals' walls ----
 
     /// <summary>
-    /// The face of the mountain beside a portal, on its plane. Banks go round its ends and not through it, so the mountain
-    /// stands behind the portal and nothing else has a cliff.
+    /// The face of the mountain beside a portal: on the portal's plane as far as the road's bed, and from there square to the road
+    /// or on along the plane, whichever comes out of the mountain sooner. The plane follows the map grid, so on a slanted road it
+    /// often runs on into the mountain. Banks go round the ends of the face and not through it, so the mountain stands behind the
+    /// portal and nothing else has a cliff.
     /// </summary>
-    private readonly record struct Wall(bool AlongZ, double At, double From, double To)
+    internal sealed class Wall
     {
-        /// <summary>Whether the plane lies between two places.</summary>
-        internal bool IsBetween(double ax, double az, double bx, double bz) => (AlongZ ? az : ax) >= At != (AlongZ ? bz : bx) >= At;
+        private readonly (double X, double Z)[] _corners;
+        private readonly bool _alongZ;
+        private readonly double _low, _high;
+
+        /// <param name="corners">One end, the two corners beside the road, and the other end.</param>
+        internal Wall(bool alongZ, (double X, double Z)[] corners)
+        {
+            (_alongZ, _corners) = (alongZ, corners);
+            (_low, _high) = (corners.Min(Depth), corners.Max(Depth));
+        }
+
+        /// <summary>Whether two places are on different sides of the face. A straight way that goes through it twice ends on the side it started on.</summary>
+        internal bool IsBetween((double X, double Z) a, (double X, double Z) b)
+        {
+            var (da, db) = (Depth(a), Depth(b));
+            if (da < _low && db < _low || da > _high && db > _high) return false;
+            bool between = false;
+            for (int i = 0; i + 1 < _corners.Length; i++) between ^= IsCrossed(a, b, _corners[i], _corners[i + 1]);
+            return between;
+        }
+
+        /// <summary>The length of the shortest way round one of the ends.</summary>
+        internal double Round((double X, double Z) a, (double X, double Z) b) =>
+            Math.Min(ToEnd(a, 0, 1) + ToEnd(b, 0, 1), ToEnd(a, 3, 2) + ToEnd(b, 3, 2));
+
+        // Where the middle of the face or its other side is in the way, it goes round a corner.
+        private double ToEnd((double X, double Z) from, int end, int corner)
+        {
+            var (e, c, other, far) = (_corners[end], _corners[corner], _corners[3 - corner], _corners[3 - end]);
+            if (!IsCrossed(from, e, c, other) && !IsCrossed(from, e, other, far)) return Length(from, e);
+            double way = Length(from, other) + (IsBeforeCorner(from) == IsBeforeCorner(e) ? Length(other, e) : Length(other, c) + Length(c, e));
+            return IsCrossed(from, c, other, far) ? way : Math.Min(way, Length(from, c) + Length(c, e));
+
+            // The face splits the ground round the other corner in two. From one part the end is in sight there, from the other it isn't.
+            bool IsBeforeCorner((double X, double Z) place) => IsLeft(other, c, far)
+                ? IsLeft(other, c, place) && IsLeft(other, place, far)
+                : !(IsLeft(other, far, place) && IsLeft(other, place, c));
+        }
+
+        private static bool IsCrossed((double X, double Z) a, (double X, double Z) b, (double X, double Z) c, (double X, double Z) d) =>
+            IsLeft(a, b, c) != IsLeft(a, b, d) && IsLeft(c, d, a) != IsLeft(c, d, b);
+
+        private double Depth((double X, double Z) place) => _alongZ ? place.Z : place.X;
+
+        private static bool IsLeft((double X, double Z) from, (double X, double Z) to, (double X, double Z) place) =>
+            (to.X - from.X) * (place.Z - from.Z) - (to.Z - from.Z) * (place.X - from.X) >= 0;
     }
 
     /// <summary>The face reaches as far to each side as the mountain is higher than the bank of a road straight up to the portal.</summary>
@@ -499,39 +545,51 @@ internal sealed class TunnelCutting
         const double slope = 0.6;
         var (x, z, floor) = _line.At(opening.Along);
         var (dx, dz) = _line.Direction(_line.SegmentAt(opening.Along));
-        double middle = opening.AlongZ ? x : z, across = Math.Abs(opening.AlongZ ? dz : dx);
+        // The way in, along the road.
+        if ((opening.AlongZ ? dz : dx) * opening.Inward < 0) (dx, dz) = (-dx, -dz);
         double near = TunnelLayout.NearReach(_half + TunnelLayout.Side);
-        return new(opening.AlongZ, opening.At, middle - Reach(-1), middle + Reach(1));
+        double beside = Math.Ceiling(_flat / Math.Abs(opening.AlongZ ? dz : dx)) + 1;
+        var (first, last) = (Side(-1), Side(1));
+        return new(opening.AlongZ, [first.End, first.Corner, last.Corner, last.End]);
 
-        double Reach(int sign)
+        ((double X, double Z) Corner, (double X, double Z) End) Side(int sign)
         {
-            for (double reach = Math.Ceiling(_flat / across) + 1; ; reach++)
+            (double X, double Z) corner = opening.AlongZ ? (x + sign * beside, opening.At) : (opening.At, z + sign * beside);
+            // Square to the road, away from it.
+            var (qx, qz) = (-dz, dx);
+            if ((opening.AlongZ ? qx : qz) * sign < 0) (qx, qz) = (-qx, -qz);
+            var (square, plane) = (Reach(qx, qz), opening.AlongZ ? Reach(sign, 0) : Reach(0, sign));
+            return (corner, plane.Length < square.Length ? plane.End : square.End);
+
+            (double Length, (double X, double Z) End) Reach(double wx, double wz)
             {
-                int c = (int)Math.Floor(middle + sign * reach);
-                var (inX, inZ) = TunnelPortal.Cell(opening, opening.InnerRow, c);
-                if (!InWorld(inX, inZ)) return 4 * _world.Size;
-                // A bent road can cross the plane again.
-                if (_field.TryGet(inX, inZ, out var cell) && cell.Offset <= _flat && Math.Abs(cell.Along - opening.Along) > near) return reach - 1;
-                if (World.HeightToMetres(Ground(inX, inZ)) <= floor + slope * (reach * across - _flat)) return reach;
+                double aside = (corner.X - x) * qx + (corner.Z - z) * qz, away = wx * qx + wz * qz;
+                for (double reach = 0; ; reach++)
+                {
+                    (double X, double Z) end = (corner.X + wx * reach, corner.Z + wz * reach);
+                    int inX = (int)Math.Floor(end.X + dx * 0.75), inZ = (int)Math.Floor(end.Z + dz * 0.75);
+                    double beyond = 4 * _world.Size;
+                    if (!InWorld(inX, inZ)) return (beyond + reach, (corner.X + wx * beyond, corner.Z + wz * beyond));
+                    // A bent road can come back to the face.
+                    if (_field.TryGet(inX, inZ, out var cell) && cell.Offset <= _flat && Math.Abs(cell.Along - opening.Along) > near)
+                        return (reach, (end.X - wx * Math.Min(1, reach), end.Z - wz * Math.Min(1, reach)));
+                    if (World.HeightToMetres(Ground(inX, inZ)) <= floor + slope * (aside + reach * away - _flat)) return (reach, end);
+                }
             }
         }
     }
 
     /// <summary>Whether a portal's wall stands between two cells beside each other.</summary>
-    private bool IsThroughWall(int x, int z, int nx, int nz) => _wall.IsBetween(x, z, nx, nz)
-        && (_wall.AlongZ ? x : z) + 0.5 is var across && across > _wall.From && across < _wall.To;
+    private bool IsThroughWall(int x, int z, int nx, int nz) => _wall.IsBetween((x + 0.5, z + 0.5), (nx + 0.5, nz + 0.5));
 
     /// <summary>The shortest way between two places that doesn't go through a portal's wall.</summary>
     private double Distance(double ax, double az, double bx, double bz)
     {
-        double distance = Math.Sqrt(Square(ax - bx) + Square(az - bz));
-        if (!_wall.IsBetween(ax, az, bx, bz)) return distance;
-        var (a, aAcross, b, bAcross) = _wall.AlongZ ? (az, ax, bz, bx) : (ax, az, bx, bz);
-        double crossing = aAcross + (bAcross - aAcross) * (_wall.At - a) / (b - a);
-        return crossing <= _wall.From || crossing >= _wall.To ? distance : Math.Max(distance, Math.Min(Round(_wall.From), Round(_wall.To)));
-
-        double Round(double end) => Math.Sqrt(Square(a - _wall.At) + Square(aAcross - end)) + Math.Sqrt(Square(b - _wall.At) + Square(bAcross - end));
+        double distance = Length((ax, az), (bx, bz));
+        return _wall.IsBetween((ax, az), (bx, bz)) ? Math.Max(distance, _wall.Round((ax, az), (bx, bz))) : distance;
     }
+
+    private static double Length((double X, double Z) a, (double X, double Z) b) => Math.Sqrt(Square(a.X - b.X) + Square(a.Z - b.Z));
 
     // ---- cells ----
 
