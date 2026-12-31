@@ -149,12 +149,25 @@ The **Mountain range** tool can put a mountain over a road and make a tunnel for
 4. Under **Where a road goes through**, choose **Make a tunnel**. Dashed lines show each tunnel, and the panel shows how many there are.
 5. Click **Build** or press **Enter**. The editor makes the range and its tunnels as one undo step.
 
-To see the size of a finished tunnel, click it with **Select** (**V**). To remove it, press **Del**. The mountain closes, and the road ends there.
+To see the size of a finished tunnel, click it with **Select** (**V**).
+
+To delete a tunnel:
+
+1. Click the tunnel with **Select** (**V**).
+2. Press **Del**. The editor asks what to do with the mountain.
+3. Click one of these buttons:
+   - **Open Cutting** removes the rock above the road and leaves a valley with sloping sides. The road stays whole.
+   - **Solid Ground** closes the mountain. The road ends there.
+   - **Cancel** keeps the tunnel.
+
+**Undo** (**Ctrl+Z**) brings the tunnel and the mountain back.
 
 ### Good to know: Mountain tunnels
 
 - **Places that keep a gap:** The panel shows how many places keep a gap, and why. For example, the tunnel would be too short, or the road ends, joins another road or changes its surface inside the area.
 - **Room for a tunnel:** A tunnel needs at least 9 m of mountain above the road. Other roads, POIs and street tiles must be at least 10 m from it. Roads wider than 24 m can't get a tunnel.
+- **After Open Cutting:** The valley is normal ground. If you remove the road later, the valley stays.
+- **When Open Cutting isn't possible:** The valley is much wider than the tunnel under a high mountain. If a POI, a bridge, a town, another road or another tunnel is in the way, or water would run in, the editor tells you what it is. You can still click **Solid Ground**.
 - **Long tunnels:** In a straight tunnel of about 100 m or more, the game shows a wall of rock ahead. It moves back as you get closer, so you can drive on.
 - **Share a map with tunnels:** An export puts the tunnel files in `LocalPrefabs`, outside the world folder. Use [Package maps](backups-and-sharing.md#package-maps-as-a-mod) to share the map, so that players get these files too.
 
