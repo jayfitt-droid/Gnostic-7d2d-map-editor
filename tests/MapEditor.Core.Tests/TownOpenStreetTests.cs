@@ -9,7 +9,7 @@ using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Tests;
 
-/// <summary>A town that the Town sites stage plans always has a street that a road can join (#1056).</summary>
+/// <summary>A town that the Town sites stage plans (#1056) or the Town tool draws (#1063) always has a street that a road can join.</summary>
 public sealed class TownOpenStreetTests
 {
     private const int North = 0, East = 1, South = 2, West = 3;
@@ -64,10 +64,12 @@ public sealed class TownOpenStreetTests
         TownSiteStage.PlanTowns(world, library, Mixer, BiomeTable.Vanilla, Cells(world, library), sites, Cancel);
 
     /// <summary>The sides where a street leaves the town.</summary>
-    private static List<(int Cx, int Cz, int Dir)> Open(PlannedTown town)
+    private static List<(int Cx, int Cz, int Dir)> Open(PlannedTown town) => Open(town.Plan);
+
+    private static List<(int Cx, int Cz, int Dir)> Open(TownPlan plan)
     {
-        var cells = town.Plan.Tiles.Select(t => (t.Cx, t.Cz)).ToHashSet();
-        return [.. from t in town.Plan.Tiles
+        var cells = plan.Tiles.Select(t => (t.Cx, t.Cz)).ToHashSet();
+        return [.. from t in plan.Tiles
                    from dir in Enumerable.Range(0, 4)
                    let ahead = HighwayStage.Outward(dir)
                    where (t.Exits & (1 << dir)) != 0 && !cells.Contains((t.Cx + (int)ahead.X, t.Cz + (int)ahead.Y))
@@ -273,6 +275,208 @@ public sealed class TownOpenStreetTests
         undo.Undo();
         Assert.Equal(before, Saved());
         Assert.Empty(world.Prefabs);
+    }
+
+    // ---- towns drawn with the Town tool (#1063) ----
+
+    /// <summary>Two cells side by side, (6, 8) and (7, 8) of the world's grid.</summary>
+    private static readonly GridRect Pair = new GridRect(6, 8, 8, 9).Scale(TownSiteStage.Cell);
+
+    private static TownPlan Draw(World world, GridRect box, Func<TownOptions, TownOptions>? change = null)
+    {
+        var options = new TownOptions(Mixer.BuildableTownships.Single(t => t.Name == "hamlet"), 3);
+        return TownGenerator.Plan(world, Library, Mixer, BiomeTable.Vanilla, box, change?.Invoke(options) ?? options);
+    }
+
+    /// <summary>The one open side of a drawn town: its cell, counted from the box's corner, and the direction.</summary>
+    private static (int Cx, int Cz, int Dir) DrawnSide(World world, GridRect box, Func<TownOptions, TownOptions>? change = null) =>
+        Assert.Single(Open(Draw(world, box, change)));
+
+    /// <summary>A world with a town to the east of <see cref="Pair"/>.</summary>
+    private static World TownToTheEast()
+    {
+        var world = Desert();
+        AddTile(world, 13, 8);
+        return world;
+    }
+
+    private static void AddPrefab(World world, int x, int z, PlacedPoiGroup? group = null) => world.Prefabs.Add(new PrefabInstance
+    {
+        Name = "part_shed", Position = new Int3(world.GridToWorld(x), 40, world.GridToWorld(z)), Group = group,
+    });
+
+    private static void PaintRoad(World world, GridRect area)
+    {
+        world.Roads ??= new Grid<byte>(world.Size, world.Size);
+        for (int z = area.Z0; z < area.Z1; z++)
+            for (int x = area.X0; x < area.X1; x++) world.Roads[x, z] = (byte)RoadType.Gravel;
+    }
+
+    [Fact]
+    public void A_drawn_town_without_a_road_opens_a_street_to_the_nearest_town()
+    {
+        var world = Desert();
+        AddTile(world, 7, 3);
+        AddTile(world, 18, 8);
+        var plan = Draw(world, Pair);
+        Assert.Equal((1, 0, South), Assert.Single(Open(plan)));
+        Assert.All(plan.Tiles, t => Assert.Equal(t.Exits, HighwayStage.StreetExits(Library.Find(t.Prefab!.Name)!, t.Prefab.Rotation)));
+        Assert.Contains("no road within 2 km of the town", plan.Warnings);
+
+        Assert.Equal((0, 0, South), DrawnSide(world, new GridRect(7, 8, 8, 9).Scale(TownSiteStage.Cell)));
+    }
+
+    [Fact]
+    public void A_drawn_lone_town_faces_the_middle_of_the_world()
+    {
+        Assert.Equal((1, 0, East), DrawnSide(Desert(), new GridRect(3, 9, 5, 10).Scale(TownSiteStage.Cell)));
+        Assert.Equal((0, 0, South), DrawnSide(Desert(), new GridRect(9, 15, 10, 17).Scale(TownSiteStage.Cell)));
+    }
+
+    [Fact]
+    public void A_drawn_town_opens_another_side_when_the_nearest_is_water()
+    {
+        var world = TownToTheEast();
+        Assert.Equal((1, 0, East), DrawnSide(world, Pair));
+        FloodCell(world, 8, 8);
+        FloodCell(world, 7, 9);
+        Assert.Equal((1, 0, South), DrawnSide(world, Pair));
+    }
+
+    [Fact]
+    public void A_drawn_town_opens_another_side_when_something_that_stays_is_in_the_way()
+    {
+        // The way out to the east starts at (1200, 1275).
+        var prefab = TownToTheEast();
+        AddPrefab(prefab, 1235, 1270);
+        Assert.NotEqual(East, DrawnSide(prefab, Pair).Dir);
+
+        var beside = TownToTheEast();
+        AddPrefab(beside, 1235, 1220);
+        Assert.Equal(East, DrawnSide(beside, Pair).Dir);
+
+        var group = TownToTheEast();
+        AddPrefab(group, 1235, 1270, new PlacedPoiGroup(Guid.NewGuid(), "Group", 40, []));
+        Assert.NotEqual(East, DrawnSide(group, Pair).Dir);
+
+        // The ground where a piece of a group was removed belongs to the group too.
+        var emptied = TownToTheEast();
+        AddPrefab(emptied, 1235, 1400, new PlacedPoiGroup(Guid.NewGuid(), "Group", 40, []) { EmptiedAreas = [new GridRect(1230, 1270, 1240, 1280)] });
+        Assert.NotEqual(East, DrawnSide(emptied, Pair).Dir);
+
+        var steep = TownToTheEast();
+        for (int z = 1200; z < 1350; z++)
+            for (int x = 1230; x < 1350; x++) steep.Height[x, z] = World.MetresToHeight(90);
+        Assert.NotEqual(East, DrawnSide(steep, Pair).Dir);
+
+        var radiation = TownToTheEast();
+        radiation.Radiation = new Grid<byte>(radiation.Size, radiation.Size);
+        radiation.Radiation[1300, 1300] = 1;
+        Assert.NotEqual(East, DrawnSide(radiation, Pair).Dir);
+
+        List<PlacedTunnel> tunnels = [new() { Line = [new(1230, 1275, 40), new(1330, 1275, 40)], Width = 6, InsideHeight = 6, Surface = RoadType.Gravel,
+            Start = new(false, 1240, 1, 10), End = new(false, 1320, -1, 90) }];
+        Assert.NotEqual(East, DrawnSide(TownToTheEast(), Pair, o => o with { Tunnels = tunnels }).Dir);
+
+        List<PlacedBridge> bridges = [new() { Line = 1266, Start = 1220, Pieces = 4 }];
+        Assert.NotEqual(East, DrawnSide(TownToTheEast(), Pair, o => o with { Bridges = new BridgeOwners(bridges, null) }).Dir);
+    }
+
+    [Fact]
+    public void A_prefab_that_a_drawn_town_replaces_does_not_close_a_side()
+    {
+        // The end of a street tile that reaches from the town's cell over the way out.
+        var world = TownToTheEast();
+        world.Prefabs.Add(new PrefabInstance { Name = "rwg_tile_cap", Position = new Int3(world.GridToWorld(1100), 40, world.GridToWorld(1200)) });
+        var plan = Draw(world, Pair);
+        Assert.Single(plan.Removed);
+        Assert.Equal((1, 0, East), Assert.Single(Open(plan)));
+    }
+
+    [Fact]
+    public void A_drawn_town_does_not_face_a_town_that_it_replaces()
+    {
+        var world = TownToTheEast();
+        AddTile(world, 7, 8);
+        Assert.Equal((1, 0, East), DrawnSide(world, Pair));
+    }
+
+    [Fact]
+    public void A_drawn_town_off_the_grid_or_at_the_edge_of_the_world_opens_a_free_side()
+    {
+        var world = TownToTheEast();
+        var box = new GridRect(975, 1240, 1275, 1390);
+        Assert.Equal((1, 0, East), DrawnSide(world, box));
+        AddPrefab(world, 1310, 1312);
+        Assert.NotEqual(East, DrawnSide(world, box).Dir);
+
+        // Between this town and the edge there is room for a road, but not for a tile.
+        var edge = Desert();
+        foreach (var water in new[] { new GridRect(225, 1200, 300, 1430), new GridRect(70, 1395, 220, 1460), new GridRect(70, 1170, 220, 1235) }) Flood(edge, water);
+        Assert.Equal((0, 0, West), DrawnSide(edge, new GridRect(70, 1240, 220, 1390)));
+    }
+
+    [Fact]
+    public void A_drawn_town_without_link_roads_has_an_open_street()
+    {
+        var world = TownToTheEast();
+        PaintRoad(world, new GridRect(0, 1000, 3000, 1009));
+        var plan = Draw(world, Pair, o => o with { ConnectRoads = false });
+        Assert.Equal((1, 0, East), Assert.Single(Open(plan)));
+        Assert.Empty(plan.Roads);
+        Assert.DoesNotContain(plan.Warnings, w => w.Contains("road"));
+    }
+
+    [Fact]
+    public void A_drawn_town_with_a_road_near_opens_the_side_nearest_the_road()
+    {
+        var world = TownToTheEast();
+        PaintRoad(world, new GridRect(0, 1000, 3000, 1009));
+        var plan = Draw(world, Pair);
+        Assert.Equal((0, 0, South), Assert.Single(Open(plan)));
+        Assert.Single(plan.Roads);
+        Assert.DoesNotContain(plan.Warnings, w => w.Contains("road"));
+    }
+
+    [Fact]
+    public void A_road_just_too_far_from_every_side_keeps_its_own_warning()
+    {
+        // Within 2 km of the corner at (1200, 1350), but not of the middle of a side.
+        var world = TownToTheEast();
+        PaintRoad(world, new GridRect(2606, 2756, 2610, 2760));
+        var plan = Draw(world, Pair);
+        Assert.Single(Open(plan));
+        Assert.Contains("no town exit faces a road within 2 km", plan.Warnings);
+        Assert.DoesNotContain("no road within 2 km of the town", plan.Warnings);
+    }
+
+    [Fact]
+    public void A_drawn_organic_town_with_one_dry_side_opens_it()
+    {
+        // Its core is cells (8, 8) to (9, 9). Water lies on every side but one.
+        var world = Desert();
+        AddTile(world, 3, 8);
+        foreach (var (cx, cz) in new[] { (8, 10), (9, 10), (10, 8), (8, 7), (9, 7), (7, 8), (7, 9) }) FloodCell(world, cx, cz);
+        var plan = Draw(world, new GridRect(6, 6, 12, 12).Scale(TownSiteStage.Cell), o => o with { Organic = true });
+        Assert.Equal(4, plan.Tiles.Count);
+        Assert.Equal((3, 3, East), Assert.Single(Open(plan)));
+    }
+
+    [Fact]
+    public void Plan_roads_joins_a_drawn_town_at_its_street()
+    {
+        var (world, settings, stages) = Stages();
+        AddTile(world, 13, 9);
+        var plan = Draw(world, Pair);
+        var (tile, dir) = (plan.Tiles.Single(t => t.Cx == 1), East);
+        var runner = new EditRunner(new UndoStack());
+        Assert.True(runner.Run(world, "Build town", s => TownGenerator.Apply(world, Library, plan, s)));
+        Assert.True(runner.Run(world, "Plan roads", s => stages.PlanRoads(s, cancel: Cancel)));
+
+        var built = HighwayStage.ReadStreetTiles(world, Library)[(tile.X0, tile.Z0)].Tile;
+        Assert.NotEqual(0, built.Exits & (1 << dir));
+        var road = Assert.Single(settings.RoadPlan!.Roads);
+        Assert.Contains(new[] { road.Line[0], road.Line[^1] }, end => Vector2.Distance(tile.ExitPoint(dir), end.ToVector()) < 5);
     }
 
     private static (World, GeneratorSettings, GeneratorStages) Stages(params TownSite[] sites)
