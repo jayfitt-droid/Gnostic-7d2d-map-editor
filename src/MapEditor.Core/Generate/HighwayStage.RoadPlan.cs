@@ -419,7 +419,7 @@ public static partial class HighwayStage
         /// <summary>Refuses a result with a new or changed road that goes into a Keep area, as one from an older plan can.</summary>
         internal void RefuseRoadsInAreas(RoadPlan result)
         {
-            if (kept is not null) HighwayStage.RefuseRoadsInAreas(result.Roads.Except(Source.Roads).Where(r => !r.Removed), towns, kept);
+            if (kept is not null) HighwayStage.RefuseRoadsInAreas(result, result.Roads.Except(Source.Roads).Where(r => !r.Removed), towns, kept);
         }
 
         public void Dispose() => grid.Dispose();
@@ -550,12 +550,12 @@ public static partial class HighwayStage
                     float rounding = RoadOp.CornerRounding(country ? RoadType.Gravel : RoadType.Asphalt);
                     // Round the two legs separately so smoothing keeps the point the user dragged.
                     List<Vector2> line = [.. RoadOp.Centreline(a, rounding), .. RoadOp.Centreline(b, rounding).Skip(1)];
-                    if (grid.ClearsStreets(line, country, startExit, endExit)) return ([.. a, .. b.Skip(1)], line);
+                    if (grid.IsClear(line, country, startExit, endExit)) return ([.. a, .. b.Skip(1)], line);
                     if (!clear) continue;
                     List<Vector2> points = [.. toStartLead, .. first.Select(grid.Centre), point,
                         .. last.Skip(1).Select(grid.Centre), .. fromEndLead];
                     line = RoadOp.Centreline(points, 0);
-                    if (grid.ClearsStreets(line, country, startExit, endExit)) return (points, line);
+                    if (grid.IsClear(line, country, startExit, endExit)) return (points, line);
                 }
                 return null;
             }
