@@ -118,6 +118,10 @@ public static class GenerateSettingsText
             + (groups.Count > 0 ? " in the towns." : ".");
     }
 
+    /// <summary>The warning under <see cref="TownPlan"/> about the POIs too close to the planned towns, as a sentence. Null for none.</summary>
+    public static string? PoisBesideTowns(IReadOnlyList<PoiBesideTown> pois, int towns) =>
+        ToolCardText.SteepBanks(pois, towns) is { } text ? text + "." : null;
+
     /// <summary>", 12 POIs repeat" for a list of what a town plan has. Empty for null.</summary>
     public static string Repeats(int? repeats) => repeats is { } count ? ", " + ToolCardText.Repeats(count) : "";
 

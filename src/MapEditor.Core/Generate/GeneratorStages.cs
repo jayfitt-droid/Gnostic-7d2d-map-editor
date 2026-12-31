@@ -508,6 +508,27 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         [.. groups.SelectMany(s => FindGroup(s) is { } group ? GroupSiteStage.Members(world, s, group) : [])];
 
     /// <summary>
+    /// The POIs that get a steep bank when the planned <paramref name="towns"/> are built, for the world as it is now (#1082). Building
+    /// takes the generated POIs down first, and leaves out a tile that a POI is on. Call it while nothing edits the world.
+    /// </summary>
+    public IReadOnlyList<PoiBesideTown> PoisTooClose(IReadOnlyList<PlannedTown> towns) => towns.Count == 0 ? []
+        : PoisBesideTown.TooClose(world, data.Prefabs, towns.Select(t => t.Plan), GoingBeside(towns), tilesYield: true);
+
+    /// <summary>The prefabs of the wilderness and the highways that a build of the towns takes down first.</summary>
+    private HashSet<PrefabInstance> GoingBeforeTowns(KeptRegion? kept) =>
+        [.. PlacedPrefab.FindMatches(world.Prefabs, PrefabsToGo(GeneratorStage.Highways, kept)).Select(m => m.Prefab)];
+
+    /// <summary>The same, right only near the planned towns: the Keep areas take long to read, and most often nothing generated is there.</summary>
+    private HashSet<PrefabInstance> GoingBeside(IReadOnlyList<PlannedTown> towns)
+    {
+        var generated = GoingBeforeTowns(kept: null);
+        if (settings.KeepAreas.Count == 0) return generated;
+        var reach = towns.Where(t => t.Plan.Tiles.Count > 0).Select(t => TunnelBuffer.Expand(t.Plan.Bounds, t.Plan.Blend)).ToList();
+        return generated.Any(p => reach.Any(r => GroupGroundEdit.Overlaps(r, PrefabPlacer.Footprint(world, p, data.Prefabs))))
+            ? GoingBeforeTowns(KeptNow()) : generated;
+    }
+
+    /// <summary>
     /// A draft of the outskirts of the organic towns among <paramref name="towns"/>, planned but not built yet, or null when
     /// there are none. Reads the world, so call it while nothing edits that.
     /// </summary>
@@ -516,7 +537,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         if (!towns.Any(TownsDraft.HasOutskirts)) return null;
         var kept = KeptNow();
         return new TownsDraft(world, data, towns, GroupMembers(settings.GroupSites), RoomFor(towns, kept),
-            kept is null ? null : (cx, cz) => TownCells.ClearOf(kept, cx, cz));
+            kept is null ? null : (cx, cz) => TownCells.ClearOf(kept, cx, cz), GoingBeforeTowns(kept));
     }
 
     /// <summary>
@@ -1196,9 +1217,11 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>The prefabs of the wilderness and the highways that go with <paramref name="first"/>.</summary>
-    private IEnumerable<PlacedPrefab> PrefabsToGo(GeneratorStage first) =>
-        (first <= GeneratorStage.Wilderness ? settings.PlacedWilderness.Where(p => p.Drawn && Goes(p)).SelectMany(p => p.Prefabs) : [])
-            .Concat(first <= GeneratorStage.Highways ? settings.PlacedRoads.Where(Goes).SelectMany(r => r.Prefabs) : []);
+    private IEnumerable<PlacedPrefab> PrefabsToGo(GeneratorStage first) => PrefabsToGo(first, _kept);
+
+    private IEnumerable<PlacedPrefab> PrefabsToGo(GeneratorStage first, KeptRegion? kept) =>
+        (first <= GeneratorStage.Wilderness ? settings.PlacedWilderness.Where(p => p.Drawn && kept?.Keeps(p) != true).SelectMany(p => p.Prefabs) : [])
+            .Concat(first <= GeneratorStage.Highways ? settings.PlacedRoads.Where(r => kept?.Keeps(r) != true).SelectMany(r => r.Prefabs) : []);
 
     // fillLater: the caller takes more down after this, and fills the features when all of it is.
     private (List<PlacedBridge> Taken, StageChanges Changes) TakeDownForRun(GeneratorStage first, EditSession session,

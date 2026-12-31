@@ -1319,6 +1319,64 @@ public sealed class OrganicTownTests : IDisposable
             select Math.Abs(world.Height[x, z] - bare[x + z * Size])).Max();
     }
 
+    /// <summary>A POI beside a planned town keeps its ground, also one of the outskirts that was replaced and stays (#1082).</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Built_towns_leave_the_ground_of_the_pois_beside_them(bool replaced)
+    {
+        var world = Hills();
+        var (settings, stages) = Stages(world, organic: replaced);
+        Run(world, s => stages.ReplanTowns(s));
+        var info = _library.Find("fenced_01")!;
+        var pois = new List<PrefabInstance>();
+        if (replaced)
+        {
+            Run(world, s => stages.Towns(s));
+            var tiles = world.Prefabs.Where(p => _library.Find(p.Name)!.IsStreetTile).Select(p => PrefabPlacer.Footprint(world, p, _library)).ToList();
+            foreach (var old in PlacedPrefab.FindMatches(world.Prefabs, settings.Sites.SelectMany(t => t.Outskirts?.Prefabs ?? [])).Select(m => m.Prefab)
+                .Where(p => !_library.Find(p.Name)!.IsPart && tiles.Any(t => Beside(t, PrefabPlacer.Footprint(world, p, _library)))).ToList())
+                Run(world, s => pois.Add(PrefabPlacer.Replace(world, _library, old, info, true, s).Prefab));
+            // The sites stay, so the towns are built again where they were.
+            Run(world, s =>
+            {
+                s.TouchList(settings.Sites, t => t.Clone(), GridRect.Empty);
+                TownSiteStage.TakeDown(world, _library, settings.Sites, null, s);
+            });
+        }
+        else
+            foreach (var c in settings.Sites.SelectMany(t => t.Core.Select(c => (c.Cx + 1, c.Cz)).Except(t.Core).Take(1)).ToList())
+            {
+                var area = new GridRect(c.Item1 * 150 + 30, c.Cz * 150 + 60, c.Item1 * 150 + 55, c.Cz * 150 + 85);
+                int ground = PrefabPlacer.MedianGround(world, area) - 6;
+                Run(world, s => pois.Add(PrefabPlacer.Place(world, info, new PrefabSpot(world.GridToWorld(area.X0), PrefabPlacer.PrefabY(info, ground), world.GridToWorld(area.Z0), 0), true, s, library: _library)));
+            }
+        var before = (ushort[])world.Height.Data.Clone();
+
+        List<PlannedTown> towns = [];
+        Run(world, s => towns = stages.Towns(s).Result.Towns);
+
+        var levels = towns.SelectMany(t => t.Plan.Tiles.Select(c => (c.Cells, t.Plan.Ground))).ToList();
+        int near = 0;
+        foreach (var poi in pois)
+        {
+            Assert.Contains(poi, world.Prefabs);
+            var cells = PrefabPlacer.Footprint(world, poi, _library);
+            if (levels.Any(t => Beside(t.Cells, cells))) near++;
+            int changed = 0, most = 0;
+            foreach (int i in TownUnderBridge.Cells(cells))
+                if (before[i] != world.Height.Data[i]) (changed, most) = (changed + 1, Math.Max(most, Math.Abs(before[i] - world.Height.Data[i])));
+            Assert.True(changed == 0, $"{changed} cells under {cells} changed, up to {World.HeightToMetres((ushort)most)} m");
+        }
+        Assert.True(near >= 3, $"{near} of {pois.Count} POIs are beside a town");
+        foreach (var (tile, ground) in levels)
+            Assert.DoesNotContain(TownUnderBridge.Cells(tile), i => world.Height.Data[i] != World.MetresToHeight(ground));
+        _undo.Undo();
+        Assert.Equal(before, world.Height.Data);
+
+        static bool Beside(GridRect tile, GridRect poi) => tile.X0 - 60 < poi.X1 && tile.X1 + 60 > poi.X0 && tile.Z0 - 60 < poi.Z1 && tile.Z1 + 60 > poi.Z0;
+    }
+
     [Theory]
     [InlineData("turn")]
     [InlineData("move")]

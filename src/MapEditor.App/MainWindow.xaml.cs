@@ -176,7 +176,10 @@ public partial class MainWindow : Window
             TunnelProject = () => (_projectSettings.Tunnels, _projectSettings.Bridges, _projectSettings.Generator),
         };
         InitializeTours();
-        _genTools = new GenerateToolController(Map, _vm);
+        _genTools = new GenerateToolController(Map, _vm)
+        {
+            Stages = world => _projectSettings.Generator is { } gen ? StagesFor(world, gen) : null,
+        };
         _bridgeTools = new BridgeToolController(Map, _vm, _edits) { Bridges = () => _projectSettings.Bridges, Tunnels = () => _projectSettings.Tunnels };
         _ruler = new RulerToolController(Map, _vm);
         _cameraPathTools = new CameraPathToolController(Map, _vm, () => _projectSettings.CameraPaths,

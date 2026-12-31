@@ -208,6 +208,15 @@ public sealed partial class GenerateViewModel
     public string PlanText => GenerateSettingsText.TownPlan(Planned.Count, Planned.Sum(t => t.Plan.Tiles.Count),
         Planned.Sum(t => t.Plan.PoiCount + (t.Plan.Outskirts?.Lots.Count ?? 0)), Planned.Sum(t => t.Plan.TraderCount), PlannedGroups, Repeats);
 
+    /// <summary>The POIs that stay too close to the planned towns, for the world as it is now. Null for none.</summary>
+    public string? SteepBanksWarning
+    {
+        get => _state.SteepBanksWarning;
+        internal set => SetState(_state.SteepBanksWarning, value, (state, v) => state.SteepBanksWarning = v, [nameof(HasSteepBanksWarning)]);
+    }
+
+    public bool HasSteepBanksWarning => SteepBanksWarning is not null;
+
     /// <summary>How many POIs repeat in the planned towns, or null when they were planned without that option.</summary>
     private int? Repeats => Planned.Any(t => t.Plan.AvoidRepeats) ? Planned.Sum(t => t.Plan.CountRepeats(Prefabs, t.Plan.Outskirts)) : null;
 

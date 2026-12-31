@@ -1262,7 +1262,7 @@ public sealed partial class MapView : FrameworkElement
 
     /// <summary>
     /// The planned town: tiles tinted by district with their streets, POIs (traders in magenta), prefabs it
-    /// replaces in red, link roads in green, and the dragged selection.
+    /// replaces in red, link roads in green, POIs that stay too close in a red outline, and the dragged selection.
     /// </summary>
     private void DrawTownPreview(DrawingContext dc)
     {
@@ -1270,7 +1270,7 @@ public sealed partial class MapView : FrameworkElement
         if (towns.Count == 0) return;
         var visible = VisibleMapRect;
         towns = [.. towns.Where(t => t.Selection.IntersectsWith(visible) || t.Tiles.Any(x => x.MapRect.IntersectsWith(visible))
-            || t.Groups.Any(x => x.MapRect.IntersectsWith(visible)) || t.Drag is not null)];
+            || t.Groups.Any(x => x.MapRect.IntersectsWith(visible)) || t.TooClose.Any(x => x.IntersectsWith(visible)) || t.Drag is not null)];
         // One overlay for every town, so many planned towns cost one image.
         _townOverlay.Begin(ActualWidth, ActualHeight, PixelsPerDip);
         foreach (var town in towns) FillTown(town);
@@ -1567,6 +1567,14 @@ public sealed partial class MapView : FrameworkElement
                 dc.DrawText(text, at);
             }
         }
+        foreach (var poi in town.TooClose)
+        {
+            // A small POI still shows when the map is zoomed out.
+            var s = Screen(poi);
+            s.Inflate(Math.Max(2, (10 - s.Width) / 2), Math.Max(2, (10 - s.Height) / 2));
+            dc.DrawRectangle(null, CursorShadowPen, s);
+            dc.DrawRectangle(null, TownTooClosePen, s);
+        }
         if (town.Selection.Width > 0 && town.Selection.Height > 0)
         {
             var box = Screen(town.Selection);
@@ -1613,6 +1621,7 @@ public sealed partial class MapView : FrameworkElement
     {
         DashStyle = DashStyles.Dash,
     });
+    private static readonly Pen TownTooClosePen = Frozen(new Pen(new SolidColorBrush(Color.FromRgb(255, 80, 70)), 2));
     private static readonly Brush TownLabelBackground = Frozen(new SolidColorBrush(Color.FromArgb(200, 120, 20, 20)));
 
     private static readonly Brush RoadAsphaltBrush = Frozen(new SolidColorBrush(Color.FromArgb(150, 40, 40, 46)));

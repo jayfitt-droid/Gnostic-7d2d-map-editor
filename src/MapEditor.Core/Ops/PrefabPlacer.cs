@@ -194,7 +194,7 @@ public static class PrefabPlacer
 
     /// <summary>
     /// As above. <paramref name="onLevelled"/> receives each cell levelled or blended, also where its height was right already.
-    /// The ground in <paramref name="tunnels"/> stays, and the blend is over before it.
+    /// The ground in <paramref name="tunnels"/>, also that of the POIs beside a town, stays, and the blend is over before it.
     /// </summary>
     internal static GridRect Flatten(World world, GridRect cells, int height, int blend, EditSession session, bool spareRoads,
         PrefabLibrary? library, PrefabInstance? ownTile, StreetTileIndex? streetTiles, Action<int, int>? onLevelled = null, StreetTileIndex? tunnels = null)
