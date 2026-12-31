@@ -185,7 +185,7 @@ public sealed class AppSettingsTests : IDisposable
         [nameof(AppSettings.Language)] = s => s.Language = "qps-Ploc",
         [nameof(AppSettings.ColourMode)] = s => s.ColourMode = "Dark",
         [nameof(AppSettings.GeneratorPresets)] = s => s.GeneratorPresets.Add(new() { Name = "Mine", Highways = new() { Wiggle = 0.4f } }),
-        [nameof(AppSettings.TownPresets)] = s => s.TownPresets.Add(new() { Name = "My towns", EdgeMargin = 0.2f, Organic = true }),
+        [nameof(AppSettings.TownPresets)] = s => s.TownPresets.Add(new() { Name = "My towns", EdgeMargin = 0.2f, Organic = true, AvoidRepeats = true }),
         [nameof(AppSettings.OfferedTownPresets)] = s => s.OfferedTownPresets.Add("A later starter"),
         [nameof(AppSettings.CheckForUpdatesAtStart)] = s => s.CheckForUpdatesAtStart = false,
         [nameof(AppSettings.ShowTipsAtStart)] = s => s.ShowTipsAtStart = false,

@@ -11,6 +11,7 @@ public sealed class TownPreset
     public TraderMode Traders { get; set; } = TraderMode.RwgCaps;
     public bool CrossBorders { get; set; }
     public bool Organic { get; set; }
+    public bool AvoidRepeats { get; set; }
 
     /// <summary>Copies the stage's settings apart from its seed.</summary>
     public static TownPreset From(TownSiteOptions options, string name) => new()
@@ -21,6 +22,7 @@ public sealed class TownPreset
         Traders = options.Traders,
         CrossBorders = options.CrossBorders,
         Organic = options.Organic,
+        AvoidRepeats = options.AvoidRepeats,
     };
 
     /// <summary>
@@ -53,5 +55,6 @@ public sealed class TownPreset
         options.Traders = Traders;
         options.CrossBorders = CrossBorders;
         options.Organic = Organic;
+        options.AvoidRepeats = AvoidRepeats;
     }
 }

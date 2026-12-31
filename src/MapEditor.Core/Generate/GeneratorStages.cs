@@ -36,6 +36,9 @@ public sealed record TownBuildResult(List<PlannedTown> Towns, int FeaturesInTheW
     /// <summary>The POI groups placed.</summary>
     public int Groups { get; init; }
 
+    /// <summary>How many POIs repeat in the towns built, each town by itself, or null when the option to avoid that is off.</summary>
+    public int? Repeats { get; init; }
+
     /// <summary>Whole sentences on the POI groups that got no site or could not be placed.</summary>
     public IReadOnlyList<string> GroupNotes { get; init; } = [];
 
@@ -400,7 +403,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         var groups = PlanGroups(options, keep, kept, cancel);
         var plan = TownSiteStage.Plan(KeepOffGroups(cells, groups.Sites).KeepClear(kept), data.Mixer, options, keep, cancel)
             with { GroupSites = groups.Sites, GroupNotes = groups.Notes };
-        var towns = PlanTowns(cells, plan.Sites, options.Traders, groups.Sites, kept, cancel);
+        var towns = PlanTowns(cells, plan.Sites, options, groups.Sites, kept, cancel);
         // These sites are new, or copies.
         towns.ForEach(t => t.SaveReserve());
         return new(plan, towns);
@@ -492,13 +495,13 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
     }
 
     /// <summary>Plans a preview on the given sites, beside the saved group sites, against the current world. The sites are not changed.</summary>
-    public List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TraderMode traders,
-        CancellationToken cancel = default) => PlanTowns(cells, sites, traders, settings.GroupSites, KeptNow(), cancel);
+    public List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TownSiteOptions options,
+        CancellationToken cancel = default) => PlanTowns(cells, sites, options, settings.GroupSites, KeptNow(), cancel);
 
-    private List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TraderMode traders,
+    private List<PlannedTown> PlanTowns(TownCells cells, IReadOnlyList<TownSite> sites, TownSiteOptions options,
         IReadOnlyList<GroupSite> groups, KeptRegion? kept, CancellationToken cancel) =>
-        TownSiteStage.PlanTowns(world, data.Prefabs, data.Mixer, data.Biomes, KeepOffGroups(cells, groups).KeepClear(kept), sites, cancel, traders,
-            GroupMembers(groups), tunnels);
+        TownSiteStage.PlanTowns(world, data.Prefabs, data.Mixer, data.Biomes, KeepOffGroups(cells, groups).KeepClear(kept), sites, cancel, options.Traders,
+            GroupMembers(groups), tunnels, options.AvoidRepeats);
 
     private List<PrefabInstance> GroupMembers(IReadOnlyList<GroupSite> groups) =>
         [.. groups.SelectMany(s => FindGroup(s) is { } group ? GroupSiteStage.Members(world, s, group) : [])];
@@ -627,21 +630,22 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         // A group that no longer fits doesn't keep a trader or a place from the towns.
         List<string> skipped = [];
         var ready = CheckGroups(groupSites, skipped);
-        var towns = PlanTowns(cells, sites, options.Traders, ready, _kept, cancel);
+        var towns = PlanTowns(cells, sites, options, ready, _kept, cancel);
         // Outskirts and gateways can take cells past the saved ones. A feature there comes out too, and the towns are
         // planned again on the ground without it.
         while (!_addOnly && TakeOutFeatures(towns))
         {
             skipped.Clear();
             ready = CheckGroups(groupSites, skipped);
-            towns = PlanTowns(cells, sites, options.Traders, ready, _kept, cancel);
+            towns = PlanTowns(cells, sites, options, ready, _kept, cancel);
         }
         if (!_addOnly) changes = changes with { Features = featuresOut };
         groups.LevelAgain(session);
         groupNotes.AddRange(skipped);
         int placed = PlaceGroups(ready, groupNotes, session, cancel);
         TownSiteStage.Build(world, data.Prefabs, towns, session, cancel);
-        BuildOutskirts(towns, session, cancel);
+        var outskirts = BuildOutskirts(towns, session, cancel);
+        int? repeats = options.AvoidRepeats ? towns.Sum(t => t.Plan.CountRepeats(data.Prefabs, outskirts.GetValueOrDefault(t.Plan))) : null;
         // Features that wait to be drawn again change no ground, so they go last, when the cells in use are known. One on a
         // POI group can stay: it waits until the group is gone.
         if (!_addOnly)
@@ -653,7 +657,7 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         SetCompletion(GeneratorStage.TownSites, groupNotes.Count + townNotes.Count == 0 || TownOutput.HasBuilt(settings, world));
         RestoreEmptyHighwaysWithoutTowns(highwaysRanEmpty);
         guard?.Check();
-        return new(new(towns, featuresInTheWay) { Groups = placed, GroupNotes = groupNotes, TownNotes = townNotes }, WithKept(changes), towns.Count, notes);
+        return new(new(towns, featuresInTheWay) { Groups = placed, Repeats = repeats, GroupNotes = groupNotes, TownNotes = townNotes }, WithKept(changes), towns.Count, notes);
     }
 
     /// <summary>
@@ -682,20 +686,23 @@ public sealed class GeneratorStages(World world, GeneratorSettings settings, Gen
         return GenerateSettingsText.TownsNearKeepAreas(skipped, smaller);
     }
 
-    /// <summary>Builds the outskirts of the organic towns, once every core stands, so their POIs count all the others.</summary>
-    private void BuildOutskirts(IReadOnlyList<PlannedTown> towns, EditSession session, CancellationToken cancel)
+    /// <summary>Builds the outskirts of the organic towns, once every core stands, so their POIs count all the others. Returns them by town.</summary>
+    private Dictionary<TownPlan, OutskirtPlan> BuildOutskirts(IReadOnlyList<PlannedTown> towns, EditSession session, CancellationToken cancel)
     {
         var orders = StandingGround.CountFrom(settings, session);
         var room = RoomFor(towns, _kept);
+        var outskirts = new Dictionary<TownPlan, OutskirtPlan>();
         foreach (var (site, plan) in towns.Where(TownsDraft.HasOutskirts))
         {
             cancel.ThrowIfCancellationRequested();
             if (OutskirtStage.Build(world, data.Prefabs, data.Mixer, data.Biomes, plan.Township, site.Seed, [.. plan.Tiles.Select(t => t.Cells)],
-                    TownsDraft.LandOf(site), [], session, room) is not { } built) continue;
+                    TownsDraft.LandOf(site), [], session, room, plan.AvoidRepeats) is not { } built) continue;
             built.Built.BuildOrder = orders.Next();
             site.Outskirts = built.Built;
             plan.PoiCount += built.Plan.Lots.Count;
+            outskirts.Add(plan, built.Plan);
         }
+        return outskirts;
     }
 
     // The tool bridges are down here but still listed, so their ground must not count as standing.

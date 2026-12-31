@@ -35,18 +35,30 @@ internal static class BuildingStreets
         var router = new StreetRouter(site, p => lots.InLot(p, radius), lots.NearStreet);
         int links = 0;
         var failed = new List<Vector2>();
-        // Where the ground is too rough for more, looking on only takes time.
-        for (int attempt = 0, last = 0, had = 0; attempt < 4000 && attempt - last < 250 && lots.Lots.Count < site.Options.MaxPois; attempt++)
+        Fill();
+        if (site.Options.AvoidRepeats)
         {
-            site.Cancel.ThrowIfCancellationRequested();
-            if (lots.Lots.Count > had) (last, had) = (attempt, lots.Lots.Count);
-            // Half of them fill gaps along the streets that are there, the others build further out.
-            if (rand.NextSingle() < 0.5f) Beside();
-            else Alone();
-            if (lots.Lots.Count > links * 7 + 10)
+            lots.AllowRepeats = true;
+            // A place can have failed only because no POI was left that the town doesn't have.
+            failed.Clear();
+            Fill();
+        }
+
+        void Fill()
+        {
+            // Where the ground is too rough for more, looking on only takes time.
+            for (int attempt = 0, last = 0, had = lots.Lots.Count; attempt < 4000 && attempt - last < 250 && lots.Lots.Count < site.Options.MaxPois; attempt++)
             {
-                links++;
-                ShortCut();
+                site.Cancel.ThrowIfCancellationRequested();
+                if (lots.Lots.Count > had) (last, had) = (attempt, lots.Lots.Count);
+                // Half of them fill gaps along the streets that are there, the others build further out.
+                if (rand.NextSingle() < 0.5f) Beside();
+                else Alone();
+                if (lots.Lots.Count > links * 7 + 10)
+                {
+                    links++;
+                    ShortCut();
+                }
             }
         }
 

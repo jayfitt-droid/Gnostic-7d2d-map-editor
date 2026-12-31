@@ -65,8 +65,8 @@ public partial class MainWindow
             {
                 var stages = StagesFor(world, gen);
                 var cells = TownCellsNow(world);
-                var traders = gen.Towns.Traders;
-                g.ShowPlan(await Task.Run(() => stages.PlanTowns(cells, sites, traders, cancel)));
+                var options = gen.Towns.Clone();
+                g.ShowPlan(await Task.Run(() => stages.PlanTowns(cells, sites, options, cancel)));
                 return true;
             }
             catch (OperationCanceledException) when (cancel.IsCancellationRequested)
@@ -301,10 +301,10 @@ public partial class MainWindow
             .GroupBy(p => p.Name.StartsWith("trader_", StringComparison.OrdinalIgnoreCase) ? p.Name[7..] : p.Name, StringComparer.OrdinalIgnoreCase)
             .OrderBy(x => x.Key, StringComparer.OrdinalIgnoreCase).Select(x => $"{x.Key} {x.Count()}").ToList();
         SetStageStatus(GeneratorStage.TownSites,
-            $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}, in {sw.Elapsed.TotalSeconds:0.0} s."
+            $"Built {builtText}: {pois:N0} POIs and {traders} traders{(byName.Count > 0 ? $" ({string.Join(", ", byName)})" : "")}{GenerateSettingsText.Repeats(run.Result.Repeats)}, in {sw.Elapsed.TotalSeconds:0.0} s."
             + GenerateSettingsText.FeaturesInTheWay(featuresOut)
             + string.Concat(run.Result.TownNotes.Concat(run.Result.GroupNotes).Select(note => " " + note)),
-            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + GenerateSettingsText.BuildNotesShort(run.Result), run.Changes.Kept);
+            $"Built {builtText}, {pois:N0} POIs, {traders} traders" + GenerateSettingsText.Repeats(run.Result.Repeats) + GenerateSettingsText.BuildNotesShort(run.Result), run.Changes.Kept);
         g.RefreshFeatures();
         NoteHighwaysTakenDown(run.Changes);
         ShowRunStatus($"Built {builtText} in {sw.Elapsed.TotalSeconds:0.0} s. Undo (Ctrl+Z) takes them all down again." + BridgeNote(run.Changes));

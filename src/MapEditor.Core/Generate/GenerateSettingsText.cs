@@ -1,4 +1,5 @@
 using MapEditor.Core.Messages;
+using MapEditor.Core.Ops;
 
 namespace MapEditor.Core.Generate;
 
@@ -106,14 +107,19 @@ public static class GenerateSettingsText
     }
 
     /// <summary>The town plan's line in the panel. The totals are those of the towns.</summary>
-    public static string TownPlan(int towns, int tiles, int pois, int traders, IReadOnlyCollection<GroupSite> groups)
+    /// <param name="repeats">How many POIs repeat in their town, or null when that isn't shown.</param>
+    public static string TownPlan(int towns, int tiles, int pois, int traders, IReadOnlyCollection<GroupSite> groups, int? repeats = null)
     {
         if (towns == 0 && groups.Count == 0) return "No towns planned.";
         if (towns == 0) return $"{PoiGroups(groups.Count)} planned: "
             + string.Join(", ", groups.GroupBy(g => g.Name).Select(g => g.Count() == 1 ? g.Key : $"{g.Count()} {g.Key}")) + ".";
         return $"{TownsAndGroups(towns, groups.Count)} planned: {tiles} street tiles, {pois} POIs, {traders} traders"
+            + Repeats(repeats)
             + (groups.Count > 0 ? " in the towns." : ".");
     }
+
+    /// <summary>", 12 POIs repeat" for a list of what a town plan has. Empty for null.</summary>
+    public static string Repeats(int? repeats) => repeats is { } count ? ", " + ToolCardText.Repeats(count) : "";
 
     /// <summary>The question before a new town plan takes down the built towns and groups, and the later stages.</summary>
     public static MessageBoxContent ReplanTownsQuestion(int towns, int groups, bool reroll, bool tunnels = false, bool keepAreas = false) =>

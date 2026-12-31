@@ -56,6 +56,12 @@ public sealed class TownSiteOptions
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool Organic { get; set; }
 
+    /// <summary>
+    /// Use a POI again in the same town only when no other fits a lot (<see cref="TownOptions.AvoidRepeats"/>, #1061).
+    /// </summary>
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AvoidRepeats { get; set; }
+
     /// <summary>The POI groups the stage places, and how many of each.</summary>
     public List<PoiGroupRequest> Groups { get; set; } = [];
 
@@ -63,6 +69,7 @@ public sealed class TownSiteOptions
     {
         Groups = [.. Groups],
         Seed = Seed, Rows = [.. Rows.Select(r => r.Clone())], EdgeMargin = EdgeMargin, Traders = Traders, CrossBorders = CrossBorders, Organic = Organic,
+        AvoidRepeats = AvoidRepeats,
     };
 }
 
@@ -576,7 +583,7 @@ public static class TownSiteStage
     /// </summary>
     public static List<PlannedTown> PlanTowns(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownCells cells,
         IReadOnlyList<TownSite> sites, CancellationToken cancel = default, TraderMode traders = TraderMode.RwgCaps,
-        IReadOnlyList<PrefabInstance>? plannedGroups = null, IReadOnlyList<PlacedTunnel>? tunnels = null)
+        IReadOnlyList<PrefabInstance>? plannedGroups = null, IReadOnlyList<PlacedTunnel>? tunnels = null, bool avoidRepeats = false)
     {
         var types = mixer.Townships.ToDictionary(t => t.Name, StringComparer.OrdinalIgnoreCase);
         var quotas = traders == TraderMode.RwgCaps ? TraderQuotas(world, library, mixer, cells, sites.Where(s => !s.Built && types.ContainsKey(s.Township)), plannedGroups) : null;
@@ -617,6 +624,7 @@ public static class TownSiteStage
                 TraderCaps = quotas is not null,
                 NoOutskirts = site.Exact,
                 Organic = site.Organic,
+                AvoidRepeats = avoidRepeats,
             };
             var plan = TownGenerator.PlanCells(world, library, mixer, biomes, core, valid, options,
                 c => cells.IsOpen(c.Cx, c.Cz) && !earlier.Contains(c) && !later.Contains(c), () => TownsBut(site));

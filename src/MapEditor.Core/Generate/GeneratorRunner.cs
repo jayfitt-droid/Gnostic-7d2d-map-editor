@@ -224,7 +224,7 @@ public static class GeneratorRunner
         var towns = run.Result.Towns;
         int pois = towns.Sum(t => t.Plan.PoiCount), traders = towns.Sum(t => t.Plan.TraderCount);
         int groups = run.Result.Groups;
-        return $"{towns.Count} towns, {(groups > 0 ? GenerateSettingsText.PoiGroups(groups) + ", " : "")}{pois:N0} POIs, {traders} traders (seed {seed})"
+        return $"{towns.Count} towns, {(groups > 0 ? GenerateSettingsText.PoiGroups(groups) + ", " : "")}{pois:N0} POIs, {traders} traders{GenerateSettingsText.Repeats(run.Result.Repeats)} (seed {seed})"
                + (run.Notes.Count > 0 ? ". No room for all of: " + string.Join("; ", run.Notes) : "")
                + (run.Result.TownNotes.Count + run.Result.GroupNotes.Count > 0 ? ". " + string.Join(" ", run.Result.TownNotes.Concat(run.Result.GroupNotes)) : "");
     }
