@@ -68,7 +68,7 @@ Settings and buttons are unavailable while the editor is busy running a stage, s
 | --- | --- |
 | **Generate terrain**, **Generate features**, **Generate POIs**, **Generate spawns** | Removes the last result of the stage and makes a new one as one undo step. Items you placed by hand with a stage's map tool stay. ([Stage 2: Town sites](stage-2-town-sites.md) and [Stage 4: Highways](stage-4-highways.md) plan first, then build.) |
 | **Re-roll** | Does the same as the generate button with a new seed. |
-| Remove command under **More actions** (**...**) | Removes the stage's result and puts back the ground as one undo step. What is in a [Keep area](#keep-areas) stays. In [Stage 3: Water & landforms](stage-3-water-and-landforms.md), it also removes features placed by hand. |
+| Remove command under **More actions** (**...**) | Removes the stage's result and puts back the ground as one undo step. What is in a [Keep area](#keep-areas) stays. In [Stage 3: Water & landforms](stage-3-water-and-landforms.md), it also removes features placed by hand, but a feature under a tunnel entrance [stays](stage-3-water-and-landforms.md#good-to-know). |
 | **Reset to game values** | Sets the stage to the game's values for this world size. Keeps the seed. |
 | **Cancel** | Stops a running stage. A progress bar shows while it runs. |
 
