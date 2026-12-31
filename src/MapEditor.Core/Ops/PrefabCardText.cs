@@ -25,8 +25,8 @@ public static class PrefabCardText
     /// <summary>A prefab that isn't in the game folder: only its name is known.</summary>
     public static PrefabCardFacts Unknown { get; } = new([], "Not in the game folder's prefabs, so it can only be replaced or deleted.");
 
-    /// <summary>A prefab on the map, with <paramref name="riders"/> other prefabs on it.</summary>
-    public static PrefabCardFacts Placed(PrefabInfo info, PrefabSpot spot, IReadOnlyCollection<string> problems, int riders)
+    /// <summary>A prefab on the map, with <paramref name="riders"/> other prefabs on it and <paramref name="inTown"/> of it in its town.</summary>
+    public static PrefabCardFacts Placed(PrefabInfo info, PrefabSpot spot, IReadOnlyCollection<string> problems, int riders, int inTown = 0)
     {
         var (width, depth) = info.Footprint(spot.Rotation);
         int front = info.FrontDirection(spot.Rotation);
@@ -37,9 +37,16 @@ public static class PrefabCardText
                 new(PrefabFactKind.Position, "Position", Where(spot), $"Y {spot.Y}"),
                 .. Lists(info),
             ],
-            riders switch { 0 => "", 1 => "1 prefab on it moves with it.", _ => $"{riders} prefabs on it move with it." },
+            string.Join(" ", new[]
+            {
+                riders switch { 0 => "", 1 => "1 prefab on it moves with it.", _ => $"{riders} prefabs on it move with it." },
+                inTown > 1 ? $"This town has {inTown} of this POI." : "",
+            }.Where(n => n.Length > 0)),
             problems.Count == 0 ? "" : "Warning: " + string.Join(", ", problems));
     }
+
+    /// <summary>The line for a POI being placed or dragged, with how many others of it the town there has. Empty without any.</summary>
+    public static string AlreadyInTown(int copies) => copies == 0 ? "" : $"Already in this town: {copies}";
 
     /// <summary>A prefab that isn't on the map yet: a trader, or a replacement.</summary>
     public static PrefabCardFacts Unplaced(PrefabInfo info) => new([Footprint(info.Size.X, info.Size.Z), .. Lists(info)]);

@@ -7,7 +7,7 @@ namespace MapEditor.Core.Ops;
 /// <summary>A POI that stands in a town more than once, and all its copies there.</summary>
 public sealed record RepeatedPoi(PrefabInfo Poi, IReadOnlyList<PrefabInstance> Copies);
 
-/// <summary>Which POIs a town has more than once. Its street tiles, parts and traders don't count.</summary>
+/// <summary>Which POIs a town has more than once. Its street tiles, parts, traders and pieces of bridges and tunnels don't count.</summary>
 public static class RepeatedPois
 {
     /// <summary>The repeated POIs among a town's prefabs, in the order in which they first come. A prefab that isn't in the library is left out.</summary>
@@ -18,7 +18,9 @@ public static class RepeatedPois
     /// <summary>How many POIs of a town repeat: the copies of each beyond the first.</summary>
     public static int Count(IEnumerable<PrefabInstance> town, PrefabLibrary library) => In(town, library).Sum(r => r.Copies.Count - 1);
 
-    internal static bool Counts(PrefabInfo info) => info is { IsStreetTile: false, IsPart: false, IsTrader: false };
+    // A bridge or tunnel is made of many copies of the same few pieces.
+    internal static bool Counts(PrefabInfo info) => info is { IsStreetTile: false, IsPart: false, IsTrader: false, IsBridgeSection: false }
+        && !TunnelPrefabs.IsPiece(info.Name);
 }
 
 /// <summary>Where each POI of a town that is being planned stands. The same POI in another town isn't one of its copies.</summary>
