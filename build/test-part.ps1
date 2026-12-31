@@ -36,7 +36,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $parts = @{
-    1 = @('KeepAreaBuild*')
+    1 = @('KeepAreaBuild*', 'KeepAreaGround*', 'KeepAreaTunnelTests')
     2 = @('KeepAreaTests', 'KeepAreaRoad*', 'OrganicTown*', 'AvoidRepeat*', 'PlacedPoi*', 'GroupSite*')
 }
 
