@@ -46,8 +46,10 @@ internal sealed class KeptRegion
     /// street. So the ones that stay keep that ground only in the Keep areas. A town or group keeps its streets, land and buildings too.
     /// What stands on that ground outside, such as a bridge over the river, doesn't stay for it, as the edit can build it again.
     /// </param>
+    /// <param name="storedPrefabs">The facts saved with the project, for the size of prefabs that the library doesn't have.</param>
     internal static KeptRegion? Find(World world, GeneratorSettings settings, List<PlacedBridge>? bridges, PrefabLibrary library, StampLibrary stamps,
-        bool rebuilds, GridRect? newGround = null, IReadOnlyList<PlacedTunnel>? tunnels = null, bool forRoads = false)
+        bool rebuilds, GridRect? newGround = null, IReadOnlyList<PlacedTunnel>? tunnels = null, bool forRoads = false,
+        IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
     {
         if (settings.KeepAreas.Count == 0) return null;
         var region = new KeptRegion(world.Size);
@@ -61,7 +63,7 @@ internal sealed class KeptRegion
         var forAll = forRoads ? new KeptRegion(world.Size) : region;
         if (forRoads)
             foreach (var rect in drawn) forAll.Add(rect);
-        var open = ItemsIn(world, settings, bridges, tunnels ?? [], library, stamps, rebuilds, newGround).ToList();
+        var open = ItemsIn(world, settings, bridges, tunnels ?? [], library, stamps, rebuilds, newGround, PoiCompatibility.Index(storedPrefabs ?? [])).ToList();
         for (bool grown = true; grown;)
         {
             grown = false;
@@ -110,12 +112,12 @@ internal sealed class KeptRegion
     }
 
     private static IEnumerable<Item> ItemsIn(World world, GeneratorSettings settings, List<PlacedBridge>? bridges, IReadOnlyList<PlacedTunnel> tunnels,
-        PrefabLibrary library, StampLibrary stamps, bool rebuilds, GridRect? newGround)
+        PrefabLibrary library, StampLibrary stamps, bool rebuilds, GridRect? newGround, Dictionary<string, StoredPrefabInfo> stored)
     {
         // Loose prefabs, also those of the items below, so that nothing in the region stands half in it.
         foreach (var prefab in world.Prefabs.Where(p => p.Group is null))
         {
-            GridRect[] footprint = [PrefabPlacer.Footprint(world, prefab, library)];
+            GridRect[] footprint = [PoiCompatibility.Footprint(world, prefab, library, stored)];
             yield return Item.Of(prefab, footprint);
         }
 
@@ -175,7 +177,7 @@ internal sealed class KeptRegion
         static Item WithStreets(object key, GridRect[] built, params byte[][] grounds) => Item.Of(key, built, grounds) with { Built = built, IsGround = true };
 
         GridRect[] Footprints(List<PlacedPrefab> prefabs) =>
-            [.. PlacedPrefab.FindMatches(world.Prefabs, prefabs).Select(m => PrefabPlacer.Footprint(world, m.Prefab, library))];
+            [.. PlacedPrefab.FindMatches(world.Prefabs, prefabs).Select(m => PoiCompatibility.Footprint(world, m.Prefab, library, stored))];
     }
 
     /// <summary>Whether this town, group, feature, bridge, POI or loose prefab stays whole.</summary>

@@ -30,7 +30,7 @@ public static class Erosion
         bool ok = await edits.RunInBackgroundAsync(world, "Erode whole map", session =>
         {
             var kept = generator is null ? null
-                : KeptRegion.Find(world, generator, bridges, library, stamps ?? StampLibrary.Empty, rebuilds: false, tunnels: tunnels);
+                : KeptRegion.Find(world, generator, bridges, library, stamps ?? StampLibrary.Empty, rebuilds: false, tunnels: tunnels, storedPrefabs: storedPrefabs);
             var guard = KeptGuard.Start(world, kept, session, library);
             // The tails of cut roads stay too: taken down later, each cell must still be as the record has it.
             bounds = Run(world, library, settings, session, -1, null, 0, progress, cancel, storedPrefabs, true, kept, StandingGround.TailLength);

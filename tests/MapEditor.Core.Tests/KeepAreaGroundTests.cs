@@ -87,6 +87,33 @@ public sealed class KeepAreaGroundTests() : KeepAreaBuildBase(1536)
         Assert.Equal([2 + 4 * tiles, 3 + 4 * tiles], Enumerable.Range(0, tiles * tiles).Where(i => _settings.TerrainPlan![i] == TerrainType.Mountains));
     }
 
+    /// <summary>
+    /// The game folder no longer has this POI. Only its east half lies in the area, so without the size saved in the project it is one
+    /// cell outside.
+    /// </summary>
+    [Theory]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    public void New_ground_keeps_a_missing_poi_that_reaches_into_an_area(bool saved, bool ofStage)
+    {
+        var poi = new PrefabInstance { Name = "mod_cabin", Position = new(_world.GridToWorld(818), 47, _world.GridToWorld(1000)) };
+        _world.Prefabs.Add(poi);
+        if (ofStage) _settings.PlacedWilderness.Add(new() { Name = poi.Name, X = poi.Position.X, Z = poi.Position.Z, Drawn = true, Prefabs = [PlacedPrefab.Of(poi)] });
+        StoredPrefabInfo[] facts = saved ? [new(poi.Name, new(64, 20, 64), -1, 0, [], 1, true, false, false)] : [];
+        var stages = new GeneratorStages(_world, _settings, _data with { StoredPrefabs = facts }, _bridges, tunnels: _tunnels);
+        Keep(new GridRect(848, 800, 1248, 1248));
+        ushort[] before = [.. _world.Height.Data];
+        var asked = stages.WhatTerrainClears(_library, null);
+        Assert.Equal(!saved, ofStage ? asked.HasWild : asked.HasOther);
+
+        Run(s => stages.Terrain(s));
+        Assert.Equal(saved, _world.Prefabs.Contains(poi));
+        int changed = Enumerable.Range(1000, 64).Sum(z => Enumerable.Range(818, 64).Count(x => before[x + z * Size] != _world.Height[x, z]));
+        Assert.Equal(saved, changed == 0);
+    }
+
     /// <summary>Erosion that stopped dead at the edge would leave a step there on this steep ground.</summary>
     [Theory]
     [InlineData(true)]

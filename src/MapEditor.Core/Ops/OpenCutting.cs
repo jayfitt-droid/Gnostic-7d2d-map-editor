@@ -282,7 +282,7 @@ internal sealed class OpenCutting
     /// the banks can come up to it, but never steeper than their slope.
     /// </summary>
     internal TunnelOpenProblem? Problem(PrefabLibrary library, IReadOnlyCollection<PlacedTunnel> others, IReadOnlyList<PlacedBridge>? bridges,
-        GeneratorSettings? generator)
+        GeneratorSettings? generator, IReadOnlyList<StoredPrefabInfo>? storedPrefabs = null)
     {
         // The approaches stay as they are, but the other tunnel's record can hold their ground.
         if (others.Any(t => TunnelBuffer.GroundOf(t) is var ground
@@ -294,9 +294,11 @@ internal sealed class OpenCutting
             if (TunnelBuffer.Overlaps(Rows, site, blend)) return new(TunnelOpenRefusal.PoiGroup);
 
         var own = PlacedPrefab.FindMatches(_world.Prefabs, _layout.Tunnel.Prefabs).Select(m => m.Prefab).ToHashSet();
+        var stored = PoiCompatibility.Index(storedPrefabs ?? []);
         foreach (var prefab in _world.Prefabs)
-            if (prefab.Group is null && !own.Contains(prefab) && TunnelBuffer.Overlaps(Rows, PrefabPlacer.Footprint(_world, prefab, library)))
-                return library.Find(prefab.Name) is { IsStreetTile: true } ? new(TunnelOpenRefusal.Town) : new(TunnelOpenRefusal.Prefab, prefab.Name);
+            if (prefab.Group is null && !own.Contains(prefab) && TunnelBuffer.Overlaps(Rows, PoiCompatibility.Footprint(_world, prefab, library, stored)))
+                return library.Find(prefab.Name)?.IsStreetTile ?? (stored.GetValueOrDefault(prefab.Name) is { } saved && PoiCompatibility.IsStreetTile(saved))
+                    ? new(TunnelOpenRefusal.Town) : new(TunnelOpenRefusal.Prefab, prefab.Name);
         foreach (var poi in generator?.PlacedWilderness ?? [])
             if (poi.Drawn && Meets(poi) && Stands(poi.Prefabs)) return new(TunnelOpenRefusal.Prefab, poi.Name);
 
