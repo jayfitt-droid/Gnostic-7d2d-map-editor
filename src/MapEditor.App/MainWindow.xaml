@@ -5131,8 +5131,8 @@
                                         <TextBlock Text="Where a road goes through" TextWrapping="Wrap" Style="{StaticResource ToolPanelPickerLabel}" />
                                         <ComboBox Style="{StaticResource ToolPanelPicker}" SelectedValue="{Binding MountainRangeRoads}"
                                                   SelectedValuePath="Tag" AutomationProperties.Name="Where a road goes through">
-                                            <ComboBoxItem Content="Keep a gap" Tag="{x:Static ops:MountainRangeRoads.KeepGap}" />
-                                            <ComboBoxItem Content="Make a tunnel" Tag="{x:Static ops:MountainRangeRoads.MakeTunnels}" />
+                                            <ComboBoxItem Content="Road cut" Tag="{x:Static ops:MountainRangeRoads.KeepGap}" />
+                                            <ComboBoxItem Content="Tunnel" Tag="{x:Static ops:MountainRangeRoads.MakeTunnels}" />
                                         </ComboBox>
                                         <TextBlock x:Name="MountainRangeTunnelNoteText" Text="{Binding MountainRangeTunnelNote}" TextWrapping="Wrap" FontSize="12" Margin="0,7,0,0"
                                                    Visibility="{Binding HasMountainRangeTunnelNote, Converter={StaticResource BoolToVisibility}}"

@@ -773,9 +773,9 @@ public sealed class MountainRangeTunnelTests
     {
         var patch = MountainRange.Prepare(_world, Library, MountainRange.Plan(Outline(), new(), Cancel), cancel: Cancel);
         Assert.Equal("No tunnels. The range must rise at least 9 m above the road.", TunnelText.Range(RangeWithTunnels.WithGaps(patch)));
-        Assert.Equal("0 tunnels\n3 places keep a gap:\n• too short for a tunnel (2)\n• a POI is too close (1)",
+        Assert.Equal("0 tunnels\n3 places get a road cut:\n• too short for a tunnel (2)\n• a POI is too close (1)",
             TunnelText.Range(RangeWithTunnels.WithGaps(patch, [TunnelRefusal.TooShort, TunnelRefusal.OverlapsPrefab, TunnelRefusal.TooShort])));
-        Assert.Equal("Mountain range: 0 tunnels. 3 places keep a gap: too short for a tunnel (2); a POI is too close (1).",
+        Assert.Equal("Mountain range: 0 tunnels. 3 places get a road cut: too short for a tunnel (2); a POI is too close (1).",
             TunnelText.RangeMessage(RangeWithTunnels.WithGaps(patch, [TunnelRefusal.TooShort, TunnelRefusal.OverlapsPrefab, TunnelRefusal.TooShort])));
         Assert.Equal("Mountain range: No tunnels. The range must rise at least 9 m above the road.", TunnelText.RangeMessage(RangeWithTunnels.WithGaps(patch)));
         foreach (var reason in Enum.GetValues<TunnelRefusal>())

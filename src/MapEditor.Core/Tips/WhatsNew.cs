@@ -15,7 +15,7 @@ public static class WhatsNew
 
     public static IReadOnlyList<WhatsNewCard> Cards { get; } = Array.AsReadOnly<WhatsNewCard>(
     [
-        new("Tunnels through mountains", "In the **Mountain range** tool, trace over a built road and choose **Make a tunnel**. The road goes through the mountain.", WhatsNewPicture.MountainTunnel),
+        new("Tunnels through mountains", "In the **Mountain range** tool, trace over a built road and choose **Tunnel**. The road goes through the mountain.", WhatsNewPicture.MountainTunnel),
         new("Keep the areas you like", "In the **Generate** panel, draw **Keep areas**. No stage changes the ground, towns or roads in them.", WhatsNewPicture.KeepAreas),
         new("Fewer repeat POIs", "Turn on **Avoid repeat POIs** in the **Town** tool. **Layers › Repeat POIs** marks the copies on the map.", WhatsNewPicture.RepeatPois),
     ]);

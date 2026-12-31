@@ -100,8 +100,8 @@ Facing {3:0}° (Q and E turn it)</value></data>
   <data name="Tunnel_RangeCount_one" xml:space="preserve"><value>{0} tunnel</value></data>
   <data name="Tunnel_RangeCount_other" xml:space="preserve"><value>{0} tunnels</value></data>
   <data name="Tunnel_RangeGap" xml:space="preserve"><value>• {0} ({1})</value></data>
-  <data name="Tunnel_RangeGaps_one" xml:space="preserve"><value>{0} place keeps a gap:</value></data>
-  <data name="Tunnel_RangeGaps_other" xml:space="preserve"><value>{0} places keep a gap:</value></data>
+  <data name="Tunnel_RangeGaps_one" xml:space="preserve"><value>{0} place gets a road cut:</value></data>
+  <data name="Tunnel_RangeGaps_other" xml:space="preserve"><value>{0} places get a road cut:</value></data>
   <data name="Tunnel_RangeMessage" xml:space="preserve"><value>Mountain range: {0}</value></data>
   <data name="Tunnel_RangeMessageGap" xml:space="preserve"><value>{0} ({1:N0})</value></data>
   <data name="Tunnel_RangeMessageGaps" xml:space="preserve"><value>Mountain range: {0}. {1} {2}.</value></data>
