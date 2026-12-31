@@ -42,12 +42,16 @@ To remove a feature, click it and then click **Drop**. Removing a long river rem
 
 Features you placed by hand stay when you click **Generate features** or **Re-roll**. To remove them too, click **More actions > Remove all, including placed by hand**. Features in a [Keep area](generate.md#keep-areas) stay.
 
+A feature also stays while the entrance of a tunnel, or the road that leads to it, is on its ground. **Drop** then shows a message. To remove the feature, delete the tunnel first.
+
 ## Good to know
 
 - **POIs inside removed features:** When a feature is removed, a POI on level ground inside it keeps its height and level ground. The ground around it slopes to the restored ground, with a wider slope for a larger height difference. This also happens when new terrain removes a feature you placed by hand. The next **Generate features** puts the feature back around the POI.
 - **Roads, POIs and bridges on water:** When you remove a road, POI or bridge that crosses a lake or river, the water fills the place where its bank stood. The same happens when an organic town goes, for example when you plan the towns again. If you drained the lake or changed its water level by hand, that place stays dry.
 - **Long rivers after new terrain:** If new terrain removes a long river you placed by hand, the next run puts it back. Its water follows the new ground.
 - **Towns built over a waiting feature:** After new terrain or a heightmap import, a feature you placed by hand waits for the next **Generate features**. If you build a town over its place before that, with **Build towns** or the **Town** tool, the editor removes the waiting feature. It does not come back under the town. A long river goes as a whole.
+- **Features at a tunnel:** If the editor removed a feature under a tunnel entrance, the old ground would block the entrance. So the feature stays when you remove features, generate them again, or plan or build towns. A long river stays as a whole. No town is built on a feature that stays: a planned town there becomes smaller or is left out. The text of the stage says how many features stayed. A feature that is only above the middle of a tunnel does not stay. A tunnel that goes together with its generated road does not keep a feature. New terrain still removes the features on it.
+- **Waiting features at a tunnel:** A feature you placed by hand that waits for the next **Generate features** goes on waiting while a tunnel is in its place. Delete the tunnel and click **Generate features** to put the feature back.
 - **Craters and canyons touching water:** A crater or canyon that touches water fills with water, as in the game.
 - **Sea tiles:** No feature starts in the sea of an island or peninsula.
 - **Heightmap import:** Importing a heightmap clears features and their water. Features you placed by hand wait for the next **Generate features**. See [Terrain and paint tools](tools-terrain-and-paint.md).
