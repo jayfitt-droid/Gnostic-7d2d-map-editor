@@ -31,6 +31,7 @@ public sealed class GeneratePanelState
     public bool ShowTownSpacing { get; set; }
     public IReadOnlyList<PlannedTown> Planned { get; set; } = [];
     public IReadOnlyList<GroupSite> PlannedGroups { get; set; } = [];
+    public string? SteepBanksWarning { get; set; }
 
     public FeatureKind PlaceKind { get; set; } = FeatureKind.Lake;
     public Feature? SelectedFeature { get; set; }

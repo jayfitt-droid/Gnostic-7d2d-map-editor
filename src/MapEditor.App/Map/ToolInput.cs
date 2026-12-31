@@ -143,6 +143,9 @@ public sealed record TownPreview(
     /// <summary>The streets round an organic town's tiles.</summary>
     public IReadOnlyList<IReadOnlyList<Point>> Streets { get; init; } = [];
 
+    /// <summary>The POIs that stay too close to a planned town, at another height (<see cref="PoisBesideTown"/>).</summary>
+    public IReadOnlyList<Rect> TooClose { get; init; } = [];
+
     /// <summary>Planned POI groups, drawn in their real shape.</summary>
     public IReadOnlyList<GroupPreview> Groups { get; init; } = [];
 }

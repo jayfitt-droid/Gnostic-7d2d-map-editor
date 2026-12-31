@@ -20,6 +20,7 @@ public sealed class GenerateToolController
     private readonly MainViewModel _vm;
     private Point? _dragStart;
     private Rect? _drag;
+    private IReadOnlyList<PoiBesideTown> _tooClose = [];
 
     public GenerateToolController(MapView map, MainViewModel vm)
     {
@@ -29,6 +30,9 @@ public sealed class GenerateToolController
     }
 
     public World? World { get; set; }
+
+    /// <summary>The generator stages for the open world and its settings, or null without them.</summary>
+    public Func<World, GeneratorStages?>? Stages { get; set; }
 
 
     /// <summary>The Place features tool was clicked at this world position (metres east, north).</summary>
@@ -106,6 +110,12 @@ public sealed class GenerateToolController
         if (World is null || _vm.SelectedTool != EditorTool.GenerateArea)
             _dragStart = null;
         if (_dragStart is null) _drag = null;
+        // The world doesn't change while an area is dragged. While a stage runs, the last result stays until the edit is done.
+        if (World is null || _dragStart is null && !World.IsHeld)
+        {
+            _tooClose = World is { } edited ? Stages?.Invoke(edited)?.PoisTooClose(G.Planned) ?? [] : [];
+            G.SteepBanksWarning = GenerateSettingsText.PoisBesideTowns(_tooClose, G.Planned.Count);
+        }
         if (World is not { } world)
         {
             _map.TerrainTiles = null;
@@ -127,6 +137,11 @@ public sealed class GenerateToolController
         }
         else
             previews.Add(new TownPreview(Rect.Empty, [], [], [], [], []) { Groups = [.. G.PlannedGroups.Select(s => Preview(world, s))] });
+        if (_tooClose.Count > 0)
+            previews.Add(new TownPreview(Rect.Empty, [], [], [], [], [])
+            {
+                TooClose = [.. _tooClose.Select(p => new Rect(p.Cells.X0, world.Size - p.Cells.Z1, p.Cells.X1 - p.Cells.X0, p.Cells.Z1 - p.Cells.Z0))],
+            });
         if (show)
         {
             Rect? area = !G.WholeMap && G.Area is { } a ? MapRect(world, a) : null;

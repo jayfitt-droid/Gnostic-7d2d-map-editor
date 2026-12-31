@@ -183,6 +183,8 @@ public partial class MainWindow
         // Edits, undo and redo move the history; the document's IsDirty compares it with the save point.
         if (!ReferenceEquals(_vm.Generate.PlannedRoads, _vm.Generate.Settings.RoadPlan))
             _vm.Generate.RefreshHighways();
+        // A POI beside a planned town can have moved.
+        _genTools.Refresh();
         _roadPlanTools.RefreshWarnings();
         UpdateTitle();
         RefreshWorldOverlays();

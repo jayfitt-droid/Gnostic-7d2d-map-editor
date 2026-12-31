@@ -505,7 +505,8 @@ public sealed class TownToolController
     {
         _vm.HasTownPlan = _plan is { Tiles.Count: > 0 };
         _vm.CanCancelTown = _selection is not null || _plan is not null || _drag is not null;
-        ShowTexts();
+        IReadOnlyList<PoiBesideTown> tooClose = World is { } shown && _plan is { } near ? PoisBesideTown.TooClose(shown, _vm.GeneratorPrefabs, [near]) : [];
+        ShowTexts(tooClose);
         if (World is not { } world || (_selection is null && _drag is null))
         {
             _map.TownPreview = null;
@@ -540,7 +541,7 @@ public sealed class TownToolController
         var roads = plan.Roads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
         var off = _offRoads.Select(r => (IReadOnlyList<Point>)r.Points.Select(v => new Point(v.X, world.Size - v.Y)).ToList()).ToList();
         _map.TownPreview = TownPlanPreview.Create(world, _map, _vm.GeneratorPrefabs, plan, plan.Tiles, MapRect(selection))
-            with { Removed = removed, Roads = roads, OffRoads = off, Handles = true };
+            with { Removed = removed, Roads = roads, OffRoads = off, Handles = true, TooClose = [.. tooClose.Select(p => MapRect(p.Cells))] };
     }
 
     private int? Repeats(TownPlan plan) => plan.CountRepeats(_vm.GeneratorPrefabs, plan.Outskirts);
@@ -549,7 +550,7 @@ public sealed class TownToolController
     private bool NoTownship => _selection is not null && !IsDragging && _vm.SelectedTownship is null;
 
     /// <summary>The map card's text and facts, and the warning over the Build button.</summary>
-    private void ShowTexts()
+    private void ShowTexts(IReadOnlyList<PoiBesideTown> tooClose)
     {
         if (_vm.SelectedTool != EditorTool.Town || World is null)
         {
@@ -562,7 +563,8 @@ public sealed class TownToolController
         bool box = _plan is not null || _resize != Edges.None || _selection is not null && _dragStart is null;
         _vm.TownCard = ToolCards.Town(box, _vm.HasTownPlan, (_plan?.Roads.Count ?? 0) + _offRoads.Count > 0);
 
-        var (warning, critical) = _plan is { } planned ? ToolCardText.TownWarning(planned.Tiles.Count, planned.Warnings)
+        var (warning, critical) = _plan is { } planned ? ToolCardText.TownWarning(planned.Tiles.Count,
+                ToolCardText.SteepBanks(tooClose) is { } banks ? [.. planned.Warnings, banks] : planned.Warnings)
             : !NoTownship ? ("", false)
             : (_vm.Prefabs.Count == 0
                 ? "No game data: set the game folder under Edit > Game Folder to plan towns."

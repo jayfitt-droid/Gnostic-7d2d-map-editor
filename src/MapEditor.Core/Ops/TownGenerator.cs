@@ -162,7 +162,9 @@ public sealed class TownPlan
         AvoidRepeats ? RepeatedPois.Count(Prefabs.Concat(outskirts?.Lots.Select(l => l.Poi) ?? []), library) : null;
 
     /// <summary>How far the ground is blended back around each tile (StreetTile.SmoothTownshipTerrain).</summary>
-    public int Blend => Tiles.Count <= 2 ? PrefabPlacer.StreetTileBlend : 110;
+    public int Blend => BlendOf(Tiles.Count);
+
+    internal static int BlendOf(int tiles) => tiles <= 2 ? PrefabPlacer.StreetTileBlend : 110;
 
     public GridRect Bounds => Tiles.Aggregate(GridRect.Empty, (r, t) => r.Union(t.Cells));
 
@@ -1735,20 +1737,38 @@ public static class TownGenerator
                 for (int z = t.Z0; z < t.Z0 + Tile; z++) roads.Row(z).Slice(t.X0, Tile).Clear();
             }
 
-        // The blend leaves existing roads, street tiles, bridges and the ground of tunnels alone.
+        // The blend leaves existing roads, street tiles, bridges, single POIs (#1082) and the ground of tunnels alone.
         var streetTiles = new PrefabPlacer.StreetTileIndex(world, library, plan.BridgeAreas);
-        var tunnelGround = plan.Tunnels.Ground.Count == 0 ? null
-            : new PrefabPlacer.StreetTileIndex(world, library, plan.Tunnels.Ground, protectGroups: false, protectTiles: false);
+        var pois = new PoisBesideTown(world, library, world.Prefabs).StayingBeside(plan).ConvertAll(p => p.Cells);
+        var kept = plan.Tunnels.Ground.Count + pois.Count == 0 ? null
+            : new PrefabPlacer.StreetTileIndex(world, library, [.. plan.Tunnels.Ground, .. pois], protectGroups: false, protectTiles: false);
         int width = changed.X1 - changed.X0;
         var levelled = new BitArray(width * (changed.Z1 - changed.Z0));
         foreach (var t in plan.Tiles)
             PrefabPlacer.Flatten(world, t.Cells, plan.Ground, plan.Blend, session, true, library, null, streetTiles,
-                onLevelled: (x, z) => levelled[x - changed.X0 + (z - changed.Z0) * width] = true, tunnels: tunnelGround);
+                onLevelled: (x, z) => levelled[x - changed.X0 + (z - changed.Z0) * width] = true, tunnels: kept);
+        // The ground of a POI in the slope stays level with the slope when the POI goes later. Not under a road, as in the slope.
+        foreach (var poi in pois) MarkInSlope(poi);
         // Before the link roads: a record must still see that they regraded its ground.
         foreach (var layer in new PoiGroupPlacer(world, library, bridges: bridges).Layers(wilderness).ToArray())
             if (layer.Grounds.Any(ground => GroundRecord.Touches(ground, changed)))
                 layer.Replace([.. layer.Grounds.Select(ground => GroundRecord.PinHeights(world, ground, Levelled))], session);
         world.Prefabs.AddRange(plan.Prefabs);
+
+        void MarkInSlope(GridRect poi)
+        {
+            foreach (var t in plan.Tiles.Select(t => t.Cells))
+            {
+                var near = new GridRect(Math.Max(poi.X0, t.X0 - plan.Blend), Math.Max(poi.Z0, t.Z0 - plan.Blend),
+                    Math.Min(poi.X1, t.X1 + plan.Blend), Math.Min(poi.Z1, t.Z1 + plan.Blend));
+                for (int z = near.Z0; z < near.Z1; z++)
+                    for (int x = near.X0; x < near.X1; x++)
+                    {
+                        int dx = Math.Max(0, Math.Max(t.X0 - x, x - t.X1 + 1)), dz = Math.Max(0, Math.Max(t.Z0 - z, z - t.Z1 + 1));
+                        if (dx * dx + dz * dz < plan.Blend * plan.Blend && !(world.Roads is { } paint && RoadPaint.IsRoad(paint[x, z]))) levelled[x - changed.X0 + (z - changed.Z0) * width] = true;
+                    }
+            }
+        }
 
         bool Levelled(int x, int z) => changed.Contains(x, z) && levelled[x - changed.X0 + (z - changed.Z0) * width];
 

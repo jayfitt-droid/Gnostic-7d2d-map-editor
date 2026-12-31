@@ -257,6 +257,82 @@ public sealed class TownOverPoiTests
         s.AssertSame(pois);
     }
 
+    [Fact]
+    public void A_highway_under_a_poi_beside_the_town_goes_back_when_both_go()
+    {
+        var s = new Site();
+        var original = s.Take();
+        s.Highway(new(480, 120), new(480, 780));
+        // Placed without levelling the ground, so it stands over the road.
+        var shop = new PrefabInstance { Name = Shop.Name, Position = new(s.World.GridToWorld(465), PrefabPlacer.PrefabY(Shop, 50), s.World.GridToWorld(360)) };
+        s.Run("Place", e => { e.TouchList(s.World.Prefabs, p => p.Clone(), GridRect.Empty); s.World.Prefabs.Add(shop); });
+        s.Town(58);
+        var built = s.Take();
+        s.Run("Delete", e => { e.TouchList(s.World.Prefabs, p => p.Clone(), GridRect.Empty); s.World.Prefabs.RemoveAll(p => p.Name == Shop.Name); });
+
+        s.Remove(GeneratorStage.Highways);
+
+        int moved = 0;
+        for (int z = 360; z < 390; z++)
+            for (int x = 465; x < 495; x++)
+            {
+                int i = x + z * Size;
+                if (built.Roads[i] == 0) continue;
+                if (built.Height[i] != original.Height[i]) moved++;
+                Assert.Equal(original.Height[i], s.World.Height.Data[i]);
+            }
+        Assert.True(moved > 0);
+    }
+
+    /// <summary>The build takes the generated POIs down before the towns, so only the others can get a steep bank.</summary>
+    [Fact]
+    public void The_plan_warns_only_about_pois_that_are_there_when_the_towns_are_built()
+    {
+        var s = new Site();
+        s.Poi(465, 310);
+        IReadOnlyList<string> Warned(params TownTile[] tiles)
+        {
+            var plan = new TownPlan { Township = Mixer.Townships.First(t => t.Name == "town"), Ground = 90 };
+            plan.Tiles.AddRange(tiles);
+            return [.. s.Stages.PoisTooClose([new PlannedTown(new TownSite(), plan)]).Select(p => $"{p.Cells.X0}, {p.Cells.Z0}, {p.Gap} m")];
+        }
+
+        Assert.Empty(Warned(Tile));
+
+        var shop = new PrefabInstance { Name = Shop.Name, Position = new(s.World.GridToWorld(465), PrefabPlacer.PrefabY(Shop, 50), s.World.GridToWorld(400)) };
+        s.World.Prefabs.Add(shop);
+        Assert.Equal(["465, 400, 15 m"], Warned(Tile));
+
+        // On a tile, which the build leaves out. The POI then stands beside the other one.
+        shop.Position = shop.Position with { X = s.World.GridToWorld(460) };
+        Assert.Equal(["460, 400, 10 m"], Warned(Tile, new TownTile(3, 2)));
+
+        // Without a tile that another POI is on too, the POI is beside nothing.
+        s.World.Prefabs.Add(new() { Name = Shop.Name, Position = shop.Position with { X = s.World.GridToWorld(320) } });
+        Assert.Empty(Warned(Tile, new TownTile(3, 2)));
+    }
+
+    [Theory]
+    [InlineData(58, false)]
+    [InlineData(58, true)]
+    [InlineData(40, false)]
+    [InlineData(40, true)]
+    public void The_level_ground_of_a_poi_beside_a_higher_or_lower_town_stays_with_the_slope_when_the_poi_goes(int level, bool deleted)
+    {
+        var s = new Site();
+        var original = s.Take();
+        s.Poi(465, 360);
+        var pois = s.Take();
+        s.Town(level);
+        var built = s.Take();
+        for (int z = 360; z < 390; z++)
+            for (int x = 465; x < 495; x++) Assert.Equal(pois.Height[x + z * Size], built.Height[x + z * Size]);
+        if (deleted) s.DeleteTown();
+
+        s.Remove(GeneratorStage.Wilderness);
+        s.AssertTownStaysAndTheRestGoesBack(built, original);
+    }
+
     [Theory]
     [InlineData(40)]
     [InlineData(41)]

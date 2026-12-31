@@ -23,13 +23,16 @@ public sealed class TownsDraft
     private readonly IReadOnlyList<PrefabInstance> _groups;
     private readonly TunnelRoom? _tunnels;
     private readonly Func<int, int, bool>? _usable;
+    private readonly IReadOnlySet<PrefabInstance>? _leaving;
     private readonly GroundCopy _ground;
 
     /// <param name="groups">The prefabs of the POI groups planned with the towns.</param>
     /// <param name="usable">Which cells of a town's land it can still use, or null for all.</param>
+    /// <param name="leaving">The prefabs in the world that a build takes down first.</param>
     internal TownsDraft(World world, GeneratorData data, IReadOnlyList<PlannedTown> towns, IReadOnlyList<PrefabInstance> groups,
-        TunnelRoom? tunnels = null, Func<int, int, bool>? usable = null)
+        TunnelRoom? tunnels = null, Func<int, int, bool>? usable = null, IReadOnlySet<PrefabInstance>? leaving = null)
     {
+        _leaving = leaving;
         _data = data;
         _towns = towns;
         _groups = groups;
@@ -57,6 +60,7 @@ public sealed class TownsDraft
 
     private void Plan(World world, EditSession session, IProgress<(PlannedTown Town, OutskirtPlan Outskirts)> planned, CancellationToken cancel)
     {
+        if (_leaving is { Count: > 0 }) world.Prefabs.RemoveAll(_leaving.Contains);
         world.Prefabs.AddRange(_groups);
         foreach (var town in _towns)
         {

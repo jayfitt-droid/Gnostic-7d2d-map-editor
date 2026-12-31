@@ -102,6 +102,23 @@ public static class ToolCardText
         return (all.Length == 0 ? "" : char.ToUpperInvariant(all[0]) + all[1..], false);
     }
 
+    /// <summary>How many POIs <see cref="SteepBanks"/> names.</summary>
+    private const int NamedPois = 3;
+
+    /// <summary>
+    /// The POIs that get a steep bank when the planned towns are built, without a full stop, for <see cref="TownWarning"/>. Null for none.
+    /// </summary>
+    public static string? SteepBanks(IReadOnlyList<PoiBesideTown> pois, int towns = 1)
+    {
+        if (pois.Count == 0) return null;
+        string named = string.Join(", ", pois.Take(NamedPois).Select(p =>
+            $"{p.Name} ({(int)MathF.Round(p.Gap)} m away, {Math.Abs(p.Rise)} m {(p.Rise > 0 ? "higher" : "lower")})"));
+        if (pois.Count > NamedPois) named += $" and {pois.Count - NamedPois:N0} more";
+        string town = towns == 1 ? "the town" : "a town";
+        return pois.Count == 1 ? $"1 POI is close to {town} at a different height, so a steep bank will form beside it: {named}"
+            : $"{pois.Count:N0} POIs are close to {town} at a different height, so a steep bank will form beside them: {named}";
+    }
+
     public static string MountainRangeRoadWarning(int roads) => roads switch
     {
         0 => "",
