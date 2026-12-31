@@ -126,13 +126,13 @@ public static class ToolCardText
             ? new("Rebuild the bridge?", "It's built again where it is, with new ramps.")
             {
                 BoxTitle = "A deck height that you set is lost.",
-                Box = "The height is worked out again from the ground. If the bridge no longer fits, it's removed." + plan,
+                Box = "The height is worked out again from the ground. The bridge keeps its height where a tunnel leaves no other room. If the bridge no longer fits, it's removed." + plan,
                 Body = "Ctrl+Z undoes all of this.",
             }
             : new($"Rebuild all {bridges} bridges?", "Each bridge is built again where it is, with new ramps.")
             {
                 BoxTitle = "Deck heights that you set are lost.",
-                Box = "The heights are worked out again from the ground. A bridge that no longer fits is removed." + plan,
+                Box = "The heights are worked out again from the ground. A bridge keeps its height where a tunnel leaves no other room. A bridge that no longer fits is removed." + plan,
                 Body = "Ctrl+Z undoes all of this.",
             };
     }

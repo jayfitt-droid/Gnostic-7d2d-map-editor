@@ -39,14 +39,15 @@ public sealed class TunnelNearbyTests
     private static CancellationToken Cancel => TestContext.Current.CancellationToken;
     private static BridgeKit Kit => BridgeKit.From(Library)!;
 
-    /// <summary>A road north through a mountain from west to east, or through a hill of its own.</summary>
-    private TunnelRoad Mountain(bool wide = true, float relief = 0)
+    /// <summary>A road north through a mountain from west to east, or through a hill of its own. Without the ridges there is only the relief.</summary>
+    private TunnelRoad Mountain(bool wide = true, float relief = 0, bool ridges = true)
     {
         _world.Biomes = new IndexedLayer(new Grid<byte>(Size / 8, Size / 8), [BiomeLayout.ForestColor]);
         for (int z = 0; z < Size; z++)
             for (int x = 0; x < Size; x++)
             {
                 float ridge = Math.Clamp(Math.Min(z - 440, 610 - z), 0, 40);
+                if (!ridges) ridge = 0;
                 if (!wide) ridge = Math.Min(ridge, Math.Max(0, (75 - Math.Abs(x - 512)) * 0.7f));
                 _world.Height[x, z] = TerrainBrush.ToRaw(Base + ridge + relief * MathF.Sin(x / 45f) * MathF.Sin(z / 38f));
             }
@@ -105,7 +106,7 @@ public sealed class TunnelNearbyTests
             var line = alongZ ? new BridgeLine(true, 512 + away, random.Next(230, 720), pieces)
                 : new BridgeLine(false, random.Next(230, 800), away > 0 ? 512 + away : 512 + away - pieces * BridgeOp.Piece, pieces);
             var bare = t._world.Height.Clone();
-            int y = BridgeTool.AutoY(t._world, line) + random.Next(0, 3);
+            int y = Math.Max(1, BridgeTool.AutoY(t._world, line) + random.Next(-8, 21));
             var bridge = BridgeTool.Add(t._world, Kit, t._bridges, line, y, t.Session());
             // A dam across the road is a second stretch to go under.
             var plans = TunnelTool.Plan(t._world, Library, [], road, t._bridges);
@@ -135,6 +136,118 @@ public sealed class TunnelNearbyTests
 
         static bool Differ(Grid<ushort> a, Grid<ushort> b, IReadOnlyList<GridRect> areas) => areas.Any(r =>
             Enumerable.Range(r.Z0, r.Z1 - r.Z0).Any(z => !a.Row(z)[r.X0..r.X1].SequenceEqual(b.Row(z)[r.X0..r.X1])));
+    }
+
+    /// <summary>
+    /// Where a tunnel leaves no room for today's height and ramps, a bridge that is built again keeps its own, and its banks leave the
+    /// tunnel's ground as it is (#1050).
+    /// </summary>
+    [Theory]
+    [InlineData("higher deck", false, false)]
+    [InlineData("higher deck", true, false)]
+    [InlineData("higher deck", false, true)]
+    [InlineData("end of the bank", false, false)]
+    [InlineData("end of the bank", true, false)]
+    [InlineData("mountain range", false, false)]
+    [InlineData("mountain range", true, false)]
+    public void A_bridge_beside_a_tunnel_keeps_its_height_where_a_new_one_does_not_fit(string scene, bool byStage, bool oldProject)
+    {
+        // Today's height is 47 m in the first scene. In the others it is the same, and only the last metre of a bank is in the way.
+        var (line, y) = scene switch
+        {
+            "higher deck" => (new BridgeLine(true, 457, 456, 5), 46),
+            "end of the bank" => (new BridgeLine(true, 457, 473, 7), 47),
+            _ => (new BridgeLine(true, 558, 682, 7), 29),
+        };
+        bool range = scene == "mountain range";
+        var road = Mountain(wide: false, relief: scene == "higher deck" ? 1 : 2, ridges: !range);
+        if (range) PaintRoad(road);
+        var bare = _world.Height.Clone();
+        var bridge = BridgeTool.Add(_world, Kit, _bridges, line, y, Session());
+        var (start, end) = (bridge.StartRampLength, bridge.EndRampLength);
+        if (range) BuildRange();
+        else Build(road);
+        if (oldProject) (bridge.StartRampLength, bridge.EndRampLength) = (null, null);
+        _settings.Wilderness.CountScale = 0;
+        var ground = TunnelBuffer.GroundOf(_tunnels);
+        var before = _world.Height.Clone();
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        // What is left without a rebuild. The range's mountain stays.
+        Grid<ushort>[] gone = [Gone(bridgeFirst: true), Gone(bridgeFirst: false)];
+        if (!range) Assert.All(gone, g => Assert.Equal(bare.Data, g.Data));
+
+        Assert.True(edits.Run(_world, "Rebuild", s =>
+        {
+            if (byStage) Assert.Equal((1, 0), Stages(_tunnels).Wilderness(s, cancel: Cancel).Changes is var c ? (c.BridgesRebuilt, c.BridgesDropped) : default);
+            else Assert.Equal((1, 0), BridgeTool.RebuildEvery(_world, Kit, _bridges, s, tunnels: _tunnels));
+        }));
+        var built = Assert.Single(_bridges);
+        Assert.NotSame(bridge, built);
+        Assert.Equal((line, y, start, end), (built.Where, built.Y, built.StartRampLength, built.EndRampLength));
+        AssertSame(before, _world, ground);
+
+        Assert.Equal(gone[0].Data, Gone(bridgeFirst: true).Data);
+        Assert.Equal(gone[1].Data, Gone(bridgeFirst: false).Data);
+        undo.Undo();
+        Assert.Equal(before.Data, _world.Height.Data);
+        Assert.Equal((y, oldProject ? null : start), (Assert.Single(_bridges).Y, _bridges[0].StartRampLength));
+
+        Grid<ushort> Gone(bool bridgeFirst)
+        {
+            Assert.True(edits.Run(_world, "Remove both", s =>
+            {
+                if (bridgeFirst) BridgeTool.Remove(_world, _bridges, _bridges[0], s, Library, tunnels: _tunnels);
+                if (bridgeFirst) AssertSame(before, _world, ground);
+                while (_tunnels.Count > 0) TunnelTakeDown.RemoveToSolidGround(_world, Library, _tunnels, _tunnels[0], s, _bridges);
+                if (!bridgeFirst) BridgeTool.Remove(_world, _bridges, _bridges[0], s, Library, tunnels: _tunnels);
+            }));
+            var left = _world.Height.Clone();
+            undo.Undo();
+            return left;
+        }
+    }
+
+    [Fact]
+    public void A_ramp_that_keeps_its_length_beside_a_tunnel_still_stops_at_a_prefab()
+    {
+        var road = Mountain(wide: false, relief: 1);
+        _world.Prefabs.Add(new() { Name = Shop.Name, Position = new(_world.GridToWorld(445), 40, _world.GridToWorld(541)) });
+        BridgeTool.Add(_world, Kit, _bridges, new(true, 457, 456, 5), 46, Session());
+        Assert.Equal(40, _bridges[0].EndRampLength);
+        Build(road);
+        var before = _world.Height.Clone();
+        Assert.Equal((1, 0), BridgeTool.RebuildEvery(_world, Kit, _bridges, Session(), tunnels: _tunnels));
+        Assert.Equal((46, 40), (_bridges[0].Y, _bridges[0].EndRampLength));
+        Assert.Equal(before.Data, _world.Height.Data);
+    }
+
+    [Fact]
+    public void A_bridge_that_fits_beside_a_tunnel_gets_todays_height()
+    {
+        Build(Mountain());
+        var line = new BridgeLine(true, 700, 250, 4);
+        int y = BridgeTool.AutoY(_world, line);
+        BridgeTool.Add(_world, Kit, _bridges, line, y + 6, Session(), tunnels: _tunnels);
+        Assert.Equal((1, 0), BridgeTool.RebuildEvery(_world, Kit, _bridges, Session(), tunnels: _tunnels));
+        Assert.Equal(y, _bridges[0].Y);
+    }
+
+    private void PaintRoad(TunnelRoad road)
+    {
+        foreach (var (x, z, _) in new TunnelField(new TunnelLine([road.Points[0] with { Z = 60 }, road.Points[^1] with { Z = 960 }]), 4.5).Cells())
+            _world.Roads![x, z] = (byte)RoadType.Asphalt;
+    }
+
+    /// <summary>A mountain range across the painted road, with a tunnel for it.</summary>
+    private void BuildRange()
+    {
+        var outline = Assert.IsType<MountainRange.Outline>(MountainRange.MeasureOutline(Size, [(200, 330), (820, 330), (820, 690), (200, 690)], Cancel));
+        var delta = MountainRange.Plan(outline, new(MountainRangeType.Highland, Height: 60, SlopeWidth: 60, RoadSideSlope: 33), Cancel);
+        var range = new MountainRangeTunnels(_world, Library, MountainRange.Protect(_world, Library, outline, cancel: Cancel),
+            CrossingRoads.Find(_world, outline, Cancel), _tunnels, _bridges, []).Plan(delta, Cancel);
+        Assert.NotEmpty(range.Tunnels);
+        range.Apply(_world, _tunnels, Session());
     }
 
     /// <summary>
