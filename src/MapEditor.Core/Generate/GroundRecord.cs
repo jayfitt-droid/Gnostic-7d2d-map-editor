@@ -584,6 +584,15 @@ internal static class GroundRecord
         return newer > older;
     }
 
+    /// <summary>The heights that <paramref name="records"/>, given in the order they were made, left in <paramref name="areas"/>, by x + z * the world's size.</summary>
+    internal static Dictionary<int, int> HeightsOver(IEnumerable<byte[]> records, IReadOnlyList<GridRect> areas, int size)
+    {
+        var left = new Dictionary<int, int>();
+        foreach (var record in records.Where(g => g.Length > 0))
+            foreach (var (key, height) in HeightsIn(record, areas, size)) left[key] = height.After;
+        return left;
+    }
+
     /// <summary>The heights of <paramref name="cells"/> (x + z * the world's size) as <see cref="Restore"/> would leave them for these records, given newest first.</summary>
     internal static Dictionary<int, ushort> HeightsWithout(World world, IEnumerable<byte[]> records, IEnumerable<int> cells)
     {
@@ -658,7 +667,7 @@ internal static class GroundRecord
                     for (int x = x0; x < rect.X1; x++)
                     {
                         int delta = ReadValue(r, kind);
-                        if (Keep(x, z))
+                        if (Keep(x, z) || heightStays?.Contains(x + z * world.Size) == true)
                         {
                             kept?.Fix(x, z, row[x], stays: true);
                             continue;

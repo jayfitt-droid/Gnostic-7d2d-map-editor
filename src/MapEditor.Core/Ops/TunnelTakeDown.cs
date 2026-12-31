@@ -450,10 +450,14 @@ public static class TunnelTakeDown
 
 /// <summary>
 /// The tunnels that stay while something older under their approaches comes down, such as a road that crossed there. The tunnel's record
-/// takes over the ground from before it, so that deleting the tunnel later puts back that ground.
+/// takes over the ground from before it, so that deleting the tunnel later puts back that ground. Where a mountain was raised between the
+/// two, the record stays as it is.
 /// </summary>
 internal sealed class StandingTunnels(World world, List<PlacedTunnel>? tunnels, EditSession session)
 {
+    /// <summary>An approach is the older road's ground too where their heights differ by less than this, in metres.</summary>
+    private const double SameGround = 0.5;
+
     /// <summary>Call it before the older <paramref name="grounds"/> are restored. Returns the cells (x + z * the world's size) that keep their height.</summary>
     internal HashSet<int> HandOn(IReadOnlyList<byte[]> grounds)
     {
@@ -465,9 +469,23 @@ internal sealed class StandingTunnels(World world, List<PlacedTunnel>? tunnels, 
         List<byte[]> heights = [.. grounds.Select(g => GroundRecord.WriteRuns(GroundRecord.ReadRuns(g).Where(r => r.Kind == 4)))];
         List<List<byte[]>> records = [.. over.Select(t => t.Grounds.Take(2).ToList())];
         var kept = GroundRecord.HandOn(world, heights, records);
-        if (kept.Cells.Count == 0) return [];
-        session.TouchList(tunnels, t => t.Clone(), GridRect.Empty);
-        foreach (var (tunnel, changed) in over.Zip(records)) tunnel.Grounds = [.. changed, .. tunnel.Grounds.Skip(2)];
+        if (kept.Cells.Count > 0)
+        {
+            session.TouchList(tunnels, t => t.Clone(), GridRect.Empty);
+            foreach (var (tunnel, changed) in over.Zip(records)) tunnel.Grounds = [.. changed, .. tunnel.Grounds.Skip(2)];
+        }
+        // An approach can have the older road's height by chance. That is the tunnel's ground all the same, and the tunnel only
+        // puts back what is still as it left it.
+        GridRect[] approaches = [.. records.SelectMany(r => r).Where(g => g.Length > 0).Select(GroundRecord.BoundsOf)];
+        var older = GroundRecord.HeightsOver(grounds, approaches, world.Size);
+        foreach (var run in records.SelectMany(r => r).SelectMany(GroundRecord.ReadRuns).Where(r => r.Kind == 4))
+            for (int i = 0; i < run.Count; i++)
+            {
+                int key = run.X0 + i + run.Z * world.Size, height = run.Values[2 * i + 1];
+                // A road far above or below has nothing to do with the tunnel's, so the paint here isn't its paint.
+                bool isApart = older.TryGetValue(key, out int left) && Math.Abs(left - height) > SameGround * 257;
+                if (!isApart && world.Height.Data[key] == height) kept.Cells.Add(key);
+            }
         return kept.Cells;
     }
 }
