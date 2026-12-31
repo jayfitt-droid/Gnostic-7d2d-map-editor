@@ -380,15 +380,33 @@ public static class TownGenerator
         }
         // Link roads keep clear of every prefab that stays, other towns' street tiles included.
         var removed = plan.Removed.ToHashSet();
+        var standing = footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).Concat(tunnelAreas);
+        var reach = TownBuffer(plan.Bounds);
+        List<GridRect>? nearby = null;
         var roads = options.ConnectRoads ? RoadPixels(world, plan, town) : [];
-        OpenGateways(plan, town, roads);
-        if (options.Organic) OpenOuterEdges(plan, town, world, clamped.Contains);
         // Tiles are picked before the link roads are routed, so a road can take the width of the street it leaves.
-        new Filler(world, library, mixer, biomes, plan, options).Fill();
-        if (options.ConnectRoads)
-            PlanLinks(world, library, plan, town, township, options, roads,
-                footprints.Where(f => !removed.Contains(f.Prefab)).Select(f => f.Rect).Concat(groupSites.Areas).Concat(tunnelAreas).ToList());
+        OpenAndFill(world, library, mixer, biomes, plan, town, options, roads, clamped.Contains, RoadCan, OtherTowns);
+        if (options.ConnectRoads) PlanLinks(world, library, plan, town, township, options, roads, standing.ToList());
         return plan;
+
+        // The rule of TownCells.IsOpen, on this town's own grid, which can be off the world's. What stands in the way is
+        // measured in metres, over the width of a road.
+        bool RoadCan(int x, int z)
+        {
+            var road = new GridRect(x - 10, z - 10, x + 11, z + 11);
+            nearby ??= standing.Concat(bridgeAreas).Where(r => Overlaps(r, reach)).ToList();
+            if (nearby.Any(r => Overlaps(r, road))) return false;
+            var cell = CellRect(((int)MathF.Floor((x - clamped.X0) / (float)Tile), (int)MathF.Floor((z - clamped.Z0) / (float)Tile)));
+            return !TownCells.HasRadiation(world, cell)
+                && !TownCells.Steep(world, Math.Clamp(cell.X0 + 75, 0, world.Size - 1), Math.Clamp(cell.Z0 + 75, 0, world.Size - 1));
+        }
+
+        // The towns in the world, without those that this one replaces.
+        IEnumerable<Vector2> OtherTowns()
+        {
+            var gone = footprints.Where(f => removed.Contains(f.Prefab)).Select(f => f.Rect).ToHashSet();
+            return HighwayStage.ReadTowns(world, library, mixer, []).Where(t => !t.Tiles.All(s => gone.Contains(s.Rect))).Select(t => t.Centre);
+        }
     }
 
     /// <summary>
@@ -412,14 +430,8 @@ public static class TownGenerator
         var town = LayOut(plan, mixer, usable, options.Township, options.Seed, world, core, options.NoOutskirts || options.Organic, biomes);
         if (plan.Tiles.Count == 0) return plan;
         if (plan.Ground == 0) plan.Ground = TownGround(world, CentreTile(plan.Tiles));
-        OpenGatewayStreets(plan, []);
-        if (OpenExits(town, plan.Tiles).Count > 0) FillEmptyExits(plan);
-        if (options.Organic) OpenOuterEdges(plan, town, world, (x, z) => usable.Contains((x / Tile, z / Tile)));
-        var filler = new Filler(world, library, mixer, biomes, plan, options);
-        if (OpenExits(town, plan.Tiles).Count == 0)
-            OpenOneEdge(plan, town, world, filler, (x, z) => (roadCan ?? usable.Contains)((x / Tile, z / Tile)), [.. otherTowns?.Invoke() ?? []]);
-        FillEmptyExits(plan);
-        filler.Fill();
+        OpenAndFill(world, library, mixer, biomes, plan, town, options, [], (x, z) => usable.Contains((x / Tile, z / Tile)),
+            (x, z) => (roadCan ?? usable.Contains)((x / Tile, z / Tile)), () => otherTowns?.Invoke() ?? []);
         return plan;
     }
 
@@ -863,28 +875,39 @@ public static class TownGenerator
     // ---- roads ---------------------------------------------------------------
 
     /// <summary>
-    /// Opens the town to the outside: gateways get the exit facing away from town. A town without gateways opens
-    /// the edge nearest a road.
+    /// Opens the town to the outside and fills it: gateways get the exit facing away from town, and a town without an open
+    /// exit opens the edge nearest a road. A town that still has none opens a side that a road can reach (#1056, #1063).
     /// </summary>
-    private static void OpenGateways(TownPlan plan, Dictionary<(int, int), TownTile> town, List<Vector2> roads)
+    /// <param name="roads">The road pixels round the town, or none to not look for a road.</param>
+    /// <param name="outskirts">Where the streets out of an organic town's core can go.</param>
+    /// <param name="roadCan">Whether a road can cross a point outside the town, apart from water there.</param>
+    /// <param name="otherTowns">The middles of the other towns, which are read only for a town without an open street.</param>
+    private static void OpenAndFill(World world, PrefabLibrary library, RwgMixer mixer, BiomeTable biomes, TownPlan plan,
+        Dictionary<(int, int), TownTile> town, TownOptions options, List<Vector2> roads, Func<int, int, bool> outskirts,
+        Func<int, int, bool> roadCan, Func<IEnumerable<Vector2>> otherTowns)
     {
         OpenGatewayStreets(plan, roads);
-        var open = OpenExits(town, plan.Tiles);
-        if (open.Count == 0)
-        {
-            // No gateway: open the outer edge nearest a road, or the south edge of the first tile.
-            (TownTile Tile, int Dir, float Distance)? best = null;
-            foreach (var t in plan.Tiles)
-                for (int dir = 0; dir < 4; dir++)
-                {
-                    if (Neighbour(town, t, dir) is not null) continue;
-                    float d = Nearest(roads, t.ExitPoint(dir), Outward(dir)) is { } p ? Vector2.Distance(p, t.ExitPoint(dir)) : float.MaxValue;
-                    if (best is null || d < best.Value.Distance) best = (t, dir, d);
-                }
-            if (best is { } b && (b.Distance < float.MaxValue || plan.Tiles.Any(t => t.Exits == 0)))
-                b.Tile.Exits |= 1 << b.Dir;
-        }
+        if (OpenExits(town, plan.Tiles).Count == 0) OpenNearestRoad(plan, town, roads);
+        if (OpenExits(town, plan.Tiles).Count > 0) FillEmptyExits(plan);
+        if (options.Organic) OpenOuterEdges(plan, town, world, outskirts);
+        var filler = new Filler(world, library, mixer, biomes, plan, options);
+        if (OpenExits(town, plan.Tiles).Count == 0) OpenOneEdge(plan, town, world, filler, roadCan, [.. otherTowns()]);
         FillEmptyExits(plan);
+        filler.Fill();
+    }
+
+    /// <summary>Opens the outer edge nearest a road that lies ahead of it, if there is one.</summary>
+    private static void OpenNearestRoad(TownPlan plan, Dictionary<(int, int), TownTile> town, List<Vector2> roads)
+    {
+        (TownTile Tile, int Dir, float Distance)? best = null;
+        foreach (var t in plan.Tiles)
+            for (int dir = 0; dir < 4; dir++)
+            {
+                if (Neighbour(town, t, dir) is not null || Nearest(roads, t.ExitPoint(dir), Outward(dir)) is not { } p) continue;
+                float d = Vector2.Distance(p, t.ExitPoint(dir));
+                if (best is null || d < best.Value.Distance) best = (t, dir, d);
+            }
+        if (best is { } b) b.Tile.Exits |= 1 << b.Dir;
     }
 
     /// <summary>Gives a street to each tile that has none, as every street tile has one.</summary>
