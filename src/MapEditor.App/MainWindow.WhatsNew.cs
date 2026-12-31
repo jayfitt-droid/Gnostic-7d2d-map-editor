@@ -10,20 +10,16 @@ public partial class MainWindow
 
     private void ShowWhatsNew()
     {
-        WhatsNewDialog dialog;
         try
         {
-            dialog = new WhatsNewDialog(_vm.IsModernTheme, () => BackupCommand.CanExecute(null, this),
-                MarkWhatsNewSeen, OpenReleaseNotes) { Owner = this };
+            var dialog = new WhatsNewDialog(_vm.IsModernTheme, MarkWhatsNewSeen, OpenReleaseNotes) { Owner = this };
             _tipsOrNewsOpened = true;
             dialog.ShowDialog();
         }
         catch (Exception ex) when (ex is not OutOfMemoryException)
         {
             ReportWhatsNewError(ex);
-            return;
         }
-        if (dialog.BackUpRequested) BackupCommand.Execute(null, this);
     }
 
     private void ReportWhatsNewError(Exception ex)

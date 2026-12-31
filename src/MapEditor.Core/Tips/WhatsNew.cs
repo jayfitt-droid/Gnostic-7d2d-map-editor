@@ -1,11 +1,9 @@
 namespace MapEditor.Core.Tips;
 
-public enum WhatsNewPicture { OrganicTown, CameraPaths, WorldBackup }
-
-public enum WhatsNewLink { None, BackUpWorld }
+public enum WhatsNewPicture { MountainTunnel, KeepAreas, RepeatPois }
 
 /// <summary>One new feature. The body uses the markup of <see cref="StartupTips.Parse"/>, without key caps.</summary>
-public sealed record WhatsNewCard(string Title, string Body, WhatsNewPicture Picture, WhatsNewLink Link = WhatsNewLink.None);
+public sealed record WhatsNewCard(string Title, string Body, WhatsNewPicture Picture);
 
 public enum StartupDialog { None, WhatsNew, QuickTip }
 
@@ -13,13 +11,13 @@ public enum StartupDialog { None, WhatsNew, QuickTip }
 public static class WhatsNew
 {
     /// <summary>Raise this by one when the cards change, so the dialog shows once again. Never lower it.</summary>
-    public const int Edition = 2;
+    public const int Edition = 3;
 
     public static IReadOnlyList<WhatsNewCard> Cards { get; } = Array.AsReadOnly<WhatsNewCard>(
     [
-        new("Build organic towns", "In the **Town** tool, set **Township** to **Organic town**. Curved streets and more POIs surround a small centre of street tiles.", WhatsNewPicture.OrganicTown),
-        new("Keep several camera paths", "In the **Camera path** tool, click **New** to add a path. Each path has its own points, height and speed.", WhatsNewPicture.CameraPaths),
-        new("Back up and restore worlds", "Open **File › Back Up World...** to back up a world with or without its saves. Restore it from the same window.", WhatsNewPicture.WorldBackup, WhatsNewLink.BackUpWorld),
+        new("Tunnels through mountains", "In the **Mountain range** tool, trace over a built road and choose **Make a tunnel**. The road goes through the mountain.", WhatsNewPicture.MountainTunnel),
+        new("Keep the areas you like", "In the **Generate** panel, draw **Keep areas**. No stage changes the ground, towns or roads in them.", WhatsNewPicture.KeepAreas),
+        new("Fewer repeat POIs", "Turn on **Avoid repeat POIs** in the **Town** tool. **Layers › Repeat POIs** marks the copies on the map.", WhatsNewPicture.RepeatPois),
     ]);
 
     /// <summary>What to show on the start screen. New cards go before the quick tip, which waits for the next start.</summary>

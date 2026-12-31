@@ -41,12 +41,4 @@ public sealed class WhatsNewTests
             Assert.DoesNotMatch(@"[{}*]", body);
         }
     }
-
-    [Fact]
-    public void OnlyTheBackupCardOpensBackUpWorld()
-    {
-        var card = Assert.Single(WhatsNew.Cards, card => card.Link != WhatsNewLink.None);
-        Assert.Equal(WhatsNewPicture.WorldBackup, card.Picture);
-        Assert.Equal(WhatsNewLink.BackUpWorld, card.Link);
-    }
 }
