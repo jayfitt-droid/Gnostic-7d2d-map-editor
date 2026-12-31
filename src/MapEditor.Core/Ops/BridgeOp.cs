@@ -76,16 +76,22 @@ public sealed record BridgePlan(BridgeKit Kit, bool AlongZ, int Line, int Start,
     }
 
     /// <summary>The ground under each row of pillars, in grid metres.</summary>
-    public IEnumerable<GridRect> Piers()
+    public IEnumerable<GridRect> Piers() => Piers(AlongZ, Line, Start, Pieces);
+
+    private static IEnumerable<GridRect> Piers(bool alongZ, int line, int start, int pieces)
     {
-        for (int i = 0; i < Pieces; i++)
+        for (int i = 0; i < pieces; i++)
         {
-            int along = Start + i * BridgeOp.Piece + BridgeOp.PierRow;
-            yield return AlongZ
-                ? new GridRect(Line - BridgeOp.Width / 2, along - 1, Line + BridgeOp.Width / 2, along + 2)
-                : new GridRect(along - 1, Line - BridgeOp.Width / 2, along + 2, Line + BridgeOp.Width / 2);
+            int along = start + i * BridgeOp.Piece + BridgeOp.PierRow;
+            yield return alongZ
+                ? new GridRect(line - BridgeOp.Width / 2, along - 1, line + BridgeOp.Width / 2, along + 2)
+                : new GridRect(along - 1, line - BridgeOp.Width / 2, along + 2, line + BridgeOp.Width / 2);
         }
     }
+
+    /// <summary>The same with the ground round it that <see cref="BridgeOp.Build"/> can raise, which is wider than the deck.</summary>
+    internal static IEnumerable<GridRect> Footings(bool alongZ, int line, int start, int pieces) =>
+        Piers(alongZ, line, start, pieces).Select(BridgeOp.Footing);
 }
 
 /// <summary>
@@ -130,6 +136,11 @@ public static class BridgeOp
     /// <summary>The row of pillars in each section, metres from its start.</summary>
     internal const int PierRow = 4;
 
+    /// <summary>How far the raised ground round a row of pillars goes, in metres.</summary>
+    private const int Skirt = 6;
+
+    internal static GridRect Footing(GridRect pier) => new(pier.X0 - Skirt, pier.Z0 - Skirt, pier.X1 + Skirt, pier.Z1 + Skirt);
+
     /// <summary>
     /// Places a bridge's sections and raises footings under its pillars where the sea floor is below them, so the
     /// pillars stand on the ground and the water stays open between them. Returns its record for taking it down.
@@ -138,13 +149,12 @@ public static class BridgeOp
     {
         var sites = PlacedGroupSites.Read(world, plan.Kit.Library);
         if (sites.Overlaps(plan.Rect)) throw new EditRefusedException("The bridge would overlap a placed POI group. Place it somewhere else, or move the group.");
-        const int Skirt = 6;
         var piers = plan.Piers().ToList();
-        var ground = GroundRecord.Capture(world, piers.Select(r => new GridRect(r.X0 - Skirt - 1, r.Z0 - Skirt - 1, r.X1 + Skirt + 1, r.Z1 + Skirt + 1)), () =>
+        var ground = GroundRecord.Capture(world, piers.Select(Footing).Select(r => new GridRect(r.X0 - 1, r.Z0 - 1, r.X1 + 1, r.Z1 + 1)), () =>
         {
             foreach (var pier in piers)
             {
-                var area = new GridRect(pier.X0 - Skirt, pier.Z0 - Skirt, pier.X1 + Skirt, pier.Z1 + Skirt).Clamp(world.Size, world.Size);
+                var area = Footing(pier).Clamp(world.Size, world.Size);
                 if (area.IsEmpty) continue;
                 session.Touch(world.Height, area);
                 for (int z = area.Z0; z < area.Z1; z++)

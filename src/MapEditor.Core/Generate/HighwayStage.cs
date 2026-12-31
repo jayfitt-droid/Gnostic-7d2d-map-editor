@@ -854,6 +854,13 @@ public static partial class HighwayStage
                 }
         }
 
+        /// <summary>
+        /// Whether a new road can go into a plan: <see cref="ClearsStreets"/>, and the check that <see cref="KeepRoadsOffAreas"/> does before the
+        /// plan is built.
+        /// </summary>
+        internal bool IsClear(List<Vector2> line, bool country, Exit? from, Exit? to) => ClearsStreets(line, country, from, to)
+            && (_kept is null || !CrossesArea(line, country ? CountryRadius : HighwayRadius, from, to, _kept));
+
         /// <summary>Checks the drawn segments, since smoothing can move a route inside the clearance of its path cells.</summary>
         /// <param name="acrossGap">For <see cref="AcrossGap"/>, which stays out of the Keep areas itself.</param>
         public bool ClearsStreets(List<Vector2> line, bool country, Exit? from, Exit? to, bool acrossGap = false)
@@ -1279,10 +1286,10 @@ public static partial class HighwayStage
             var type = country ? RoadType.Gravel : RoadType.Asphalt;
             if (round) RoundOffCorners(points, country);
             var line = RoadOp.Centreline(points, round ? RoadOp.CornerRounding(type) : Step);
-            if (grid.ClearsStreets(line, country, from, exit)) return new RoadRoute(points, line, route, length, from, exit);
+            if (grid.IsClear(line, country, from, exit)) return new RoadRoute(points, line, route, length, from, exit);
             if (round) return null;
             line = RoadOp.Centreline(points, 0);
-            return grid.ClearsStreets(line, country, from, exit) ? new RoadRoute(points, line, route, length, from, exit) : null;
+            return grid.IsClear(line, country, from, exit) ? new RoadRoute(points, line, route, length, from, exit) : null;
         }
     }
 
@@ -1800,6 +1807,8 @@ public static partial class HighwayStage
             return new(options.Seed, options.DeckWrecks, [], [], [.. notes]);
         }
         grid = CreatePlanGrid(world, library, options, RoundOutskirts(towns, keepClear), kept: kept?.Region, towns: towns);
+        // After the grid, which closes the ends of kept roads that have no room for a straight lead.
+        if (kept is not null) OpenExitsAtGaps(pinned, exits, kept.Region);
         var kit = options.Bridges ? BridgeKit.From(library) : null;
         if (options.Bridges && kit is null)
             notes.Add($"No bridges: the game's {BridgeTile} and {BridgeEnd} prefabs weren't found. Check the game folder.");

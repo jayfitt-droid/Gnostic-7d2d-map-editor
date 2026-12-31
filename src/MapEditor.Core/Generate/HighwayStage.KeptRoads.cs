@@ -35,6 +35,9 @@ public static partial class HighwayStage
     /// <summary>The longest straight lead out of an exit, in metres.</summary>
     private const int LongestLead = 100;
 
+    /// <summary>The metres at the end of a road where its middle can still lie in a Keep area, as the end of a kept road does.</summary>
+    private const int FirstMetres = 2;
+
     /// <summary>
     /// The towns, with the exits closed that a Keep area is in front of, then the kept roads that new ones can join at the edge or that
     /// join the kept towns to each other. The one source for the ends of kept roads. An end lies at the same point each time it is
@@ -108,9 +111,31 @@ public static partial class HighwayStage
 
     private static bool CrossesArea(PlannedRoad road, ILookup<Vector2, Exit> exits, KeptRegion region)
     {
-        if (road.Bridge is { } b) return region.Overlaps(BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces));
+        if (road.Bridge is { } b)
+            return region.Overlaps(BridgePlan.Footprint(b.AlongZ, b.Line, b.Start, b.Pieces))
+                || BridgePlan.Footings(b.AlongZ, b.Line, b.Start, b.Pieces).Any(region.Overlaps);
         var (start, end) = RoadExits(road, exits);
-        return CrossesArea([.. road.Line.Select(p => p.ToVector())], road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius, start, end, region);
+        if (start is { IsClosed: true }) start = null;
+        if (end is { IsClosed: true }) end = null;
+        return CrossesArea(LineOf(road), RadiusOf(road), start, end, region);
+    }
+
+    private static List<Vector2> LineOf(PlannedRoad road) => [.. road.Line.Select(p => p.ToVector())];
+
+    private static float RadiusOf(PlannedRoad road) => road.Kind == HighwayKind.Country ? CountryRadius : HighwayRadius;
+
+    /// <summary>
+    /// Opens the closed exits that a road of the plan leaves over a short gap (<see cref="AcrossGap"/>), as the planner does: other roads
+    /// can leave there too then. They are closed again each time the towns are read. A road that the user removed counts, as the others stay.
+    /// </summary>
+    private static void OpenExitsAtGaps(IEnumerable<PlannedRoad> roads, ILookup<Vector2, Exit> exits, KeptRegion region)
+    {
+        foreach (var road in roads)
+        {
+            if (road.Bridge is not null || RoadExits(road, exits) is not ({ } start, { } end) || !(start.IsClosed || end.IsClosed)) continue;
+            if (!(start.EndsKeptRoad || end.EndsKeptRoad) || Vector2.Distance(start.Point, end.Point) > WidestGap) continue;
+            if (!CrossesArea(LineOf(road), RadiusOf(road), start, end, region)) start.IsClosed = end.IsClosed = false;
+        }
     }
 
     private static bool CrossesArea(List<Vector2> line, float radius, Exit? start, Exit? end, KeptRegion region)
@@ -122,13 +147,15 @@ public static partial class HighwayStage
             {
                 var p = Vector2.Lerp(line[i - 1], line[i], (float)s / steps);
                 float distance = region.DistanceTo((int)MathF.Floor(p.X), (int)MathF.Floor(p.Y));
-                // A road starts beside the area it leaves: on its own street or kept road, and then right ahead of that.
-                if (distance < radius && !(IsLeaving(start, p) || IsLeaving(end, p))) return true;
+                // A road starts beside the area it leaves: on its own street or kept road, and then right ahead of that. Its middle never
+                // goes through the area there, as nothing would be laid.
+                int lead = distance > 0 ? LongestLead : FirstMetres;
+                if (distance < radius && !(IsLeaving(start, p, lead) || IsLeaving(end, p, lead))) return true;
             }
         }
         return false;
 
-        bool IsLeaving(Exit? exit, Vector2 p) => exit?.IsOnWayOut(p, LongestLead, radius) == true;
+        bool IsLeaving(Exit? exit, Vector2 p, int lead) => exit?.IsOnWayOut(p, lead, radius) == true;
     }
 
     /// <summary>Whether a road was planned from the end of a kept road that is no longer there.</summary>
@@ -138,10 +165,11 @@ public static partial class HighwayStage
         return road.StartsAtKeptRoad && start is null || road.EndsAtKeptRoad && end is null;
     }
 
-    /// <summary>Refuses these roads if one goes into a Keep area.</summary>
-    internal static void RefuseRoadsInAreas(IEnumerable<PlannedRoad> roads, IReadOnlyList<Town> towns, KeptRegion region)
+    /// <summary>Refuses these roads of a plan if one goes into a Keep area.</summary>
+    internal static void RefuseRoadsInAreas(RoadPlan plan, IEnumerable<PlannedRoad> roads, IReadOnlyList<Town> towns, KeptRegion region)
     {
         var exits = ExitsByPoint(towns);
+        OpenExitsAtGaps(plan.Roads, exits, region);
         foreach (var road in roads)
             if (CrossesArea(road, exits, region)) throw KeepAreaRefusal(road);
     }
@@ -159,6 +187,7 @@ public static partial class HighwayStage
         if (region is null && !plan.Roads.Any(r => r.StartsAtKeptRoad || r.EndsAtKeptRoad)) return plan;
         var towns = readTowns();
         var exits = ExitsByPoint(towns);
+        if (region is not null) OpenExitsAtGaps(plan.Roads, exits, region);
         var open = OpenRoadEnds(world, plan).Select(e => e.End).ToHashSet();
         var roads = plan.Roads.ToList();
         bool Blocked(PlannedRoad road)

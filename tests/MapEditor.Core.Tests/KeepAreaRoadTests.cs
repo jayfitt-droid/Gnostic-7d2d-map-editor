@@ -673,8 +673,7 @@ public sealed partial class KeepAreaRoadTests
 
     // ---- bridges ----
 
-    [Fact]
-    public void A_bridge_and_its_roads_stay_out_of_an_area_over_the_coast()
+    private void TwoIslands()
     {
         Town(1, 6);
         Town(11, 6);
@@ -684,6 +683,46 @@ public sealed partial class KeepAreaRoadTests
             _world.Water!.Row(z)[900..1080].Fill(40);
         }
         _settings.Highways.Bridges = true;
+    }
+
+    /// <summary>The deck is 14 m wide, and the ground is raised up to 6 m beside it, round its pillars. The area lies over the water only.</summary>
+    [Theory]
+    [InlineData(0, false, false)]
+    [InlineData(0, true, false)]
+    [InlineData(8, false, true)]
+    [InlineData(8, true, true)]
+    public void An_older_plan_leaves_out_a_bridge_whose_pillars_would_change_an_area(int away, bool pinned, bool built)
+    {
+        TwoIslands();
+        var plan = Plan();
+        int index = Enumerable.Range(0, plan.Roads.Length).Single(i => plan.Roads[i].Bridge is not null);
+        var bridge = plan.Roads[index].Bridge!;
+        Assert.False(bridge.AlongZ);
+        if (pinned) Pin(index);
+        int edge = (bridge.Line - BridgeOp.Width / 2) / 8 * 8 - away;
+        Assert.InRange(bridge.Line - BridgeOp.Width / 2 - edge, away, away + 5);
+        Keep(new GridRect(928, edge - 80, 1056, edge));
+        var region = Region();
+        var before = Take();
+        StageRun<HighwayResult>? run = null;
+        bool done = _edits.Run(_world, "Test", s => run = _stages.Highways(s, cancel: Cancel));
+        Assert.Equal(built || !pinned, done);
+        Assert.Equal(0, ChangedIn(region, before));
+        if (!done)
+        {
+            Assert.StartsWith("A bridge that you added or changed can't be built because of a Keep area.", Assert.IsType<EditRefusedException>(_error).Message);
+            AssertSame(before, Take());
+            return;
+        }
+        Assert.Equal(built ? 3 : 0, run!.Result.Added.Count);
+        Assert.Equal(!built, run.Notes.Any(n => n.StartsWith("Skipped roads", StringComparison.Ordinal)));
+        Assert.Equal(built, _world.Prefabs.Any(p => Library.Find(p.Name)!.IsBridge));
+    }
+
+    [Fact]
+    public void A_bridge_and_its_roads_stay_out_of_an_area_over_the_coast()
+    {
+        TwoIslands();
         AssertKeepsOut([new(780, 700, 1200, 1200)], s => _stages.HighwaysIgnoringPlan(s, cancel: Cancel));
         Assert.Contains(_settings.PlacedRoads, r => r.Kind == HighwayKind.Bridge);
         var region = Region();
@@ -739,6 +778,111 @@ public sealed partial class KeepAreaRoadTests
         }));
         Assert.StartsWith("A road that you added or changed can't be built because of a Keep area.", Assert.IsType<EditRefusedException>(_error).Message);
         AssertSame(before, Take());
+    }
+
+    /// <summary>The street ends at x = 299. The area lies over it, or further ahead of it than a new road needs to be straight.</summary>
+    [Theory]
+    [InlineData(264, 352, false)]
+    [InlineData(264, 352, true)]
+    [InlineData(336, 376, false)]
+    [InlineData(336, 376, true)]
+    public void An_older_plan_leaves_out_a_road_whose_way_out_of_a_town_is_in_an_area(int x0, int x1, bool pinned)
+    {
+        Town(1, 6);
+        Town(11, 6);
+        var road = Assert.Single(Plan().Roads);
+        Assert.Contains(new RoadPlanPoint(299, 975), new[] { road.Line[0], road.Line[^1] });
+        if (pinned) Pin(0);
+        Keep(new GridRect(x0, 896, x1, 1056));
+        var before = Take();
+        StageRun<HighwayResult>? run = null;
+        Assert.Equal(!pinned, _edits.Run(_world, "Test", s => run = _stages.Highways(s, cancel: Cancel)));
+        if (pinned)
+        {
+            Assert.StartsWith("A road that you added or changed can't be built because of a Keep area.", Assert.IsType<EditRefusedException>(_error).Message);
+            AssertSame(before, Take());
+            return;
+        }
+        Assert.Empty(run!.Result.Added);
+        Assert.Contains(run.Notes, n => n.StartsWith("Skipped roads", StringComparison.Ordinal));
+        // A new plan goes round it.
+        Run(s => run = _stages.HighwaysIgnoringPlan(s, cancel: Cancel));
+        Assert.True(TownsJoined((1, 6), (11, 6)));
+    }
+
+    /// <summary>The street is too close to the area for a straight lead, so its exit is closed. The road over the short gap still leaves from it.</summary>
+    [Theory]
+    [InlineData(6)]
+    [InlineData(14)]
+    [InlineData(22)]
+    public void A_road_over_a_short_gap_from_a_closed_exit_is_built_from_the_saved_plan(int margin)
+    {
+        int row = Enumerable.Range(5, 4).First(r => (r * 150 - margin) % 8 == 0), street = Tile(6, row).Z0;
+        Town(6, 1, straight: true);
+        Town(6, row, straight: true);
+        Highways(7);
+        Keep(new GridRect(500, 456, 1500, street - margin), new GridRect(500, street + 158, 1500, 1700));
+        var plan = Plan(seed: 8);
+        var closed = HighwayStage.WithKeptRoads(_world, Library, _stages.ReadRoadTowns(), new KeptPlaces(Region(), _settings.PlacedRoads, _settings.PlacedWilderness))
+            .SelectMany(t => t.Exits).Where(e => e.IsClosed && !e.EndsKeptRoad).Select(e => new RoadPlanPoint(e.Point)).ToList();
+        Assert.Contains(plan.Roads, r => closed.Contains(r.Line[0]) || closed.Contains(r.Line[^1]));
+        _settings.RoadPlan = JsonSerializer.Deserialize<RoadPlan>(JsonSerializer.Serialize(plan));
+        StageRun<HighwayResult> run = null!;
+        Run(s => run = _stages.Highways(s, cancel: Cancel));
+        Assert.Equal(plan.Roads.Length, run.Result.Added.Count);
+        Assert.DoesNotContain(run.Notes, n => n.StartsWith("Skipped roads", StringComparison.Ordinal));
+        Assert.True(TownsJoined((6, 1), (6, row)));
+    }
+
+    /// <summary>The kept road's end has no room for a straight lead either. A new plan lays no second road beside the one that stays.</summary>
+    [Fact]
+    public void A_new_plan_keeps_a_pinned_road_over_a_short_gap_as_the_only_one()
+    {
+        int street = Tile(6, 8).Z0;
+        Town(6, 1, straight: true);
+        Town(6, 8, straight: true);
+        Highways(7);
+        Keep(new GridRect(500, 456, 1500, street - 16), new GridRect(500, street + 160, 1500, 1700));
+        var plan = Plan(seed: 8);
+        int index = Assert.Single(Enumerable.Range(0, plan.Roads.Length), i => plan.Roads[i].StartsAtKeptRoad && plan.Roads[i].EndsAtTown && plan.Roads[i].Line[^1].Z == street
+            || plan.Roads[i].EndsAtKeptRoad && plan.Roads[i].StartsAtTown && plan.Roads[i].Line[0].Z == street);
+        Pin(index);
+        var again = Plan(seed: 9);
+        Assert.Single(again.Roads, r => r.Pinned);
+        Assert.Equal(plan.Roads.Length, again.Roads.Length);
+        Assert.Equal(plan.Notes, again.Notes);
+    }
+
+    /// <summary>
+    /// The area is just beside the street of the south town, so that exit is closed. A kept gravel road ends right ahead of it, and the
+    /// planner opens the exit for the road over that gap. The road to the other town leaves there too.
+    /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void A_road_that_leaves_beside_one_over_a_short_gap_stays_in_the_saved_plan(bool pinned)
+    {
+        Town(6, 6, straight: true);
+        Town(9, 11, straight: true);
+        Keep(new GridRect(976, 1056, 1040, 1072), new GridRect(936, 1160, 1016, 1312));
+        DrawnRoad(Region(), RoadType.Gravel, 4.5f, new Vector2(975, 1120), new Vector2(975, 1290));
+        var plan = Plan();
+        RoadPlanPoint street = new(975, 1049);
+        int[] leaving = [.. Enumerable.Range(0, plan.Roads.Length).Where(i => plan.Roads[i].Line[0] == street || plan.Roads[i].Line[^1] == street)];
+        Assert.Equal(2, leaving.Length);
+        Assert.Empty(plan.Notes);
+        if (pinned)
+        {
+            Pin(leaving[0]);
+            plan = Plan(seed: 8);
+            // The other road still leaves there, and no second one goes over the same gap.
+            Assert.Equal(2, plan.Roads.Count(r => r.Line[0] == street || r.Line[^1] == street));
+        }
+        _settings.RoadPlan = JsonSerializer.Deserialize<RoadPlan>(JsonSerializer.Serialize(plan));
+        StageRun<HighwayResult> run = null!;
+        Run(s => run = _stages.Highways(s, cancel: Cancel));
+        Assert.Equal(plan.Roads.Length, run.Result.Added.Count);
+        Assert.True(TownsJoined((6, 6), (9, 11)));
     }
 
     [Theory]
