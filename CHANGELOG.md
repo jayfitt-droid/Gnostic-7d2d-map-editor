@@ -2,6 +2,32 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.11.0-rc.2 (2026-12-31)
+
+The second release candidate for v2.11.0. It has all the changes in [v2.11.0-rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.11.0-rc.1), and these changes. Only copies of a test version update to it. To try it, download it from the releases page.
+
+**Projects that you save in this version do not open in v2.10.0 or older.** They open in v2.11.0-rc.1.
+
+**Gnostic Game Link did not change.** It is still 1.6.0. If you have that version, you do not have to install it again.
+
+### Changes
+
+- In the **Mountain range** tool, the two choices for **Where a road goes through** have new names: **Road cut** and **Tunnel**. Before, they were **Keep a gap** and **Make a tunnel**. ([#584](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/584))
+
+### Fixes
+
+- A town in a Keep area got no roads if it had no road out of the area. Now **Plan roads** and **Highways** make a way through the area from each blocked street, if there is room. The new roads go around everything that stands in the area. If a town still gets no road, **Messages** tells you why. ([#1112](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1112))
+- The **Prefabs** list could stop when you scrolled, and the editor then used the CPU all the time. The **Placed** and **History** lists had the same problem. This problem was also in v2.9.0 and v2.10.0. ([#1115](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1115))
+- A mountain tunnel at an angle to the map grid could have a long cut in the rock beside its entrance. The cut is now short. ([#584](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/584))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- A road can start with a step of 1 m at the edge of a town on sloping ground. To repair it, smooth the ground there. ([#973](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/973))
+- A street tile less than about 4 m from a bridge ramp can leave a step of 1.5 to 3 m between them. Leave more space between a town and a ramp. ([#972](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/972))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.11.0-rc.1 (2026-12-31)
 
 A release candidate for v2.11.0: a test version before the full release. Only copies of a test version update to it. To try it, download it from the releases page.
