@@ -181,7 +181,12 @@ The prefab list groups prefabs into sections by source: **LocalPrefabs** (your o
 ## Traders and spawn points
 
 - **Trader** (**A**): Select a trader in the tool panel or click **Random**, then click on the map to place it.
-- **Spawn points** (**H**): Click on the map to add a player spawn point. Drag it to move it, press **Q** or **E** to turn it, and press **Del** to remove it.
+- With **Spawn points** (**H**), point at an open spot on the map. A preview shows where the player will spawn.
+
+  1. Press **Q** to turn the preview left or **E** to turn it right. Each press turns it by 45 degrees.
+  2. Click to add the spawn point. The preview keeps that direction for the next spawn point.
+
+  Drag a placed spawn point to move it. Press **Q** or **E** without a preview to turn the selected spawn point. Press **Del** to remove the selected spawn point.
 
 ## Find a placed prefab
 
