@@ -24,6 +24,8 @@ public sealed class PrefabToolController
     private SpawnPoint? _selectedSpawn;
     private PlacedTunnel? _selectedTunnel;
     private Point? _hover; // grid metres (x east, z north) under the mouse
+    private Point? _pointerMap; // the same place in map pixels, for the spawn ghost
+    private float _spawnRotation; // which way the next new spawn faces, degrees clockwise from north
 
     // Prefab drag: the prefab, where it was grabbed relative to its footprint centre, and where it would land.
     private PrefabInstance? _dragging;
@@ -54,16 +56,23 @@ public sealed class PrefabToolController
         _map.ToolInput += OnToolInput;
         _map.CursorMoved += (_, m) =>
         {
+            _pointerMap = m;
             if (_vm.IsLandMode) return;
             _hover = m is { } p && World is { } w ? new Point(p.X, w.Size - p.Y) : null;
             if (_dragging is null) UpdateGhost();
-            UpdateSpawnGhost(m);
+            UpdateSpawnGhost();
             // A hand over what the Select tool can pick up.
             if (_vm.IsSelectTool && !IsDragging && !_map.IsPanning)
             {
                 var cursor = m is { } at && CanGrab(at) ? Cursors.Hand : null;
                 if (_map.Cursor != cursor) _map.Cursor = cursor;
             }
+        };
+        _map.ViewChanged += (_, _) =>
+        {
+            if (_map.IsPanning) return;
+            _pointerMap = _map.IsMouseOver ? _map.ScreenToMap(Mouse.GetPosition(_map)) : null;
+            UpdateSpawnGhost();
         };
     }
 
@@ -614,6 +623,7 @@ public sealed class PrefabToolController
         {
             if (!Run(world, "Delete spawn", session => SpawnHelper.Delete(world, spawn, session))) return;
             SelectSpawn(null);
+            UpdateSpawnGhost();
             _vm.Status = "Deleted the spawn point.";
         }
         else if ((_vm.IsPrefabTool || _vm.IsSelectTool) && _selected is { } p)
@@ -733,11 +743,11 @@ public sealed class PrefabToolController
 
     private void SpawnInput(World world, ToolInputEventArgs e, Point grid)
     {
-        float pick = (float)Math.Max(4, 8 / _map.Scale);
+        _pointerMap = e.MapPoint;
         switch (e.Phase)
         {
             case ToolPhase.Down:
-                var near = SpawnHelper.Near(world, (float)grid.X, (float)grid.Y, pick);
+                var near = SpawnNear(world, grid);
                 if (e.Modifiers.HasFlag(ModifierKeys.Shift))
                 {
                     if (near is null) return;
@@ -745,16 +755,19 @@ public sealed class PrefabToolController
                     DeleteSelected();
                     return;
                 }
-                if (!world.Height.Contains((int)grid.X, (int)grid.Y)) return;
+                if (!InsideWorld(world, grid)) return;
                 if (near is not null)
                 {
                     SelectSpawn(near);
                     _spawnGrabbed = true;
+                    UpdateSpawnGhost();
                     return;
                 }
                 SpawnPoint spawn = null!;
-                if (!Run(world, "Add spawn", session => spawn = SpawnHelper.Add(world, (int)grid.X, (int)grid.Y, 0, session))) return;
+                if (!Run(world, "Add spawn", session =>
+                    spawn = SpawnHelper.Add(world, (int)grid.X, (int)grid.Y, _spawnRotation, session))) return;
                 SelectSpawn(spawn);
+                UpdateSpawnGhost();
                 _vm.Status = $"Added a spawn point; the world has {world.Spawns.Count}. RWG makes 12.";
                 break;
             case ToolPhase.Move when _spawnGrabbed && e.DragThresholdPassed:
@@ -782,30 +795,42 @@ public sealed class PrefabToolController
     private void EndSpawnDrag()
     {
         _spawnGrabbed = false;
-        if (_spawnSession is not { } session) return;
-        _spawnSession = null;
-        Commit(session);
+        if (_spawnSession is { } session)
+        {
+            _spawnSession = null;
+            Commit(session);
+        }
+        UpdateSpawnGhost();
     }
 
     /// <summary>Ends a spawn drag without the move: the spawn goes back where it was and stays selected.</summary>
     private void DropSpawnDrag(World world)
     {
         _spawnGrabbed = false;
-        if (_spawnSession is not { } session) return;
-        _spawnSession = null;
-        // The rollback puts back copies of the spawns in the same order, so the selection moves to the copy.
-        int index = _selectedSpawn is { } spawn ? world.Spawns.IndexOf(spawn) : -1;
-        session.Rollback();
-        _map.InvalidateRegion(session.Bounds);
-        SelectSpawn(index >= 0 && index < world.Spawns.Count ? world.Spawns[index] : null);
+        if (_spawnSession is { } session)
+        {
+            _spawnSession = null;
+            // The rollback puts back copies of the spawns in the same order, so the selection moves to the copy.
+            int index = _selectedSpawn is { } spawn ? world.Spawns.IndexOf(spawn) : -1;
+            session.Rollback();
+            _map.InvalidateRegion(session.Bounds);
+            SelectSpawn(index >= 0 && index < world.Spawns.Count ? world.Spawns[index] : null);
+        }
+        UpdateSpawnGhost();
     }
 
     /// <summary>
-    /// Q and E with the spawn tool: turn the selected spawn 45 degrees (Q counter-clockwise). While it is dragged, the
-    /// turn is part of the move, so a lost drag drops both (#323).
+    /// Q and E: turn the spawn about to be placed, else the selected one, 45 degrees (Q counter-clockwise). While one is
+    /// dragged, the turn is part of the move, so a lost drag drops both (#323).
     /// </summary>
     public void RotateSpawn(float degrees)
     {
+        if (_vm.IsSpawnTool && !_vm.IsLandMode && _map.SpawnGhost is { } ghost)
+        {
+            _spawnRotation = SpawnHelper.WrapRotation(_spawnRotation + degrees);
+            _map.SpawnGhost = (ghost.MapPoint, _spawnRotation);
+            return;
+        }
         if (World is not { } world || _selectedSpawn is not { } spawn) return;
         if (_spawnGrabbed)
         {
@@ -979,16 +1004,19 @@ public sealed class PrefabToolController
         _vm.SpawnSelection = SpawnSelectionText.For(spawn);
     }
 
-    /// <summary>
-    /// The Spawn tool's ghost under the mouse (<paramref name="mapPoint"/>), where a click would add a spawn point: not
-    /// over an existing one (a click selects that) or while one is dragged.
-    /// </summary>
-    private void UpdateSpawnGhost(Point? mapPoint)
+    private static bool InsideWorld(World world, Point grid) =>
+        grid.X >= 0 && grid.Y >= 0 && grid.X < world.Size && grid.Y < world.Size;
+
+    /// <summary>Shows the Spawn tool's ghost where a click would add a spawn point: not over an existing one or during a drag.</summary>
+    private void UpdateSpawnGhost()
     {
-        Point? ghost = null;
-        if (_vm.IsSpawnTool && !_spawnGrabbed && mapPoint is { } m && World is { } world && _hover is { } grid
-            && world.Height.Contains((int)grid.X, (int)grid.Y) && SpawnNear(world, grid) is null)
-            ghost = m;
+        (Point, float)? ghost = null;
+        if (_vm.IsSpawnTool && !_vm.IsLandMode && !_spawnGrabbed && _pointerMap is { } m && World is { } world
+            && new Rect(_map.RenderSize).Contains(_map.MapToScreen(m)))
+        {
+            var grid = new Point(m.X, world.Size - m.Y);
+            if (InsideWorld(world, grid) && SpawnNear(world, grid) is null) ghost = (m, _spawnRotation);
+        }
         _map.SpawnGhost = ghost;
     }
 
@@ -1105,6 +1133,7 @@ public sealed class PrefabToolController
         RefreshTunnel();
         if (!_vm.IsSelectTool && !_map.IsPanning && _map.Cursor == Cursors.Hand) _map.Cursor = null;
         UpdateGhost();
+        UpdateSpawnGhost();
         _map.InvalidateVisual();
     }
 

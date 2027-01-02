@@ -1259,7 +1259,6 @@ public partial class MainWindow : Window
                 else _bridgeTools.Refresh();
                 if (!_vm.IsRulerTool) _ruler.Cancel();
                 _cameraPathTools.ResetSelection();
-                if (!_vm.IsSpawnTool) Map.SpawnGhost = null;
                 // The trader starts facing north, as a new pick in the browser does.
                 if (_vm.IsTraderTool && _vm.SelectedTrader is { } trader) _vm.PrefabRotation = trader.RotationToFaceNorth & 3;
                 _prefabTools.Refresh();

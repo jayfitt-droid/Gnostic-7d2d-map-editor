@@ -475,10 +475,10 @@ public sealed partial class MapView : FrameworkElement
         }
     }
 
-    private Point? _spawnGhost;
+    private (Point MapPoint, float Rotation)? _spawnGhost;
 
-    /// <summary>Where the Spawn tool would add a spawn point (map pixels), drawn see-through under the cursor.</summary>
-    public Point? SpawnGhost
+    /// <summary>The placement ghost's position in map pixels and its facing in degrees.</summary>
+    public (Point MapPoint, float Rotation)? SpawnGhost
     {
         get => _spawnGhost;
         set
@@ -2078,15 +2078,11 @@ public sealed partial class MapView : FrameworkElement
         return new Rect(u, vTop, sx, sz);
     }
 
-    /// <summary>A new spawn point as it would be added: facing north, like <see cref="DrawSpawns"/> draws them.</summary>
     private void DrawSpawnGhost(DrawingContext dc)
     {
-        if (_spawnGhost is not { } m || _renderer is null) return;
-        var c = MapToScreen(m);
+        if (_spawnGhost is not { } ghost || _renderer is null) return;
         dc.PushOpacity(0.6);
-        dc.DrawLine(CursorShadowPen, c, c + new Vector(0, -16));
-        dc.DrawLine(SpawnFacingPen, c, c + new Vector(0, -16));
-        dc.DrawEllipse(SpawnFill, SpawnPen, c, 5, 5);
+        DrawSpawn(dc, MapToScreen(ghost.MapPoint), ghost.Rotation, selected: false);
         dc.Pop();
     }
 
