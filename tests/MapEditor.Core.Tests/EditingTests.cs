@@ -240,6 +240,34 @@ public sealed class EditingTests : IDisposable
     }
 
     [Fact]
+    public void A_spawn_added_with_a_turned_rotation_keeps_it_in_one_undo_step()
+    {
+        var world = TestWorlds.Flat(512);
+        var undo = new UndoStack();
+        var edits = new EditRunner(undo);
+        float rotation = SpawnHelper.WrapRotation(-45);
+
+        Assert.True(edits.Run(world, "Add spawn", session => SpawnHelper.Add(world, 100, 120, rotation, session)));
+        Assert.Equal(315f, Assert.Single(world.Spawns).RotationY);
+
+        Assert.Equal("Add spawn", undo.Undo()?.Name);
+        Assert.Empty(world.Spawns);
+        Assert.False(undo.CanUndo);
+
+        undo.Redo();
+        Assert.Equal(315f, Assert.Single(world.Spawns).RotationY);
+    }
+
+    [Theory]
+    [InlineData(-45f, 315f)]
+    [InlineData(405f, 45f)]
+    [InlineData(360f, 0f)]
+    public void Spawn_rotation_wraps_at_north(float degrees, float expected)
+    {
+        Assert.Equal(expected, SpawnHelper.WrapRotation(degrees));
+    }
+
+    [Fact]
     public void A_moved_spawn_is_found_again_after_undo_and_redo()
     {
         var world = TestWorlds.Flat(512, name: "E");

@@ -96,8 +96,10 @@ public static class SpawnHelper
     public static void Rotate(World world, SpawnPoint spawn, float degrees, EditSession session)
     {
         session.TouchList(world.Spawns, s => s.Clone(), Around(world.WorldToGrid((int)spawn.X), world.WorldToGrid((int)spawn.Z)));
-        spawn.RotationY = ((spawn.RotationY + degrees) % 360 + 360) % 360;
+        spawn.RotationY = WrapRotation(spawn.RotationY + degrees);
     }
+
+    public static float WrapRotation(float degrees) => (degrees % 360 + 360) % 360;
 
     public static void Delete(World world, SpawnPoint spawn, EditSession session)
     {
