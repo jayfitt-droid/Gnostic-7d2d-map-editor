@@ -17,7 +17,7 @@ public sealed class TunnelRemoveTests
     {
         var scene = TunnelTests.AllScenes.Single(s => s.Name == name);
         var (world, road) = TunnelTests.Build(scene);
-        return (world, road, 0.66 + 2 * Math.Abs(scene.Grade));
+        return (world, road, TunnelCutting.BankSlope + 2 * Math.Abs(scene.Grade));
     }
 
     private static (World World, List<PlacedTunnel> Tunnels) Built(World world, IEnumerable<TunnelPlan> plans)
@@ -51,7 +51,7 @@ public sealed class TunnelRemoveTests
                     left.Remove(plan);
                     var (fresh, _) = Built(world, left);
                     Assert.Equal(fresh.Height.Data, built.Height.Data);
-                    TunnelTests.AssertNoNewSteps(built, world.Height, tunnels, 0.9);
+                    TunnelTests.AssertNoNewSteps(built, world.Height, tunnels, TunnelCutting.BankSlope + 0.24);
                     for (int i = 0; i < built.Roads!.Data.Length; i++)
                         if (built.Roads.Data[i] != 0) Assert.Equal(fresh.Roads!.Data[i], built.Roads.Data[i]);
                     Assert.Equal(left.Count, tunnels.Count);
@@ -73,6 +73,84 @@ public sealed class TunnelRemoveTests
     }
 
     // ---- solid ground ----
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Solid_ground_restores_legacy_banks_with_or_without_a_new_tunnel(bool withNeighbour)
+    {
+        const double legacySlope = 0.66;
+        var (world, road) = TunnelTests.Blocks((30, 60, 8), (60, 120, 30), (120, 200, 8), (200, 300, 30));
+        var plans = TunnelTool.Plan(world, Library, [], road);
+        Assert.Equal(2, plans.Count);
+        var legacy = plans[0].Tunnel!.Clone();
+        var newOnly = TunnelRoadTests.Copy(world);
+        var bare = world.Height.Clone();
+        double floor = road.Points[0].Floor;
+        var edits = new EditRunner(new UndoStack());
+        List<PlacedTunnel> tunnels = [];
+        Assert.True(edits.Run(world, "Load old tunnel", session =>
+        {
+            var instances = TunnelTool.InstancesOf(world, TunnelShape.Pieces(legacy));
+            legacy.Prefabs = [.. instances.Select(PlacedPrefab.Of)];
+            legacy.Grounds = [Approach(30, 60), Approach(120, 200), []];
+            session.TouchList(world.Prefabs, p => p.Clone(), TunnelTool.BoundsOf(new(legacy)));
+            world.Prefabs.AddRange(instances);
+            session.TouchList(tunnels, t => t.Clone(), GridRect.Empty);
+            tunnels.Add(legacy);
+
+            byte[] Approach(int from, int to)
+            {
+                var area = new GridRect(220, from, 293, to);
+                session.Touch(world.Height, area);
+                var runs = new List<GroundRecord.GroundRun>();
+                for (int z = from; z < to; z++)
+                    for (int x = area.X0; x < area.X1; x++)
+                    {
+                        double bank = floor + legacySlope * Math.Max(0, Math.Abs(x - 256) - road.Width / 2.0 - TunnelCutting.Verge);
+                        if (to == 200) bank = Math.Max(bank, floor + 8 - legacySlope * (to - 1 - z));
+                        ushort height = TerrainBrush.ToRaw((float)bank);
+                        ushort was = bare[x, z];
+                        if (height >= was) continue;
+                        runs.Add(new(4, z, x, 1, [was, height]));
+                        world.Height[x, z] = height;
+                    }
+                return GroundRecord.WriteRuns(GroundRecord.Joined(runs));
+            }
+        }));
+        var oldCells = legacy.Grounds.Take(2).SelectMany(GroundRecord.ChangedHeights).ToArray();
+        Assert.NotEmpty(oldCells);
+
+        var expected = bare;
+        if (withNeighbour)
+        {
+            List<PlacedTunnel> referenceTunnels = [];
+            Assert.True(new EditRunner(new UndoStack()).Run(newOnly, "Build reference tunnel",
+                session => TunnelTool.Add(newOnly, Library, referenceTunnels, plans[1], session)));
+            expected = newOnly.Height;
+            // On the shared approach, the new tunnel's unimpeded bank rises at the Open Cutting slope.
+            ushort newBank = TerrainBrush.ToRaw((float)(floor + OpenCutting.Slope * 1.5));
+            Assert.Contains(Enumerable.Range(125, 70), z => Math.Abs(expected[265, z] - newBank) <= 1);
+            Assert.True(edits.Run(world, "Build new tunnel", session => TunnelTool.Add(world, Library, tunnels, plans[1], session)));
+            // Part of the old cutting is still needed, and part must come back up.
+            Assert.Contains(oldCells, cell => expected[cell.X, cell.Z] < cell.After);
+            Assert.Contains(oldCells, cell => expected[cell.X, cell.Z] > cell.After);
+        }
+
+        Assert.True(edits.Run(world, "Delete old tunnel",
+            session => TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, legacy, session)));
+        Assert.Equal(expected.Data, world.Height.Data);
+        Assert.Equal(withNeighbour ? 1 : 0, tunnels.Count);
+        Assert.Equal(tunnels.SelectMany(t => t.Prefabs).Select(p => p.Name), world.Prefabs.Select(p => p.Name));
+        if (withNeighbour)
+        {
+            Assert.True(edits.Run(world, "Delete new tunnel",
+                session => TunnelTakeDown.RemoveToSolidGround(world, Library, tunnels, tunnels[0], session)));
+            Assert.Equal(bare.Data, world.Height.Data);
+            Assert.Empty(world.Prefabs);
+            Assert.Empty(tunnels);
+        }
+    }
 
     [Theory]
     [MemberData(nameof(Scenes))]

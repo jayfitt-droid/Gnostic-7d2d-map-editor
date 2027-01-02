@@ -126,17 +126,26 @@ public sealed class TunnelRoadPaintTests
         var paint = GroundRecord.RoadRuns(_settings.PlacedRoads[0].Ground).SelectMany(r => Enumerable.Range(r.X0 + r.Z * Size, r.Count)).ToList();
         var ground = _world.Height.Clone();
         var approaches = Approaches(_tunnels[0]);
+        var layout = new TunnelLayout(_tunnels[0]);
         Assert.Contains(paint, key => approaches.ContainsKey(key) && ground.Data[key] != was.Data[key]);
         Open();
         Assert.Equal(0, paint.Count(key => Math.Abs(_world.Height.Data[key] - was.Data[key]) > 13));
         Assert.Equal(0, paint.Count(key => approaches.ContainsKey(key) && _world.Height.Data[key] != was.Data[key]));
-        // On and beside the approaches, where the valley didn't cut, the ground stays as even as it was.
-        double worst = 0;
+        // On and beside the approaches, where the valley didn't cut, the road and its level strips stay as even as they were. On the banks a
+        // step can grow where the valley's bank meets the approach's, but not past their slope.
+        double worst = 0, steepest = 0;
         foreach (int key in approaches.Keys)
             foreach (int next in new[] { key - 1, key + 1, key - Size, key + Size })
-                if (Math.Abs(_world.Height.Data[key] - ground.Data[key]) < 128 && Math.Abs(_world.Height.Data[next] - ground.Data[next]) < 128)
-                    worst = Math.Max(worst, (Math.Abs(_world.Height.Data[key] - _world.Height.Data[next]) - Math.Abs(ground.Data[key] - ground.Data[next])) / 257.0);
+            {
+                if (Math.Abs(_world.Height.Data[key] - ground.Data[key]) >= 128 || Math.Abs(_world.Height.Data[next] - ground.Data[next]) >= 128) continue;
+                double now = Math.Abs(_world.Height.Data[key] - _world.Height.Data[next]) / 257.0, grown = now - Math.Abs(ground.Data[key] - ground.Data[next]) / 257.0;
+                if (IsBed(key) && IsBed(next)) worst = Math.Max(worst, grown);
+                else if (grown > 0.15) steepest = Math.Max(steepest, now);
+            }
         Assert.InRange(worst, 0.0, 0.15);
+        Assert.InRange(steepest, 0.0, OpenCutting.Slope + 0.05);
+
+        bool IsBed(int key) => layout.Field.TryGet(key % Size, key / Size, out var cell) && cell.Offset <= layout.Half + TunnelCutting.Verge;
     }
 
     // ---- what stays ----

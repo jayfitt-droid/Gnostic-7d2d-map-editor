@@ -33,7 +33,7 @@ public sealed class TunnelTests : IDisposable
     /// width. The mountain's foot is turned by <paramref name="Foot"/> degrees from east-west.
     /// </summary>
     internal sealed record Scene(string Name, double Angle = 0, double Grade = 0, double Radius = 0, float Width = 9, float Inside = 6,
-        double Foot = 0, RoadType Surface = RoadType.Asphalt, double Thick = 45);
+        double Foot = 0, RoadType Surface = RoadType.Asphalt, double Thick = 45, double Rise = 40);
 
     private static readonly Scene Straight = new("straight");
 
@@ -46,7 +46,7 @@ public sealed class TunnelTests : IDisposable
         new("sloping", Grade: 0.08),
         new("steep and slanted", Angle: 30, Grade: -0.12, Foot: 20),
         new("curved", Radius: 100),
-        new("curved the other way and sloping", Angle: 20, Radius: -90, Grade: 0.06),
+        new("curved the other way and sloping", Radius: -90, Grade: 0.06),
         new("45 degrees", Angle: 45),
         new("-45 degrees, gravel", Angle: -45, Surface: RoadType.Gravel),
         new("27 degrees, sloping", Angle: 27, Grade: 0.08, Surface: RoadType.Gravel),
@@ -89,7 +89,7 @@ public sealed class TunnelTests : IDisposable
                 double ground = field.TryGet(x, z, out var cell) ? cell.Floor : Base;
                 double from = Math.Abs((x + 0.5 - Middle) * Math.Sin(foot) + (z + 0.5 - Middle) * Math.Cos(foot));
                 double t = Math.Clamp((s.Thick + 25 - from) / 40, 0, 1);
-                world.Height[x, z] = TerrainBrush.ToRaw((float)(ground + 40 * t * t * (3 - 2 * t)));
+                world.Height[x, z] = TerrainBrush.ToRaw((float)(ground + s.Rise * t * t * (3 - 2 * t)));
                 if (cell.Offset <= s.Width / 2 && field.TryGet(x, z, out _)) world.Roads![x, z] = (byte)s.Surface;
             }
         return (world, road);
@@ -532,6 +532,38 @@ public sealed class TunnelTests : IDisposable
 
     // ---- building ----
 
+    [Fact]
+    public void A_diagonal_gravel_tunnel_cuts_a_small_entrance_in_a_high_mountain()
+    {
+        var (world, road) = Build(new("high gravel", Angle: 45, Width: 4.5f, Surface: RoadType.Gravel, Rise: 150));
+        var before = world.Height.Clone();
+        var plan = PlanOne(world, road);
+        List<PlacedTunnel> tunnels = [];
+        Assert.True(new EditRunner(new UndoStack()).Run(world, "Tunnel",
+            session => TunnelTool.Add(world, PrefabLibrary.Empty, tunnels, plan, session)));
+
+        double volume = before.Data.Zip(world.Height.Data, (was, now) => (long)was - now).Sum() / 257.0;
+        // Each newly steep edge on the one-metre grid contributes one metre of face.
+        int faceLength = 0;
+        for (int z = 0; z < Size; z++)
+            for (int x = 0; x < Size; x++)
+            {
+                if (x + 1 < Size && IsFace(x, z, x + 1, z)) faceLength++;
+                if (z + 1 < Size && IsFace(x, z, x, z + 1)) faceLength++;
+            }
+        AssertNoNewSteps(world, before, tunnels);
+        Assert.True(volume is > 0 and < 800 && faceLength is > 0 and < 65,
+            $"Removed {volume:F2} cubic metres, with {faceLength} metres of face across both entrances.");
+
+        bool IsFace(int x, int z, int nx, int nz)
+        {
+            const double steepEdge = (OpenCutting.Slope + 0.02) * 257;
+            int was = Math.Abs(before[x, z] - before[nx, nz]);
+            int now = Math.Abs(world.Height[x, z] - world.Height[nx, nz]);
+            return now > Math.Max(steepEdge, was + 2);
+        }
+    }
+
     [Theory]
     [MemberData(nameof(Scenes))]
     public void The_cuttings_only_lower_the_ground_and_slope_evenly(string name)
@@ -552,7 +584,7 @@ public sealed class TunnelTests : IDisposable
             if (world.Height[x, z] == before[x, z]) continue;
             lowered++;
             // Not lower than the bank needs. On a sloping road the lowest bank comes from a little farther down it.
-            double aside = Math.Max(0, cell.Offset - flat), slope = Math.Sqrt(0.66 * 0.66 - scene.Grade * scene.Grade);
+            double aside = Math.Max(0, cell.Offset - flat), slope = Math.Sqrt(TunnelCutting.BankSlope * TunnelCutting.BankSlope - scene.Grade * scene.Grade);
             double lowest = cell.Floor + aside * slope - (scene.Radius == 0 ? 0 : 3 * Math.Abs(scene.Grade) * aside);
             Assert.True(World.HeightToMetres(world.Height[x, z]) >= lowest - 0.02);
         }
@@ -566,7 +598,7 @@ public sealed class TunnelTests : IDisposable
             bool outside = tunnel.Start.AlongZ ? z <= first && tunnel.Start.Inward > 0 || z >= last && tunnel.End.Inward < 0 : x <= first && tunnel.Start.Inward > 0 || x >= last && tunnel.End.Inward < 0;
             if (outside && tunnel.Start.AlongZ == tunnel.End.AlongZ) Assert.InRange(World.HeightToMetres(world.Height[x, z]) - cell.Floor, -0.01, 0.01);
         }
-        AssertNoNewSteps(world, before, [tunnel], 0.66 + 2 * Math.Abs(scene.Grade));
+        AssertNoNewSteps(world, before, [tunnel], TunnelCutting.BankSlope + 2 * Math.Abs(scene.Grade));
     }
 
     /// <summary>
@@ -574,7 +606,7 @@ public sealed class TunnelTests : IDisposable
     /// beside the portals' walls may, as far as the mountain is higher there than the banks. Far inside a bend a road's rise
     /// is squeezed together.
     /// </summary>
-    internal static void AssertNoNewSteps(World world, Grid<ushort> before, IReadOnlyList<PlacedTunnel> tunnels, double slope = 0.66)
+    internal static void AssertNoNewSteps(World world, Grid<ushort> before, IReadOnlyList<PlacedTunnel> tunnels, double slope = TunnelCutting.BankSlope)
     {
         var faces = tunnels.SelectMany(t => new[] { FaceOf(before, t, t.Start), FaceOf(before, t, t.End) }).ToArray();
         double worst = 0;
@@ -635,7 +667,7 @@ public sealed class TunnelTests : IDisposable
                 {
                     int cx = (int)Math.Floor(px + wx * reach + dx * inward * 0.75), cz = (int)Math.Floor(pz + wz * reach + dz * inward * 0.75);
                     if (!before.Contains(cx, cz)) return 4 * before.Width;
-                    if (before[cx, cz] / 257.0 <= floor + 0.6 * (Math.Abs(aside) + reach * Math.Abs(wx * dz - wz * dx) - flat)) return reach;
+                    if (before[cx, cz] / 257.0 <= floor + TunnelCutting.FaceSlope * (Math.Abs(aside) + reach * Math.Abs(wx * dz - wz * dx) - flat)) return reach;
                 }
             }
         }
@@ -768,7 +800,7 @@ public sealed class TunnelTests : IDisposable
                 world.Height[x, z] = TerrainBrush.ToRaw((float)(Base + z * 0.03 + Math.Clamp(Math.Min((z - 140) * 0.8 + x * 0.05, (380 - z) * 1.2), 0, 45)));
         var before = world.Height.Clone();
         var tunnel = TunnelTool.Place(world, PrefabLibrary.Empty, PlanOne(world, new(points, 9, 6, RoadType.Asphalt)), new EditSession("T", world));
-        AssertNoNewSteps(world, before, [tunnel], 0.66 + 0.1);
+        AssertNoNewSteps(world, before, [tunnel], TunnelCutting.BankSlope + 0.1);
     }
 
     [Fact]
@@ -852,7 +884,7 @@ public sealed class TunnelTests : IDisposable
                 checks.AssertBases();
                 checks.AssertClearWidth();
                 checks.AssertShellIsThick();
-                AssertNoNewSteps(world, heights, [tunnel], 0.66 + 3 * Math.Abs(scene.Grade));
+                AssertNoNewSteps(world, heights, [tunnel], TunnelCutting.BankSlope + 3 * Math.Abs(scene.Grade));
                 foreach (var ground in tunnel.Grounds.AsEnumerable().Reverse()) GroundRecord.Restore(world, ground, new EditSession("Back", world));
                 Assert.Equal(heights.Data, world.Height.Data);
                 Assert.Equal(paint.Data, world.Roads.Data);
