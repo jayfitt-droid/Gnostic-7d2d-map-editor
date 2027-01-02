@@ -106,6 +106,28 @@ public sealed class MountainRangeTunnelTests
         }
     }
 
+    /// <summary>
+    /// A gravel road at 45 degrees into a range 150 m high with steep sides. The ground beside the entrances is cut back at the slope of
+    /// Open Cutting. At the slope of a gentle road cut the same entrances lost 30,000 and 649,000 m³ (#1121).
+    /// </summary>
+    [Theory]
+    [InlineData(MountainRangeType.Mountains, 250, 0, 15_000)]
+    [InlineData(MountainRangeType.Highland, 60, 37, 150_000)]
+    public void A_slanted_entrance_in_a_high_range_loses_little_of_the_mountain(MountainRangeType type, int slopeWidth, int shift, int most)
+    {
+        float reach = 480 * MathF.Sqrt(0.5f);
+        Paint([new(512.5f + shift - reach, 512.5f - reach), new(512.5f + shift + reach, 512.5f + reach)], 2.25, RoadType.Gravel);
+        var outline = Outline();
+        var delta = MountainRange.Plan(outline, new(type, Height: 150, SlopeWidth: slopeWidth, RoadSideSlope: 73), Cancel);
+        var range = new MountainRangeTunnels(_world, Library, MountainRange.Protect(_world, Library, outline, cancel: Cancel), Roads(), _tunnels).Plan(delta, Cancel);
+        var tunnel = Assert.Single(range.Tunnels);
+        foreach (var ground in tunnel.Grounds.Take(2))
+        {
+            double cut = GroundRecord.HeightsIn(ground, [GroundRecord.BoundsOf(ground)], Size).Sum(c => c.Value.Before - c.Value.After) / 257.0;
+            Assert.InRange(cut, 1, most);
+        }
+    }
+
     // ---- finding the roads ----
 
     [Theory]

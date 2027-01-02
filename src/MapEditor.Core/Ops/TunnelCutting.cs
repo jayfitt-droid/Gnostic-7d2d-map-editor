@@ -15,8 +15,11 @@ namespace MapEditor.Core.Ops;
 /// </summary>
 internal sealed class TunnelCutting
 {
-    /// <summary>How much the sides rise per metre, as beside a road through a Mountain range.</summary>
-    internal const double BankSlope = 0.66;
+    /// <summary>How much the entrance banks rise per metre, the same as for Open Cutting.</summary>
+    internal const double BankSlope = OpenCutting.Slope;
+
+    // A little less steep than the banks, so that they have come out of the ground at the ends.
+    internal const double FaceSlope = BankSlope * 10 / 11;
 
     /// <summary>The level ground beside the road, in metres from its edge.</summary>
     internal const double Verge = 3;
@@ -541,8 +544,6 @@ internal sealed class TunnelCutting
     /// <summary>The face reaches as far to each side as the mountain is higher than the bank of a road straight up to the portal.</summary>
     private Wall WallAt(TunnelOpening opening)
     {
-        // A little less steep than the banks, so that they have come out of the ground at the ends.
-        const double slope = 0.6;
         var (x, z, floor) = _line.At(opening.Along);
         var (dx, dz) = _line.Direction(_line.SegmentAt(opening.Along));
         // The way in, along the road.
@@ -573,7 +574,7 @@ internal sealed class TunnelCutting
                     // A bent road can come back to the face.
                     if (_field.TryGet(inX, inZ, out var cell) && cell.Offset <= _flat && Math.Abs(cell.Along - opening.Along) > near)
                         return (reach, (end.X - wx * Math.Min(1, reach), end.Z - wz * Math.Min(1, reach)));
-                    if (World.HeightToMetres(Ground(inX, inZ)) <= floor + slope * (aside + reach * away - _flat)) return (reach, end);
+                    if (World.HeightToMetres(Ground(inX, inZ)) <= floor + FaceSlope * (aside + reach * away - _flat)) return (reach, end);
                 }
             }
         }

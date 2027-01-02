@@ -14,7 +14,7 @@ public sealed class TunnelRoadTests
 
     /// <summary>
     /// A straight road through the middle of the map with a ridge at each of the <paramref name="ridges"/>, in metres along the
-    /// road. Between them the sides of a valley rise 0.9 per metre from the road's edge.
+    /// road. Between them the sides of a valley rise 1.7 per metre from the road's edge.
     /// </summary>
     internal static (World World, TunnelRoad Road) Valley(double angle, double grade, params (double From, double To)[] ridges)
     {
@@ -25,7 +25,7 @@ public sealed class TunnelRoadTests
             {
                 double px = x + 0.5 - Size / 2, pz = z + 0.5 - Size / 2, along = px * sin + pz * cos, aside = Math.Abs(px * cos - pz * sin);
                 double ridge = ridges.Max(r => Math.Clamp(Math.Min(along - r.From, r.To - along) + 6, 0, 40));
-                double side = along > ridges[0].From && along < ridges[^1].To ? Math.Clamp((aside - 6) * 0.9, 0, 30) : 0;
+                double side = along > ridges[0].From && along < ridges[^1].To ? Math.Clamp((aside - 6) * 1.7, 0, 30) : 0;
                 world.Height[x, z] = TerrainBrush.ToRaw((float)(Base + grade * along + Math.Max(ridge, side)));
                 if (aside <= 4.5) world.Roads![x, z] = (byte)RoadType.Asphalt;
             }
@@ -48,7 +48,7 @@ public sealed class TunnelRoadTests
     /// Builds the tunnels in every order. After each one the ground has no new step and that over all the tunnels is as before.
     /// In the end every order gives the same ground and paint, and the records put everything back.
     /// </summary>
-    private static World AssertBuildsInAnyOrder(World world, TunnelRoad road, int count, double slope = 0.66, PrefabLibrary? library = null,
+    private static World AssertBuildsInAnyOrder(World world, TunnelRoad road, int count, double slope = TunnelCutting.BankSlope, PrefabLibrary? library = null,
         IReadOnlyList<PlacedTunnel>? standing = null)
     {
         library ??= PrefabLibrary.Empty;
@@ -108,7 +108,7 @@ public sealed class TunnelRoadTests
     public void Three_tunnels_of_a_sloping_road_leave_no_steps_in_any_order(double angle, double grade)
     {
         var (world, road) = Valley(angle, grade, (-150, -90), (-50, 20), (50, 120));
-        AssertBuildsInAnyOrder(world, road, 3, 0.66 + 2 * Math.Abs(grade));
+        AssertBuildsInAnyOrder(world, road, 3, TunnelCutting.BankSlope + 2 * Math.Abs(grade));
     }
 
     /// <summary>
@@ -125,7 +125,7 @@ public sealed class TunnelRoadTests
         var library = PrefabLibrary.Of([.. pieces.DistinctBy(p => p.Name)
             .Select(p => new PrefabInfo(p.Name, "Tunnels", p.File.Size, TunnelShape.YOffset, 0, 0, ["part"], null))]);
         // This road runs through the standing tunnel and on to the next ridge; the standing tunnel is skipped while the second builds.
-        const double slope = 1.2;
+        const double slope = TunnelCutting.BankSlope;
         var expected = AssertBuildsInAnyOrder(world, road, 1, slope, standing: [standing]);
         Assert.Equal(expected.Height.Data, AssertBuildsInAnyOrder(world, road, 1, slope, library, standing: [standing]).Height.Data);
     }
@@ -216,7 +216,7 @@ public sealed class TunnelRoadTests
     [Theory]
     [InlineData(19)]
     [InlineData(22)]
-    [InlineData(27)]
+    [InlineData(23)]
     public void A_hairpins_return_leg_in_the_buffer_is_refused(double gap)
     {
         var points = ThereAndBack(gap, 0);
@@ -323,7 +323,7 @@ public sealed class TunnelRoadTests
             var plans = TunnelTool.Plan(world, PrefabLibrary.Empty, [], road);
             int count = plans.Count(p => p.Refusal is null);
             if (count is < 1 or > 3 || plans.Any(p => p.Refusal is not (null or TunnelRefusal.TooShort))) continue;
-            yield return (world, road, count, 0.66 + 3 * Math.Abs(grade));
+            yield return (world, road, count, TunnelCutting.BankSlope + 3 * Math.Abs(grade));
         }
     }
 }

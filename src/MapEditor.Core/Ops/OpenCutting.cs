@@ -32,10 +32,7 @@ public sealed record TunnelOpenProblem(TunnelOpenRefusal Reason, string? Prefab 
 /// </summary>
 internal sealed class OpenCutting
 {
-    /// <summary>
-    /// How much the banks rise per metre: 55 degrees. At the slope of the approaches (<see cref="TunnelCutting.BankSlope"/>) a high mountain
-    /// would lose most of itself.
-    /// </summary>
+    /// <summary>How much the banks rise per metre: 55 degrees.</summary>
     internal const double Slope = 1.43;
 
     /// <summary>The bed is a row of strips across the road, this far apart in metres.</summary>
@@ -139,8 +136,8 @@ internal sealed class OpenCutting
     }
 
     /// <summary>
-    /// The approaches have gentler banks than the valley, and end in a wall at the openings. The ground over that wall, which can be a bank of
-    /// the other approach, goes down to a bank at the valley's slope. A cliff that was there before the tunnel starts no bank.
+    /// The approaches end in a wall at the openings, and older approaches can have gentler banks than the valley. The ground over
+    /// the wall goes down to a bank at the valley's slope. A cliff that was there before the tunnel starts no bank.
     /// </summary>
     private void MeetApproaches()
     {

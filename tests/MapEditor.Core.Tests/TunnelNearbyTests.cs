@@ -152,7 +152,8 @@ public sealed class TunnelNearbyTests
     [InlineData("mountain range", true, false)]
     public void A_bridge_beside_a_tunnel_keeps_its_height_where_a_new_one_does_not_fit(string scene, bool byStage, bool oldProject)
     {
-        // Today's height is 47 m in the first scene. In the others it is the same, and only the last metre of a bank is in the way.
+        // A higher deck would put its ramps in the way in the first scene. In the others the deck is the same height
+        // and only the last metre of a bank is in the way.
         var (line, y) = scene switch
         {
             "higher deck" => (new BridgeLine(true, 457, 456, 5), 46),
@@ -160,8 +161,9 @@ public sealed class TunnelNearbyTests
             _ => (new BridgeLine(true, 558, 682, 7), 29),
         };
         bool range = scene == "mountain range";
-        var road = Mountain(wide: false, relief: scene == "higher deck" ? 1 : 2, ridges: !range);
+        var road = Mountain(wide: false, relief: scene == "higher deck" ? 3 : 2, ridges: !range);
         if (range) PaintRoad(road);
+        if (scene == "higher deck") Assert.True(BridgeTool.AutoY(_world, line) > y);
         var bare = _world.Height.Clone();
         var bridge = BridgeTool.Add(_world, Kit, _bridges, line, y, Session());
         var (start, end) = (bridge.StartRampLength, bridge.EndRampLength);
@@ -211,9 +213,11 @@ public sealed class TunnelNearbyTests
     [Fact]
     public void A_ramp_that_keeps_its_length_beside_a_tunnel_still_stops_at_a_prefab()
     {
-        var road = Mountain(wide: false, relief: 1);
+        var road = Mountain(wide: false, relief: 3);
         _world.Prefabs.Add(new() { Name = Shop.Name, Position = new(_world.GridToWorld(445), 40, _world.GridToWorld(541)) });
-        BridgeTool.Add(_world, Kit, _bridges, new(true, 457, 456, 5), 46, Session());
+        var line = new BridgeLine(true, 457, 456, 5);
+        Assert.True(BridgeTool.AutoY(_world, line) > 46);
+        BridgeTool.Add(_world, Kit, _bridges, line, 46, Session());
         Assert.Equal(40, _bridges[0].EndRampLength);
         Build(road);
         var before = _world.Height.Clone();
