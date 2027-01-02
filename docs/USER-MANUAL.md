@@ -2,7 +2,7 @@
 
 Gnostic is an editor for 7 Days to Die worlds. You can make a new world, or open a world that you already have and change it. The game loads the finished world directly, without a mod.
 
-> The manual on the `main` branch can describe changes that are not released yet. The [manual for v2.10.0](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md) agrees with the latest release.
+> The manual on the `main` branch can describe changes that are not released yet. The [manual for v2.11.0](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.11.0/docs/USER-MANUAL.md) agrees with the latest release.
 
 There are two ways to make a world, and you can mix them:
 
