@@ -2,19 +2,17 @@
 
 [b]A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.[/b]
 
-[size=5][b]New in v2.10.0[/b][/size]
+[size=5][b]New in v2.11.0[/b][/size]
 
-[b]Organic towns.[/b] Build towns with curved streets that follow the ground, around a small centre of street tiles. Draw one with the [b]Town[/b] tool, or turn on [b]Organic towns[/b] in the generator.
+[b]Mountain tunnels.[/b] Put a mountain over a road that you built, and the road goes through it in a tunnel. Use the [b]Mountain range[/b] tool and select [b]Tunnel[/b].
 
-[b]More than one camera path.[/b] Draw several camera paths in one project, each with its own height and speed. The game camera flies the path that you select.
+[b]Keep areas.[/b] Do you like a part of your map? Draw a Keep area around it. Then generate the rest again: no stage changes the ground, towns, roads or POIs in the area.
 
-[b]Repair POI groups.[/b] Is a mod or a prefab missing? The editor lists the missing pieces of a group. Replace them or remove them, and keep the rest of the group.
+[b]Fewer repeat POIs.[/b] Turn on [b]Avoid repeat POIs[/b], and a town uses a POI again only when no other POI fits. The map can also mark the POIs that a town has more than once.
 
-[b]Large brushes without pauses.[/b] The terrain brushes do not freeze the editor any more, also at the largest size on an 8k world.
+[b]Steeper mountain passes.[/b] The new [b]Side slope[/b] slider sets how steep the ground beside a road can be, for a narrow pass or a wide one.
 
-[b]A new user manual.[/b] Short pages in plain English, with pictures. The editor also shows a quick tip when it starts.
-
-Also new: one design for all dialogs and messages, a [b]Backup[/b] button on the toolbar, and a search in the keyboard shortcuts. A big fix: a new world could have no ground in the game, and the player fell through the map. To repair such a world, export it again. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md]changelog[/url] lists every change.
+Also new: each new town has a street that leads out, and a new town does not bury the POIs beside it. Previews of organic towns use much less memory on large maps. A big fix: the [b]Prefabs[/b] list could stop when you scrolled. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md]changelog[/url] lists every change.
 
 [size=5][b]Features[/b][/size]
 
@@ -24,6 +22,7 @@ Also new: one design for all dialogs and messages, a [b]Backup[/b] button on the
 [*][b]Quick world[/b] on the start screen: a playable world in one click.
 [*]One island, a chain of islands or a peninsula, with highway bridges between the islands.
 [*]Or draw your own land with boxes, outlines and a brush, or trace it from a map picture or a heightmap. Then build the terrain from the drawing.
+[*][b]Keep areas[/b]: generate again, and keep the parts of the map that you like.
 [*]Plan the roads before you build them: delete, add or reroute any highway or gravel road.
 [*]Eleven presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
 [/list]
@@ -31,7 +30,7 @@ Also new: one design for all dialogs and messages, a [b]Backup[/b] button on the
 [b]Terrain[/b]
 [list]
 [*]Raise, Lower, Flatten, Smooth, Roughen, Erode.
-[*][b]Mountain range[/b]: mountains, hills, highland or a basin in an area that you draw.
+[*][b]Mountain range[/b]: mountains, hills, highland or a basin in an area that you draw. A road can go through in a road cut or a tunnel.
 [*]Stamps from the game's own [font=Courier New]Data/Stamps[/font], blended the way the world generator does.
 [/list]
 
@@ -86,7 +85,7 @@ Also new: one design for all dialogs and messages, a [b]Backup[/b] button on the
 [*]Export the whole map as a PNG picture.
 [*]Package your maps and your own prefabs (from LocalPrefabs) as a mod zip to share.
 [*]A Messages panel (Ctrl+M) with all the status messages of the session.
-[*]A full [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md]user manual[/url].
+[*]A full [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.11.0/docs/USER-MANUAL.md]user manual[/url].
 [/list]
 
 [line]
@@ -109,7 +108,7 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 [*]If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383]#383[/url])
 [*]A road can start with a step of 1 m at the edge of a town on sloping ground. To repair it, smooth the ground there. ([url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/973]#973[/url])
 [*]A street tile less than about 4 m from a bridge ramp can leave a step of 1.5 to 3 m between them. Leave more space between a town and a ramp. ([url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/972]#972[/url])
-[*]After you start a playtest, [b]Change...[/b] in Settings can do nothing for up to 5 minutes while the editor waits for the game, and [b]Shift+Esc[/b] can stop working. To change the folder, open [b]Export World[/b] and cancel it first. ([url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/988]#988[/url])
+[*]Tunnels on diagonal roads: in a very steep mountain, a tunnel entrance can cut away a large part of the mountain. This is rare, and happens mostly when the road is at about 45°. To repair it, undo, move the road a little or set a lower [b]Side slope[/b], and build the range again. ([url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1124]#1124[/url])
 [*]Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click [b]More info[/b], then [b]Run anyway[/b].
 [/list]
 
@@ -142,7 +141,7 @@ The editor finds the game through Steam. If it can't, use [b]Edit > Game Folder[
 [*]Start a [b]new game[/b] on the world.
 [/list]
 
-Press [b]F1[/b] in the editor for the keyboard shortcuts. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md]user manual[/url] explains every tool, with example workflows.
+Press [b]F1[/b] in the editor for the keyboard shortcuts. The [url=https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.11.0/docs/USER-MANUAL.md]user manual[/url] explains every tool, with example workflows.
 
 [line]
 

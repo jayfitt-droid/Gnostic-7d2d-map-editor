@@ -2,19 +2,17 @@
 
 **A Windows map editor for 7 Days to Die. Edit a world the game generated, build one by hand, or generate a complete world in six stages and change any part of it.**
 
-## New in v2.10.0
+## New in v2.11.0
 
-**Organic towns.** Build towns with curved streets that follow the ground, around a small centre of street tiles. Draw one with the **Town** tool, or turn on **Organic towns** in the generator.
+**Mountain tunnels.** Put a mountain over a road that you built, and the road goes through it in a tunnel. Use the **Mountain range** tool and select **Tunnel**.
 
-**More than one camera path.** Draw several camera paths in one project, each with its own height and speed. The game camera flies the path that you select.
+**Keep areas.** Do you like a part of your map? Draw a Keep area around it. Then generate the rest again: no stage changes the ground, towns, roads or POIs in the area.
 
-**Repair POI groups.** Is a mod or a prefab missing? The editor lists the missing pieces of a group. Replace them or remove them, and keep the rest of the group.
+**Fewer repeat POIs.** Turn on **Avoid repeat POIs**, and a town uses a POI again only when no other POI fits. The map can also mark the POIs that a town has more than once.
 
-**Large brushes without pauses.** The terrain brushes do not freeze the editor any more, also at the largest size on an 8k world.
+**Steeper mountain passes.** The new **Side slope** slider sets how steep the ground beside a road can be, for a narrow pass or a wide one.
 
-**A new user manual.** Short pages in plain English, with pictures. The editor also shows a quick tip when it starts.
-
-Also new: one design for all dialogs and messages, a **Backup** button on the toolbar, and a search in the keyboard shortcuts. A big fix: a new world could have no ground in the game, and the player fell through the map. To repair such a world, export it again. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
+Also new: each new town has a street that leads out, and a new town does not bury the POIs beside it. Previews of organic towns use much less memory on large maps. A big fix: the **Prefabs** list could stop when you scrolled. The [changelog](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/main/CHANGELOG.md) lists every change.
 
 ## Features
 
@@ -23,12 +21,13 @@ Also new: one design for all dialogs and messages, a **Backup** button on the to
 - **Quick world** on the start screen: a playable world in one click.
 - One island, a chain of islands or a peninsula, with highway bridges between the islands.
 - Or draw your own land with boxes, outlines and a brush, or trace it from a map picture or a heightmap. Then build the terrain from the drawing.
+- **Keep areas**: generate again, and keep the parts of the map that you like.
 - Plan the roads before you build them: delete, add or reroute any highway or gravel road.
 - Eleven presets, or save your own. Town presets, with 12 starters for 6K to 16K maps.
 
 **Terrain**
 - Raise, Lower, Flatten, Smooth, Roughen, Erode.
-- **Mountain range**: mountains, hills, highland or a basin in an area that you draw.
+- **Mountain range**: mountains, hills, highland or a basin in an area that you draw. A road can go through in a road cut or a tunnel.
 - Stamps from the game's own `Data/Stamps`, blended the way the world generator does.
 
 **Paint**
@@ -71,7 +70,7 @@ Also new: one design for all dialogs and messages, a **Backup** button on the to
 - Export the whole map as a PNG picture.
 - Package your maps and your own prefabs (from LocalPrefabs) as a mod zip to share.
 - A Messages panel (Ctrl+M) with all the status messages of the session.
-- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md).
+- A full [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.11.0/docs/USER-MANUAL.md).
 
 ---
 
@@ -90,7 +89,7 @@ The editor reads stamps, prefabs and biome colours from your own copy of the gam
 - If a rebuild moves or deletes the POI of an active clear quest, the quest can fail when the save loads. Finish or drop the quests in the area before a rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
 - A road can start with a step of 1 m at the edge of a town on sloping ground. To repair it, smooth the ground there. ([#973](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/973))
 - A street tile less than about 4 m from a bridge ramp can leave a step of 1.5 to 3 m between them. Leave more space between a town and a ramp. ([#972](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/972))
-- After you start a playtest, **Change...** in Settings can do nothing for up to 5 minutes while the editor waits for the game, and **Shift+Esc** can stop working. To change the folder, open **Export World** and cancel it first. ([#988](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/988))
+- Tunnels on diagonal roads: in a very steep mountain, a tunnel entrance can cut away a large part of the mountain. This is rare, and happens mostly when the road is at about 45°. To repair it, undo, move the road a little or set a lower **Side slope**, and build the range again. ([#1124](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1124))
 - Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
 
 ## Install
@@ -118,7 +117,7 @@ The editor finds the game through Steam. If it can't, use **Edit > Game Folder**
 4. **Export** (Ctrl+E) into the game's `GeneratedWorlds` folder.
 5. Start a **new game** on the world.
 
-Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.10.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
+Press **F1** in the editor for the keyboard shortcuts. The [user manual](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/blob/v2.11.0/docs/USER-MANUAL.md) explains every tool, with example workflows.
 
 ---
 
