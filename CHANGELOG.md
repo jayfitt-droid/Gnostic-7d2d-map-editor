@@ -2,6 +2,61 @@
 
 What changed in each release of Gnostic - 7D2D Map Editor, newest first. Downloads are on the [releases page](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases). Installed copies update from **Help > Check for Updates**.
 
+## v2.11.0 (2027-01-02)
+
+This full release has all the changes since v2.10.0, with the changes from the release candidates ([rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.11.0-rc.1) and [rc.2](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.11.0-rc.2)). Copies of v2.10.0 update to this version from **Help > Check for Updates**.
+
+**Projects that you save in this version do not open in v2.10.0 or older.** Projects from older versions open in this version. Keep a copy of a project if you want to go back.
+
+**Gnostic Game Link did not change.** It is still 1.6.0. If you have that version, you do not have to install it again.
+
+### New
+
+- **Mountain tunnels.** The **Mountain range** tool can now put a mountain over a road, with a tunnel for the road. Trace an area that a built road crosses. Then set **Where a road goes through** to **Tunnel**. The preview shows each tunnel, and the panel says why a road gets a road cut and not a tunnel. When you delete a tunnel, you can keep the road in an open valley or close the mountain. Use **Package Maps** to share a map with tunnels, because the tunnel files are not in the world folder. In a long, straight tunnel, the game shows a wall of rock ahead. It moves back when you come near, so you can drive on. ([#584](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/584), [#1005](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1005), [#1049](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1049))
+- **Keep areas.** Draw a rectangle or an outline around a part of the map that you like. No **Generate** stage changes the ground, water, biomes, roads, POIs or spawn points in it. New ground blends into the edge, and new roads join the roads in the area. Open **Keep areas** at the top of the **Generate** panel to draw one. ([#1006](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1006))
+- **Avoid repeat POIs.** With this new check box in the **Town** tool and in Town sites, a town uses a POI again only when no other POI fits. It is off by default. Large towns can still have some repeats. ([#1061](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1061))
+- **See repeat POIs.** When you place or drag a POI, the map marks its copies in the same town in pink. **Layers > Repeat POIs** marks all repeats on the map. The info card of a POI also gives the number. ([#1055](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1055))
+- **Side slope for mountain ranges.** The new **Side slope** slider sets how steep the ground beside a built road can be, from 33° to 75°. A higher value gives a narrower pass. ([#986](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/986))
+- **Language setting.** **Settings > Appearance** has a **Language** list. Only English is available now. Other languages come in later versions. ([#995](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/995))
+
+### Changes
+
+- You cannot draw a town over another town or an asphalt road. **Build** is grey, and a warning says what is in the way. The manual tells you how to replace an organic town. ([#1036](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1036))
+- When a town would make a steep bank beside a POI, a warning names the POI. The map shows the POI with a red outline before you build. ([#1082](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1082))
+- **Mountain range** warns you when the range changes the ground under a planned road. ([#987](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/987))
+- When you select a path in the **Camera path** tool, the map moves to show the whole path. ([#989](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/989))
+- When you make or open a world, the **Generate** panel opens on **Terrain**. ([#990](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/990))
+- **New World**, **Draw your own land...** and **Quick world** always start with the **Game defaults** preset. A preset box shows **Choose a preset** when the editor does not know the preset. ([#991](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/991))
+- **Replace** removes the POIs whose centre the new POI covers, and the status bar names them. It refuses a POI that would cross the edge of the map or overlap a bridge or a POI group. ([#998](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/998))
+- Previews of organic towns use much less memory on large maps. In our test on a 16k map, five previews used about 0.9 GB. Before, they used 4.7 GB. ([#962](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/962))
+
+### Fixes
+
+- The **Prefabs** list could stop when you scrolled, and the editor then used the CPU all the time. The **Placed** and **History** lists had the same problem. This problem was also in v2.9.0 and v2.10.0. ([#1115](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1115))
+- A new town buried or exposed POIs that stood beside it. These POIs now keep their own ground. ([#1082](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1082))
+- After you removed features and wilderness POIs, a hollow or a step could stay beside a town at a lake, river, canyon or crater. In rare cases, a small step can still stay. ([#1037](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1037))
+- After you removed highways or a bridge, a POI that you turned or moved could lose its level ground. ([#975](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/975))
+- Some towns had no street that a road could join. Each new town now has at least one street that leads out. Towns that are already built do not change. ([#1056](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1056), [#1063](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1063))
+- The **Town** tool gave the warning "No road within 2 km" with a road beside the town. ([#1042](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1042))
+- After **Erode Whole Map**, **Repaint biomes** or a biome **Re-roll**, a town that you drew but did not build kept its old plan. ([#999](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/999))
+- After you changed a POI or street tile and loaded the game data again, new towns used its old entrances and streets. ([#959](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/959))
+- After **Import Heightmap**, a bridge ramp on a street of an organic town could lose its road. ([#977](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/977))
+- The editor used a POI with "bridge" in its name as a bridge, for example a pub with the name St Bridget's. It corrects older projects when you open them. ([#976](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/976))
+- On airport tiles from a mod, the map showed streets that are not there. ([#1000](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1000))
+- During the wait for the game, **Change...** in Settings did nothing and **Shift+Esc** could stop working. **Shift+Esc** now always stops the wait. When the game closes, the wait ends after about 10 seconds. ([#988](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/988))
+- **Home**, **+** and **-** did nothing on the map after a click on a tool. ([#961](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/961))
+- The question about a new version could open on top of another dialog. ([#960](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/960))
+- In **Settings > Game**, the **Enter** key did not select a game folder in the list. ([#1017](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1017))
+
+### Known issues
+
+- Bridges leave a gap in the ground along the deck, across each end of the deck and around each bridge post. The gaps are cosmetic: vehicles and boats can use the bridges. ([#5](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/5))
+- Game Link: you move or delete the POI of an active quest, then rebuild. The game can then show an error when you load the save again. We found this in the game code, but not in a game yet. To be safe, finish or drop the quest before you rebuild. ([#383](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/383))
+- A road can start with a step of 1 m at the edge of a town on sloping ground. To repair it, smooth the ground there. ([#973](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/973))
+- A street tile less than about 4 m from a bridge ramp can leave a step of 1.5 to 3 m between them. Leave more space between a town and a ramp. ([#972](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/972))
+- Tunnels on diagonal roads: in a very steep mountain, a tunnel entrance can cut away a large part of the mountain. This is rare, and happens mostly when the road is at about 45°. To repair it, undo, move the road a little or set a lower **Side slope**, and build the range again. ([#1124](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/issues/1124))
+- Windows SmartScreen can show "Windows protected your PC" when you start the editor. The editor is not signed. Click **More info**, then **Run anyway**.
+
 ## v2.11.0-rc.2 (2026-12-31)
 
 The second release candidate for v2.11.0. It has all the changes in [v2.11.0-rc.1](https://github.com/jayfitt-droid/Gnostic-7d2d-map-editor/releases/tag/v2.11.0-rc.1), and these changes. Only copies of a test version update to it. To try it, download it from the releases page.
